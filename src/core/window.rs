@@ -12,6 +12,7 @@ use winit::{
 use super::engine::Engine;
 use crate::app::{App, Viewport};
 use crate::event::{self, AmeEvent};
+use crate::view::{ActionRegistry, PressEvent};
 use crate::widgets::WidgetRenderer;
 
 struct AmeApplication<A> {
@@ -22,6 +23,7 @@ struct AmeApplication<A> {
     pointer_position: Option<(f64, f64)>,
     app: A,
     widgets: WidgetRenderer,
+    actions: ActionRegistry,
 }
 
 impl<A: App> AmeApplication<A> {
@@ -34,6 +36,7 @@ impl<A: App> AmeApplication<A> {
             pointer_position: None,
             app,
             widgets: WidgetRenderer::new(),
+            actions: ActionRegistry::default(),
         }
     }
 
@@ -118,7 +121,9 @@ impl<A: App> AmeApplication<A> {
             AmeEvent::RedrawRequested => {
                 if let (Some(surface), Some(engine)) = (&mut self.surface, &mut self.engine) {
                     let mut scene = vello::Scene::new();
-                    let tree = self.app.view().into_tree();
+                    let built_view = self.app.view().build();
+                    let tree = built_view.tree;
+                    self.actions = built_view.actions;
                     let viewport = Viewport {
                         width: surface.config.width,
                         height: surface.config.height,
@@ -138,6 +143,7 @@ impl<A: App> AmeApplication<A> {
                 y,
             } => {
                 if let Some(id) = self.widgets.button_at(*x, *y) {
+                    self.actions.invoke(id, PressEvent { x: *x, y: *y });
                     self.app.on_event(&AmeEvent::ButtonClicked(id));
                 }
             }

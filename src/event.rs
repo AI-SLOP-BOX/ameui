@@ -1,11 +1,12 @@
 //! Normalized input and window events exposed to Ame UI applications.
 
+use serde::{Deserialize, Serialize};
 use winit::{
     event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
     keyboard::Key,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PointerButton {
     Primary,
     Secondary,
@@ -13,7 +14,8 @@ pub enum PointerButton {
     Other(u16),
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "data", rename_all = "snake_case")]
 pub enum AmeEvent {
     CloseRequested,
     Resized {

@@ -15,24 +15,29 @@ each `vello::Scene`. Use `ame_ui::layout::LayoutTree` to calculate Flexbox node
 positions and sizes. The example window centers a circle with Flexbox and changes
 its color when the primary pointer button is pressed.
 
-The `App::view` method can return a declarative tree using `ame_ui::view!`:
+The `App::view` method can return a declarative tree using `ame_ui::view!` and
+attach native Rust actions without writing IDs:
 
 ```rust
 fn view(&mut self) -> ame_ui::view::View {
+    let count = self.count.clone();
     ame_ui::view! {
-    VStack {
-        Text("Hello, Ame!")
-        Button("クリック")
-    }
+        VStack {
+            Text(format!("Count: {}", self.count.get()))
+            Button("Add").on_press(move |_| count.set(count.get() + 1))
+        }
     }
 }
 ```
 
-The runtime builds a typed tree from `view()` on each redraw, lays out `VStack`
-children with Taffy, and draws `Text` and `Button` using cosmic-text and Vello.
-Clicking a button sends `AmeEvent::ButtonClicked(ViewId)` to `on_event`. The
-built-in widgets are an initial implementation; persistent state across changing
-tree structure and richer styling are still future work.
+The runtime builds a versioned, serializable `ViewTree` from `view()` on each
+redraw, lays out `VStack` children with Taffy, and draws `Text` and `Button` using
+cosmic-text and Vello. Rust callbacks live in a separate runtime-local action
+registry and are replaced when the next view is built. Clicking a button invokes
+its callback and sends `AmeEvent::ButtonClicked(ViewId)` to `on_event`. These
+preorder IDs identify nodes only within the current tree; they are not state
+identity keys. A future `.ui` frontend can produce the same tree and bind its
+actions in the host language.
 
 ## Source layout
 
