@@ -113,6 +113,15 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         }
 
         if let Some(ame_event) = event::translate(&event, self.pointer_position) {
+            match ame_event {
+                AmeEvent::PointerMoved { x, y } => {
+                    self.widgets.update_hover(x, y);
+                }
+                AmeEvent::PointerLeft => {
+                    self.widgets.clear_hover();
+                }
+                _ => {}
+            }
             self.app.on_event(&ame_event);
             if matches!(
                 ame_event,
@@ -141,7 +150,11 @@ impl<A: App> AmeApplication<A> {
             AmeEvent::RedrawRequested => {
                 if let (Some(surface), Some(engine)) = (&mut self.surface, &mut self.engine) {
                     let mut scene = vello::Scene::new();
-                    let built_view = self.app.view().build();
+                    let built_view = self
+                        .app
+                        .view()
+                        .build()
+                        .unwrap_or_else(|error| panic!("invalid view tree: {error}"));
                     let tree = built_view.tree;
                     self.actions = built_view.actions;
                     let viewport = Viewport {

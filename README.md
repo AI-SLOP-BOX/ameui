@@ -36,8 +36,12 @@ cosmic-text and Vello. Rust callbacks live in a separate runtime-local action
 registry and are replaced when the next view is built. Clicking a button invokes
 its callback and sends `AmeEvent::ButtonClicked(ViewId)` to `on_event`. These
 preorder IDs identify nodes only within the current tree; they are not state
-identity keys. A future `.ui` frontend can produce the same tree and bind its
-actions in the host language.
+identity keys. `NodePath` is the persistent identity: static `VStack` children
+use structural slot segments, while dynamic collections use typed stable keys.
+Use `ForEach(items, |item| item.id, |item| ...)` inside `view!`; duplicate keys
+within one collection are rejected when the tree is built. A future `.ui`
+frontend can produce the same versioned tree and bind its actions in the host
+language.
 
 Create state through the context passed to `run_with`. `State::set` and
 `State::update` send a coalesced event-loop notification when the value changes;

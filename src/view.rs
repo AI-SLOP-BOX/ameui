@@ -1,14 +1,144 @@
 //! Declarative UI tree primitives.
 
 use std::collections::HashMap;
+use std::collections::HashSet;
 
 use serde::{Deserialize, Serialize};
 
 /// A small declarative view description that can be converted into a shared tree.
 pub enum View {
     VStack(Vec<View>),
+    ForEach(Vec<(StableKey, View)>),
     Text(String),
     Button(ButtonView),
+}
+
+#[allow(non_snake_case)]
+pub fn VStack(children: impl IntoIterator<Item = View>) -> View {
+    View::VStack(children.into_iter().collect())
+}
+
+#[allow(non_snake_case)]
+pub fn Text(text: impl ToString) -> View {
+    View::Text(text.to_string())
+}
+
+#[allow(non_snake_case)]
+pub fn Button(label: impl Into<String>) -> ButtonView {
+    ButtonView::new(label)
+}
+
+/// A stable, typed key for an element in a dynamic collection.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "snake_case")]
+pub enum StableKey {
+    String(String),
+    Integer(i64),
+    Unsigned(u64),
+}
+
+impl From<String> for StableKey {
+    fn from(value: String) -> Self {
+        Self::String(value)
+    }
+}
+
+impl From<&str> for StableKey {
+    fn from(value: &str) -> Self {
+        Self::String(value.to_owned())
+    }
+}
+
+impl From<i64> for StableKey {
+    fn from(value: i64) -> Self {
+        Self::Integer(value)
+    }
+}
+
+impl From<i32> for StableKey {
+    fn from(value: i32) -> Self {
+        Self::Integer(i64::from(value))
+    }
+}
+
+impl From<u64> for StableKey {
+    fn from(value: u64) -> Self {
+        Self::Unsigned(value)
+    }
+}
+
+impl From<u32> for StableKey {
+    fn from(value: u32) -> Self {
+        Self::Unsigned(u64::from(value))
+    }
+}
+
+impl From<usize> for StableKey {
+    fn from(value: usize) -> Self {
+        Self::Unsigned(value as u64)
+    }
+}
+
+/// A persistent structural identity path, separate from transient `ViewId`s.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct NodePath {
+    pub segments: Vec<NodePathSegment>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+pub enum NodePathSegment {
+    Slot(u32),
+    Key(StableKey),
+}
+
+impl NodePath {
+    fn child_slot(&self, slot: u32) -> Self {
+        let mut path = self.clone();
+        path.segments.push(NodePathSegment::Slot(slot));
+        path
+    }
+
+    fn child_key(&self, key: StableKey) -> Self {
+        let mut path = self.clone();
+        path.segments.push(NodePathSegment::Key(key));
+        path
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ViewBuildError {
+    DuplicateKey {
+        key: StableKey,
+        collection: NodePath,
+    },
+}
+
+impl std::fmt::Display for ViewBuildError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::DuplicateKey { key, collection } => {
+                write!(formatter, "duplicate ForEach key {key:?} in {collection:?}")
+            }
+        }
+    }
+}
+
+impl std::error::Error for ViewBuildError {}
+
+/// Creates keyed dynamic children. Keys must be unique within this collection.
+pub fn for_each<T, K, I, V>(items: I, key: impl Fn(&T) -> K, content: impl Fn(T) -> V) -> View
+where
+    I: IntoIterator<Item = T>,
+    K: Into<StableKey>,
+    V: Into<View>,
+{
+    View::ForEach(
+        items
+            .into_iter()
+            .map(|item| (key(&item).into(), content(item).into()))
+            .collect(),
+    )
 }
 
 /// A Rust button declaration. Its callback stays outside the shared UI tree.
@@ -28,6 +158,12 @@ impl ButtonView {
     pub fn on_press(mut self, action: impl FnMut(PressEvent) + 'static) -> Self {
         self.on_press = Some(Box::new(action));
         self
+    }
+}
+
+impl From<ButtonView> for View {
+    fn from(button: ButtonView) -> Self {
+        Self::Button(button)
     }
 }
 
@@ -60,37 +196,40 @@ pub struct BuiltView {
 }
 
 impl View {
-    pub fn build(self) -> BuiltView {
+    pub fn build(self) -> Result<BuiltView, ViewBuildError> {
         let mut next_id = 0;
         let mut actions = ActionRegistry::default();
-        let root = build_node(self, &mut next_id, &mut actions);
-        BuiltView {
+        let root = build_node(self, &mut next_id, &mut actions, &NodePath::default())?;
+        Ok(BuiltView {
             tree: ViewTree {
                 version: ViewTree::CURRENT_VERSION,
                 root,
             },
             actions,
-        }
+        })
     }
 }
 
-/// A view node with an ID unique within its current tree.
-///
-/// IDs are assigned in preorder and are intentionally tree-local for now; they
-/// are not yet suitable for retaining state across structurally changing views.
+/// A tree node with a transient event ID and a structural state identity.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ViewNode {
+    /// Preorder ID used to route events in this particular built tree.
     pub id: ViewId,
+    /// Structural identity used to retain view-local state across rebuilds.
+    pub identity: NodePath,
     pub kind: ViewKind,
     pub children: Vec<ViewNode>,
 }
 
+/// Transient ID. Use `ViewNode::identity` for state associated with a view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ViewId(pub u64);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "snake_case")]
 pub enum ViewKind {
     VStack,
+    ForEach,
     Text(String),
     Button(String),
 }
@@ -105,7 +244,12 @@ impl ViewTree {
     pub const CURRENT_VERSION: u32 = 1;
 }
 
-fn build_node(view: View, next_id: &mut u64, actions: &mut ActionRegistry) -> ViewNode {
+fn build_node(
+    view: View,
+    next_id: &mut u64,
+    actions: &mut ActionRegistry,
+    identity: &NodePath,
+) -> Result<ViewNode, ViewBuildError> {
     let id = ViewId(*next_id);
     *next_id += 1;
     let (kind, children) = match view {
@@ -113,9 +257,31 @@ fn build_node(view: View, next_id: &mut u64, actions: &mut ActionRegistry) -> Vi
             ViewKind::VStack,
             children
                 .into_iter()
-                .map(|child| build_node(child, next_id, actions))
-                .collect(),
+                .enumerate()
+                .map(|(slot, child)| {
+                    build_node(child, next_id, actions, &identity.child_slot(slot as u32))
+                })
+                .collect::<Result<Vec<_>, _>>()?,
         ),
+        View::ForEach(children) => {
+            let mut seen = HashSet::new();
+            let mut nodes = Vec::with_capacity(children.len());
+            for (key, child) in children {
+                if !seen.insert(key.clone()) {
+                    return Err(ViewBuildError::DuplicateKey {
+                        key,
+                        collection: identity.clone(),
+                    });
+                }
+                nodes.push(build_node(
+                    child,
+                    next_id,
+                    actions,
+                    &identity.child_key(key),
+                )?);
+            }
+            (ViewKind::ForEach, nodes)
+        }
         View::Text(text) => (ViewKind::Text(text), Vec::new()),
         View::Button(mut button) => {
             if let Some(action) = button.on_press.take() {
@@ -124,7 +290,12 @@ fn build_node(view: View, next_id: &mut u64, actions: &mut ActionRegistry) -> Vi
             (ViewKind::Button(button.label), Vec::new())
         }
     };
-    ViewNode { id, kind, children }
+    Ok(ViewNode {
+        id,
+        identity: identity.clone(),
+        kind,
+        children,
+    })
 }
 
 /// Builds a view tree from the compact `VStack` / `Text` / `Button` syntax.
@@ -162,6 +333,9 @@ macro_rules! view {
     };
     (@children [$($built:expr,)*] ; Button($($label:tt)*) $($rest:tt)*) => {
         $crate::view!(@children [$($built,)* $crate::view::View::Button($crate::view::ButtonView::new($($label)*)),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; ForEach($items:expr, $key:expr, $content:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::view::for_each($items, $key, $content),] ; $($rest)*)
     };
     (@children [$($built:expr,)*] ; VStack { $($nested:tt)* } $($rest:tt)*) => {
         $crate::view!(@children [$($built,)* $crate::view::View::VStack($crate::view!(@children [] ; $($nested)*)),] ; $($rest)*)

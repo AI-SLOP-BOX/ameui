@@ -12,12 +12,14 @@ impl App for DemoApp {
 
     fn view(&mut self) -> ame_ui::view::View {
         let count = self.count.clone();
+        let rows = vec![(17_u32, "みかん"), (23_u32, "りんご")];
         ame_ui::view! {
             VStack {
                 Text(format!("カウント: {}", self.count.get()))
                 Button("増やす").on_press(move |_| {
                     count.set(count.get() + 1);
                 })
+                ForEach(rows, |row| row.0, |row| ame_ui::view! { Text(row.1) })
             }
         }
     }

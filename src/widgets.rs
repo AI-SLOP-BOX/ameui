@@ -12,12 +12,13 @@ use vello::{
 use crate::{
     app::Viewport,
     layout::{FlexStyle, LayoutSize, LayoutTree, length},
-    view::{ViewId, ViewKind, ViewNode, ViewTree},
+    view::{NodePath, ViewId, ViewKind, ViewNode, ViewTree},
 };
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct ButtonBounds {
     id: ViewId,
+    identity: NodePath,
     x: f32,
     y: f32,
     width: f32,
@@ -30,6 +31,7 @@ pub struct WidgetRenderer {
     swash_cache: SwashCache,
     button_bounds: Vec<ButtonBounds>,
     layout_nodes: HashMap<ViewId, taffy::NodeId>,
+    hovered: Option<NodePath>,
 }
 
 impl Default for WidgetRenderer {
@@ -39,6 +41,7 @@ impl Default for WidgetRenderer {
             swash_cache: SwashCache::new(),
             button_bounds: Vec::new(),
             layout_nodes: HashMap::new(),
+            hovered: None,
         }
     }
 }
@@ -73,7 +76,34 @@ impl WidgetRenderer {
         )?;
         layout.compute(root, viewport.width as f32, viewport.height as f32)?;
         self.paint_node(scene, &layout, &tree.root)?;
+        if self.hovered.as_ref().is_some_and(|hovered| {
+            !self
+                .button_bounds
+                .iter()
+                .any(|button| &button.identity == hovered)
+        }) {
+            self.hovered = None;
+        }
         Ok(())
+    }
+
+    /// Updates persistent hover state using a structural node identity.
+    pub fn update_hover(&mut self, x: f64, y: f64) -> bool {
+        let next = self
+            .button_bounds
+            .iter()
+            .rev()
+            .find(|bounds| contains(bounds, x, y))
+            .map(|bounds| bounds.identity.clone());
+        if next == self.hovered {
+            return false;
+        }
+        self.hovered = next;
+        true
+    }
+
+    pub fn clear_hover(&mut self) -> bool {
+        self.hovered.take().is_some()
     }
 
     /// Returns the topmost button containing a point in physical window pixels.
@@ -81,12 +111,7 @@ impl WidgetRenderer {
         self.button_bounds
             .iter()
             .rev()
-            .find(|bounds| {
-                x >= f64::from(bounds.x)
-                    && y >= f64::from(bounds.y)
-                    && x < f64::from(bounds.x + bounds.width)
-                    && y < f64::from(bounds.y + bounds.height)
-            })
+            .find(|bounds| contains(bounds, x, y))
             .map(|bounds| bounds.id)
     }
 
@@ -96,7 +121,7 @@ impl WidgetRenderer {
         node: &ViewNode,
     ) -> Result<taffy::NodeId, String> {
         let layout_node = match &node.kind {
-            ViewKind::VStack => {
+            ViewKind::VStack | ViewKind::ForEach => {
                 let children = node
                     .children
                     .iter()
@@ -176,7 +201,7 @@ impl WidgetRenderer {
         let x = bounds.location.x;
         let y = bounds.location.y;
         match &node.kind {
-            ViewKind::VStack => {
+            ViewKind::VStack | ViewKind::ForEach => {
                 for child in &node.children {
                     self.paint_node(scene, layout, child)?;
                 }
@@ -201,15 +226,15 @@ impl WidgetRenderer {
                     f64::from(y + bounds.size.height),
                     12.0,
                 );
-                scene.fill(
-                    Fill::NonZero,
-                    Affine::IDENTITY,
-                    Color::from_rgb8(67, 91, 133),
-                    None,
-                    &rect,
-                );
+                let fill = if self.hovered.as_ref() == Some(&node.identity) {
+                    Color::from_rgb8(86, 116, 168)
+                } else {
+                    Color::from_rgb8(67, 91, 133)
+                };
+                scene.fill(Fill::NonZero, Affine::IDENTITY, fill, None, &rect);
                 self.button_bounds.push(ButtonBounds {
                     id: node.id,
+                    identity: node.identity.clone(),
                     x,
                     y,
                     width: bounds.size.width,
@@ -272,4 +297,11 @@ impl WidgetRenderer {
             },
         );
     }
+}
+
+fn contains(bounds: &ButtonBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
 }
