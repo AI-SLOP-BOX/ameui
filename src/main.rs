@@ -2,6 +2,7 @@ use ame_ui::{
     app::{self, App, Viewport, kurbo::Circle, peniko::{Color, Fill}},
     event::{AmeEvent, PointerButton},
     layout::{AlignItems, FlexStyle, JustifyContent, LayoutSize, LayoutTree, length},
+    view::ViewTree,
 };
 
 struct DemoApp {
@@ -15,7 +16,16 @@ impl App for DemoApp {
         }
     }
 
-    fn draw(&mut self, scene: &mut vello::Scene, viewport: Viewport) {
+    fn view(&mut self) -> ame_ui::view::View {
+        ame_ui::view! {
+            VStack {
+                Text("Hello, Ame!")
+                Button("クリック")
+            }
+        }
+    }
+
+    fn draw(&mut self, scene: &mut vello::Scene, viewport: Viewport, _tree: &ViewTree) {
         let color = if self.selected {
             Color::from_rgb8(255, 142, 92)
         } else {

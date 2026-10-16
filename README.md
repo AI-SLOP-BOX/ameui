@@ -15,6 +15,23 @@ each `vello::Scene`. Use `ame_ui::layout::LayoutTree` to calculate Flexbox node
 positions and sizes. The example window centers a circle with Flexbox and changes
 its color when the primary pointer button is pressed.
 
+The `App::view` method can return a declarative tree using `ame_ui::view!`:
+
+```rust
+fn view(&mut self) -> ame_ui::view::View {
+    ame_ui::view! {
+    VStack {
+        Text("Hello, Ame!")
+        Button("クリック")
+    }
+    }
+}
+```
+
+The runtime builds a typed tree from `view()` on each redraw and makes it
+available to the transitional custom `draw` hook. Text shaping, built-in widget
+rendering, button hit testing, and persistent state are not connected yet.
+
 ## Source layout
 
 - `src/core/window.rs` owns the winit event loop, window, and render surface.
@@ -22,6 +39,7 @@ its color when the primary pointer button is pressed.
 - `src/event.rs` translates supported winit window and input events into `AmeEvent`.
 - `src/app.rs` defines the public `App` trait and `run` entry point.
 - `src/layout.rs` wraps Taffy's Flexbox tree and computed node geometry.
+- `src/view.rs` defines the initial declarative view nodes and `view!` macro.
 - `src/lib.rs` exposes the core modules; `src/main.rs` starts the application.
 
 This is a rendering foundation, not yet a complete UI framework. Input

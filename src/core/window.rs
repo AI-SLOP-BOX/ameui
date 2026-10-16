@@ -115,12 +115,14 @@ impl<A: App> AmeApplication<A> {
             AmeEvent::RedrawRequested => {
                 if let (Some(surface), Some(engine)) = (&mut self.surface, &mut self.engine) {
                     let mut scene = vello::Scene::new();
+                    let tree = self.app.view().into_tree();
                     self.app.draw(
                         &mut scene,
                         Viewport {
                             width: surface.config.width,
                             height: surface.config.height,
                         },
+                        &tree,
                     );
                     engine
                         .render(&self.context, surface, &scene)
