@@ -10,24 +10,27 @@ use winit::{
 };
 
 use super::engine::Engine;
+use crate::app::{App, Viewport};
 use crate::event::{self, AmeEvent};
 
-struct AmeApplication {
+struct AmeApplication<A> {
     context: RenderContext,
     window: Option<Arc<Window>>,
     surface: Option<RenderSurface<'static>>,
     engine: Option<Engine>,
     pointer_position: Option<(f64, f64)>,
+    app: A,
 }
 
-impl AmeApplication {
-    fn new() -> Self {
+impl<A: App> AmeApplication<A> {
+    fn new(app: A) -> Self {
         Self {
             context: RenderContext::new(),
             window: None,
             surface: None,
             engine: None,
             pointer_position: None,
+            app,
         }
     }
 
@@ -60,7 +63,7 @@ impl AmeApplication {
     }
 }
 
-impl ApplicationHandler for AmeApplication {
+impl<A: App> ApplicationHandler for AmeApplication<A> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         self.initialize(event_loop);
     }
@@ -86,12 +89,18 @@ impl ApplicationHandler for AmeApplication {
         }
 
         if let Some(ame_event) = event::translate(&event, self.pointer_position) {
+            self.app.on_event(&ame_event);
+            if !matches!(ame_event, AmeEvent::RedrawRequested)
+                && let Some(window) = &self.window
+            {
+                window.request_redraw();
+            }
             self.handle_ame_event(event_loop, &ame_event);
         }
     }
 }
 
-impl AmeApplication {
+impl<A: App> AmeApplication<A> {
     fn handle_ame_event(&mut self, event_loop: &ActiveEventLoop, event: &AmeEvent) {
         match event {
             AmeEvent::CloseRequested => event_loop.exit(),
@@ -105,8 +114,16 @@ impl AmeApplication {
             }
             AmeEvent::RedrawRequested => {
                 if let (Some(surface), Some(engine)) = (&mut self.surface, &mut self.engine) {
+                    let mut scene = vello::Scene::new();
+                    self.app.draw(
+                        &mut scene,
+                        Viewport {
+                            width: surface.config.width,
+                            height: surface.config.height,
+                        },
+                    );
                     engine
-                        .render(&self.context, surface)
+                        .render(&self.context, surface, &scene)
                         .unwrap_or_else(|error| panic!("{error}"));
                 }
             }
@@ -123,7 +140,7 @@ fn window_attributes() -> WindowAttributes {
 }
 
 /// Starts the native winit event loop and displays the first Vello frame.
-pub fn run() -> Result<(), winit::error::EventLoopError> {
+pub fn run<A: App + 'static>(app: A) -> Result<(), winit::error::EventLoopError> {
     let event_loop = EventLoop::new()?;
-    event_loop.run_app(&mut AmeApplication::new())
+    event_loop.run_app(&mut AmeApplication::new(app))
 }

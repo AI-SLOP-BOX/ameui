@@ -5,7 +5,6 @@ use vello::{AaConfig, Renderer, RendererOptions, Scene, peniko::Color, util::Ren
 /// Owns Vello's renderer and a scene that paints the window with Ame's starter color.
 pub struct Engine {
     renderer: Renderer,
-    scene: Scene,
 }
 
 impl Engine {
@@ -20,16 +19,7 @@ impl Engine {
             },
         )?;
 
-        let mut scene = Scene::new();
-        scene.fill(
-            vello::peniko::Fill::NonZero,
-            vello::kurbo::Affine::IDENTITY,
-            Color::from_rgb8(24, 27, 38),
-            None,
-            &vello::kurbo::Rect::new(0.0, 0.0, 1_000_000.0, 1_000_000.0),
-        );
-
-        Ok(Self { renderer, scene })
+        Ok(Self { renderer })
     }
 
     /// Draws the scene into Vello's surface texture, then presents it to the window.
@@ -37,6 +27,7 @@ impl Engine {
         &mut self,
         context: &vello::util::RenderContext,
         surface: &mut RenderSurface<'static>,
+        scene: &Scene,
     ) -> Result<(), RenderError> {
         let device = &context.devices[surface.dev_id];
         let width = surface.config.width;
@@ -45,7 +36,7 @@ impl Engine {
         self.renderer.render_to_texture(
             &device.device,
             &device.queue,
-            &self.scene,
+            scene,
             &surface.target_view,
             &vello::RenderParams {
                 base_color: Color::from_rgb8(24, 27, 38),

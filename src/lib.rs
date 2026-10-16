@@ -1,5 +1,6 @@
 //! Ame UI's platform and rendering foundation.
 
+pub mod app;
 pub mod core;
 pub mod event;
 
