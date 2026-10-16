@@ -1,12 +1,11 @@
 # Ame UI
 
-A small cross-platform window and rendering foundation written in Rust. The first
-milestone opens a native window with `winit` and paints its contents through
-`Vello` and `wgpu`.
+A cross-platform UI framework foundation written in Rust. The sample is a small
+Todo app rendered with `winit`, `Vello`, `wgpu`, Taffy, and cosmic-text.
 
 The project direction and versioned cross-language tree contract are recorded
 in [docs/architecture.md](docs/architecture.md). The current JSON Schema is
-[`schemas/ame-view-tree-v1.schema.json`](schemas/ame-view-tree-v1.schema.json).
+[`schemas/ame-view-tree-v2.schema.json`](schemas/ame-view-tree-v2.schema.json).
 
 ## Run
 
@@ -16,34 +15,31 @@ cargo run
 
 Implement `ame_ui::app::App` to receive `AmeEvent` values and add vector shapes to
 each `vello::Scene`. Use `ame_ui::layout::LayoutTree` to calculate Flexbox node
-positions and sizes. The example window centers a circle with Flexbox and changes
-its color when the primary pointer button is pressed.
+positions and sizes. The Todo sample supports adding and deleting items, direct
+keyboard input, Japanese IME preedit/commit, cursor movement, and text selection.
 
 The `App::view` method can return a declarative tree using `ame_ui::view!` and
 attach native Rust actions without writing IDs:
 
 ```rust
 fn view(&mut self) -> ame_ui::view::View {
-    let count = self.count.clone();
+    let draft = self.draft.clone();
+    let draft_for_input = draft.clone();
     ame_ui::view! {
         VStack {
-            Text(format!("Count: {}", self.count.get()))
-            If(self.count.get() > 0) {
-                Text("Count is positive")
-            } else {
-                Text("Press Add")
-            }
-            Button("Add").on_press(move |_| count.set(count.get() + 1))
+            TextField(draft.get(), "Task name")
+                .on_change(move |value| draft_for_input.set(value))
         }
     }
 }
 ```
 
 The runtime builds a versioned, serializable `ViewTree` from `view()` on each
-redraw, lays out `VStack` children with Taffy, and draws `Text` and `Button` using
-cosmic-text and Vello. Rust callbacks live in a separate runtime-local action
-registry and are replaced when the next view is built. Clicking a button invokes
-its callback and sends `AmeEvent::ButtonClicked(ViewId)` to `on_event`. These
+redraw, lays out `VStack` children with Taffy, and draws `Text`, `TextField`, and
+`Button` using cosmic-text and Vello. Rust callbacks live in a separate
+runtime-local action registry and are replaced when the next view is built. Clicking a button invokes
+its callback and sends `AmeEvent::ButtonClicked(ViewId)` to `on_event`. Text
+changes send `AmeEvent::TextFieldChanged(ViewId, String)`. These
 preorder IDs identify nodes only within the current tree; they are not state
 identity keys. `NodePath` is the persistent identity: static `VStack` children
 use structural slot segments, while dynamic collections use typed stable keys.
@@ -71,6 +67,9 @@ runtime-scoped and currently requires `Clone + PartialEq + Send` values.
 - `src/view.rs` defines the initial declarative view nodes and `view!` macro.
 - `src/lib.rs` exposes the core modules; `src/main.rs` starts the application.
 
-This is a rendering foundation, not yet a complete UI framework. Input
-normalization, layout, text, widgets, and mobile lifecycle handling remain
-future work.
+This is a small working prototype, not yet a complete UI framework. Input
+normalization and single-line text editing are early implementations. Text
+selection by mouse and keyboard is available; clipboard shortcuts, caret
+blinking, scrolling inside long fields, accessibility, and full platform input
+validation remain future work. Layout sizing, scroll containers, and mobile
+lifecycle handling are also still to come.

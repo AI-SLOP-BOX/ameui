@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use winit::{
-    event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent},
+    event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
     keyboard::Key,
 };
 
@@ -12,6 +12,14 @@ pub enum PointerButton {
     Secondary,
     Middle,
     Other(u16),
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KeyModifiers {
+    pub shift: bool,
+    pub control: bool,
+    pub alt: bool,
+    pub super_key: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -37,6 +45,7 @@ pub enum AmeEvent {
         y: f64,
     },
     ButtonClicked(crate::view::ViewId),
+    TextFieldChanged(crate::view::ViewId, String),
     PointerLeft,
     Scroll {
         delta_x: f64,
@@ -46,7 +55,14 @@ pub enum AmeEvent {
         key: String,
         pressed: bool,
         repeat: bool,
+        modifiers: KeyModifiers,
     },
+    TextInput(String),
+    ImePreedit {
+        text: String,
+        cursor_range: Option<(usize, usize)>,
+    },
+    ImeCommit(String),
     Focused(bool),
     RedrawRequested,
 }
@@ -54,6 +70,24 @@ pub enum AmeEvent {
 /// Converts a winit event into Ame's platform-independent event vocabulary.
 /// Unhandled platform events return `None` and remain private to the window layer.
 pub fn translate(event: &WindowEvent, pointer_position: Option<(f64, f64)>) -> Option<AmeEvent> {
+    translate_with_ime(event, pointer_position, false)
+}
+
+/// Translates a winit event while respecting whether the window IME is active.
+pub fn translate_with_ime(
+    event: &WindowEvent,
+    pointer_position: Option<(f64, f64)>,
+    ime_active: bool,
+) -> Option<AmeEvent> {
+    translate_with_modifiers(event, pointer_position, ime_active, KeyModifiers::default())
+}
+
+pub fn translate_with_modifiers(
+    event: &WindowEvent,
+    pointer_position: Option<(f64, f64)>,
+    ime_active: bool,
+    modifiers: KeyModifiers,
+) -> Option<AmeEvent> {
     Some(match event {
         WindowEvent::CloseRequested => AmeEvent::CloseRequested,
         WindowEvent::Resized(size) => AmeEvent::Resized {
@@ -88,6 +122,14 @@ pub fn translate(event: &WindowEvent, pointer_position: Option<(f64, f64)>) -> O
             AmeEvent::Scroll { delta_x, delta_y }
         }
         WindowEvent::KeyboardInput { event, .. } => {
+            if event.state == ElementState::Pressed
+                && !ime_active
+                && !modifiers.control
+                && !modifiers.super_key
+                && let Some(text) = &event.text
+            {
+                return Some(AmeEvent::TextInput(text.to_string()));
+            }
             let key = match &event.logical_key {
                 Key::Character(text) => text.to_string(),
                 key => format!("{key:?}"),
@@ -96,9 +138,17 @@ pub fn translate(event: &WindowEvent, pointer_position: Option<(f64, f64)>) -> O
                 key,
                 pressed: event.state == ElementState::Pressed,
                 repeat: event.repeat,
+                modifiers,
             }
         }
+        WindowEvent::Ime(Ime::Preedit(text, cursor_range)) => AmeEvent::ImePreedit {
+            text: text.clone(),
+            cursor_range: *cursor_range,
+        },
+        WindowEvent::Ime(Ime::Commit(text)) => AmeEvent::ImeCommit(text.clone()),
+        WindowEvent::Ime(Ime::Enabled | Ime::Disabled) => return None,
         WindowEvent::Focused(focused) => AmeEvent::Focused(*focused),
+        WindowEvent::ModifiersChanged(_) => return None,
         WindowEvent::RedrawRequested => AmeEvent::RedrawRequested,
         _ => return None,
     })

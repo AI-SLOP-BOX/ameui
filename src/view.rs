@@ -16,6 +16,7 @@ pub enum View {
     },
     Text(String),
     Button(ButtonView),
+    TextField(TextFieldView),
 }
 
 #[allow(non_snake_case)]
@@ -31,6 +32,11 @@ pub fn Text(text: impl ToString) -> View {
 #[allow(non_snake_case)]
 pub fn Button(label: impl Into<String>) -> ButtonView {
     ButtonView::new(label)
+}
+
+#[allow(non_snake_case)]
+pub fn TextField(value: impl ToString, placeholder: impl Into<String>) -> TextFieldView {
+    TextFieldView::new(value.to_string(), placeholder)
 }
 
 /// A stable, typed key for an element in a dynamic collection.
@@ -159,7 +165,7 @@ mod tests {
 
     fn validate_schema(tree: &ViewTree) {
         let schema: serde_json::Value =
-            serde_json::from_str(include_str!("../schemas/ame-view-tree-v1.schema.json"))
+            serde_json::from_str(include_str!("../schemas/ame-view-tree-v2.schema.json"))
                 .expect("schema JSON is valid");
         let validator = jsonschema::validator_for(&schema).expect("schema compiles");
         let serialized = serde_json::to_value(tree).expect("tree serializes");
@@ -170,9 +176,10 @@ mod tests {
     }
 
     #[test]
-    fn built_tree_matches_v1_json_schema_and_round_trips() {
+    fn built_tree_matches_v2_json_schema_and_round_trips() {
         let tree = View::VStack(vec![
             View::Text("Hello".to_owned()),
+            View::TextField(TextFieldView::new("draft", "Task name")),
             View::If {
                 condition: true,
                 then_view: Box::new(View::VStack(vec![View::Button(ButtonView::new("Save"))])),
@@ -202,8 +209,8 @@ mod tests {
         assert_eq!(
             tree.validate_version(),
             Err(UnsupportedViewTreeVersion {
-                found: 2,
-                supported: 1,
+                found: 3,
+                supported: 2,
             })
         );
     }
@@ -274,6 +281,34 @@ impl From<ButtonView> for View {
     }
 }
 
+/// A controlled single-line text input declaration.
+pub struct TextFieldView {
+    value: String,
+    placeholder: String,
+    on_change: Option<Box<dyn FnMut(String)>>,
+}
+
+impl TextFieldView {
+    pub fn new(value: impl Into<String>, placeholder: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            placeholder: placeholder.into(),
+            on_change: None,
+        }
+    }
+
+    pub fn on_change(mut self, action: impl FnMut(String) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+}
+
+impl From<TextFieldView> for View {
+    fn from(field: TextFieldView) -> Self {
+        Self::TextField(field)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PressEvent {
     pub x: f64,
@@ -284,12 +319,22 @@ pub struct PressEvent {
 #[derive(Default)]
 pub struct ActionRegistry {
     actions: HashMap<ViewId, Box<dyn FnMut(PressEvent)>>,
+    text_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
 }
 
 impl ActionRegistry {
     pub fn invoke(&mut self, id: ViewId, event: PressEvent) -> bool {
         if let Some(action) = self.actions.get_mut(&id) {
             action(event);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn invoke_text_change(&mut self, id: ViewId, value: String) -> bool {
+        if let Some(action) = self.text_changes.get_mut(&id) {
+            action(value);
             true
         } else {
             false
@@ -340,6 +385,7 @@ pub enum ViewKind {
     Conditional { branch: ConditionalBranch },
     Text(String),
     Button(String),
+    TextField { value: String, placeholder: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -349,7 +395,7 @@ pub struct ViewTree {
 }
 
 impl ViewTree {
-    pub const CURRENT_VERSION: u32 = 1;
+    pub const CURRENT_VERSION: u32 = 2;
 
     pub fn validate_version(&self) -> Result<(), UnsupportedViewTreeVersion> {
         if self.version == Self::CURRENT_VERSION {
@@ -470,6 +516,18 @@ fn build_node(
             }
             (ViewKind::Button(button.label), Vec::new())
         }
+        View::TextField(mut field) => {
+            if let Some(action) = field.on_change.take() {
+                actions.text_changes.insert(id, action);
+            }
+            (
+                ViewKind::TextField {
+                    value: field.value,
+                    placeholder: field.placeholder,
+                },
+                Vec::new(),
+            )
+        }
     };
     Ok(ViewNode {
         id,
@@ -503,6 +561,12 @@ macro_rules! view {
     (Button($($label:tt)*)) => {
         $crate::view::View::Button($crate::view::ButtonView::new($($label)*))
     };
+    (TextField($value:expr, $placeholder:expr) . on_change ($($action:tt)*)) => {
+        $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder).on_change($($action)*))
+    };
+    (TextField($value:expr, $placeholder:expr)) => {
+        $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder))
+    };
     (@children [$($built:expr,)*] ;) => {
         vec![$($built,)*]
     };
@@ -514,6 +578,12 @@ macro_rules! view {
     };
     (@children [$($built:expr,)*] ; Button($($label:tt)*) $($rest:tt)*) => {
         $crate::view!(@children [$($built,)* $crate::view::View::Button($crate::view::ButtonView::new($($label)*)),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; TextField($value:expr, $placeholder:expr) . on_change ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder).on_change($($action)*)),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; TextField($value:expr, $placeholder:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder)),] ; $($rest)*)
     };
     (@children [$($built:expr,)*] ; ForEach($items:expr, $key:expr, $content:expr) $($rest:tt)*) => {
         $crate::view!(@children [$($built,)* $crate::view::for_each($items, $key, $content),] ; $($rest)*)

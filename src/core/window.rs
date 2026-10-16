@@ -3,7 +3,7 @@ use std::sync::Arc;
 use vello::util::{RenderContext, RenderSurface};
 use winit::{
     application::ApplicationHandler,
-    dpi::LogicalSize,
+    dpi::{LogicalSize, PhysicalPosition, PhysicalSize},
     event::WindowEvent,
     event_loop::{ActiveEventLoop, EventLoop},
     window::{Window, WindowAttributes, WindowId},
@@ -11,7 +11,7 @@ use winit::{
 
 use super::engine::Engine;
 use crate::app::{App, Viewport};
-use crate::event::{self, AmeEvent};
+use crate::event::{self, AmeEvent, KeyModifiers};
 use crate::state::{StateContext, ViewStateStore};
 use crate::view::{ActionRegistry, PressEvent};
 use crate::widgets::WidgetRenderer;
@@ -26,6 +26,9 @@ struct AmeApplication<A> {
     surface: Option<RenderSurface<'static>>,
     engine: Option<Engine>,
     pointer_position: Option<(f64, f64)>,
+    ime_active: bool,
+    modifiers: KeyModifiers,
+    selecting_text: bool,
     app: A,
     widgets: WidgetRenderer,
     actions: ActionRegistry,
@@ -41,6 +44,9 @@ impl<A: App> AmeApplication<A> {
             surface: None,
             engine: None,
             pointer_position: None,
+            ime_active: false,
+            modifiers: KeyModifiers::default(),
+            selecting_text: false,
             app,
             widgets: WidgetRenderer::new(),
             actions: ActionRegistry::default(),
@@ -114,10 +120,33 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             self.pointer_position = None;
         }
 
-        if let Some(ame_event) = event::translate(&event, self.pointer_position) {
+        match &event {
+            WindowEvent::Ime(winit::event::Ime::Enabled) => self.ime_active = true,
+            WindowEvent::Ime(winit::event::Ime::Disabled) => self.ime_active = false,
+            WindowEvent::ModifiersChanged(modifiers) => {
+                let state = modifiers.state();
+                self.modifiers = KeyModifiers {
+                    shift: state.shift_key(),
+                    control: state.control_key(),
+                    alt: state.alt_key(),
+                    super_key: state.super_key(),
+                };
+            }
+            _ => {}
+        }
+
+        if let Some(ame_event) = event::translate_with_modifiers(
+            &event,
+            self.pointer_position,
+            self.ime_active,
+            self.modifiers,
+        ) {
             match ame_event {
                 AmeEvent::PointerMoved { x, y } => {
                     self.widgets.update_hover(x, y);
+                    if self.selecting_text {
+                        self.widgets.select_to(x);
+                    }
                 }
                 AmeEvent::PointerLeft => {
                     self.widgets.clear_hover();
@@ -165,9 +194,24 @@ impl<A: App> AmeApplication<A> {
                         width: surface.config.width,
                         height: surface.config.height,
                     };
+                    let had_text_focus = self.widgets.has_text_focus();
                     self.widgets
                         .draw(&mut scene, &tree, viewport, &mut self.view_state)
                         .unwrap_or_else(|error| panic!("widget layout failed: {error}"));
+                    if had_text_focus
+                        && !self.widgets.has_text_focus()
+                        && let Some(window) = &self.window
+                    {
+                        window.set_ime_allowed(false);
+                    }
+                    if let (Some(window), Some((x, y))) =
+                        (&self.window, self.widgets.ime_cursor_location())
+                    {
+                        window.set_ime_cursor_area(
+                            PhysicalPosition::new(x, y),
+                            PhysicalSize::new(1.0, 24.0),
+                        );
+                    }
                     self.app
                         .draw_with_state(&mut scene, viewport, &tree, &mut self.view_state);
                     engine
@@ -180,9 +224,56 @@ impl<A: App> AmeApplication<A> {
                 x,
                 y,
             } => {
+                let focus_changed = self.widgets.set_focus_at(*x, *y);
+                self.selecting_text = self.widgets.has_text_focus();
+                if let Some(window) = &self.window {
+                    let focused = self.widgets.has_text_focus();
+                    window.set_ime_allowed(focused);
+                    if focused {
+                        window.set_ime_purpose(winit::window::ImePurpose::Normal);
+                    }
+                    if focus_changed {
+                        window.request_redraw();
+                    }
+                }
                 if let Some(id) = self.widgets.button_at(*x, *y) {
                     self.actions.invoke(id, PressEvent { x: *x, y: *y });
                     self.app.on_event(&AmeEvent::ButtonClicked(id));
+                }
+            }
+            AmeEvent::PointerUp {
+                button: crate::event::PointerButton::Primary,
+                ..
+            } => self.selecting_text = false,
+            AmeEvent::TextInput(text) | AmeEvent::ImeCommit(text) => {
+                if let Some((id, value)) = self.widgets.insert_text(text) {
+                    self.actions.invoke_text_change(id, value.clone());
+                    self.app.on_event(&AmeEvent::TextFieldChanged(id, value));
+                }
+            }
+            AmeEvent::ImePreedit { text, cursor_range } => {
+                if self.widgets.update_preedit(text.clone(), *cursor_range)
+                    && let Some(window) = &self.window
+                {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } => {
+                if let Some((id, value)) = self.widgets.edit_key(key, *modifiers) {
+                    self.actions.invoke_text_change(id, value.clone());
+                    self.app.on_event(&AmeEvent::TextFieldChanged(id, value));
+                }
+            }
+            AmeEvent::Focused(false) => {
+                self.widgets.set_focus_at(-1.0, -1.0);
+                self.selecting_text = false;
+                if let Some(window) = &self.window {
+                    window.set_ime_allowed(false);
                 }
             }
             _ => {}
