@@ -9,6 +9,11 @@ use serde::{Deserialize, Serialize};
 pub enum View {
     VStack(Vec<View>),
     ForEach(Vec<(StableKey, View)>),
+    If {
+        condition: bool,
+        then_view: Box<View>,
+        else_view: Option<Box<View>>,
+    },
     Text(String),
     Button(ButtonView),
 }
@@ -90,6 +95,14 @@ pub struct NodePath {
 pub enum NodePathSegment {
     Slot(u32),
     Key(StableKey),
+    Branch(ConditionalBranch),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConditionalBranch {
+    Then,
+    Else,
 }
 
 impl NodePath {
@@ -102,6 +115,12 @@ impl NodePath {
     fn child_key(&self, key: StableKey) -> Self {
         let mut path = self.clone();
         path.segments.push(NodePathSegment::Key(key));
+        path
+    }
+
+    fn branch(&self, branch: ConditionalBranch) -> Self {
+        let mut path = self.clone();
+        path.segments.push(NodePathSegment::Branch(branch));
         path
     }
 }
@@ -230,6 +249,7 @@ pub struct ViewId(pub u64);
 pub enum ViewKind {
     VStack,
     ForEach,
+    Conditional { branch: ConditionalBranch },
     Text(String),
     Button(String),
 }
@@ -242,6 +262,19 @@ pub struct ViewTree {
 
 impl ViewTree {
     pub const CURRENT_VERSION: u32 = 1;
+
+    pub fn node_paths(&self) -> impl Iterator<Item = &NodePath> {
+        fn collect<'a>(node: &'a ViewNode, paths: &mut Vec<&'a NodePath>) {
+            paths.push(&node.identity);
+            for child in &node.children {
+                collect(child, paths);
+            }
+        }
+
+        let mut paths = Vec::new();
+        collect(&self.root, &mut paths);
+        paths.into_iter()
+    }
 }
 
 fn build_node(
@@ -281,6 +314,25 @@ fn build_node(
                 )?);
             }
             (ViewKind::ForEach, nodes)
+        }
+        View::If {
+            condition,
+            then_view,
+            else_view,
+        } => {
+            let (branch, active_view) = if condition {
+                (ConditionalBranch::Then, Some(*then_view))
+            } else {
+                (ConditionalBranch::Else, else_view.map(|view| *view))
+            };
+            let children = active_view
+                .map(|child| {
+                    build_node(child, next_id, actions, &identity.branch(branch))
+                        .map(|node| vec![node])
+                })
+                .transpose()?
+                .unwrap_or_default();
+            (ViewKind::Conditional { branch }, children)
         }
         View::Text(text) => (ViewKind::Text(text), Vec::new()),
         View::Button(mut button) => {
@@ -339,5 +391,12 @@ macro_rules! view {
     };
     (@children [$($built:expr,)*] ; VStack { $($nested:tt)* } $($rest:tt)*) => {
         $crate::view!(@children [$($built,)* $crate::view::View::VStack($crate::view!(@children [] ; $($nested)*)),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; If($($condition:tt)*) { $($then:tt)* } else { $($otherwise:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::view::View::If {
+            condition: ($($condition)*),
+            then_view: Box::new($crate::view::View::VStack($crate::view!(@children [] ; $($then)*))),
+            else_view: Some(Box::new($crate::view::View::VStack($crate::view!(@children [] ; $($otherwise)*)))),
+        },] ; $($rest)*)
     };
 }

@@ -16,6 +16,11 @@ impl App for DemoApp {
         ame_ui::view! {
             VStack {
                 Text(format!("カウント: {}", self.count.get()))
+                If(self.count.get() > 0) {
+                    Text("条件が成立しています")
+                } else {
+                    Text("ボタンを押してください")
+                }
                 Button("増やす").on_press(move |_| {
                     count.set(count.get() + 1);
                 })

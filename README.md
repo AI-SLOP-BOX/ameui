@@ -24,6 +24,11 @@ fn view(&mut self) -> ame_ui::view::View {
     ame_ui::view! {
         VStack {
             Text(format!("Count: {}", self.count.get()))
+            If(self.count.get() > 0) {
+                Text("Count is positive")
+            } else {
+                Text("Press Add")
+            }
             Button("Add").on_press(move |_| count.set(count.get() + 1))
         }
     }
@@ -39,15 +44,18 @@ preorder IDs identify nodes only within the current tree; they are not state
 identity keys. `NodePath` is the persistent identity: static `VStack` children
 use structural slot segments, while dynamic collections use typed stable keys.
 Use `ForEach(items, |item| item.id, |item| ...)` inside `view!`; duplicate keys
-within one collection are rejected when the tree is built. A future `.ui`
-frontend can produce the same versioned tree and bind its actions in the host
-language.
+within one collection are rejected when the tree is built. `If(condition) { ... }
+else { ... }` scopes descendants under a `Then` or `Else` path segment. The
+`ViewStateStore` retains typed state by `NodePath`, and the runtime prunes paths
+that leave the active tree. Apps can access it from `view_with_state` and
+`draw_with_state`. A future `.ui` frontend can produce the same versioned tree
+and bind its actions in the host language.
 
 Create state through the context passed to `run_with`. `State::set` and
 `State::update` send a coalesced event-loop notification when the value changes;
-the next redraw calls `view()` again. Pointer movement still requests redraws for
-future hover feedback. This state API is runtime-scoped and currently requires
-`Clone + PartialEq + Send` values.
+the next redraw calls `view_with_state()` again. Button hover is also held as
+node-scoped state, so it follows the same invalidation path. This state API is
+runtime-scoped and currently requires `Clone + PartialEq + Send` values.
 
 ## Source layout
 

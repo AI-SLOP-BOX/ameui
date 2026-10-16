@@ -12,13 +12,14 @@ use vello::{
 use crate::{
     app::Viewport,
     layout::{FlexStyle, LayoutSize, LayoutTree, length},
-    view::{NodePath, ViewId, ViewKind, ViewNode, ViewTree},
+    state::{State, ViewStateStore},
+    view::{ViewId, ViewKind, ViewNode, ViewTree},
 };
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 struct ButtonBounds {
     id: ViewId,
-    identity: NodePath,
+    hovered: State<bool>,
     x: f32,
     y: f32,
     width: f32,
@@ -31,7 +32,6 @@ pub struct WidgetRenderer {
     swash_cache: SwashCache,
     button_bounds: Vec<ButtonBounds>,
     layout_nodes: HashMap<ViewId, taffy::NodeId>,
-    hovered: Option<NodePath>,
 }
 
 impl Default for WidgetRenderer {
@@ -41,7 +41,6 @@ impl Default for WidgetRenderer {
             swash_cache: SwashCache::new(),
             button_bounds: Vec::new(),
             layout_nodes: HashMap::new(),
-            hovered: None,
         }
     }
 }
@@ -57,6 +56,7 @@ impl WidgetRenderer {
         scene: &mut Scene,
         tree: &ViewTree,
         viewport: Viewport,
+        states: &mut ViewStateStore,
     ) -> Result<(), String> {
         self.button_bounds.clear();
         self.layout_nodes.clear();
@@ -75,35 +75,32 @@ impl WidgetRenderer {
             &[content],
         )?;
         layout.compute(root, viewport.width as f32, viewport.height as f32)?;
-        self.paint_node(scene, &layout, &tree.root)?;
-        if self.hovered.as_ref().is_some_and(|hovered| {
-            !self
-                .button_bounds
-                .iter()
-                .any(|button| &button.identity == hovered)
-        }) {
-            self.hovered = None;
-        }
+        self.paint_node(scene, &layout, &tree.root, states)?;
         Ok(())
     }
 
     /// Updates persistent hover state using a structural node identity.
     pub fn update_hover(&mut self, x: f64, y: f64) -> bool {
-        let next = self
-            .button_bounds
-            .iter()
-            .rev()
-            .find(|bounds| contains(bounds, x, y))
-            .map(|bounds| bounds.identity.clone());
-        if next == self.hovered {
-            return false;
+        let mut changed = false;
+        for bounds in &self.button_bounds {
+            let hovered = contains(bounds, x, y);
+            if bounds.hovered.get() != hovered {
+                bounds.hovered.set(hovered);
+                changed = true;
+            }
         }
-        self.hovered = next;
-        true
+        changed
     }
 
     pub fn clear_hover(&mut self) -> bool {
-        self.hovered.take().is_some()
+        let mut changed = false;
+        for bounds in &self.button_bounds {
+            if bounds.hovered.get() {
+                bounds.hovered.set(false);
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// Returns the topmost button containing a point in physical window pixels.
@@ -121,7 +118,7 @@ impl WidgetRenderer {
         node: &ViewNode,
     ) -> Result<taffy::NodeId, String> {
         let layout_node = match &node.kind {
-            ViewKind::VStack | ViewKind::ForEach => {
+            ViewKind::VStack | ViewKind::ForEach | ViewKind::Conditional { .. } => {
                 let children = node
                     .children
                     .iter()
@@ -192,6 +189,7 @@ impl WidgetRenderer {
         scene: &mut Scene,
         layout: &LayoutTree,
         node: &ViewNode,
+        states: &mut ViewStateStore,
     ) -> Result<(), String> {
         let layout_node = *self
             .layout_nodes
@@ -201,9 +199,9 @@ impl WidgetRenderer {
         let x = bounds.location.x;
         let y = bounds.location.y;
         match &node.kind {
-            ViewKind::VStack | ViewKind::ForEach => {
+            ViewKind::VStack | ViewKind::ForEach | ViewKind::Conditional { .. } => {
                 for child in &node.children {
-                    self.paint_node(scene, layout, child)?;
+                    self.paint_node(scene, layout, child, states)?;
                 }
             }
             ViewKind::Text(text) => {
@@ -219,6 +217,9 @@ impl WidgetRenderer {
                 );
             }
             ViewKind::Button(label) => {
+                let hovered = states
+                    .state_for(&node.identity, false)
+                    .map_err(|error| error.to_string())?;
                 let rect = RoundedRect::new(
                     f64::from(x),
                     f64::from(y),
@@ -226,7 +227,7 @@ impl WidgetRenderer {
                     f64::from(y + bounds.size.height),
                     12.0,
                 );
-                let fill = if self.hovered.as_ref() == Some(&node.identity) {
+                let fill = if hovered.get() {
                     Color::from_rgb8(86, 116, 168)
                 } else {
                     Color::from_rgb8(67, 91, 133)
@@ -234,7 +235,7 @@ impl WidgetRenderer {
                 scene.fill(Fill::NonZero, Affine::IDENTITY, fill, None, &rect);
                 self.button_bounds.push(ButtonBounds {
                     id: node.id,
-                    identity: node.identity.clone(),
+                    hovered,
                     x,
                     y,
                     width: bounds.size.width,

@@ -12,7 +12,7 @@ use winit::{
 use super::engine::Engine;
 use crate::app::{App, Viewport};
 use crate::event::{self, AmeEvent};
-use crate::state::StateContext;
+use crate::state::{StateContext, ViewStateStore};
 use crate::view::{ActionRegistry, PressEvent};
 use crate::widgets::WidgetRenderer;
 
@@ -30,10 +30,11 @@ struct AmeApplication<A> {
     widgets: WidgetRenderer,
     actions: ActionRegistry,
     state_context: StateContext,
+    view_state: ViewStateStore,
 }
 
 impl<A: App> AmeApplication<A> {
-    fn new(app: A, state_context: StateContext) -> Self {
+    fn new(app: A, state_context: StateContext, view_state: ViewStateStore) -> Self {
         Self {
             context: RenderContext::new(),
             window: None,
@@ -44,6 +45,7 @@ impl<A: App> AmeApplication<A> {
             widgets: WidgetRenderer::new(),
             actions: ActionRegistry::default(),
             state_context,
+            view_state,
         }
     }
 
@@ -152,19 +154,22 @@ impl<A: App> AmeApplication<A> {
                     let mut scene = vello::Scene::new();
                     let built_view = self
                         .app
-                        .view()
+                        .view_with_state(&mut self.view_state)
                         .build()
                         .unwrap_or_else(|error| panic!("invalid view tree: {error}"));
                     let tree = built_view.tree;
+                    let active_paths = tree.node_paths().cloned().collect();
+                    self.view_state.retain_paths(&active_paths);
                     self.actions = built_view.actions;
                     let viewport = Viewport {
                         width: surface.config.width,
                         height: surface.config.height,
                     };
                     self.widgets
-                        .draw(&mut scene, &tree, viewport)
+                        .draw(&mut scene, &tree, viewport, &mut self.view_state)
                         .unwrap_or_else(|error| panic!("widget layout failed: {error}"));
-                    self.app.draw(&mut scene, viewport, &tree);
+                    self.app
+                        .draw_with_state(&mut scene, viewport, &tree, &mut self.view_state);
                     engine
                         .render(&self.context, surface, &scene)
                         .unwrap_or_else(|error| panic!("{error}"));
@@ -204,5 +209,6 @@ pub fn run_with<A: App + 'static>(
     let state_context = StateContext::default();
     state_context.bind(event_loop.create_proxy());
     let app = app_factory(&state_context);
-    event_loop.run_app(&mut AmeApplication::new(app, state_context))
+    let view_state = state_context.view_state_store();
+    event_loop.run_app(&mut AmeApplication::new(app, state_context, view_state))
 }

@@ -1,13 +1,18 @@
 //! Thread-safe state values that invalidate the current application on change.
 
-use std::sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
+use std::{
+    any::Any,
+    collections::{HashMap, HashSet},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use winit::event_loop::EventLoopProxy;
 
 use crate::core::window::RuntimeEvent;
+use crate::view::NodePath;
 
 /// Creates state values that notify an Ame runtime when their value changes.
 #[derive(Clone, Default)]
@@ -37,7 +42,68 @@ impl StateContext {
             invalidator: Arc::clone(&self.invalidator),
         }
     }
+
+    pub fn view_state_store(&self) -> ViewStateStore {
+        ViewStateStore {
+            invalidator: Arc::clone(&self.invalidator),
+            values: HashMap::new(),
+        }
+    }
 }
+
+/// Stores widget-local state under stable structural identities.
+pub struct ViewStateStore {
+    invalidator: Arc<Invalidator>,
+    values: HashMap<NodePath, Box<dyn Any + Send>>,
+}
+
+impl ViewStateStore {
+    /// Returns the existing state for a node, or creates it with `initial`.
+    pub fn state_for<T>(&mut self, path: &NodePath, initial: T) -> Result<State<T>, StateStoreError>
+    where
+        T: Clone + PartialEq + Send + 'static,
+    {
+        if let Some(value) = self.values.get(path) {
+            return value
+                .downcast_ref::<State<T>>()
+                .cloned()
+                .ok_or_else(|| StateStoreError {
+                    path: path.clone(),
+                    expected_type: std::any::type_name::<T>(),
+                });
+        }
+
+        let state = State {
+            value: Arc::new(Mutex::new(initial)),
+            invalidator: Arc::clone(&self.invalidator),
+        };
+        self.values.insert(path.clone(), Box::new(state.clone()));
+        Ok(state)
+    }
+
+    /// Drops state for nodes that are no longer present in the current tree.
+    pub fn retain_paths(&mut self, active: &HashSet<NodePath>) {
+        self.values.retain(|path, _| active.contains(path));
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StateStoreError {
+    pub path: NodePath,
+    pub expected_type: &'static str,
+}
+
+impl std::fmt::Display for StateStoreError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "state type mismatch at {:?}; requested {}",
+            self.path, self.expected_type
+        )
+    }
+}
+
+impl std::error::Error for StateStoreError {}
 
 struct Invalidator {
     proxy: Mutex<Option<EventLoopProxy<RuntimeEvent>>>,
