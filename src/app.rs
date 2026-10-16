@@ -3,6 +3,8 @@
 use crate::event::AmeEvent;
 use crate::view::{View, ViewTree};
 
+pub use crate::state::{State, StateContext};
+
 /// The current drawable area, in physical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Viewport {
@@ -30,6 +32,13 @@ pub trait App {
 /// Start an Ame application using the native winit event loop.
 pub fn run<A: App + 'static>(app: A) -> Result<(), winit::error::EventLoopError> {
     crate::core::window::run(app)
+}
+
+/// Start an app factory with a state context connected to the event loop.
+pub fn run_with<A: App + 'static>(
+    app: impl FnOnce(&StateContext) -> A,
+) -> Result<(), winit::error::EventLoopError> {
+    crate::core::window::run_with(app)
 }
 
 /// Vector geometry and colors available to app implementations.

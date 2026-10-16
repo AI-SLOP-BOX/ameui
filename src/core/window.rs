@@ -12,8 +12,13 @@ use winit::{
 use super::engine::Engine;
 use crate::app::{App, Viewport};
 use crate::event::{self, AmeEvent};
+use crate::state::StateContext;
 use crate::view::{ActionRegistry, PressEvent};
 use crate::widgets::WidgetRenderer;
+
+pub(crate) enum RuntimeEvent {
+    StateChanged,
+}
 
 struct AmeApplication<A> {
     context: RenderContext,
@@ -24,10 +29,11 @@ struct AmeApplication<A> {
     app: A,
     widgets: WidgetRenderer,
     actions: ActionRegistry,
+    state_context: StateContext,
 }
 
 impl<A: App> AmeApplication<A> {
-    fn new(app: A) -> Self {
+    fn new(app: A, state_context: StateContext) -> Self {
         Self {
             context: RenderContext::new(),
             window: None,
@@ -37,6 +43,7 @@ impl<A: App> AmeApplication<A> {
             app,
             widgets: WidgetRenderer::new(),
             actions: ActionRegistry::default(),
+            state_context,
         }
     }
 
@@ -69,9 +76,20 @@ impl<A: App> AmeApplication<A> {
     }
 }
 
-impl<A: App> ApplicationHandler for AmeApplication<A> {
+impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         self.initialize(event_loop);
+    }
+
+    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: RuntimeEvent) {
+        match event {
+            RuntimeEvent::StateChanged => {
+                self.state_context.clear_pending();
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+        }
     }
 
     fn window_event(
@@ -96,8 +114,10 @@ impl<A: App> ApplicationHandler for AmeApplication<A> {
 
         if let Some(ame_event) = event::translate(&event, self.pointer_position) {
             self.app.on_event(&ame_event);
-            if !matches!(ame_event, AmeEvent::RedrawRequested)
-                && let Some(window) = &self.window
+            if matches!(
+                ame_event,
+                AmeEvent::PointerMoved { .. } | AmeEvent::PointerLeft
+            ) && let Some(window) = &self.window
             {
                 window.request_redraw();
             }
@@ -161,6 +181,15 @@ fn window_attributes() -> WindowAttributes {
 
 /// Starts the native winit event loop and displays the first Vello frame.
 pub fn run<A: App + 'static>(app: A) -> Result<(), winit::error::EventLoopError> {
-    let event_loop = EventLoop::new()?;
-    event_loop.run_app(&mut AmeApplication::new(app))
+    run_with(|_| app)
+}
+
+pub fn run_with<A: App + 'static>(
+    app_factory: impl FnOnce(&StateContext) -> A,
+) -> Result<(), winit::error::EventLoopError> {
+    let event_loop = EventLoop::<RuntimeEvent>::with_user_event().build()?;
+    let state_context = StateContext::default();
+    state_context.bind(event_loop.create_proxy());
+    let app = app_factory(&state_context);
+    event_loop.run_app(&mut AmeApplication::new(app, state_context))
 }

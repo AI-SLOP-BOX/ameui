@@ -39,6 +39,12 @@ preorder IDs identify nodes only within the current tree; they are not state
 identity keys. A future `.ui` frontend can produce the same tree and bind its
 actions in the host language.
 
+Create state through the context passed to `run_with`. `State::set` and
+`State::update` send a coalesced event-loop notification when the value changes;
+the next redraw calls `view()` again. Pointer movement still requests redraws for
+future hover feedback. This state API is runtime-scoped and currently requires
+`Clone + PartialEq + Send` values.
+
 ## Source layout
 
 - `src/core/window.rs` owns the winit event loop, window, and render surface.

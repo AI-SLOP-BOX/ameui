@@ -1,19 +1,17 @@
-use std::{cell::Cell, rc::Rc};
-
 use ame_ui::{
-    app::{self, App},
+    app::{self, App, State},
     event::AmeEvent,
 };
 
 struct DemoApp {
-    count: Rc<Cell<u32>>,
+    count: State<u32>,
 }
 
 impl App for DemoApp {
     fn on_event(&mut self, _event: &AmeEvent) {}
 
     fn view(&mut self) -> ame_ui::view::View {
-        let count = Rc::clone(&self.count);
+        let count = self.count.clone();
         ame_ui::view! {
             VStack {
                 Text(format!("カウント: {}", self.count.get()))
@@ -26,7 +24,7 @@ impl App for DemoApp {
 }
 
 fn main() -> Result<(), winit::error::EventLoopError> {
-    app::run(DemoApp {
-        count: Rc::new(Cell::new(0)),
+    app::run_with(|context| DemoApp {
+        count: context.state(0),
     })
 }
