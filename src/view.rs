@@ -153,6 +153,86 @@ impl std::fmt::Display for ViewBuildError {
 
 impl std::error::Error for ViewBuildError {}
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn validate_schema(tree: &ViewTree) {
+        let schema: serde_json::Value =
+            serde_json::from_str(include_str!("../schemas/ame-view-tree-v1.schema.json"))
+                .expect("schema JSON is valid");
+        let validator = jsonschema::validator_for(&schema).expect("schema compiles");
+        let serialized = serde_json::to_value(tree).expect("tree serializes");
+        assert!(
+            validator.is_valid(&serialized),
+            "invalid tree: {serialized:#}"
+        );
+    }
+
+    #[test]
+    fn built_tree_matches_v1_json_schema_and_round_trips() {
+        let tree = View::VStack(vec![
+            View::Text("Hello".to_owned()),
+            View::If {
+                condition: true,
+                then_view: Box::new(View::VStack(vec![View::Button(ButtonView::new("Save"))])),
+                else_view: Some(Box::new(View::Text("Hidden".to_owned()))),
+            },
+            for_each(
+                vec![("one", "First"), ("two", "Second")],
+                |item| item.0,
+                |item| View::Text(item.1.to_owned()),
+            ),
+        ])
+        .build()
+        .expect("view builds")
+        .tree;
+
+        validate_schema(&tree);
+        let json = serde_json::to_string(&tree).expect("tree serializes");
+        let restored: ViewTree = serde_json::from_str(&json).expect("tree deserializes");
+        assert_eq!(restored, tree);
+        restored.validate_version().expect("version is supported");
+    }
+
+    #[test]
+    fn unsupported_tree_versions_are_rejected() {
+        let mut tree = View::Text("hello".to_owned()).build().unwrap().tree;
+        tree.version += 1;
+        assert_eq!(
+            tree.validate_version(),
+            Err(UnsupportedViewTreeVersion {
+                found: 2,
+                supported: 1,
+            })
+        );
+    }
+
+    #[test]
+    fn duplicate_and_unsafe_numeric_keys_fail_tree_build() {
+        let duplicate = View::ForEach(vec![
+            (StableKey::from("same"), View::Text("a".to_owned())),
+            (StableKey::from("same"), View::Text("b".to_owned())),
+        ])
+        .build();
+        assert!(matches!(
+            duplicate,
+            Err(ViewBuildError::DuplicateKey { .. })
+        ));
+
+        let unsafe_key = for_each(
+            [9_007_199_254_740_992_u64],
+            |value| *value,
+            |value| View::Text(value.to_string()),
+        )
+        .build();
+        assert!(matches!(
+            unsafe_key,
+            Err(ViewBuildError::UnsafeIntegerKey { .. })
+        ));
+    }
+}
+
 /// Creates keyed dynamic children. Keys must be unique within this collection.
 pub fn for_each<T, K, I, V>(items: I, key: impl Fn(&T) -> K, content: impl Fn(T) -> V) -> View
 where
@@ -271,6 +351,17 @@ pub struct ViewTree {
 impl ViewTree {
     pub const CURRENT_VERSION: u32 = 1;
 
+    pub fn validate_version(&self) -> Result<(), UnsupportedViewTreeVersion> {
+        if self.version == Self::CURRENT_VERSION {
+            Ok(())
+        } else {
+            Err(UnsupportedViewTreeVersion {
+                found: self.version,
+                supported: Self::CURRENT_VERSION,
+            })
+        }
+    }
+
     pub fn node_paths(&self) -> impl Iterator<Item = &NodePath> {
         fn collect<'a>(node: &'a ViewNode, paths: &mut Vec<&'a NodePath>) {
             paths.push(&node.identity);
@@ -284,6 +375,24 @@ impl ViewTree {
         paths.into_iter()
     }
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnsupportedViewTreeVersion {
+    pub found: u32,
+    pub supported: u32,
+}
+
+impl std::fmt::Display for UnsupportedViewTreeVersion {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "unsupported Ame UI tree version {}; this runtime supports version {}",
+            self.found, self.supported
+        )
+    }
+}
+
+impl std::error::Error for UnsupportedViewTreeVersion {}
 
 fn build_node(
     view: View,

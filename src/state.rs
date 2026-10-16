@@ -199,3 +199,72 @@ where
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::view::{NodePathSegment, StableKey};
+
+    fn keyed_path(key: &str) -> NodePath {
+        NodePath {
+            segments: vec![NodePathSegment::Key(StableKey::from(key))],
+        }
+    }
+
+    #[test]
+    fn keyed_state_stays_with_its_item_when_order_changes() {
+        let context = StateContext::default();
+        let mut store = context.view_state_store();
+        let apple = keyed_path("apple");
+        let orange = keyed_path("orange");
+
+        store.state_for(&apple, 0_u32).unwrap().set(7);
+        store.state_for(&orange, 0_u32).unwrap().set(3);
+
+        // Build in reverse order, as after a keyed collection reorder.
+        assert_eq!(store.state_for(&orange, 0_u32).unwrap().get(), 3);
+        assert_eq!(store.state_for(&apple, 0_u32).unwrap().get(), 7);
+    }
+
+    #[test]
+    fn removed_state_is_pruned_and_recreated_from_its_initial_value() {
+        let context = StateContext::default();
+        let mut store = context.view_state_store();
+        let removed = keyed_path("removed");
+        store
+            .state_for(&removed, String::from("initial"))
+            .unwrap()
+            .set("edited".into());
+
+        store.retain_paths(&HashSet::new());
+
+        assert_eq!(
+            store
+                .state_for(&removed, String::from("initial"))
+                .unwrap()
+                .get(),
+            "initial"
+        );
+    }
+
+    #[test]
+    fn conditional_branches_have_distinct_state_and_inactive_state_is_pruned() {
+        let context = StateContext::default();
+        let mut store = context.view_state_store();
+        let then_path = NodePath {
+            segments: vec![NodePathSegment::Branch(
+                crate::view::ConditionalBranch::Then,
+            )],
+        };
+        let else_path = NodePath {
+            segments: vec![NodePathSegment::Branch(
+                crate::view::ConditionalBranch::Else,
+            )],
+        };
+
+        store.state_for(&then_path, 0_u32).unwrap().set(10);
+        store.retain_paths(&HashSet::from([else_path.clone()]));
+        assert_eq!(store.state_for(&else_path, 0_u32).unwrap().get(), 0);
+        assert_eq!(store.state_for(&then_path, 0_u32).unwrap().get(), 0);
+    }
+}

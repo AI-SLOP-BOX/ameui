@@ -15,6 +15,13 @@ own runtime. A non-Rust frontend therefore needs a host binding mechanism, but
 does not need a separate rendering tree. The contract does not promise that
 every future frontend can avoid host or platform integration code.
 
+For portable actions, the tree should eventually carry a stable symbolic action
+reference (for example, a button's `press` event names `save_document`) while
+the host separately registers that name to executable code. Rust closures stay
+in the Rust runtime and are never serialized. This event-binding extension is
+not part of v1 and requires a deliberate schema version change; do not put
+language-specific callback data into the shared tree.
+
 The tree uses tagged JSON objects rather than language-specific enums. Text is
 UTF-8. `id` is an ephemeral, nonnegative safe JSON integer and must not be
 persisted as state identity. `identity` is a structural path. Static children
