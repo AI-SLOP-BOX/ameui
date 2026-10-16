@@ -5,4 +5,4 @@ pub mod core;
 pub mod event;
 pub mod layout;
 pub mod view;
-
+pub mod widgets;

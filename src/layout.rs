@@ -24,7 +24,9 @@ impl LayoutTree {
     }
 
     pub fn new_leaf(&mut self, style: Style) -> Result<NodeId, String> {
-        self.tree.new_leaf(style).map_err(|error| format!("{error:?}"))
+        self.tree
+            .new_leaf(style)
+            .map_err(|error| format!("{error:?}"))
     }
 
     pub fn new_with_children(
@@ -38,12 +40,7 @@ impl LayoutTree {
     }
 
     /// Computes a root layout constrained to the given viewport dimensions.
-    pub fn compute(
-        &mut self,
-        root: NodeId,
-        width: f32,
-        height: f32,
-    ) -> Result<(), String> {
+    pub fn compute(&mut self, root: NodeId, width: f32, height: f32) -> Result<(), String> {
         self.tree
             .compute_layout(
                 root,
@@ -67,8 +64,7 @@ impl LayoutTree {
     }
 }
 
-/// Re-export Taffy's style vocabulary for constructing layout nodes.
-pub use taffy::{AlignItems, FlexDirection, JustifyContent, Style as FlexStyle, prelude::length};
 pub use taffy::NodeId as LayoutNode;
 pub use taffy::geometry::Size as LayoutSize;
-
+/// Re-export Taffy's style vocabulary for constructing layout nodes.
+pub use taffy::{AlignItems, FlexDirection, JustifyContent, Style as FlexStyle, prelude::length};

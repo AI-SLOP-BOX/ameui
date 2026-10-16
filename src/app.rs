@@ -34,4 +34,3 @@ pub fn run<A: App + 'static>(app: A) -> Result<(), winit::error::EventLoopError>
 
 /// Vector geometry and colors available to app implementations.
 pub use vello::{kurbo, peniko};
-

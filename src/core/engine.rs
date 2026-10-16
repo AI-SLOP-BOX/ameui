@@ -61,11 +61,12 @@ impl Engine {
             }
         };
 
-        let mut encoder = device
-            .device
-            .create_command_encoder(&vello::wgpu::CommandEncoderDescriptor {
-                label: Some("ame-ui surface blit"),
-            });
+        let mut encoder =
+            device
+                .device
+                .create_command_encoder(&vello::wgpu::CommandEncoderDescriptor {
+                    label: Some("ame-ui surface blit"),
+                });
         surface.blitter.copy(
             &device.device,
             &mut encoder,

@@ -6,6 +6,7 @@ description = "A cross-platform UI foundation built with winit, wgpu, and Vello.
 license = "MIT OR Apache-2.0"
 
 [dependencies]
+cosmic-text = "0.19"
 pollster = "0.4"
 taffy = "0.15"
 vello = "0.11"

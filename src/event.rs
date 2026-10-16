@@ -16,12 +16,30 @@ pub enum PointerButton {
 #[derive(Debug, Clone, PartialEq)]
 pub enum AmeEvent {
     CloseRequested,
-    Resized { width: u32, height: u32 },
-    PointerMoved { x: f64, y: f64 },
-    PointerDown { button: PointerButton, x: f64, y: f64 },
-    PointerUp { button: PointerButton, x: f64, y: f64 },
+    Resized {
+        width: u32,
+        height: u32,
+    },
+    PointerMoved {
+        x: f64,
+        y: f64,
+    },
+    PointerDown {
+        button: PointerButton,
+        x: f64,
+        y: f64,
+    },
+    PointerUp {
+        button: PointerButton,
+        x: f64,
+        y: f64,
+    },
+    ButtonClicked(crate::view::ViewId),
     PointerLeft,
-    Scroll { delta_x: f64, delta_y: f64 },
+    Scroll {
+        delta_x: f64,
+        delta_y: f64,
+    },
     Key {
         key: String,
         pressed: bool,
@@ -33,10 +51,7 @@ pub enum AmeEvent {
 
 /// Converts a winit event into Ame's platform-independent event vocabulary.
 /// Unhandled platform events return `None` and remain private to the window layer.
-pub fn translate(
-    event: &WindowEvent,
-    pointer_position: Option<(f64, f64)>,
-) -> Option<AmeEvent> {
+pub fn translate(event: &WindowEvent, pointer_position: Option<(f64, f64)>) -> Option<AmeEvent> {
     Some(match event {
         WindowEvent::CloseRequested => AmeEvent::CloseRequested,
         WindowEvent::Resized(size) => AmeEvent::Resized {

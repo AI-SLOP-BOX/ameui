@@ -28,9 +28,11 @@ fn view(&mut self) -> ame_ui::view::View {
 }
 ```
 
-The runtime builds a typed tree from `view()` on each redraw and makes it
-available to the transitional custom `draw` hook. Text shaping, built-in widget
-rendering, button hit testing, and persistent state are not connected yet.
+The runtime builds a typed tree from `view()` on each redraw, lays out `VStack`
+children with Taffy, and draws `Text` and `Button` using cosmic-text and Vello.
+Clicking a button sends `AmeEvent::ButtonClicked(ViewId)` to `on_event`. The
+built-in widgets are an initial implementation; persistent state across changing
+tree structure and richer styling are still future work.
 
 ## Source layout
 

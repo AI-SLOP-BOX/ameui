@@ -12,6 +12,7 @@ use winit::{
 use super::engine::Engine;
 use crate::app::{App, Viewport};
 use crate::event::{self, AmeEvent};
+use crate::widgets::WidgetRenderer;
 
 struct AmeApplication<A> {
     context: RenderContext,
@@ -20,6 +21,7 @@ struct AmeApplication<A> {
     engine: Option<Engine>,
     pointer_position: Option<(f64, f64)>,
     app: A,
+    widgets: WidgetRenderer,
 }
 
 impl<A: App> AmeApplication<A> {
@@ -31,6 +33,7 @@ impl<A: App> AmeApplication<A> {
             engine: None,
             pointer_position: None,
             app,
+            widgets: WidgetRenderer::new(),
         }
     }
 
@@ -116,17 +119,26 @@ impl<A: App> AmeApplication<A> {
                 if let (Some(surface), Some(engine)) = (&mut self.surface, &mut self.engine) {
                     let mut scene = vello::Scene::new();
                     let tree = self.app.view().into_tree();
-                    self.app.draw(
-                        &mut scene,
-                        Viewport {
-                            width: surface.config.width,
-                            height: surface.config.height,
-                        },
-                        &tree,
-                    );
+                    let viewport = Viewport {
+                        width: surface.config.width,
+                        height: surface.config.height,
+                    };
+                    self.widgets
+                        .draw(&mut scene, &tree, viewport)
+                        .unwrap_or_else(|error| panic!("widget layout failed: {error}"));
+                    self.app.draw(&mut scene, viewport, &tree);
                     engine
                         .render(&self.context, surface, &scene)
                         .unwrap_or_else(|error| panic!("{error}"));
+                }
+            }
+            AmeEvent::PointerDown {
+                button: crate::event::PointerButton::Primary,
+                x,
+                y,
+            } => {
+                if let Some(id) = self.widgets.button_at(*x, *y) {
+                    self.app.on_event(&AmeEvent::ButtonClicked(id));
                 }
             }
             _ => {}

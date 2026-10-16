@@ -94,4 +94,3 @@ macro_rules! view {
         $crate::view!(@children [$($built,)* $crate::view::View::VStack($crate::view!(@children [] ; $($nested)*)),] ; $($rest)*)
     };
 }
-
