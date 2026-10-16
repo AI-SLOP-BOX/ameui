@@ -75,7 +75,7 @@ impl WidgetRenderer {
             &[content],
         )?;
         layout.compute(root, viewport.width as f32, viewport.height as f32)?;
-        self.paint_node(scene, &layout, &tree.root, states)?;
+        self.paint_node(scene, &layout, &tree.root, states, 0.0, 0.0)?;
         Ok(())
     }
 
@@ -190,18 +190,23 @@ impl WidgetRenderer {
         layout: &LayoutTree,
         node: &ViewNode,
         states: &mut ViewStateStore,
+        parent_x: f32,
+        parent_y: f32,
     ) -> Result<(), String> {
         let layout_node = *self
             .layout_nodes
             .get(&node.id)
             .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
         let bounds = layout.layout(layout_node)?;
-        let x = bounds.location.x;
-        let y = bounds.location.y;
+        // Taffy reports each node's location relative to its parent. Convert
+        // once here so paint coordinates and pointer hit regions share the
+        // same viewport-space origin.
+        let x = parent_x + bounds.location.x;
+        let y = parent_y + bounds.location.y;
         match &node.kind {
             ViewKind::VStack | ViewKind::ForEach | ViewKind::Conditional { .. } => {
                 for child in &node.children {
-                    self.paint_node(scene, layout, child, states)?;
+                    self.paint_node(scene, layout, child, states, x, y)?;
                 }
             }
             ViewKind::Text(text) => {
