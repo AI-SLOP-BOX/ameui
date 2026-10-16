@@ -4,6 +4,10 @@ A small cross-platform window and rendering foundation written in Rust. The firs
 milestone opens a native window with `winit` and paints its contents through
 `Vello` and `wgpu`.
 
+The project direction and versioned cross-language tree contract are recorded
+in [docs/architecture.md](docs/architecture.md). The current JSON Schema is
+[`schemas/ame-view-tree-v1.schema.json`](schemas/ame-view-tree-v1.schema.json).
+
 ## Run
 
 ```sh

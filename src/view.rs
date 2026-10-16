@@ -131,6 +131,10 @@ pub enum ViewBuildError {
         key: StableKey,
         collection: NodePath,
     },
+    UnsafeIntegerKey {
+        key: StableKey,
+        collection: NodePath,
+    },
 }
 
 impl std::fmt::Display for ViewBuildError {
@@ -139,6 +143,10 @@ impl std::fmt::Display for ViewBuildError {
             Self::DuplicateKey { key, collection } => {
                 write!(formatter, "duplicate ForEach key {key:?} in {collection:?}")
             }
+            Self::UnsafeIntegerKey { key, collection } => write!(
+                formatter,
+                "ForEach key {key:?} exceeds the interoperable JSON integer range in {collection:?}"
+            ),
         }
     }
 }
@@ -300,6 +308,18 @@ fn build_node(
             let mut seen = HashSet::new();
             let mut nodes = Vec::with_capacity(children.len());
             for (key, child) in children {
+                const MAX_SAFE_JSON_INTEGER: u64 = 9_007_199_254_740_991;
+                let safe_integer = match &key {
+                    StableKey::Integer(value) => value.unsigned_abs() <= MAX_SAFE_JSON_INTEGER,
+                    StableKey::Unsigned(value) => *value <= MAX_SAFE_JSON_INTEGER,
+                    StableKey::String(_) => true,
+                };
+                if !safe_integer {
+                    return Err(ViewBuildError::UnsafeIntegerKey {
+                        key,
+                        collection: identity.clone(),
+                    });
+                }
                 if !seen.insert(key.clone()) {
                     return Err(ViewBuildError::DuplicateKey {
                         key,
