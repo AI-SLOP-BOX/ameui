@@ -10,12 +10,14 @@ use winit::{
 };
 
 use super::engine::Engine;
+use crate::event::{self, AmeEvent};
 
 struct AmeApplication {
     context: RenderContext,
     window: Option<Arc<Window>>,
     surface: Option<RenderSurface<'static>>,
     engine: Option<Engine>,
+    pointer_position: Option<(f64, f64)>,
 }
 
 impl AmeApplication {
@@ -25,6 +27,7 @@ impl AmeApplication {
             window: None,
             surface: None,
             engine: None,
+            pointer_position: None,
         }
     }
 
@@ -68,24 +71,42 @@ impl ApplicationHandler for AmeApplication {
         window_id: WindowId,
         event: WindowEvent,
     ) {
-        let Some(window) = self.window.as_ref() else {
-            return;
-        };
-        if window.id() != window_id {
+        if self
+            .window
+            .as_ref()
+            .is_none_or(|window| window.id() != window_id)
+        {
             return;
         }
 
+        if let WindowEvent::CursorMoved { position, .. } = &event {
+            self.pointer_position = Some((position.x, position.y));
+        } else if matches!(event, WindowEvent::CursorLeft { .. }) {
+            self.pointer_position = None;
+        }
+
+        if let Some(ame_event) = event::translate(&event, self.pointer_position) {
+            self.handle_ame_event(event_loop, &ame_event);
+        }
+    }
+}
+
+impl AmeApplication {
+    fn handle_ame_event(&mut self, event_loop: &ActiveEventLoop, event: &AmeEvent) {
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
-            WindowEvent::Resized(size) if size.width > 0 && size.height > 0 => {
+            AmeEvent::CloseRequested => event_loop.exit(),
+            AmeEvent::Resized { width, height } if *width > 0 && *height > 0 => {
                 if let Some(surface) = &mut self.surface {
-                    self.context.resize_surface(surface, size.width, size.height);
+                    self.context.resize_surface(surface, *width, *height);
                 }
-                window.request_redraw();
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
             }
-            WindowEvent::RedrawRequested => {
+            AmeEvent::RedrawRequested => {
                 if let (Some(surface), Some(engine)) = (&mut self.surface, &mut self.engine) {
-                    engine.render(&self.context, surface)
+                    engine
+                        .render(&self.context, surface)
                         .unwrap_or_else(|error| panic!("{error}"));
                 }
             }
