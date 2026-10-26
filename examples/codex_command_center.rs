@@ -3,7 +3,7 @@
 
 use ame_ui::{
     app::{self, App, WindowConfig},
-    event::{ActionValue, AmeEvent},
+    event::AmeEvent,
     lang::{AmeRuntime, HostAction, Value, compile},
     theme::Theme,
     view::ViewTree,
@@ -219,6 +219,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ame_ui::event::ActionValue;
 
     fn invoke(app: &mut AmeCodexApp, name: &str, value: Option<ActionValue>) {
         app.handle_action(HostAction {
