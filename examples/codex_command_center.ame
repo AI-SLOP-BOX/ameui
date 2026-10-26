@@ -21,27 +21,16 @@ app AmeCodexApp {
     log_conflicts: true
   }
 
-  material LiquidGlassMat {
+  material SubduedGlassMat {
     kind: liquid_glass
-    blur: 24
-    refraction: 25
+    blur: 16
+    refraction: 10
     specular_border: 1
   }
 
-  material NeonBloomMat {
-    kind: bloom
-    intensity: 75
-    radius: 14
-  }
-
-  material CyberBorderMat {
+  material CardBorderMat {
     kind: gradient_border
-    border_width: 2
-  }
-
-  material GrainTextureMat {
-    kind: grain
-    grain_density: 30
+    border_width: 1
   }
 
   setting default_model: String = "o3-mini" { label: "AI Reasoning Model"; }
@@ -54,7 +43,7 @@ app AmeCodexApp {
   bind is_preview_page: Bool = false;
   bind is_settings_page: Bool = false;
 
-  bind active_agent_id: String = "agent-101";
+  bind active_agent_id: String = "agent-102";
   bind agent_status_text: String = "Refactoring GPU Ping-Pong Textures";
   bind agent_substate: String = "Running cargo check...";
   bind agent_progress: Int = 68;
@@ -91,32 +80,47 @@ app AmeCodexApp {
     ManagedOverlay(new_agent_dialog, modal: true, escape: true, focus_return: true) {
       base: ManagedOverlay(command_palette, modal: true, escape: true, focus_return: true) {
         base: VStack(spacing: 0) {
-          // Top Navigation & Header Bar (Liquid Glass)
+          // Top Navigation & Header Bar (Subtle dark neutral bar)
           HStack(spacing: 12) {
             HStack(spacing: 8) {
-              Text("✦ AME CODEX")
-              Text("v0.3-preview")
+              Text("✦ Codex")
+              Caption("v0.3")
             }
-            .material(NeonBloomMat)
 
             Spacer
 
             HStack(spacing: 4) {
-              Button("Agents (1)", action: nav_agents)
-              Button("Diff & Review (2)", action: nav_diff)
-              Button("In-App Preview (3)", action: nav_preview)
-              Button("Settings (4)", action: nav_settings)
+              If(is_agents_page) {
+                Button("Agents (1)", action: nav_agents, tone: primary, size: small)
+              } else {
+                Button("Agents (1)", action: nav_agents, tone: secondary, size: small)
+              }
+              If(is_diff_page) {
+                Button("Diff & Review (2)", action: nav_diff, tone: primary, size: small)
+              } else {
+                Button("Diff & Review (2)", action: nav_diff, tone: secondary, size: small)
+              }
+              If(is_preview_page) {
+                Button("In-App Preview (3)", action: nav_preview, tone: primary, size: small)
+              } else {
+                Button("In-App Preview (3)", action: nav_preview, tone: secondary, size: small)
+              }
+              If(is_settings_page) {
+                Button("Settings (4)", action: nav_settings, tone: primary, size: small)
+              } else {
+                Button("Settings (4)", action: nav_settings, tone: secondary, size: small)
+              }
             }
 
             Spacer
 
             HStack(spacing: 8) {
-              Button("+ New Agent (⌘N)", action: open_new_agent_modal)
-              Button("Palette (⌘K)", action: toggle_palette)
+              Button("+ New Agent (⌘N)", action: open_new_agent_modal, tone: primary, size: small)
+              Button("Palette (⌘K)", action: toggle_palette, tone: secondary, size: small)
             }
           }
-          .padding(12)
-          .material(LiquidGlassMat)
+          .padding(10)
+          .material(SubduedGlassMat)
 
           // Main Page Content Switching
           If(is_agents_page) {
@@ -124,24 +128,24 @@ app AmeCodexApp {
               // Left Agent List Sidebar
               VStack(spacing: 8) {
                 HStack(spacing: 8) {
-                  Text("Active Agents (3)")
+                  Caption("Active Agents (3)")
                   Spacer
-                  Text("● 1 Running")
+                  Caption("1 running")
                 }
 
                 Card {
-                  VStack(spacing: 4) {
+                  VStack(spacing: 6) {
                     HStack(spacing: 6) {
                       Text("▶ #102")
                       Text("GPU Ping-Pong")
                       Spacer
-                      Text("68%")
+                      Caption("68%")
                     }
-                    Text("Refactoring memory pool slots")
+                    Caption("Refactoring memory pool slots")
                     ProgressBar(agent_progress)
                   }
                 }
-                .material(CyberBorderMat)
+                .material(CardBorderMat)
 
                 Card {
                   VStack(spacing: 4) {
@@ -149,9 +153,9 @@ app AmeCodexApp {
                       Text("✓ #101")
                       Text("Twirl FX Anchor")
                       Spacer
-                      Text("Done")
+                      Caption("Done")
                     }
-                    Text("Center anchor guide updated")
+                    Caption("Center anchor guide updated")
                   }
                 }
 
@@ -161,39 +165,38 @@ app AmeCodexApp {
                       Text("✓ #100")
                       Text("Shader Lint Fix")
                       Spacer
-                      Text("Done")
+                      Caption("Done")
                     }
-                    Text("0 clippy warnings")
+                    Caption("0 clippy warnings")
                   }
                 }
 
                 Spacer
               }
-              .frame(width: 300)
+              .frame(width: 280)
               .padding(12)
-              .material(GrainTextureMat)
 
               // Right Inspector & Execution Feed
               VStack(spacing: 12) {
                 HStack(spacing: 8) {
                   VStack(spacing: 2) {
                     Text("Agent #102: GPU Ping-Pong Textures")
-                    Text("Status: Running cargo check & test validation")
+                    Caption("Status: Running cargo check & test validation")
                   }
                   Spacer
-                  Button("Review Diff", action: nav_diff)
+                  Button("Review Diff", action: nav_diff, tone: secondary, size: small)
                 }
 
                 Card {
-                  VStack(spacing: 8) {
-                    Text("Execution Log / Timeline")
-                    TextArea(terminal_log, "Logs...", 260)
+                  VStack(spacing: 6) {
+                    Caption("Execution Log / Timeline")
+                    TextArea(terminal_log, "Logs...", 360)
                   }
                 }
 
-                CompositeInput("Execution Controls") {
-                  TextField(user_prompt, "エージェントへ追加指示...", action: submit_prompt)
-                  Button("Send Instruction ⏎", action: submit_prompt)
+                CompositeInput("Instruction") {
+                  TextField(user_prompt, "エージェントへ指示を入力 (例: 境界チェックを追加して)...", action: submit_prompt)
+                  Button("Send Instruction ⏎", action: submit_prompt, tone: primary, size: small)
                 }
               }
               .padding(12)
@@ -205,11 +208,11 @@ app AmeCodexApp {
               HStack(spacing: 12) {
                 VStack(spacing: 2) {
                   Text("Reviewing: src/core/effect_plugin.rs")
-                  Text("+14 lines, -8 lines across 2 functions")
+                  Caption("+14 lines, -8 lines across 2 functions")
                 }
                 Spacer
-                Button("Reject Changes", action: reject_diff)
-                Button("Approve & Merge", action: approve_diff)
+                Button("Reject Changes", action: reject_diff, tone: secondary, size: small)
+                Button("Approve & Merge", action: approve_diff, tone: primary, size: small)
               }
               .padding(12)
 
@@ -217,14 +220,14 @@ app AmeCodexApp {
                 HStack(spacing: 12) {
                   Card {
                     VStack(spacing: 6) {
-                      Text("Original (-)")
-                      TextArea(current_diff_old, "Original", 420)
+                      Caption("Original (-)")
+                      TextArea(current_diff_old, "Original", 440)
                     }
                   }
                   Card {
                     VStack(spacing: 6) {
-                      Text("Modified (+)")
-                      TextArea(current_diff_new, "Modified", 420)
+                      Caption("Modified (+)")
+                      TextArea(current_diff_new, "Modified", 440)
                     }
                   }
                 }
@@ -238,22 +241,21 @@ app AmeCodexApp {
               HStack(spacing: 12) {
                 Text("In-App Web / Canvas Visual Preview")
                 Spacer
-                Button("Take Screenshot & Send to Agent", action: submit_prompt)
+                Button("Annotate Target Element", action: submit_prompt, tone: secondary, size: small)
               }
               .padding(12)
 
               Card {
                 VStack(spacing: 12) {
-                  Text("Viewport Live Output (Vello / wgpu Compositor)")
-                  Text("クリックして直接アノテーション（修正指示）をピン留めできます")
+                  Caption("Viewport Live Output (Vello / wgpu Compositor)")
+                  Caption("画面上の要素をクリックして修正指示をピン留めできます")
                   Card {
                     VStack(spacing: 16) {
                       Text("Interactive UI Render Target")
-                      Button("Annotate Target Element", action: submit_prompt)
                     }
                   }
                   .frame(height: 380)
-                  .material(CyberBorderMat)
+                  .material(CardBorderMat)
                 }
               }
               .padding(12)
@@ -265,15 +267,14 @@ app AmeCodexApp {
               Text("Agent & Workspace Preferences")
 
               Card {
-                VStack(spacing: 12) {
+                VStack(spacing: 10) {
                   Text("Reasoning Model & Sandbox Configuration")
-                  Text("Model: o3-mini (High-reasoning, low latency)")
-                  Text("Sandbox: Enabled (File write requires diff approval)")
-                  Text("Auto Diff Review: Enabled")
+                  Caption("Model: o3-mini (High-reasoning, low latency)")
+                  Caption("Sandbox: Enabled (File write requires diff approval)")
+                  Caption("Auto Diff Review: Enabled")
                 }
               }
               .padding(16)
-              .material(LiquidGlassMat)
 
               Spacer
             }
@@ -287,13 +288,13 @@ app AmeCodexApp {
               Text("⌘ Command Palette")
               TextField(user_prompt, "Type a command or agent task...", action: submit_prompt)
               HStack(spacing: 8) {
-                Button("Spawn Refactoring Agent", action: open_new_agent_modal)
-                Button("Switch to Diff Page", action: nav_diff)
-                Button("Close (Esc)", action: toggle_palette)
+                Button("Spawn Refactoring Agent", action: open_new_agent_modal, tone: secondary, size: small)
+                Button("Switch to Diff Page", action: nav_diff, tone: secondary, size: small)
+                Button("Close (Esc)", action: toggle_palette, tone: secondary, size: small)
               }
             }
           }
-          .material(LiquidGlassMat)
+          .material(SubduedGlassMat)
         }
       }
       overlay: If(show_new_agent_modal) {
@@ -302,17 +303,17 @@ app AmeCodexApp {
             Text("＋ Create New Autonomous Agent")
             TextField(new_task_title, "Task Title...", action: submit_prompt)
             CompositeInput("Agent Parameters") {
-              Text("Model: o3-mini")
-              Text("Timeout: 300s")
+              Caption("Model: o3-mini")
+              Caption("Timeout: 300s")
             }
             HStack(spacing: 8) {
               Spacer
-              Button("Cancel", action: close_new_agent_modal)
-              Button("Launch Agent 🚀", action: submit_prompt)
+              Button("Cancel", action: close_new_agent_modal, tone: secondary, size: small)
+              Button("Launch Agent 🚀", action: submit_prompt, tone: primary, size: small)
             }
           }
         }
-        .material(LiquidGlassMat)
+        .material(SubduedGlassMat)
       }
     }
   }
