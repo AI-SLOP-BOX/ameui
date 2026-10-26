@@ -1100,6 +1100,21 @@ enum Widget {
         enabled: bool,
         child: Box<Widget>,
     },
+    EditableText {
+        binding: String,
+        action: String,
+        #[allow(dead_code)]
+        cancel_action: Option<String>,
+        #[allow(dead_code)]
+        non_empty: bool,
+    },
+    SyncScroll {
+        #[allow(dead_code)]
+        views: Vec<String>,
+        #[allow(dead_code)]
+        proportional: bool,
+        child: Box<Widget>,
+    },
     VirtualList {
         collection: String,
         item_name: String,
@@ -1236,6 +1251,16 @@ pub struct MaterialSpec {
     pub light_angle: f32,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct SettingSpec {
+    pub key: String,
+    pub ty_name: String,
+    pub label: Option<String>,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    pub default_value: Option<Value>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct CommandHistory {
     pub undo_stack: Vec<HistoryEntry>,
@@ -1325,6 +1350,7 @@ pub struct AmeRuntime {
     action_metadata: HashMap<String, ActionMetadata>,
     accessibility_adaptation: AccessibilityAdaptation,
     materials: HashMap<String, MaterialSpec>,
+    settings: HashMap<String, SettingSpec>,
     shortcuts: Vec<Shortcut>,
     native_menus: Vec<NativeMenu>,
     translations: HashMap<String, HashMap<String, String>>,
@@ -1370,6 +1396,14 @@ impl AmeRuntime {
 
     pub fn materials(&self) -> &HashMap<String, MaterialSpec> {
         &self.materials
+    }
+
+    pub fn setting(&self, key: &str) -> Option<&SettingSpec> {
+        self.settings.get(key)
+    }
+
+    pub fn settings(&self) -> &HashMap<String, SettingSpec> {
+        &self.settings
     }
 
     /// Record a command into undo history.

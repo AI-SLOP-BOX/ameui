@@ -1134,8 +1134,17 @@ pub(super) fn lower_widget(
         | Widget::FocusScope { child, .. }
         | Widget::SharedElement { child, .. }
         | Widget::Material { child, .. }
-        | Widget::PointerLighting { child, .. } => {
+        | Widget::PointerLighting { child, .. }
+        | Widget::SyncScroll { child, .. } => {
             lower_widget(child, states, components, component_stack)?
+        }
+        Widget::EditableText {
+            binding,
+            action,
+            ..
+        } => {
+            let current = states.get(binding).map(|v| v.display()).unwrap_or_default();
+            View::TextField(crate::view::TextFieldView::new(binding, current).change_action_id(action))
         }
         Widget::AsyncBoundary {
             binding,
@@ -2105,7 +2114,8 @@ pub(super) fn validate_widget(
         | Widget::FocusScope { child, .. }
         | Widget::SharedElement { child, .. }
         | Widget::Material { child, .. }
-        | Widget::PointerLighting { child, .. } => {
+        | Widget::PointerLighting { child, .. }
+        | Widget::SyncScroll { child, .. } => {
             validate_widget(
                 child,
                 state_types,
@@ -2118,6 +2128,25 @@ pub(super) fn validate_widget(
                 records,
                 collection_types,
             )?;
+        }
+        Widget::EditableText {
+            binding,
+            action,
+            cancel_action,
+            ..
+        } => {
+            if !state_types.contains_key(binding) && !bindings.contains(binding) {
+                return Err(format!("unknown editable text binding `{binding}`"));
+            }
+            if !host_actions.contains(action) && !actions.contains_key(action) {
+                return Err(format!("unknown editable text action `{action}`"));
+            }
+            if let Some(cancel) = cancel_action
+                && !host_actions.contains(cancel)
+                && !actions.contains_key(cancel)
+            {
+                return Err(format!("unknown editable text cancel action `{cancel}`"));
+            }
         }
         Widget::AsyncBoundary {
             binding,

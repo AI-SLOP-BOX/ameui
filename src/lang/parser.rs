@@ -469,6 +469,7 @@ impl Parser {
         let mut selection_models: HashMap<String, super::SelectionModel> = HashMap::new();
         let mut accessibility = super::AccessibilityAdaptation::default();
         let mut materials: HashMap<String, super::MaterialSpec> = HashMap::new();
+        let mut settings: HashMap<String, super::SettingSpec> = HashMap::new();
         let mut host_actions = HashSet::new();
         let mut host_action_types = HashMap::new();
         let mut action_lines = HashMap::new();
@@ -809,6 +810,65 @@ impl Parser {
                     }
                     self.expect_symbol('}')?;
                     materials.insert(material_name, spec);
+                }
+                "setting" => {
+                    let key = self.take_ident("setting key")?;
+                    self.expect_symbol(':')?;
+                    let ty = self.take_declared_scalar_type("setting type")?;
+                    let mut label = None;
+                    let mut min = None;
+                    let mut max = None;
+                    let mut default_value = None;
+
+                    if matches!(&self.current().kind, TokenKind::Ident(w) if w == "in") {
+                        self.advance();
+                        let min_val = self.parse_literal()?;
+                        self.expect_symbol('.')?;
+                        self.expect_symbol('.')?;
+                        let max_val = self.parse_literal()?;
+                        min = match min_val {
+                            super::Value::Float(f) => Some(f),
+                            super::Value::Int(i) => Some(i as f64),
+                            _ => None,
+                        };
+                        max = match max_val {
+                            super::Value::Float(f) => Some(f),
+                            super::Value::Int(i) => Some(i as f64),
+                            _ => None,
+                        };
+                    }
+
+                    if self.at_symbol('=') {
+                        self.advance();
+                        default_value = Some(self.parse_literal()?);
+                    }
+
+                    if self.at_symbol('{') {
+                        self.advance();
+                        while !self.at_symbol('}') {
+                            let prop = self.take_ident("setting property")?;
+                            self.expect_symbol(':')?;
+                            match prop.as_str() {
+                                "label" => label = Some(self.take_string("setting label")?),
+                                _ => return Err(self.error_here(format!("unknown setting property `{prop}`"))),
+                            }
+                            if self.at_symbol(';') {
+                                self.advance();
+                            }
+                        }
+                        self.expect_symbol('}')?;
+                    } else if self.at_symbol(';') {
+                        self.advance();
+                    }
+
+                    settings.insert(key.clone(), super::SettingSpec {
+                        key,
+                        ty_name: format!("{ty:?}"),
+                        label,
+                        min,
+                        max,
+                        default_value,
+                    });
                 }
                 "shortcut" => {
                     let mut modifiers = ShortcutModifiers::default();
@@ -1246,6 +1306,7 @@ impl Parser {
             selection_models,
             accessibility_adaptation: accessibility,
             materials,
+            settings,
 
             shortcuts,
             native_menus,
@@ -3528,6 +3589,66 @@ impl Parser {
                     content: Box::new(content),
                 })
             }
+            "EditableText" => {
+                self.expect_symbol('(')?;
+                let binding = self.take_ident("editable text binding")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("action")?;
+                self.expect_symbol(':')?;
+                let action = self.take_ident("commit action")?;
+                let mut cancel_action = None;
+                let mut non_empty = true;
+                while self.at_symbol(',') {
+                    self.advance();
+                    let key = self.take_ident("editable text option (cancel_action, non_empty)")?;
+                    self.expect_symbol(':')?;
+                    match key.as_str() {
+                        "cancel" | "cancel_action" => {
+                            cancel_action = Some(self.take_ident("cancel action")?);
+                        }
+                        "non_empty" => {
+                            non_empty = self.take_bool("non_empty boolean")?;
+                        }
+                        other => return Err(self.error_here(format!("unknown EditableText option `{other}`"))),
+                    }
+                }
+                self.expect_symbol(')')?;
+                Ok(Widget::EditableText {
+                    binding,
+                    action,
+                    cancel_action,
+                    non_empty,
+                })
+            }
+            "SyncScroll" => {
+                self.expect_symbol('(')?;
+                self.expect_symbol('[')?;
+                let mut views = Vec::new();
+                while !self.at_symbol(']') {
+                    views.push(self.take_ident("synced view identifier")?);
+                    if self.at_symbol(',') {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect_symbol(']')?;
+                let mut proportional = true;
+                if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("mode")?;
+                    self.expect_symbol(':')?;
+                    let mode = self.take_ident("scroll sync mode")?;
+                    proportional = mode == "proportional";
+                }
+                self.expect_symbol(')')?;
+                let child = self.parse_widget_block()?;
+                Ok(Widget::SyncScroll {
+                    views,
+                    proportional,
+                    child: Box::new(child),
+                })
+            }
             "ForEach" => {
                 self.expect_symbol('(')?;
                 let collection = self.take_ident("collection binding")?;
@@ -4716,7 +4837,8 @@ pub(super) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::FocusScope { child, .. }
         | Widget::SharedElement { child, .. }
         | Widget::Material { child, .. }
-        | Widget::PointerLighting { child, .. } => vec![child.as_ref()],
+        | Widget::PointerLighting { child, .. }
+        | Widget::SyncScroll { child, .. } => vec![child.as_ref()],
         Widget::AsyncBoundary {
             loading,
             error,
@@ -4818,6 +4940,39 @@ mod tests {
 
 
 
+
+    #[test]
+    fn parse_settings_and_inline_editable_text_and_sync_scroll() {
+        let src = r##"
+app ConfigApp {
+  window { title: "Settings" size: 800, 600 min_size: 400, 300 }
+  theme dark;
+  setting accent_color: String = "#00f0ff" { label: "アクセントカラー" }
+  setting scale: Float in 0.8..1.5 = 1.0 { label: "UIスケール" }
+  setting compact_mode: Bool = false;
+
+  bind layer_name: String = "Shape 1";
+  action rename_layer;
+  action cancel_rename;
+
+  view {
+    VStack(spacing: 8) {
+      EditableText(layer_name, action: rename_layer, cancel_action: cancel_rename, non_empty: true)
+      SyncScroll([timeline_header, timeline_tracks], mode: proportional) {
+        Text("Scroll synced tracks")
+      }
+    }
+  }
+}
+"##;
+        let runtime = parse("config_app.ame".into(), src).expect("Settings and EditableText should parse");
+        let accent = runtime.setting("accent_color").expect("accent_color setting exists");
+        assert_eq!(accent.label.as_deref(), Some("アクセントカラー"));
+
+        let scale = runtime.setting("scale").expect("scale setting exists");
+        assert_eq!(scale.min, Some(0.8));
+        assert_eq!(scale.max, Some(1.5));
+    }
 
     #[test]
     fn parse_declarative_material_system_and_pointer_lighting() {
