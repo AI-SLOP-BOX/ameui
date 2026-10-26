@@ -1132,7 +1132,9 @@ pub(super) fn lower_widget(
         ),
         Widget::Tooltip { child, .. }
         | Widget::FocusScope { child, .. }
-        | Widget::SharedElement { child, .. } => {
+        | Widget::SharedElement { child, .. }
+        | Widget::Material { child, .. }
+        | Widget::PointerLighting { child, .. } => {
             lower_widget(child, states, components, component_stack)?
         }
         Widget::AsyncBoundary {
@@ -2101,7 +2103,9 @@ pub(super) fn validate_widget(
         }
         Widget::Tooltip { child, .. }
         | Widget::FocusScope { child, .. }
-        | Widget::SharedElement { child, .. } => {
+        | Widget::SharedElement { child, .. }
+        | Widget::Material { child, .. }
+        | Widget::PointerLighting { child, .. } => {
             validate_widget(
                 child,
                 state_types,

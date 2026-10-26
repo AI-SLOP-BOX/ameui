@@ -1090,6 +1090,16 @@ enum Widget {
         key: String,
         child: Box<Widget>,
     },
+    Material {
+        #[allow(dead_code)]
+        material: String,
+        child: Box<Widget>,
+    },
+    PointerLighting {
+        #[allow(dead_code)]
+        enabled: bool,
+        child: Box<Widget>,
+    },
     VirtualList {
         collection: String,
         item_name: String,
@@ -1201,6 +1211,31 @@ pub struct AccessibilityAdaptation {
     pub reduced_motion: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum MaterialKind {
+    #[default]
+    LiquidGlass,
+    Neumorphic,
+    Bloom,
+    MeshGradient,
+    Iridescent,
+    Custom(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct MaterialSpec {
+    pub kind: MaterialKind,
+    pub blur: f32,
+    pub refraction: f32,
+    pub tint: Option<[f32; 4]>,
+    pub specular_border: f32,
+    pub iridescence: f32,
+    pub intensity: f32,
+    pub radius: f32,
+    pub elevation: f32,
+    pub light_angle: f32,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct CommandHistory {
     pub undo_stack: Vec<HistoryEntry>,
@@ -1289,6 +1324,7 @@ pub struct AmeRuntime {
     selection_models: HashMap<String, SelectionModel>,
     action_metadata: HashMap<String, ActionMetadata>,
     accessibility_adaptation: AccessibilityAdaptation,
+    materials: HashMap<String, MaterialSpec>,
     shortcuts: Vec<Shortcut>,
     native_menus: Vec<NativeMenu>,
     translations: HashMap<String, HashMap<String, String>>,
@@ -1326,6 +1362,14 @@ impl AmeRuntime {
 
     pub fn accessibility_adaptation(&self) -> AccessibilityAdaptation {
         self.accessibility_adaptation
+    }
+
+    pub fn material(&self, name: &str) -> Option<&MaterialSpec> {
+        self.materials.get(name)
+    }
+
+    pub fn materials(&self) -> &HashMap<String, MaterialSpec> {
+        &self.materials
     }
 
     /// Record a command into undo history.

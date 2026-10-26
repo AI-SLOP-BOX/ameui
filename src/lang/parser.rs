@@ -468,6 +468,7 @@ impl Parser {
         let mut action_metadata: HashMap<String, super::ActionMetadata> = HashMap::new();
         let mut selection_models: HashMap<String, super::SelectionModel> = HashMap::new();
         let mut accessibility = super::AccessibilityAdaptation::default();
+        let mut materials: HashMap<String, super::MaterialSpec> = HashMap::new();
         let mut host_actions = HashSet::new();
         let mut host_action_types = HashMap::new();
         let mut action_lines = HashMap::new();
@@ -772,6 +773,42 @@ impl Parser {
                         }
                     }
                     self.expect_symbol('}')?;
+                }
+                "material" => {
+                    let material_name = self.take_ident("material name")?;
+                    self.expect_symbol('{')?;
+                    let mut spec = super::MaterialSpec::default();
+                    while !self.at_symbol('}') {
+                        let prop = self.take_ident("material property")?;
+                        self.expect_symbol(':')?;
+                        match prop.as_str() {
+                            "kind" => {
+                                let kind_name = self.take_ident("material kind (e.g. liquid_glass, bloom, neumorphic, mesh_gradient)")?;
+                                spec.kind = match kind_name.as_str() {
+                                    "liquid_glass" | "glass" => super::MaterialKind::LiquidGlass,
+                                    "neumorphic" | "soft" => super::MaterialKind::Neumorphic,
+                                    "bloom" | "neon" => super::MaterialKind::Bloom,
+                                    "mesh_gradient" | "mesh" => super::MaterialKind::MeshGradient,
+                                    "iridescent" | "hologram" => super::MaterialKind::Iridescent,
+                                    other => super::MaterialKind::Custom(other.to_owned()),
+                                };
+                            }
+                            "blur" => spec.blur = self.take_u32("blur")? as f32,
+                            "refraction" => spec.refraction = self.take_u32("refraction percent")? as f32 / 100.0,
+                            "specular_border" | "border" => spec.specular_border = self.take_u32("specular_border")? as f32,
+                            "iridescence" => spec.iridescence = self.take_u32("iridescence")? as f32 / 100.0,
+                            "intensity" => spec.intensity = self.take_u32("intensity")? as f32 / 100.0,
+                            "radius" => spec.radius = self.take_u32("radius")? as f32,
+                            "elevation" => spec.elevation = self.take_u32("elevation")? as f32,
+                            "light_angle" => spec.light_angle = self.take_u32("light_angle")? as f32,
+                            _ => return Err(self.error_here(format!("unknown material property `{prop}`"))),
+                        }
+                        if self.at_symbol(';') {
+                            self.advance();
+                        }
+                    }
+                    self.expect_symbol('}')?;
+                    materials.insert(material_name, spec);
                 }
                 "shortcut" => {
                     let mut modifiers = ShortcutModifiers::default();
@@ -1208,6 +1245,7 @@ impl Parser {
             action_metadata,
             selection_models,
             accessibility_adaptation: accessibility,
+            materials,
 
             shortcuts,
             native_menus,
@@ -2354,6 +2392,26 @@ impl Parser {
                     self.expect_symbol(')')?;
                     widget = Widget::SharedElement {
                         key,
+                        child: Box::new(widget),
+                    };
+                }
+                "material" => {
+                    let mat_name = self.take_ident("material name")?;
+                    self.expect_symbol(')')?;
+                    widget = Widget::Material {
+                        material: mat_name,
+                        child: Box::new(widget),
+                    };
+                }
+                "pointer_lighting" => {
+                    let enabled = if self.at_symbol(')') {
+                        true
+                    } else {
+                        self.take_bool("pointer_lighting enabled")?
+                    };
+                    self.expect_symbol(')')?;
+                    widget = Widget::PointerLighting {
+                        enabled,
                         child: Box::new(widget),
                     };
                 }
@@ -4656,7 +4714,9 @@ pub(super) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         Widget::Responsive { narrow, wide, .. } => vec![narrow.as_ref(), wide.as_ref()],
         Widget::Tooltip { child, .. }
         | Widget::FocusScope { child, .. }
-        | Widget::SharedElement { child, .. } => vec![child.as_ref()],
+        | Widget::SharedElement { child, .. }
+        | Widget::Material { child, .. }
+        | Widget::PointerLighting { child, .. } => vec![child.as_ref()],
         Widget::AsyncBoundary {
             loading,
             error,
@@ -4758,6 +4818,62 @@ mod tests {
 
 
 
+
+    #[test]
+    fn parse_declarative_material_system_and_pointer_lighting() {
+        let src = r#"
+app MaterialShowcase {
+  window { title: "Liquid Studio" size: 800, 600 min_size: 400, 300 }
+  theme dark;
+  material GlassCard {
+    kind: liquid_glass
+    blur: 24
+    refraction: 35
+    specular_border: 1
+    iridescence: 15
+  }
+  material NeonGlow {
+    kind: bloom
+    intensity: 150
+    radius: 12
+  }
+  material SoftButton {
+    kind: neumorphic
+    elevation: 4
+    light_angle: 135
+  }
+  view {
+    VStack(spacing: 12) {
+      Card {
+        Text("Liquid Glass Card")
+      }
+      .material(GlassCard)
+      .pointer_lighting(true)
+
+      Button("Neon Action", action: submit)
+        .material(NeonGlow)
+    }
+  }
+  action submit;
+}
+"#;
+        let runtime = parse("material_test.ame".into(), src).expect("Material declarations should parse");
+        let glass = runtime.material("GlassCard").expect("GlassCard material should exist");
+        assert_eq!(glass.kind, super::super::MaterialKind::LiquidGlass);
+        assert_eq!(glass.blur, 24.0);
+        assert_eq!(glass.refraction, 0.35);
+        assert_eq!(glass.specular_border, 1.0);
+
+        let neon = runtime.material("NeonGlow").expect("NeonGlow material should exist");
+        assert_eq!(neon.kind, super::super::MaterialKind::Bloom);
+        assert_eq!(neon.intensity, 1.5);
+        assert_eq!(neon.radius, 12.0);
+
+        let soft = runtime.material("SoftButton").expect("SoftButton material should exist");
+        assert_eq!(soft.kind, super::super::MaterialKind::Neumorphic);
+        assert_eq!(soft.elevation, 4.0);
+        assert_eq!(soft.light_angle, 135.0);
+    }
 
     #[test]
     fn parse_async_boundary_and_shared_element() {
