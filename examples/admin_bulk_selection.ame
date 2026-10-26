@@ -1,0 +1,24 @@
+app AdminBulkSelection {
+  window {
+    title: "Ame Admin — Bulk selection"
+    size: 560, 260
+    min_size: 420, 220
+  }
+  theme dark;
+
+  bind all_selected: Bool = false;
+  bind selected_count: Int = 3;
+  bind total_count: Int = 24;
+  action toggle_all;
+
+  view {
+    Card {
+      VStack(spacing: 12) {
+        Title("Team members")
+        Checkbox("Select all members", all_selected, mixed: selected_count > 0 && selected_count < total_count, action: toggle_all)
+        Caption("{selected_count} of {total_count} selected")
+        Text("The mixed mark is a shared checkbox state. The host still owns the selection set and bulk actions.")
+      }
+    }
+  }
+}

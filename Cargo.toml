@@ -2,19 +2,47 @@
 name = "ame-ui"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.90"
 description = "A cross-platform UI foundation built with winit, wgpu, and Vello."
 license = "MIT OR Apache-2.0"
 
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]
+
 [dependencies]
+accesskit = "0.22"
+accesskit_winit = "0.30"
+base64 = "0.22"
 cosmic-text = "0.19"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+notify = "8.2"
 pollster = "0.4"
+resvg = "0.48.1"
 serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 taffy = "0.15"
 unicode-segmentation = "1"
 vello = "0.11"
-winit = "0.30.13"
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Storage_FileSystem"] }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+muda = { version = "0.21.2", default-features = false }
+raw-window-handle = "0.6"
+tray-icon = { version = "0.26.1", default-features = false }
+
+[target.'cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))'.dependencies]
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control", "image-data"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "android-native-activity"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
+tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"] }
 
 [dev-dependencies]
 jsonschema = "0.29"
-serde_json = "1"
 

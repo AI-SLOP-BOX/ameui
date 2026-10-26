@@ -1,0 +1,20 @@
+app RichText {
+  theme light;
+  window {
+    title: "Rich text"
+    size: 720, 440
+    min_size: 480, 320
+  }
+
+  bind project_name: String = "Ame UI";
+
+  view {
+    Card {
+      VStack(spacing: 14) {
+        Title("Inline text styling")
+        Markdown("**{project_name}** supports *emphasis*, `code`, and [link labels](https://example.com) in a wrapping paragraph.")
+        Text("Markdown links are styled and preserved in the shared tree; hosts decide how to activate targets.")
+      }
+    }
+  }
+}

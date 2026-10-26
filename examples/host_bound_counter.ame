@@ -1,0 +1,20 @@
+// Ame declares presentation, host-owned data, and event names.
+// The Rust/Java/JavaScript/Go/Python/C++ host owns the counter logic.
+app Counter {
+  window {
+    title: "Ame Counter"
+    size: 960, 640
+    min_size: 520, 400
+  }
+
+  bind count: Int = 0;
+  action increment;
+
+  view {
+    VStack(spacing: 12) {
+      Title("Ame Language")
+      Text("Count: {count}")
+      Button("Add", action: increment)
+    }
+  }
+}

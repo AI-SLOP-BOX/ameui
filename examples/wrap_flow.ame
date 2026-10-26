@@ -1,0 +1,25 @@
+app WrapFlow {
+  window {
+    title: "Responsive Wrap Layout"
+    size: 720, 520
+    min_size: 360, 320
+  }
+  theme light;
+
+  view {
+    VStack(spacing: 16) {
+      Title("Responsive tags")
+      Caption("Resize the window: items move to the next row as space runs out.")
+      Wrap(item_spacing: 10, line_spacing: 10) {
+        Text("Motion").card().padding(horizontal: 12, vertical: 8)
+        Text("Compositing").card().padding(horizontal: 12, vertical: 8)
+        Text("Color grading").card().padding(horizontal: 12, vertical: 8)
+        Text("Audio").card().padding(horizontal: 12, vertical: 8)
+        Text("Tracking").card().padding(horizontal: 12, vertical: 8)
+        Text("Typography").card().padding(horizontal: 12, vertical: 8)
+        Text("Export").card().padding(horizontal: 12, vertical: 8)
+        Text("Keyframes").card().padding(horizontal: 12, vertical: 8)
+      }
+    }
+  }
+}

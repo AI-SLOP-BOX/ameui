@@ -1,0 +1,21 @@
+app ComponentSlots {
+  window { title: "Component slots" size: 720, 480 min_size: 420, 300 }
+  action do_nothing;
+  state note: String = "Caller-scoped content";
+
+  component Panel(title: String) {
+    Card {
+      Text(title)
+      slot
+    }
+  }
+
+  view {
+    VStack(spacing: 16) {
+      Panel(title: "Reusable panel") {
+        Text(note)
+        Button("Action", action: do_nothing)
+      }
+    }
+  }
+}

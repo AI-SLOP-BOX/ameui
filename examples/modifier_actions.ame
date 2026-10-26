@@ -1,0 +1,29 @@
+app ModifierActions {
+  window {
+    title: "Modifier-aware actions"
+    size: 680, 420
+    min_size: 420, 300
+  }
+  theme dark;
+
+  state constrained: Bool = false;
+  state alternate_mode: Bool = false;
+  action reset_modes {
+    constrained = false;
+    alternate_mode = false;
+  }
+
+  view {
+    VStack(spacing: 12) {
+      Title("Modifier-aware actions")
+      Caption("Hold Shift or Alt while clicking to capture the modifier state.")
+      Button("Capture modifiers") {
+        constrained = ShiftPressed || ControlPressed || SuperPressed;
+        alternate_mode = AltPressed;
+      }
+      Text("Constrained: {constrained}")
+      Text("Alternate mode: {alternate_mode}")
+      Button("Reset", action: reset_modes)
+    }
+  }
+}

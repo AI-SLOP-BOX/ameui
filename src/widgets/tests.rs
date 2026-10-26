@@ -1,0 +1,1947 @@
+use super::*;
+use crate::{
+    app::StateContext,
+    view::{TextAreaView, TextFieldView, View},
+};
+
+fn focused_editor(value: &str, cursor: usize, anchor: usize) -> (WidgetRenderer, ViewId) {
+    let tree = View::TextField(TextFieldView::new(value, ""))
+        .build()
+        .expect("tree builds")
+        .tree;
+    let node = &tree.root;
+    let identity = node.identity.clone();
+    let id = node.id;
+    let editor = StateContext::default().state(TextEditorState {
+        cursor,
+        anchor,
+        ..Default::default()
+    });
+    let mut renderer = WidgetRenderer::new();
+    renderer.focused_text_field = Some(identity.clone());
+    renderer.text_field_bounds.push(TextFieldBounds {
+        id,
+        identity,
+        value: value.to_owned(),
+        multiline: false,
+        editable: true,
+        editor,
+        x: 0.0,
+        y: 0.0,
+        width: 240.0,
+        height: 44.0,
+        clips: Vec::new(),
+    });
+    (renderer, id)
+}
+
+fn focused_area(value: &str, cursor: usize, anchor: usize) -> (WidgetRenderer, ViewId) {
+    let tree = View::TextArea(crate::view::TextAreaView::new(value, ""))
+        .build()
+        .expect("tree builds")
+        .tree;
+    let node = &tree.root;
+    let identity = node.identity.clone();
+    let id = node.id;
+    let editor = StateContext::default().state(TextEditorState {
+        cursor,
+        anchor,
+        ..Default::default()
+    });
+    let mut renderer = WidgetRenderer::new();
+    renderer.focused_text_field = Some(identity.clone());
+    renderer.text_field_bounds.push(TextFieldBounds {
+        id,
+        identity,
+        value: value.to_owned(),
+        multiline: true,
+        editable: true,
+        editor,
+        x: 0.0,
+        y: 0.0,
+        width: 240.0,
+        height: 160.0,
+        clips: Vec::new(),
+    });
+    (renderer, id)
+}
+
+#[test]
+fn scroll_range_includes_deep_descendant_overflow() {
+    let tree = View::ScrollView {
+        height: 100,
+        follow_bottom: false,
+        scroll_to: None,
+        children: vec![View::Frame {
+            width: None,
+            height: Some(420),
+            child: Box::new(View::Text("deep content".to_owned())),
+        }],
+    }
+    .build()
+    .expect("tree builds")
+    .tree;
+    let mut renderer = WidgetRenderer::new();
+    let mut layout = std::mem::take(&mut renderer.layout_tree);
+    let root = renderer
+        .create_layout_node(&mut layout, &tree.root)
+        .expect("layout tree builds");
+    layout.compute(root, 500.0, 500.0).expect("layout computes");
+    let content_end = renderer
+        .content_bottom(&layout, &tree.root.children[0], 0.0)
+        .expect("descendant bounds are available");
+    assert!(content_end >= 420.0, "content ended at {content_end}");
+    assert!(content_end > 100.0, "scroll content must exceed viewport");
+}
+
+#[test]
+fn unchanged_static_container_branches_reuse_their_recorded_scene() {
+    let make_tree = |status: &str| {
+        View::VStack(vec![
+            View::Card(vec![View::VStack(vec![
+                View::Title("Stable panel".to_owned()),
+                View::Text("This whole static branch can be retained.".to_owned()),
+            ])]),
+            View::Text(status.to_owned()),
+        ])
+        .build()
+        .expect("tree builds")
+        .tree
+    };
+    let first = make_tree("ready");
+    let stable_branch = first.root.children[0].identity.clone();
+    let second = make_tree("updated");
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let mut scene = Scene::new();
+    let viewport = crate::app::Viewport {
+        width: 480,
+        height: 240,
+    };
+
+    renderer
+        .draw(
+            &mut scene,
+            &first,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("initial frame draws");
+    assert!(renderer.node_scene_cache.contains_key(&stable_branch));
+
+    let cache_hits_before = renderer.retained_scene_hits;
+    scene = Scene::new();
+    renderer
+        .draw(
+            &mut scene,
+            &second,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("updated frame draws");
+
+    assert!(
+        renderer.retained_scene_hits > cache_hits_before,
+        "the unchanged card subtree should reuse its retained scene"
+    );
+    assert!(renderer.node_scene_cache.contains_key(&stable_branch));
+}
+
+#[test]
+fn root_scroll_view_uses_compact_window_height_for_its_scroll_range() {
+    let tree = View::ScrollView {
+        height: 720,
+        follow_bottom: false,
+        scroll_to: None,
+        children: vec![View::Frame {
+            width: None,
+            height: Some(1000),
+            child: Box::new(View::Spacer),
+        }],
+    }
+    .build()
+    .expect("tree builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 560,
+                height: 420,
+            },
+            &mut states,
+            &Theme::light(),
+            2.0,
+        )
+        .expect("compact frame draws");
+    let scroll = &renderer.scroll_bounds[0];
+    assert_eq!(scroll.height, 392.0);
+    assert!(
+        scroll.max_offset >= 608.0,
+        "scroll range: {}",
+        scroll.max_offset
+    );
+}
+
+#[test]
+fn layout_limits_bound_a_child_frame() {
+    let tree = View::Frame {
+        width: Some(320),
+        height: Some(120),
+        child: Box::new(View::Spacer),
+    }
+    .layout_limits(Some(96), Some(180), Some(48), Some(80))
+    .build()
+    .expect("tree builds")
+    .tree;
+    let mut renderer = WidgetRenderer::new();
+    let mut layout = std::mem::take(&mut renderer.layout_tree);
+    let root = renderer
+        .create_layout_node(&mut layout, &tree.root)
+        .expect("layout tree builds");
+    layout.compute(root, 500.0, 500.0).expect("layout computes");
+    let bounds = layout.layout(root).expect("root layout is available");
+    assert_eq!(bounds.size.width, 180.0);
+    assert_eq!(bounds.size.height, 80.0);
+}
+
+#[test]
+fn grid_uses_equal_fractional_columns_and_auto_rows() {
+    let tree = View::grid(
+        2,
+        12,
+        [
+            View::Card(vec![View::Text("First cell".to_owned())]),
+            View::Card(vec![View::Text("Second cell".to_owned())]),
+            View::Card(vec![View::Text("Third cell".to_owned())]),
+        ],
+    )
+    .build()
+    .expect("grid builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 500,
+                height: 360,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("grid renders");
+
+    let grid_node = renderer.layout_nodes[&tree.root.id];
+    let grid_layout = renderer.layout_tree.layout(grid_node).unwrap();
+    let first = renderer
+        .layout_tree
+        .layout(renderer.layout_nodes[&tree.root.children[0].id])
+        .unwrap();
+    let second = renderer
+        .layout_tree
+        .layout(renderer.layout_nodes[&tree.root.children[1].id])
+        .unwrap();
+    let third = renderer
+        .layout_tree
+        .layout(renderer.layout_nodes[&tree.root.children[2].id])
+        .unwrap();
+
+    assert!((first.size.width - second.size.width).abs() < 1.0);
+    assert!((second.location.x - first.location.x - first.size.width - 12.0).abs() < 1.0);
+    assert!((third.location.y - first.location.y - first.size.height - 12.0).abs() < 1.0);
+    assert!(grid_layout.size.width >= first.size.width + second.size.width + 12.0);
+}
+
+#[test]
+fn virtual_list_lays_out_only_visible_keyed_rows_and_updates_window_on_scroll() {
+    let rows = (0..100).map(|index| {
+        (
+            crate::view::StableKey::from(index as u64),
+            View::Text(format!("Row {index}")),
+        )
+    });
+    let tree = View::virtual_list(200, 40, 1, rows)
+        .build()
+        .expect("virtual list builds")
+        .tree;
+    let row_ids: Vec<_> = tree.root.children.iter().map(|row| row.id).collect();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let viewport = crate::app::Viewport {
+        width: 520,
+        height: 360,
+    };
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("initial virtual-list frame draws");
+    let initially_laid_out: Vec<_> = row_ids
+        .iter()
+        .copied()
+        .filter(|id| renderer.layout_nodes.contains_key(id))
+        .collect();
+    assert!(
+        initially_laid_out.len() <= 8,
+        "laid out {} rows",
+        initially_laid_out.len()
+    );
+    assert!(initially_laid_out.contains(&row_ids[0]));
+
+    renderer.scroll_bounds[0].motion.set(ScrollMotion {
+        offset: 800.0,
+        velocity: 0.0,
+        ..ScrollMotion::default()
+    });
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("scrolled virtual-list frame draws");
+    assert!(!renderer.layout_nodes.contains_key(&row_ids[0]));
+    assert!(renderer.layout_nodes.contains_key(&row_ids[20]));
+    assert!(
+        renderer.layout_nodes.len() < 20,
+        "layout retains only active row nodes"
+    );
+}
+
+#[test]
+fn windowed_virtual_list_reports_global_scroll_range_to_its_frontend() {
+    let build_tree = |start: usize, end: usize| {
+        View::virtual_list_windowed(
+            200,
+            40,
+            1,
+            1000,
+            start,
+            "rows",
+            (start..end).map(|index| {
+                (
+                    crate::view::StableKey::from(index as u64),
+                    View::Text(format!("Row {index}")),
+                )
+            }),
+        )
+        .build()
+        .expect("windowed virtual list builds")
+        .tree
+    };
+    let mut tree = build_tree(0, 6);
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let viewport = crate::app::Viewport {
+        width: 520,
+        height: 360,
+    };
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .unwrap();
+    renderer.scroll_bounds[0].motion.set(ScrollMotion {
+        offset: 800.0,
+        velocity: 0.0,
+        ..ScrollMotion::default()
+    });
+    let requested = renderer.requested_virtual_list_ranges(&mut states).unwrap();
+    assert_eq!(requested.get("rows"), Some(&(19..26)));
+
+    tree = build_tree(19, 26);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .unwrap();
+    assert!(
+        renderer
+            .layout_nodes
+            .contains_key(&tree.root.children[1].id)
+    );
+    assert_eq!(renderer.scroll_bounds[0].max_offset, 39_800.0);
+}
+
+#[test]
+fn horizontal_columns_shrink_to_the_desktop_viewport_without_changing_row_height() {
+    let mut runtime = crate::lang::compile(
+        "workspace_catalog.ame",
+        include_str!("../../examples/workspace_catalog.ame"),
+    )
+    .expect("workspace example compiles");
+    let rows = (1..=6)
+        .map(|id| {
+            let mut fields = std::collections::BTreeMap::new();
+            fields.insert("id".to_owned(), crate::lang::Value::Int(id));
+            fields.insert(
+                "name".to_owned(),
+                crate::lang::Value::String(format!("Item {id}")),
+            );
+            fields.insert(
+                "group".to_owned(),
+                crate::lang::Value::String("Design".to_owned()),
+            );
+            fields.insert(
+                "summary".to_owned(),
+                crate::lang::Value::String("A reusable preference description".to_owned()),
+            );
+            fields.insert("enabled".to_owned(), crate::lang::Value::Bool(true));
+            fields.insert("selected".to_owned(), crate::lang::Value::Bool(id == 1));
+            crate::lang::Value::Record(fields)
+        })
+        .collect();
+    runtime
+        .set_binding("items", crate::lang::Value::List(rows))
+        .expect("catalog rows match the declared record type");
+    let tree = runtime.view_tree().expect("workspace tree builds");
+
+    fn absolute_bounds(
+        renderer: &WidgetRenderer,
+        node: &ViewNode,
+        parent_origin: (f32, f32),
+        target: ViewId,
+    ) -> Option<(f32, f32, f32, f32)> {
+        let layout_node = *renderer.layout_nodes.get(&node.id)?;
+        let bounds = renderer.layout_tree.layout(layout_node).ok()?;
+        let x = parent_origin.0 + bounds.location.x;
+        let y = parent_origin.1 + bounds.location.y;
+        if node.id == target {
+            return Some((x, y, bounds.size.width, bounds.size.height));
+        }
+        node.children
+            .iter()
+            .find_map(|child| absolute_bounds(renderer, child, (x, y), target))
+    }
+
+    fn ancestor_widths(
+        renderer: &WidgetRenderer,
+        node: &ViewNode,
+        target: ViewId,
+    ) -> Option<Vec<f32>> {
+        let layout_node = *renderer.layout_nodes.get(&node.id)?;
+        let bounds = renderer.layout_tree.layout(layout_node).ok()?;
+        if node.id == target {
+            return Some(Vec::new());
+        }
+        for child in &node.children {
+            if let Some(mut widths) = ancestor_widths(renderer, child, target) {
+                widths.insert(0, bounds.size.width);
+                return Some(widths);
+            }
+        }
+        None
+    }
+
+    fn find_main_columns(node: &ViewNode) -> Option<&ViewNode> {
+        if matches!(
+            node.kind,
+            ViewKind::Stack {
+                axis: StackAxis::Horizontal,
+                ..
+            }
+        ) && node.children.len() == 2
+            && node.children.iter().all(|child| find_card(child).is_some())
+        {
+            return Some(node);
+        }
+        node.children.iter().find_map(find_main_columns)
+    }
+    fn find_card(node: &ViewNode) -> Option<&ViewNode> {
+        if matches!(node.kind, ViewKind::Card) {
+            return Some(node);
+        }
+        node.children.iter().find_map(find_card)
+    }
+    let main_columns = find_main_columns(&tree.root).expect("two-column workspace layout");
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    for (width, height) in [(600, 440), (980, 680)] {
+        let mut renderer = WidgetRenderer::new();
+        renderer
+            .draw(
+                &mut Scene::new(),
+                &tree,
+                crate::app::Viewport { width, height },
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("workspace layout draws");
+        let (x, _, row_width, _) =
+            absolute_bounds(&renderer, &tree.root, (0.0, 0.0), main_columns.id)
+                .expect("main columns are in the computed layout");
+        let list_card = find_card(&main_columns.children[0]).expect("catalog card exists");
+        let detail_card = find_card(&main_columns.children[1]).expect("detail card exists");
+        let (_, _, list_width, list_height) =
+            absolute_bounds(&renderer, &tree.root, (0.0, 0.0), list_card.id)
+                .expect("catalog card is in the layout");
+        let (detail_x, _, detail_width, _) =
+            absolute_bounds(&renderer, &tree.root, (0.0, 0.0), detail_card.id)
+                .expect("detail card is in the layout");
+        let widths = ancestor_widths(&renderer, &tree.root, main_columns.id)
+            .expect("column ancestors are available");
+        assert!(
+            x + row_width <= width as f32,
+            "columns exceed {width}px: x={x} width={row_width}, list={list_width}, detail_x={detail_x}, detail={detail_width}, ancestor widths={widths:?}"
+        );
+        assert!(
+            detail_x + detail_width <= width as f32,
+            "detail exceeds {width}px"
+        );
+        assert!(list_width > 0.0 && list_height > 0.0);
+
+        if width == 600 {
+            let page_scroll = renderer
+                .scroll_bounds
+                .first()
+                .expect("the page keeps a viewport-sized scroll region");
+            assert!(page_scroll.height <= height as f32 - 28.0 + 1.0);
+            assert!(
+                page_scroll.max_offset > 0.0,
+                "compact details remain reachable by scrolling"
+            );
+        }
+
+        fn find_keyed_rows(node: &ViewNode) -> Option<&ViewNode> {
+            if matches!(node.kind, ViewKind::ForEach | ViewKind::VirtualList { .. }) {
+                return Some(node);
+            }
+            node.children.iter().find_map(find_keyed_rows)
+        }
+        let rows = find_keyed_rows(list_card).expect("catalog uses a keyed list");
+        let first = absolute_bounds(&renderer, &tree.root, (0.0, 0.0), rows.children[0].id)
+            .expect("first row has a layout");
+        let second = absolute_bounds(&renderer, &tree.root, (0.0, 0.0), rows.children[1].id)
+            .expect("second row has a layout");
+        assert!(first.3 >= 48.0, "row height collapsed to {}px", first.3);
+        assert!(second.1 >= first.1 + first.3 - 1.0, "keyed rows overlap");
+    }
+}
+
+#[test]
+fn cross_alignment_positions_a_control_at_the_parent_edge() {
+    let tree = View::VStack(vec![
+        View::Button(crate::view::ButtonView::new("Save")).align(crate::view::CrossAlignment::End),
+    ])
+    .frame(Some(500), Some(160))
+    .build()
+    .expect("tree builds")
+    .tree;
+    let aligned = &tree.root.children[0].children[0];
+    let button = &aligned.children[0];
+    let mut renderer = WidgetRenderer::new();
+    let mut layout = std::mem::take(&mut renderer.layout_tree);
+    let root = renderer
+        .create_layout_node(&mut layout, &tree.root)
+        .expect("layout tree builds");
+    layout.compute(root, 500.0, 160.0).expect("layout computes");
+    let aligned_layout = renderer.layout_nodes[&aligned.id];
+    let aligned_bounds = layout
+        .layout(aligned_layout)
+        .expect("aligned layout exists");
+    let button_layout = renderer.layout_nodes[&button.id];
+    let button_bounds = layout.layout(button_layout).expect("button layout exists");
+    assert!(aligned_bounds.location.x > 0.0);
+    assert!(aligned_bounds.location.x + aligned_bounds.size.width <= 500.0);
+    assert_eq!(button_bounds.location.x, 0.0);
+}
+
+#[test]
+fn scroll_wheel_moves_content_and_hit_testing_tracks_the_new_position() {
+    let tree = View::ScrollView {
+        height: 100,
+        follow_bottom: false,
+        scroll_to: None,
+        children: vec![
+            View::Frame {
+                width: None,
+                height: Some(300),
+                child: Box::new(View::Spacer),
+            },
+            View::Button(crate::view::ButtonView::new("Bottom")),
+        ],
+    };
+    let tree = tree.build().expect("tree builds").tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let mut scene = Scene::new();
+    renderer
+        .draw(
+            &mut scene,
+            &tree,
+            crate::app::Viewport {
+                width: 420,
+                height: 360,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("initial frame draws");
+    let button = renderer.button_bounds[0].clone();
+    let scroll = renderer.scroll_bounds[0].clone();
+    let original_y = button.y;
+    let center_x = button.x + button.width / 2.0;
+    let original_center_y = button.y + button.height / 2.0;
+    assert!(scroll.max_offset > 100.0);
+    assert!(renderer.scroll_at(f64::from(center_x), f64::from(scroll.y + 20.0), -220.0));
+    renderer.invalidate_paint_cache();
+    renderer
+        .draw(
+            &mut scene,
+            &tree,
+            crate::app::Viewport {
+                width: 420,
+                height: 360,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("scrolled frame draws");
+    let moved = &renderer.button_bounds[0];
+    assert!(moved.y < original_y - 100.0);
+    let moved_center_y = f64::from(moved.y + moved.height / 2.0);
+    assert_eq!(
+        renderer.button_at(f64::from(center_x), moved_center_y),
+        Some(moved.id)
+    );
+    assert_eq!(
+        renderer.button_at(f64::from(center_x), f64::from(original_center_y)),
+        None
+    );
+}
+
+#[test]
+fn pointer_focus_and_tab_order_match_rendered_controls() {
+    let tree = View::VStack(vec![
+        View::Button(crate::view::ButtonView::new("Save")),
+        View::Button(crate::view::ButtonView::new("Unavailable").disabled(true)),
+        View::Checkbox(crate::view::CheckboxView::new("Unavailable toggle", false).disabled(true)),
+        View::Checkbox(crate::view::CheckboxView::new("Keep in sync", true)),
+        View::TextField(TextFieldView::new("draft", "Title")),
+    ])
+    .build()
+    .expect("tree builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 420,
+                height: 260,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("frame draws");
+    let button = renderer.button_bounds[0].clone();
+    let unavailable = renderer.button_bounds[1].clone();
+    let unavailable_checkbox = renderer.button_bounds[2].clone();
+    let checkbox = renderer.button_bounds[3].clone();
+    let field = renderer.text_field_bounds[0].clone();
+    assert!(renderer.set_focus_at(
+        f64::from(field.x + 16.0),
+        f64::from(field.y + field.height / 2.0)
+    ));
+    assert_eq!(renderer.focused_text_field_id(), Some(field.id));
+    assert!(renderer.move_focus(false));
+    assert_eq!(renderer.focused_button_id(), Some(button.id));
+    assert!(renderer.press_focused_button());
+    assert!(button.pressed.get());
+    assert!(renderer.release_focused_button());
+    assert!(!button.pressed.get());
+    assert!(renderer.move_focus(false));
+    assert_eq!(renderer.focused_button_id(), Some(checkbox.id));
+    assert!(renderer.move_focus(false));
+    assert_eq!(renderer.focused_text_field_id(), Some(field.id));
+    let unavailable_x = f64::from(unavailable.x + unavailable.width / 2.0);
+    let unavailable_y = f64::from(unavailable.y + unavailable.height / 2.0);
+    let unavailable_checkbox_x =
+        f64::from(unavailable_checkbox.x + unavailable_checkbox.width / 2.0);
+    let unavailable_checkbox_y =
+        f64::from(unavailable_checkbox.y + unavailable_checkbox.height / 2.0);
+    assert_eq!(renderer.button_at(unavailable_x, unavailable_y), None);
+    assert_eq!(
+        renderer.button_at(unavailable_checkbox_x, unavailable_checkbox_y),
+        None
+    );
+    assert_eq!(
+        renderer.begin_button_press(unavailable_x, unavailable_y),
+        None
+    );
+    assert_eq!(
+        renderer.begin_button_press(unavailable_checkbox_x, unavailable_checkbox_y),
+        None
+    );
+    let button_x = f64::from(button.x + button.width / 2.0);
+    let button_y = f64::from(button.y + button.height / 2.0);
+    assert_eq!(
+        renderer.begin_button_press(button_x, button_y),
+        Some(button.id)
+    );
+    assert_eq!(
+        renderer.end_button_press(button_x, button_y),
+        Some(button.id)
+    );
+    assert_eq!(
+        renderer.button_at(
+            f64::from(checkbox.x + checkbox.width / 2.0),
+            f64::from(checkbox.y + checkbox.height / 2.0)
+        ),
+        Some(checkbox.id)
+    );
+    assert_eq!(
+        renderer.button_at(
+            f64::from(button.x + button.width / 2.0),
+            f64::from(button.y + button.height / 2.0)
+        ),
+        Some(button.id)
+    );
+}
+
+#[test]
+fn constrained_row_reflows_text_height_and_reuses_the_correct_measurement() {
+    let text = "界".repeat(67);
+    let tree = View::HStack(vec![
+        View::Text(text),
+        View::Button(crate::view::ButtonView::new("Open settings")),
+    ])
+    .build()
+    .expect("tree builds")
+    .tree;
+    fn find_text(node: &ViewNode) -> Option<ViewId> {
+        if matches!(node.kind, ViewKind::Text(_)) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_text)
+    }
+    let text_id = find_text(&tree.root).expect("text node is present");
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let mut scene = Scene::new();
+    let narrow = crate::app::Viewport {
+        width: 1200,
+        height: 300,
+    };
+    renderer
+        .draw(&mut scene, &tree, narrow, &mut states, &Theme::light(), 1.0)
+        .expect("narrow frame draws");
+    let text_layout = renderer.layout_nodes[&text_id];
+    let narrow_bounds = renderer.layout_tree.layout(text_layout).unwrap();
+    let narrow_height = narrow_bounds.size.height;
+    assert!(narrow_height > 30.0, "text should wrap: {narrow_bounds:?}");
+
+    renderer
+        .draw_with_layout_reuse(
+            &mut scene,
+            &tree,
+            crate::app::Viewport {
+                width: 1800,
+                height: 300,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+            true,
+        )
+        .expect("wide frame reflows");
+    let wide_bounds = renderer.layout_tree.layout(text_layout).unwrap();
+    assert!(
+        wide_bounds.size.height < narrow_height,
+        "wide layout should reduce wrapped text height: {wide_bounds:?}"
+    );
+}
+
+#[test]
+fn measured_caption_height_accounts_for_wrapped_latin_text() {
+    let mut renderer = WidgetRenderer::new();
+    let text = "Collect small ideas here before they disappear.";
+    let (_, one_line_height) = renderer.measure_text(text, 13.0);
+    let (_, wrapped_height) = renderer.measure_text_wrapped(text, 13.0, 220.0);
+
+    assert!(
+        wrapped_height > one_line_height,
+        "wrapped height {wrapped_height} must exceed intrinsic line height {one_line_height}"
+    );
+}
+
+#[test]
+fn nested_card_caption_uses_its_constrained_wrapped_height() {
+    let caption = "Collect small ideas here before they disappear.";
+    let tree = View::Frame {
+        width: Some(280),
+        height: None,
+        child: Box::new(View::Card(vec![View::Stack {
+            axis: crate::view::StackAxis::Vertical,
+            spacing: 4,
+            children: vec![View::ScrollView {
+                height: 180,
+                follow_bottom: false,
+                scroll_to: None,
+                children: vec![View::Stack {
+                    axis: crate::view::StackAxis::Vertical,
+                    spacing: 4,
+                    children: vec![
+                        View::Button(crate::view::ButtonView::new("Ideas for later")),
+                        View::Caption(caption.to_owned()),
+                    ],
+                }],
+            }],
+        }])),
+    }
+    .build()
+    .expect("tree builds")
+    .tree;
+    fn find_caption(node: &ViewNode, caption: &str) -> Option<ViewId> {
+        if matches!(&node.kind, ViewKind::Caption(value) if value == caption) {
+            return Some(node.id);
+        }
+        node.children
+            .iter()
+            .find_map(|child| find_caption(child, caption))
+    }
+    let caption_id = find_caption(&tree.root, caption).expect("caption is present");
+    let mut renderer = WidgetRenderer::new();
+    let mut scene = Scene::new();
+    renderer
+        .draw(
+            &mut scene,
+            &tree,
+            crate::app::Viewport {
+                width: 480,
+                height: 300,
+            },
+            &mut StateContext::default().view_state_store(),
+            &Theme::light(),
+            1.0,
+        )
+        .expect("frame draws");
+    let bounds = renderer
+        .layout_tree
+        .layout(renderer.layout_nodes[&caption_id])
+        .unwrap();
+    assert!(
+        bounds.size.width <= 232.0,
+        "scroll content exceeded card width: {bounds:?}"
+    );
+    assert!(
+        bounds.size.height > 17.0,
+        "caption did not wrap: {bounds:?}"
+    );
+}
+
+#[test]
+fn cursor_moves_by_grapheme_not_inside_a_combining_character() {
+    let text = "か\u{3099}";
+    assert_eq!(previous_boundary(text, text.len()), 0);
+    assert_eq!(next_boundary(text, 0), text.len());
+    assert_eq!(clamp_boundary(text, 3), 0);
+    assert_eq!(clamp_boundary("abc", 3), 3);
+    assert_eq!(previous_boundary("abc", 3), 2);
+}
+
+#[test]
+fn ime_preedit_is_composed_without_changing_committed_text() {
+    let committed = "タスク";
+    let editor = TextEditorState {
+        cursor: "タ".len(),
+        anchor: "タ".len(),
+        preedit: "にゅう".to_owned(),
+        preedit_cursor: Some((0, "にゅ".len())),
+        horizontal_scroll: 0.0,
+        ..Default::default()
+    };
+
+    let (display, caret) = compose_preedit(committed, &editor);
+
+    assert_eq!(display, "タにゅうスク");
+    assert_eq!(caret, "タにゅ".len());
+    assert_eq!(committed, "タスク");
+}
+
+#[test]
+fn ime_commit_replaces_selection_only_after_preedit_is_committed() {
+    let (mut renderer, id) = focused_editor("a🙂b", 5, 1);
+    assert!(renderer.update_preedit("にほん".to_owned(), Some((3, 9))));
+    assert_eq!(renderer.text_field_bounds[0].value, "a🙂b");
+    let (preview, _) = compose_preedit(
+        &renderer.text_field_bounds[0].value,
+        &renderer.text_field_bounds[0].editor.get(),
+    );
+    assert_eq!(preview, "aにほんb");
+
+    assert_eq!(
+        renderer.insert_text("日本語"),
+        Some((id, "a日本語b".to_owned()))
+    );
+    let field = &renderer.text_field_bounds[0];
+    let editor = field.editor.get();
+    assert!(editor.preedit.is_empty());
+    assert_eq!(editor.cursor, "a日本語".len());
+    assert_eq!(editor.anchor, editor.cursor);
+}
+
+#[test]
+fn text_area_ime_preedit_positions_caret_and_commit_replaces_selection() {
+    let original = "予定\n会議";
+    let selection_start = "予定\n".len();
+    let (mut renderer, id) = focused_area(original, original.len(), selection_start);
+
+    assert!(renderer.update_preedit("打合せ".to_owned(), Some((0, "打".len()))));
+    let field = renderer.focused_field().unwrap().clone();
+    assert_eq!(
+        field.value, original,
+        "preedit must not mutate committed text"
+    );
+    let (display, caret) = compose_preedit(&field.value, &field.editor.get());
+    assert_eq!(display, "予定\n打合せ");
+    assert_eq!(caret, selection_start + "打".len());
+    let (_, ime_y) = renderer.ime_cursor_location().expect("IME caret exists");
+    assert!(
+        ime_y > 24.0,
+        "IME caret should stay on the second line: {ime_y}"
+    );
+
+    assert_eq!(
+        renderer.insert_text("打ち合わせ"),
+        Some((id, "予定\n打ち合わせ".to_owned()))
+    );
+    let editor = renderer.focused_field().unwrap().editor.get();
+    assert!(editor.preedit.is_empty());
+    assert_eq!(editor.cursor, "予定\n打ち合わせ".len());
+    assert_eq!(editor.anchor, editor.cursor);
+
+    assert_eq!(
+        renderer.edit_key(
+            "z",
+            KeyModifiers {
+                control: true,
+                ..Default::default()
+            }
+        ),
+        Some((id, original.to_owned()))
+    );
+    let editor = renderer.focused_field().unwrap().editor.get();
+    assert_eq!(editor.cursor, original.len());
+    assert_eq!(editor.anchor, selection_start);
+}
+
+#[test]
+fn text_area_resize_preserves_ime_preedit_cursor_and_selection() {
+    let value = "予定の確認\n議事録を作るために担当者へ連絡する";
+    let selection_start = "予定の確認\n議事録".len();
+    let tree = View::TextArea(TextAreaView::new(value, "").height(240))
+        .build()
+        .expect("tree builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.focused_text_field = Some(tree.root.identity.clone());
+    let mut scene = Scene::new();
+    renderer
+        .draw(
+            &mut scene,
+            &tree,
+            crate::app::Viewport {
+                width: 700,
+                height: 500,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("initial wide frame draws");
+    let field = renderer.focused_field().expect("TextArea is focused");
+    let wide_width = field.width;
+    field.editor.update(|editor| {
+        editor.cursor = value.len();
+        editor.anchor = selection_start;
+    });
+    assert!(renderer.update_preedit("会議".to_owned(), Some((0, "会".len()))));
+
+    renderer
+        .draw_with_layout_reuse(
+            &mut scene,
+            &tree,
+            crate::app::Viewport {
+                width: 360,
+                height: 500,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+            true,
+        )
+        .expect("narrow resized frame draws");
+
+    let field = renderer.focused_field().expect("focus survives resize");
+    assert!(
+        field.width < wide_width,
+        "TextArea width should respond to resize"
+    );
+    let editor = field.editor.get();
+    assert_eq!(
+        field.value, value,
+        "IME preedit must not commit during resize"
+    );
+    assert_eq!(editor.cursor, value.len());
+    assert_eq!(editor.anchor, selection_start);
+    assert_eq!(editor.preedit, "会議");
+    assert_eq!(editor.preedit_cursor, Some((0, "会".len())));
+    assert!(renderer.ime_cursor_location().is_some());
+}
+
+#[test]
+fn cancelling_text_area_preedit_preserves_committed_selection() {
+    let original = "予定\n会議";
+    let selection_start = "予定\n".len();
+    let (mut renderer, _) = focused_area(original, original.len(), selection_start);
+    assert!(renderer.update_preedit("打合せ".to_owned(), Some((0, 3))));
+    assert!(renderer.cancel_preedit());
+    let field = renderer.focused_field().unwrap();
+    assert_eq!(field.value, original);
+    let editor = field.editor.get();
+    assert!(editor.preedit.is_empty());
+    assert_eq!(editor.cursor, original.len());
+    assert_eq!(editor.anchor, selection_start);
+    assert!(!renderer.cancel_preedit());
+}
+
+#[test]
+fn sub_one_scale_factor_is_preserved_for_rasterization() {
+    assert_eq!(usable_scale_factor(0.8), 0.8);
+    assert_eq!(usable_scale_factor(f32::NAN), 1.0);
+}
+
+#[test]
+fn insertion_replaces_grapheme_selection_and_backspace_stays_on_boundaries() {
+    let (mut renderer, id) = focused_editor("a🙂b", 5, 1);
+    assert_eq!(renderer.insert_text("語"), Some((id, "a語b".to_owned())));
+    let (changed_id, value) = renderer
+        .edit_key("Named(Backspace)", KeyModifiers::default())
+        .expect("backspace changes text");
+    assert_eq!(changed_id, id);
+    assert_eq!(value, "ab");
+    let editor = renderer.text_field_bounds[0].editor.get();
+    assert_eq!(editor.cursor, 1);
+    assert_eq!(editor.anchor, 1);
+}
+
+#[test]
+fn single_line_input_filters_line_breaks_and_other_controls() {
+    let (mut renderer, id) = focused_editor("", 0, 0);
+    assert_eq!(
+        renderer.insert_text("hello\nworld\t\u{0000}"),
+        Some((id, "helloworld".to_owned()))
+    );
+}
+
+#[test]
+fn horizontal_text_scroll_keeps_the_caret_visible_and_clamps_after_deletion() {
+    assert_eq!(visible_text_scroll(0.0, 1200.0, 1200.0, 240.0, true), 960.0);
+    assert_eq!(visible_text_scroll(960.0, 80.0, 1200.0, 240.0, true), 80.0);
+    assert_eq!(visible_text_scroll(960.0, 40.0, 100.0, 240.0, true), 0.0);
+    assert_eq!(visible_text_scroll(960.0, 40.0, 100.0, 240.0, false), 0.0);
+}
+
+#[test]
+fn text_editing_supports_undo_redo_and_new_edits_clear_redo() {
+    let (mut renderer, id) = focused_editor("note", 4, 4);
+    assert_eq!(renderer.insert_text("!"), Some((id, "note!".to_owned())));
+    assert_eq!(
+        renderer.edit_key(
+            "z",
+            KeyModifiers {
+                control: true,
+                ..Default::default()
+            }
+        ),
+        Some((id, "note".to_owned()))
+    );
+    let editor = renderer.focused_field().unwrap().editor.get();
+    assert_eq!((editor.cursor, editor.anchor), (4, 4));
+    assert_eq!(
+        renderer.edit_key(
+            "y",
+            KeyModifiers {
+                control: true,
+                ..Default::default()
+            }
+        ),
+        Some((id, "note!".to_owned()))
+    );
+    let editor = renderer.focused_field().unwrap().editor.get();
+    assert_eq!((editor.cursor, editor.anchor), (5, 5));
+    assert_eq!(
+        renderer.edit_key("Named(Backspace)", KeyModifiers::default()),
+        Some((id, "note".to_owned()))
+    );
+    assert_eq!(
+        renderer.edit_key(
+            "z",
+            KeyModifiers {
+                control: true,
+                ..Default::default()
+            }
+        ),
+        Some((id, "note!".to_owned()))
+    );
+    renderer.insert_text("?");
+    assert_eq!(
+        renderer.edit_key(
+            "y",
+            KeyModifiers {
+                control: true,
+                ..Default::default()
+            }
+        ),
+        None,
+        "a new edit after undo invalidates the redo branch"
+    );
+}
+
+#[test]
+fn consecutive_typing_is_grouped_until_the_cursor_moves() {
+    let (mut renderer, id) = focused_editor("", 0, 0);
+    assert_eq!(renderer.insert_text("h"), Some((id, "h".to_owned())));
+    assert_eq!(renderer.insert_text("i"), Some((id, "hi".to_owned())));
+    assert_eq!(
+        renderer.edit_key(
+            "z",
+            KeyModifiers {
+                control: true,
+                ..Default::default()
+            }
+        ),
+        Some((id, String::new())),
+        "one undo removes the consecutive typing run"
+    );
+    assert_eq!(
+        renderer.edit_key(
+            "z",
+            KeyModifiers {
+                control: true,
+                shift: true,
+                ..Default::default()
+            }
+        ),
+        Some((id, "hi".to_owned()))
+    );
+
+    renderer.edit_key("Named(ArrowLeft)", KeyModifiers::default());
+    assert_eq!(renderer.insert_text("!"), Some((id, "h!i".to_owned())));
+    assert_eq!(
+        renderer.edit_key(
+            "z",
+            KeyModifiers {
+                control: true,
+                ..Default::default()
+            }
+        ),
+        Some((id, "hi".to_owned())),
+        "cursor movement starts a separate undo group"
+    );
+}
+
+#[test]
+fn text_edit_history_is_bounded() {
+    let mut history = Vec::new();
+    for index in 0..TEXT_EDIT_HISTORY_LIMIT + 1 {
+        push_text_history(
+            &mut history,
+            TextEditSnapshot {
+                value: index.to_string(),
+                cursor: 0,
+                anchor: 0,
+            },
+        );
+    }
+    assert_eq!(history.len(), TEXT_EDIT_HISTORY_LIMIT);
+    assert_eq!(history.first().unwrap().value, "1");
+    push_text_history(
+        &mut history,
+        TextEditSnapshot {
+            value: "x".repeat(TEXT_EDIT_HISTORY_BYTE_LIMIT + 1),
+            cursor: 0,
+            anchor: 0,
+        },
+    );
+    assert!(
+        history.iter().map(|entry| entry.value.len()).sum::<usize>()
+            <= TEXT_EDIT_HISTORY_BYTE_LIMIT
+    );
+}
+
+#[test]
+fn text_area_preserves_line_breaks_and_moves_within_logical_lines() {
+    let (mut renderer, id) = focused_area("alpha\nbeta", 5, 5);
+    assert_eq!(
+        renderer.insert_text("\ngamma"),
+        Some((id, "alpha\ngamma\nbeta".to_owned()))
+    );
+    assert_eq!(
+        renderer.edit_key("Named(Home)", KeyModifiers::default()),
+        None
+    );
+    assert_eq!(renderer.focused_field().unwrap().editor.get().cursor, 6);
+    assert_eq!(renderer.focused_field().unwrap().editor.get().anchor, 6);
+    assert_eq!(
+        renderer.edit_key("Named(End)", KeyModifiers::default()),
+        None
+    );
+    assert_eq!(renderer.focused_field().unwrap().editor.get().cursor, 11);
+    assert_eq!(renderer.focused_field().unwrap().editor.get().anchor, 11);
+    assert_eq!(
+        renderer.edit_key("Named(ArrowUp)", KeyModifiers::default()),
+        None
+    );
+    assert_eq!(renderer.focused_field().unwrap().editor.get().cursor, 5);
+    assert_eq!(
+        renderer.insert_text("\n"),
+        Some((id, "alpha\n\ngamma\nbeta".to_owned()))
+    );
+}
+
+#[test]
+fn text_area_home_end_follow_wrapped_visual_rows_and_document_modifiers() {
+    let text = "界".repeat(40);
+    let cursor = 45;
+    let (mut renderer, _) = focused_area(&text, cursor, cursor);
+
+    assert_eq!(
+        renderer.edit_key("Named(Home)", KeyModifiers::default()),
+        None
+    );
+    let visual_start = renderer.focused_field().unwrap().editor.get().cursor;
+    assert!(visual_start > 0 && visual_start < cursor, "{visual_start}");
+    assert_eq!(
+        renderer.focused_field().unwrap().editor.get().anchor,
+        visual_start
+    );
+
+    let (mut renderer, _) = focused_area(&text, cursor, cursor);
+    renderer.edit_key("Named(End)", KeyModifiers::default());
+    let visual_end = renderer.focused_field().unwrap().editor.get().cursor;
+    assert!(
+        visual_end > cursor && visual_end < text.len(),
+        "{visual_end}"
+    );
+    assert_eq!(
+        renderer.focused_field().unwrap().editor.get().anchor,
+        visual_end
+    );
+
+    let (mut renderer, _) = focused_area(&text, cursor, cursor);
+    renderer.edit_key(
+        "Named(Home)",
+        KeyModifiers {
+            shift: true,
+            ..Default::default()
+        },
+    );
+    let selection = renderer.focused_field().unwrap().editor.get();
+    assert_eq!(selection.anchor, cursor);
+    assert!(selection.cursor < selection.anchor);
+
+    let (mut renderer, _) = focused_area(&text, cursor, cursor);
+    renderer.edit_key(
+        "Named(Home)",
+        KeyModifiers {
+            control: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(renderer.focused_field().unwrap().editor.get().cursor, 0);
+    renderer.edit_key(
+        "Named(End)",
+        KeyModifiers {
+            control: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        renderer.focused_field().unwrap().editor.get().cursor,
+        text.len()
+    );
+}
+
+#[test]
+fn text_area_selection_and_caret_use_the_cosmic_text_layout() {
+    let (mut renderer, _) = focused_area("first\nsecond", 6, 6);
+    let (ime_x, ime_y) = renderer.ime_cursor_location().unwrap();
+    assert!((ime_x - 13.0).abs() < 2.0);
+    assert!((ime_y - 36.3).abs() < 0.1);
+    assert!(renderer.select_to_point(40.0, 44.0));
+    assert_eq!(renderer.selected_text().as_deref(), Some("sec"));
+}
+
+#[test]
+fn text_area_pointer_hit_testing_uses_soft_wrapped_visual_lines() {
+    let value = "abcdefghijklmno";
+    let (mut renderer, _) = focused_area(value, 0, 0);
+    let mut field = renderer.text_field_bounds[0].clone();
+    field.width = 100.0;
+    renderer.text_field_bounds[0].width = 100.0;
+    let cursor = renderer.cursor_index_at(&field, 13.0, 46.0);
+    assert!(
+        cursor > 0,
+        "second visual line should map past the first byte"
+    );
+    assert!(
+        cursor < value.len(),
+        "hit near the start of the wrapped row"
+    );
+    assert!(value.is_char_boundary(cursor));
+    let spans = renderer.text_area_selection_spans(value, 76.0, 0, value.len(), 18.0);
+    assert!(
+        spans.len() >= 2,
+        "selection should span visual wrapped rows"
+    );
+}
+
+#[test]
+fn text_area_scroll_is_bounded_and_pointer_mapping_tracks_the_viewport() {
+    let value = (0..24)
+        .map(|index| format!("line {index}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let (mut renderer, _) = focused_area(&value, value.len(), value.len());
+    let field = renderer.text_field_bounds[0].clone();
+    assert!(renderer.scroll_at(120.0, 80.0, -48.0));
+    let scroll = field.editor.get().vertical_scroll;
+    assert!(scroll > 0.0);
+    let moved_cursor = renderer.cursor_index_at(&field, 16.0, 16.0);
+    assert!(
+        moved_cursor > 0,
+        "top viewport hit should follow scrolled text"
+    );
+    assert!(renderer.scroll_at(120.0, 80.0, -10_000.0));
+    let content_height = renderer.text_area_content_height(&value, field.width - 24.0, 18.0);
+    let max_scroll = (content_height - (field.height - 24.0)).max(0.0);
+    assert!((field.editor.get().vertical_scroll - max_scroll).abs() < 0.1);
+    assert!(!renderer.scroll_at(120.0, 80.0, -10.0));
+}
+
+#[test]
+fn text_area_vertical_navigation_moves_between_soft_wrapped_rows() {
+    let value = "abcdefghijklmno";
+    let (mut renderer, _) = focused_area(value, 10, 10);
+    renderer.text_field_bounds[0].width = 100.0;
+    let field = renderer.text_field_bounds[0].clone();
+    renderer.edit_key("Named(ArrowUp)", KeyModifiers::default());
+    assert!(field.editor.get().cursor < 10);
+    assert!(field.editor.get().preferred_x.is_some());
+}
+
+#[test]
+fn drawing_text_area_keeps_the_caret_visible_in_long_content() {
+    let value = (0..30)
+        .map(|index| format!("備考 {index}: この行は縦方向のスクロール確認用です"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let tree = View::TextArea(crate::view::TextAreaView::new(&value, ""))
+        .build()
+        .expect("tree builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let editor = states
+        .state_for(&tree.root.identity, TextEditorState::default())
+        .expect("editor state initializes");
+    editor.update(|state| {
+        state.cursor = value.len();
+        state.anchor = value.len();
+    });
+    let mut renderer = WidgetRenderer::new();
+    renderer.focused_text_field = Some(tree.root.identity.clone());
+    let mut scene = Scene::new();
+    renderer
+        .draw(
+            &mut scene,
+            &tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 180,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("long TextArea draws");
+    assert!(editor.get().vertical_scroll > 0.0);
+}
+
+#[test]
+fn long_text_field_scrolls_to_caret_and_maps_clicks_through_offset() {
+    let value = "0123456789".repeat(60);
+    let tree = View::TextField(TextFieldView::new(&value, "Search"))
+        .build()
+        .expect("tree builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let mut scene = Scene::new();
+    let viewport = crate::app::Viewport {
+        width: 420,
+        height: 200,
+    };
+    renderer
+        .draw(
+            &mut scene,
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("initial frame draws");
+    let field = renderer.text_field_bounds[0].clone();
+    assert!(renderer.set_focus_at(
+        f64::from(field.x + field.width - 16.0),
+        f64::from(field.y + field.height / 2.0)
+    ));
+    field.editor.update(|editor| {
+        editor.cursor = value.len();
+        editor.anchor = value.len();
+    });
+    renderer.invalidate_paint_cache();
+    renderer
+        .draw(
+            &mut scene,
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("long value frame draws");
+
+    let field = renderer.text_field_bounds[0].clone();
+    let editor = field.editor.get();
+    let content_width = field.width - 24.0;
+    let caret_x = renderer.measure_text(&value, 18.0).0;
+    assert!(editor.horizontal_scroll > 0.0);
+    assert!(caret_x - editor.horizontal_scroll >= 0.0);
+    assert!(
+        caret_x - editor.horizontal_scroll <= content_width + 1.0,
+        "caret={caret_x}, scroll={}, content={content_width}, field_width={}",
+        editor.horizontal_scroll,
+        field.width,
+    );
+    let ime_x = renderer.ime_cursor_location().unwrap().0;
+    assert!(ime_x <= f64::from(field.x + field.width - 12.0));
+    assert!(renderer.select_to(f64::from(field.x + 12.0)));
+    let clicked_cursor = field.editor.get().cursor;
+    assert!(clicked_cursor > 0 && clicked_cursor < value.len());
+    let WidgetRenderer {
+        font_system,
+        text_buffers,
+        ..
+    } = &mut renderer;
+    let mut buffer = text_buffers
+        .get_mut(&(value, 18))
+        .expect("text field buffer is retained")
+        .borrow_with(font_system);
+    assert_eq!(
+        buffer.layout_runs().count(),
+        1,
+        "single-line input must not wrap"
+    );
+}
+
+#[test]
+fn shift_arrow_selects_by_grapheme_and_plain_arrow_collapses_selection() {
+    let (mut renderer, id) = focused_editor("a🙂b", 5, 5);
+    assert_eq!(
+        renderer.edit_key(
+            "Named(ArrowLeft)",
+            KeyModifiers {
+                shift: true,
+                ..Default::default()
+            }
+        ),
+        None
+    );
+    let selected = renderer.text_field_bounds[0].editor.get();
+    assert_eq!(selected.cursor, 1);
+    assert_eq!(selected.anchor, 5);
+    assert_eq!(
+        renderer.edit_key("Named(ArrowLeft)", KeyModifiers::default()),
+        None
+    );
+    let collapsed = renderer.text_field_bounds[0].editor.get();
+    assert_eq!(collapsed.cursor, 1);
+    assert_eq!(collapsed.anchor, 1);
+    assert_eq!(renderer.insert_text("語"), Some((id, "a語🙂b".to_owned())));
+}
+
+#[test]
+fn revisioned_assets_decode_off_thread_and_prune_when_references_disappear() {
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="20"><rect width="32" height="20" fill="#31786f"/></svg>"##;
+    let mut assets = AssetStore::default();
+    assets.insert(
+        AssetKey::new("test.asset", 1).unwrap(),
+        Ok(AssetData::new(AssetMime::Svg, Arc::<[u8]>::from(&svg[..])).unwrap()),
+    );
+    let tree = View::ScrollView {
+        height: 220,
+        follow_bottom: false,
+        scroll_to: None,
+        children: vec![
+            View::Button(crate::view::ButtonView::new("Stable sibling")),
+            View::Text("Retained sibling scene".to_owned()),
+            crate::view::AssetImageWithFit("test.asset", 1, 80, 60, crate::view::ImageFit::Contain),
+            crate::view::AssetImageWithFit("test.asset", 1, 100, 60, crate::view::ImageFit::Cover),
+            crate::view::AssetImageWithFit("test.asset", 1, 120, 60, crate::view::ImageFit::Fill),
+        ],
+    }
+    .build()
+    .unwrap()
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let mut scene = Scene::new();
+    let viewport = Viewport {
+        width: 360,
+        height: 240,
+    };
+    renderer
+        .draw_with_assets(
+            &mut scene,
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            2.0,
+            false,
+            &assets,
+            &context,
+        )
+        .unwrap();
+    let deadline = Instant::now() + std::time::Duration::from_secs(3);
+    while !renderer.asset_decode_in_flight.is_empty() && Instant::now() < deadline {
+        scene = Scene::new();
+        renderer
+            .draw_with_assets(
+                &mut scene,
+                &tree,
+                viewport,
+                &mut states,
+                &Theme::light(),
+                2.0,
+                true,
+                &assets,
+                &context,
+            )
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(
+        renderer.asset_decode_in_flight.is_empty(),
+        "asset workers did not finish"
+    );
+    assert_eq!(renderer.asset_images.len(), 3);
+    assert!(
+        renderer
+            .asset_images
+            .keys()
+            .all(|key| [160, 200, 240].contains(&key.width))
+    );
+    assert!(renderer.asset_image_bytes <= 64 * 1024 * 1024);
+    assert_eq!(renderer.button_bounds.len(), 1);
+    assert_eq!(renderer.focus_order.len(), 1);
+    assert_eq!(renderer.scroll_bounds.len(), 1);
+    assert!(renderer.active_clips.is_empty());
+    assert!(renderer.retained_scene_hits > 0);
+
+    let replacement_tree = View::VStack(vec![crate::view::AssetImageWithFit(
+        "test.asset",
+        2,
+        80,
+        60,
+        crate::view::ImageFit::Contain,
+    )])
+    .build()
+    .unwrap()
+    .tree;
+    scene = Scene::new();
+    renderer
+        .draw_with_assets(
+            &mut scene,
+            &replacement_tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+            false,
+            &AssetStore::default(),
+            &context,
+        )
+        .unwrap();
+    assert!(
+        renderer.asset_images.is_empty(),
+        "new revision must discard old render resources"
+    );
+    assert_eq!(
+        renderer.take_asset_requests(),
+        vec![AssetKey::new("test.asset", 2).unwrap()]
+    );
+
+    let empty_tree = View::Text("assets removed".to_owned())
+        .build()
+        .unwrap()
+        .tree;
+    scene = Scene::new();
+    renderer
+        .draw_with_assets(
+            &mut scene,
+            &empty_tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+            false,
+            &AssetStore::default(),
+            &context,
+        )
+        .unwrap();
+    assert!(renderer.asset_images.is_empty());
+    assert_eq!(renderer.asset_image_bytes, 0);
+}
+
+#[test]
+fn asset_render_cache_enforces_entry_and_byte_budgets() {
+    let mut renderer = WidgetRenderer::new();
+    let tiny = ImageData {
+        data: Blob::new(Arc::new(vec![0; 4])),
+        format: ImageFormat::Rgba8,
+        alpha_type: ImageAlphaType::Alpha,
+        width: 1,
+        height: 1,
+    };
+    for revision in 0..25 {
+        renderer.cache_asset_image(
+            AssetRenderKey {
+                asset: AssetKey::new(format!("asset-{revision}"), 0).unwrap(),
+                width: 1,
+                height: 1,
+                fit: crate::view::ImageFit::Contain,
+            },
+            tiny.clone(),
+        );
+    }
+    assert_eq!(renderer.asset_images.len(), 24);
+    assert!(renderer.asset_image_bytes <= 64 * 1024 * 1024);
+
+    let large = AssetRenderKey {
+        asset: AssetKey::new("large", 0).unwrap(),
+        width: 4096,
+        height: 4096,
+        fit: crate::view::ImageFit::Contain,
+    };
+    renderer.cache_asset_image(large.clone(), tiny.clone());
+    let after_budget = AssetRenderKey {
+        asset: AssetKey::new("after-budget", 0).unwrap(),
+        width: 1,
+        height: 1,
+        fit: crate::view::ImageFit::Contain,
+    };
+    renderer.cache_asset_image(after_budget.clone(), tiny);
+    assert!(!renderer.asset_images.contains_key(&large));
+    assert!(renderer.asset_images.contains_key(&after_budget));
+    assert!(renderer.asset_image_bytes <= 64 * 1024 * 1024);
+}
+
+#[test]
+fn duplicate_references_emit_one_request_and_bad_payloads_are_recoverable() {
+    let tree = View::VStack(vec![
+        crate::view::AssetImageWithFit("shared", 9, 40, 30, crate::view::ImageFit::Cover),
+        crate::view::AssetImageWithFit("shared", 9, 80, 60, crate::view::ImageFit::Contain),
+    ])
+    .build()
+    .unwrap()
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let mut scene = Scene::new();
+    renderer
+        .draw_with_assets(
+            &mut scene,
+            &tree,
+            Viewport {
+                width: 240,
+                height: 180,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+            false,
+            &AssetStore::default(),
+            &context,
+        )
+        .unwrap();
+    assert_eq!(
+        renderer.take_asset_requests(),
+        vec![AssetKey::new("shared", 9).unwrap()]
+    );
+
+    let bad_raster = AssetData::new(AssetMime::Png, Arc::<[u8]>::from(&b"not png"[..])).unwrap();
+    assert!(decode_asset_data(&bad_raster, 40, 30, crate::view::ImageFit::Contain).is_err());
+    let bad_svg = AssetData::new(AssetMime::Svg, Arc::<[u8]>::from(&b"<svg"[..])).unwrap();
+    assert!(decode_asset_data(&bad_svg, 40, 30, crate::view::ImageFit::Contain).is_err());
+}
+
+#[test]
+fn completing_one_asset_reuses_other_asset_leaf_scenes() {
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="9" fill="#31786f"/></svg>"##;
+    let image_data = AssetData::new(AssetMime::Svg, Arc::<[u8]>::from(&svg[..])).unwrap();
+    let first_key = AssetKey::new("first", 1).unwrap();
+    let second_key = AssetKey::new("second", 1).unwrap();
+    let mut assets = AssetStore::default();
+    assets.insert(first_key.clone(), Ok(image_data.clone()));
+    assets.insert(second_key.clone(), Ok(image_data));
+    let tree = View::VStack(vec![
+        crate::view::AssetImageWithFit("first", 1, 64, 64, crate::view::ImageFit::Contain),
+        crate::view::AssetImageWithFit("second", 1, 64, 64, crate::view::ImageFit::Contain),
+    ])
+    .build()
+    .unwrap()
+    .tree;
+    let first_path = tree.root.children[0].identity.clone();
+    let second_path = tree.root.children[1].identity.clone();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let viewport = Viewport {
+        width: 240,
+        height: 180,
+    };
+    let mut scene = Scene::new();
+    renderer
+        .draw_with_assets(
+            &mut scene,
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+            false,
+            &assets,
+            &context,
+        )
+        .unwrap();
+    let deadline = Instant::now() + std::time::Duration::from_secs(3);
+    while !renderer.asset_decode_in_flight.is_empty() && Instant::now() < deadline {
+        scene = Scene::new();
+        renderer
+            .draw_with_assets(
+                &mut scene,
+                &tree,
+                viewport,
+                &mut states,
+                &Theme::light(),
+                1.0,
+                true,
+                &assets,
+                &context,
+            )
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(renderer.asset_decode_in_flight.is_empty());
+    assert!(renderer.node_scene_cache.contains_key(&first_path));
+    assert!(renderer.node_scene_cache.contains_key(&second_path));
+
+    let hits_before = renderer.retained_scene_hits;
+    renderer.invalidate_asset(&first_key);
+    assert!(!renderer.node_scene_cache.contains_key(&first_path));
+    assert!(renderer.node_scene_cache.contains_key(&second_path));
+    scene = Scene::new();
+    renderer
+        .draw_with_assets(
+            &mut scene,
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+            true,
+            &assets,
+            &context,
+        )
+        .unwrap();
+    assert!(renderer.retained_scene_hits > hits_before);
+    assert!(renderer.node_scene_cache.contains_key(&first_path));
+    assert!(renderer.node_scene_cache.contains_key(&second_path));
+}
+
+#[test]
+fn custom_font_family_updates_text_attributes_and_clears_cache() {
+    let mut renderer = WidgetRenderer::new();
+    assert_eq!(renderer.font_family, None);
+    assert_eq!(
+        renderer.font_attrs().family,
+        cosmic_text::Family::Name(DEFAULT_UI_FONT_FAMILY)
+    );
+
+    // Measuring text populates cache
+    let size1 = renderer.measure_text("Hello Ame", 14.0);
+    assert!(size1.0 > 0.0 && size1.1 > 0.0);
+    assert!(!renderer.text_measurements.is_empty());
+
+    // Setting a custom font updates font_attrs and clears measurement caches
+    renderer.set_font_family(Some("CustomFontName"));
+    assert_eq!(renderer.font_family.as_deref(), Some("CustomFontName"));
+    assert_eq!(
+        renderer.font_attrs().family,
+        cosmic_text::Family::Name("CustomFontName")
+    );
+    assert!(renderer.text_measurements.is_empty());
+    assert!(!renderer.scene_cache_valid);
+
+    // Restoring None restores the platform default
+    renderer.set_font_family(None::<String>);
+    assert_eq!(renderer.font_family, None);
+    assert_eq!(
+        renderer.font_attrs().family,
+        cosmic_text::Family::Name(DEFAULT_UI_FONT_FAMILY)
+    );
+}
+
+#[test]
+fn clipboard_image_struct_stores_dimensions_and_rgba_bytes() {
+    let img = crate::clipboard::ClipboardImage::new(2, 2, vec![255; 16]);
+    assert_eq!(img.width, 2);
+    assert_eq!(img.height, 2);
+    assert_eq!(img.rgba.len(), 16);
+}
+
+#[test]
+fn shortcut_parsing_and_matching() {
+    let sc = crate::event::Shortcut::parse("Ctrl+S").expect("parse shortcut");
+    assert_eq!(sc.key, "s");
+    assert!(sc.modifiers.control);
+    assert!(!sc.modifiers.shift);
+    assert!(sc.matches("s", crate::event::KeyModifiers::ctrl()));
+    assert!(sc.matches("S", crate::event::KeyModifiers::ctrl()));
+    assert!(!sc.matches("a", crate::event::KeyModifiers::ctrl()));
+    assert!(!sc.matches("s", crate::event::KeyModifiers::default()));
+
+    let sc_multi = crate::event::Shortcut::parse("Cmd+Shift+P").expect("parse multi");
+    assert_eq!(sc_multi.key, "p");
+    assert!(sc_multi.modifiers.super_key);
+    assert!(sc_multi.modifiers.shift);
+
+    let sc_primary = crate::event::Shortcut::parse("Primary+Z").expect("parse primary");
+    assert!(sc_primary.modifiers.is_primary());
+}
+
+#[test]
+fn overlay_modal_foreground_centers_inside_viewport_and_clears_title_bar() {
+    let tree = View::overlay_with_dismissal(
+        View::Text("Base content".to_owned()),
+        View::Text("Modal dialog".to_owned()).frame(Some(200), Some(100)),
+        "close-modal",
+    )
+    .build()
+    .expect("overlay tree builds")
+    .tree;
+
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let mut scene = Scene::new();
+    renderer
+        .draw(
+            &mut scene,
+            &tree,
+            crate::app::Viewport {
+                width: 800,
+                height: 600,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("overlay draws");
+
+    // Check overlay dismiss bounds
+    assert_eq!(renderer.overlay_dismiss_bounds.len(), 1);
+    let dismiss = renderer.overlay_dismiss_bounds[0].clone();
+    assert_eq!(dismiss.content_width, 200.0);
+    assert_eq!(dismiss.content_height, 100.0);
+    // Modal should be horizontally and vertically centered in the client area (height 600 - 28 = 572).
+    // Expected center y: 28.0 + (572 - 100) / 2 = 28.0 + 236 = 264.0.
+    assert!(
+        dismiss.content_y >= 200.0 && dismiss.content_y <= 300.0,
+        "modal should be vertically centered, got content_y = {}",
+        dismiss.content_y
+    );
+    // Centered modal must clear macOS title bar (y >= 28.0).
+    assert!(
+        dismiss.content_y >= 28.0,
+        "modal should clear title bar (content_y={})",
+        dismiss.content_y
+    );
+
+    // Clicking inside the modal dialog does not trigger dismissal
+    renderer.begin_overlay_dismiss(dismiss.content_x as f64 + 10.0, dismiss.content_y as f64 + 10.0);
+    assert_eq!(
+        renderer.end_overlay_dismiss(dismiss.content_x as f64 + 10.0, dismiss.content_y as f64 + 10.0),
+        None
+    );
+
+    // Clicking outside the modal dialog (on the backdrop scrim) triggers dismissal
+    renderer.begin_overlay_dismiss(50.0, 50.0);
+    assert_eq!(
+        renderer.end_overlay_dismiss(50.0, 50.0),
+        Some(dismiss.id)
+    );
+}

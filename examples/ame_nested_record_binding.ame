@@ -1,0 +1,39 @@
+app NestedRecordBinding {
+  window {
+    title: "Nested record binding"
+    size: 520, 340
+    min_size: 420, 280
+  }
+
+  record Transform {
+    x: Float;
+    y: Float;
+  }
+  record Layer {
+    id: Int;
+    name: String;
+    transform: Transform;
+  }
+
+  bind current_layer: Layer = {
+    id: 1,
+    name: "Layer 1",
+    transform: { x: 120.0, y: 80.0 }
+  };
+  bind layers: List<Layer> = [
+    { id: 1, name: "Layer 1", transform: { x: 120.0, y: 80.0 } },
+    { id: 2, name: "Layer 2", transform: { x: 240.0, y: 160.0 } }
+  ];
+
+  view {
+    VStack(spacing: 12) {
+      Title("Layer")
+      Text("{current_layer.name}")
+      TextField(bind: current_layer.name, "Layer name")
+      Text("Position: {current_layer.transform.x}, {current_layer.transform.y}")
+      ForEach(layers, layer, key: id) {
+        Text("{layer.name}: {layer.transform.x}, {layer.transform.y}")
+      }
+    }
+  }
+}

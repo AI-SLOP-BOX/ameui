@@ -1,0 +1,18 @@
+app ChatScroll {
+  window { title: "Chat scroll behavior" size: 540, 420 min_size: 360, 280 }
+  bind follow_latest: Bool = true;
+  bind scroll_request: Int = -1;
+
+  view {
+    VStack(spacing: 8) {
+      Text("Chat transcript")
+      ScrollView(260, follow_bottom: follow_latest, scroll_to: scroll_request) {
+        VStack(spacing: 8) {
+          Text("Earlier message")
+          Text("Another message")
+          Text("Latest message")
+        }
+      }
+    }
+  }
+}

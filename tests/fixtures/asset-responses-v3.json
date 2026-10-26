@@ -1,0 +1,45 @@
+{
+  "cases": [
+    {
+      "name": "valid_png_response",
+      "valid": true,
+      "input": {"type":"asset_response","asset_id":"gallery.hero","revision":4,"mime":"image/png","data":"eA=="}
+    },
+    {
+      "name": "valid_svg_response",
+      "valid": true,
+      "input": {"type":"asset_response","asset_id":"icons.check","revision":0,"mime":"image/svg+xml","data":"PHN2Zy8+"}
+    },
+    {
+      "name": "valid_recoverable_error",
+      "valid": true,
+      "input": {"type":"asset_response","asset_id":"gallery.missing","revision":2,"error":"not found"}
+    },
+    {
+      "name": "reject_empty_id",
+      "valid": false,
+      "input": {"type":"asset_response","asset_id":"","revision":1,"mime":"image/png","data":"eA=="}
+    },
+    {
+      "name": "reject_unsafe_revision",
+      "valid": false,
+      "input": {"type":"asset_response","asset_id":"photo","revision":9007199254740992,"mime":"image/png","data":"eA=="}
+    },
+    {
+      "name": "reject_unknown_mime",
+      "valid": false,
+      "input": {"type":"asset_response","asset_id":"photo","revision":1,"mime":"image/gif","data":"eA=="}
+    },
+    {
+      "name": "reject_malformed_base64",
+      "valid": false,
+      "schema_valid": true,
+      "input": {"type":"asset_response","asset_id":"photo","revision":1,"mime":"image/png","data":"%%%="}
+    },
+    {
+      "name": "reject_ambiguous_data_and_error",
+      "valid": false,
+      "input": {"type":"asset_response","asset_id":"photo","revision":1,"mime":"image/png","data":"eA==","error":"bad"}
+    }
+  ]
+}

@@ -1,13 +1,177 @@
 //! Declarative UI tree primitives.
 
-use std::collections::HashMap;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::state::StateId;
+
+pub(super) const MAX_VIEW_TREE_DEPTH: usize = 256;
+pub(super) const MAX_VIEW_TREE_NODES: usize = 100_000;
+
+/// Column specification for a virtualized table view.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TableColumn {
+    /// Column title displayed in the sticky header.
+    pub title: String,
+    /// Explicit width in logical pixels. When `None`, column expands to available space.
+    pub width: Option<u32>,
+}
+
+impl TableColumn {
+    /// Creates a column with flexible width.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            width: None,
+        }
+    }
+
+    /// Sets an explicit width in logical pixels.
+    pub fn width(mut self, width: u32) -> Self {
+        self.width = Some(width);
+        self
+    }
+}
+
 /// A small declarative view description that can be converted into a shared tree.
 pub enum View {
+    Tracked {
+        view: Box<View>,
+        dependencies: Vec<StateId>,
+    },
+    Accessible {
+        child: Box<View>,
+        properties: AccessibilityProperties,
+    },
+    DragSource {
+        action_id: String,
+        payload: String,
+        child: Box<View>,
+    },
+    DropTarget {
+        action_id: String,
+        child: Box<View>,
+    },
+    ContextMenu {
+        items: Vec<ContextMenuItem>,
+        child: Box<View>,
+    },
+    SelectionItem {
+        group: String,
+        key: String,
+        action_id: String,
+        selected: bool,
+        child: Box<View>,
+    },
     VStack(Vec<View>),
+    HStack(Vec<View>),
+    Stack {
+        axis: StackAxis,
+        spacing: u32,
+        children: Vec<View>,
+    },
+    Wrap {
+        item_spacing: u32,
+        line_spacing: u32,
+        children: Vec<View>,
+    },
+    /// Layers children in paint order. The first child defines the stack's size.
+    ZStack(Vec<View>),
+    /// Positions a child against the nearest ZStack using logical-pixel insets.
+    Positioned {
+        top: Option<u32>,
+        right: Option<u32>,
+        bottom: Option<u32>,
+        left: Option<u32>,
+        child: Box<View>,
+    },
+    SplitPane {
+        axis: StackAxis,
+        ratio: f32,
+        animation: Option<AnimationSpec>,
+        action_id: Option<String>,
+        on_change: Option<Box<dyn FnMut(f32)>>,
+        first: Box<View>,
+        second: Box<View>,
+    },
+    Opacity {
+        opacity: f32,
+        animation: Option<AnimationSpec>,
+        child: Box<View>,
+    },
+    Grid {
+        columns: u32,
+        spacing: u32,
+        children: Vec<View>,
+    },
+    GridSpan {
+        column: Option<u32>,
+        row: Option<u32>,
+        columns: u32,
+        rows: u32,
+        child: Box<View>,
+    },
+    VirtualList {
+        height: u32,
+        row_height: u32,
+        overscan: u32,
+        total_count: usize,
+        start_index: usize,
+        source_id: Option<String>,
+        children: Vec<(StableKey, View)>,
+    },
+    Center(Vec<View>),
+    /// Keeps a base view and a centered foreground layer in the same viewport.
+    /// The foreground blocks pointer and keyboard interaction with the base.
+    Overlay {
+        base: Box<View>,
+        foreground: Box<View>,
+        dismiss_action_id: Option<String>,
+    },
+    Card(Vec<View>),
+    Spacer,
+    ScrollView {
+        height: u32,
+        follow_bottom: bool,
+        scroll_to: Option<i64>,
+        children: Vec<View>,
+    },
+    HorizontalScrollView {
+        width: u32,
+        children: Vec<View>,
+    },
+    Frame {
+        width: Option<u32>,
+        height: Option<u32>,
+        child: Box<View>,
+    },
+    Grow {
+        weight: u32,
+        child: Box<View>,
+    },
+    Aligned {
+        alignment: CrossAlignment,
+        child: Box<View>,
+    },
+    MaxWidth {
+        width: u32,
+        child: Box<View>,
+    },
+    LayoutLimits {
+        min_width: Option<u32>,
+        max_width: Option<u32>,
+        min_height: Option<u32>,
+        max_height: Option<u32>,
+        child: Box<View>,
+    },
+    /// Splice a versioned tree from another frontend, such as `.ame`, into a
+    /// Rust-authored view. Node IDs and identities are rebased at build time.
+    EmbeddedTree(ViewTree),
+    Padding {
+        insets: EdgeInsets,
+        child: Box<View>,
+    },
     ForEach(Vec<(StableKey, View)>),
     If {
         condition: bool,
@@ -15,8 +179,639 @@ pub enum View {
         else_view: Option<Box<View>>,
     },
     Text(String),
+    /// Inline Markdown content rendered with the active theme and font fallback.
+    Markdown(Vec<TextSpan>),
+    /// Plain text that can receive keyboard focus and be copied by selection.
+    SelectableText(String),
+    Canvas(String),
+    TextSized {
+        text: String,
+        size: u32,
+        role: TextRole,
+    },
+    Title(String),
+    Caption(String),
+    ProgressBar(u8),
+    Slider(SliderView),
+    Select(SelectView),
+    Svg {
+        source: String,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    },
+    Image {
+        source: String,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    },
+    AssetImage {
+        asset_id: String,
+        revision: u64,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    },
     Button(ButtonView),
+    Checkbox(CheckboxView),
     TextField(TextFieldView),
+    TextArea(TextAreaView),
+}
+
+impl View {
+    /// Reserves a layout-backed custom drawing surface for the host app.
+    /// The host receives its bounds through `App::draw_canvas` while the
+    /// ordinary `.ame` or Rust tree retains ownership of layout and stacking.
+    pub fn canvas(id: impl Into<String>) -> Self {
+        Self::Canvas(id.into())
+    }
+
+    /// Makes a view a drag source. Once a pointer drag crosses the platform
+    /// threshold, the named action receives the stable payload string.
+    pub fn drag_source(
+        action_id: impl Into<String>,
+        payload: impl Into<String>,
+        child: View,
+    ) -> Self {
+        Self::DragSource {
+            action_id: action_id.into(),
+            payload: payload.into(),
+            child: Box::new(child),
+        }
+    }
+
+    /// Makes a view a drop target. Its action receives the active drag payload.
+    pub fn drop_target(action_id: impl Into<String>, child: View) -> Self {
+        Self::DropTarget {
+            action_id: action_id.into(),
+            child: Box::new(child),
+        }
+    }
+
+    /// Adds a native-feeling, keyboard-dismissible context menu to a view.
+    /// Each item's action ID is delivered through `AmeEvent::ActionInvoked`.
+    pub fn context_menu(child: impl Into<View>, items: Vec<ContextMenuItem>) -> Self {
+        Self::ContextMenu {
+            items,
+            child: Box::new(child.into()),
+        }
+    }
+
+    /// Lays out children in rows, wrapping them when the available width is full.
+    pub fn wrap(item_spacing: u32, line_spacing: u32, children: Vec<View>) -> Self {
+        Self::Wrap {
+            item_spacing,
+            line_spacing,
+            children,
+        }
+    }
+
+    /// Makes an arbitrary row or compound view respond to multi-selection.
+    pub fn selection_item(
+        child: impl Into<View>,
+        group: impl Into<String>,
+        key: impl Into<String>,
+        action_id: impl Into<String>,
+        selected: bool,
+    ) -> Self {
+        Self::SelectionItem {
+            group: group.into(),
+            key: key.into(),
+            action_id: action_id.into(),
+            selected,
+            child: Box::new(child.into()),
+        }
+    }
+
+    /// Builds a full-width navigation row with a reserved icon slot, label,
+    /// and the shared selected-row treatment. Keeping the icon inside its own
+    /// frame and padding the content prevents it from colliding with the
+    /// selection rail at the row's leading edge.
+    pub fn navigation_item(
+        label: impl ToString,
+        icon: impl Into<View>,
+        width: u32,
+        selected: bool,
+        group: impl Into<String>,
+        key: impl Into<String>,
+        action_id: impl Into<String>,
+    ) -> Self {
+        let icon = View::Frame {
+            width: Some(20),
+            height: Some(20),
+            child: Box::new(icon.into()),
+        };
+        let label_role = if selected {
+            TextRole::Accent
+        } else {
+            TextRole::Body
+        };
+        let label = View::Grow {
+            weight: 1,
+            child: Box::new(View::TextSized {
+                text: label.to_string(),
+                size: 15,
+                role: label_role,
+            }),
+        };
+        let content = View::Stack {
+            axis: StackAxis::Horizontal,
+            spacing: 12,
+            children: vec![icon, label],
+        }
+        .padding_insets(EdgeInsets {
+            top: 0,
+            right: 14,
+            bottom: 0,
+            left: 16,
+        });
+        let row = View::Frame {
+            width: Some(width),
+            height: Some(44),
+            child: Box::new(content),
+        };
+        Self::selection_item(row, group, key, action_id, selected)
+    }
+
+    /// Adds language-neutral screen-reader semantics to a view without changing
+    /// its visual layout or event identity.
+    pub fn accessible(
+        child: impl Into<View>,
+        role: AccessibilityRole,
+        name: impl Into<String>,
+    ) -> Self {
+        Self::Accessible {
+            child: Box::new(child.into()),
+            properties: AccessibilityProperties {
+                role: Some(role),
+                name: Some(name.into()),
+                description: None,
+            },
+        }
+    }
+
+    /// Adds a longer screen-reader description to a view.
+    pub fn with_accessibility_description(mut self, description: impl Into<String>) -> Self {
+        if let Self::Accessible { properties, .. } = &mut self {
+            properties.description = Some(description.into());
+            self
+        } else {
+            Self::Accessible {
+                child: Box::new(self),
+                properties: AccessibilityProperties {
+                    role: None,
+                    name: None,
+                    description: Some(description.into()),
+                },
+            }
+        }
+    }
+    /// Places a modal-style foreground over a full-size base view.
+    pub fn overlay(base: impl Into<View>, foreground: impl Into<View>) -> Self {
+        Self::Overlay {
+            base: Box::new(base.into()),
+            foreground: Box::new(View::Center(vec![foreground.into()])),
+            dismiss_action_id: None,
+        }
+    }
+
+    /// Creates a modal overlay whose backdrop and Escape key invoke a named action.
+    pub fn overlay_with_dismissal(
+        base: impl Into<View>,
+        foreground: impl Into<View>,
+        action_id: impl Into<String>,
+    ) -> Self {
+        Self::Overlay {
+            base: Box::new(base.into()),
+            foreground: Box::new(View::Center(vec![foreground.into()])),
+            dismiss_action_id: Some(action_id.into()),
+        }
+    }
+
+    /// Embed another frontend's validated tree as a subtree in a Rust view.
+    pub fn embedded_tree(tree: ViewTree) -> Self {
+        Self::EmbeddedTree(tree)
+    }
+
+    #[doc(hidden)]
+    pub fn frame_content(mut children: Vec<View>) -> View {
+        match children.len() {
+            1 => children.pop().unwrap_or(View::VStack(Vec::new())),
+            _ => View::VStack(children),
+        }
+    }
+
+    pub(crate) fn with_dependencies(self, dependencies: Vec<StateId>) -> Self {
+        if dependencies.is_empty() {
+            self
+        } else {
+            Self::Tracked {
+                view: Box::new(self),
+                dependencies,
+            }
+        }
+    }
+
+    /// Applies opacity to a subtree. Use [`OpacityView::animate`] to animate
+    /// target changes instead of switching opacity immediately.
+    pub fn opacity(self, opacity: f32) -> OpacityView {
+        OpacityView::new(opacity, self)
+    }
+
+    /// Wraps this view with an animated opacity transition.
+    pub fn transition(self, opacity: f32, duration_ms: u32, easing: Easing) -> OpacityView {
+        OpacityView::new(opacity, self).animate(duration_ms, easing)
+    }
+
+    /// Convenience helper to smoothly fade this view in with the specified duration and easing.
+    pub fn fade_in(self, duration_ms: u32, easing: Easing) -> OpacityView {
+        self.transition(1.0, duration_ms, easing)
+    }
+
+    /// Convenience helper to smoothly fade this view out with the specified duration and easing.
+    pub fn fade_out(self, duration_ms: u32, easing: Easing) -> OpacityView {
+        self.transition(0.0, duration_ms, easing)
+    }
+}
+
+/// Insets applied around a child view, in logical pixels.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EdgeInsets {
+    pub top: u32,
+    pub right: u32,
+    pub bottom: u32,
+    pub left: u32,
+}
+
+/// The main axis used by a configurable stack.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StackAxis {
+    Vertical,
+    Horizontal,
+}
+
+/// Timing for animating a controlled layout value when its target changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnimationSpec {
+    pub duration_ms: u32,
+    pub easing: Easing,
+}
+
+impl AnimationSpec {
+    pub fn new(duration_ms: u32, easing: Easing) -> Self {
+        Self {
+            duration_ms: duration_ms.clamp(1, 10_000),
+            easing,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Easing {
+    Linear,
+    EaseIn,
+    EaseOut,
+    EaseInOut,
+}
+
+/// Alignment of a view on its parent's cross axis (horizontal in a vertical
+/// stack, vertical in a horizontal stack).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CrossAlignment {
+    Start,
+    Center,
+    End,
+    Stretch,
+}
+
+/// Semantic text role retained when a caller overrides its size.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextRole {
+    Body,
+    Title,
+    Caption,
+    Accent,
+}
+
+/// Inline text treatment used by the shared rich-text representation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextSpanStyle {
+    #[default]
+    Plain,
+    Strong,
+    Emphasis,
+    Code,
+    Link,
+}
+
+/// A text range and its inline presentation metadata.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextSpan {
+    pub text: String,
+    #[serde(default)]
+    pub style: TextSpanStyle,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<String>,
+}
+
+/// How an image is scaled inside its fixed logical-pixel frame.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ImageFit {
+    /// Preserve aspect ratio and show the entire image, leaving transparent space.
+    #[default]
+    Contain,
+    /// Preserve aspect ratio, fill the frame, and crop overflow from the center.
+    Cover,
+    /// Fill the frame exactly, allowing the image aspect ratio to change.
+    Fill,
+}
+
+impl EdgeInsets {
+    pub const fn all(value: u32) -> Self {
+        Self {
+            top: value,
+            right: value,
+            bottom: value,
+            left: value,
+        }
+    }
+
+    pub const fn vertical_horizontal(vertical: u32, horizontal: u32) -> Self {
+        Self {
+            top: vertical,
+            right: horizontal,
+            bottom: vertical,
+            left: horizontal,
+        }
+    }
+}
+
+impl View {
+    /// Constrains this view to a fixed width and/or height, in logical pixels.
+    pub fn frame(self, width: Option<u32>, height: Option<u32>) -> Self {
+        Self::Frame {
+            width,
+            height,
+            child: Box::new(self),
+        }
+    }
+
+    /// Gives this view a proportional share of remaining stack space.
+    pub fn grow(self, weight: u32) -> Self {
+        Self::Grow {
+            weight,
+            child: Box::new(self),
+        }
+    }
+
+    /// Aligns this view on the cross axis of its parent stack.
+    pub fn align(self, alignment: CrossAlignment) -> Self {
+        Self::Aligned {
+            alignment,
+            child: Box::new(self),
+        }
+    }
+
+    /// Fills the available width up to a maximum, keeping desktop content readable.
+    pub fn max_width(self, width: u32) -> Self {
+        Self::MaxWidth {
+            width,
+            child: Box::new(self),
+        }
+    }
+
+    /// Places children in equally sized grid columns with automatically sized rows.
+    pub fn grid(columns: u32, spacing: u32, children: impl IntoIterator<Item = View>) -> Self {
+        Self::Grid {
+            columns,
+            spacing,
+            children: children.into_iter().collect(),
+        }
+    }
+
+    /// Makes a child of a Grid span the requested number of columns and rows.
+    pub fn grid_span(columns: u32, rows: u32, child: View) -> Self {
+        Self::grid_item(None, None, columns, rows, child)
+    }
+
+    /// Places a grid item at an optional 1-based cell and spans its tracks.
+    pub fn grid_item(
+        column: Option<u32>,
+        row: Option<u32>,
+        columns: u32,
+        rows: u32,
+        child: View,
+    ) -> Self {
+        Self::GridSpan {
+            column,
+            row,
+            columns,
+            rows,
+            child: Box::new(child),
+        }
+    }
+
+    /// Scrolls a stable-keyed row collection while laying out only visible rows.
+    pub fn virtual_list(
+        height: u32,
+        row_height: u32,
+        overscan: u32,
+        children: impl IntoIterator<Item = (StableKey, View)>,
+    ) -> Self {
+        let children: Vec<_> = children.into_iter().collect();
+        Self::VirtualList {
+            height,
+            row_height,
+            overscan,
+            total_count: children.len(),
+            start_index: 0,
+            source_id: None,
+            children,
+        }
+    }
+
+    /// Builds a windowed list whose children represent `start_index..` within
+    /// a larger collection. Used by language frontends for true lazy lowering.
+    pub fn virtual_list_windowed(
+        height: u32,
+        row_height: u32,
+        overscan: u32,
+        total_count: usize,
+        start_index: usize,
+        source_id: impl Into<String>,
+        children: impl IntoIterator<Item = (StableKey, View)>,
+    ) -> Self {
+        Self::VirtualList {
+            height,
+            row_height,
+            overscan,
+            total_count,
+            start_index,
+            source_id: Some(source_id.into()),
+            children: children.into_iter().collect(),
+        }
+    }
+
+    /// Convenience for fixed Rust `view!` rows, whose source order supplies keys.
+    pub fn virtual_list_static(
+        height: u32,
+        row_height: u32,
+        overscan: u32,
+        children: impl IntoIterator<Item = View>,
+    ) -> Self {
+        Self::virtual_list(
+            height,
+            row_height,
+            overscan,
+            children
+                .into_iter()
+                .enumerate()
+                .map(|(index, child)| (StableKey::from(index as u64), child)),
+        )
+    }
+
+    /// Constructs a high-performance virtualized data table with a sticky column header.
+    ///
+    /// Headers remain fixed at the top while rows virtualize with bounded memory overhead.
+    pub fn table(
+        height: u32,
+        row_height: u32,
+        columns: Vec<TableColumn>,
+        rows: impl IntoIterator<Item = (StableKey, Vec<View>)>,
+    ) -> Self {
+        let columns_count = columns.len().max(1);
+
+        // Build header row
+        let mut header_cells = Vec::with_capacity(columns_count);
+        for col in &columns {
+            let mut label_view = View::Caption(col.title.clone());
+            if let Some(w) = col.width {
+                label_view = label_view.frame(Some(w), None);
+            }
+            header_cells.push(label_view);
+        }
+        let header_row = View::Card(vec![View::HStack(header_cells)]);
+
+        // Build virtual rows
+        let row_views = rows.into_iter().map(|(key, cells)| {
+            let mut row_cells = Vec::with_capacity(cells.len());
+            for (idx, cell) in cells.into_iter().enumerate() {
+                if let Some(col) = columns.get(idx)
+                    && let Some(w) = col.width
+                {
+                    row_cells.push(cell.frame(Some(w), None));
+                } else {
+                    row_cells.push(cell);
+                }
+            }
+            (key, View::HStack(row_cells))
+        });
+
+        let body_height = height.saturating_sub(row_height.max(32));
+        let virtual_body = Self::virtual_list(body_height, row_height, 2, row_views);
+
+        View::VStack(vec![header_row, virtual_body])
+    }
+
+    /// Convenience builder for static rows in a table.
+    pub fn table_static(
+        height: u32,
+        row_height: u32,
+        columns: Vec<TableColumn>,
+        rows: impl IntoIterator<Item = Vec<View>>,
+    ) -> Self {
+        Self::table(
+            height,
+            row_height,
+            columns,
+            rows.into_iter()
+                .enumerate()
+                .map(|(i, cells)| (StableKey::from(i as u64), cells)),
+        )
+    }
+
+    /// Applies optional minimum and maximum dimensions in logical pixels.
+    /// Invalid min/max pairs are normalized so the minimum wins.
+    pub fn layout_limits(
+        self,
+        min_width: Option<u32>,
+        max_width: Option<u32>,
+        min_height: Option<u32>,
+        max_height: Option<u32>,
+    ) -> Self {
+        let max_width = max_width.map(|max| min_width.map_or(max, |min| max.max(min)));
+        let max_height = max_height.map(|max| min_height.map_or(max, |min| max.max(min)));
+        Self::LayoutLimits {
+            min_width,
+            max_width,
+            min_height,
+            max_height,
+            child: Box::new(self),
+        }
+    }
+
+    /// Adds equal padding on each side of this view.
+    pub fn padding(self, inset: u32) -> Self {
+        Self::Padding {
+            insets: EdgeInsets::all(inset),
+            child: Box::new(self),
+        }
+    }
+
+    /// Adds custom padding around this view.
+    pub fn padding_insets(self, insets: EdgeInsets) -> Self {
+        Self::Padding {
+            insets,
+            child: Box::new(self),
+        }
+    }
+
+    /// Sets the logical-pixel font size of text.
+    pub fn font_size(self, size: u32) -> Self {
+        let (text, role) = match self {
+            Self::Text(text) => (text, TextRole::Body),
+            Self::Title(text) => (text, TextRole::Title),
+            Self::Caption(text) => (text, TextRole::Caption),
+            Self::TextSized { text, role, .. } => (text, role),
+            other => return other,
+        };
+        Self::TextSized {
+            text,
+            size: size.clamp(1, 512),
+            role,
+        }
+    }
+
+    /// Uses the active theme's accent color for this text while preserving its size.
+    pub fn accent(self) -> Self {
+        self.with_text_role(TextRole::Accent)
+    }
+
+    /// Uses the active theme's secondary text color while preserving its size.
+    pub fn secondary(self) -> Self {
+        self.with_text_role(TextRole::Caption)
+    }
+
+    fn with_text_role(self, role: TextRole) -> Self {
+        let (text, size) = match self {
+            Self::Text(text) => (text, 16),
+            Self::Title(text) => (text, 28),
+            Self::Caption(text) => (text, 13),
+            Self::TextSized { text, size, .. } => (text, size),
+            other => return other,
+        };
+        Self::TextSized { text, size, role }
+    }
 }
 
 #[allow(non_snake_case)]
@@ -25,8 +820,222 @@ pub fn VStack(children: impl IntoIterator<Item = View>) -> View {
 }
 
 #[allow(non_snake_case)]
+pub fn HStack(children: impl IntoIterator<Item = View>) -> View {
+    View::HStack(children.into_iter().collect())
+}
+
+/// Paints children on top of one another; later children appear above earlier ones.
+#[allow(non_snake_case)]
+pub fn ZStack(children: impl IntoIterator<Item = View>) -> View {
+    View::ZStack(children.into_iter().collect())
+}
+
+/// Positions a child relative to its nearest `ZStack` using logical-pixel offsets.
+#[allow(non_snake_case)]
+pub fn Positioned(
+    top: Option<u32>,
+    right: Option<u32>,
+    bottom: Option<u32>,
+    left: Option<u32>,
+    child: View,
+) -> View {
+    View::Positioned {
+        top,
+        right,
+        bottom,
+        left,
+        child: Box::new(child),
+    }
+}
+
+#[allow(non_snake_case)]
+pub fn SplitPane(axis: StackAxis, ratio: f32, first: View, second: View) -> View {
+    SplitPaneView::new(axis, ratio, first, second).into()
+}
+
+#[allow(non_snake_case)]
+pub fn Center(children: impl IntoIterator<Item = View>) -> View {
+    View::Center(children.into_iter().collect())
+}
+
+#[allow(non_snake_case)]
+pub fn Card(children: impl IntoIterator<Item = View>) -> View {
+    View::Card(children.into_iter().collect())
+}
+
+/// Expands along its parent stack's main axis to push neighboring content apart.
+#[allow(non_snake_case)]
+pub fn Spacer() -> View {
+    View::Spacer
+}
+
+/// Constrains a child to the available width up to a maximum logical-pixel width.
+#[allow(non_snake_case)]
+pub fn MaxWidth(width: u32, child: View) -> View {
+    child.max_width(width)
+}
+
+/// Shares remaining stack space in proportion to this weight (1–64).
+#[allow(non_snake_case)]
+pub fn Grow(weight: u32, child: View) -> View {
+    child.grow(weight)
+}
+
+#[allow(non_snake_case)]
+pub fn ScrollView(height: u32, children: impl IntoIterator<Item = View>) -> View {
+    View::ScrollView {
+        height,
+        follow_bottom: false,
+        scroll_to: None,
+        children: children.into_iter().collect(),
+    }
+}
+
+/// Builds a vertical scroll view that can follow new content and accept
+/// one-shot offset requests. `scroll_to == -1` requests the current bottom;
+/// any non-negative value requests a logical-pixel offset. Change the request
+/// value to issue another command.
+pub fn controlled_scroll_view(
+    height: u32,
+    follow_bottom: bool,
+    scroll_to: Option<i64>,
+    children: impl IntoIterator<Item = View>,
+) -> View {
+    View::ScrollView {
+        height,
+        follow_bottom,
+        scroll_to,
+        children: children.into_iter().collect(),
+    }
+}
+
+#[allow(non_snake_case)]
+pub fn HorizontalScrollView(width: u32, children: impl IntoIterator<Item = View>) -> View {
+    View::HorizontalScrollView {
+        width,
+        children: children.into_iter().collect(),
+    }
+}
+
+#[allow(non_snake_case)]
 pub fn Text(text: impl ToString) -> View {
     View::Text(text.to_string())
+}
+
+/// Renders a label whose contents can be selected with the pointer and copied.
+#[allow(non_snake_case)]
+pub fn SelectableText(text: impl ToString) -> View {
+    View::SelectableText(text.to_string())
+}
+
+#[allow(non_snake_case)]
+pub fn Title(text: impl ToString) -> View {
+    View::Title(text.to_string())
+}
+
+#[allow(non_snake_case)]
+pub fn Caption(text: impl ToString) -> View {
+    View::Caption(text.to_string())
+}
+
+/// Displays a non-interactive progress indicator. Values are clamped to 0–100.
+#[allow(non_snake_case)]
+pub fn ProgressBar(percent: u8) -> View {
+    View::ProgressBar(percent.min(100))
+}
+
+/// A controlled floating-point slider. Values and bounds are normalized at build time.
+#[allow(non_snake_case)]
+pub fn Slider(value: f32, range: std::ops::RangeInclusive<f32>) -> SliderView {
+    SliderView::new(value, *range.start(), *range.end())
+}
+
+/// A compact numeric editor paired with a drag slider. Text is accepted when
+/// it parses as a finite `f32`; values are clamped to the supplied range.
+#[allow(non_snake_case)]
+pub fn DragValue(value: f32, range: std::ops::RangeInclusive<f32>) -> DragValueView {
+    DragValueView::new(value, *range.start(), *range.end())
+}
+
+/// Displays SVG markup at a fixed logical-pixel size.
+#[allow(non_snake_case)]
+pub fn Svg(source: impl Into<String>, width: u32, height: u32) -> View {
+    View::Svg {
+        source: source.into(),
+        width,
+        height,
+        fit: ImageFit::Contain,
+    }
+}
+
+/// Creates a crisp icon from Ame's built-in SVG icon set.
+///
+/// The resulting tree contains an ordinary SVG node, so the icon remains
+/// portable through the shared view-tree format.
+#[allow(non_snake_case)]
+pub fn Icon(name: &str, size: u32) -> Result<View, String> {
+    if !(8..=256).contains(&size) {
+        return Err("icon size must be between 8 and 256".to_owned());
+    }
+    let source =
+        crate::icons::svg(name, size).ok_or_else(|| format!("unknown Ame icon `{name}`"))?;
+    Ok(View::Svg {
+        source,
+        width: size,
+        height: size,
+        fit: ImageFit::Contain,
+    })
+}
+
+/// Displays SVG markup with an explicit aspect-ratio fitting mode.
+#[allow(non_snake_case)]
+pub fn SvgWithFit(source: impl Into<String>, width: u32, height: u32, fit: ImageFit) -> View {
+    View::Svg {
+        source: source.into(),
+        width,
+        height,
+        fit,
+    }
+}
+
+/// Displays an embedded PNG, JPEG, or WebP data URI at a fixed logical-pixel size.
+#[allow(non_snake_case)]
+pub fn Image(source: impl Into<String>, width: u32, height: u32) -> View {
+    View::Image {
+        source: source.into(),
+        width,
+        height,
+        fit: ImageFit::Contain,
+    }
+}
+
+/// Displays a raster image with an explicit aspect-ratio fitting mode.
+#[allow(non_snake_case)]
+pub fn ImageWithFit(source: impl Into<String>, width: u32, height: u32, fit: ImageFit) -> View {
+    View::Image {
+        source: source.into(),
+        width,
+        height,
+        fit,
+    }
+}
+
+/// Displays app-managed image data by stable asset ID and revision.
+#[allow(non_snake_case)]
+pub fn AssetImageWithFit(
+    asset_id: impl Into<String>,
+    revision: u64,
+    width: u32,
+    height: u32,
+    fit: ImageFit,
+) -> View {
+    View::AssetImage {
+        asset_id: asset_id.into(),
+        revision,
+        width,
+        height,
+        fit,
+    }
 }
 
 #[allow(non_snake_case)]
@@ -34,14 +1043,28 @@ pub fn Button(label: impl Into<String>) -> ButtonView {
     ButtonView::new(label)
 }
 
+/// Displays a controlled, keyboard-focusable checkbox with a change callback.
+#[allow(non_snake_case)]
+pub fn Checkbox(label: impl Into<String>, checked: bool) -> CheckboxView {
+    CheckboxView::new(label, checked)
+}
+
 #[allow(non_snake_case)]
 pub fn TextField(value: impl ToString, placeholder: impl Into<String>) -> TextFieldView {
     TextFieldView::new(value.to_string(), placeholder)
 }
 
+/// Displays a controlled, multiline text editor. Enter inserts a line break;
+/// Command/Control+Enter submits when a submit action is configured.
+#[allow(non_snake_case)]
+pub fn TextArea(value: impl ToString, placeholder: impl Into<String>) -> TextAreaView {
+    TextAreaView::new(value.to_string(), placeholder)
+}
+
 /// A stable, typed key for an element in a dynamic collection.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum StableKey {
     String(String),
     Integer(i64),
@@ -92,12 +1115,14 @@ impl From<usize> for StableKey {
 
 /// A persistent structural identity path, separate from transient `ViewId`s.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct NodePath {
     pub segments: Vec<NodePathSegment>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum NodePathSegment {
     Slot(u32),
     Key(StableKey),
@@ -133,6 +1158,14 @@ impl NodePath {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ViewBuildError {
+    InvalidSvgSize {
+        width: u32,
+        height: u32,
+    },
+    InvalidImageSize {
+        width: u32,
+        height: u32,
+    },
     DuplicateKey {
         key: StableKey,
         collection: NodePath,
@@ -141,18 +1174,28 @@ pub enum ViewBuildError {
         key: StableKey,
         collection: NodePath,
     },
+    InvalidTree(String),
 }
 
 impl std::fmt::Display for ViewBuildError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::InvalidSvgSize { width, height } => write!(
+                formatter,
+                "SVG size must be between 1 and 4096 logical pixels per side; got {width}x{height}"
+            ),
+            Self::InvalidImageSize { width, height } => write!(
+                formatter,
+                "image size must be between 1 and 4096 logical pixels per side; got {width}x{height}"
+            ),
             Self::DuplicateKey { key, collection } => {
-                write!(formatter, "duplicate ForEach key {key:?} in {collection:?}")
+                write!(formatter, "duplicate stable key {key:?} in {collection:?}")
             }
             Self::UnsafeIntegerKey { key, collection } => write!(
                 formatter,
-                "ForEach key {key:?} exceeds the interoperable JSON integer range in {collection:?}"
+                "key {key:?} exceeds the interoperable JSON integer range in {collection:?}"
             ),
+            Self::InvalidTree(error) => write!(formatter, "invalid view tree: {error}"),
         }
     }
 }
@@ -160,85 +1203,8 @@ impl std::fmt::Display for ViewBuildError {
 impl std::error::Error for ViewBuildError {}
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn validate_schema(tree: &ViewTree) {
-        let schema: serde_json::Value =
-            serde_json::from_str(include_str!("../schemas/ame-view-tree-v2.schema.json"))
-                .expect("schema JSON is valid");
-        let validator = jsonschema::validator_for(&schema).expect("schema compiles");
-        let serialized = serde_json::to_value(tree).expect("tree serializes");
-        assert!(
-            validator.is_valid(&serialized),
-            "invalid tree: {serialized:#}"
-        );
-    }
-
-    #[test]
-    fn built_tree_matches_v2_json_schema_and_round_trips() {
-        let tree = View::VStack(vec![
-            View::Text("Hello".to_owned()),
-            View::TextField(TextFieldView::new("draft", "Task name")),
-            View::If {
-                condition: true,
-                then_view: Box::new(View::VStack(vec![View::Button(ButtonView::new("Save"))])),
-                else_view: Some(Box::new(View::Text("Hidden".to_owned()))),
-            },
-            for_each(
-                vec![("one", "First"), ("two", "Second")],
-                |item| item.0,
-                |item| View::Text(item.1.to_owned()),
-            ),
-        ])
-        .build()
-        .expect("view builds")
-        .tree;
-
-        validate_schema(&tree);
-        let json = serde_json::to_string(&tree).expect("tree serializes");
-        let restored: ViewTree = serde_json::from_str(&json).expect("tree deserializes");
-        assert_eq!(restored, tree);
-        restored.validate_version().expect("version is supported");
-    }
-
-    #[test]
-    fn unsupported_tree_versions_are_rejected() {
-        let mut tree = View::Text("hello".to_owned()).build().unwrap().tree;
-        tree.version += 1;
-        assert_eq!(
-            tree.validate_version(),
-            Err(UnsupportedViewTreeVersion {
-                found: 3,
-                supported: 2,
-            })
-        );
-    }
-
-    #[test]
-    fn duplicate_and_unsafe_numeric_keys_fail_tree_build() {
-        let duplicate = View::ForEach(vec![
-            (StableKey::from("same"), View::Text("a".to_owned())),
-            (StableKey::from("same"), View::Text("b".to_owned())),
-        ])
-        .build();
-        assert!(matches!(
-            duplicate,
-            Err(ViewBuildError::DuplicateKey { .. })
-        ));
-
-        let unsafe_key = for_each(
-            [9_007_199_254_740_992_u64],
-            |value| *value,
-            |value| View::Text(value.to_string()),
-        )
-        .build();
-        assert!(matches!(
-            unsafe_key,
-            Err(ViewBuildError::UnsafeIntegerKey { .. })
-        ));
-    }
-}
+#[path = "view/tests.rs"]
+mod tests;
 
 /// Creates keyed dynamic children. Keys must be unique within this collection.
 pub fn for_each<T, K, I, V>(items: I, key: impl Fn(&T) -> K, content: impl Fn(T) -> V) -> View
@@ -258,19 +1224,217 @@ where
 /// A Rust button declaration. Its callback stays outside the shared UI tree.
 pub struct ButtonView {
     label: String,
+    tone: ButtonTone,
+    size: ButtonSize,
+    tooltip: Option<String>,
+    disabled: bool,
+    action_id: Option<String>,
+    action_value: Option<String>,
+    selection_group: Option<String>,
+    selection_key: Option<String>,
+    selected: bool,
     on_press: Option<Box<dyn FnMut(PressEvent)>>,
+}
+
+/// A page in a controlled tab view. Only the selected page is placed in the
+/// built tree; its keyed identity prevents state from migrating between pages.
+pub struct TabPage {
+    id: String,
+    label: String,
+    content: View,
+}
+
+impl TabPage {
+    pub fn new(id: impl Into<String>, label: impl Into<String>, content: impl Into<View>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            content: content.into(),
+        }
+    }
+}
+
+/// Builds a tab bar and its selected page from portable button actions.
+pub struct TabsView {
+    selected: String,
+    action_id: String,
+    pages: Vec<TabPage>,
+}
+
+impl TabsView {
+    pub fn new(selected: impl Into<String>, action_id: impl Into<String>) -> Self {
+        Self {
+            selected: selected.into(),
+            action_id: action_id.into(),
+            pages: Vec::new(),
+        }
+    }
+
+    pub fn page(mut self, page: TabPage) -> Self {
+        self.pages.push(page);
+        self
+    }
+
+    pub fn into_view(self) -> Result<View, String> {
+        if self.action_id.is_empty() || self.pages.is_empty() {
+            return Err("TabsView requires an action ID and at least one page".to_owned());
+        }
+        let mut ids = HashSet::new();
+        for page in &self.pages {
+            if page.id.is_empty()
+                || page.id.len() > 128
+                || !page
+                    .id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
+            {
+                return Err("tab IDs must be 1–128 ASCII letters, digits, `_`, or `-`".to_owned());
+            }
+            if !ids.insert(page.id.as_str()) {
+                return Err(format!("duplicate tab ID `{}`", page.id));
+            }
+        }
+        let active_index = self
+            .pages
+            .iter()
+            .position(|page| page.id == self.selected)
+            .ok_or_else(|| format!("selected tab `{}` does not exist", self.selected))?;
+        let buttons = self
+            .pages
+            .iter()
+            .map(|page| {
+                let button = ButtonView::new(&page.label)
+                    .small()
+                    .action_id(&self.action_id)
+                    .action_value(&page.id);
+                View::Button(if page.id == self.selected {
+                    button.primary()
+                } else {
+                    button.secondary()
+                })
+            })
+            .collect();
+        let active = self
+            .pages
+            .into_iter()
+            .nth(active_index)
+            .ok_or_else(|| "selected tab disappeared while building TabsView".to_owned())?;
+        Ok(View::Stack {
+            axis: StackAxis::Vertical,
+            spacing: 12,
+            children: vec![
+                View::Stack {
+                    axis: StackAxis::Horizontal,
+                    spacing: 6,
+                    children: buttons,
+                },
+                View::ForEach(vec![(StableKey::String(self.selected), active.content)]),
+            ],
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonTone {
+    #[default]
+    Primary,
+    Secondary,
+    Destructive,
+}
+
+/// A compact, standard, or prominent button density.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonSize {
+    Small,
+    #[default]
+    Regular,
+    Large,
 }
 
 impl ButtonView {
     pub fn new(label: impl Into<String>) -> Self {
         Self {
             label: label.into(),
+            tone: ButtonTone::Primary,
+            size: ButtonSize::Regular,
+            tooltip: None,
+            disabled: false,
+            action_id: None,
+            action_value: None,
+            selection_group: None,
+            selection_key: None,
+            selected: false,
             on_press: None,
         }
     }
 
+    pub fn primary(mut self) -> Self {
+        self.tone = ButtonTone::Primary;
+        self
+    }
+
+    pub fn secondary(mut self) -> Self {
+        self.tone = ButtonTone::Secondary;
+        self
+    }
+
+    pub fn destructive(mut self) -> Self {
+        self.tone = ButtonTone::Destructive;
+        self
+    }
+
+    pub fn small(mut self) -> Self {
+        self.size = ButtonSize::Small;
+        self
+    }
+
+    pub fn large(mut self) -> Self {
+        self.size = ButtonSize::Large;
+        self
+    }
+
+    /// Shows a delayed hover tooltip for this button.
+    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+        self.tooltip = Some(text.into());
+        self
+    }
+
+    /// Prevents pointer and keyboard activation while keeping the button visible.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
     pub fn on_press(mut self, action: impl FnMut(PressEvent) + 'static) -> Self {
         self.on_press = Some(Box::new(action));
+        self
+    }
+
+    /// Names this action in the language-neutral tree for non-Rust frontends.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    /// Attaches a portable string payload to the named button action.
+    pub fn action_value(mut self, value: impl Into<String>) -> Self {
+        self.action_value = Some(value.into());
+        self
+    }
+
+    /// Makes this button part of a host-controlled multi-selection group.
+    /// Selection changes are emitted as a complete list of stable keys.
+    pub fn selectable(
+        mut self,
+        group: impl Into<String>,
+        key: impl Into<String>,
+        selected: bool,
+    ) -> Self {
+        self.selection_group = Some(group.into());
+        self.selection_key = Some(key.into());
+        self.selected = selected;
         self
     }
 }
@@ -281,11 +1445,68 @@ impl From<ButtonView> for View {
     }
 }
 
+/// A controlled checkbox declaration. The current value remains in app state.
+pub struct CheckboxView {
+    label: String,
+    checked: bool,
+    indeterminate: bool,
+    disabled: bool,
+    action_id: Option<String>,
+    on_toggle: Option<Box<dyn FnMut(bool)>>,
+}
+
+impl CheckboxView {
+    pub fn new(label: impl Into<String>, checked: bool) -> Self {
+        Self {
+            label: label.into(),
+            checked,
+            indeterminate: false,
+            disabled: false,
+            action_id: None,
+            on_toggle: None,
+        }
+    }
+
+    pub fn on_toggle(mut self, action: impl FnMut(bool) + 'static) -> Self {
+        self.on_toggle = Some(Box::new(action));
+        self
+    }
+
+    /// Shows the mixed state used by aggregate selection controls.
+    /// Activating a mixed checkbox emits `true`, selecting all items.
+    pub fn indeterminate(mut self, indeterminate: bool) -> Self {
+        self.indeterminate = indeterminate;
+        self
+    }
+
+    /// Prevents pointer and keyboard toggles while keeping the checkbox visible.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Names the change action in the language-neutral tree.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+}
+
+impl From<CheckboxView> for View {
+    fn from(checkbox: CheckboxView) -> Self {
+        Self::Checkbox(checkbox)
+    }
+}
+
 /// A controlled single-line text input declaration.
 pub struct TextFieldView {
     value: String,
     placeholder: String,
+    invalid: bool,
+    change_action_id: Option<String>,
+    submit_action_id: Option<String>,
     on_change: Option<Box<dyn FnMut(String)>>,
+    on_submit: Option<Box<dyn FnMut()>>,
 }
 
 impl TextFieldView {
@@ -293,12 +1514,39 @@ impl TextFieldView {
         Self {
             value: value.into(),
             placeholder: placeholder.into(),
+            invalid: false,
+            change_action_id: None,
+            submit_action_id: None,
             on_change: None,
+            on_submit: None,
         }
+    }
+
+    /// Marks the field value as invalid, using the theme's error color.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
     }
 
     pub fn on_change(mut self, action: impl FnMut(String) + 'static) -> Self {
         self.on_change = Some(Box::new(action));
+        self
+    }
+
+    pub fn on_submit(mut self, action: impl FnMut() + 'static) -> Self {
+        self.on_submit = Some(Box::new(action));
+        self
+    }
+
+    /// Names the change action for language-neutral frontends.
+    pub fn change_action_id(mut self, id: impl Into<String>) -> Self {
+        self.change_action_id = Some(id.into());
+        self
+    }
+
+    /// Names the submit action for language-neutral frontends.
+    pub fn submit_action_id(mut self, id: impl Into<String>) -> Self {
+        self.submit_action_id = Some(id.into());
         self
     }
 }
@@ -309,10 +1557,352 @@ impl From<TextFieldView> for View {
     }
 }
 
+/// A controlled multiline text editor declaration.
+pub struct TextAreaView {
+    value: String,
+    placeholder: String,
+    height: u32,
+    change_action_id: Option<String>,
+    submit_action_id: Option<String>,
+    on_change: Option<Box<dyn FnMut(String)>>,
+    on_submit: Option<Box<dyn FnMut()>>,
+}
+
+impl TextAreaView {
+    pub fn new(value: impl Into<String>, placeholder: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            placeholder: placeholder.into(),
+            height: 160,
+            change_action_id: None,
+            submit_action_id: None,
+            on_change: None,
+            on_submit: None,
+        }
+    }
+
+    pub fn height(mut self, height: u32) -> Self {
+        self.height = height;
+        self
+    }
+
+    pub fn on_change(mut self, action: impl FnMut(String) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+
+    pub fn on_submit(mut self, action: impl FnMut() + 'static) -> Self {
+        self.on_submit = Some(Box::new(action));
+        self
+    }
+
+    pub fn change_action_id(mut self, id: impl Into<String>) -> Self {
+        self.change_action_id = Some(id.into());
+        self
+    }
+
+    pub fn submit_action_id(mut self, id: impl Into<String>) -> Self {
+        self.submit_action_id = Some(id.into());
+        self
+    }
+}
+
+impl From<TextAreaView> for View {
+    fn from(area: TextAreaView) -> Self {
+        Self::TextArea(area)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PressEvent {
     pub x: f64,
     pub y: f64,
+}
+
+/// A horizontal, controlled slider with an optional Rust callback or portable action ID.
+pub struct SliderView {
+    pub(crate) value: f32,
+    pub(crate) min: f32,
+    pub(crate) max: f32,
+    pub(crate) disabled: bool,
+    pub(crate) action_id: Option<String>,
+    pub(crate) on_change: Option<Box<dyn FnMut(f32)>>,
+}
+
+/// Numeric text entry and pointer scrubbing presented as one control.
+pub struct DragValueView {
+    value: f32,
+    min: f32,
+    max: f32,
+    action_id: Option<String>,
+    on_change: Option<Box<dyn FnMut(f32)>>,
+}
+
+/// A controlled single-selection menu. Values are stable IDs; labels are presentation text.
+pub struct SelectView {
+    pub(crate) selected: String,
+    pub(crate) options: Vec<SelectOption>,
+    pub(crate) disabled: bool,
+    pub(crate) action_id: Option<String>,
+    pub(crate) on_change: Option<Box<dyn FnMut(String)>>,
+}
+
+/// A two-pane layout whose divider can be resized by the user.
+pub struct SplitPaneView {
+    pub(crate) axis: StackAxis,
+    pub(crate) ratio: f32,
+    pub(crate) animation: Option<AnimationSpec>,
+    pub(crate) action_id: Option<String>,
+    pub(crate) on_change: Option<Box<dyn FnMut(f32)>>,
+    pub(crate) first: Box<View>,
+    pub(crate) second: Box<View>,
+}
+
+/// A subtree opacity value with optional target-change animation.
+pub struct OpacityView {
+    opacity: f32,
+    animation: Option<AnimationSpec>,
+    child: Box<View>,
+}
+
+impl OpacityView {
+    pub fn new(opacity: f32, child: impl Into<View>) -> Self {
+        Self {
+            opacity,
+            animation: None,
+            child: Box::new(child.into()),
+        }
+    }
+
+    pub fn animate(mut self, duration_ms: u32, easing: Easing) -> Self {
+        self.animation = Some(AnimationSpec::new(duration_ms, easing));
+        self
+    }
+}
+
+impl From<OpacityView> for View {
+    fn from(opacity: OpacityView) -> Self {
+        Self::Opacity {
+            opacity: opacity.opacity,
+            animation: opacity.animation,
+            child: opacity.child,
+        }
+    }
+}
+
+impl SplitPaneView {
+    pub fn new(
+        axis: StackAxis,
+        ratio: f32,
+        first: impl Into<View>,
+        second: impl Into<View>,
+    ) -> Self {
+        Self {
+            axis,
+            ratio,
+            animation: None,
+            action_id: None,
+            on_change: None,
+            first: Box::new(first.into()),
+            second: Box::new(second.into()),
+        }
+    }
+
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    /// Smoothly animates programmatic ratio changes. User dragging remains immediate.
+    pub fn animate(mut self, duration_ms: u32, easing: Easing) -> Self {
+        self.animation = Some(AnimationSpec::new(duration_ms, easing));
+        self
+    }
+
+    pub fn on_change(mut self, action: impl FnMut(f32) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+}
+
+impl From<SplitPaneView> for View {
+    fn from(split: SplitPaneView) -> Self {
+        Self::SplitPane {
+            axis: split.axis,
+            ratio: split.ratio,
+            animation: split.animation,
+            action_id: split.action_id,
+            on_change: split.on_change,
+            first: split.first,
+            second: split.second,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SelectOption {
+    pub id: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ContextMenuItem {
+    pub action_id: String,
+    pub label: String,
+    #[serde(default)]
+    pub disabled: bool,
+}
+
+impl ContextMenuItem {
+    pub fn new(action_id: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            action_id: action_id.into(),
+            label: label.into(),
+            disabled: false,
+        }
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+impl SelectOption {
+    pub fn new(id: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+        }
+    }
+}
+
+impl SelectView {
+    pub fn new(
+        selected: impl Into<String>,
+        options: impl IntoIterator<Item = SelectOption>,
+    ) -> Self {
+        Self {
+            selected: selected.into(),
+            options: options.into_iter().collect(),
+            disabled: false,
+            action_id: None,
+            on_change: None,
+        }
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+    pub fn on_change(mut self, action: impl FnMut(String) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+}
+
+impl From<SelectView> for View {
+    fn from(select: SelectView) -> Self {
+        Self::Select(select)
+    }
+}
+
+impl SliderView {
+    pub fn new(value: f32, min: f32, max: f32) -> Self {
+        Self {
+            value,
+            min,
+            max,
+            disabled: false,
+            action_id: None,
+            on_change: None,
+        }
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    pub fn on_change(mut self, action: impl FnMut(f32) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+}
+
+impl DragValueView {
+    pub fn new(value: f32, min: f32, max: f32) -> Self {
+        Self {
+            value,
+            min,
+            max,
+            action_id: None,
+            on_change: None,
+        }
+    }
+
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    pub fn on_change(mut self, action: impl FnMut(f32) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+}
+
+impl From<DragValueView> for View {
+    fn from(mut field: DragValueView) -> Self {
+        use std::{cell::RefCell, rc::Rc};
+
+        let callback = Rc::new(RefCell::new(field.on_change.take()));
+        let text_callback = Rc::clone(&callback);
+        let slider_callback = Rc::clone(&callback);
+        let min = field.min;
+        let max = field.max;
+        let mut text = TextFieldView::new(field.value.to_string(), "").on_change(move |text| {
+            let Ok(value) = text.trim().parse::<f32>() else {
+                return;
+            };
+            if value.is_finite()
+                && let Some(callback) = text_callback.borrow_mut().as_mut()
+            {
+                callback(value.clamp(min, max));
+            }
+        });
+        let mut slider =
+            SliderView::new(field.value, field.min, field.max).on_change(move |value| {
+                if let Some(callback) = slider_callback.borrow_mut().as_mut() {
+                    callback(value);
+                }
+            });
+        if let Some(action_id) = field.action_id {
+            text = text.change_action_id(action_id.clone());
+            slider = slider.action_id(action_id);
+        }
+        View::HStack(vec![
+            View::TextField(text).frame(Some(96), None),
+            View::Slider(slider).frame(Some(144), None),
+        ])
+    }
+}
+
+impl From<SliderView> for View {
+    fn from(slider: SliderView) -> Self {
+        Self::Slider(slider)
+    }
 }
 
 /// Rust-only callbacks attached while a declarative view is lowered.
@@ -320,6 +1910,11 @@ pub struct PressEvent {
 pub struct ActionRegistry {
     actions: HashMap<ViewId, Box<dyn FnMut(PressEvent)>>,
     text_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
+    text_submissions: HashMap<ViewId, Box<dyn FnMut()>>,
+    checkbox_changes: HashMap<ViewId, Box<dyn FnMut(bool)>>,
+    slider_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
+    select_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
+    split_pane_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
 }
 
 impl ActionRegistry {
@@ -340,6 +1935,51 @@ impl ActionRegistry {
             false
         }
     }
+
+    pub fn invoke_text_submit(&mut self, id: ViewId) -> bool {
+        if let Some(action) = self.text_submissions.get_mut(&id) {
+            action();
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn invoke_checkbox_change(&mut self, id: ViewId, checked: bool) -> bool {
+        if let Some(action) = self.checkbox_changes.get_mut(&id) {
+            action(checked);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn invoke_slider_change(&mut self, id: ViewId, value: f32) -> bool {
+        if let Some(action) = self.slider_changes.get_mut(&id) {
+            action(value);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn invoke_select_change(&mut self, id: ViewId, value: String) -> bool {
+        if let Some(action) = self.select_changes.get_mut(&id) {
+            action(value);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn invoke_split_pane_change(&mut self, id: ViewId, value: f32) -> bool {
+        if let Some(action) = self.split_pane_changes.get_mut(&id) {
+            action(value);
+            true
+        } else {
+            false
+        }
+    }
 }
 
 pub struct BuiltView {
@@ -351,75 +1991,314 @@ impl View {
     pub fn build(self) -> Result<BuiltView, ViewBuildError> {
         let mut next_id = 0;
         let mut actions = ActionRegistry::default();
-        let root = build_node(self, &mut next_id, &mut actions, &NodePath::default())?;
-        Ok(BuiltView {
-            tree: ViewTree {
-                version: ViewTree::CURRENT_VERSION,
-                root,
-            },
-            actions,
-        })
+        let root = builder::build_node(self, &mut next_id, &mut actions, &NodePath::default())?;
+        let tree = ViewTree {
+            version: ViewTree::CURRENT_VERSION,
+            root,
+        };
+        tree.validate_built().map_err(ViewBuildError::InvalidTree)?;
+        Ok(BuiltView { tree, actions })
     }
 }
 
 /// A tree node with a transient event ID and a structural state identity.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ViewNode {
     /// Preorder ID used to route events in this particular built tree.
     pub id: ViewId,
     /// Structural identity used to retain view-local state across rebuilds.
     pub identity: NodePath,
+    /// Runtime-local state reads performed while this node's declarative expression ran.
+    #[serde(skip)]
+    pub dependencies: Vec<StateId>,
     pub kind: ViewKind,
+    /// Optional semantic role and spoken text for assistive technologies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accessibility: Option<AccessibilityProperties>,
     pub children: Vec<ViewNode>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AccessibilityProperties {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<AccessibilityRole>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessibilityRole {
+    Group,
+    Heading,
+    Button,
+    Checkbox,
+    TextField,
+    TextArea,
+    Slider,
+    Select,
+    Image,
+    Status,
 }
 
 /// Transient ID. Use `ViewNode::identity` for state associated with a view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ViewId(pub u64);
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", content = "value", rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
 pub enum ViewKind {
+    Canvas {
+        canvas_id: String,
+    },
+    DragSource {
+        action_id: String,
+        payload: String,
+    },
+    DropTarget {
+        action_id: String,
+    },
+    ContextMenu {
+        items: Vec<ContextMenuItem>,
+    },
     VStack,
+    HStack,
+    Stack {
+        axis: StackAxis,
+        spacing: u32,
+    },
+    Wrap {
+        item_spacing: u32,
+        line_spacing: u32,
+    },
+    ZStack,
+    Positioned {
+        top: Option<u32>,
+        right: Option<u32>,
+        bottom: Option<u32>,
+        left: Option<u32>,
+    },
+    SplitPane {
+        axis: StackAxis,
+        ratio: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animation: Option<AnimationSpec>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    Opacity {
+        opacity: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animation: Option<AnimationSpec>,
+    },
+    Grid {
+        columns: u32,
+        spacing: u32,
+    },
+    GridSpan {
+        column: Option<u32>,
+        row: Option<u32>,
+        columns: u32,
+        rows: u32,
+    },
+    VirtualList {
+        height: u32,
+        row_height: u32,
+        overscan: u32,
+        total_count: usize,
+        start_index: usize,
+        source_id: Option<String>,
+    },
+    Center,
+    Overlay {
+        dismiss_action_id: Option<String>,
+    },
+    Card,
+    Spacer,
+    ScrollView {
+        height: u32,
+        #[serde(default)]
+        follow_bottom: bool,
+        #[serde(default)]
+        scroll_to: Option<i64>,
+    },
+    HorizontalScrollView {
+        width: u32,
+    },
+    Frame {
+        width: Option<u32>,
+        height: Option<u32>,
+    },
+    Grow {
+        weight: u32,
+    },
+    Aligned {
+        alignment: CrossAlignment,
+    },
+    MaxWidth {
+        width: u32,
+    },
+    LayoutLimits {
+        min_width: Option<u32>,
+        max_width: Option<u32>,
+        min_height: Option<u32>,
+        max_height: Option<u32>,
+    },
+    Padding {
+        insets: EdgeInsets,
+    },
     ForEach,
-    Conditional { branch: ConditionalBranch },
+    Conditional {
+        branch: ConditionalBranch,
+    },
     Text(String),
-    Button(String),
-    TextField { value: String, placeholder: String },
+    SelectableText(String),
+    Markdown {
+        spans: Vec<TextSpan>,
+    },
+    Title(String),
+    Caption(String),
+    TextSized {
+        text: String,
+        size: u32,
+        role: TextRole,
+    },
+    ProgressBar {
+        value: u8,
+    },
+    Slider {
+        value: f32,
+        min: f32,
+        max: f32,
+        #[serde(default)]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    Select {
+        selected: String,
+        options: Vec<SelectOption>,
+        #[serde(default)]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    Svg {
+        source: String,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    },
+    Image {
+        source: String,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    },
+    AssetImage {
+        asset_id: String,
+        revision: u64,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    },
+    Button {
+        label: String,
+        tone: ButtonTone,
+        size: ButtonSize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tooltip: Option<String>,
+        #[serde(default)]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_value: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selection_group: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selection_key: Option<String>,
+        #[serde(default)]
+        selected: bool,
+    },
+    SelectionItem {
+        group: String,
+        key: String,
+        action_id: String,
+        selected: bool,
+    },
+    Checkbox {
+        label: String,
+        checked: bool,
+        #[serde(default)]
+        indeterminate: bool,
+        #[serde(default)]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    TextField {
+        value: String,
+        placeholder: String,
+        invalid: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        change_action_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        submit_action_id: Option<String>,
+    },
+    TextArea {
+        value: String,
+        placeholder: String,
+        height: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        change_action_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        submit_action_id: Option<String>,
+    },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ViewTree {
     pub version: u32,
     pub root: ViewNode,
 }
 
-impl ViewTree {
-    pub const CURRENT_VERSION: u32 = 2;
+mod multi_split;
+#[path = "view/tree.rs"]
+mod tree;
 
-    pub fn validate_version(&self) -> Result<(), UnsupportedViewTreeVersion> {
-        if self.version == Self::CURRENT_VERSION {
-            Ok(())
-        } else {
-            Err(UnsupportedViewTreeVersion {
-                found: self.version,
-                supported: Self::CURRENT_VERSION,
-            })
-        }
-    }
+pub use multi_split::{MultiSplitPaneError, multi_split_pane};
 
-    pub fn node_paths(&self) -> impl Iterator<Item = &NodePath> {
-        fn collect<'a>(node: &'a ViewNode, paths: &mut Vec<&'a NodePath>) {
-            paths.push(&node.identity);
-            for child in &node.children {
-                collect(child, paths);
-            }
-        }
+/// A conservative snapshot diff. Event callbacks are runtime-local and deliberately
+/// excluded; the new snapshot's action registry must still replace the old one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeDiff {
+    pub from_version: u32,
+    pub to_version: u32,
+    pub requires_full_rebuild: bool,
+    pub changes: Vec<NodeChange>,
+}
 
-        let mut paths = Vec::new();
-        collect(&self.root, &mut paths);
-        paths.into_iter()
-    }
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodeChange {
+    pub identity: NodePath,
+    pub kind: NodeChangeKind,
+    pub layout_dirty: bool,
+    pub paint_dirty: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NodeChangeKind {
+    Inserted,
+    Removed,
+    Moved,
+    Updated,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -440,101 +2319,27 @@ impl std::fmt::Display for UnsupportedViewTreeVersion {
 
 impl std::error::Error for UnsupportedViewTreeVersion {}
 
-fn build_node(
-    view: View,
-    next_id: &mut u64,
-    actions: &mut ActionRegistry,
-    identity: &NodePath,
-) -> Result<ViewNode, ViewBuildError> {
-    let id = ViewId(*next_id);
-    *next_id += 1;
-    let (kind, children) = match view {
-        View::VStack(children) => (
-            ViewKind::VStack,
-            children
-                .into_iter()
-                .enumerate()
-                .map(|(slot, child)| {
-                    build_node(child, next_id, actions, &identity.child_slot(slot as u32))
-                })
-                .collect::<Result<Vec<_>, _>>()?,
-        ),
-        View::ForEach(children) => {
-            let mut seen = HashSet::new();
-            let mut nodes = Vec::with_capacity(children.len());
-            for (key, child) in children {
-                const MAX_SAFE_JSON_INTEGER: u64 = 9_007_199_254_740_991;
-                let safe_integer = match &key {
-                    StableKey::Integer(value) => value.unsigned_abs() <= MAX_SAFE_JSON_INTEGER,
-                    StableKey::Unsigned(value) => *value <= MAX_SAFE_JSON_INTEGER,
-                    StableKey::String(_) => true,
-                };
-                if !safe_integer {
-                    return Err(ViewBuildError::UnsafeIntegerKey {
-                        key,
-                        collection: identity.clone(),
-                    });
-                }
-                if !seen.insert(key.clone()) {
-                    return Err(ViewBuildError::DuplicateKey {
-                        key,
-                        collection: identity.clone(),
-                    });
-                }
-                nodes.push(build_node(
-                    child,
-                    next_id,
-                    actions,
-                    &identity.child_key(key),
-                )?);
-            }
-            (ViewKind::ForEach, nodes)
-        }
-        View::If {
-            condition,
-            then_view,
-            else_view,
-        } => {
-            let (branch, active_view) = if condition {
-                (ConditionalBranch::Then, Some(*then_view))
-            } else {
-                (ConditionalBranch::Else, else_view.map(|view| *view))
-            };
-            let children = active_view
-                .map(|child| {
-                    build_node(child, next_id, actions, &identity.branch(branch))
-                        .map(|node| vec![node])
-                })
-                .transpose()?
-                .unwrap_or_default();
-            (ViewKind::Conditional { branch }, children)
-        }
-        View::Text(text) => (ViewKind::Text(text), Vec::new()),
-        View::Button(mut button) => {
-            if let Some(action) = button.on_press.take() {
-                actions.actions.insert(id, action);
-            }
-            (ViewKind::Button(button.label), Vec::new())
-        }
-        View::TextField(mut field) => {
-            if let Some(action) = field.on_change.take() {
-                actions.text_changes.insert(id, action);
-            }
-            (
-                ViewKind::TextField {
-                    value: field.value,
-                    placeholder: field.placeholder,
-                },
-                Vec::new(),
-            )
-        }
-    };
-    Ok(ViewNode {
-        id,
-        identity: identity.clone(),
-        kind,
-        children,
-    })
+#[path = "view/builder.rs"]
+mod builder;
+
+/// Captures cloned handles before evaluating an expression or closure.
+///
+/// # Example
+/// ```rust
+/// use ame_ui::clone;
+///
+/// let a = "hello".to_string();
+/// let b = 42;
+/// let closure = clone!(a, b => move |extra: i32| {
+///     format!("{a} {b} {extra}")
+/// });
+/// ```
+#[macro_export]
+macro_rules! clone {
+    ($($var:ident),+ $(,)? => $expr:expr) => {{
+        $( let $var = $var.clone(); )+
+        $expr
+    }};
 }
 
 /// Builds a view tree from the compact `VStack` / `Text` / `Button` syntax.
@@ -549,53 +2354,663 @@ fn build_node(
 /// ```
 #[macro_export]
 macro_rules! view {
+    (ContextMenu($items:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::context_menu(
+            $crate::view::View::VStack($crate::view!(@children [] ; $($children)*)),
+            $items,
+        ))
+    };
+    (DragSource($payload:expr, action: $action:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::drag_source(
+            $action,
+            ($payload).to_string(),
+            $crate::view::View::VStack($crate::view!(@children [] ; $($children)*)),
+        ))
+    };
+    (DropTarget(action: $action:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::drop_target(
+            $action,
+            $crate::view::View::VStack($crate::view!(@children [] ; $($children)*)),
+        ))
+    };
+    (SplitPane($axis:expr, $ratio:expr, $first:expr, $second:expr) . on_change ($($action:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::SplitPaneView::new($axis, $ratio, $first, $second).on_change($($action)*).into())
+    };
+    (SplitPane($axis:expr, $ratio:expr, $first:expr, $second:expr) . animate ($duration_ms:expr, $easing:expr)) => {
+        $crate::state::track_view(|| $crate::view::SplitPaneView::new($axis, $ratio, $first, $second).animate($duration_ms, $easing).into())
+    };
+    (SplitPane($axis:expr, $ratio:expr, $first:expr, $second:expr) . action_id ($action_id:expr)) => {
+        $crate::state::track_view(|| $crate::view::SplitPaneView::new($axis, $ratio, $first, $second).action_id($action_id).into())
+    };
+    (SplitPane($axis:expr, $ratio:expr, $first:expr, $second:expr)) => {
+        $crate::state::track_view(|| $crate::view::SplitPaneView::new($axis, $ratio, $first, $second).into())
+    };
+    (HorizontalScrollView($width:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::HorizontalScrollView($width, $crate::view!(@children [] ; $($children)*)))
+    };
+    (VStack(spacing: $spacing:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::Stack {
+            axis: $crate::view::StackAxis::Vertical,
+            spacing: $spacing,
+            children: $crate::view!(@children [] ; $($children)*),
+        })
+    };
+    (HStack(spacing: $spacing:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::Stack {
+            axis: $crate::view::StackAxis::Horizontal,
+            spacing: $spacing,
+            children: $crate::view!(@children [] ; $($children)*),
+        })
+    };
+    (Wrap(item_spacing: $item:expr, line_spacing: $line:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::wrap(
+            $item,
+            $line,
+            $crate::view!(@children [] ; $($children)*),
+        ))
+    };
+    (ZStack { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::ZStack($crate::view!(@children [] ; $($children)*)))
+    };
+    (Positioned(top: $top:expr, right: $right:expr, bottom: $bottom:expr, left: $left:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::Positioned {
+            top: $top, right: $right, bottom: $bottom, left: $left,
+            child: Box::new($crate::view::View::frame_content($crate::view!(@children [] ; $($children)*))),
+        })
+    };
+    (Grid(columns: $columns:expr, spacing: $spacing:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::grid(
+            $columns,
+            $spacing,
+            $crate::view!(@children [] ; $($children)*),
+        ))
+    };
+    (GridSpan(column: $column:expr, row: $row:expr, columns: $columns:expr, rows: $rows:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::grid_item(
+            Some($column),
+            Some($row),
+            $columns,
+            $rows,
+            $crate::view::View::VStack($crate::view!(@children [] ; $($children)*)),
+        ))
+    };
+    (GridSpan(columns: $columns:expr, rows: $rows:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::grid_span(
+            $columns,
+            $rows,
+            $crate::view::View::VStack($crate::view!(@children [] ; $($children)*)),
+        ))
+    };
+    (VirtualList(height: $height:expr, row_height: $row_height:expr, overscan: $overscan:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::virtual_list_static(
+            $height,
+            $row_height,
+            $overscan,
+            $crate::view!(@children [] ; $($children)*),
+        ))
+    };
+    (Table(height: $height:expr, row_height: $row_height:expr, columns: $columns:expr, rows: $rows:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::table(
+            $height,
+            $row_height,
+            $columns,
+            $rows,
+        ))
+    };
     (VStack { $($children:tt)* }) => {
-        $crate::view::View::VStack($crate::view!(@children [] ; $($children)*))
+        $crate::state::track_view(|| $crate::view::View::VStack($crate::view!(@children [] ; $($children)*)))
+    };
+    (HStack { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::HStack($crate::view!(@children [] ; $($children)*)))
+    };
+    (Center { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::Center($crate::view!(@children [] ; $($children)*)))
+    };
+    (Overlay($base:expr, $foreground:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::overlay($base, $foreground))
+    };
+    (Opacity($opacity:expr, animate: ($duration_ms:expr, $easing:expr)) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::OpacityView::new($opacity, $crate::view::View::frame_content($crate::view!(@children [] ; $($children)*))).animate($duration_ms, $easing).into())
+    };
+    (Opacity($opacity:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::OpacityView::new($opacity, $crate::view::View::frame_content($crate::view!(@children [] ; $($children)*))).into())
+    };
+    (Card { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::Card($crate::view!(@children [] ; $($children)*)))
+    };
+    (Grow($weight:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::Grow {
+            weight: $weight,
+            child: Box::new($crate::view::View::frame_content($crate::view!(@children [] ; $($children)*))),
+        })
+    };
+    (Spacer()) => {
+        $crate::state::track_view(|| $crate::view::View::Spacer)
+    };
+    (Align($alignment:ident) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::frame_content($crate::view!(@children [] ; $($children)*)).align($crate::view::CrossAlignment::$alignment))
+    };
+    (Frame($width:expr, $height:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::Frame {
+            width: $width,
+            height: $height,
+            child: Box::new($crate::view::View::frame_content($crate::view!(@children [] ; $($children)*))),
+        })
+    };
+    (MaxWidth($width:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::MaxWidth {
+            width: $width,
+            child: Box::new($crate::view::View::frame_content($crate::view!(@children [] ; $($children)*))),
+        })
+    };
+    (LayoutLimits($min_width:expr, $max_width:expr, $min_height:expr, $max_height:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::View::LayoutLimits {
+            min_width: $min_width,
+            max_width: $max_width,
+            min_height: $min_height,
+            max_height: $max_height,
+            child: Box::new($crate::view::View::frame_content($crate::view!(@children [] ; $($children)*))),
+        })
+    };
+    (ScrollView($height:expr, follow_bottom: $follow:expr, scroll_to: $scroll_to:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::controlled_scroll_view($height, $follow, Some($scroll_to), $crate::view!(@children [] ; $($children)*)))
+    };
+    (ScrollView($height:expr, follow_bottom: $follow:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::controlled_scroll_view($height, $follow, None, $crate::view!(@children [] ; $($children)*)))
+    };
+    (ScrollView($height:expr, scroll_to: $scroll_to:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::controlled_scroll_view($height, false, Some($scroll_to), $crate::view!(@children [] ; $($children)*)))
+    };
+    (ScrollView($height:expr) { $($children:tt)* }) => {
+        $crate::state::track_view(|| $crate::view::ScrollView($height, $crate::view!(@children [] ; $($children)*)))
+    };
+    (Canvas($canvas_id:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::canvas($canvas_id))
     };
     (Text($text:expr)) => {
-        $crate::view::View::Text(($text).to_string())
+        $crate::state::track_view(|| $crate::view::View::Text(($text).to_string()))
+    };
+    (SelectableText($text:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::SelectableText(($text).to_string()))
+    };
+    (Text($text:expr) . font_size ($size:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Text(($text).to_string()).font_size($size))
+    };
+    (Title($text:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Title(($text).to_string()))
+    };
+    (Caption($text:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Caption(($text).to_string()))
+    };
+    (Checkbox($label:expr, $checked:expr) . disabled ($disabled:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Checkbox(
+            $crate::view::CheckboxView::new($label, $checked).disabled($disabled)
+        ))
+    };
+    (Checkbox($label:expr, $checked:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Checkbox(
+            $crate::view::CheckboxView::new($label, $checked)
+        ))
+    };
+    (ProgressBar($value:expr)) => {
+        $crate::state::track_view(|| $crate::view::ProgressBar($value))
+    };
+    (Slider($value:expr, $min:expr, $max:expr) . on_change ($($action:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::View::Slider($crate::view::SliderView::new($value, $min, $max).on_change($($action)*)))
+    };
+    (Slider($value:expr, $min:expr, $max:expr) . action_id ($action_id:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Slider($crate::view::SliderView::new($value, $min, $max).action_id($action_id)))
+    };
+    (DragValue($value:expr, $range:expr) . on_change ($($action:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::DragValue($value, $range).on_change($($action)*).into())
+    };
+    (DragValue($value:expr, $range:expr)) => {
+        $crate::state::track_view(|| $crate::view::DragValue($value, $range).into())
+    };
+    (Slider($value:expr, $min:expr, $max:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Slider($crate::view::SliderView::new($value, $min, $max)))
+    };
+    (Select($selected:expr, $options:expr) . on_change ($action:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Select(
+            $crate::view::SelectView::new($selected, $options).on_change($action)
+        ))
+    };
+    (Select($selected:expr, $options:expr) . action_id ($action_id:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Select(
+            $crate::view::SelectView::new($selected, $options).action_id($action_id)
+        ))
+    };
+    (Select($selected:expr, $options:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Select(
+            $crate::view::SelectView::new($selected, $options)
+        ))
+    };
+    (Svg($source:expr, $width:expr, $height:expr)) => {
+        $crate::state::track_view(|| $crate::view::Svg($source, $width, $height))
+    };
+    (Image($source:expr, $width:expr, $height:expr)) => {
+        $crate::state::track_view(|| $crate::view::Image($source, $width, $height))
+    };
+    (Button($($label:tt)*) . disabled ($disabled:expr) . on_press ($($action:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).disabled($disabled).on_press($($action)*)))
+    };
+    (Button($($label:tt)*) . disabled ($disabled:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).disabled($disabled)))
     };
     (Button($($label:tt)*) . on_press ($($action:tt)*)) => {
-        $crate::view::View::Button($crate::view::ButtonView::new($($label)*).on_press($($action)*))
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).on_press($($action)*)))
+    };
+    (Button($($label:tt)*) . primary () . on_press ($($action:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).primary().on_press($($action)*)))
+    };
+    (Button($($label:tt)*) . secondary () . on_press ($($action:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).secondary().on_press($($action)*)))
+    };
+    (Button($($label:tt)*) . secondary () . small () . on_press ($($action:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).secondary().small().on_press($($action)*)))
+    };
+    (Button($($label:tt)*) . destructive () . on_press ($($action:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).destructive().on_press($($action)*)))
+    };
+    (Button($($label:tt)*) . destructive () . small () . on_press ($($action:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).destructive().small().on_press($($action)*)))
+    };
+    (Button($($label:tt)*) . small () . on_press ($($action:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).small().on_press($($action)*)))
+    };
+    (Button($($label:tt)*) . small ()) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).small()))
+    };
+    (Button($($label:tt)*) . secondary () . small ()) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).secondary().small()))
+    };
+    (Button($($label:tt)*) . destructive () . small ()) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).destructive().small()))
+    };
+    (Button($($label:tt)*) . secondary ()) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).secondary()))
+    };
+    (Button($($label:tt)*) . destructive ()) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).destructive()))
+    };
+    (Button($($label:tt)*) . primary ()) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).primary()))
+    };
+    (Button($($label:tt)*) . action_id ($action_id:expr) . action_value ($action_value:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).action_id($action_id).action_value($action_value)))
     };
     (Button($($label:tt)*)) => {
-        $crate::view::View::Button($crate::view::ButtonView::new($($label)*))
+        $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*)))
     };
     (TextField($value:expr, $placeholder:expr) . on_change ($($action:tt)*)) => {
-        $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder).on_change($($action)*))
+        $crate::state::track_view(|| $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder).on_change($($action)*)))
+    };
+    (TextField($value:expr, $placeholder:expr) . on_submit ($($action:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder).on_submit($($action)*)))
+    };
+    (TextField($value:expr, $placeholder:expr) . on_change ($($change:tt)*) . on_submit ($($submit:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder).on_change($($change)*).on_submit($($submit)*)))
     };
     (TextField($value:expr, $placeholder:expr)) => {
-        $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder))
+        $crate::state::track_view(|| $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder)))
+    };
+    (TextArea($value:expr, $placeholder:expr) . on_change ($($action:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::View::TextArea($crate::view::TextAreaView::new($value, $placeholder).on_change($($action)*)))
+    };
+    (TextArea($value:expr, $placeholder:expr) . on_submit ($($action:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::View::TextArea($crate::view::TextAreaView::new($value, $placeholder).on_submit($($action)*)))
+    };
+    (TextArea($value:expr, $placeholder:expr) . on_change ($($change:tt)*) . on_submit ($($submit:tt)*)) => {
+        $crate::state::track_view(|| $crate::view::View::TextArea($crate::view::TextAreaView::new($value, $placeholder).on_change($($change)*).on_submit($($submit)*)))
+    };
+    (TextArea($value:expr, $placeholder:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::TextArea($crate::view::TextAreaView::new($value, $placeholder)))
     };
     (@children [$($built:expr,)*] ;) => {
         vec![$($built,)*]
     };
+    (@children [$($built:expr,)*] ; DragSource($payload:expr, action: $action:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::drag_source(
+            $action,
+            ($payload).to_string(),
+            $crate::view::View::VStack($crate::view!(@children [] ; $($nested)*)),
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; DropTarget(action: $action:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::drop_target(
+            $action,
+            $crate::view::View::VStack($crate::view!(@children [] ; $($nested)*)),
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; VStack(spacing: $spacing:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Stack {
+            axis: $crate::view::StackAxis::Vertical,
+            spacing: $spacing,
+            children: $crate::view!(@children [] ; $($nested)*),
+        }),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; HStack(spacing: $spacing:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Stack {
+            axis: $crate::view::StackAxis::Horizontal,
+            spacing: $spacing,
+            children: $crate::view!(@children [] ; $($nested)*),
+        }),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Grid(columns: $columns:expr, spacing: $spacing:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::grid(
+            $columns,
+            $spacing,
+            $crate::view!(@children [] ; $($nested)*),
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; GridSpan(column: $column:expr, row: $row:expr, columns: $columns:expr, rows: $rows:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::grid_item(
+            Some($column),
+            Some($row),
+            $columns,
+            $rows,
+            $crate::view::View::VStack($crate::view!(@children [] ; $($nested)*)),
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; GridSpan(columns: $columns:expr, rows: $rows:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::grid_span(
+            $columns,
+            $rows,
+            $crate::view::View::VStack($crate::view!(@children [] ; $($nested)*)),
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; VirtualList(height: $height:expr, row_height: $row_height:expr, overscan: $overscan:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::virtual_list_static(
+            $height,
+            $row_height,
+            $overscan,
+            $crate::view!(@children [] ; $($nested)*),
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Table(height: $height:expr, row_height: $row_height:expr, columns: $columns:expr, rows: $rows:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::table(
+            $height,
+            $row_height,
+            $columns,
+            $rows,
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Text($text:expr) . font_size ($size:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Text(($text).to_string()).font_size($size)),] ; $($rest)*)
+    };
     (@children [$($built:expr,)*] ; Text($text:expr) $($rest:tt)*) => {
-        $crate::view!(@children [$($built,)* $crate::view::View::Text(($text).to_string()),] ; $($rest)*)
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Text(($text).to_string())),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; SelectableText($text:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::SelectableText(($text).to_string())),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Title($text:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Title(($text).to_string())),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Caption($text:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Caption(($text).to_string())),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Canvas($canvas_id:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::canvas($canvas_id)),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Spacer() $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Spacer),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Align($alignment:ident) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::frame_content($crate::view!(@children [] ; $($nested)*)).align($crate::view::CrossAlignment::$alignment)),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; ProgressBar($value:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::ProgressBar($value)),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Slider($value:expr, $min:expr, $max:expr) . on_change ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Slider($crate::view::SliderView::new($value, $min, $max).on_change($($action)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Slider($value:expr, $min:expr, $max:expr) . action_id ($action_id:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Slider($crate::view::SliderView::new($value, $min, $max).action_id($action_id))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; DragValue($value:expr, $range:expr) . on_change ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::DragValue($value, $range).on_change($($action)*).into()),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; DragValue($value:expr, $range:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::DragValue($value, $range).into()),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Slider($value:expr, $min:expr, $max:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Slider($crate::view::SliderView::new($value, $min, $max))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Select($selected:expr, $options:expr) . on_change ($action:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Select(
+            $crate::view::SelectView::new($selected, $options).on_change($action)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Select($selected:expr, $options:expr) . action_id ($action_id:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Select(
+            $crate::view::SelectView::new($selected, $options).action_id($action_id)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Select($selected:expr, $options:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Select(
+            $crate::view::SelectView::new($selected, $options)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Svg($source:expr, $width:expr, $height:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::Svg($source, $width, $height)),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Image($source:expr, $width:expr, $height:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::Image($source, $width, $height)),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) . disabled ($disabled:expr) . action_id ($action_id:expr) . on_toggle ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Checkbox(
+            $crate::view::CheckboxView::new($label, $checked).disabled($disabled).action_id($action_id).on_toggle($($action)*)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) . disabled ($disabled:expr) . action_id ($action_id:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Checkbox(
+            $crate::view::CheckboxView::new($label, $checked).disabled($disabled).action_id($action_id)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) . disabled ($disabled:expr) . on_toggle ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Checkbox(
+            $crate::view::CheckboxView::new($label, $checked).disabled($disabled).on_toggle($($action)*)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) . disabled ($disabled:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Checkbox(
+            $crate::view::CheckboxView::new($label, $checked).disabled($disabled)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) . action_id ($action_id:expr) . on_toggle ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Checkbox(
+            $crate::view::CheckboxView::new($label, $checked).action_id($action_id).on_toggle($($action)*)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) . action_id ($action_id:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Checkbox(
+            $crate::view::CheckboxView::new($label, $checked).action_id($action_id)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) . on_toggle ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Checkbox(
+            $crate::view::CheckboxView::new($label, $checked).on_toggle($($action)*)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Checkbox(
+            $crate::view::CheckboxView::new($label, $checked)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . disabled ($disabled:expr) . on_press ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).disabled($disabled).on_press($($action)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . disabled ($disabled:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).disabled($disabled))),] ; $($rest)*)
     };
     (@children [$($built:expr,)*] ; Button($($label:tt)*) . on_press ($($action:tt)*) $($rest:tt)*) => {
-        $crate::view!(@children [$($built,)* $crate::view::View::Button($crate::view::ButtonView::new($($label)*).on_press($($action)*)),] ; $($rest)*)
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).on_press($($action)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . primary () . on_press ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).primary().on_press($($action)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . secondary () . small () . on_press ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).secondary().small().on_press($($action)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . secondary () . on_press ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).secondary().on_press($($action)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . destructive () . small () . on_press ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).destructive().small().on_press($($action)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . destructive () . on_press ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).destructive().on_press($($action)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . small () . on_press ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).small().on_press($($action)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . small () $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).small())),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . secondary () . small () $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).secondary().small())),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . destructive () . small () $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).destructive().small())),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . secondary () $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).secondary())),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . destructive () $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).destructive())),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . primary () $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).primary())),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Button($($label:tt)*) . action_id ($action_id:expr) . action_value ($action_value:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*).action_id($action_id).action_value($action_value))),] ; $($rest)*)
     };
     (@children [$($built:expr,)*] ; Button($($label:tt)*) $($rest:tt)*) => {
-        $crate::view!(@children [$($built,)* $crate::view::View::Button($crate::view::ButtonView::new($($label)*)),] ; $($rest)*)
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Button($crate::view::ButtonView::new($($label)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; TextField($value:expr, $placeholder:expr) . on_change ($($change:tt)*) . on_submit ($($submit:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder).on_change($($change)*).on_submit($($submit)*))),] ; $($rest)*)
     };
     (@children [$($built:expr,)*] ; TextField($value:expr, $placeholder:expr) . on_change ($($action:tt)*) $($rest:tt)*) => {
-        $crate::view!(@children [$($built,)* $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder).on_change($($action)*)),] ; $($rest)*)
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder).on_change($($action)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; TextField($value:expr, $placeholder:expr) . on_submit ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder).on_submit($($action)*))),] ; $($rest)*)
     };
     (@children [$($built:expr,)*] ; TextField($value:expr, $placeholder:expr) $($rest:tt)*) => {
-        $crate::view!(@children [$($built,)* $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder)),] ; $($rest)*)
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::TextField($crate::view::TextFieldView::new($value, $placeholder))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; TextArea($value:expr, $placeholder:expr) . on_change ($($change:tt)*) . on_submit ($($submit:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::TextArea($crate::view::TextAreaView::new($value, $placeholder).on_change($($change)*).on_submit($($submit)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; TextArea($value:expr, $placeholder:expr) . on_change ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::TextArea($crate::view::TextAreaView::new($value, $placeholder).on_change($($action)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; TextArea($value:expr, $placeholder:expr) . on_submit ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::TextArea($crate::view::TextAreaView::new($value, $placeholder).on_submit($($action)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; TextArea($value:expr, $placeholder:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::TextArea($crate::view::TextAreaView::new($value, $placeholder))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; ForEach($items:expr, $key:expr, $content:expr,) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::for_each($items, $key, $content)),] ; $($rest)*)
     };
     (@children [$($built:expr,)*] ; ForEach($items:expr, $key:expr, $content:expr) $($rest:tt)*) => {
-        $crate::view!(@children [$($built,)* $crate::view::for_each($items, $key, $content),] ; $($rest)*)
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::for_each($items, $key, $content)),] ; $($rest)*)
     };
     (@children [$($built:expr,)*] ; VStack { $($nested:tt)* } $($rest:tt)*) => {
-        $crate::view!(@children [$($built,)* $crate::view::View::VStack($crate::view!(@children [] ; $($nested)*)),] ; $($rest)*)
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::VStack($crate::view!(@children [] ; $($nested)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; HStack { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::HStack($crate::view!(@children [] ; $($nested)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Wrap(item_spacing: $item:expr, line_spacing: $line:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::wrap(
+            $item,
+            $line,
+            $crate::view!(@children [] ; $($nested)*),
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; ZStack { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::ZStack($crate::view!(@children [] ; $($nested)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Positioned(top: $top:expr, right: $right:expr, bottom: $bottom:expr, left: $left:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Positioned {
+            top: $top, right: $right, bottom: $bottom, left: $left,
+            child: Box::new($crate::view::View::frame_content($crate::view!(@children [] ; $($nested)*))),
+        }),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Center { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Center($crate::view!(@children [] ; $($nested)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Overlay($base:expr, $foreground:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::overlay($base, $foreground)),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Opacity($opacity:expr, animate: ($duration_ms:expr, $easing:expr)) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::OpacityView::new($opacity, $crate::view::View::frame_content($crate::view!(@children [] ; $($nested)*))).animate($duration_ms, $easing).into()),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Opacity($opacity:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::OpacityView::new($opacity, $crate::view::View::frame_content($crate::view!(@children [] ; $($nested)*))).into()),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Card { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Card($crate::view!(@children [] ; $($nested)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Grow($weight:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Grow {
+            weight: $weight,
+            child: Box::new($crate::view::View::frame_content($crate::view!(@children [] ; $($nested)*))),
+        }),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Frame($width:expr, $height:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Frame {
+            width: $width,
+            height: $height,
+            child: Box::new($crate::view::View::VStack($crate::view!(@children [] ; $($nested)*))),
+        }),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; MaxWidth($width:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::MaxWidth {
+            width: $width,
+            child: Box::new($crate::view::View::frame_content($crate::view!(@children [] ; $($nested)*))),
+        }),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; LayoutLimits($min_width:expr, $max_width:expr, $min_height:expr, $max_height:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::LayoutLimits {
+            min_width: $min_width,
+            max_width: $max_width,
+            min_height: $min_height,
+            max_height: $max_height,
+            child: Box::new($crate::view::View::frame_content($crate::view!(@children [] ; $($nested)*))),
+        }),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; ScrollView($height:expr, follow_bottom: $follow:expr, scroll_to: $scroll_to:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::controlled_scroll_view($height, $follow, Some($scroll_to), $crate::view!(@children [] ; $($nested)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; ScrollView($height:expr, follow_bottom: $follow:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::controlled_scroll_view($height, $follow, None, $crate::view!(@children [] ; $($nested)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; ScrollView($height:expr, scroll_to: $scroll_to:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::controlled_scroll_view($height, false, Some($scroll_to), $crate::view!(@children [] ; $($nested)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; ScrollView($height:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::ScrollView($height, $crate::view!(@children [] ; $($nested)*))),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; HorizontalScrollView($width:expr) { $($nested:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::HorizontalScrollView($width, $crate::view!(@children [] ; $($nested)*))),] ; $($rest)*)
     };
     (@children [$($built:expr,)*] ; If($($condition:tt)*) { $($then:tt)* } else { $($otherwise:tt)* } $($rest:tt)*) => {
-        $crate::view!(@children [$($built,)* $crate::view::View::If {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::If {
             condition: ($($condition)*),
             then_view: Box::new($crate::view::View::VStack($crate::view!(@children [] ; $($then)*))),
             else_view: Some(Box::new($crate::view::View::VStack($crate::view!(@children [] ; $($otherwise)*)))),
-        },] ; $($rest)*)
+        }),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; If($($condition:tt)*) { $($then:tt)* } $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::If {
+            condition: ($($condition)*),
+            then_view: Box::new($crate::view::View::VStack($crate::view!(@children [] ; $($then)*))),
+            else_view: None,
+        }),] ; $($rest)*)
     };
 }

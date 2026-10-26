@@ -1,0 +1,29 @@
+app NativeMenuDemo {
+  window {
+    title: "Native menu demo"
+    size: 640, 360
+    min_size: 320, 240
+  }
+
+  state message: String = "Choose Save from the File menu.";
+
+  menu "File" {
+    item "Save" action save;
+    item "Reset message" action reset;
+  }
+
+  action save {
+    message = "Saved from the native menu.";
+  }
+
+  action reset {
+    message = "Choose Save from the File menu.";
+  }
+
+  view {
+    VStack(spacing: 12) {
+      Title("Native menu integration")
+      Text(message)
+    }
+  }
+}

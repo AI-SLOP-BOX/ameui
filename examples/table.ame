@@ -1,0 +1,40 @@
+app TableExample {
+  window {
+    title: "Ame — Table"
+    size: 900, 600
+    min_size: 520, 360
+  }
+  theme dark;
+
+  record Layer {
+    id: Int;
+    name: String;
+    kind: String;
+    enabled: Bool;
+    selected: Bool;
+  }
+
+  bind layers: List<Layer> = [
+    { id: 1, name: "Composition", kind: "Scene", enabled: true, selected: true },
+    { id: 2, name: "Emitter", kind: "Particle System", enabled: true, selected: false },
+    { id: 3, name: "Force Field", kind: "Physics", enabled: false, selected: false },
+    { id: 4, name: "Camera", kind: "Camera", enabled: true, selected: false },
+    { id: 5, name: "Glow", kind: "Effect", enabled: true, selected: false }
+  ];
+  action sort_layers;
+  action select_layer;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Layer inventory")
+        Caption("Fixed header, virtualized rows, and host-controlled multi-selection")
+        Table(layers, key: id, height: 460, row_height: 38, overscan: 4, sort_action: sort_layers, selected: selected, select_action: select_layer) {
+          Column(name, "Name")
+          Column(kind, "Type")
+          Column(enabled, "Enabled")
+        }
+      }
+    }
+  }
+}

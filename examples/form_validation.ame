@@ -1,0 +1,27 @@
+app FormValidation {
+  theme light;
+  window {
+    title: "Form validation"
+    size: 640, 420
+    min_size: 440, 320
+  }
+
+  bind email: String = "person@example.com";
+  bind email_invalid: Bool = false;
+  action email_changed;
+  action continue_signup;
+
+  view {
+    Card {
+      VStack(spacing: 12) {
+        Title("Create account")
+        Text("Validation rules stay in the host; the shared UI tree carries only the invalid state.")
+        TextField(email, "Email address", action: email_changed, invalid: email_invalid)
+        If(email_invalid) {
+          Caption("Enter a valid email address")
+        }
+        Button("Continue", action: continue_signup)
+      }
+    }
+  }
+}

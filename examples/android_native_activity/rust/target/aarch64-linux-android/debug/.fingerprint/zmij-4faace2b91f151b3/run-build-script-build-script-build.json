@@ -1,0 +1,1 @@
+{"rustc":13462371384788945141,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[16226529040278277557,"build_script_build",false,18321918286377881917]],"local":[{"RerunIfChanged":{"output":"aarch64-linux-android/debug/build/zmij-4faace2b91f151b3/output","paths":["build.rs"]}}],"rustflags":[],"config":0,"compile_kind":0}

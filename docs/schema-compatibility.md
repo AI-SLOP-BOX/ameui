@@ -1,0 +1,255 @@
+# View tree schema compatibility
+
+The view-tree schema is a wire contract shared by Ame's language frontends and
+the native renderer. Its integer `version` identifies the JSON shape and
+semantics; it is separate from the Rust crate version and the host protocol
+version.
+
+## Current pre-1.0 policy
+
+- View tree **v50 is the only version accepted by the current runtime**.
+- The v1-v49 schema files are historical records of development. They are not
+  supported input formats, and no automatic migration from them is provided.
+- Before Ame UI 1.0, schema changes may be breaking. A schema bump must update
+  `ViewTree::CURRENT_VERSION`, the current schema, its producer/consumer, and
+  the compatibility notes together.
+- Old schema files stay in the repository for review and history; their
+  presence does not imply compatibility.
+
+## View tree v38 to v39
+
+v39 adds a selectable single-child wrapper for compound rows, so Table rows can
+share the same host-owned selection intents as Tree rows and selectable buttons.
+Table opts in with both `selected: field` and `select_action: action`; the field
+must be Bool and the action receives the stable row key plus selection mode.
+
+## View tree v40 to v41
+
+v41 adds a `wrap` node with item and line spacing for responsive horizontal
+flow layout. The container wraps children into additional rows when its
+available width is exhausted. v40 trees remain historical and are not accepted
+by the current runtime.
+
+## View tree v41 to v42
+
+v42 adds a `selectable_text` leaf for read-only labels that support pointer
+selection and copy. It shares ordinary text layout and accessibility labeling,
+while edit and IME input remain disabled. v41 trees remain historical and are
+not accepted by the current runtime.
+
+## View tree v42 to v43
+
+v43 adds a required `invalid` boolean to text-field nodes. Hosts and `.ame`
+frontends can use it to show theme-aware validation feedback while keeping
+validation rules and error text in the application. v42 trees remain historical
+and are not accepted by the current runtime.
+
+## View tree v43 to v44
+
+v44 adds a `markdown` text node containing bounded inline spans with plain,
+strong, emphasis, code, or link styling. Link targets are retained for host
+interpretation. v43 trees remain historical and are not accepted by the current
+runtime.
+
+## View tree v44 to v45
+
+v45 adds optional follow-bottom behavior and a one-shot scroll command to
+vertical `scroll_view` nodes. The command `-1` targets the current bottom;
+non-negative values target a logical-pixel offset. Component child slots are
+expanded by the `.ame` compiler before serialization and therefore do not add a
+wire node. v44 trees remain historical and are not accepted by the current
+runtime.
+
+## View tree v45 to v46
+
+v46 adds an `indeterminate` boolean to checkbox values. It exposes the
+accessible mixed state for aggregate selection controls; activating a mixed
+checkbox emits `true`, allowing the host to select all items. v45 trees remain
+historical and are not accepted by the current runtime.
+
+## View tree v46 to v47
+
+v47 adds an optional `tooltip` string to button values. It is shown after a
+short hover delay and is limited to 512 characters. Existing buttons omit the
+field and retain their previous behavior. v46 trees remain historical and are
+not accepted by the current runtime.
+
+## View tree v47 to v48
+
+v48 adds an optional `animation` object to `split_pane` values. It specifies
+the duration and easing used when the controlled ratio changes; pointer
+resizing remains direct. Existing trees omit the field and keep immediate
+updates. v47 trees remain historical and are not accepted by the current
+runtime.
+
+## View tree v39 to v40
+
+v40 adds a leaf `canvas` node with a stable `canvas_id` string. It reserves a
+normal layout rectangle and delegates drawing to the host's `App::draw_canvas`
+callback. The callback receives logical bounds and records Vello vector content
+at that point in tree order; it cannot yet import an arbitrary external wgpu
+texture. Existing trees without canvas nodes keep the same behavior.
+
+## View tree v37 to v38
+
+v38 adds optional selection group/key metadata to buttons. Selectable controls
+emit host-owned `replace`, `toggle`, or `extend` selection intents. Hosts apply
+the request to their full data set, which keeps range selection correct when
+the visible rows are virtualized. Existing buttons are unchanged.
+
+## 1.0 and later
+
+Before the 1.0 release, freeze the schema and publish the supported contract.
+After 1.0, additive optional fields may remain within a schema version only if
+older readers can safely ignore them. Changes to required fields, node meaning,
+event payloads, or validation rules require a new version and a documented
+migration path. Each release must state which prior version it accepts; the
+runtime must reject every other version explicitly.
+
+There is intentionally no migration implementation yet: the current schemas
+are pre-release development snapshots, not released compatibility promises.
+
+## Host protocol v3 to v4
+
+Protocol v4 adds structured values for same-window drop actions. A drop target's
+`action_invoked.data.value` is now `{ "payload": "…", "position": "before" |
+"inside" | "after" }`; source-start actions and all other action values keep
+their previous scalar forms. The `ready.protocol_version` must be `4`. Hosts
+that parse drop actions should accept this object and use the stable
+`target_path` to identify the destination. Protocol v3 remains documented by
+`ame-host-protocol-v3.schema.json` and retains its scalar-only action contract.
+
+## Host protocol v4 to v5
+
+Protocol v5 adds `file_drag_entered`, `file_drag_exited`, and `file_dropped`
+events from the native window system. Entered and dropped events carry one
+`path` per event and optional logical window coordinates `x` and `y`. Paths are
+serialized as lossy UTF-8 so non-Unicode platform paths may not round-trip
+exactly; applications that require exact non-Unicode path bytes need a
+platform-specific file service. Dropping onto a declared `DropTarget` also
+emits the existing `action_invoked` drop value with that path as its payload.
+The `ready.protocol_version` must be `5`. The v4 schema remains the reference
+for hosts that do not consume native file events.
+
+## Host protocol v6 to v7
+
+v7 adds serialized pinch, pan, and rotation gesture events and updates the
+ready handshake to view tree v47. iOS forwards winit's native gesture
+recognizers; Android derives two-finger pinch, centroid pan, and rotation from
+touch points while keeping the existing first-touch widget path for single
+finger controls. Android pinch deltas are relative distance changes, positive
+for zoom-in. Hosts can receive these platform gestures without taking over
+touch recognition. v6 remains historical and is not accepted by the current
+runtime.
+
+## View tree v48 to v49
+
+v49 adds `z_stack` and a single-child `positioned` wrapper. The first ZStack child establishes the stack size; subsequent ordinary children fill that box, while Positioned children use optional top/right/bottom/left logical-pixel insets. Offsets are bounded to 32768.
+
+## View tree v49 to v50
+
+v50 adds an `opacity` wrapper node around exactly one child. Its opacity is a
+finite value from 0 to 1. An optional animation object specifies duration and
+easing for target changes; omitting it applies opacity immediately. v49 trees
+remain historical and are not accepted by the current runtime.
+
+## Host protocol v8 to v9
+
+Protocol v9 retains the same event shape and accepts the current view-tree v50
+contract. It does not add event kinds or change host-to-runtime update records.
+Hosts must report `protocol_version: 9` and `tree_version: 50`; protocol v8
+remains the historical contract for view tree v49.
+
+## Host protocol v5 to v6
+
+Protocol v6 adds `app_resumed` and `app_suspended` lifecycle events, plus a
+`touch` event carrying the active touch pointer ID, phase, and logical window
+coordinates. The native window layer routes the first active touch through the
+same primary-pointer interactions used by mouse input. Secondary Android
+touches contribute to the v7 app-level gesture events; they are not emitted as
+independent raw `touch` events. The
+`ready.protocol_version` must be `6`. Protocol v5 remains the reference for
+hosts that do not consume lifecycle or touch events.
+
+## Migration note template
+
+For every future schema version that changes an already released contract, add
+one entry using this format:
+
+```markdown
+### vNN — short change title
+
+- Released in: Ame UI X.Y.Z
+- Change: what changed in the serialized contract.
+- Impact: which producers, consumers, and stored files are affected.
+- Migration: exact steps or an explicit statement that no migration is needed.
+- Before: minimal old JSON or `.ame` example.
+- After: equivalent new JSON or `.ame` example.
+- Support window: versions that can still read or write the old form.
+```
+
+Do not add a schema snapshot without updating this document and the matching
+compatibility checks. Historical schemas are reference artifacts unless a
+runtime support window is explicitly stated.
+
+
+## View tree v29 to v30
+
+Virtual-list metadata now carries `total_count` and `start_index`, with an optional `source_id`. This preserves full scroll geometry while a language frontend emits only the currently requested row window. Producers that send a complete list use `total_count = children.length` and `start_index = 0`; windowed producers set the global start index and total row count. Consumers must reject child windows that extend past `total_count`.
+
+
+## View tree v30 to v31
+
+Adds the `select` node with a controlled string `selected` ID, up to 256
+`{id, label}` options, a disabled flag, and an optional action ID. Selection
+actions carry the selected stable ID as a string. `.ame` producers use
+`Select(binding, action: name) { Option("id", "Label") }`. This is a
+pre-1.0 schema change; v31 readers reject v30 trees.
+
+
+## View tree v31 to v32
+
+Adds `split_pane`, a two-child container with an axis, a first-pane ratio from
+0.05 to 0.95, and an optional numeric resize action ID. Divider drags emit the
+new ratio as a number; the host writes its accepted ratio back in the next tree.
+This is a pre-1.0 schema change; v32 readers reject v31 trees.
+
+
+## View tree v32 to v33
+
+Adds `horizontal_scroll_view` with a fixed logical-pixel viewport width. The
+renderer clips its children, preserves a per-view horizontal offset, accepts
+horizontal wheel or touchpad deltas (and Shift+vertical wheel), and applies the
+platform scroll physics already used by vertical scroll views. This is a
+pre-1.0 schema change; v33 readers reject v32 trees.
+
+
+## View tree v33 to v34
+
+Adds `drag_source` and `drop_target` single-child wrappers. Crossing the
+pointer drag threshold invokes the source's named action with its stable string
+payload. Releasing over the topmost drop target invokes that target's named
+action with the same payload; its target node identity identifies the drop
+location. This is an in-window pointer interaction; leaving the window cancels
+it. Native cross-window drops, file drops, drag previews, and keyboard DnD are
+not part of this version. This is a pre-1.0 schema change; v34 readers reject
+v33 trees.
+
+
+## View tree v34 to v35
+
+Adds the `grid_span` wrapper with one child and bounded `columns` (1–16) and `rows` (1–256) spans. Grid auto-placement continues to choose the starting cell in row-major order. This is a pre-1.0 schema change; v35 readers reject v34 trees.
+
+
+## View tree v35 to v36
+
+GridSpan values now include nullable `column` and `row` fields. When provided, they place the item at 1-based grid lines; omitted positions retain automatic row-major placement. Span fields and single-child structure are unchanged. This is a pre-1.0 schema change; v36 readers reject v35 trees.
+
+
+## View tree v36 to v37
+
+Adds a single-child `context_menu` wrapper with stable named actions, labels,
+and disabled state. Secondary-clicking its child opens a menu at the pointer;
+Escape dismisses it, outside clicks close it, and pointer or keyboard selection
+dispatches `ActionInvoked` with the wrapper node as target. This is a pre-1.0
+schema change; v37 readers reject v36 trees.

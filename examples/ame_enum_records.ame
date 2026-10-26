@@ -1,0 +1,28 @@
+app EnumRecords {
+  window {
+    title: "Enum record fields"
+    size: 640, 360
+    min_size: 480, 280
+  }
+
+  enum LayerKind { Footage, Solid, Text }
+  record Layer { id: Int; name: String; kind: LayerKind; }
+  bind layers: List<Layer> = [
+    { id: 1, name: "Plate", kind: "Footage" },
+    { id: 2, name: "Backdrop", kind: "Solid" },
+    { id: 3, name: "Title", kind: "Text" }
+  ];
+
+  view {
+    VStack(spacing: 10) {
+      Title("Layers")
+      ForEach(layers, layer, key: id) {
+        HStack(spacing: 8) {
+          Text(layer.name)
+          Spacer
+          Text(layer.kind == LayerKind.Footage ? "Footage" : "Other")
+        }
+      }
+    }
+  }
+}

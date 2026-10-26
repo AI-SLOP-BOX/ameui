@@ -1,0 +1,9 @@
+{
+  "name": "@ame-ui/host",
+  "version": "0.1.0",
+  "description": "Small JSON Lines host adapter for the native Ame UI runtime",
+  "type": "module",
+  "exports": "./ame-host.js",
+  "scripts": { "test": "node --test" },
+  "engines": { "node": ">=20" }
+}

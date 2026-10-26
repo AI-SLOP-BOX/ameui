@@ -1,0 +1,162 @@
+//! Semantic color palettes shared by the built-in renderer.
+
+use vello::peniko::Color;
+
+/// Semantic colors for Ame's built-in widgets. Apps may return a customized
+/// palette from [`crate::app::App::theme`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Theme {
+    /// Corner radii are theme tokens so dense desktop apps can use compact panels.
+    pub panel_radius: f64,
+    /// Horizontal inset inside cards and dock panels.
+    pub panel_padding_x: f64,
+    /// Vertical inset inside cards and dock panels.
+    pub panel_padding_y: f64,
+    pub control_radius: f64,
+    pub input_radius: f64,
+    pub background: Color,
+    pub surface: Color,
+    pub surface_border: Color,
+    pub text: Color,
+    pub secondary_text: Color,
+    pub placeholder_text: Color,
+    pub accent: Color,
+    pub accent_hover: Color,
+    pub accent_pressed: Color,
+    pub accent_text: Color,
+    pub secondary_button: Color,
+    pub secondary_button_hover: Color,
+    pub secondary_button_pressed: Color,
+    pub secondary_button_text: Color,
+    pub destructive_button: Color,
+    pub destructive_button_hover: Color,
+    pub destructive_button_pressed: Color,
+    pub destructive_text: Color,
+    pub disabled_button: Color,
+    pub disabled_text: Color,
+    pub input_background: Color,
+    pub input_border: Color,
+    pub selection: Color,
+    pub focus_ring: Color,
+}
+
+impl Theme {
+    /// Calm, light palette for productivity apps and the Ame starter app.
+    pub const fn light() -> Self {
+        Self {
+            panel_radius: 12.0,
+            panel_padding_x: 24.0,
+            panel_padding_y: 18.0,
+            control_radius: 8.0,
+            input_radius: 8.0,
+            background: Color::from_rgb8(244, 243, 238),
+            surface: Color::from_rgb8(255, 254, 250),
+            surface_border: Color::from_rgb8(228, 226, 217),
+            text: Color::from_rgb8(35, 49, 52),
+            secondary_text: Color::from_rgb8(96, 112, 105),
+            placeholder_text: Color::from_rgb8(143, 155, 148),
+            accent: Color::from_rgb8(49, 120, 111),
+            accent_hover: Color::from_rgb8(39, 99, 92),
+            accent_pressed: Color::from_rgb8(31, 81, 75),
+            accent_text: Color::from_rgb8(255, 255, 255),
+            secondary_button: Color::from_rgb8(232, 238, 233),
+            secondary_button_hover: Color::from_rgb8(217, 229, 221),
+            secondary_button_pressed: Color::from_rgb8(202, 218, 207),
+            secondary_button_text: Color::from_rgb8(52, 78, 69),
+            destructive_button: Color::from_rgb8(250, 239, 232),
+            destructive_button_hover: Color::from_rgb8(243, 222, 210),
+            destructive_button_pressed: Color::from_rgb8(233, 204, 188),
+            destructive_text: Color::from_rgb8(160, 77, 54),
+            disabled_button: Color::from_rgb8(232, 232, 226),
+            disabled_text: Color::from_rgb8(145, 150, 142),
+            input_background: Color::from_rgb8(255, 254, 250),
+            input_border: Color::from_rgb8(211, 218, 210),
+            selection: Color::from_rgba8(49, 120, 111, 78),
+            focus_ring: Color::from_rgb8(114, 174, 158),
+        }
+    }
+
+    /// A restrained dark palette with the same semantic contrast hierarchy.
+    pub const fn dark() -> Self {
+        Self {
+            panel_radius: 12.0,
+            panel_padding_x: 24.0,
+            panel_padding_y: 18.0,
+            control_radius: 8.0,
+            input_radius: 8.0,
+            background: Color::from_rgb8(22, 30, 31),
+            surface: Color::from_rgb8(31, 42, 42),
+            surface_border: Color::from_rgb8(53, 67, 65),
+            text: Color::from_rgb8(237, 240, 231),
+            secondary_text: Color::from_rgb8(174, 188, 177),
+            placeholder_text: Color::from_rgb8(130, 148, 139),
+            accent: Color::from_rgb8(117, 190, 169),
+            accent_hover: Color::from_rgb8(146, 207, 187),
+            accent_pressed: Color::from_rgb8(98, 171, 149),
+            accent_text: Color::from_rgb8(22, 45, 40),
+            secondary_button: Color::from_rgb8(43, 58, 55),
+            secondary_button_hover: Color::from_rgb8(57, 76, 70),
+            secondary_button_pressed: Color::from_rgb8(68, 89, 81),
+            secondary_button_text: Color::from_rgb8(222, 233, 220),
+            destructive_button: Color::from_rgb8(64, 43, 37),
+            destructive_button_hover: Color::from_rgb8(84, 54, 45),
+            destructive_button_pressed: Color::from_rgb8(98, 62, 50),
+            destructive_text: Color::from_rgb8(247, 177, 148),
+            disabled_button: Color::from_rgb8(43, 49, 47),
+            disabled_text: Color::from_rgb8(124, 137, 129),
+            input_background: Color::from_rgb8(26, 36, 36),
+            input_border: Color::from_rgb8(64, 82, 77),
+            selection: Color::from_rgba8(117, 190, 169, 86),
+            focus_ring: Color::from_rgb8(146, 207, 187),
+        }
+    }
+
+    /// Creates a palette tuned with a lighter, softer orange accent that
+    /// balances vibrancy with contrast, suitable for Kagari and creative apps.
+    pub const fn orange_soft() -> Self {
+        let mut theme = Self::dark();
+        // Softer, balanced coral-orange with high readability
+        theme.accent = Color::from_rgb8(245, 130, 68);
+        theme.accent_hover = Color::from_rgb8(250, 150, 95);
+        theme.accent_pressed = Color::from_rgb8(220, 110, 50);
+        theme.accent_text = Color::from_rgb8(20, 20, 24);
+        theme.selection = Color::from_rgba8(245, 130, 68, 65);
+        theme.focus_ring = Color::from_rgb8(250, 160, 110);
+        theme
+    }
+
+    /// Reconfigures this theme with a custom accent color, automatically
+    /// generating harmonious hover, pressed, selection, and focus states.
+    pub fn with_accent(mut self, accent: Color) -> Self {
+        let rgba = accent.to_rgba8();
+        // Lighten slightly for hover
+        let hover_r = rgba.r.saturating_add(22);
+        let hover_g = rgba.g.saturating_add(22);
+        let hover_b = rgba.b.saturating_add(22);
+        // Darken slightly for pressed
+        let press_r = rgba.r.saturating_sub(25);
+        let press_g = rgba.g.saturating_sub(25);
+        let press_b = rgba.b.saturating_sub(25);
+
+        self.accent = accent;
+        self.accent_hover = Color::from_rgb8(hover_r, hover_g, hover_b);
+        self.accent_pressed = Color::from_rgb8(press_r, press_g, press_b);
+        self.selection = Color::from_rgba8(rgba.r, rgba.g, rgba.b, 70);
+        self.focus_ring = Color::from_rgb8(hover_r, hover_g, hover_b);
+
+        // Adjust text contrast against the accent
+        let luminance = 0.299 * (rgba.r as f64) + 0.587 * (rgba.g as f64) + 0.114 * (rgba.b as f64);
+        self.accent_text = if luminance > 140.0 {
+            Color::from_rgb8(20, 24, 28)
+        } else {
+            Color::from_rgb8(255, 255, 255)
+        };
+        self
+    }
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self::light()
+    }
+}

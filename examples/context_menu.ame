@@ -1,0 +1,29 @@
+app ContextMenuExample {
+  window {
+    title: "Ame Context Menu"
+    size: 640, 360
+    min_size: 400, 280
+  }
+  theme dark;
+
+  action copy_item;
+  action rename_item;
+  action delete_item;
+
+  view {
+    Padding(24) {
+      Card {
+        Padding(24) {
+          VStack(spacing: 8) {
+            Title("Context menu")
+            Text("Right-click this panel to open its actions.").context_menu() {
+              Item("Copy", action: copy_item)
+              Item("Rename", action: rename_item)
+              Item("Delete", action: delete_item)
+            }
+          }
+        }
+      }
+    }
+  }
+}

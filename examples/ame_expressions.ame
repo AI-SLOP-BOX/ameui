@@ -1,0 +1,29 @@
+// A small language-only example: arithmetic and control flow need no host code.
+app ExpressionPlayground {
+  window {
+    title: "Ame Expressions"
+    size: 520, 360
+    min_size: 400, 300
+  }
+
+  state count: Int = 1;
+  state zoom: Float = 1.0;
+  action calculate {
+    count = (count + 2) * 3 - 1;
+    zoom = zoom / 2.0 + 0.25;
+  }
+
+  view {
+    VStack(spacing: 16) {
+      Title("Typed expressions")
+      Text("Count: {count}")
+      Text("Zoom: {zoom}")
+      If((count + 1) * 2 >= 4) {
+        Text("The grouped condition is true.")
+      } else {
+        Text("The grouped condition is false.")
+      }
+      Button("Calculate", action: calculate, tone: primary)
+    }
+  }
+}

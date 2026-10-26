@@ -1,0 +1,29 @@
+app GridSpanExample {
+  window {
+    title: "Ame — Grid Span"
+    size: 760, 520
+    min_size: 480, 360
+  }
+  theme dark;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 16) {
+        Title("Grid spans")
+        Caption("Cells can cover multiple tracks while placement stays automatic")
+        Grid(columns: 3, spacing: 12) {
+          GridSpan(column: 1, row: 1, columns: 2, rows: 1) {
+            Card { Text("Wide workspace") }
+          }
+          Card { Text("Inspector") }
+          Card { Text("Timeline") }
+          GridSpan(column: 3, row: 2, columns: 1, rows: 2) {
+            Card { Text("Tall tools") }
+          }
+          Card { Text("Preview") }
+          Card { Text("Properties") }
+        }
+      }
+    }
+  }
+}

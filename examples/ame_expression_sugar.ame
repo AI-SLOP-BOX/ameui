@@ -1,0 +1,23 @@
+app ExpressionSugar {
+  window {
+    title: "Ame expression sugar"
+    size: 520, 240
+    min_size: 360, 180
+  }
+
+  state is_active: Bool = true;
+  state optional_frame: Int? = null;
+  bind fps: Float = 59.96;
+  bind frame: Int = 7;
+  bind render_count: Int = 12480;
+
+  view {
+    VStack(spacing: 12) {
+      Text(is_active ? "Rendering" : "Paused")
+      Text(is_active ? null : frame)
+      Text(optional_frame == null ? "No frame" : "Frame set")
+      Text("{fps:.1f} FPS")
+      Text("Frame {frame:02} · {render_count:,} samples")
+    }
+  }
+}

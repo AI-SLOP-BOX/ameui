@@ -5,6 +5,42 @@ use taffy::{
     geometry::{Point, Size},
 };
 
+/// A failure while creating, mutating, or querying a Taffy layout tree.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LayoutError {
+    /// Taffy rejected a node operation, usually because a retained node ID is stale.
+    Taffy(taffy::TaffyError),
+}
+
+impl std::fmt::Display for LayoutError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Taffy(error) => write!(formatter, "layout tree operation failed: {error}"),
+        }
+    }
+}
+
+impl std::error::Error for LayoutError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Taffy(error) => Some(error),
+        }
+    }
+}
+
+impl From<taffy::TaffyError> for LayoutError {
+    fn from(error: taffy::TaffyError) -> Self {
+        Self::Taffy(error)
+    }
+}
+
+// Keep the renderer's current string-based error boundary source-compatible.
+impl From<LayoutError> for String {
+    fn from(error: LayoutError) -> Self {
+        error.to_string()
+    }
+}
+
 /// A node's computed position and size in the layout coordinate space.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LayoutBox {
@@ -23,24 +59,150 @@ impl LayoutTree {
         Self::default()
     }
 
-    pub fn new_leaf(&mut self, style: Style) -> Result<NodeId, String> {
-        self.tree
-            .new_leaf(style)
-            .map_err(|error| format!("{error:?}"))
+    pub fn new_leaf(&mut self, style: Style) -> Result<NodeId, LayoutError> {
+        self.tree.new_leaf(style).map_err(Into::into)
     }
 
     pub fn new_with_children(
         &mut self,
         style: Style,
         children: &[NodeId],
-    ) -> Result<NodeId, String> {
+    ) -> Result<NodeId, LayoutError> {
         self.tree
             .new_with_children(style, children)
-            .map_err(|error| format!("{error:?}"))
+            .map_err(Into::into)
+    }
+
+    /// Reuses a retained Taffy node, invalidating its cached layout only when
+    /// its style or child list actually changed.
+    pub fn upsert(
+        &mut self,
+        existing: Option<NodeId>,
+        style: Style,
+        children: &[NodeId],
+    ) -> Result<NodeId, LayoutError> {
+        let Some(node) = existing else {
+            return self.new_with_children(style, children);
+        };
+        if self.tree.style(node).map_err(LayoutError::from)? != &style {
+            self.tree
+                .set_style(node, style)
+                .map_err(LayoutError::from)?;
+        }
+        if self.tree.children(node).map_err(LayoutError::from)? != children {
+            self.tree
+                .set_children(node, children)
+                .map_err(LayoutError::from)?;
+        }
+        Ok(node)
+    }
+
+    /// Makes a child consume the explicit axes of its enclosing frame.
+    pub fn fill_frame_child(
+        &mut self,
+        node: NodeId,
+        fill_width: bool,
+        fill_height: bool,
+    ) -> Result<(), LayoutError> {
+        let mut current = Some(node);
+        while let Some(child) = current {
+            let mut style = self.tree.style(child).map_err(LayoutError::from)?.clone();
+            if fill_width {
+                style.size.width = taffy::style::Dimension::auto();
+            }
+            if fill_height {
+                style.size.height = taffy::style::Dimension::auto();
+                style.flex_grow = 1.0;
+            }
+            self.tree
+                .set_style(child, style)
+                .map_err(LayoutError::from)?;
+
+            // Frame and component macros introduce single-child layout wrappers.
+            // Carry the constraint through those wrappers to the actual component.
+            let children = self.tree.children(child).map_err(LayoutError::from)?;
+            current = (children.len() == 1).then(|| children[0]);
+        }
+        Ok(())
+    }
+
+    /// Assigns a proportional flex basis to a retained child node.
+    pub fn set_flex_basis_percent(
+        &mut self,
+        node: NodeId,
+        fraction: f32,
+    ) -> Result<(), LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        style.flex_basis = taffy::style::Dimension::percent(fraction.clamp(0.0, 1.0));
+        style.flex_grow = 0.0;
+        style.flex_shrink = 1.0;
+        self.tree.set_style(node, style).map_err(Into::into)
+    }
+
+    pub fn set_flex_shrink(&mut self, node: NodeId, shrink: f32) -> Result<(), LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        style.flex_shrink = if shrink.is_finite() {
+            shrink.max(0.0)
+        } else {
+            0.0
+        };
+        self.tree.set_style(node, style).map_err(Into::into)
+    }
+
+    /// Places a view as an edge-to-edge layer inside its positioned parent.
+    pub fn set_absolute_fill(&mut self, node: NodeId) -> Result<(), LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        style.position = taffy::style::Position::Absolute;
+        style.inset = taffy::geometry::Rect {
+            top: taffy::style::LengthPercentageAuto::length(0.0),
+            right: taffy::style::LengthPercentageAuto::length(0.0),
+            bottom: taffy::style::LengthPercentageAuto::length(0.0),
+            left: taffy::style::LengthPercentageAuto::length(0.0),
+        };
+        style.size = LayoutSize {
+            width: taffy::style::Dimension::percent(1.0),
+            height: taffy::style::Dimension::percent(1.0),
+        };
+        self.tree.set_style(node, style).map_err(Into::into)
+    }
+
+    /// Pins a virtual row to its declared height without allowing flex shrink.
+    pub fn set_fixed_height(&mut self, node: NodeId, height: f32) -> Result<(), LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        style.size.height = taffy::style::Dimension::length(height);
+        style.min_size.height = taffy::style::LengthPercentageAuto::length(height);
+        style.max_size.height = taffy::style::LengthPercentageAuto::length(height);
+        style.flex_shrink = 0.0;
+        self.tree.set_style(node, style).map_err(Into::into)
+    }
+
+    /// Makes a node consume its weighted share of the parent's main axis.
+    pub fn set_grow_item(
+        &mut self,
+        node: NodeId,
+        weight: f32,
+        horizontal: bool,
+    ) -> Result<(), LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        style.flex_grow = weight;
+        style.flex_shrink = 1.0;
+        style.flex_basis = taffy::style::Dimension::length(0.0);
+        if horizontal {
+            style.size.width = taffy::style::Dimension::auto();
+            style.min_size.width = taffy::style::LengthPercentageAuto::length(0.0);
+        } else {
+            style.size.height = taffy::style::Dimension::auto();
+            style.min_size.height = taffy::style::LengthPercentageAuto::length(0.0);
+        }
+        self.tree.set_style(node, style).map_err(Into::into)
+    }
+
+    pub fn remove(&mut self, node: NodeId) -> Result<(), LayoutError> {
+        self.tree.remove(node).map(|_| ()).map_err(Into::into)
     }
 
     /// Computes a root layout constrained to the given viewport dimensions.
-    pub fn compute(&mut self, root: NodeId, width: f32, height: f32) -> Result<(), String> {
+    pub fn compute(&mut self, root: NodeId, width: f32, height: f32) -> Result<(), LayoutError> {
         self.tree
             .compute_layout(
                 root,
@@ -49,14 +211,11 @@ impl LayoutTree {
                     height: AvailableSpace::Definite(height),
                 },
             )
-            .map_err(|error| format!("{error:?}"))
+            .map_err(Into::into)
     }
 
-    pub fn layout(&self, node: NodeId) -> Result<LayoutBox, String> {
-        let layout = self
-            .tree
-            .layout(node)
-            .map_err(|error| format!("{error:?}"))?;
+    pub fn layout(&self, node: NodeId) -> Result<LayoutBox, LayoutError> {
+        let layout = self.tree.layout(node).map_err(LayoutError::from)?;
         Ok(LayoutBox {
             location: layout.location,
             size: layout.size,

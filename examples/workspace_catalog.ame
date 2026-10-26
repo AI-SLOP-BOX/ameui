@@ -1,0 +1,121 @@
+app WorkspaceCatalog {
+  window {
+    title: "Ame — Workspace"
+    size: 980, 680
+    min_size: 600, 440
+  }
+  theme light;
+
+  record CatalogItem {
+    id: Int;
+    name: String;
+    group: String;
+    summary: String;
+    enabled: Bool;
+    selected: Bool;
+  }
+
+  bind query: String = "";
+  bind items: List<CatalogItem> = [];
+  bind selected_name: String = "Choose an item";
+  bind selected_group: String = "WORKSPACE";
+  bind selected_summary: String = "Select an item to inspect its details and settings.";
+  bind summary_edit: String = "";
+  bind selected_enabled: Bool = false;
+  bind compact: Bool = false;
+  action search_changed;
+  action choose_item;
+  action enabled_changed;
+  action summary_changed;
+  action refresh;
+  action show_all;
+  action show_design;
+  action show_development;
+  action toggle_theme;
+
+  component ItemRow(name: String, group: String, summary: String, selected: Bool) {
+    Card {
+      VStack(spacing: 5) {
+        If(selected) {
+          Button("{name}", action: choose_item, tone: primary, size: small)
+        } else {
+          Button("{name}", action: choose_item, tone: secondary, size: small)
+        }
+        Caption("{group}  ·  {summary}")
+      }
+    }
+  }
+
+  component CatalogPane() {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Text("CATALOG", size: 12)
+          VirtualList(items, item, key: id, height: 470, row_height: 92, overscan: 3) {
+            ItemRow(name: item.name, group: item.group, summary: item.summary, selected: item.selected)
+          }
+        }
+      }
+    }
+  }
+
+  component DetailPane() {
+    Card {
+      Padding(18) {
+        VStack(spacing: 12) {
+          Caption("{selected_group}")
+          Title("{selected_name}")
+          Text("{selected_summary}", size: 18)
+          TextField(summary_edit, "Edit description", action: summary_changed)
+          Checkbox("Available in this workspace", selected_enabled, action: enabled_changed)
+          Button("Refresh catalog", action: refresh, tone: secondary, size: small)
+        }
+      }
+    }
+  }
+
+  view {
+    ScrollView(900) {
+      Padding(20) {
+        VStack(spacing: 14) {
+        HStack(spacing: 12) {
+          VStack(spacing: 3) {
+            Title("Workspace")
+            Caption("A native catalog built from one UI language")
+          }
+          Spacer
+          Button("Theme", action: toggle_theme, tone: secondary, size: small)
+          Button("Refresh", action: refresh)
+        }
+
+        Card {
+          Padding(16) {
+            VStack(spacing: 12) {
+              TextField(query, "Search items and descriptions", action: search_changed)
+              HStack(spacing: 8) {
+                Button("All items", action: show_all, tone: secondary, size: small)
+                Button("Design", action: show_design, tone: secondary, size: small)
+                Button("Development", action: show_development, tone: secondary, size: small)
+              }
+            }
+          }
+        }
+
+        If(compact) {
+          VStack(spacing: 14) {
+            CatalogPane()
+            DetailPane()
+          }
+        } else {
+          HStack(spacing: 14) {
+            CatalogPane()
+            Align(start) {
+              DetailPane()
+            }
+          }
+        }
+        }
+      }
+    }
+  }
+}

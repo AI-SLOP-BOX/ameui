@@ -1,0 +1,19 @@
+app EnumTool {
+  window { title: "Enum Tool" size: 720, 420 min_size: 480, 320 }
+
+  enum Tool { Selection, Hand, Zoom }
+  state selected_tool: Tool = Tool.Selection;
+
+  view {
+    VStack(spacing: 12) {
+      HStack(spacing: 8) {
+        Button("Selection") { selected_tool = Tool.Selection; }
+        Button("Hand") { selected_tool = Tool.Hand; }
+        Button("Zoom") { selected_tool = Tool.Zoom; }
+      }
+      If(selected_tool == Tool.Hand) { Text("Drag to pan the canvas") }
+      If(selected_tool == Tool.Zoom) { Text("Click to zoom the canvas") }
+      If(selected_tool == Tool.Selection) { Text("Select and transform layers") }
+    }
+  }
+}

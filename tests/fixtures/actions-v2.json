@@ -1,0 +1,51 @@
+{
+  "cases": [
+    {
+      "name": "button_without_value",
+      "valid": true,
+      "input": {
+        "type": "action_invoked",
+        "data": {
+          "target": 4,
+          "action_id": "save"
+        }
+      }
+    },
+    {
+      "name": "checkbox_boolean",
+      "valid": true,
+      "input": {
+        "type": "action_invoked",
+        "data": {
+          "target": 5,
+          "action_id": "enabled.changed",
+          "value": true
+        }
+      }
+    },
+    {
+      "name": "text_string",
+      "valid": true,
+      "input": {
+        "type": "action_invoked",
+        "data": {
+          "target": 6,
+          "action_id": "query.changed",
+          "value": "\u65e5\u672c\u8a9e"
+        }
+      }
+    },
+    {
+      "name": "invalid_numeric_action_value",
+      "valid": true,
+      "input": {
+        "type": "action_invoked",
+        "data": {
+          "target": 7,
+          "action_id": "bad.value",
+          "value": 1
+        }
+      }
+    }
+  ]
+}

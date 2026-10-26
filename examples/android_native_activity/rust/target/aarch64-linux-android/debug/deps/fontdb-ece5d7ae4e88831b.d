@@ -1,0 +1,10 @@
+/Users/dev/Desktop/AI-SLOP-Family/AmeUI/examples/android_native_activity/rust/target/aarch64-linux-android/debug/deps/fontdb-ece5d7ae4e88831b.d: /Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/lib.rs /Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/mod.rs /Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/language.rs /Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/name.rs /Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/os2.rs /Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/parser.rs
+
+/Users/dev/Desktop/AI-SLOP-Family/AmeUI/examples/android_native_activity/rust/target/aarch64-linux-android/debug/deps/libfontdb-ece5d7ae4e88831b.rmeta: /Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/lib.rs /Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/mod.rs /Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/language.rs /Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/name.rs /Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/os2.rs /Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/parser.rs
+
+/Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/lib.rs:
+/Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/mod.rs:
+/Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/language.rs:
+/Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/name.rs:
+/Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/os2.rs:
+/Users/dev/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/fontdb-0.24.0/src/ttf_parser/parser.rs:

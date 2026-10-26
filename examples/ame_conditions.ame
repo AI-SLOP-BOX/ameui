@@ -1,0 +1,49 @@
+app Conditions {
+  window {
+    title: "Conditions and Empty States"
+    size: 720, 480
+    min_size: 420, 320
+  }
+  theme light;
+
+  record Task { id: Int; title: String; done: Bool; }
+  bind tasks: List<Task> = [
+    {id: 1, title: "Design", done: false},
+    {id: 2, title: "Ship", done: true},
+    {id: 3, title: "Research", done: false}
+  ];
+  bind query: String = "";
+  bind loading: Bool = false;
+  state help_open: Bool = false;
+  action open_help { help_open = true; }
+  action close_help { help_open = false; }
+
+  view {
+    VStack(spacing: 12) {
+      Title("Tasks").padding(horizontal: 6, vertical: 2)
+      Text(Count(tasks)).font_size(22).accent().frame(width: 280).padding(horizontal: 8, vertical: 4).align(center)
+      If(loading) {
+        Caption("Loading…")
+      } else {
+        If(Count(tasks) == 0) {
+          Text("No tasks yet").font_size(18).padding(8)
+        } else {
+          ForEach(tasks, task, key: id, where: !task.done, sort_by: title, sort_order: descending) {
+            Text(task.title).card().padding(6).align(start)
+          }
+        }
+      }
+      If(Length(query) == 0 || Count(tasks) > 0) {
+        Caption("Showing active items")
+      }
+      Button("Help", action: open_help)
+    }
+    .dialog(help_open, action: close_help) {
+      Card {
+        Title("Keyboard help")
+        Text("Escape or the close button dismisses this dialog.")
+        Button("Close", action: close_help)
+      }
+    }
+  }
+}

@@ -1,0 +1,706 @@
+{
+  "cases": [
+    {
+      "name": "valid_text_root",
+      "valid": true,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "Ready"
+              },
+              "children": []
+            },
+            {
+              "id": 2,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 1
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text_area",
+                "value": {
+                  "value": "Body",
+                  "placeholder": "Write",
+                  "height": 64,
+                  "change_action_id": "body.changed"
+                }
+              },
+              "children": []
+            },
+            {
+              "id": 3,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 2
+                  }
+                ]
+              },
+              "kind": {
+                "type": "button",
+                "value": {
+                  "label": "Save",
+                  "tone": "primary",
+                  "size": "regular",
+                  "disabled": false,
+                  "action_id": "save",
+                  "action_value": "settings"
+                }
+              },
+              "children": []
+            },
+            {
+              "id": 4,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 3
+                  }
+                ]
+              },
+              "kind": {
+                "type": "checkbox",
+                "value": {
+                  "label": "Enabled",
+                  "checked": true,
+                  "disabled": false,
+                  "action_id": "enabled.changed"
+                }
+              },
+              "children": []
+            },
+            {
+              "id": 5,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 4
+                  }
+                ]
+              },
+              "kind": {
+                "type": "for_each"
+              },
+              "children": [
+                {
+                  "id": 6,
+                  "identity": {
+                    "segments": [
+                      {
+                        "kind": "slot",
+                        "value": 4
+                      },
+                      {
+                        "kind": "key",
+                        "value": {
+                          "type": "string",
+                          "value": "row-1"
+                        }
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "type": "text",
+                    "value": "Keyed row"
+                  },
+                  "children": []
+                },
+                {
+                  "id": 7,
+                  "identity": {
+                    "segments": [
+                      {
+                        "kind": "slot",
+                        "value": 4
+                      },
+                      {
+                        "kind": "key",
+                        "value": {
+                          "type": "unsigned",
+                          "value": 9
+                        }
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "type": "text",
+                    "value": "Unsigned keyed row"
+                  },
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "unsupported_version",
+      "valid": false,
+      "input": {
+        "version": 23,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "text",
+            "value": "No"
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "duplicate_node_id",
+      "valid": false,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "A"
+              },
+              "children": []
+            },
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 1
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "B"
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "duplicate_node_path",
+      "valid": false,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "for_each"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "key",
+                    "value": {
+                      "type": "string",
+                      "value": "dup"
+                    }
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "A"
+              },
+              "children": []
+            },
+            {
+              "id": 2,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "key",
+                    "value": {
+                      "type": "string",
+                      "value": "dup"
+                    }
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "B"
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "out_of_range_text_area",
+      "valid": false,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "text_area",
+            "value": {
+              "value": "",
+              "placeholder": "Write",
+              "height": 32
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "malformed_button_value",
+      "valid": false,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "button",
+            "value": {
+              "label": "Save"
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "valid_image_cover",
+      "valid": true,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "image",
+            "value": {
+              "source": "data:image/png;base64,AA==",
+              "width": 40,
+              "height": 24,
+              "fit": "cover"
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "valid_svg_fill",
+      "valid": true,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "svg",
+            "value": {
+              "source": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"/>",
+              "width": 24,
+              "height": 32,
+              "fit": "fill"
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "invalid_image_fit",
+      "valid": false,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "image",
+            "value": {
+              "source": "data:image/png;base64,AA==",
+              "width": 40,
+              "height": 24,
+              "fit": "stretch"
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "valid_asset_image_reference",
+      "valid": true,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "asset_image",
+            "value": {
+              "asset_id": "profile.avatar",
+              "revision": 7,
+              "width": 48,
+              "height": 48,
+              "fit": "cover"
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "invalid_asset_image_reference",
+      "valid": false,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "asset_image",
+            "value": {
+              "asset_id": "",
+              "revision": 7,
+              "width": 48,
+              "height": 48,
+              "fit": "cover"
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "valid_grid",
+      "valid": true,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "grid",
+            "value": {
+              "columns": 2,
+              "spacing": 12
+            }
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "One"
+              },
+              "children": []
+            },
+            {
+              "id": 2,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 1
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "Two"
+              },
+              "children": []
+            },
+            {
+              "id": 3,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 2
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "Three"
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_grid_columns",
+      "valid": false,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "grid",
+            "value": {
+              "columns": 0,
+              "spacing": 12
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "valid_virtual_list",
+      "valid": true,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "virtual_list",
+            "value": {
+              "height": 480,
+              "row_height": 72,
+              "overscan": 3
+            }
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "key",
+                    "value": {
+                      "type": "string",
+                      "value": "first"
+                    }
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "First row"
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_virtual_list_overscan",
+      "valid": false,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "virtual_list",
+            "value": {
+              "height": 480,
+              "row_height": 72,
+              "overscan": 65
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "valid_overlay_root",
+      "valid": true,
+      "input": {
+        "version": 27,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "overlay",
+            "value": {
+              "dismiss_action_id": null
+            }
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "base"
+              },
+              "children": []
+            },
+            {
+              "id": 2,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 1
+                  }
+                ]
+              },
+              "kind": {
+                "type": "center"
+              },
+              "children": [
+                {
+                  "id": 3,
+                  "identity": {
+                    "segments": [
+                      {
+                        "kind": "slot",
+                        "value": 1
+                      },
+                      {
+                        "kind": "slot",
+                        "value": 0
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "type": "card"
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "identity": {
+                        "segments": [
+                          {
+                            "kind": "slot",
+                            "value": 1
+                          },
+                          {
+                            "kind": "slot",
+                            "value": 0
+                          },
+                          {
+                            "kind": "slot",
+                            "value": 0
+                          }
+                        ]
+                      },
+                      "kind": {
+                        "type": "button",
+                        "value": {
+                          "label": "Close",
+                          "tone": "primary",
+                          "size": "regular",
+                          "disabled": false,
+                          "action_id": "close"
+                        }
+                      },
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

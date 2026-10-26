@@ -1,0 +1,5 @@
+Metadata-Version: 2.4
+Name: ame-ui
+Version: 0.1.0
+Summary: Python frontend for the Ame UI shared view tree
+Requires-Python: >=3.10

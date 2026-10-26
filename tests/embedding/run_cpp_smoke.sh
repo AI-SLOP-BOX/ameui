@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+repo=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
+cargo build --manifest-path "$repo/Cargo.toml" --lib
+
+case "$(uname -s)" in
+  Darwin)
+    c++ -std=c++17 -I"$repo/include" "$repo/tests/embedding/cpp_smoke.cpp" \
+      -L"$repo/target/debug" -lame_ui -Wl,-rpath,"$repo/target/debug" \
+      -o "$repo/target/debug/ame_cpp_smoke"
+    ;;
+  Linux)
+    c++ -std=c++17 -I"$repo/include" "$repo/tests/embedding/cpp_smoke.cpp" \
+      -L"$repo/target/debug" -lame_ui -Wl,-rpath,"$repo/target/debug" \
+      -o "$repo/target/debug/ame_cpp_smoke"
+    ;;
+  *) echo "Set up the platform linker invocation for this OS." >&2; exit 2 ;;
+esac
+"$repo/target/debug/ame_cpp_smoke"

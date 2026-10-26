@@ -1,0 +1,315 @@
+import json
+import sys
+import unittest
+from pathlib import Path
+
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from ame_ui import (  # noqa: E402
+    HOST_PROTOCOL_VERSION,
+    TREE_VERSION,
+    HostProtocolError,
+    asset_image,
+    parse_action,
+    aligned,
+    build_tree,
+    button,
+    card,
+    checkbox,
+    center,
+    dump_tree,
+    frame,
+    for_each,
+    grid,
+    hstack,
+    keyed,
+    image,
+    layout_limits,
+    max_width,
+    padding,
+    progress_bar,
+    scroll_view,
+    spacer,
+    stack,
+    svg,
+    text,
+    text_area,
+    text_field,
+    text_sized,
+    title,
+    virtual_list,
+    vstack,
+    validate_ready,
+    theme_update,
+    view,
+)
+
+
+def flatten(node):
+    yield node
+    for child in node["children"]:
+        yield from flatten(child)
+
+
+class ViewBuilderTests(unittest.TestCase):
+    def test_shared_tree_and_action_fixtures(self):
+        fixture_root = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
+        tree_cases = json.loads((fixture_root / "view-tree-v30.json").read_text())[
+            "cases"
+        ]
+        for case in tree_cases:
+            with self.subTest(case=case["name"]):
+                if case["valid"]:
+                    self.assertEqual(json.loads(dump_tree(case["input"])), case["input"])
+                else:
+                    with self.assertRaises(ValueError):
+                        dump_tree(case["input"])
+
+        action_cases = json.loads((fixture_root / "actions-v2.json").read_text())[
+            "cases"
+        ]
+        for case in action_cases:
+            with self.subTest(case=case["name"]):
+                if case["valid"]:
+                    self.assertIsNotNone(parse_action(case["input"]))
+                else:
+                    with self.assertRaises(HostProtocolError):
+                        parse_action(case["input"])
+
+    def test_tree_assigns_preorder_ids_and_slot_paths(self):
+        tree = build_tree(vstack(title("Title"), aligned("end", text("内容"))))
+        nodes = list(flatten(tree["root"]))
+
+        self.assertEqual(tree["version"], TREE_VERSION)
+        self.assertEqual([node["id"] for node in nodes], [0, 1, 2, 3])
+        self.assertEqual(
+            [node["identity"]["segments"] for node in nodes],
+            [
+                [],
+                [{"kind": "slot", "value": 0}],
+                [{"kind": "slot", "value": 1}],
+                [
+                    {"kind": "slot", "value": 1},
+                    {"kind": "slot", "value": 0},
+                ],
+            ],
+        )
+
+    def test_keyed_items_keep_identity_when_reordered(self):
+        def make_tree(keys):
+            return build_tree(
+                vstack(
+                    for_each(
+                        *(keyed(text(key), key) for key in keys),
+                    )
+                )
+            )
+
+        before = make_tree(["alpha", "beta"])
+        after = make_tree(["beta", "alpha"])
+        before_items = {
+            node["kind"]["value"]: node["identity"]["segments"]
+            for node in before["root"]["children"][0]["children"]
+        }
+        after_items = {
+            node["kind"]["value"]: node["identity"]["segments"]
+            for node in after["root"]["children"][0]["children"]
+        }
+
+        self.assertEqual(before_items, after_items)
+        self.assertEqual(
+            before_items["alpha"],
+            [
+                {"kind": "slot", "value": 0},
+                {
+                    "kind": "key",
+                    "value": {"type": "string", "value": "alpha"},
+                },
+            ],
+        )
+
+    def test_duplicate_for_each_keys_are_rejected(self):
+        tree = vstack(for_each(keyed(text("first"), 8), keyed(text("second"), 8)))
+
+        with self.assertRaisesRegex(ValueError, "duplicate structural identity"):
+            build_tree(tree)
+
+    def test_virtual_list_uses_stable_keys_and_shared_contract(self):
+        before = build_tree(
+            virtual_list(240, 48, 2, keyed(text("first"), 10), keyed(text("second"), 20))
+        )
+        after = build_tree(
+            virtual_list(240, 48, 2, keyed(text("second"), 20), keyed(text("first"), 10))
+        )
+        before_rows = {row["kind"]["value"]: row["identity"] for row in before["root"]["children"]}
+        after_rows = {row["kind"]["value"]: row["identity"] for row in after["root"]["children"]}
+        self.assertEqual(before_rows, after_rows)
+        self.assertEqual(before["root"]["kind"]["value"], {"height": 240, "row_height": 48, "overscan": 2, "total_count": 2, "start_index": 0})
+        self.assertEqual(json.loads(dump_tree(before)), before)
+
+    def test_virtual_list_requires_stable_unique_keys_and_valid_dimensions(self):
+        with self.assertRaisesRegex(ValueError, "stable key"):
+            build_tree(virtual_list(100, 40, 1, text("unkeyed")))
+        with self.assertRaisesRegex(ValueError, "duplicate structural identity"):
+            build_tree(virtual_list(100, 40, 1, keyed(text("one"), "x"), keyed(text("two"), "x")))
+        with self.assertRaises(ValueError):
+            virtual_list(100, 0, 1)
+
+    def test_for_each_requires_keys_and_restricts_key_usage(self):
+        with self.assertRaisesRegex(ValueError, "needs a stable key"):
+            build_tree(vstack(for_each(text("unkeyed"))))
+        with self.assertRaisesRegex(ValueError, "only be used"):
+            build_tree(vstack(keyed(text("misplaced"), "key")))
+
+    def test_stable_keys_reject_bool_and_unsafe_integers(self):
+        with self.assertRaises(TypeError):
+            keyed(text("bad"), True)
+        with self.assertRaises(ValueError):
+            keyed(text("bad"), 9_007_199_254_740_992)
+
+    def test_controls_encode_the_current_v30_contract(self):
+        tree = build_tree(
+            vstack(
+                button("Save", "save", tone="primary", disabled=True),
+                checkbox("Enabled", True, "enabled.changed"),
+                text_field("query", change_action_id="query.changed"),
+                text_area("body", height=160, submit_action_id="body.submit"),
+            )
+        )
+        kinds = [node["kind"] for node in tree["root"]["children"]]
+
+        self.assertEqual(kinds[0]["value"]["action_id"], "save")
+        self.assertTrue(kinds[0]["value"]["disabled"])
+        self.assertIs(kinds[1]["value"]["checked"], True)
+        self.assertEqual(kinds[2]["value"]["change_action_id"], "query.changed")
+        self.assertEqual(kinds[3]["value"]["height"], 160)
+        self.assertEqual(kinds[3]["value"]["submit_action_id"], "body.submit")
+        self.assertEqual(json.loads(json.dumps(tree))["version"], 37)
+
+    def test_all_public_node_families_pass_shared_tree_validation(self):
+        tree = build_tree(
+            vstack(
+                hstack(text("row"), spacer()),
+                stack("horizontal", 8, text("stack")),
+                grid(2, 12, text("grid one"), text("grid two")),
+                center(text("center")),
+                card(text("card")),
+                scroll_view(80, text("scroll")),
+                frame(40, 20, text("frame")),
+                max_width(320, text("max")),
+                layout_limits(min_width=10, children=[text("limited")]),
+                padding(text("padded"), top=2, right=3),
+                for_each(keyed(text("keyed"), "stable")),
+                view("conditional", {"branch": "then"}, [text("branch")]),
+                text_sized("sized", 19, "title"),
+                progress_bar(60),
+                svg("<svg/>", 20, 20),
+                image("asset-id", 30, 20),
+                button("Save", "save"),
+                checkbox("Enabled", True, "enabled.changed"),
+                text_field("query", change_action_id="query.changed"),
+                text_area("body", height=64, submit_action_id="body.submit"),
+            )
+        )
+        self.assertEqual(json.loads(dump_tree(tree)), tree)
+
+    def test_image_and_svg_fit_modes_are_shared_tree_values(self):
+        for fit in ("contain", "cover", "fill"):
+            with self.subTest(fit=fit):
+                tree = build_tree(
+                    vstack(
+                        image("data:image/png;base64,AA==", 40, 24, fit=fit),
+                        svg('<svg xmlns="http://www.w3.org/2000/svg"/>', 24, 40, fit=fit),
+                    )
+                )
+                nodes = tree["root"]["children"]
+                self.assertEqual(
+                    [node["kind"]["value"]["fit"] for node in nodes], [fit, fit]
+                )
+                dump_tree(tree)
+        with self.assertRaisesRegex(ValueError, "fit must be"):
+            image("data:image/png;base64,AA==", 40, 24, fit="stretch")
+        with self.assertRaisesRegex(ValueError, "fit must be"):
+            svg("<svg/>", 24, 40, fit="stretch")
+
+    def test_asset_image_uses_opaque_revisioned_host_identity(self):
+        tree = build_tree(asset_image("avatars.user-7", 3, 64, 64, fit="cover"))
+        self.assertEqual(tree["version"], 37)
+        self.assertEqual(
+            tree["root"]["kind"]["value"],
+            {
+                "asset_id": "avatars.user-7",
+                "revision": 3,
+                "width": 64,
+                "height": 64,
+                "fit": "cover",
+            },
+        )
+        dump_tree(tree)
+        with self.assertRaisesRegex(ValueError, "asset_id"):
+            asset_image("", 0, 64, 64)
+        with self.assertRaises(ValueError):
+            asset_image("photo", 9_007_199_254_740_992, 64, 64)
+
+    def test_builders_reject_values_outside_the_shared_contract(self):
+        with self.assertRaises(TypeError):
+            checkbox("Enabled", 1)
+        with self.assertRaises(ValueError):
+            text_area("body", height=32)
+        with self.assertRaises(ValueError):
+            button("Save", tone="unknown")
+
+    def test_action_parser_preserves_json_value_types(self):
+        text_action = parse_action(
+            {
+                "type": "action_invoked",
+                "data": {"target": 2, "action_id": "note.changed", "value": "日本語"},
+            }
+        )
+        checkbox_action = parse_action(
+            {
+                "type": "action_invoked",
+                "data": {"target": 3, "action_id": "sync.changed", "value": True},
+            }
+        )
+        button_action = parse_action(
+            {"type": "action_invoked", "data": {"target": 4, "action_id": "save"}}
+        )
+
+        self.assertEqual(text_action.value, "日本語")
+        self.assertIs(checkbox_action.value, True)
+        self.assertIsNone(button_action.value)
+        self.assertIsNone(parse_action({"type": "close_requested"}))
+
+    def test_protocol_handshake_versions_are_checked(self):
+        validate_ready(
+            {
+                "type": "ready",
+                "protocol_version": HOST_PROTOCOL_VERSION,
+                "tree_version": TREE_VERSION,
+            }
+        )
+        with self.assertRaises(HostProtocolError):
+            validate_ready(
+                {"type": "ready", "protocol_version": 999, "tree_version": TREE_VERSION}
+            )
+
+    def test_theme_update_is_a_validated_host_control_record(self):
+        self.assertEqual(
+            json.loads(theme_update("dark")),
+            {"type": "set_theme", "theme": "dark"},
+        )
+        with self.assertRaises(ValueError):
+            theme_update("system")
+        with self.assertRaises(HostProtocolError):
+            parse_action(
+                {
+                    "type": "action_invoked",
+                    "data": {"target": 0, "action_id": "bad", "value": None},
+                }
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

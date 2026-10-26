@@ -1,0 +1,18 @@
+app SelectableTextExample {
+  theme dark;
+  window {
+    title: "Selectable text"
+    size: 720, 440
+    min_size: 480, 320
+  }
+
+  bind build_summary: String = "Ame UI builds native desktop interfaces from a shared view tree.";
+
+  view {
+    VStack(spacing: 16) {
+      Title("Copyable labels")
+      Text("Select and copy the sentence below. It cannot be edited.")
+      SelectableText(build_summary)
+    }
+  }
+}

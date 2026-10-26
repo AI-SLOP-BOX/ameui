@@ -1,0 +1,41 @@
+app DragDropExample {
+  window {
+    title: "Ame — Drag and Drop"
+    size: 680, 520
+    min_size: 460, 320
+  }
+  theme dark;
+
+  record Layer {
+    id: Int;
+    name: String;
+  }
+
+  bind layers: List<Layer> = [
+    { id: 1, name: "Emitter" },
+    { id: 2, name: "Force Field" },
+    { id: 3, name: "Camera" }
+  ];
+  action drag_started;
+  action layer_dropped;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Layer routing")
+        Caption("Drag a layer onto a target. The host owns the resulting change.")
+        ForEach(layers, layer, key: id) {
+          DropTarget(action: layer_dropped) {
+            DragSource(layer.id, action: drag_started) {
+              Card {
+                Padding(12) {
+                  Text(layer.name)
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

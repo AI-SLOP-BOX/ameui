@@ -1,0 +1,11 @@
+app FuzzSeed {
+  window {
+    title: "Seed"
+    size: 320, 240
+    min_size: 240, 180
+  }
+  state enabled: Bool = true;
+  view {
+    If(enabled) { Text("safe") }
+  }
+}

@@ -1,0 +1,20 @@
+app TooltipExample {
+  window {
+    title: "Button tooltips"
+    size: 420, 220
+    min_size: 320, 180
+  }
+
+  action save_project;
+
+  view {
+    VStack(spacing: 12) {
+      Title("Toolbar hints")
+      HStack(spacing: 8) {
+        Button("Save", action: save_project).tooltip("Save the current project")
+        Button("Export", action: save_project, tone: secondary).tooltip("Export a rendered copy")
+      }
+      Caption("Pause over a button to see its tooltip.")
+    }
+  }
+}

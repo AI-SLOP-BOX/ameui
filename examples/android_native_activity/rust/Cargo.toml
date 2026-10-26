@@ -1,0 +1,11 @@
+[package]
+name = "ame-android-starter"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "ame_android_starter"
+crate-type = ["cdylib"]
+
+[dependencies]
+ame-ui = { path = "../../.." }

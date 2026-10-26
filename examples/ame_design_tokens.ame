@@ -1,0 +1,45 @@
+app DesignTokens {
+  window {
+    title: "Ame Design Tokens"
+    size: 720, 520
+    min_size: 480, 360
+  }
+
+  theme dark;
+
+  const PANEL_GAP: Int = 12;
+  const SECTION_PADDING: Int = 16;
+  const FIELD_HEIGHT: Int = 36;
+  const SCREEN_TITLE: String = "Inspector";
+
+  bind enabled: Bool = true;
+  bind amount: Float = 0.5;
+  bind query: String = "";
+  action run_search;
+
+  component PropertyGroup(title: String) {
+    Card {
+      VStack(spacing: PANEL_GAP) {
+        Text(title)
+        slot
+      }
+    }.padding(SECTION_PADDING)
+  }
+
+  view {
+    VStack(spacing: PANEL_GAP) {
+      Text(SCREEN_TITLE)
+        .padding(SECTION_PADDING)
+
+      TextField(bind: query, "Search properties…", submit_action: run_search)
+      Button("Search", action: run_search, disabled: query == "")
+
+      PropertyGroup(title: "Transform") {
+        Checkbox("Enabled", bind: enabled)
+        Slider(bind: amount, min: 0.0, max: 1.0)
+      }
+
+      Text("Field height token: {FIELD_HEIGHT}")
+    }
+  }
+}

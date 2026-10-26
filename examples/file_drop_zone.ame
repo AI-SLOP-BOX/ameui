@@ -1,0 +1,33 @@
+app FileDropZoneExample {
+  window {
+    title: "Ame — File Drop"
+    size: 720, 480
+    min_size: 460, 320
+  }
+  theme dark;
+
+  bind last_dropped_path: String = "Drop a file here";
+  action import_file;
+
+  view {
+    Padding(24) {
+      VStack(spacing: 16) {
+        Title("Import media")
+        Caption("Drop a file from Finder or Explorer, or drag a row into the target.")
+        Grow(1) {
+          DropTarget(action: import_file) {
+            Card {
+              Padding(24) {
+                VStack(spacing: 10) {
+                  Icon("folder_open", 24)
+                  Text("Drop files to import")
+                  Caption("{last_dropped_path}")
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

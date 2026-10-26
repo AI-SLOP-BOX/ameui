@@ -1,0 +1,64 @@
+#ifndef AME_UI_H
+#define AME_UI_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct AmeRuntime AmeRuntime;
+
+/* Incremented on breaking ABI or ownership changes. Current version: 2. */
+uint32_t ame_ui_abi_version(void);
+/* Ame source theme: 0 = light, 1 = dark, -1 for an invalid handle. */
+int32_t ame_runtime_theme(const AmeRuntime *runtime);
+/* Runtime calls are mutex-serialized. Do not race ame_runtime_free with calls.
+ * Error slots must start as NULL or contain an Ame-owned string; Ame frees a
+ * prior Ame-owned string when reusing the slot. Other returned strings remain
+ * caller-owned and must be freed with ame_string_free; set an error slot to
+ * NULL after freeing its current value. */
+/* Compile NUL-terminated UTF-8 source. On failure, *error_out is an owned message. */
+AmeRuntime *ame_runtime_new(const char *source, char **error_out);
+/* Dispatch a declared action. Host actions are queued for ame_runtime_next_action.
+ * Returns 1 on success, 0 on failure; error_out receives an owned diagnostic. */
+int32_t ame_runtime_invoke(AmeRuntime *runtime, const char *action, char **error_out);
+/* Emit typed control events from a foreign frontend. Actions must be declared
+ * in the Ame source. Text values are UTF-8, checked must be 0 or 1. */
+int32_t ame_runtime_emit_text_change(AmeRuntime *runtime, const char *action, const char *value, char **error_out);
+int32_t ame_runtime_emit_string_action(AmeRuntime *runtime, const char *action, const char *value, char **error_out);
+int32_t ame_runtime_emit_checkbox_change(AmeRuntime *runtime, const char *action, int32_t checked, char **error_out);
+int32_t ame_runtime_emit_number_change(AmeRuntime *runtime, const char *action, double value, char **error_out);
+/* Poll a queued action declared as `action name;`. Returns an owned name or NULL. */
+char *ame_runtime_next_action(AmeRuntime *runtime);
+/* Poll a typed host event as owned JSON, e.g.
+ * {"name":"query_changed","value":"hello","binding":null,"target":null}.
+ * Direct `bind:` controls set `binding` to the host-owned binding name.
+ * Returns NULL when no event is queued. Free the result with ame_string_free. */
+char *ame_runtime_next_event_json(AmeRuntime *runtime);
+/* Current versioned ViewTree JSON, or NULL on error. */
+char *ame_runtime_view_json(AmeRuntime *runtime);
+char *ame_runtime_view_json_with_error(AmeRuntime *runtime, char **error_out);
+char *ame_runtime_app_name(const AmeRuntime *runtime);
+/* Typed state getters return 1 on success, 0 for missing/wrong type, -1 for invalid arguments. */
+int32_t ame_runtime_get_int(const AmeRuntime *runtime, const char *name, int64_t *output);
+int32_t ame_runtime_get_bool(const AmeRuntime *runtime, const char *name, int32_t *output);
+/* Returned string is owned and must be freed with ame_string_free. */
+char *ame_runtime_get_string(const AmeRuntime *runtime, const char *name);
+/* Set host-owned bindings. Float accepts finite values; each returns 1 on success. */
+int32_t ame_runtime_set_int(AmeRuntime *runtime, const char *name, int64_t value, char **error_out);
+int32_t ame_runtime_set_float(AmeRuntime *runtime, const char *name, double value, char **error_out);
+int32_t ame_runtime_set_bool(AmeRuntime *runtime, const char *name, int32_t value, char **error_out);
+int32_t ame_runtime_set_string(AmeRuntime *runtime, const char *name, const char *value, char **error_out);
+/* Set a typed scalar, optional scalar (including null), list, or record binding from JSON. */
+int32_t ame_runtime_set_binding_json(AmeRuntime *runtime, const char *name, const char *json, char **error_out);
+/* Serialized window configuration, returned as an owned JSON string. */
+char *ame_runtime_window_json(const AmeRuntime *runtime);
+void ame_runtime_free(AmeRuntime *runtime);
+void ame_string_free(char *value);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

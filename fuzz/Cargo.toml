@@ -1,0 +1,26 @@
+[package]
+name = "ame-ui-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ame_ui = { package = "ame-ui", path = ".." }
+
+[[bin]]
+name = "ame_source"
+path = "fuzz_targets/ame_source.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "svg_markup"
+path = "fuzz_targets/svg_markup.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,26 @@
+app DirectBindings {
+  window {
+    title: "Direct bindings"
+    size: 520, 340
+    min_size: 420, 280
+  }
+
+  bind search_query: String = "";
+  bind include_hidden: Bool = false;
+  bind opacity: Float = 0.75;
+  bind quality: String = "balanced";
+
+  view {
+    VStack(spacing: 14) {
+      Title("Direct input bindings")
+      TextField(bind: search_query, "Search layers…")
+      Checkbox("Include hidden layers", bind: include_hidden)
+      Slider(bind: opacity, min: 0.0, max: 1.0)
+      Select(bind: quality) {
+        Option("draft", "Draft")
+        Option("balanced", "Balanced")
+        Option("high", "High")
+      }
+    }
+  }
+}

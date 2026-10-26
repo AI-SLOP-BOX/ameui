@@ -1,0 +1,57 @@
+app LocalizedSettings {
+  window {
+    title: "Ame — Localization"
+    size: 680, 460
+    min_size: 460, 320
+  }
+  theme dark;
+
+  bind locale: String = "en";
+  bind name: String = "Ame";
+  bind search: String = "";
+
+  translations(locale: locale, fallback: "en") {
+    locale "en" {
+      title: "Language settings";
+      language: "Language";
+      english: "English";
+      japanese: "Japanese";
+      french: "French";
+      greeting: "Hello, {name}";
+      search_placeholder: "Search settings…";
+      save: "Save changes";
+    }
+    locale "ja" {
+      title: "言語設定";
+      language: "表示言語";
+      english: "英語";
+      japanese: "日本語";
+      greeting: "こんにちは、{name}さん";
+      search_placeholder: "設定を検索…";
+      save: "変更を保存";
+    }
+  }
+
+  action locale_changed;
+  action search_changed;
+  action save;
+
+  view {
+    Padding(24) {
+      VStack(spacing: 18) {
+        Title("{t.title}")
+        Caption("{t.greeting}")
+        HStack(spacing: 10) {
+          Text("{t.language}")
+          Select(locale, action: locale_changed) {
+            Option("en", "{t.english}")
+            Option("ja", "{t.japanese}")
+            Option("fr", "{t.french}")
+          }
+        }
+        TextField(search, "{t.search_placeholder}", action: search_changed)
+        Button("{t.save}", action: save)
+      }
+    }
+  }
+}

@@ -1,0 +1,339 @@
+use std::{env, fs, path::PathBuf, process::ExitCode};
+
+use ame_ui::lang::compile_file;
+
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(message) => {
+            eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), String> {
+    let mut args = env::args().skip(1);
+    let command = args.next().ok_or_else(usage)?;
+    if command == "new" {
+        return new_project(args.collect());
+    }
+    let path = args.next().ok_or_else(usage)?;
+    if command == "fmt" {
+        return match args.collect::<Vec<_>>().as_slice() {
+            [] => format_file(&path, false),
+            [flag] if flag == "--check" => format_file(&path, true),
+            _ => Err(usage()),
+        };
+    }
+    let source = fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
+    let mut runtime = compile_file(&path).map_err(|error| error.to_string())?;
+    match command.as_str() {
+        "check" if args.next().is_none() => {
+            println!("{}: ok ({})", runtime.app_name, runtime.window.title);
+            Ok(())
+        }
+        "tree" => {
+            let remaining: Vec<_> = args.collect();
+            let (pairs, remainder) = remaining.as_chunks::<2>();
+            if !remainder.is_empty() || pairs.iter().any(|pair| pair[0] != "--action") {
+                return Err(usage());
+            }
+            for action in remaining.iter().skip(1).step_by(2) {
+                runtime
+                    .invoke_action(action)
+                    .map_err(|error| error.to_string())?;
+            }
+            let tree = runtime.view_tree().map_err(|error| error.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&tree).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
+        "preview" => {
+            let flags: Vec<_> = args.collect();
+            if flags
+                .iter()
+                .any(|flag| flag != "--watch" && flag != "--metrics" && flag != "--inspect")
+                || flags.iter().collect::<std::collections::HashSet<_>>().len() != flags.len()
+            {
+                return Err(usage());
+            }
+            runtime.set_frame_metrics_output(flags.iter().any(|flag| flag == "--metrics"));
+            runtime.set_layout_inspector_output(flags.iter().any(|flag| flag == "--inspect"));
+            if flags.iter().any(|flag| flag == "--watch") {
+                runtime
+                    .run_with_reload(path, source)
+                    .map_err(|error| format!("failed to run native Ame preview: {error}"))
+            } else {
+                runtime
+                    .run()
+                    .map_err(|error| format!("failed to run native Ame preview: {error}"))
+            }
+        }
+        "run" if args.next().is_none() => runtime
+            .run()
+            .map_err(|error| format!("failed to run native Ame app: {error}")),
+        _ => Err(usage()),
+    }
+}
+
+fn new_project(arguments: Vec<String>) -> Result<(), String> {
+    let Some(name) = arguments.first() else {
+        return Err(usage());
+    };
+    if !valid_project_name(name) {
+        return Err(format!(
+            "invalid project name `{name}`; use ASCII letters, digits, `_` or `-`, starting with a letter"
+        ));
+    }
+
+    let mut output = std::path::PathBuf::from(name);
+    let mut android = false;
+    let mut index = 1;
+    while index < arguments.len() {
+        match arguments[index].as_str() {
+            "--android" if !android => android = true,
+            "--output" if index + 1 < arguments.len() => {
+                output = arguments[index + 1].clone().into();
+                index += 1;
+            }
+            _ => return Err(usage()),
+        }
+        index += 1;
+    }
+    if !android {
+        return Err("choose a target with `--android`".to_owned());
+    }
+
+    let current_dir = env::current_dir().map_err(|error| error.to_string())?;
+    if output.is_relative() {
+        output = current_dir.join(output);
+    }
+    if output.exists() {
+        return Err(format!("{} already exists", output.display()));
+    }
+    let parent = output.parent().ok_or_else(usage)?;
+    fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    let temp = output.with_file_name(format!(
+        ".{}.amec-{}-tmp",
+        output
+            .file_name()
+            .and_then(|part| part.to_str())
+            .unwrap_or("app"),
+        std::process::id()
+    ));
+    if temp.exists() {
+        return Err(format!("{} already exists", temp.display()));
+    }
+
+    let slug = name.to_ascii_lowercase().replace('-', "_");
+    let package = format!("dev.ameui.{slug}");
+    let library = format!("ame_{slug}");
+    let ame_ui_path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .canonicalize()
+        .map_err(|error| format!("could not locate Ame UI source: {error}"))?;
+    let ame_ui_path = serde_json::to_string(&ame_ui_path.to_string_lossy().replace('\\', "/"))
+        .map_err(|error| error.to_string())?;
+
+    let files = [
+        (
+            "README.md",
+            include_str!("../../examples/android_native_activity/README.md"),
+        ),
+        (
+            "settings.gradle.kts",
+            include_str!("../../examples/android_native_activity/settings.gradle.kts"),
+        ),
+        (
+            "build.gradle.kts",
+            include_str!("../../examples/android_native_activity/build.gradle.kts"),
+        ),
+        (
+            "gradle.properties",
+            include_str!("../../examples/android_native_activity/gradle.properties"),
+        ),
+        (
+            "gradle/wrapper/gradle-wrapper.properties",
+            include_str!(
+                "../../examples/android_native_activity/gradle/wrapper/gradle-wrapper.properties"
+            ),
+        ),
+        (
+            "gradle/wrapper/gradle-wrapper.jar.sha256",
+            include_str!(
+                "../../examples/android_native_activity/gradle/wrapper/gradle-wrapper.jar.sha256"
+            ),
+        ),
+        (
+            "gradlew",
+            include_str!("../../examples/android_native_activity/gradlew"),
+        ),
+        (
+            "gradlew.bat",
+            include_str!("../../examples/android_native_activity/gradlew.bat"),
+        ),
+        (
+            "app/build.gradle.kts",
+            include_str!("../../examples/android_native_activity/app/build.gradle.kts"),
+        ),
+        (
+            "app/src/main/AndroidManifest.xml",
+            include_str!("../../examples/android_native_activity/app/src/main/AndroidManifest.xml"),
+        ),
+        (
+            "rust/Cargo.toml",
+            include_str!("../../examples/android_native_activity/rust/Cargo.toml"),
+        ),
+        (
+            "rust/src/lib.rs",
+            include_str!("../../examples/android_native_activity/rust/src/lib.rs"),
+        ),
+        (
+            "rust/src/main.ame",
+            include_str!("../../examples/android_native_activity/rust/src/main.ame"),
+        ),
+    ];
+    fs::create_dir(&temp).map_err(|error| format!("{}: {error}", temp.display()))?;
+    let result = (|| {
+        for (relative, template) in files {
+            let destination = temp.join(relative);
+            if let Some(parent) = destination.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|error| format!("{}: {error}", parent.display()))?;
+            }
+            let contents = template
+                .replace("AmeAndroidStarter", name)
+                .replace("dev.ameui.starter", &package)
+                .replace("ame_android_starter", &library)
+                .replace("ame-android-starter", &slug.replace('_', "-"))
+                .replace("path = \"../../..\"", &format!("path = {ame_ui_path}"))
+                .replace(
+                    "Android NativeActivity starter",
+                    &format!("{name} Android app"),
+                )
+                .replace(
+                    "android:label=\"Ame UI\"",
+                    &format!("android:label=\"{name}\""),
+                )
+                .replace("Ame UI Android", name);
+            fs::write(&destination, contents)
+                .map_err(|error| format!("{}: {error}", destination.display()))?;
+        }
+        fs::write(
+            temp.join("gradle/wrapper/gradle-wrapper.jar"),
+            include_bytes!(
+                "../../examples/android_native_activity/gradle/wrapper/gradle-wrapper.jar"
+            ),
+        )
+        .map_err(|error| format!("{}: {error}", temp.display()))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let launcher = temp.join("gradlew");
+            let mut permissions = fs::metadata(&launcher)
+                .map_err(|error| format!("{}: {error}", launcher.display()))?
+                .permissions();
+            permissions.set_mode(0o755);
+            fs::set_permissions(&launcher, permissions)
+                .map_err(|error| format!("{}: {error}", launcher.display()))?;
+        }
+        fs::rename(&temp, &output).map_err(|error| format!("{}: {error}", output.display()))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_dir_all(&temp);
+    }
+    result?;
+    println!("Created Android project at {}", output.display());
+    println!("Open it in Android Studio; see README.md for SDK and NDK setup.");
+    Ok(())
+}
+
+fn valid_project_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    matches!(chars.next(), Some(first) if first.is_ascii_alphabetic())
+        && chars.all(|character| {
+            character.is_ascii_alphanumeric() || character == '_' || character == '-'
+        })
+}
+
+fn usage() -> String {
+    "usage: amec new NAME --android [--output DIR] | amec fmt FILE.ame [--check] | amec check FILE.ame | amec tree FILE.ame [--action NAME ...] | amec preview FILE.ame [--watch] [--metrics] [--inspect] | amec run FILE.ame"
+        .to_owned()
+}
+
+fn format_file(path: &str, check_only: bool) -> Result<(), String> {
+    let source = fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+    let formatted = format_source(&source);
+    if check_only {
+        if formatted == source {
+            println!("{path}: formatted");
+            Ok(())
+        } else {
+            Err(format!("{path}: needs formatting; run `amec fmt {path}`"))
+        }
+    } else if formatted == source {
+        println!("{path}: already formatted");
+        Ok(())
+    } else {
+        fs::write(path, formatted).map_err(|error| format!("{path}: {error}"))?;
+        println!("{path}: formatted");
+        Ok(())
+    }
+}
+
+fn format_source(source: &str) -> String {
+    let mut depth = 0usize;
+    let mut output = String::with_capacity(source.len());
+    for line in source.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            if !output.is_empty() && !output.ends_with("\n\n") {
+                output.push('\n');
+            }
+            continue;
+        }
+        let (opens, closes) = brace_counts(trimmed);
+        let leading_closes = trimmed
+            .chars()
+            .take_while(|character| *character == '}')
+            .count();
+        let line_depth = depth.saturating_sub(leading_closes);
+        output.push_str(&"  ".repeat(line_depth.min(128)));
+        output.push_str(trimmed);
+        output.push('\n');
+        depth = depth.saturating_add(opens).saturating_sub(closes).min(128);
+    }
+    output
+}
+
+fn brace_counts(line: &str) -> (usize, usize) {
+    let mut opens = 0;
+    let mut closes = 0;
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut characters = line.chars().peekable();
+    while let Some(character) = characters.next() {
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if character == '\\' {
+                escaped = true;
+            } else if character == '"' {
+                quoted = false;
+            }
+            continue;
+        }
+        if character == '/' && characters.peek() == Some(&'/') {
+            break;
+        }
+        match character {
+            '"' => quoted = true,
+            '{' => opens += 1,
+            '}' => closes += 1,
+            _ => {}
+        }
+    }
+    (opens, closes)
+}

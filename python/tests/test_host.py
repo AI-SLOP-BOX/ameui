@@ -1,0 +1,91 @@
+import sys
+import json
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ame_ui import (
+    HostProtocolError, JsonHost, asset_error_response, asset_response, text,
+    validate_asset_response,
+)
+
+
+class JsonHostTests(unittest.TestCase):
+    def test_shared_asset_response_fixtures_match_python_contract(self):
+        fixture_path = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "asset-responses-v3.json"
+        fixtures = json.loads(fixture_path.read_text())
+        for case in fixtures["cases"]:
+            record = case["input"]
+            try:
+                validate_asset_response(record)
+                valid = True
+            except HostProtocolError:
+                valid = False
+            self.assertEqual(valid, case["valid"], case["name"])
+
+        self.assertEqual(
+            asset_response("gallery.hero", 4, "image/png", b"x"),
+            {"type": "asset_response", "asset_id": "gallery.hero", "revision": 4,
+             "mime": "image/png", "data": "eA=="},
+        )
+        self.assertEqual(
+            asset_error_response("gallery.missing", 2, "not found"),
+            {"type": "asset_response", "asset_id": "gallery.missing", "revision": 2,
+             "error": "not found"},
+        )
+
+    def test_sends_validated_tree_and_theme_and_reads_protocol_events(self):
+        host_program = r'''
+import json, sys
+print(json.dumps({"type":"ready", "protocol_version":9, "tree_version":50}), flush=True)
+for _ in range(4):
+    line = sys.stdin.readline()
+    if not line:
+        break
+    record = json.loads(line)
+    if record.get("type") == "set_theme":
+        print(json.dumps({"type":"theme_seen", "theme":record["theme"]}), flush=True)
+    elif record.get("type") == "set_binding":
+        print(json.dumps({"type":"binding_seen", "name":record["name"], "value":record["value"]}), flush=True)
+    else:
+        print(json.dumps({"type":"tree_seen", "version":record["version"]}), flush=True)
+'''
+        with JsonHost([sys.executable, "-u", "-c", host_program]) as host:
+            host.send_tree(text("hello"))
+            host.send_theme("dark")
+            host.send_binding("query", "東京")
+            host.send_binding("subtitle", None)
+            events = list(host.events())
+
+        self.assertEqual(
+            events,
+            [
+                {"type": "ready", "protocol_version": 9, "tree_version": 50},
+                {"type": "tree_seen", "version": 46},
+                {"type": "theme_seen", "theme": "dark"},
+                {"type": "binding_seen", "name": "query", "value": "東京"},
+                {"type": "binding_seen", "name": "subtitle", "value": None},
+            ],
+        )
+        self.assertEqual(host.returncode, 0)
+
+    def test_binding_client_rejects_unsafe_integers(self):
+        with JsonHost([sys.executable, "-c", "pass"]) as host:
+            with self.assertRaisesRegex(ValueError, "safe"):
+                host.send_binding("count", 9_007_199_254_740_992)
+
+    def test_rejects_non_ready_first_event(self):
+        host_program = 'print("{}", flush=True)'
+        with JsonHost([sys.executable, "-u", "-c", host_program]) as host:
+            with self.assertRaisesRegex(HostProtocolError, "expected an Ame UI ready"):
+                list(host.events())
+
+    def test_rejects_invalid_stdout_json(self):
+        host_program = 'print("{bad", flush=True)'
+        with JsonHost([sys.executable, "-u", "-c", host_program]) as host:
+            with self.assertRaisesRegex(HostProtocolError, "invalid JSON"):
+                list(host.events())
+
+
+if __name__ == "__main__":
+    unittest.main()

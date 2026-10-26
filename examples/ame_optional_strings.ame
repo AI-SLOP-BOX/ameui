@@ -1,0 +1,25 @@
+app OptionalStrings {
+  window {
+    title: "Optional strings"
+    size: 640, 420
+    min_size: 400, 300
+  }
+  theme dark;
+
+  bind display_name: String? = null;
+  state last_name: String? = "Ame";
+  action clear_name { display_name = null; }
+  action restore_name { display_name = last_name ?? "Guest"; }
+
+  view {
+    VStack(spacing: 12) {
+      Title("Optional values")
+      Text(display_name ?? "Guest")
+      Caption("Stored: {last_name}")
+      HStack(spacing: 8) {
+        Button("Clear", action: clear_name)
+        Button("Restore", action: restore_name)
+      }
+    }
+  }
+}

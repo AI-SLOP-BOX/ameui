@@ -1,22 +1,176 @@
 # Ame UI architecture decisions
 
+## Product direction: Ame is a GUI language
+
+The user-facing product is the `.ame` GUI language, implemented by a native
+renderer/input/layout runtime. `src/lang.rs` coordinates its frontend, with
+parsing, expression evaluation/type checking, and lowering in separate modules;
+the current documented subset is in [ame-language.md](ame-language.md). Apps
+embed the UI runtime inside JavaScript, Java, Go, Rust, Python, C++, or another
+host. Rust has a direct native embedding API; other hosts can use the versioned
+C ABI for typed bindings/events or the JSON Lines bridge to a native Ame
+window. The host owns application rules, persistence, services, and lifecycle;
+Ame owns presentation, layout, input, and drawing. The current C ABI is an
+early milestone contract and not yet a compatibility guarantee.
+
+The versioned `ViewTree` below remains an internal/backend interchange format
+for renderers and foreign hosts. It is not the `.ame` source language and does
+not make JSON the primary embedding API. The existing Rust `view!` interface
+continues to serve Rust-native applications and can evolve independently.
+
+## Two workflows, one UI system
+
+Ame should make the first useful screen fast to create, then let the same
+project become production-grade without replacing its widgets or renderer.
+The two workflows are:
+
+- **Quick iteration:** edit `.ame`, see the screen quickly, use sensible
+  defaults, and get focused compiler feedback. Rust `view!` remains available
+  when a team wants native Rust callbacks, libraries, or a quick host-owned
+  prototype.
+- **Production hardening:** run stricter project checks for type correctness,
+  layout constraints, accessibility metadata, localization coverage, and
+  explicit host-service/action contracts before packaging.
+
+These are workflows over the same `.ame` source, component vocabulary,
+versioned tree, and rendering/runtime implementation. Development mode may
+relax convenience requirements or show warnings, but it must not produce a
+different tree meaning. Production checks turn unresolved warnings and missing
+contracts into build failures. Moving a Rust-owned screen to `.ame` should be
+incremental through `View::embedded_tree`/`AmeRuntime::embedded_view`; Rust keeps
+ownership of the existing model and OS integrations while the UI panel moves.
+
+Rust `view!` and `.ame` are two frontend choices, not two levels of widget
+quality. The language is the cross-language source of truth; the Rust frontend
+is the fast native escape hatch and migration bridge. The framework must not
+maintain a separate “quick” renderer and “production” renderer, since that
+would make prototypes behave differently after hardening.
+
 ## Shared view tree is the frontend contract
 
 Every frontend lowers to the same versioned, declarative `ViewTree`. Rust's
-`view!` macro is one frontend; a future `.ui` parser and other language
-frontends must emit the same semantics. The JSON representation is defined by
-[`schemas/ame-view-tree-v2.schema.json`](../schemas/ame-view-tree-v2.schema.json).
+`view!` macro and the `.ame` compiler are authoring frontends; other language
+hosts consume that same tree and runtime contract. The JSON representation is defined by
+[`schemas/ame-view-tree-v50.schema.json`](../schemas/ame-view-tree-v50.schema.json).
+Asset requests and native file drag/drop events in JSON Lines use the separate
+[`schemas/ame-host-protocol-v9.schema.json`](../schemas/ame-host-protocol-v9.schema.json)
+contract.
 The Rust `ViewTree`, `ViewNode`, `ViewKind`, `NodePath`, and `StableKey` types
 are the current reference implementation of that contract.
 
 The schema describes structure and display data. Executable callbacks are
-intentionally excluded. In v2, input events identify their target by the
-node's ephemeral `id` plus the event kind; each host binds those pairs to its
-own handlers. Rust closures stay in the runtime-local registry and are rebound
-when the tree is rebuilt. Other language hosts can use the same event contract
-without serializing code or inventing language-specific action payloads.
-`id` is valid only for the current tree snapshot; durable state continues to
-use `identity`. Named action references are not part of v2.
+intentionally excluded. Rust closures stay in the runtime-local registry and
+are rebound when the tree is rebuilt. Schema v9 introduced optional `action_id`
+references to buttons and change/submit action references to text fields. A host resolves
+those names in its own language and receives `AmeEvent::ActionInvoked` with the
+current target ID and a typed value (strings for text and optional button
+payloads, booleans for checkboxes, numbers for sliders, and structured payload
+plus position for drops). The JSON Lines ready record reports separate host
+protocol and tree versions. This lets Rust, Python, Go, Java, JavaScript, and C++
+frontends share the same declarative tree and event vocabulary without
+serializing executable code. `id` is valid only for the current tree snapshot;
+durable state continues to use `identity`. v5 added horizontal stacks, padded
+cards, semantic title and caption text, and clipped scroll views.
+JSON host adapters accept finite floats and `null` binding values; the `.ame`
+declaration remains authoritative for numeric types and whether a binding is
+optional. A safe integer token is normalized to `Float` when the declaration
+expects `Float`, accommodating hosts whose JSON encoder cannot preserve `1.0`
+as distinct from `1`. A null update to a non-optional binding is rejected by
+the runtime.
+v6 adds per-view fixed frames and configurable edge insets as generic layout
+wrappers, available to every frontend through the shared tree.
+v7 adds inline SVG markup with an explicit logical-pixel size. This keeps the
+node usable from any frontend while excluding filesystem paths and callbacks from
+the shared format. v10 adds a generic `Center` container that aligns child content
+on both axes and fills the available parent space.
+v11 adds a generic percentage `ProgressBar` node.
+v12 adds a flexible `Spacer` node, a `MaxWidth` container, and configurable
+stack gaps. `HStack` now uses leading alignment with a consistent default gap;
+use `Spacer()` explicitly when groups should be separated across the available
+width. `MaxWidth(896)` fills its parent up to a readable 896 logical-pixel
+column and adapts to narrower windows. `VStack(spacing: 24)` and
+`HStack(spacing: 8)` set per-layout gaps. Text can override its font size with
+`Text("Section title").font_size(22)`; the selected size is preserved in the
+shared tree, together with its body, title, or caption color role.
+Buttons also expose `.small()` and `.large()` density modifiers. Their label
+size, padding, height, and corner radius move together, so compact toolbars and
+prominent actions can use the same generic control without app-specific drawing.
+v13 added per-axis minimum and maximum dimensions through `LayoutLimits` and the
+Rust `.layout_limits(...)` modifier, so any frontend can constrain a generic view
+to fit compact windows or preserve a control's usable size.
+v14 adds a controlled, named-action `Checkbox` usable from Rust and JSON frontends.
+v15 adds `TextArea` with explicit visible height and named text change and submit
+actions; v16 adds a serializable disabled-button state; v17 adds cross-axis
+alignment through `View::align(CrossAlignment::{Start, Center, End, Stretch})`;
+v18 adds a serializable disabled-checkbox state. v19 adds explicit `contain`,
+`cover`, and `fill` image fitting to raster and SVG nodes. v20 adds opaque,
+revisioned app-owned image references; the host resolves bytes through protocol
+v3 while image decoding runs asynchronously in the renderer's worker path.
+v21 adds Taffy's equal-fraction grid container with automatic rows and row-major
+placement; `.ame`, Rust, and Python lower it to the same versioned tree node.
+`MaxWidth` expands to available width up to its cap, and `Spacer` consumes spare
+stack space for flexible layouts.
+v27 adds named overlay dismissal through Escape and backdrop clicks.
+
+v40 adds a layout-backed `Canvas` slot. v41 adds a wrapping flow container. The host's `App::draw_canvas` callback
+receives its logical bounds during tree-order scene recording; the callback is
+clipped to the slot and surrounding scroll clips. Rust hosts can draw vectors
+or register same-device `Rgba8Unorm` textures through `CanvasContext`; Vello
+copies registered textures GPU-to-GPU into its image atlas. Zero-copy sampling
+and canvas-only frame scheduling remain future work. v39 adds selectable row
+wrappers for compound Table rows; v38
+adds selectable-button metadata and host-applied replace/toggle/range selection
+intents; v37 adds ContextMenu wrappers with pointer-positioned menus and named
+actions; v36 adds explicit GridSpan placement; v35 adds GridSpan nodes for
+multi-track grid cells. v34 adds generic drag sources/drop targets with host
+action callbacks. v33 adds a clipped horizontal scroll viewport with horizontal
+wheel input. v32 adds a controlled two-child SplitPane with a draggable
+proportional divider and numeric action values. v31 adds a controlled Select
+node with stable option IDs and string action values. v30 adds total row count
+and start index metadata so `.ame` virtual lists can lower only visible rows.
+v29 adds theme-aware accent text roles. v28 added optional, language-neutral
+accessibility metadata (`role`, `name`, and
+`description`) to each node. Rust views can attach it with
+`View::accessible(child, role, name)`; the wrapper preserves the child's visual
+layout and routing identity. The desktop runtime exposes the current tree,
+physical bounds, values, focus, and supported control actions through AccessKit.
+Native screen-reader interaction still needs validation on each desktop OS, and
+equivalent semantic builders for the other language SDKs remain outstanding.
+`.ame`'s `Tree` control lowers a flat preorder record list into stable-keyed rows
+made from existing padding and button nodes; disclosure/select actions send each
+row's key as a string payload, keeping tree state owned by the host. Selectable
+buttons also carry a group and stable key. Plain click requests replacement,
+Command-click on macOS or Ctrl-click elsewhere requests a toggle, and Shift-click
+requests range extension from the last anchor. The host applies these intents to
+its complete collection, including rows outside a virtualized window.
+v25 adds an optional string payload to named Button actions. v26 adds an overlay
+node with a centered foreground and isolated input layer. `.ame` lowers `Tabs`
+into ordinary button, stack, and keyed-page nodes; no language-specific closure
+enters the shared tree.
+Window sizes and resize events use logical pixels. During a live resize, redraw
+requests are coalesced to roughly 60 FPS; the latest surface size is used for
+each frame, and a final redraw is scheduled after a burst of resize events.
+
+Single-line text fields handle the platform's standard copy/cut/paste modifier
+and keep the OS clipboard adapter alive for the window lifetime. macOS uses
+Command; Windows and Linux use Control. A failed clipboard operation is reported
+as `AmeEvent::ClipboardFailed`; attempting to paste from an empty or non-text
+clipboard is a no-op. These shortcuts are suppressed while IME composition is
+active. This is runtime input behavior; the v20 tree carries the generic editor
+node but not platform-specific clipboard objects.
+The shared interaction layer obtains these conventions from
+`platform::DesktopPlatform`: primary shortcuts use Command on macOS and Control
+on Windows/Linux; word movement uses Option on macOS and Control on
+Windows/Linux. Each policy is tested against all three platforms, independent
+of the OS running the test. The CI matrix also builds and runs the common test
+suite on native macOS, Windows, and Linux runners.
+
+Scroll feel follows the same policy boundary. `ScrollPhysics::current()` picks
+the desktop profile, and `App::scroll_physics()` lets an app tune delta scale,
+touchpad velocity blending, glide decay, stop threshold, and velocity cap. A
+view tree stays identical across OSes; a host can still provide a tuned profile
+or select `ScrollPhysics::for_platform(...)` when it intentionally wants a
+different feel. Invalid values are normalized to bounded runtime ranges.
 
 The tree uses tagged JSON objects rather than language-specific enums. Text is
 UTF-8. `id` is an ephemeral, nonnegative safe JSON integer and must not be
@@ -27,14 +181,29 @@ Numeric collection keys are limited to the interoperable safe-integer range
 (`-(2^53-1)` through `2^53-1`); use strings for larger identifiers. The Rust
 builder rejects out-of-range numeric keys.
 
+Before rendering, `ViewTree::validate` checks the supported version, safe and
+unique routing IDs, unique structural paths, parent/child path construction,
+container shape, and runtime-sensitive value ranges. Rust tree construction,
+direct shared-tree apps, and JSON-host updates all pass through this check.
+Serde also rejects unknown fields so a newer producer cannot silently send
+fields that an older reader ignores.
+
+SVG nodes carry inline markup, fixed logical-pixel size, and a fit mode. The desktop renderer
+rasterizes at the current display scale and caches the resulting Vello image. SVG
+markup is limited to 4 MiB, output dimensions to 4096 pixels per side / 16 MP, and
+external file references inside the SVG are disabled. Embedded data images remain
+available. Raster image nodes support PNG/JPEG/WebP data URIs. Decoding still
+runs while recording the retained scene; app-managed asynchronous asset providers
+and cache lifecycle are the next image milestone.
+
 ## Compatibility
 
-`version` is the tree-format version, currently `2`. Version 1 remains available
-as a historical schema without text fields. A reader must reject an
+`version` is the tree-format version, currently `19`. Versions 1 through 18 remain
+available as historical schemas. A reader must reject an
 unsupported version rather than silently guess. Adding a node kind, changing a
 field's meaning, or changing identity construction requires a versioned schema
 change. Compatible optional fields can be added only when old readers can safely
-ignore them; v2 currently rejects unknown fields to make mismatches explicit.
+ignore them; each version rejects unknown fields to make mismatches explicit.
 JSON is the initial interchange encoding. Other encodings, including
 Protocol Buffers, may be added later only if they preserve the same semantics.
 
@@ -44,9 +213,68 @@ State stored under a `NodePath` belongs to the currently active tree. After a
 successful rebuild, paths absent from that tree are pruned. Switching an `If`
 branch removes the old branch's state; returning to it starts with fresh state.
 Keys must be unique within each `ForEach`; duplicate keys are a tree-build
-error, never a warning or fallback identity. The runtime currently escalates a
+error, never a warning or fallback identity. `.ame` maps `ForEach` records to
+these same keys, and its host event adapter includes the stable `NodePath` in
+the pending `HostAction`. A host can therefore identify the row after a reorder
+without treating the transient `ViewId` as durable. The C ABI JSON binding
+setter accepts typed scalar or record-list values; record schema validation
+happens before a binding is replaced. The runtime currently escalates a tree
 build error to a fail-fast panic because there is no user-facing error surface
 yet.
+
+## Update pipeline and invalidation boundaries
+
+The runtime treats four kinds of work as separate concerns:
+
+1. **State notification** coalesces writes and schedules the UI thread. This is
+   currently app-wide: a state write causes `App::view()` to be evaluated again.
+2. **Tree reconciliation** compares old and new snapshots by `NodePath`. `ViewId`
+   is transient and must never be used to match nodes across snapshots. The current
+   `ViewTree::diff` reports insertions, removals, moves, and content updates. It is
+   intentionally conservative: structural or content changes dirty both layout and
+   paint. Runtime-local event callbacks are rebound from the new snapshot regardless
+   of whether the declarative node changed.
+3. **Layout invalidation** will track geometry inputs (constraints, text metrics,
+   spacing, visibility, and child order) and propagate dirtiness to affected
+   ancestors. The runtime now retains Taffy nodes by `NodePath`, updates only changed
+   styles/child lists, and skips layout construction and computation when the tree,
+   viewport, and scale factor are unchanged. Taffy's cached measurements remain
+   available for changed layouts.
+4. **Paint invalidation** will track visual inputs and reusable display resources.
+   A geometry change invalidates paint for the affected region; a paint-only change
+   should preserve layout. The widget renderer now retains its Vello scene and
+   reuses it while tree content, viewport, scale, and theme are unchanged. Input and
+   state events invalidate that cache. Vello still submits/renders the complete
+   retained scene to the GPU; per-node paint updates and partial GPU rendering remain
+   future work. App-provided custom vector drawing is recorded each frame
+   separately; a layout-integrated external GPU canvas is not implemented yet.
+   Its host/resource/composition contract is tracked in
+   [custom-canvas.md](custom-canvas.md).
+   Text shaping buffers and intrinsic measurement entries are retained only for
+   strings present in the current tree, so replaced search terms and edited
+   document snapshots do not accumulate across updates. The intrinsic text
+   measurement cache also has an 8 MiB content budget, including transient
+   cursor-measurement strings.
+
+These boundaries are an implementation path, not a claim of fine-grained reactivity.
+`view!` now captures `State::get()` reads made while each node expression is built;
+each runtime node carries those `StateId`s, and `ViewTree::nodes_depending_on` can
+resolve a set of changed states to affected nodes. These dependency IDs are runtime
+metadata and are deliberately omitted from the shared JSON format. Reads performed
+outside a `view!` node expression (for example, in a local variable prepared before
+the macro) are not attributed to a node. State notifications still rebuild the app
+snapshot. Dependency capture can identify affected nodes, but does not yet skip
+unaffected view expressions. When a rebuilt tree is unchanged, the runtime reuses
+the Taffy layout and retained built-in widget scene. When a tree changes, immutable
+static branches can reuse their recorded scenes if identity, contents, layout origin
+and size, theme, and scale still match. The branch cache is capped at 512 entries
+and evicts least-recently-used scenes. The final Vello scene is still submitted as a
+whole; dirty-region GPU presentation remains future work.
+
+When a node disappears, identity-keyed view state and any future node-owned layout,
+paint, text, or GPU resources must be pruned together. A diff across different tree
+schema versions requires a full rebuild; snapshots from different versions must not
+be incrementally reconciled.
 
 ## Cross-platform interaction feel
 

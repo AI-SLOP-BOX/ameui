@@ -1,0 +1,212 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  license-audit:
+    name: Dependency policy audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --version 0.20.2 --locked
+
+      - name: Check advisories, bans, licenses, and sources
+        run: cargo deny check --hide-inclusion-graph advisories bans licenses sources
+
+  msrv:
+    name: Minimum supported Rust version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.90.0
+      - run: cargo check --locked --all-targets
+
+  coverage:
+    name: Linux test coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Install cargo-llvm-cov
+        run: cargo install cargo-llvm-cov --version 0.9.1 --locked
+      - name: Collect coverage
+        run: cargo llvm-cov --locked --all-targets --lcov --output-path lcov.info
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: ame-ui-coverage-lcov
+          path: lcov.info
+          if-no-files-found: error
+
+  supply-chain:
+    name: SBOM and build provenance
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install CycloneDX Cargo plugin
+        run: cargo install cargo-cyclonedx --version 0.5.9 --locked
+      - name: Generate CycloneDX SBOM
+        run: scripts/generate_sbom.sh
+      - name: Build CLI artifact
+        run: cargo build --locked --release --bin amec
+      - name: Upload SBOM and CLI
+        uses: actions/upload-artifact@v4
+        with:
+          name: ame-ui-sbom-and-cli
+          path: |
+            bom.json
+            target/release/amec
+          if-no-files-found: error
+      - name: Attest CLI provenance
+        if: github.event_name == 'push' && github.event.repository.private == false
+        uses: actions/attest@v4
+        with:
+          subject-path: target/release/amec
+      - name: Attest CLI SBOM
+        if: github.event_name == 'push' && github.event.repository.private == false
+        uses: actions/attest@v4
+        with:
+          subject-path: target/release/amec
+          sbom-path: bom.json
+
+  verify:
+    name: ${{ matrix.os }} / ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install Linux window-system headers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            libegl1-mesa-dev \
+            libwayland-dev \
+            libx11-dev \
+            libx11-xcb-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxfixes-dev \
+            libxrandr-dev \
+            libxinerama-dev \
+            libxcursor-dev \
+            libxi-dev \
+            libxext-dev
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --target ${{ matrix.target }} -- -D warnings
+
+      - name: Run tests
+        run: cargo test --all-targets --target ${{ matrix.target }}
+
+      - name: Check library and examples
+        run: cargo check --all-targets --target ${{ matrix.target }}
+
+      - name: Build native JSON host
+        run: cargo build --example json_host --target ${{ matrix.target }}
+
+      - name: Set up Go host adapter toolchain
+        if: runner.os == 'Linux'
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+
+      - name: Set up JavaScript host adapter toolchain
+        if: runner.os == 'Linux'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java host adapter toolchain
+        if: runner.os == 'Linux'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Verify Go, Java, and JavaScript host adapters against native runtime
+        if: runner.os == 'Linux'
+        run: sh scripts/host_language_smoke.sh
+
+      - name: Verify C++ embedding ABI
+        if: runner.os != 'Windows'
+        run: sh tests/embedding/run_cpp_smoke.sh
+
+      - name: Set up MSVC developer environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Verify C++ embedding ABI on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tests/embedding/run_cpp_smoke.ps1
+
+      - name: Check Python frontend package
+        if: runner.os == 'Linux'
+        run: |
+          python3 -B -m unittest discover -s python/tests -v
+          python3 -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/ame-ui-wheels" ./python
+          python3 -B -c "import ast,pathlib; ast.parse(pathlib.Path('examples/python_json_host.py').read_text(encoding='utf-8'))"
+          python3 -B -c "import ast,pathlib; ast.parse(pathlib.Path('examples/python_notes.py').read_text(encoding='utf-8')); ast.parse(pathlib.Path('examples/host_runner.py').read_text(encoding='utf-8'))"
+          python3 -B -c "import ast,pathlib; ast.parse(pathlib.Path('examples/python_ame_program.py').read_text(encoding='utf-8'))"
+
+  mobile-cross-check:
+    name: Mobile library check / ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: aarch64-linux-android
+          - os: macos-latest
+            target: aarch64-apple-ios
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check mobile library target
+        run: cargo check --locked --lib --target ${{ matrix.target }}

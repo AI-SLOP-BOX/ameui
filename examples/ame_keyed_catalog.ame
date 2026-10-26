@@ -1,0 +1,55 @@
+app AmeCatalog {
+  window {
+    title: "Ame UI — Catalog"
+    size: 880, 620
+    min_size: 500, 380
+  }
+  theme light;
+
+  record CatalogEntry {
+    id: Int;
+    name: String;
+    category: String;
+    enabled: Bool;
+  }
+
+  bind entries: List<CatalogEntry> = [
+    { id: 101, name: "Typography", category: "Text", enabled: true },
+    { id: 205, name: "Keyboard", category: "Input", enabled: true },
+    { id: 309, name: "Scrolling", category: "Layout", enabled: false }
+  ];
+  action inspect_entry;
+  action enabled_changed;
+
+  component CatalogRow(name: String, category: String) {
+    Card {
+      HStack(spacing: 10) {
+        VStack(spacing: 4) {
+          Text("{name}")
+          Caption("{category}")
+        }
+        Spacer
+        Button("Inspect", action: inspect_entry)
+      }
+    }
+  }
+
+  view {
+    Padding(20) {
+      VStack(spacing: 14) {
+        Title("Component catalog")
+        Caption("A host-owned collection rendered with stable record keys.")
+        ScrollView(460) {
+          VStack(spacing: 8) {
+            ForEach(entries, entry, key: id) {
+              HStack(spacing: 8) {
+                CatalogRow(name: entry.name, category: entry.category)
+                Checkbox("Available", entry.enabled, action: enabled_changed)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

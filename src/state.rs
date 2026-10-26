@@ -2,17 +2,133 @@
 
 use std::{
     any::Any,
+    cell::RefCell,
     collections::{HashMap, HashSet},
     sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
+    thread::ThreadId,
 };
 
 use winit::event_loop::EventLoopProxy;
 
 use crate::core::window::RuntimeEvent;
-use crate::view::NodePath;
+use crate::view::{NodePath, View};
+
+/// Stable identity for a state cell, shared by all clones of its handle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct StateId(u64);
+
+impl StateId {
+    pub fn get(self) -> u64 {
+        self.0
+    }
+}
+
+static NEXT_STATE_ID: AtomicU64 = AtomicU64::new(1);
+
+thread_local! {
+    static DEPENDENCY_SCOPES: RefCell<Vec<HashSet<StateId>>> = const { RefCell::new(Vec::new()) };
+}
+
+#[cfg(debug_assertions)]
+static ACTIVE_DEPENDENCY_READS: OnceLock<Mutex<HashMap<StateId, HashMap<ThreadId, usize>>>> =
+    OnceLock::new();
+
+#[cfg(debug_assertions)]
+fn update_active_read(id: StateId, thread: ThreadId, add: bool) {
+    let active = ACTIVE_DEPENDENCY_READS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut active = active.lock().unwrap_or_else(|poison| {
+        eprintln!("ame-ui: recovered poisoned dependency registry");
+        poison.into_inner()
+    });
+    if add {
+        *active.entry(id).or_default().entry(thread).or_default() += 1;
+    } else if let Some(threads) = active.get_mut(&id) {
+        if let Some(count) = threads.get_mut(&thread) {
+            *count -= 1;
+            if *count == 0 {
+                threads.remove(&thread);
+            }
+        }
+        if threads.is_empty() {
+            active.remove(&id);
+        }
+    }
+}
+
+/// Captures synchronous `State::get()` reads made on the calling thread while
+/// constructing one declarative view node. Reads from a spawned worker thread
+/// are outside this dependency scope and do not subscribe the node.
+/// The `view!` macro uses this so dependencies stay local to the node expression.
+pub fn track_view(build: impl FnOnce() -> View) -> View {
+    struct ScopeGuard {
+        active: bool,
+        thread: ThreadId,
+    }
+    impl ScopeGuard {
+        fn finish(&mut self) -> HashSet<StateId> {
+            if !self.active {
+                return HashSet::new();
+            }
+            self.active = false;
+            let dependencies =
+                DEPENDENCY_SCOPES.with(|scopes| scopes.borrow_mut().pop().unwrap_or_default());
+            #[cfg(debug_assertions)]
+            for id in &dependencies {
+                update_active_read(*id, self.thread, false);
+            }
+            dependencies
+        }
+    }
+    impl Drop for ScopeGuard {
+        fn drop(&mut self) {
+            let _ = self.finish();
+        }
+    }
+
+    DEPENDENCY_SCOPES.with(|scopes| scopes.borrow_mut().push(HashSet::new()));
+    let mut guard = ScopeGuard {
+        active: true,
+        thread: std::thread::current().id(),
+    };
+    let view = build();
+    let dependencies = guard.finish();
+    drop(guard);
+    view.with_dependencies(dependencies.into_iter().collect())
+}
+
+fn record_read(id: StateId) {
+    let (in_scope, inserted) = DEPENDENCY_SCOPES.with(|scopes| {
+        let mut scopes = scopes.borrow_mut();
+        let Some(scope) = scopes.last_mut() else {
+            return (false, false);
+        };
+        (true, scope.insert(id))
+    });
+    #[cfg(debug_assertions)]
+    {
+        let current = std::thread::current().id();
+        if inserted {
+            update_active_read(id, current, true);
+        }
+        if !in_scope {
+            let active = ACTIVE_DEPENDENCY_READS.get_or_init(|| Mutex::new(HashMap::new()));
+            let active = active
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            debug_assert!(
+                !active
+                    .get(&id)
+                    .is_some_and(|threads| threads.keys().any(|thread| thread != &current)),
+                "State::get for this value ran on a different thread from an active view dependency scope"
+            );
+        }
+    }
+    #[cfg(not(debug_assertions))]
+    let _ = (in_scope, inserted);
+}
 
 /// Creates state values that notify an Ame runtime when their value changes.
 #[derive(Clone, Default)]
@@ -22,15 +138,29 @@ pub struct StateContext {
 
 impl StateContext {
     pub(crate) fn bind(&self, proxy: EventLoopProxy<RuntimeEvent>) {
-        *self
-            .invalidator
-            .proxy
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(proxy);
+        *self.invalidator.proxy.lock().unwrap_or_else(|poison| {
+            eprintln!("ame-ui: recovered poisoned state lock");
+            poison.into_inner()
+        }) = Some(proxy);
     }
 
     pub(crate) fn clear_pending(&self) {
         self.invalidator.pending.store(false, Ordering::Release);
+    }
+
+    pub(crate) fn asset_ready(&self, key: crate::asset::AssetKey) {
+        if let Some(proxy) = self
+            .invalidator
+            .proxy
+            .lock()
+            .unwrap_or_else(|poison| {
+                eprintln!("ame-ui: recovered poisoned state lock");
+                poison.into_inner()
+            })
+            .as_ref()
+        {
+            let _ = proxy.send_event(RuntimeEvent::AssetReady(key));
+        }
     }
 
     pub fn state<T>(&self, value: T) -> State<T>
@@ -40,6 +170,7 @@ impl StateContext {
         State {
             value: Arc::new(Mutex::new(value)),
             invalidator: Arc::clone(&self.invalidator),
+            id: StateId(NEXT_STATE_ID.fetch_add(1, Ordering::Relaxed)),
         }
     }
 
@@ -76,6 +207,7 @@ impl ViewStateStore {
         let state = State {
             value: Arc::new(Mutex::new(initial)),
             invalidator: Arc::clone(&self.invalidator),
+            id: StateId(NEXT_STATE_ID.fetch_add(1, Ordering::Relaxed)),
         };
         self.values.insert(path.clone(), Box::new(state.clone()));
         Ok(state)
@@ -132,7 +264,10 @@ impl Invalidator {
         let proxy = self
             .proxy
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(|poison| {
+                eprintln!("ame-ui: recovered poisoned state lock");
+                poison.into_inner()
+            })
             .clone();
         if proxy.is_none_or(|proxy| proxy.send_event(RuntimeEvent::StateChanged).is_err()) {
             self.pending.store(false, Ordering::Release);
@@ -144,6 +279,7 @@ impl Invalidator {
 pub struct State<T> {
     value: Arc<Mutex<T>>,
     invalidator: Arc<Invalidator>,
+    id: StateId,
 }
 
 impl<T> Clone for State<T> {
@@ -151,6 +287,7 @@ impl<T> Clone for State<T> {
         Self {
             value: Arc::clone(&self.value),
             invalidator: Arc::clone(&self.invalidator),
+            id: self.id,
         }
     }
 }
@@ -160,18 +297,22 @@ where
     T: Clone + PartialEq + Send + 'static,
 {
     pub fn get(&self) -> T {
+        record_read(self.id);
         self.value
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or_else(|poison| {
+                eprintln!("ame-ui: recovered poisoned state lock");
+                poison.into_inner()
+            })
             .clone()
     }
 
     pub fn set(&self, value: T) {
         let changed = {
-            let mut current = self
-                .value
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut current = self.value.lock().unwrap_or_else(|poison| {
+                eprintln!("ame-ui: recovered poisoned state lock");
+                poison.into_inner()
+            });
             if *current == value {
                 false
             } else {
@@ -186,10 +327,10 @@ where
 
     pub fn update(&self, update: impl FnOnce(&mut T)) {
         let changed = {
-            let mut current = self
-                .value
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut current = self.value.lock().unwrap_or_else(|poison| {
+                eprintln!("ame-ui: recovered poisoned state lock");
+                poison.into_inner()
+            });
             let previous = current.clone();
             update(&mut current);
             *current != previous
@@ -197,6 +338,13 @@ where
         if changed {
             self.invalidator.notify();
         }
+    }
+}
+
+impl State<bool> {
+    /// Inverts the boolean state value.
+    pub fn toggle(&self) {
+        self.update(|val| *val = !*val);
     }
 }
 

@@ -1,2 +1,5 @@
 /target/
+/fuzz/target/
+/bom.json
+/ame-ui.cdx.json
 .DS_Store

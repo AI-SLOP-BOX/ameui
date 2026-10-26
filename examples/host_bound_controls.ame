@@ -1,0 +1,55 @@
+app SearchPanel {
+  theme light;
+  window {
+    title: "Ame Search"
+    size: 720, 420
+    min_size: 480, 320
+  }
+
+  bind query: String = "";
+  bind zoom: Float = 1.0;
+  bind section: String = "search";
+  bind include_archived: Bool = false;
+  bind maybe_count: Int? = null;
+  bind maybe_zoom: Float? = null;
+  bind maybe_enabled: Bool? = null;
+  bind maybe_label: String? = null;
+  action query_changed;
+  action zoom_changed;
+  action section_changed;
+  action archived_changed;
+
+  view {
+    Card {
+      Padding(24) {
+        Tabs(section, action: section_changed) {
+          Tab("search", "Search") {
+            VStack(spacing: 16) {
+              Title("Search")
+              TextField(query, "Search items…", action: query_changed)
+              Text("Query: {query}")
+            }
+          }
+          Tab("settings", "Settings") {
+            VStack(spacing: 16) {
+              Title("Settings")
+              Text("Zoom: {zoom}")
+              Slider(zoom, min: 0.25, max: 2.0, action: zoom_changed)
+              If(zoom > 1.0) {
+                Caption("High magnification")
+              } else {
+                Caption("Standard magnification")
+              }
+              Checkbox("Include archived items", include_archived, action: archived_changed)
+              If(include_archived) {
+                Caption("Archived items are included")
+              } else {
+                Caption("Archived items are hidden")
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

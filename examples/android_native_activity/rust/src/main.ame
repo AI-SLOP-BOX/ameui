@@ -1,0 +1,14 @@
+app Starter {
+  window {
+    title: "Ame UI Android"
+    size: 420, 800
+    min_size: 320, 480
+  }
+
+  view {
+    VStack(spacing: 12) {
+      Title("Ame UI")
+      Text("Running on Android through winit NativeActivity.")
+    }
+  }
+}

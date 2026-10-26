@@ -1,0 +1,58 @@
+app AmeCapabilities {
+  window {
+    title: "Ame UI — Capabilities"
+    size: 900, 680
+    min_size: 520, 420
+  }
+  theme light;
+
+  bind search: String = "";
+  bind notes: String = "Ame keeps the interface declarative.\nThe host owns application data and services.";
+  bind show_details: Bool = true;
+  action search_changed;
+  action notes_changed;
+  action details_changed;
+  action open_docs;
+
+  component SectionHeader(title: String, detail: String) {
+    VStack(spacing: 4) {
+      Title("{title}")
+      Caption("{detail}")
+    }
+  }
+  component PageHeader(title: String, detail: String) {
+    SectionHeader(title: title, detail: detail)
+  }
+
+  view {
+    Padding(24) {
+      VStack(spacing: 16) {
+        HStack(spacing: 12) {
+          PageHeader(title: "Ame UI", detail: "One UI language. Native desktop runtime.")
+          Spacer
+          Button("Documentation", action: open_docs)
+        }
+        Card {
+          VStack(spacing: 12) {
+            Text("Explore the interface")
+            TextField(search, "Search controls…", action: search_changed)
+            Checkbox("Show implementation notes", show_details, action: details_changed)
+            If(show_details) {
+              TextArea(notes, "Write notes…", 148, action: notes_changed)
+            } else {
+              Caption("Notes are hidden")
+            }
+          }
+        }
+        ScrollView(180) {
+          VStack(spacing: 8) {
+            Text("The host language keeps business logic and services.")
+            Text("Ame owns layout, styling, interaction, and rendering.")
+            Text("The shared tree keeps integrations language-neutral.")
+          }
+        }
+        Svg("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"48\" height=\"48\"><circle cx=\"24\" cy=\"24\" r=\"20\" fill=\"#4f7cff\"/></svg>", 48, 48)
+      }
+    }
+  }
+}

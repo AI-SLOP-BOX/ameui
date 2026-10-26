@@ -1,0 +1,25 @@
+app GlobalShortcuts {
+  theme dark;
+  window {
+    title: "Ame Keyboard Shortcuts"
+    size: 800, 520
+    min_size: 520, 360
+  }
+
+  state playing: Bool = false;
+  action undo;
+  action redo;
+  action toggle_playback { playing = !playing; }
+
+  shortcut Primary "Z" action undo;
+  shortcut Primary Shift "Z" action redo;
+  shortcut "Space" action toggle_playback;
+
+  view {
+    VStack(spacing: 12) {
+      Title("Global keyboard shortcuts")
+      Text("Playback: {playing}")
+      Text("Primary+Z: undo · Primary+Shift+Z: redo · Space: play/pause")
+    }
+  }
+}

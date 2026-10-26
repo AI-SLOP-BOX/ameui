@@ -1,0 +1,21 @@
+app AmeDragValue {
+  window {
+    title: "Ame UI — DragValue"
+    size: 560, 280
+    min_size: 420, 220
+  }
+  theme dark;
+
+  bind position_x: Float = 24.0;
+  action position_x_changed;
+
+  view {
+    Padding(24) {
+      VStack(spacing: 16) {
+        Title("Numeric scrubbing")
+        Caption("Type a value or drag the slider; the host receives text or number payloads.")
+        DragValue(position_x, min: -100.0, max: 100.0, action: position_x_changed)
+      }
+    }
+  }
+}

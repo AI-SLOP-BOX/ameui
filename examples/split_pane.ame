@@ -1,0 +1,32 @@
+app SplitPaneExample {
+  theme dark;
+  window {
+    title: "Ame Split Pane"
+    size: 960, 640
+    min_size: 640, 420
+  }
+
+  bind inspector_ratio: Float = 0.68;
+  action inspector_resized;
+
+  view {
+    SplitPane(Horizontal, inspector_ratio, action: inspector_resized) {
+      Card {
+        Padding(20) {
+          VStack(spacing: 12) {
+            Title("Workspace")
+            Text("Main content follows the first pane ratio.")
+          }
+        }
+      }
+      Card {
+        Padding(20) {
+          VStack(spacing: 12) {
+            Title("Inspector")
+            Caption("Drag the divider to resize this panel.")
+          }
+        }
+      }
+    }
+  }
+}
