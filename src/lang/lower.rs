@@ -1140,11 +1140,23 @@ pub(super) fn lower_widget(
         | Widget::NotificationToast { child, .. } => {
             lower_widget(child, states, components, component_stack)?
         }
-        Widget::ManagedOverlay { base, overlay, .. } => {
-            View::overlay(
-                lower_widget(base, states, components, component_stack)?,
-                lower_widget(overlay, states, components, component_stack)?,
-            )
+        Widget::ManagedOverlay { id, base, overlay, .. } => {
+            let is_active = match states.get(id) {
+                Some(Value::Bool(b)) => *b,
+                _ => match states.get(&format!("show_{id}")) {
+                    Some(Value::Bool(b)) => *b,
+                    _ => false,
+                },
+            };
+            let base_view = lower_widget(base, states, components, component_stack)?;
+            if is_active {
+                View::overlay(
+                    base_view,
+                    lower_widget(overlay, states, components, component_stack)?,
+                )
+            } else {
+                base_view
+            }
         }
         Widget::CompositeInput { label, children } => {
             let mut views = Vec::with_capacity(children.len() + 1);
