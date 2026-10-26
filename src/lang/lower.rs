@@ -1135,8 +1135,27 @@ pub(super) fn lower_widget(
         | Widget::SharedElement { child, .. }
         | Widget::Material { child, .. }
         | Widget::PointerLighting { child, .. }
-        | Widget::SyncScroll { child, .. } => {
+        | Widget::SyncScroll { child, .. }
+        | Widget::Transformable { child, .. }
+        | Widget::NotificationToast { child, .. } => {
             lower_widget(child, states, components, component_stack)?
+        }
+        Widget::ManagedOverlay { base, overlay, .. } => {
+            View::overlay(
+                lower_widget(base, states, components, component_stack)?,
+                lower_widget(overlay, states, components, component_stack)?,
+            )
+        }
+        Widget::EmptyState { collection, on_empty, content } => {
+            let is_empty = match states.get(collection) {
+                Some(Value::List(items)) => items.is_empty(),
+                _ => false,
+            };
+            if is_empty {
+                lower_widget(on_empty, states, components, component_stack)?
+            } else {
+                lower_widget(content, states, components, component_stack)?
+            }
         }
         Widget::EditableText {
             binding,
@@ -2115,9 +2134,66 @@ pub(super) fn validate_widget(
         | Widget::SharedElement { child, .. }
         | Widget::Material { child, .. }
         | Widget::PointerLighting { child, .. }
-        | Widget::SyncScroll { child, .. } => {
+        | Widget::SyncScroll { child, .. }
+        | Widget::Transformable { child, .. }
+        | Widget::NotificationToast { child, .. } => {
             validate_widget(
                 child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::ManagedOverlay { base, overlay, .. } => {
+            validate_widget(
+                base,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+            validate_widget(
+                overlay,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::EmptyState { collection, on_empty, content } => {
+            if !state_types.contains_key(collection) && !bindings.contains(collection) {
+                return Err(format!("unknown collection `{collection}` in EmptyState"));
+            }
+            validate_widget(
+                on_empty,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+            validate_widget(
+                content,
                 state_types,
                 actions,
                 host_actions,

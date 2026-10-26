@@ -1115,6 +1115,39 @@ enum Widget {
         proportional: bool,
         child: Box<Widget>,
     },
+    ManagedOverlay {
+        #[allow(dead_code)]
+        id: String,
+        #[allow(dead_code)]
+        modal: bool,
+        #[allow(dead_code)]
+        escape_dismiss: bool,
+        #[allow(dead_code)]
+        focus_return: bool,
+        base: Box<Widget>,
+        overlay: Box<Widget>,
+    },
+    EmptyState {
+        collection: String,
+        on_empty: Box<Widget>,
+        content: Box<Widget>,
+    },
+    Transformable {
+        #[allow(dead_code)]
+        handles: Vec<String>,
+        #[allow(dead_code)]
+        preserve_aspect: bool,
+        #[allow(dead_code)]
+        snap_grid: Option<u32>,
+        child: Box<Widget>,
+    },
+    NotificationToast {
+        #[allow(dead_code)]
+        on_success: Option<String>,
+        #[allow(dead_code)]
+        on_failure: Option<String>,
+        child: Box<Widget>,
+    },
     VirtualList {
         collection: String,
         item_name: String,
@@ -1261,6 +1294,18 @@ pub struct SettingSpec {
     pub default_value: Option<Value>,
 }
 
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct WindowSnapRules {
+    pub snap_to: Vec<String>,
+    pub gap: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct WorkspaceRestoreSpec {
+    pub persist_items: Vec<String>,
+    pub restore_on_launch: bool,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct CommandHistory {
     pub undo_stack: Vec<HistoryEntry>,
@@ -1351,6 +1396,8 @@ pub struct AmeRuntime {
     accessibility_adaptation: AccessibilityAdaptation,
     materials: HashMap<String, MaterialSpec>,
     settings: HashMap<String, SettingSpec>,
+    window_snap: WindowSnapRules,
+    workspace_restore: WorkspaceRestoreSpec,
     shortcuts: Vec<Shortcut>,
     native_menus: Vec<NativeMenu>,
     translations: HashMap<String, HashMap<String, String>>,
@@ -1404,6 +1451,14 @@ impl AmeRuntime {
 
     pub fn settings(&self) -> &HashMap<String, SettingSpec> {
         &self.settings
+    }
+
+    pub fn window_snap(&self) -> &WindowSnapRules {
+        &self.window_snap
+    }
+
+    pub fn workspace_restore(&self) -> &WorkspaceRestoreSpec {
+        &self.workspace_restore
     }
 
     /// Record a command into undo history.

@@ -470,6 +470,8 @@ impl Parser {
         let mut accessibility = super::AccessibilityAdaptation::default();
         let mut materials: HashMap<String, super::MaterialSpec> = HashMap::new();
         let mut settings: HashMap<String, super::SettingSpec> = HashMap::new();
+        let mut window_snap = super::WindowSnapRules::default();
+        let mut workspace_restore = super::WorkspaceRestoreSpec::default();
         let mut host_actions = HashSet::new();
         let mut host_action_types = HashMap::new();
         let mut action_lines = HashMap::new();
@@ -869,6 +871,65 @@ impl Parser {
                         max,
                         default_value,
                     });
+                }
+                "window_snap" => {
+                    self.expect_symbol('{')?;
+                    while !self.at_symbol('}') {
+                        let prop = self.take_ident("window_snap property")?;
+                        self.expect_symbol(':')?;
+                        match prop.as_str() {
+                            "snap_to" => {
+                                self.expect_symbol('[')?;
+                                while !self.at_symbol(']') {
+                                    window_snap.snap_to.push(self.take_ident("snap target")?);
+                                    if self.at_symbol(',') {
+                                        self.advance();
+                                    } else {
+                                        break;
+                                    }
+                                }
+                                self.expect_symbol(']')?;
+                            }
+                            "gap" => {
+                                window_snap.gap = self.take_u32("snap gap")?;
+                            }
+                            other => return Err(self.error_here(format!("unknown window_snap option `{other}`"))),
+                        }
+                        if self.at_symbol(';') {
+                            self.advance();
+                        }
+                    }
+                    self.expect_symbol('}')?;
+                }
+                "workspace" => {
+                    self.expect_symbol('{')?;
+                    while !self.at_symbol('}') {
+                        let prop = self.take_ident("workspace property")?;
+                        self.expect_symbol(':')?;
+                        match prop.as_str() {
+                            "persist" => {
+                                self.expect_symbol('[')?;
+                                while !self.at_symbol(']') {
+                                    workspace_restore.persist_items.push(self.take_ident("persist item")?);
+                                    if self.at_symbol(',') {
+                                        self.advance();
+                                    } else {
+                                        break;
+                                    }
+                                }
+                                self.expect_symbol(']')?;
+                            }
+                            "restore" => {
+                                let restore_trigger = self.take_ident("restore trigger (e.g. on_launch)")?;
+                                workspace_restore.restore_on_launch = restore_trigger == "on_launch";
+                            }
+                            other => return Err(self.error_here(format!("unknown workspace option `{other}`"))),
+                        }
+                        if self.at_symbol(';') {
+                            self.advance();
+                        }
+                    }
+                    self.expect_symbol('}')?;
                 }
                 "shortcut" => {
                     let mut modifiers = ShortcutModifiers::default();
@@ -1307,6 +1368,8 @@ impl Parser {
             accessibility_adaptation: accessibility,
             materials,
             settings,
+            window_snap,
+            workspace_restore,
 
             shortcuts,
             native_menus,
@@ -2473,6 +2536,75 @@ impl Parser {
                     self.expect_symbol(')')?;
                     widget = Widget::PointerLighting {
                         enabled,
+                        child: Box::new(widget),
+                    };
+                }
+                "transformable" => {
+                    let mut handles = Vec::new();
+                    let mut preserve_aspect = false;
+                    let mut snap_grid = None;
+                    while !self.at_symbol(')') {
+                        let prop = self.take_ident("transformable option (handles, preserve_aspect, snap_grid)")?;
+                        self.expect_symbol(':')?;
+                        match prop.as_str() {
+                            "handles" => {
+                                self.expect_symbol('[')?;
+                                while !self.at_symbol(']') {
+                                    handles.push(self.take_ident("handle type")?);
+                                    if self.at_symbol(',') {
+                                        self.advance();
+                                    } else {
+                                        break;
+                                    }
+                                }
+                                self.expect_symbol(']')?;
+                            }
+                            "aspect_ratio" | "preserve_aspect" => {
+                                preserve_aspect = true;
+                                if matches!(&self.current().kind, TokenKind::Ident(w) if w == "preserve") {
+                                    self.advance();
+                                }
+                            }
+                            "snap" | "snap_grid" => {
+                                snap_grid = Some(self.take_u32("snap grid size")?);
+                            }
+                            other => return Err(self.error_here(format!("unknown transformable option `{other}`"))),
+                        }
+                        if self.at_symbol(',') {
+                            self.advance();
+                        } else {
+                            break;
+                        }
+                    }
+                    self.expect_symbol(')')?;
+                    widget = Widget::Transformable {
+                        handles,
+                        preserve_aspect,
+                        snap_grid,
+                        child: Box::new(widget),
+                    };
+                }
+                "toast" | "notification" => {
+                    let mut on_success = None;
+                    let mut on_failure = None;
+                    while !self.at_symbol(')') {
+                        let prop = self.take_ident("notification option (on_success, on_failure)")?;
+                        self.expect_symbol(':')?;
+                        match prop.as_str() {
+                            "on_success" => on_success = Some(self.take_string("success toast message")?),
+                            "on_failure" => on_failure = Some(self.take_string("failure alert message")?),
+                            other => return Err(self.error_here(format!("unknown notification option `{other}`"))),
+                        }
+                        if self.at_symbol(',') {
+                            self.advance();
+                        } else {
+                            break;
+                        }
+                    }
+                    self.expect_symbol(')')?;
+                    widget = Widget::NotificationToast {
+                        on_success,
+                        on_failure,
                         child: Box::new(widget),
                     };
                 }
@@ -3647,6 +3779,81 @@ impl Parser {
                     views,
                     proportional,
                     child: Box::new(child),
+                })
+            }
+            "ManagedOverlay" => {
+                self.expect_symbol('(')?;
+                let id = self.take_ident("overlay id")?;
+                let mut modal = true;
+                let mut escape_dismiss = true;
+                let mut focus_return = true;
+                while self.at_symbol(',') {
+                    self.advance();
+                    let key = self.take_ident("overlay option (modal, escape_dismiss, focus_return)")?;
+                    self.expect_symbol(':')?;
+                    match key.as_str() {
+                        "modal" | "modality" => modal = self.take_bool("modal boolean")?,
+                        "escape" | "escape_dismiss" => escape_dismiss = self.take_bool("escape_dismiss boolean")?,
+                        "focus_return" => focus_return = self.take_bool("focus_return boolean")?,
+                        other => return Err(self.error_here(format!("unknown ManagedOverlay option `{other}`"))),
+                    }
+                }
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let mut base = None;
+                let mut overlay = None;
+                while !self.at_symbol('}') {
+                    let branch = self.take_ident("ManagedOverlay branch (base, overlay)")?;
+                    self.expect_symbol(':')?;
+                    let w = self.parse_widget()?;
+                    match branch.as_str() {
+                        "base" => base = Some(w),
+                        "overlay" => overlay = Some(w),
+                        other => return Err(self.error_here(format!("unknown ManagedOverlay branch `{other}`"))),
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    }
+                }
+                self.expect_symbol('}')?;
+                let base = base.ok_or_else(|| self.error_here("ManagedOverlay requires `base: <Widget>`"))?;
+                let overlay = overlay.ok_or_else(|| self.error_here("ManagedOverlay requires `overlay: <Widget>`"))?;
+                Ok(Widget::ManagedOverlay {
+                    id,
+                    modal,
+                    escape_dismiss,
+                    focus_return,
+                    base: Box::new(base),
+                    overlay: Box::new(overlay),
+                })
+            }
+            "EmptyState" => {
+                self.expect_symbol('(')?;
+                let collection = self.take_ident("collection identifier")?;
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let mut on_empty = None;
+                let mut content = None;
+                while !self.at_symbol('}') {
+                    let branch = self.take_ident("EmptyState branch (empty, content)")?;
+                    self.expect_symbol(':')?;
+                    let w = self.parse_widget()?;
+                    match branch.as_str() {
+                        "empty" | "on_empty" | "onboarding" => on_empty = Some(w),
+                        "content" | "items" => content = Some(w),
+                        other => return Err(self.error_here(format!("unknown EmptyState branch `{other}`"))),
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    }
+                }
+                self.expect_symbol('}')?;
+                let on_empty = on_empty.ok_or_else(|| self.error_here("EmptyState requires `empty: <Widget>`"))?;
+                let content = content.ok_or_else(|| self.error_here("EmptyState requires `content: <Widget>`"))?;
+                Ok(Widget::EmptyState {
+                    collection,
+                    on_empty: Box::new(on_empty),
+                    content: Box::new(content),
                 })
             }
             "ForEach" => {
@@ -4838,7 +5045,11 @@ pub(super) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::SharedElement { child, .. }
         | Widget::Material { child, .. }
         | Widget::PointerLighting { child, .. }
-        | Widget::SyncScroll { child, .. } => vec![child.as_ref()],
+        | Widget::SyncScroll { child, .. }
+        | Widget::Transformable { child, .. }
+        | Widget::NotificationToast { child, .. } => vec![child.as_ref()],
+        Widget::ManagedOverlay { base, overlay, .. } => vec![base.as_ref(), overlay.as_ref()],
+        Widget::EmptyState { on_empty, content, .. } => vec![on_empty.as_ref(), content.as_ref()],
         Widget::AsyncBoundary {
             loading,
             error,
@@ -4940,6 +5151,54 @@ mod tests {
 
 
 
+
+    #[test]
+    fn parse_managed_overlay_empty_state_transformable_and_window_snap() {
+        let src = r##"
+app StudioWorkflow {
+  window { title: "Studio" size: 800, 600 min_size: 400, 300 }
+  theme dark;
+  window_snap {
+    snap_to: [screen_edges, sibling_windows]
+    gap: 8
+  }
+  workspace {
+    persist: [window_geometry, pane_sizes, open_documents]
+    restore: on_launch
+  }
+
+  record Layer { id: Int; name: String; }
+  bind layers: List<Layer> = [];
+
+  view {
+    VStack(spacing: 8) {
+      ManagedOverlay(confirm_dialog, modal: true, escape: true, focus_return: true) {
+        base: EmptyState(layers) {
+          empty: Text("レイヤーがありません。新規作成してください。")
+          content: Text("レイヤー一覧")
+        }
+        overlay: Card {
+          Text("削除しますか？")
+        }
+      }
+      Card {
+        Text("Transform Box")
+      }
+      .transformable(handles: [corners, edges], aspect_ratio: preserve, snap: 8)
+      .toast(on_success: "Saved successfully", on_failure: "Save failed")
+    }
+  }
+}
+"##;
+        let runtime = parse("workflow_test.ame".into(), src).expect("Workflow declarations should parse");
+        let snap = runtime.window_snap();
+        assert_eq!(snap.gap, 8);
+        assert_eq!(snap.snap_to.len(), 2);
+
+        let ws = runtime.workspace_restore();
+        assert!(ws.restore_on_launch);
+        assert_eq!(ws.persist_items.len(), 3);
+    }
 
     #[test]
     fn parse_settings_and_inline_editable_text_and_sync_scroll() {
