@@ -103,13 +103,11 @@ impl AmeCodexApp {
             "click_continue" => {
                 self.response_text.push_str("\n\n追加のテストスイートを実行し、全コンポーネントが正常にパスしました。");
             }
-            "submit_work" => {
-                if !self.work_prompt.is_empty() {
-                    self.task_status_title = "1s作業中".to_owned();
-                    self.task_status_desc = format!("Processing: {}", self.work_prompt);
-                    self.response_text.push_str(&format!("\n\nユーザー指示: {}\n処理を開始しました。", self.work_prompt));
-                    self.work_prompt.clear();
-                }
+            "submit_work" if !self.work_prompt.is_empty() => {
+                self.task_status_title = "1s作業中".to_owned();
+                self.task_status_desc = format!("Processing: {}", self.work_prompt);
+                self.response_text.push_str(&format!("\n\nユーザー指示: {}\n処理を開始しました。", self.work_prompt));
+                self.work_prompt.clear();
             }
             "apply_now" => {
                 self.active_view = ViewMode::Chat;
