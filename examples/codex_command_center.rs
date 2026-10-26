@@ -56,14 +56,14 @@ impl AmeCodexApp {
     fn sync_bindings(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         self.ui.set_binding("is_chat_view", Value::Bool(self.active_view == ViewMode::Chat))?;
         self.ui.set_binding("is_diff_view", Value::Bool(self.active_view == ViewMode::Diff))?;
-        self.ui.set_binding("is_browser_view", Value::Bool(self.active_view == ViewMode::Browser))?;
+        
 
         self.ui.set_binding("active_project", Value::String(self.active_project.clone()))?;
         self.ui.set_binding("active_thread", Value::String(self.active_thread.clone()))?;
         self.ui.set_binding("work_prompt", Value::String(self.work_prompt.clone()))?;
         self.ui.set_binding("task_status_title", Value::String(self.task_status_title.clone()))?;
-        self.ui.set_binding("task_status_desc", Value::String(self.task_status_desc.clone()))?;
-        self.ui.set_binding("response_text", Value::String(self.response_text.clone()))?;
+        
+        
         self.ui.set_binding("diff_old", Value::String(self.diff_old.clone()))?;
         self.ui.set_binding("diff_new", Value::String(self.diff_new.clone()))?;
         Ok(())
