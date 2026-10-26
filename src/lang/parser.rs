@@ -467,6 +467,7 @@ impl Parser {
         let mut actions = HashMap::new();
         let mut action_metadata: HashMap<String, super::ActionMetadata> = HashMap::new();
         let mut selection_models: HashMap<String, super::SelectionModel> = HashMap::new();
+        let mut accessibility = super::AccessibilityAdaptation::default();
         let mut host_actions = HashSet::new();
         let mut host_action_types = HashMap::new();
         let mut action_lines = HashMap::new();
@@ -751,6 +752,26 @@ impl Parser {
                     }
                     self.expect_symbol('}')?;
                     selection_models.insert(target_name, model);
+                }
+                "accessibility" => {
+                    self.expect_symbol('{')?;
+                    while !self.at_symbol('}') {
+                        let key = self.take_ident("accessibility adaptation option")?;
+                        self.expect_symbol(':')?;
+                        match key.as_str() {
+                            "high_contrast" => {
+                                accessibility.high_contrast = self.take_bool("high_contrast")?;
+                            }
+                            "reduced_motion" => {
+                                accessibility.reduced_motion = self.take_bool("reduced_motion")?;
+                            }
+                            other => return Err(self.error_here(format!("unknown accessibility option `{other}`; expected `high_contrast` or `reduced_motion`"))),
+                        }
+                        if self.at_symbol(';') {
+                            self.advance();
+                        }
+                    }
+                    self.expect_symbol('}')?;
                 }
                 "shortcut" => {
                     let mut modifiers = ShortcutModifiers::default();
@@ -1186,6 +1207,8 @@ impl Parser {
             command_history: super::CommandHistory::new(100),
             action_metadata,
             selection_models,
+            accessibility_adaptation: accessibility,
+
             shortcuts,
             native_menus,
             translations,
@@ -2326,6 +2349,14 @@ impl Parser {
                         child: Box::new(widget),
                     };
                 }
+                "shared_element" => {
+                    let key = self.take_string("shared element key")?;
+                    self.expect_symbol(')')?;
+                    widget = Widget::SharedElement {
+                        key,
+                        child: Box::new(widget),
+                    };
+                }
                 _ => {
                     return Err(self.error_at(
                         line,
@@ -3388,6 +3419,55 @@ impl Parser {
                     breakpoint,
                     narrow: Box::new(narrow),
                     wide: Box::new(wide),
+                })
+            }
+            "Async" | "AsyncBoundary" => {
+                self.expect_symbol('(')?;
+                let binding = self.take_ident("async binding identifier")?;
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let mut loading = None;
+                let mut error = None;
+                let mut content = None;
+                while !self.at_symbol('}') {
+                    let branch = self.take_ident("async branch (loading, error, content)")?;
+                    self.expect_symbol(':')?;
+                    let widget = self.parse_widget()?;
+                    match branch.as_str() {
+                        "loading" => {
+                            if loading.is_some() {
+                                return Err(self.error_here("duplicate `loading:` branch in Async"));
+                            }
+                            loading = Some(widget);
+                        }
+                        "error" => {
+                            if error.is_some() {
+                                return Err(self.error_here("duplicate `error:` branch in Async"));
+                            }
+                            error = Some(widget);
+                        }
+                        "content" | "ready" => {
+                            if content.is_some() {
+                                return Err(self.error_here("duplicate `content:` branch in Async"));
+                            }
+                            content = Some(widget);
+                        }
+                        other => {
+                            return Err(self.error_here(format!("unknown Async branch `{other}`; expected `loading`, `error`, or `content`")));
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    }
+                }
+                self.expect_symbol('}')?;
+                let loading = loading.ok_or_else(|| self.error_here("Async requires `loading: <Widget>`"))?;
+                let content = content.ok_or_else(|| self.error_here("Async requires `content: <Widget>`"))?;
+                Ok(Widget::AsyncBoundary {
+                    binding,
+                    loading: Box::new(loading),
+                    error: error.map(Box::new),
+                    content: Box::new(content),
                 })
             }
             "ForEach" => {
@@ -4574,7 +4654,18 @@ pub(super) fn validation_children(widget: &Widget) -> Vec<&Widget> {
             .chain(else_widget.iter().map(Box::as_ref))
             .collect(),
         Widget::Responsive { narrow, wide, .. } => vec![narrow.as_ref(), wide.as_ref()],
-        Widget::Tooltip { child, .. } | Widget::FocusScope { child, .. } => vec![child.as_ref()],
+        Widget::Tooltip { child, .. }
+        | Widget::FocusScope { child, .. }
+        | Widget::SharedElement { child, .. } => vec![child.as_ref()],
+        Widget::AsyncBoundary {
+            loading,
+            error,
+            content,
+            ..
+        } => std::iter::once(loading.as_ref())
+            .chain(error.iter().map(Box::as_ref))
+            .chain(std::iter::once(content.as_ref()))
+            .collect(),
         Widget::Tabs { tabs, .. } => tabs.iter().map(|tab| &tab.content).collect(),
         Widget::ComponentCall { children, .. } => children.iter().map(Box::as_ref).collect(),
         _ => Vec::new(),
@@ -4667,6 +4758,52 @@ mod tests {
 
 
 
+
+    #[test]
+    fn parse_async_boundary_and_shared_element() {
+        let src = r#"
+app AsyncSharedTest {
+  window { title: "Test" size: 800, 600 min_size: 400, 300 }
+  theme dark;
+  bind project_status: String = "loading";
+  view {
+    VStack(spacing: 8) {
+      Async(project_status) {
+        loading: Text("プロジェクト読込中...")
+        error: Text("読込に失敗しました")
+        content: Text("読込完了")
+      }
+      Card {
+        Text("Hero Card")
+      }.shared_element("hero_banner")
+    }
+  }
+}
+"#;
+        let runtime = parse("async_test.ame".into(), src);
+        assert!(runtime.is_ok(), "AsyncBoundary and SharedElement should parse successfully: {:?}", runtime.err());
+    }
+
+    #[test]
+    fn parse_accessibility_adaptation_block() {
+        let src = r#"
+app A11yTest {
+  window { title: "Test" size: 800, 600 min_size: 400, 300 }
+  theme dark;
+  accessibility {
+    high_contrast: true
+    reduced_motion: false
+  }
+  view {
+    Text("A11y Test")
+  }
+}
+"#;
+        let runtime = parse("a11y_test.ame".into(), src).expect("Accessibility adaptation should parse");
+        let a11y = runtime.accessibility_adaptation();
+        assert!(a11y.high_contrast);
+        assert!(!a11y.reduced_motion);
+    }
 
     #[test]
     fn parse_tooltip_and_focus_scope_modifiers() {

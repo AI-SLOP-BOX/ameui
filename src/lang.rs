@@ -1079,6 +1079,17 @@ enum Widget {
         trap: bool,
         child: Box<Widget>,
     },
+    AsyncBoundary {
+        binding: String,
+        loading: Box<Widget>,
+        error: Option<Box<Widget>>,
+        content: Box<Widget>,
+    },
+    SharedElement {
+        #[allow(dead_code)]
+        key: String,
+        child: Box<Widget>,
+    },
     VirtualList {
         collection: String,
         item_name: String,
@@ -1184,6 +1195,12 @@ pub struct HistoryEntry {
     pub redo_action: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct AccessibilityAdaptation {
+    pub high_contrast: bool,
+    pub reduced_motion: bool,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct CommandHistory {
     pub undo_stack: Vec<HistoryEntry>,
@@ -1271,6 +1288,7 @@ pub struct AmeRuntime {
     command_history: CommandHistory,
     selection_models: HashMap<String, SelectionModel>,
     action_metadata: HashMap<String, ActionMetadata>,
+    accessibility_adaptation: AccessibilityAdaptation,
     shortcuts: Vec<Shortcut>,
     native_menus: Vec<NativeMenu>,
     translations: HashMap<String, HashMap<String, String>>,
@@ -1304,6 +1322,10 @@ impl AmeRuntime {
     /// Returns all registered selection models.
     pub fn selection_models(&self) -> &HashMap<String, SelectionModel> {
         &self.selection_models
+    }
+
+    pub fn accessibility_adaptation(&self) -> AccessibilityAdaptation {
+        self.accessibility_adaptation
     }
 
     /// Record a command into undo history.

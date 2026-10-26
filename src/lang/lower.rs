@@ -1130,8 +1130,30 @@ pub(super) fn lower_widget(
                 })
                 .collect::<Result<Vec<_>, String>>()?,
         ),
-        Widget::Tooltip { child, .. } | Widget::FocusScope { child, .. } => {
+        Widget::Tooltip { child, .. }
+        | Widget::FocusScope { child, .. }
+        | Widget::SharedElement { child, .. } => {
             lower_widget(child, states, components, component_stack)?
+        }
+        Widget::AsyncBoundary {
+            binding,
+            loading,
+            error,
+            content,
+        } => {
+            // Evaluates loading/error/content based on status binding if present
+            if let Some(val) = states.get(binding) {
+                let status_str = val.display();
+                if status_str == "loading" {
+                    lower_widget(loading, states, components, component_stack)?
+                } else if status_str == "error" && error.is_some() {
+                    lower_widget(error.as_ref().unwrap(), states, components, component_stack)?
+                } else {
+                    lower_widget(content, states, components, component_stack)?
+                }
+            } else {
+                lower_widget(content, states, components, component_stack)?
+            }
         }
         Widget::VirtualList {
             collection,
@@ -2077,9 +2099,59 @@ pub(super) fn validate_widget(
                 collection_types,
             )?;
         }
-        Widget::Tooltip { child, .. } | Widget::FocusScope { child, .. } => {
+        Widget::Tooltip { child, .. }
+        | Widget::FocusScope { child, .. }
+        | Widget::SharedElement { child, .. } => {
             validate_widget(
                 child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::AsyncBoundary {
+            binding,
+            loading,
+            error,
+            content,
+        } => {
+            if !state_types.contains_key(binding) && !bindings.contains(binding) {
+                return Err(format!("unknown async status binding `{binding}`"));
+            }
+            validate_widget(
+                loading,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+            if let Some(err_widget) = error {
+                validate_widget(
+                    err_widget,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+            validate_widget(
+                content,
                 state_types,
                 actions,
                 host_actions,
