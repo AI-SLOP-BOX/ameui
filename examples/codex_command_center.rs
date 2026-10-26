@@ -1,5 +1,5 @@
-//! Ame Codex Command Center - Autonomous multi-agent developer workbench.
-//! Powered entirely by AmeUI with dedicated pages for Agents, Code Review (Diff), Preview, and Settings.
+//! Ame Codex Command Center - Real OpenAI Codex Desktop Workflow reproduction.
+//! Implements Activity Bar, Projects/Threads Sidebar, Live Agent Stepper, and Floating Work Dock.
 
 use ame_ui::{
     app::{self, App, WindowConfig},
@@ -12,26 +12,22 @@ use vello::peniko::Color;
 
 pub struct AmeCodexApp {
     ui: AmeRuntime,
-    active_page: Page,
-    active_agent_id: String,
-    agent_status_text: String,
-    agent_substate: String,
-    agent_progress: i64,
-    user_prompt: String,
-    current_diff_old: String,
-    current_diff_new: String,
-    terminal_log: String,
-    show_command_palette: bool,
-    show_new_agent_modal: bool,
-    new_task_title: String,
+    active_view: ViewMode,
+    active_project: String,
+    active_thread: String,
+    work_prompt: String,
+    task_status_title: String,
+    task_status_desc: String,
+    response_text: String,
+    diff_old: String,
+    diff_new: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Page {
-    Agents,
+pub enum ViewMode {
+    Chat,
     Diff,
-    Preview,
-    Settings,
+    Browser,
 }
 
 impl AmeCodexApp {
@@ -42,109 +38,82 @@ impl AmeCodexApp {
         )?;
         let mut app = Self {
             ui,
-            active_page: Page::Agents,
-            active_agent_id: "agent-102".to_owned(),
-            agent_status_text: "Refactoring GPU Ping-Pong Textures".to_owned(),
-            agent_substate: "Running cargo test --lib...".to_owned(),
-            agent_progress: 68,
-            user_prompt: String::new(),
-            current_diff_old: "- pub fn render_effects(&mut self) -> Result<(), RenderError>
--     let ping = self.texture_pool.acquire();
--     let pong = self.texture_pool.acquire();".to_owned(),
-            current_diff_new: "+ pub fn render_effects_v2(&mut self, depth: u32) -> Result<(), RenderError>
-+     let (ping, pong) = self.texture_pool.acquire_dual_ping_pong(depth)?;".to_owned(),
-            terminal_log: "[18:42:01] Agent spawned with task #102
-[18:42:04] Analyzing GPU slot memory limits
-[18:42:08] Modified src/core/effect_plugin.rs (Lines 112-145)
-[18:42:15] Executing cargo test --lib...
-[18:42:18] Test passed (1,241 tests ok)
-[18:42:20] Ready for code review.".to_owned(),
-            show_command_palette: false,
-            show_new_agent_modal: false,
-            new_task_title: String::new(),
+            active_view: ViewMode::Chat,
+            active_project: "yureru".to_owned(),
+            active_thread: "レビューして問題を修正".to_owned(),
+            work_prompt: String::new(),
+            task_status_title: "5s作業中".to_owned(),
+            task_status_desc: "Checking desktop compact layout".to_owned(),
+            response_text: "の「次のコンテンツ」ボタンに集約しています。このボタンからは必ずキュータブを開くようにしました。\n\nプレゼンテーション全体の静的解析と差分チェックは通っています。".to_owned(),
+            diff_old: "- pub fn render_queue() {\n-     open_tab(\"queue\");\n- }".to_owned(),
+            diff_new: "+ pub fn render_queue_v2() {\n+     open_queue_tab_strictly();\n+ }".to_owned(),
         };
         app.sync_bindings()?;
         Ok(app)
     }
 
     fn sync_bindings(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        let is_agents = self.active_page == Page::Agents;
-        let is_diff = self.active_page == Page::Diff;
-        let is_preview = self.active_page == Page::Preview;
-        let is_settings = self.active_page == Page::Settings;
+        self.ui.set_binding("is_chat_view", Value::Bool(self.active_view == ViewMode::Chat))?;
+        self.ui.set_binding("is_diff_view", Value::Bool(self.active_view == ViewMode::Diff))?;
+        self.ui.set_binding("is_browser_view", Value::Bool(self.active_view == ViewMode::Browser))?;
 
-        self.ui.set_binding("is_agents_page", Value::Bool(is_agents))?;
-        self.ui.set_binding("is_diff_page", Value::Bool(is_diff))?;
-        self.ui.set_binding("is_preview_page", Value::Bool(is_preview))?;
-        self.ui.set_binding("is_settings_page", Value::Bool(is_settings))?;
-
-        self.ui.set_binding("active_page", Value::String(match self.active_page {
-            Page::Agents => "agents".to_owned(),
-            Page::Diff => "diff".to_owned(),
-            Page::Preview => "preview".to_owned(),
-            Page::Settings => "settings".to_owned(),
-        }))?;
-
-        self.ui.set_binding("active_agent_id", Value::String(self.active_agent_id.clone()))?;
-        self.ui.set_binding("agent_status_text", Value::String(self.agent_status_text.clone()))?;
-        self.ui.set_binding("agent_substate", Value::String(self.agent_substate.clone()))?;
-        self.ui.set_binding("agent_progress", Value::Int(self.agent_progress))?;
-
-        self.ui.set_binding("user_prompt", Value::String(self.user_prompt.clone()))?;
-        self.ui.set_binding("current_diff_old", Value::String(self.current_diff_old.clone()))?;
-        self.ui.set_binding("current_diff_new", Value::String(self.current_diff_new.clone()))?;
-        self.ui.set_binding("terminal_log", Value::String(self.terminal_log.clone()))?;
-
-        self.ui.set_binding("show_command_palette", Value::Bool(self.show_command_palette))?;
-        self.ui.set_binding("show_new_agent_modal", Value::Bool(self.show_new_agent_modal))?;
-        self.ui.set_binding("new_task_title", Value::String(self.new_task_title.clone()))?;
+        self.ui.set_binding("active_project", Value::String(self.active_project.clone()))?;
+        self.ui.set_binding("active_thread", Value::String(self.active_thread.clone()))?;
+        self.ui.set_binding("work_prompt", Value::String(self.work_prompt.clone()))?;
+        self.ui.set_binding("task_status_title", Value::String(self.task_status_title.clone()))?;
+        self.ui.set_binding("task_status_desc", Value::String(self.task_status_desc.clone()))?;
+        self.ui.set_binding("response_text", Value::String(self.response_text.clone()))?;
+        self.ui.set_binding("diff_old", Value::String(self.diff_old.clone()))?;
+        self.ui.set_binding("diff_new", Value::String(self.diff_new.clone()))?;
         Ok(())
     }
 
     pub fn handle_action(&mut self, action: HostAction) -> Result<(), Box<dyn std::error::Error>> {
         match action.name.as_str() {
-            "nav_agents" => {
-                self.active_page = Page::Agents;
+            "tab_chat" => self.active_view = ViewMode::Chat,
+            "tab_diff" => self.active_view = ViewMode::Diff,
+            "tab_browser" => self.active_view = ViewMode::Browser,
+
+            "select_thread_yureru" => {
+                self.active_project = "yureru".to_owned();
+                self.active_thread = "レビューして問題を修正".to_owned();
             }
-            "nav_diff" => {
-                self.active_page = Page::Diff;
+            "select_thread_scroll" => {
+                self.active_project = "無題".to_owned();
+                self.active_thread = "Scroll Reverserを設定".to_owned();
             }
-            "nav_preview" => {
-                self.active_page = Page::Preview;
+            "select_thread_safari" => {
+                self.active_project = "無題".to_owned();
+                self.active_thread = "Safariのターミナル制限を解除".to_owned();
             }
-            "nav_settings" => {
-                self.active_page = Page::Settings;
+            "select_thread_kagari_review" => {
+                self.active_project = "Kagari".to_owned();
+                self.active_thread = "レビューを依頼する".to_owned();
             }
-            "toggle_palette" => {
-                self.show_command_palette = !self.show_command_palette;
+            "select_thread_kagari_app" => {
+                self.active_project = "Kagari".to_owned();
+                self.active_thread = "computeruseを使ってアプリを作成".to_owned();
             }
-            "open_new_agent_modal" => {
-                self.show_new_agent_modal = true;
+            "select_thread_hirari" => {
+                self.active_project = "Hirari".to_owned();
+                self.active_thread = "Remove unreachable C++ tests".to_owned();
             }
-            "close_new_agent_modal" => {
-                self.show_new_agent_modal = false;
+
+            "click_continue" => {
+                self.response_text.push_str("\n\n追加のテストスイートを実行し、全コンポーネントが正常にパスしました。");
             }
-            "submit_prompt" => {
-                if !self.new_task_title.is_empty() {
-                    self.terminal_log.push_str(&format!("
-[18:50:00] Spawned Agent: {}", self.new_task_title));
-                    self.new_task_title.clear();
-                    self.show_new_agent_modal = false;
-                } else if !self.user_prompt.is_empty() {
-                    self.terminal_log.push_str(&format!("
-[18:50:05] User Instruction: {}", self.user_prompt));
-                    self.user_prompt.clear();
+            "submit_work" => {
+                if !self.work_prompt.is_empty() {
+                    self.task_status_title = "1s作業中".to_owned();
+                    self.task_status_desc = format!("Processing: {}", self.work_prompt);
+                    self.response_text.push_str(&format!("\n\nユーザー指示: {}\n処理を開始しました。", self.work_prompt));
+                    self.work_prompt.clear();
                 }
             }
-            "approve_diff" => {
-                self.terminal_log.push_str("
-[18:50:10] Code changes approved & merged into main branch!");
-                self.active_page = Page::Agents;
-            }
-            "reject_diff" => {
-                self.terminal_log.push_str("
-[18:50:12] Code changes rejected. Requesting agent revision...");
-                self.active_page = Page::Agents;
+            "apply_now" => {
+                self.active_view = ViewMode::Chat;
+                self.task_status_title = "完了".to_owned();
+                self.task_status_desc = "変更をローカルファイルに反映しました".to_owned();
             }
             _ => {}
         }
@@ -160,38 +129,38 @@ impl App for AmeCodexApp {
 
     fn theme(&self) -> Theme {
         Theme {
-            panel_radius: 6.0,
+            panel_radius: 8.0,
             panel_padding_x: 10.0,
             panel_padding_y: 6.0,
-            control_radius: 5.0,
-            input_radius: 5.0,
-            // Balanced neutral darks (Linear / macOS Xcode style)
-            background: Color::from_rgb8(20, 21, 24),
-            surface: Color::from_rgb8(28, 30, 34),
-            surface_border: Color::from_rgb8(42, 45, 52),
-            text: Color::from_rgb8(238, 240, 244),
-            secondary_text: Color::from_rgb8(148, 152, 163),
-            placeholder_text: Color::from_rgb8(108, 112, 122),
-            // Refined subtle white/neutral primary accent
-            accent: Color::from_rgb8(235, 238, 245),
-            accent_hover: Color::from_rgb8(255, 255, 255),
-            accent_pressed: Color::from_rgb8(210, 214, 222),
-            accent_text: Color::from_rgb8(18, 19, 22),
-            // Discreet secondary button style
-            secondary_button: Color::from_rgb8(33, 35, 40),
-            secondary_button_hover: Color::from_rgb8(42, 45, 52),
-            secondary_button_pressed: Color::from_rgb8(48, 52, 60),
-            secondary_button_text: Color::from_rgb8(205, 209, 218),
-            destructive_button: Color::from_rgb8(60, 30, 32),
-            destructive_button_hover: Color::from_rgb8(75, 36, 40),
-            destructive_button_pressed: Color::from_rgb8(90, 42, 48),
+            control_radius: 8.0,
+            input_radius: 8.0,
+            // Accurate ChatGPT Dark Palette (Warm dark charcoal, subtle borders)
+            background: Color::from_rgb8(23, 23, 23),
+            surface: Color::from_rgb8(33, 33, 33),
+            surface_border: Color::from_rgb8(45, 45, 45),
+            text: Color::from_rgb8(236, 236, 236),
+            secondary_text: Color::from_rgb8(166, 166, 166),
+            placeholder_text: Color::from_rgb8(130, 130, 130),
+            // Blue pill accent matching the screenshot "続け" button (#1D4ED8 / #2563EB)
+            accent: Color::from_rgb8(37, 99, 235),
+            accent_hover: Color::from_rgb8(59, 130, 246),
+            accent_pressed: Color::from_rgb8(29, 78, 216),
+            accent_text: Color::from_rgb8(255, 255, 255),
+            // Discreet secondary pill button (almost transparent / dark surface)
+            secondary_button: Color::from_rgb8(38, 38, 38),
+            secondary_button_hover: Color::from_rgb8(48, 48, 48),
+            secondary_button_pressed: Color::from_rgb8(58, 58, 58),
+            secondary_button_text: Color::from_rgb8(218, 218, 218),
+            destructive_button: Color::from_rgb8(70, 30, 30),
+            destructive_button_hover: Color::from_rgb8(85, 35, 35),
+            destructive_button_pressed: Color::from_rgb8(100, 40, 40),
             destructive_text: Color::from_rgb8(255, 160, 160),
-            disabled_button: Color::from_rgb8(26, 27, 30),
-            disabled_text: Color::from_rgb8(90, 93, 102),
-            input_background: Color::from_rgb8(16, 17, 19),
-            input_border: Color::from_rgb8(40, 43, 50),
-            selection: Color::from_rgba8(255, 255, 255, 40),
-            focus_ring: Color::from_rgb8(120, 126, 140),
+            disabled_button: Color::from_rgb8(30, 30, 30),
+            disabled_text: Color::from_rgb8(100, 100, 100),
+            input_background: Color::from_rgb8(42, 42, 42),
+            input_border: Color::from_rgb8(55, 55, 55),
+            selection: Color::from_rgba8(37, 99, 235, 80),
+            focus_ring: Color::from_rgb8(59, 130, 246),
         }
     }
 
@@ -234,49 +203,16 @@ mod tests {
     }
 
     #[test]
-    fn page_navigation_switches_active_page_and_updates_bindings() {
+    fn thread_switching_updates_active_project_and_thread() {
         let mut app = AmeCodexApp::new().unwrap();
-        assert_eq!(app.active_page, Page::Agents);
-        assert_eq!(app.ui.state("is_agents_page"), Some(&Value::Bool(true)));
+        assert_eq!(app.active_project, "yureru");
 
-        // Navigate to Diff page
-        invoke(&mut app, "nav_diff", None);
-        assert_eq!(app.active_page, Page::Diff);
-        assert_eq!(app.ui.state("is_diff_page"), Some(&Value::Bool(true)));
-        assert_eq!(app.ui.state("is_agents_page"), Some(&Value::Bool(false)));
+        invoke(&mut app, "select_thread_kagari_app", None);
+        assert_eq!(app.active_project, "Kagari");
+        assert_eq!(app.active_thread, "computeruseを使ってアプリを作成");
 
-        // Navigate to In-App Preview page
-        invoke(&mut app, "nav_preview", None);
-        assert_eq!(app.active_page, Page::Preview);
-        assert_eq!(app.ui.state("is_preview_page"), Some(&Value::Bool(true)));
-
-        // Navigate to Settings page
-        invoke(&mut app, "nav_settings", None);
-        assert_eq!(app.active_page, Page::Settings);
-        assert_eq!(app.ui.state("is_settings_page"), Some(&Value::Bool(true)));
-
-        // Return to Agents page
-        invoke(&mut app, "nav_agents", None);
-        assert_eq!(app.active_page, Page::Agents);
-        assert_eq!(app.ui.state("is_agents_page"), Some(&Value::Bool(true)));
-    }
-
-    #[test]
-    fn command_palette_and_new_agent_modal_toggle_cleanly() {
-        let mut app = AmeCodexApp::new().unwrap();
-        assert!(!app.show_command_palette);
-        assert!(!app.show_new_agent_modal);
-
-        // Toggle Command Palette
-        invoke(&mut app, "toggle_palette", None);
-        assert!(app.show_command_palette);
-
-        // Open New Agent Modal
-        invoke(&mut app, "open_new_agent_modal", None);
-        assert!(app.show_new_agent_modal);
-
-        // Close New Agent Modal
-        invoke(&mut app, "close_new_agent_modal", None);
-        assert!(!app.show_new_agent_modal);
+        invoke(&mut app, "tab_diff", None);
+        assert_eq!(app.active_view, ViewMode::Diff);
+        assert_eq!(app.ui.state("is_diff_view"), Some(&Value::Bool(true)));
     }
 }

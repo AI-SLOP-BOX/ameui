@@ -1,8 +1,8 @@
 app AmeCodexApp {
   window {
-    title: "✦ Ame Codex Command Center"
-    size: 1180, 780
-    min_size: 760, 520
+    title: "Codex"
+    size: 1200, 800
+    min_size: 800, 560
   }
   theme dark;
 
@@ -11,309 +11,263 @@ app AmeCodexApp {
     gap: 8
   }
 
-  workspace {
-    persist: [window_geometry, pane_sizes, active_tab]
-    restore: on_launch
-  }
-
-  shortcut_conflict {
-    strategy: last_wins
-    log_conflicts: true
-  }
-
-  material SubduedGlassMat {
+  material DockMat {
     kind: liquid_glass
-    blur: 16
-    refraction: 10
+    blur: 20
+    refraction: 12
     specular_border: 1
   }
 
-  material CardBorderMat {
-    kind: gradient_border
-    border_width: 1
-  }
+  bind is_chat_view: Bool = true;
+  bind is_diff_view: Bool = false;
+  bind is_browser_view: Bool = false;
 
-  setting default_model: String = "o3-mini" { label: "AI Reasoning Model"; }
-  setting sandbox_exec: Bool = true { label: "Sandbox Execution Policy"; }
-  setting auto_diff_review: Bool = true { label: "Auto Diff Review on Step"; }
+  bind active_project: String = "yureru";
+  bind active_thread: String = "レビューして問題を修正";
+  bind model_name: String = "GPT-6 Luna 中";
+  bind access_mode: String = "フルアクセス";
 
-  bind active_page: String = "agents";
-  bind is_agents_page: Bool = true;
-  bind is_diff_page: Bool = false;
-  bind is_preview_page: Bool = false;
-  bind is_settings_page: Bool = false;
+  bind work_prompt: String = "";
+  bind task_status_title: String = "5s作業中";
+  bind task_status_desc: String = "Checking desktop compact layout";
+  bind response_text: String = "の「次のコンテンツ」ボタンに集約しています。このボタンからは必ずキュータブを開くようにしました。\n\nプレゼンテーション全体の静的解析と差分チェックは通っています。";
 
-  bind active_agent_id: String = "agent-102";
-  bind agent_status_text: String = "Refactoring GPU Ping-Pong Textures";
-  bind agent_substate: String = "Running cargo check...";
-  bind agent_progress: Int = 68;
+  bind diff_old: String = "- pub fn render_queue() {\n-     open_tab(\"queue\");\n- }";
+  bind diff_new: String = "+ pub fn render_queue_v2() {\n+     open_queue_tab_strictly();\n+ }";
 
-  bind user_prompt: String = "";
-  bind current_diff_old: String = "- pub fn render_effects(&mut self) -> Result<(), RenderError>\n-     let ping = self.texture_pool.acquire();\n-     let pong = self.texture_pool.acquire();";
-  bind current_diff_new: String = "+ pub fn render_effects_v2(&mut self, depth: u32) -> Result<(), RenderError>\n+     let (ping, pong) = self.texture_pool.acquire_dual_ping_pong(depth)?;";
+  action select_thread_yureru;
+  action select_thread_scroll;
+  action select_thread_safari;
+  action select_thread_kagari_review;
+  action select_thread_kagari_app;
+  action select_thread_hirari;
 
-  bind terminal_log: String = "[18:42:01] Agent spawned with task #102\n[18:42:04] Analyzing GPU slot memory limits\n[18:42:08] Modified src/core/effect_plugin.rs\n[18:42:15] Executing cargo test --lib...\n[18:42:18] Test passed (1,241 tests ok)\n[18:42:20] Ready for code review.";
+  action tab_chat;
+  action tab_diff;
+  action tab_browser;
 
-  bind show_command_palette: Bool = false;
-  bind show_new_agent_modal: Bool = false;
-  bind new_task_title: String = "";
+  action click_continue;
+  action submit_work;
+  action apply_now;
 
-  action nav_agents;
-  action nav_diff;
-  action nav_preview;
-  action nav_settings;
-  action toggle_palette;
-  action open_new_agent_modal;
-  action close_new_agent_modal;
-  action submit_prompt;
-  action approve_diff;
-  action reject_diff;
-
-  shortcut Primary "K" action toggle_palette;
-  shortcut Primary "N" action open_new_agent_modal;
-  shortcut Primary "1" action nav_agents;
-  shortcut Primary "2" action nav_diff;
-  shortcut Primary "3" action nav_preview;
-  shortcut Primary "4" action nav_settings;
+  shortcut Primary "1" action tab_chat;
+  shortcut Primary "2" action tab_diff;
+  shortcut Primary "3" action tab_browser;
+  shortcut Primary "Return" action submit_work;
 
   view {
-    ManagedOverlay(new_agent_dialog, modal: true, escape: true, focus_return: true) {
-      base: ManagedOverlay(command_palette, modal: true, escape: true, focus_return: true) {
-        base: VStack(spacing: 0) {
-          // Top Navigation & Header Bar (Subtle dark neutral bar)
-          HStack(spacing: 12) {
-            HStack(spacing: 8) {
-              Text("✦ Codex")
-              Caption("v0.3")
-            }
+    HStack(spacing: 0) {
+      // 1. Far Left Activity Bar (Slim Icon Strip)
+      VStack(spacing: 16) {
+        Button("⌂", action: tab_chat, tone: primary, size: small)
+        Button("💬", action: tab_chat, tone: secondary, size: small)
+        Button("⏱", action: tab_chat, tone: secondary, size: small)
+        Button("▤", action: tab_diff, tone: secondary, size: small)
+        Button("@", action: tab_chat, tone: secondary, size: small)
+        Button("···", action: tab_chat, tone: secondary, size: small)
+        Button("⊞", action: tab_browser, tone: secondary, size: small)
 
-            Spacer
+        Spacer
 
-            HStack(spacing: 4) {
-              If(is_agents_page) {
-                Button("Agents (1)", action: nav_agents, tone: primary, size: small)
-              } else {
-                Button("Agents (1)", action: nav_agents, tone: secondary, size: small)
-              }
-              If(is_diff_page) {
-                Button("Diff & Review (2)", action: nav_diff, tone: primary, size: small)
-              } else {
-                Button("Diff & Review (2)", action: nav_diff, tone: secondary, size: small)
-              }
-              If(is_preview_page) {
-                Button("In-App Preview (3)", action: nav_preview, tone: primary, size: small)
-              } else {
-                Button("In-App Preview (3)", action: nav_preview, tone: secondary, size: small)
-              }
-              If(is_settings_page) {
-                Button("Settings (4)", action: nav_settings, tone: primary, size: small)
-              } else {
-                Button("Settings (4)", action: nav_settings, tone: secondary, size: small)
-              }
-            }
-
-            Spacer
-
-            HStack(spacing: 8) {
-              Button("+ New Agent (⌘N)", action: open_new_agent_modal, tone: primary, size: small)
-              Button("Palette (⌘K)", action: toggle_palette, tone: secondary, size: small)
-            }
-          }
-          .padding(10)
-          .material(SubduedGlassMat)
-
-          // Main Page Content Switching
-          If(is_agents_page) {
-            HStack(spacing: 0) {
-              // Left Agent List Sidebar
-              VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                  Caption("Active Agents (3)")
-                  Spacer
-                  Caption("1 running")
-                }
-
-                Card {
-                  VStack(spacing: 6) {
-                    HStack(spacing: 6) {
-                      Text("▶ #102")
-                      Text("GPU Ping-Pong")
-                      Spacer
-                      Caption("68%")
-                    }
-                    Caption("Refactoring memory pool slots")
-                    ProgressBar(agent_progress)
-                  }
-                }
-                .material(CardBorderMat)
-
-                Card {
-                  VStack(spacing: 4) {
-                    HStack(spacing: 6) {
-                      Text("✓ #101")
-                      Text("Twirl FX Anchor")
-                      Spacer
-                      Caption("Done")
-                    }
-                    Caption("Center anchor guide updated")
-                  }
-                }
-
-                Card {
-                  VStack(spacing: 4) {
-                    HStack(spacing: 6) {
-                      Text("✓ #100")
-                      Text("Shader Lint Fix")
-                      Spacer
-                      Caption("Done")
-                    }
-                    Caption("0 clippy warnings")
-                  }
-                }
-
-                Spacer
-              }
-              .frame(width: 280)
-              .padding(12)
-
-              // Right Inspector & Execution Feed
-              VStack(spacing: 12) {
-                HStack(spacing: 8) {
-                  VStack(spacing: 2) {
-                    Text("Agent #102: GPU Ping-Pong Textures")
-                    Caption("Status: Running cargo check & test validation")
-                  }
-                  Spacer
-                  Button("Review Diff", action: nav_diff, tone: secondary, size: small)
-                }
-
-                Card {
-                  VStack(spacing: 6) {
-                    Caption("Execution Log / Timeline")
-                    TextArea(terminal_log, "Logs...", 360)
-                  }
-                }
-
-                CompositeInput("Instruction") {
-                  TextField(user_prompt, "エージェントへ指示を入力 (例: 境界チェックを追加して)...", action: submit_prompt)
-                  Button("Send Instruction ⏎", action: submit_prompt, tone: primary, size: small)
-                }
-              }
-              .padding(12)
-            }
-          }
-
-          If(is_diff_page) {
-            VStack(spacing: 12) {
-              HStack(spacing: 12) {
-                VStack(spacing: 2) {
-                  Text("Reviewing: src/core/effect_plugin.rs")
-                  Caption("+14 lines, -8 lines across 2 functions")
-                }
-                Spacer
-                Button("Reject Changes", action: reject_diff, tone: secondary, size: small)
-                Button("Approve & Merge", action: approve_diff, tone: primary, size: small)
-              }
-              .padding(12)
-
-              SyncScroll([diff_original, diff_modified], mode: proportional) {
-                HStack(spacing: 12) {
-                  Card {
-                    VStack(spacing: 6) {
-                      Caption("Original (-)")
-                      TextArea(current_diff_old, "Original", 440)
-                    }
-                  }
-                  Card {
-                    VStack(spacing: 6) {
-                      Caption("Modified (+)")
-                      TextArea(current_diff_new, "Modified", 440)
-                    }
-                  }
-                }
-              }
-              .padding(12)
-            }
-          }
-
-          If(is_preview_page) {
-            VStack(spacing: 12) {
-              HStack(spacing: 12) {
-                Text("In-App Web / Canvas Visual Preview")
-                Spacer
-                Button("Annotate Target Element", action: submit_prompt, tone: secondary, size: small)
-              }
-              .padding(12)
-
-              Card {
-                VStack(spacing: 12) {
-                  Caption("Viewport Live Output (Vello / wgpu Compositor)")
-                  Caption("画面上の要素をクリックして修正指示をピン留めできます")
-                  Card {
-                    VStack(spacing: 16) {
-                      Text("Interactive UI Render Target")
-                    }
-                  }
-                  .frame(height: 380)
-                  .material(CardBorderMat)
-                }
-              }
-              .padding(12)
-            }
-          }
-
-          If(is_settings_page) {
-            VStack(spacing: 16) {
-              Text("Agent & Workspace Preferences")
-
-              Card {
-                VStack(spacing: 10) {
-                  Text("Reasoning Model & Sandbox Configuration")
-                  Caption("Model: o3-mini (High-reasoning, low latency)")
-                  Caption("Sandbox: Enabled (File write requires diff approval)")
-                  Caption("Auto Diff Review: Enabled")
-                }
-              }
-              .padding(16)
-
-              Spacer
-            }
-            .padding(16)
-          }
-        }
-        .toast(on_success: "Task executed successfully", on_failure: "Execution failed")
-        overlay: If(show_command_palette) {
-          Card {
-            VStack(spacing: 12) {
-              Text("⌘ Command Palette")
-              TextField(user_prompt, "Type a command or agent task...", action: submit_prompt)
-              HStack(spacing: 8) {
-                Button("Spawn Refactoring Agent", action: open_new_agent_modal, tone: secondary, size: small)
-                Button("Switch to Diff Page", action: nav_diff, tone: secondary, size: small)
-                Button("Close (Esc)", action: toggle_palette, tone: secondary, size: small)
-              }
-            }
-          }
-          .material(SubduedGlassMat)
-        }
+        Button("↓", action: tab_chat, tone: secondary, size: small)
+        Button("HI", action: tab_chat, tone: secondary, size: small)
       }
-      overlay: If(show_new_agent_modal) {
-        Card {
-          VStack(spacing: 12) {
-            Text("＋ Create New Autonomous Agent")
-            TextField(new_task_title, "Task Title...", action: submit_prompt)
-            CompositeInput("Agent Parameters") {
-              Caption("Model: o3-mini")
-              Caption("Timeout: 300s")
+      .frame(width: 44)
+      .padding(8)
+
+      // 2. Sidebar: Projects & Threads Tree
+      VStack(spacing: 10) {
+        // App header & New Chat
+        HStack(spacing: 8) {
+          Text("ChatGPT ∨")
+          Spacer
+          Caption("🔔")
+          Caption("🔍")
+        }
+        .padding(4)
+
+        Button("✎  新しいチャット", action: select_thread_yureru, tone: secondary, size: small)
+
+        VStack(spacing: 4) {
+          Caption("ピン留め")
+          Button("このサイトの穴を探す", action: select_thread_yureru, tone: secondary, size: small)
+          Button("jimwork.jp アプリ評価", action: select_thread_yureru, tone: secondary, size: small)
+          Button("コード確認回答", action: select_thread_yureru, tone: secondary, size: small)
+        }
+
+        VStack(spacing: 4) {
+          Caption("プロジェクト")
+
+          // Project: yureru
+          VStack(spacing: 2) {
+            HStack(spacing: 4) {
+              Caption("📁")
+              Caption("yureru")
             }
-            HStack(spacing: 8) {
-              Spacer
-              Button("Cancel", action: close_new_agent_modal, tone: secondary, size: small)
-              Button("Launch Agent 🚀", action: submit_prompt, tone: primary, size: small)
+            Button("レビューして問題を修正  ⟳", action: select_thread_yureru, tone: primary, size: small)
+          }
+
+          // Project: 無題
+          VStack(spacing: 2) {
+            HStack(spacing: 4) {
+              Caption("📁")
+              Caption("無題")
             }
+            Button("Scroll Reverserを設定", action: select_thread_scroll, tone: secondary, size: small)
+            Button("Safariのターミナル制限を解除", action: select_thread_safari, tone: secondary, size: small)
+          }
+
+          // Project: Kagari
+          VStack(spacing: 2) {
+            HStack(spacing: 4) {
+              Caption("📁")
+              Caption("Kagari")
+            }
+            Button("レビューを依頼する", action: select_thread_kagari_review, tone: secondary, size: small)
+            Button("computeruseを使ってアプリを作成", action: select_thread_kagari_app, tone: secondary, size: small)
+          }
+
+          // Project: Hirari
+          VStack(spacing: 2) {
+            HStack(spacing: 4) {
+              Caption("📁")
+              Caption("Hirari")
+            }
+            Button("Remove unreachable C++ tests", action: select_thread_hirari, tone: secondary, size: small)
           }
         }
-        .material(SubduedGlassMat)
+
+        Spacer
+      }
+      .frame(width: 240)
+      .padding(10)
+
+      // 3. Main Conversation & Agent Workspace Area
+      VStack(spacing: 0) {
+        // Top Toolbar: View Toggles (Chat / Diff / Web Preview)
+        HStack(spacing: 8) {
+          Caption("{active_project} / {active_thread}")
+          Spacer
+          If(is_chat_view) {
+            Button("Chat", action: tab_chat, tone: primary, size: small)
+          } else {
+            Button("Chat", action: tab_chat, tone: secondary, size: small)
+          }
+          If(is_diff_view) {
+            Button("Diff Review", action: tab_diff, tone: primary, size: small)
+          } else {
+            Button("Diff Review", action: tab_diff, tone: secondary, size: small)
+          }
+          If(is_browser_view) {
+            Button("In-App Browser", action: tab_browser, tone: primary, size: small)
+          } else {
+            Button("In-App Browser", action: tab_browser, tone: secondary, size: small)
+          }
+        }
+        .padding(10)
+
+        // Main Center Area (Switching between Chat, Diff, and In-App Browser)
+        If(is_chat_view) {
+          VStack(spacing: 16) {
+            // Agent Response Block with Continue Pill
+            VStack(spacing: 12) {
+              HStack(spacing: 12) {
+                Spacer
+                Button("続け", action: click_continue, tone: primary, size: small)
+              }
+              TextArea(response_text, "Response", 160)
+            }
+
+            // Real-time Agent Step Progress Indicator (e.g. "5s作業中 Checking desktop compact layout")
+            Card {
+              VStack(spacing: 4) {
+                HStack(spacing: 8) {
+                  Caption("{task_status_title}")
+                  Spacer
+                }
+                Text("{task_status_desc}")
+              }
+            }
+
+            Spacer
+
+            // Floating Bottom Dock (Work Mode Input Container)
+            Card {
+              VStack(spacing: 8) {
+                // Dock Top Bar: Shortcut / Quick Action
+                HStack(spacing: 8) {
+                  Caption("⇋  続け")
+                  Spacer
+                  Button("↳ 今すぐ反映", action: apply_now, tone: secondary, size: small)
+                  Caption("🗑")
+                  Caption("···")
+                }
+
+                // Main Multiline Prompt Input
+                TextField(work_prompt, "Work モードで作成", action: submit_work)
+
+                // Dock Bottom Control Strip
+                HStack(spacing: 8) {
+                  Caption("＋")
+                  Caption("ⓘ フルアクセス")
+                  Spacer
+                  Caption("○")
+                  Caption("{model_name}")
+                  Caption("∨")
+                  Caption("🎙")
+                  Button("■", action: submit_work, tone: primary, size: small)
+                }
+              }
+            }
+            .material(DockMat)
+          }
+          .padding(16)
+        }
+
+        If(is_diff_view) {
+          VStack(spacing: 12) {
+            HStack(spacing: 12) {
+              Text("Git Diff: src/presentation/queue_tab.rs")
+              Spacer
+              Button("今すぐ反映", action: apply_now, tone: primary, size: small)
+            }
+            SyncScroll([diff_view_old, diff_view_new], mode: proportional) {
+              HStack(spacing: 12) {
+                Card {
+                  VStack(spacing: 6) {
+                    Caption("Original (-)")
+                    TextArea(diff_old, "Original", 500)
+                  }
+                }
+                Card {
+                  VStack(spacing: 6) {
+                    Caption("Modified (+)")
+                    TextArea(diff_new, "Modified", 500)
+                  }
+                }
+              }
+            }
+          }
+          .padding(16)
+        }
+
+        If(is_browser_view) {
+          VStack(spacing: 12) {
+            HStack(spacing: 12) {
+              Text("In-App Browser & Computer Use")
+              Spacer
+              Caption("http://localhost:3000")
+            }
+            Card {
+              VStack(spacing: 20) {
+                Text("Rendered Page Live Preview")
+                Caption("要素をクリックして修正指示を直接送信できます")
+              }
+            }
+            .frame(height: 520)
+          }
+          .padding(16)
+        }
       }
     }
   }
