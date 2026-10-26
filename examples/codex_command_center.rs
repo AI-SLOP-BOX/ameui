@@ -1,6 +1,6 @@
 //! Ame Codex Command Center - Exact OpenAI Codex Desktop Interface Reproduction.
-//! Replaces all emoji and crude buttons with precision inline SVG vector icons,
-//! accurate pill containers, smooth dark-charcoal hierarchy, and floating work dock.
+//! Features Noto Sans font family, accurate sidebar/chat canvas contrast,
+//! full vertical space utilization, and precision inline SVG vector icons.
 
 use ame_ui::{
     app::{self, App, WindowConfig},
@@ -128,38 +128,46 @@ impl App for AmeCodexApp {
         None
     }
 
+    /// Primary font family requested: Noto Sans (fallback CJK JP)
+    fn font_family(&self) -> Option<&str> {
+        Some("Noto Sans")
+    }
+
     fn theme(&self) -> Theme {
         Theme {
-            panel_radius: 10.0,
-            panel_padding_x: 12.0,
-            panel_padding_y: 8.0,
-            control_radius: 16.0,
-            input_radius: 12.0,
-            // Accurate ChatGPT Dark Palette (Warm dark charcoal, subtle borders)
-            background: Color::from_rgb8(23, 23, 23),
-            surface: Color::from_rgb8(33, 33, 33),
-            surface_border: Color::from_rgb8(44, 44, 44),
-            text: Color::from_rgb8(236, 236, 236),
-            secondary_text: Color::from_rgb8(166, 166, 166),
-            placeholder_text: Color::from_rgb8(130, 130, 130),
-            // Blue pill accent matching the screenshot "続け" button (#2563EB)
+            panel_radius: 8.0,
+            panel_padding_x: 10.0,
+            panel_padding_y: 6.0,
+            control_radius: 8.0,
+            input_radius: 8.0,
+            // Main canvas background (#18181B - warm deep dark charcoal)
+            background: Color::from_rgb8(24, 24, 27),
+            // Sidebar background (#212124 - clearly distinct higher surface)
+            surface: Color::from_rgb8(33, 33, 36),
+            surface_border: Color::from_rgb8(45, 45, 48),
+            // High visibility primary text
+            text: Color::from_rgb8(242, 242, 245),
+            // Subdued clean secondary text (#8E8E93)
+            secondary_text: Color::from_rgb8(142, 142, 147),
+            placeholder_text: Color::from_rgb8(120, 120, 126),
+            // Blue pill accent (#2563EB)
             accent: Color::from_rgb8(37, 99, 235),
             accent_hover: Color::from_rgb8(59, 130, 246),
             accent_pressed: Color::from_rgb8(29, 78, 216),
             accent_text: Color::from_rgb8(255, 255, 255),
-            // Discreet secondary pill button
-            secondary_button: Color::from_rgb8(36, 36, 36),
-            secondary_button_hover: Color::from_rgb8(46, 46, 46),
-            secondary_button_pressed: Color::from_rgb8(56, 56, 56),
-            secondary_button_text: Color::from_rgb8(218, 218, 218),
+            // Active thread & secondary button pill (#2F3034)
+            secondary_button: Color::from_rgb8(47, 48, 52),
+            secondary_button_hover: Color::from_rgb8(56, 58, 63),
+            secondary_button_pressed: Color::from_rgb8(42, 43, 47),
+            secondary_button_text: Color::from_rgb8(235, 235, 240),
             destructive_button: Color::from_rgb8(70, 30, 30),
             destructive_button_hover: Color::from_rgb8(85, 35, 35),
             destructive_button_pressed: Color::from_rgb8(100, 40, 40),
             destructive_text: Color::from_rgb8(255, 160, 160),
             disabled_button: Color::from_rgb8(30, 30, 30),
             disabled_text: Color::from_rgb8(100, 100, 100),
-            input_background: Color::from_rgb8(38, 38, 38),
-            input_border: Color::from_rgb8(48, 48, 48),
+            input_background: Color::from_rgb8(34, 34, 37),
+            input_border: Color::from_rgb8(48, 48, 52),
             selection: Color::from_rgba8(37, 99, 235, 80),
             focus_ring: Color::from_rgb8(59, 130, 246),
         }
