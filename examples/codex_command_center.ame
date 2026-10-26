@@ -1,8 +1,8 @@
 app AmeCodexApp {
   window {
     title: "Codex"
-    size: 1300, 860
-    min_size: 920, 620
+    size: 1320, 860
+    min_size: 960, 640
   }
   theme dark;
 
@@ -15,156 +15,123 @@ app AmeCodexApp {
     kind: custom
   }
 
-  material ActivePillMat {
+  material WorkDockMat {
     kind: custom
   }
 
-  material DockMat {
+  material SegmentPillMat {
     kind: custom
   }
 
-  bind is_chat_view: Bool = true;
-  bind is_diff_view: Bool = false;
+  bind is_work_mode: Bool = true;
+  bind is_chat_mode: Bool = false;
 
-  bind active_project: String = "yureru";
-  bind active_thread: String = "レビューして問題を修正";
-  bind model_name: String = "GPT-6 Luna 中";
+  bind model_name: String = "GPT-6.1 Sol 軽";
   bind access_mode: String = "フルアクセス";
-
   bind work_prompt: String = "";
-  bind task_status_title: String = "1m 28s作業中";
-  bind p1_text: String = "ダークモード全体の色設計を見直します。背景を真っ黒から少し明るいチャコールに、本文の白をやわらかいグレーに寄せつつ、選択中・補助文字の見分けやすさは保ちます。";
-  bind step1_text: String = "ファイルを編集しました  ファイルを読み込む  コマンドを実行しました";
-  bind p2_text: String = "基調色は真っ黒と純白の組み合わせをやめ、背景とカードを段階的なチャコールに、本文を少し落ち着いた明るい白にしました。常時見える再生バーの文字・アイコン・スライダーも同じ色に揃えています。読みやすさを確認するため、テーマのコントラスト検査も回します。";
-  bind step2_text: String = "コマンドを実行中";
 
-  bind diff_old: String = "- pub fn render_queue() {\n-     open_tab(\"queue\");\n- }";
-  bind diff_new: String = "+ pub fn render_queue_v2() {\n+     open_queue_tab_strictly();\n+ }";
+  bind pinned_open: Bool = false;
+  bind projects_open: Bool = true;
+  bind recents_open: Bool = true;
 
-  action select_thread_yureru;
-  action select_thread_scroll;
-  action select_thread_safari;
-  action select_thread_kagari_review;
-  action select_thread_kagari_app;
-  action select_thread_hirari;
-
-  action tab_chat;
-  action tab_diff;
+  action toggle_mode_chat;
+  action toggle_mode_work;
+  action new_chat;
+  action toggle_pinned;
+  action toggle_projects;
+  action toggle_recents;
   action submit_work;
 
-  shortcut Primary "1" action tab_chat;
-  shortcut Primary "2" action tab_diff;
+  shortcut Primary "1" action toggle_mode_chat;
+  shortcut Primary "2" action toggle_mode_work;
+  shortcut Primary "N" action new_chat;
   shortcut Primary "Return" action submit_work;
 
   view {
     HStack(spacing: 0) {
-      // 1. Far Left Activity Bar (Darkest strip, exactly matches screenshot)
-      VStack(spacing: 20) {
+      // 1. Far Left Activity Bar (Darkest neutral strip)
+      VStack(spacing: 22) {
+        // Home icon with blue notification dot
         Svg("<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'><rect width='28' height='28' rx='8' fill='#2e3034'/><path d='M8 14.5L14 9.5L20 14.5V20H16V16H12V20H8V14.5Z' fill='#ffffff'/><circle cx='21.5' cy='7.5' r='3.5' fill='#2563eb'/></svg>", 28, 28)
 
+        // Cards / Canvas icon
         Svg("<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='#a0a0a5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='2' y='7' width='14' height='14' rx='3'/><path d='M8 3h11a3 3 0 0 1 3 3v11'/></svg>", 20, 20)
 
+        // Clock / History icon
         Svg("<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='#a0a0a5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='9'/><polyline points='12 7 12 12 15 14'/></svg>", 20, 20)
 
+        // Books / Library icon
         Svg("<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='#a0a0a5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a2.5 2.5 0 0 1-2.5-2.5Z'/><path d='M6 6h10'/><path d='M6 10h10'/></svg>", 20, 20)
 
+        // Mention / Plugins icon
         Svg("<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='#a0a0a5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='4'/><path d='M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8'/></svg>", 20, 20)
 
+        // Ellipsis icon
         Svg("<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='#a0a0a5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='1'/><circle cx='19' cy='12' r='1'/><circle cx='5' cy='12' r='1'/></svg>", 20, 20)
 
-        Svg("<svg xmlns='http://www.w3.org/2000/svg' width='22' height='2' viewBox='0 0 22 2'><line x1='0' y1='1' x2='22' y2='1' stroke='#333336' stroke-width='1'/></svg>", 22, 2)
+        // Separator
+        Svg("<svg xmlns='http://www.w3.org/2000/svg' width='20' height='2' viewBox='0 0 20 2'><line x1='0' y1='1' x2='20' y2='1' stroke='#333336' stroke-width='1'/></svg>", 20, 2)
 
+        // Apps / Integration icon
         Svg("<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='#a0a0a5' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='7' height='7' rx='2'/><rect x='14' y='3' width='7' height='7' rx='2'/><rect x='14' y='14' width='7' height='7' rx='2'/><rect x='3' y='14' width='7' height='7' rx='2'/></svg>", 20, 20)
 
         Spacer
 
-        Svg("<svg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'><circle cx='18' cy='18' r='16' fill='#2563eb'/><path d='M18 10v12m-5-4l5 5 5-5m-7 8h10' fill='none' stroke='#ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>", 36, 36)
+        // Blue circle download button
+        Svg("<svg xmlns='http://www.w3.org/2000/svg' width='34' height='34' viewBox='0 0 34 34'><circle cx='17' cy='17' r='16' fill='#2563eb'/><path d='M17 9v13m-5-4l5 5 5-5m-7 8h10' fill='none' stroke='#ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/></svg>", 34, 34)
+
+        // User avatar
+        Svg("<svg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'><circle cx='14' cy='14' r='13' fill='#c2410c'/><text x='14' y='18' text-anchor='middle' fill='#ffffff' font-size='11' font-family='Noto Sans' font-weight='bold'>HI</text></svg>", 28, 28)
       }
       .frame(width: 48)
       .padding(10)
 
-      // 2. Sidebar: Projects & Threads (Full height to edge, exact #212124 background)
+      // 2. Sidebar: True ChatGPT Codex Navigation Hierarchy
       Card {
-        VStack(spacing: 8) {
+        VStack(spacing: 14) {
+          // Top row: ChatGPT dropdown + Bell + Search
           HStack(spacing: 6) {
             Text("ChatGPT")
-            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='#909095' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>", 11, 11)
+            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>", 11, 11)
             Spacer
-            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='#909095' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9'/><path d='M13.73 21a2 2 0 0 1-3.46 0'/></svg>", 15, 15)
-            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='#909095' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='8'/><line x1='21' y1='21' x2='16.65' y2='16.65'/></svg>", 15, 15)
+            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9'/><path d='M13.73 21a2 2 0 0 1-3.46 0'/></svg>", 15, 15)
+            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='8'/><line x1='21' y1='21' x2='16.65' y2='16.65'/></svg>", 15, 15)
           }
-          .padding(4)
+          .padding(6)
 
+          // New Chat Action
           HStack(spacing: 8) {
             Svg("<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='#d9d9df' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 20h9'/><path d='M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z'/></svg>", 14, 14)
             Text("新しいチャット")
             Spacer
           }
+          .padding(8)
+
+          // Menu Section 1: ピン留め 〉
+          HStack(spacing: 6) {
+            Caption("ピン留め")
+            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='#777780' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='9 18 15 12 9 6'/></svg>", 10, 10)
+            Spacer
+          }
           .padding(6)
 
-          VStack(spacing: 5) {
-            HStack(spacing: 6) { Caption("ピン留め") Spacer }
-            HStack(spacing: 6) { Caption("このサイトの穴を探す") Spacer }
-            HStack(spacing: 6) { Caption("jimwork.jp アプリ評価") Spacer }
-            HStack(spacing: 6) { Caption("コード確認回答") Spacer }
+          // Menu Section 2: プロジェクト 〉 ●
+          HStack(spacing: 6) {
+            Caption("プロジェクト")
+            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='#777780' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='9 18 15 12 9 6'/></svg>", 10, 10)
+            Spacer
+            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='6' height='6' viewBox='0 0 6 6'><circle cx='3' cy='3' r='3' fill='#2563eb'/></svg>", 6, 6)
           }
-          .padding(4)
+          .padding(6)
 
-          VStack(spacing: 8) {
-            HStack(spacing: 6) { Caption("プロジェクト") Spacer }
-
-            // Project 1: yureru
-            VStack(spacing: 3) {
-              HStack(spacing: 6) {
-                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'/></svg>", 13, 13)
-                Caption("yureru")
-                Spacer
-              }
-
-              // Active Thread Pill matching screenshot exactly (#2F3034)
-              Card {
-                HStack(spacing: 8) {
-                  Text("レビューして問題を修正")
-                  Spacer
-                  Svg("<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='#a0a0a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M21 12a9 9 0 1 1-6.219-8.56'/></svg>", 14, 14)
-                }
-              }
-              .material(ActivePillMat)
-            }
-
-            // Project 2: 無題
-            VStack(spacing: 3) {
-              HStack(spacing: 6) {
-                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'/></svg>", 13, 13)
-                Caption("無題")
-                Spacer
-              }
-              HStack(spacing: 6) { Caption("Scroll Reverserを設定") Spacer }
-              HStack(spacing: 6) { Caption("Safariのターミナル制限を解除") Spacer }
-            }
-
-            // Project 3: Kagari
-            VStack(spacing: 3) {
-              HStack(spacing: 6) {
-                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'/></svg>", 13, 13)
-                Caption("Kagari")
-                Spacer
-              }
-              HStack(spacing: 6) { Caption("レビューを依頼する") Spacer }
-              HStack(spacing: 6) { Caption("computeruseを使ってアプリを作成") Spacer }
-              HStack(spacing: 6) { Caption("Review Kagari codebase") Spacer }
-            }
-
-            // Project 4: Hirari
-            VStack(spacing: 3) {
-              HStack(spacing: 6) {
-                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'/></svg>", 13, 13)
-                Caption("Hirari")
-                Spacer
-              }
-              HStack(spacing: 6) { Caption("Remove unreachable C++ tests") Spacer }
-            }
+          // Menu Section 3: 最近の項目 〉 ●
+          HStack(spacing: 6) {
+            Caption("最近の項目")
+            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='#777780' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='9 18 15 12 9 6'/></svg>", 10, 10)
+            Spacer
+            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='6' height='6' viewBox='0 0 6 6'><circle cx='3' cy='3' r='3' fill='#2563eb'/></svg>", 6, 6)
           }
+          .padding(6)
 
           Spacer
         }
@@ -173,64 +140,99 @@ app AmeCodexApp {
       .frame(width: 250)
       .material(SidebarMat)
 
-      // 3. Main Center Conversation & Agent View (Extends edge-to-edge, NO bottom gap)
+      // 3. Main Stage Canvas (True clean centered workspace matching screenshot exactly)
       VStack(spacing: 0) {
-        // Chat Content Timeline exactly matching the user's latest screenshot
-        VStack(spacing: 16) {
-          // Status line: "1m 28s作業中"
-          HStack(spacing: 8) {
-            Caption("{task_status_title}")
-            Spacer
-          }
-
-          // Paragraph 1
-          Text("{p1_text}")
-
-          // Step 1: "✎ ファイルを編集しました  ファイルを読み込む  コマンドを実行しました"
-          HStack(spacing: 8) {
-            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 20h9'/><path d='M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z'/></svg>", 14, 14)
-            Caption("{step1_text}")
-            Spacer
-          }
-
-          // Paragraph 2
-          Text("{p2_text}")
-
-          // Step 2: "コマンドを実行中"
-          HStack(spacing: 8) {
-            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><polyline points='4 17 10 11 4 5'/><line x1='12' y1='19' x2='20' y2='19'/></svg>", 14, 14)
-            Caption("{step2_text}")
-            Spacer
-          }
-
+        // Top Center Segmented Pill: [ Chat | Work ]
+        HStack(spacing: 0) {
           Spacer
-
-          // Floating Bottom Work Dock (Exactly matching screenshot #35363b container)
           Card {
-            VStack(spacing: 8) {
-              // Main Multiline Prompt Input (Transparent inside the dock)
+            HStack(spacing: 4) {
+              If(is_chat_mode) {
+                Button("Chat", action: toggle_mode_chat, tone: primary, size: small)
+              } else {
+                Button("Chat", action: toggle_mode_chat, tone: secondary, size: small)
+              }
+              If(is_work_mode) {
+                Button("Work", action: toggle_mode_work, tone: primary, size: small)
+              } else {
+                Button("Work", action: toggle_mode_work, tone: secondary, size: small)
+              }
+            }
+          }
+          .material(SegmentPillMat)
+          Spacer
+        }
+        .padding(16)
+
+        Spacer
+
+        // Centered Main Welcome Header: "何に取り組みましょうか？"
+        HStack(spacing: 0) {
+          Spacer
+          Title("何に取り組みましょうか？")
+          Spacer
+        }
+
+        Spacer
+
+        // Authentic Centered Floating Work Dock
+        HStack(spacing: 0) {
+          Spacer
+          Card {
+            VStack(spacing: 12) {
+              // Row 1: Multiline Prompt Input (Seamless, transparent inside dock)
               TextField(work_prompt, "Work モードで作成", action: submit_work)
 
-              // Bottom control row: + ⓘ フルアクセス   ○ GPT-6 Luna 中 ∨ 🎙 [■]
+              // Row 2: Controls (+, ⓘ フルアクセス, Model selector, Mic, Waveform circle button)
               HStack(spacing: 12) {
-                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='#d0d0d5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><line x1='12' y1='5' x2='12' y2='19'/><line x1='5' y1='12' x2='19' y2='12'/></svg>", 16, 16)
+                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='#d0d0d5' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'><line x1='12' y1='5' x2='12' y2='19'/><line x1='5' y1='12' x2='19' y2='12'/></svg>", 18, 18)
+
                 HStack(spacing: 4) {
                   Svg("<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='#f59e0b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='10'/><line x1='12' y1='8' x2='12' y2='12'/><line x1='12' y1='16' x2='12.01' y2='16'/></svg>", 14, 14)
                   Caption("フルアクセス")
                 }
+
                 Spacer
+
                 HStack(spacing: 6) {
-                  Svg("<svg xmlns='http://www.w3.org/2000/svg' width='13' height='13' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='2'><circle cx='12' cy='12' r='9'/></svg>", 13, 13)
                   Caption("{model_name}")
                   Svg("<svg xmlns='http://www.w3.org/2000/svg' width='11' height='11' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>", 11, 11)
                 }
-                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z'/><path d='M19 10v2a7 7 0 0 1-14 0v-2'/><line x1='12' y1='19' x2='12' y2='23'/><line x1='8' y1='23' x2='16' y2='23'/></svg>", 16, 16)
+
+                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='#a0a0a8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z'/><path d='M19 10v2a7 7 0 0 1-14 0v-2'/><line x1='12' y1='19' x2='12' y2='23'/><line x1='8' y1='23' x2='16' y2='23'/></svg>", 16, 16)
+
+                // Blue circle waveform icon button exactly matching screenshot
+                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'><circle cx='15' cy='15' r='14' fill='#2563eb'/><line x1='11' y1='11' x2='11' y2='19' stroke='#ffffff' stroke-width='2' stroke-linecap='round'/><line x1='15' y1='8' x2='15' y2='22' stroke='#ffffff' stroke-width='2' stroke-linecap='round'/><line x1='19' y1='11' x2='19' y2='19' stroke='#ffffff' stroke-width='2' stroke-linecap='round'/></svg>", 30, 30)
+              }
+
+              // Row 3: Bottom Action Toolbar (Projects, Files, Plugins, Browser)
+              HStack(spacing: 16) {
+                HStack(spacing: 6) {
+                  Svg("<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'/></svg>", 14, 14)
+                  Caption("プロジェクトを選択")
+                }
+
+                HStack(spacing: 6) {
+                  Svg("<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><path d='M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a2.5 2.5 0 0 1-2.5-2.5Z'/><path d='M6 6h10'/><path d='M6 10h10'/></svg>", 14, 14)
+                  Caption("ファイル")
+                }
+
+                HStack(spacing: 6) {
+                  Svg("<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><circle cx='12' cy='12' r='4'/><path d='M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8'/></svg>", 14, 14)
+                  Caption("プラグイン")
+                }
+
+                Spacer
+
+                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='#888890' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'><rect x='2' y='3' width='20' height='14' rx='2'/><line x1='8' y1='21' x2='16' y2='21'/><line x1='12' y1='17' x2='12' y2='21'/></svg>", 15, 15)
               }
             }
           }
-          .material(DockMat)
+          .frame(width: 680)
+          .material(WorkDockMat)
+          Spacer
         }
-        .padding(14)
+        .padding(24)
       }
     }
   }

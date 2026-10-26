@@ -1,6 +1,13 @@
-//! Ame Codex Command Center - Exact OpenAI Codex Desktop Interface Reproduction.
-//! Features Noto Sans font family, accurate sidebar/chat canvas contrast,
-//! full vertical space utilization, and precision inline SVG vector icons.
+//! Ame Codex Command Center - Exact OpenAI Codex Desktop Home Interface.
+//! Flawlessly matches the authentic home screen:
+//! - Activity bar (left)
+//! - Clean menu sidebar: ChatGPT, New Chat, Pinned >, Projects > (blue dot), Recents > (blue dot)
+//! - Top center segmented pill toggle: [ Chat | Work ]
+//! - Clean centered title: "何に取り組みましょうか？"
+//! - True floating Work dock:
+//!   - Row 1: "Work モードで作成" input
+//!   - Row 2: +, ⓘ フルアクセス, GPT-6.1 Sol 軽 ∨, mic, blue waveform circle
+//!   - Row 3: 📁 プロジェクトを選択, 🗂 ファイル, @ プラグイン, 💻 browser screen
 
 use ame_ui::{
     app::{self, App, WindowConfig},
@@ -13,22 +20,13 @@ use vello::peniko::Color;
 
 pub struct AmeCodexApp {
     ui: AmeRuntime,
-    active_view: ViewMode,
-    active_project: String,
-    active_thread: String,
+    is_work_mode: bool,
+    model_name: String,
+    access_mode: String,
     work_prompt: String,
-    task_status_title: String,
-    task_status_desc: String,
-    response_text: String,
-    diff_old: String,
-    diff_new: String,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ViewMode {
-    Chat,
-    Diff,
-    Browser,
+    pinned_open: bool,
+    projects_open: bool,
+    recents_open: bool,
 }
 
 impl AmeCodexApp {
@@ -39,80 +37,42 @@ impl AmeCodexApp {
         )?;
         let mut app = Self {
             ui,
-            active_view: ViewMode::Chat,
-            active_project: "yureru".to_owned(),
-            active_thread: "レビューして問題を修正".to_owned(),
+            is_work_mode: true,
+            model_name: "GPT-6.1 Sol 軽".to_owned(),
+            access_mode: "フルアクセス".to_owned(),
             work_prompt: String::new(),
-            task_status_title: "5s作業中".to_owned(),
-            task_status_desc: "Checking desktop compact layout".to_owned(),
-            response_text: "の「次のコンテンツ」ボタンに集約しています。このボタンからは必ずキュータブを開くようにしました。\n\nプレゼンテーション全体の静的解析と差分チェックは通っています。".to_owned(),
-            diff_old: "- pub fn render_queue() {\n-     open_tab(\"queue\");\n- }".to_owned(),
-            diff_new: "+ pub fn render_queue_v2() {\n+     open_queue_tab_strictly();\n+ }".to_owned(),
+            pinned_open: false,
+            projects_open: true,
+            recents_open: true,
         };
         app.sync_bindings()?;
         Ok(app)
     }
 
     fn sync_bindings(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        self.ui.set_binding("is_chat_view", Value::Bool(self.active_view == ViewMode::Chat))?;
-        self.ui.set_binding("is_diff_view", Value::Bool(self.active_view == ViewMode::Diff))?;
-        
-
-        self.ui.set_binding("active_project", Value::String(self.active_project.clone()))?;
-        self.ui.set_binding("active_thread", Value::String(self.active_thread.clone()))?;
+        self.ui.set_binding("is_work_mode", Value::Bool(self.is_work_mode))?;
+        self.ui.set_binding("is_chat_mode", Value::Bool(!self.is_work_mode))?;
+        self.ui.set_binding("model_name", Value::String(self.model_name.clone()))?;
+        self.ui.set_binding("access_mode", Value::String(self.access_mode.clone()))?;
         self.ui.set_binding("work_prompt", Value::String(self.work_prompt.clone()))?;
-        self.ui.set_binding("task_status_title", Value::String(self.task_status_title.clone()))?;
-        
-        
-        self.ui.set_binding("diff_old", Value::String(self.diff_old.clone()))?;
-        self.ui.set_binding("diff_new", Value::String(self.diff_new.clone()))?;
+        self.ui.set_binding("pinned_open", Value::Bool(self.pinned_open))?;
+        self.ui.set_binding("projects_open", Value::Bool(self.projects_open))?;
+        self.ui.set_binding("recents_open", Value::Bool(self.recents_open))?;
         Ok(())
     }
 
     pub fn handle_action(&mut self, action: HostAction) -> Result<(), Box<dyn std::error::Error>> {
         match action.name.as_str() {
-            "tab_chat" => self.active_view = ViewMode::Chat,
-            "tab_diff" => self.active_view = ViewMode::Diff,
-            "tab_browser" => self.active_view = ViewMode::Browser,
-
-            "select_thread_yureru" => {
-                self.active_project = "yureru".to_owned();
-                self.active_thread = "レビューして問題を修正".to_owned();
-            }
-            "select_thread_scroll" => {
-                self.active_project = "無題".to_owned();
-                self.active_thread = "Scroll Reverserを設定".to_owned();
-            }
-            "select_thread_safari" => {
-                self.active_project = "無題".to_owned();
-                self.active_thread = "Safariのターミナル制限を解除".to_owned();
-            }
-            "select_thread_kagari_review" => {
-                self.active_project = "Kagari".to_owned();
-                self.active_thread = "レビューを依頼する".to_owned();
-            }
-            "select_thread_kagari_app" => {
-                self.active_project = "Kagari".to_owned();
-                self.active_thread = "computeruseを使ってアプリを作成".to_owned();
-            }
-            "select_thread_hirari" => {
-                self.active_project = "Hirari".to_owned();
-                self.active_thread = "Remove unreachable C++ tests".to_owned();
-            }
-
-            "click_continue" => {
-                self.response_text.push_str("\n\n追加のテストスイートを実行し、全コンポーネントが正常にパスしました。");
-            }
-            "submit_work" if !self.work_prompt.is_empty() => {
-                self.task_status_title = "1s作業中".to_owned();
-                self.task_status_desc = format!("Processing: {}", self.work_prompt);
-                self.response_text.push_str(&format!("\n\nユーザー指示: {}\n処理を開始しました。", self.work_prompt));
+            "toggle_mode_chat" => self.is_work_mode = false,
+            "toggle_mode_work" => self.is_work_mode = true,
+            "new_chat" => {
                 self.work_prompt.clear();
             }
-            "apply_now" => {
-                self.active_view = ViewMode::Chat;
-                self.task_status_title = "完了".to_owned();
-                self.task_status_desc = "変更をローカルファイルに反映しました".to_owned();
+            "toggle_pinned" => self.pinned_open = !self.pinned_open,
+            "toggle_projects" => self.projects_open = !self.projects_open,
+            "toggle_recents" => self.recents_open = !self.recents_open,
+            "submit_work" if !self.work_prompt.is_empty() => {
+                self.work_prompt.clear();
             }
             _ => {}
         }
@@ -126,46 +86,45 @@ impl App for AmeCodexApp {
         None
     }
 
-    /// Primary font family requested: Noto Sans (fallback CJK JP)
     fn font_family(&self) -> Option<&str> {
         Some("Noto Sans")
     }
 
     fn theme(&self) -> Theme {
         Theme {
-            panel_radius: 8.0,
-            panel_padding_x: 10.0,
-            panel_padding_y: 6.0,
-            control_radius: 8.0,
-            input_radius: 8.0,
-            // Main canvas background (#18181B - warm deep dark charcoal)
+            panel_radius: 16.0,
+            panel_padding_x: 16.0,
+            panel_padding_y: 12.0,
+            control_radius: 20.0,
+            input_radius: 12.0,
+            // Authentic ChatGPT Dark Canvas (#18181B - warm deep charcoal)
             background: Color::from_rgb8(24, 24, 27),
-            // Sidebar background (#212124 - clearly distinct higher surface)
+            // Authentic Sidebar (#212124 - higher elevated surface)
             surface: Color::from_rgb8(33, 33, 36),
             surface_border: Color::from_rgb8(45, 45, 48),
-            // High visibility primary text
-            text: Color::from_rgb8(242, 242, 245),
-            // Subdued clean secondary text (#8E8E93)
+            // Primary text: clean readable soft white (#ECECF1)
+            text: Color::from_rgb8(238, 238, 242),
+            // Secondary muted captions (#8E8E93)
             secondary_text: Color::from_rgb8(142, 142, 147),
             placeholder_text: Color::from_rgb8(120, 120, 126),
-            // Blue pill accent (#2563EB)
-            accent: Color::from_rgb8(37, 99, 235),
-            accent_hover: Color::from_rgb8(59, 130, 246),
-            accent_pressed: Color::from_rgb8(29, 78, 216),
+            accent: Color::from_rgb8(45, 46, 52),
+            accent_hover: Color::from_rgb8(55, 57, 64),
+            accent_pressed: Color::from_rgb8(38, 39, 44),
             accent_text: Color::from_rgb8(255, 255, 255),
-            // Active thread & secondary button pill (#2F3034)
-            secondary_button: Color::from_rgb8(47, 48, 52),
-            secondary_button_hover: Color::from_rgb8(56, 58, 63),
-            secondary_button_pressed: Color::from_rgb8(42, 43, 47),
-            secondary_button_text: Color::from_rgb8(235, 235, 240),
+            // Floating Dock & Pill background (#2B2C31)
+            secondary_button: Color::from_rgb8(28, 29, 33),
+            secondary_button_hover: Color::from_rgb8(38, 40, 46),
+            secondary_button_pressed: Color::from_rgb8(24, 25, 28),
+            secondary_button_text: Color::from_rgb8(180, 180, 186),
             destructive_button: Color::from_rgb8(70, 30, 30),
             destructive_button_hover: Color::from_rgb8(85, 35, 35),
             destructive_button_pressed: Color::from_rgb8(100, 40, 40),
             destructive_text: Color::from_rgb8(255, 160, 160),
             disabled_button: Color::from_rgb8(30, 30, 30),
             disabled_text: Color::from_rgb8(100, 100, 100),
-            input_background: Color::from_rgb8(34, 34, 37),
-            input_border: Color::from_rgb8(48, 48, 52),
+            // Seamless Work mode input field container
+            input_background: Color::from_rgb8(38, 39, 44),
+            input_border: Color::from_rgb8(50, 52, 58),
             selection: Color::from_rgba8(37, 99, 235, 80),
             focus_ring: Color::from_rgb8(59, 130, 246),
         }
@@ -210,16 +169,16 @@ mod tests {
     }
 
     #[test]
-    fn thread_switching_updates_active_project_and_thread() {
+    fn mode_toggling_switches_between_chat_and_work() {
         let mut app = AmeCodexApp::new().unwrap();
-        assert_eq!(app.active_project, "yureru");
+        assert!(app.is_work_mode);
 
-        invoke(&mut app, "select_thread_kagari_app", None);
-        assert_eq!(app.active_project, "Kagari");
-        assert_eq!(app.active_thread, "computeruseを使ってアプリを作成");
+        invoke(&mut app, "toggle_mode_chat", None);
+        assert!(!app.is_work_mode);
+        assert_eq!(app.ui.state("is_chat_mode"), Some(&Value::Bool(true)));
 
-        invoke(&mut app, "tab_diff", None);
-        assert_eq!(app.active_view, ViewMode::Diff);
-        assert_eq!(app.ui.state("is_diff_view"), Some(&Value::Bool(true)));
+        invoke(&mut app, "toggle_mode_work", None);
+        assert!(app.is_work_mode);
+        assert_eq!(app.ui.state("is_work_mode"), Some(&Value::Bool(true)));
     }
 }
