@@ -3,8 +3,17 @@
 This is an implementation inventory for the single practical product target in
 [Ame UI 1.0](mvp-1.0.md). Earlier `mvp-0.x` documents record development
 snapshots; they are not separate product goals or a substitute finish line.
-“Partial” means the capability exists in some form but the 1.0 acceptance
-criteria are not yet met. Nothing in this table is a release-readiness claim.
+
+## 1.0 Release Scope & Commitments
+
+To prevent scope creep and guarantee predictability across embedding applications (such as Kagari VFX and desktop tools), features are classified into three explicit tiers:
+
+| Tier | Definition | Scope Items |
+|---|---|---|
+| **1.0 Mandatory (Hard Requirements)** | Guaranteed and verified with automated test suites before 1.0 release | • Deterministic reactive view tree diffing and retained render cache<br>• Full `.ame` presentation syntax (`tone`, `size`, `disabled`, `Switch`, `Divider`)<br>• Accurate binding diagnostics with exact declaration line tracking (A-7)<br>• Taffy-based flex/grid layout with responsive viewport resizing<br>• Stable host action dispatching and typed binding synchronization<br>• Caching & fast-path identity comparison for high-frequency host state updates<br>• IME preedit & commit handling with selection preservation |
+| **Post-1.0 Roadmap (Planned Evolutions)** | Explicitly deferred to 1.x releases; not a blocker for 1.0 stability | • Variable-height virtualization for non-uniform items<br>• Dirty-region partial GPU presentation submission<br>• Multi-window desktop application hosting<br>• Advanced Right-to-Left (RTL) bidirectional text layout<br>• Operating-system screen-reader voice accessibility hardware bridges |
+| **Experimental / Out-of-Scope** | Prototyping stubs; not considered part of 1.0 stable API surface | • Zero-copy external hardware video decode surfaces<br>• Direct browser WebAssembly host bindings |
+
 
 | Area | Status | Present implementation | Still missing |
 | --- | --- | --- | --- |

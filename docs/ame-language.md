@@ -184,6 +184,10 @@ select        = "Select" "(" identifier "," "action" ":" identifier ")" "{" opti
 option        = "Option" "(" string "," string ")"
 tabs          = "Tabs" "(" identifier "," "action" ":" identifier ")" "{" tab+ "}"
 tab           = "Tab" "(" string "," string ")" "{" widget* "}"
+navigation-item = "NavigationItem" "(" string "," "width" ":" expression
+                "," "selected" ":" expression ["," "compact" ":" expression]
+                "," "group" ":" string "," "key" ":" string
+                "," "action" ":" identifier ")" "{" widget "}"
 number        = ["-"] (integer | float)
 svg           = "Svg" "(" string "," integer "," integer ")"
 component-call = identifier "(" [argument ("," argument)*] ")" ["{" widget* "}"]
@@ -413,6 +417,8 @@ can opt into key bindings through `App::on_shortcut`.
   layers later children above the first child's measured box. `Positioned`
   accepts any combination of `top`, `right`, `bottom`, and `left` logical-pixel
   offsets (0–32768), and does not take space in the surrounding flow layout.
+  When both opposing edges are specified, the child fills that constrained axis;
+  this also gives a full-row positioned Button a hit target matching the row.
   Use a sized first child such as `Frame` when the overlay needs a predictable
   anchor box.
   `ScrollView(height, follow_bottom: pinned, scroll_to: request)` optionally
@@ -596,8 +602,9 @@ can opt into key bindings through `App::on_shortcut`.
   the declared no-value action, while the host or local action changes the Bool
   that controls visibility.
 - `Card { ... }`, `Padding(16) { ... }`, and `MaxWidth(720) { ... }` are generic
-  layout wrappers. `MaxWidth` constrains a subtree while allowing it to shrink
-  with its parent, so desktop content can use available width without growing
+  layout wrappers. `MaxWidth` fills the available cross-axis width up to its
+  limit, then shrinks with its parent. In a centered dialog, this keeps columns
+  and scroll regions visible while preventing desktop content from growing
   without limit. Padding and constraints use logical pixels so the same source
   follows window scale and DPI across desktop systems. `theme light;` or `theme dark;` selects Ame's
   semantic built-in palette; embedders can supply a custom palette from the
@@ -641,6 +648,7 @@ can opt into key bindings through `App::on_shortcut`.
   activation. Add `.tooltip("Save the project")` to a Button to show a small
   hint after the pointer rests over it; the hint disappears when the pointer
   leaves or the button is disabled. Tooltip text is limited to 512 characters.
+- `NavigationItem("Home", width: sidebar_width, selected: page == "home", compact: narrow, group: "sidebar", key: "home", action: go_home) { AssetImage("app.nav.home", 1, 20, 20) }` builds a reusable, accessible navigation control. The application supplies its own icon view, so SVGs and registered assets stay app-owned. The standard row composes icon and label with a shared selection background and accent rail; compact mode keeps the icon hit target and exposes the label to assistive technology. Selection keeps the label in the regular text color. `width` accepts an integer or float expression; `selected` and optional `compact` must be Bool. Keys must be unique within a selection group.
 - `Text("Section label", size: 12)` overrides body text size in logical pixels
   while retaining the body text role and current theme colors. The allowed range
   is 1–512; `Title` and `Caption` keep their semantic theme sizes unless the
@@ -790,9 +798,12 @@ view {
 ### File imports
 
 An application can import declaration fragments from relative `.ame` files.
-Put imports before the root `app` declaration; imported files contain
-`enum`, `component`, `record`, or `action` declarations and do not declare another
-app. Names are currently shared in one app namespace.
+Imports before the root `app` declaration are expanded immediately inside the
+app block. An import may also appear inside the root app after its state and
+action declarations; this lets imported components refer to those declarations
+while they are compiled. Imported files contain `enum`, `component`, `record`,
+or `action` declarations and do not declare another app. Names are currently
+shared in one app namespace.
 
 ```ame
 import "components/toolbar.ame";
