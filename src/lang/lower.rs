@@ -1146,6 +1146,16 @@ pub(super) fn lower_widget(
                 lower_widget(overlay, states, components, component_stack)?,
             )
         }
+        Widget::CompositeInput { label, children } => {
+            let mut views = Vec::with_capacity(children.len() + 1);
+            if !label.is_empty() {
+                views.push(View::Text(label.clone()));
+            }
+            for c in children {
+                views.push(lower_widget(c, states, components, component_stack)?);
+            }
+            View::HStack(views)
+        }
         Widget::EmptyState { collection, on_empty, content } => {
             let is_empty = match states.get(collection) {
                 Some(Value::List(items)) => items.is_empty(),
@@ -2149,6 +2159,22 @@ pub(super) fn validate_widget(
                 records,
                 collection_types,
             )?;
+        }
+        Widget::CompositeInput { children, .. } => {
+            for child in children {
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
         }
         Widget::ManagedOverlay { base, overlay, .. } => {
             validate_widget(

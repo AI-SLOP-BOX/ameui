@@ -1148,6 +1148,10 @@ enum Widget {
         on_failure: Option<String>,
         child: Box<Widget>,
     },
+    CompositeInput {
+        label: String,
+        children: Vec<Widget>,
+    },
     VirtualList {
         collection: String,
         item_name: String,
@@ -1267,6 +1271,9 @@ pub enum MaterialKind {
     Bloom,
     MeshGradient,
     Iridescent,
+    LiquidShape,
+    Grain,
+    GradientBorder,
     Custom(String),
 }
 
@@ -1282,6 +1289,9 @@ pub struct MaterialSpec {
     pub radius: f32,
     pub elevation: f32,
     pub light_angle: f32,
+    pub roughness: f32,
+    pub grain_density: f32,
+    pub border_width: f32,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1304,6 +1314,21 @@ pub struct WindowSnapRules {
 pub struct WorkspaceRestoreSpec {
     pub persist_items: Vec<String>,
     pub restore_on_launch: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShortcutConflictSpec {
+    pub strategy: String,
+    pub log_conflicts: bool,
+}
+
+impl Default for ShortcutConflictSpec {
+    fn default() -> Self {
+        Self {
+            strategy: "first_wins".to_string(),
+            log_conflicts: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1398,6 +1423,7 @@ pub struct AmeRuntime {
     settings: HashMap<String, SettingSpec>,
     window_snap: WindowSnapRules,
     workspace_restore: WorkspaceRestoreSpec,
+    shortcut_conflict: ShortcutConflictSpec,
     shortcuts: Vec<Shortcut>,
     native_menus: Vec<NativeMenu>,
     translations: HashMap<String, HashMap<String, String>>,
@@ -1459,6 +1485,10 @@ impl AmeRuntime {
 
     pub fn workspace_restore(&self) -> &WorkspaceRestoreSpec {
         &self.workspace_restore
+    }
+
+    pub fn shortcut_conflict(&self) -> &ShortcutConflictSpec {
+        &self.shortcut_conflict
     }
 
     /// Record a command into undo history.

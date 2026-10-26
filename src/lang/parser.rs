@@ -472,6 +472,7 @@ impl Parser {
         let mut settings: HashMap<String, super::SettingSpec> = HashMap::new();
         let mut window_snap = super::WindowSnapRules::default();
         let mut workspace_restore = super::WorkspaceRestoreSpec::default();
+        let mut shortcut_conflict = super::ShortcutConflictSpec::default();
         let mut host_actions = HashSet::new();
         let mut host_action_types = HashMap::new();
         let mut action_lines = HashMap::new();
@@ -793,6 +794,9 @@ impl Parser {
                                     "bloom" | "neon" => super::MaterialKind::Bloom,
                                     "mesh_gradient" | "mesh" => super::MaterialKind::MeshGradient,
                                     "iridescent" | "hologram" => super::MaterialKind::Iridescent,
+                                    "liquid_shape" | "liquid" => super::MaterialKind::LiquidShape,
+                                    "grain" | "noise" => super::MaterialKind::Grain,
+                                    "gradient_border" => super::MaterialKind::GradientBorder,
                                     other => super::MaterialKind::Custom(other.to_owned()),
                                 };
                             }
@@ -804,6 +808,9 @@ impl Parser {
                             "radius" => spec.radius = self.take_u32("radius")? as f32,
                             "elevation" => spec.elevation = self.take_u32("elevation")? as f32,
                             "light_angle" => spec.light_angle = self.take_u32("light_angle")? as f32,
+                            "roughness" => spec.roughness = self.take_u32("roughness")? as f32 / 100.0,
+                            "grain_density" | "grain" => spec.grain_density = self.take_u32("grain_density")? as f32 / 100.0,
+                            "border_width" => spec.border_width = self.take_u32("border_width")? as f32,
                             _ => return Err(self.error_here(format!("unknown material property `{prop}`"))),
                         }
                         if self.at_symbol(';') {
@@ -931,6 +938,26 @@ impl Parser {
                     }
                     self.expect_symbol('}')?;
                 }
+                "shortcut_conflict" => {
+                    self.expect_symbol('{')?;
+                    while !self.at_symbol('}') {
+                        let prop = self.take_ident("shortcut_conflict property")?;
+                        self.expect_symbol(':')?;
+                        match prop.as_str() {
+                            "strategy" => {
+                                shortcut_conflict.strategy = self.take_ident("conflict strategy")?;
+                            }
+                            "log_conflicts" => {
+                                shortcut_conflict.log_conflicts = self.take_bool("log_conflicts boolean")?;
+                            }
+                            other => return Err(self.error_here(format!("unknown shortcut_conflict option `{}`", other))),
+                        }
+                        if self.at_symbol(';') {
+                            self.advance();
+                        }
+                    }
+                    self.expect_symbol('}')?;
+                }
                 "shortcut" => {
                     let mut modifiers = ShortcutModifiers::default();
                     loop {
@@ -964,7 +991,7 @@ impl Parser {
                     self.expect_keyword("action")?;
                     let action = self.take_ident("shortcut action name")?;
                     self.expect_symbol(';')?;
-                    let duplicate = shortcuts.iter().any(|existing| {
+                    let existing_index = shortcuts.iter().position(|existing| {
                         existing.key.eq_ignore_ascii_case(&key)
                             && existing.modifiers.primary == modifiers.primary
                             && existing.modifiers.shift == modifiers.shift
@@ -972,14 +999,25 @@ impl Parser {
                             && existing.modifiers.control == modifiers.control
                             && existing.modifiers.super_key == modifiers.super_key
                     });
-                    if duplicate {
-                        return Err(self.error_at(line, column, "duplicate keyboard shortcut"));
+                    if let Some(idx) = existing_index {
+                        match shortcut_conflict.strategy.as_str() {
+                            "last_wins" => {
+                                shortcuts[idx] = Shortcut { key, modifiers, action };
+                            }
+                            "first_wins" => {
+                                // Keep existing
+                            }
+                            _ => {
+                                return Err(self.error_at(line, column, "duplicate keyboard shortcut"));
+                            }
+                        }
+                    } else {
+                        shortcuts.push(Shortcut {
+                            key,
+                            modifiers,
+                            action,
+                        });
                     }
-                    shortcuts.push(Shortcut {
-                        key,
-                        modifiers,
-                        action,
-                    });
                 }
                 "menu" => {
                     let menu = self.parse_native_menu()?;
@@ -1370,7 +1408,7 @@ impl Parser {
             settings,
             window_snap,
             workspace_restore,
-
+            shortcut_conflict,
             shortcuts,
             native_menus,
             translations,
@@ -3827,6 +3865,28 @@ impl Parser {
                     overlay: Box::new(overlay),
                 })
             }
+            "CompositeInput" => {
+                self.expect_symbol('(')?;
+                let label = if self.at_symbol(')') {
+                    String::new()
+                } else {
+                    self.take_string("composite input label")?
+                };
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let mut children = Vec::new();
+                while !self.at_symbol('}') {
+                    children.push(self.parse_widget()?);
+                    if self.at_symbol(',') {
+                        self.advance();
+                    }
+                }
+                self.expect_symbol('}')?;
+                Ok(Widget::CompositeInput {
+                    label,
+                    children,
+                })
+            }
             "EmptyState" => {
                 self.expect_symbol('(')?;
                 let collection = self.take_ident("collection identifier")?;
@@ -5048,6 +5108,7 @@ pub(super) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::SyncScroll { child, .. }
         | Widget::Transformable { child, .. }
         | Widget::NotificationToast { child, .. } => vec![child.as_ref()],
+        Widget::CompositeInput { children, .. } => children.iter().collect(),
         Widget::ManagedOverlay { base, overlay, .. } => vec![base.as_ref(), overlay.as_ref()],
         Widget::EmptyState { on_empty, content, .. } => vec![on_empty.as_ref(), content.as_ref()],
         Widget::AsyncBoundary {
@@ -5151,6 +5212,71 @@ mod tests {
 
 
 
+
+
+    #[test]
+    fn parse_composite_input_materials_and_shortcut_conflicts() {
+        let src = r##"
+app StudioAdvanced {
+  window { title: "Advanced Studio" size: 800, 600 min_size: 400, 300 }
+  theme dark;
+  shortcut_conflict {
+    strategy: last_wins
+    log_conflicts: true
+  }
+
+  material LiquidStyle {
+    kind: liquid_shape
+    roughness: 45
+    elevation: 12
+  }
+  material PaperTexture {
+    kind: grain
+    grain_density: 80
+  }
+  material CyberBorder {
+    kind: gradient_border
+    border_width: 2
+  }
+
+  shortcut Primary "S" action save_draft;
+  shortcut Primary "S" action save_project;
+
+  action save_draft {}
+  action save_project {}
+
+  view {
+    VStack(spacing: 8) {
+      CompositeInput("Position") {
+        Text("X:")
+        Text("100")
+        Text("Y:")
+        Text("200")
+      }
+      .material(LiquidStyle)
+      Card {
+        Text("Border Card")
+      }
+      .material(CyberBorder)
+    }
+  }
+}
+"##;
+        let runtime = parse("advanced_test.ame".into(), src).expect("Advanced features should parse cleanly");
+        assert_eq!(runtime.shortcut_conflict().strategy, "last_wins");
+        assert!(runtime.shortcut_conflict().log_conflicts);
+        assert_eq!(runtime.materials().len(), 3);
+        let liquid = runtime.material("LiquidStyle").unwrap();
+        assert_eq!(liquid.kind, super::super::MaterialKind::LiquidShape);
+        assert_eq!(liquid.elevation, 12.0);
+
+        let grain = runtime.material("PaperTexture").unwrap();
+        assert_eq!(grain.kind, super::super::MaterialKind::Grain);
+
+        let border = runtime.material("CyberBorder").unwrap();
+        assert_eq!(border.kind, super::super::MaterialKind::GradientBorder);
+        assert_eq!(border.border_width, 2.0);
+    }
 
     #[test]
     fn parse_managed_overlay_empty_state_transformable_and_window_snap() {
