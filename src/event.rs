@@ -110,7 +110,9 @@ impl Shortcut {
                 "alt" | "option" | "opt" => modifiers.alt = true,
                 "cmd" | "command" | "super" | "win" => modifiers.super_key = true,
                 "primary" | "ctrlorcmd" | "cmdorctrl" => {
-                    if crate::platform::DesktopPlatform::current() == crate::platform::DesktopPlatform::MacOs {
+                    if crate::platform::DesktopPlatform::current()
+                        == crate::platform::DesktopPlatform::MacOs
+                    {
                         modifiers.super_key = true;
                     } else {
                         modifiers.control = true;

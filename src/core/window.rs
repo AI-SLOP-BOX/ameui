@@ -1005,7 +1005,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             && let Some(window) = &self.window
         {
             let size = window.inner_size();
-            self.pending_surface_size = Some(PhysicalSize::new(size.width.max(1), size.height.max(1)));
+            self.pending_surface_size =
+                Some(PhysicalSize::new(size.width.max(1), size.height.max(1)));
             window.request_redraw();
         }
 
@@ -1602,9 +1603,10 @@ impl<A: App> AmeApplication<A> {
                             };
                             (Cow::Borrowed(tree), true, Some(ActionRegistry::default()))
                         } else {
-                            let build_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                self.app.view_with_state(&mut self.view_state).build()
-                            }));
+                            let build_result =
+                                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    self.app.view_with_state(&mut self.view_state).build()
+                                }));
                             match build_result {
                                 Ok(Ok(view)) => (Cow::Owned(view.tree), false, Some(view.actions)),
                                 Ok(Err(error)) => {
@@ -1617,7 +1619,9 @@ impl<A: App> AmeApplication<A> {
                                     return;
                                 }
                                 Err(panic_payload) => {
-                                    let message = if let Some(s) = panic_payload.downcast_ref::<&str>() {
+                                    let message = if let Some(s) =
+                                        panic_payload.downcast_ref::<&str>()
+                                    {
                                         s.to_string()
                                     } else if let Some(s) = panic_payload.downcast_ref::<String>() {
                                         s.clone()
@@ -2350,11 +2354,11 @@ impl<A: App> AmeApplication<A> {
         };
         match request.action {
             Action::Focus => {
-                if self.widgets.focus_accessibility_node(id) {
-                    if let Some(window) = self.window.clone() {
-                        self.sync_ime_cursor_area(&window);
-                        window.request_redraw();
-                    }
+                if self.widgets.focus_accessibility_node(id)
+                    && let Some(window) = self.window.clone()
+                {
+                    self.sync_ime_cursor_area(&window);
+                    window.request_redraw();
                 }
             }
             Action::Click => {

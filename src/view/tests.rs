@@ -14,6 +14,19 @@ fn validate_schema(tree: &ViewTree) {
 }
 
 #[test]
+fn current_view_tree_version_matches_latest_schema_filename() {
+    let current_version = ViewTree::CURRENT_VERSION;
+    assert_eq!(
+        current_version, 50,
+        "ViewTree::CURRENT_VERSION should match the latest schema version"
+    );
+    let schema_str = include_str!("../../schemas/ame-view-tree-v50.schema.json");
+    let schema: serde_json::Value =
+        serde_json::from_str(schema_str).expect("v50 schema JSON is valid");
+    assert!(schema.is_object());
+}
+
+#[test]
 fn built_tree_matches_current_json_schema_and_round_trips() {
     let tree = View::VStack(vec![
             View::HStack(vec![View::Text("Horizontal".to_owned())]),

@@ -15,9 +15,9 @@ impl Clipboard {
     pub fn new() -> Result<Self, String> {
         #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         {
-            return arboard::Clipboard::new()
+            arboard::Clipboard::new()
                 .map(|inner| Self { inner })
-                .map_err(|error| error.to_string());
+                .map_err(|error| error.to_string())
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {
@@ -29,14 +29,13 @@ impl Clipboard {
     pub fn read_text(&mut self) -> Result<Option<String>, String> {
         #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         {
-            return self
-                .inner
+            self.inner
                 .get_text()
                 .map(Some)
                 .or_else(|error| match error {
                     arboard::Error::ContentNotAvailable => Ok(None),
                     other => Err(other.to_string()),
-                });
+                })
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {
@@ -48,10 +47,9 @@ impl Clipboard {
     pub fn write_text(&mut self, text: impl Into<String>) -> Result<(), String> {
         #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         {
-            return self
-                .inner
+            self.inner
                 .set_text(text.into())
-                .map_err(|error| error.to_string());
+                .map_err(|error| error.to_string())
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {
@@ -64,8 +62,7 @@ impl Clipboard {
     pub fn read_image(&mut self) -> Result<Option<ClipboardImage>, String> {
         #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
         {
-            return self
-                .inner
+            self.inner
                 .get_image()
                 .map(|img| {
                     Some(ClipboardImage {
@@ -77,7 +74,7 @@ impl Clipboard {
                 .or_else(|error| match error {
                     arboard::Error::ContentNotAvailable => Ok(None),
                     other => Err(other.to_string()),
-                });
+                })
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {
@@ -94,10 +91,9 @@ impl Clipboard {
                 height: image.height,
                 bytes: std::borrow::Cow::Owned(image.rgba),
             };
-            return self
-                .inner
+            self.inner
                 .set_image(img_data)
-                .map_err(|error| error.to_string());
+                .map_err(|error| error.to_string())
         }
         #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
         {

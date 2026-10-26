@@ -5,11 +5,13 @@ use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
     sync::{
-        Arc, Mutex, OnceLock,
+        Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    thread::ThreadId,
 };
+
+#[cfg(debug_assertions)]
+use std::{sync::OnceLock, thread::ThreadId};
 
 use winit::event_loop::EventLoopProxy;
 
@@ -65,6 +67,7 @@ fn update_active_read(id: StateId, thread: ThreadId, add: bool) {
 pub fn track_view(build: impl FnOnce() -> View) -> View {
     struct ScopeGuard {
         active: bool,
+        #[cfg(debug_assertions)]
         thread: ThreadId,
     }
     impl ScopeGuard {
@@ -91,6 +94,7 @@ pub fn track_view(build: impl FnOnce() -> View) -> View {
     DEPENDENCY_SCOPES.with(|scopes| scopes.borrow_mut().push(HashSet::new()));
     let mut guard = ScopeGuard {
         active: true,
+        #[cfg(debug_assertions)]
         thread: std::thread::current().id(),
     };
     let view = build();

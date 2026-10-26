@@ -258,19 +258,39 @@ impl NativeFileDialog {
         #[cfg(target_os = "windows")]
         {
             // Windows PowerShell OpenFileDialog fallback
-            let mut script = String::from("Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.OpenFileDialog;");
+            let mut script = String::from(
+                "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.OpenFileDialog;",
+            );
             if let Some(title) = &self.title {
                 script.push_str(&format!(" $f.Title = '{}';", title.replace('\'', "''")));
             }
             if let Some(dir) = &self.directory {
-                script.push_str(&format!(" $f.InitialDirectory = '{}';", dir.display().to_string().replace('\'', "''")));
+                script.push_str(&format!(
+                    " $f.InitialDirectory = '{}';",
+                    dir.display().to_string().replace('\'', "''")
+                ));
             }
             if !self.filters.is_empty() {
-                let filter_str = self.filters.iter()
-                    .map(|f| format!("{}|{}", f.name, f.extensions.iter().map(|e| format!("*.{}", e.trim_start_matches('.'))).collect::<Vec<_>>().join(";")))
+                let filter_str = self
+                    .filters
+                    .iter()
+                    .map(|f| {
+                        format!(
+                            "{}|{}",
+                            f.name,
+                            f.extensions
+                                .iter()
+                                .map(|e| format!("*.{}", e.trim_start_matches('.')))
+                                .collect::<Vec<_>>()
+                                .join(";")
+                        )
+                    })
                     .collect::<Vec<_>>()
                     .join("|");
-                script.push_str(&format!(" $f.Filter = '{}';", filter_str.replace('\'', "''")));
+                script.push_str(&format!(
+                    " $f.Filter = '{}';",
+                    filter_str.replace('\'', "''")
+                ));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
             let output = std::process::Command::new("powershell")
@@ -297,7 +317,12 @@ impl NativeFileDialog {
                 cmd.arg(format!("--filename={}/", dir.display()));
             }
             for filter in &self.filters {
-                let pattern = filter.extensions.iter().map(|e| format!("*.{}", e.trim_start_matches('.'))).collect::<Vec<_>>().join(" ");
+                let pattern = filter
+                    .extensions
+                    .iter()
+                    .map(|e| format!("*.{}", e.trim_start_matches('.')))
+                    .collect::<Vec<_>>()
+                    .join(" ");
                 cmd.arg(format!("--file-filter={} | {}", filter.name, pattern));
             }
             let output = cmd.output().ok()?;
@@ -324,7 +349,10 @@ impl NativeFileDialog {
                 script.push_str(&format!(" with prompt \"{}\"", title.replace('\"', "\\\"")));
             }
             if let Some(dir) = &self.directory {
-                script.push_str(&format!(" default location POSIX file \"{}\"", dir.display().to_string().replace('\"', "\\\"")));
+                script.push_str(&format!(
+                    " default location POSIX file \"{}\"",
+                    dir.display().to_string().replace('\"', "\\\"")
+                ));
             }
             script.push_str(" as «class furl»");
             let output = std::process::Command::new("osascript")
@@ -342,12 +370,20 @@ impl NativeFileDialog {
         }
         #[cfg(target_os = "windows")]
         {
-            let mut script = String::from("Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog;");
+            let mut script = String::from(
+                "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.FolderBrowserDialog;",
+            );
             if let Some(title) = &self.title {
-                script.push_str(&format!(" $f.Description = '{}';", title.replace('\'', "''")));
+                script.push_str(&format!(
+                    " $f.Description = '{}';",
+                    title.replace('\'', "''")
+                ));
             }
             if let Some(dir) = &self.directory {
-                script.push_str(&format!(" $f.SelectedPath = '{}';", dir.display().to_string().replace('\'', "''")));
+                script.push_str(&format!(
+                    " $f.SelectedPath = '{}';",
+                    dir.display().to_string().replace('\'', "''")
+                ));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.SelectedPath }");
             let output = std::process::Command::new("powershell")
@@ -396,7 +432,10 @@ impl NativeFileDialog {
                 script.push_str(&format!(" with prompt \"{}\"", title.replace('\"', "\\\"")));
             }
             if let Some(file_name) = &self.file_name {
-                script.push_str(&format!(" default name \"{}\"", file_name.replace('\"', "\\\"")));
+                script.push_str(&format!(
+                    " default name \"{}\"",
+                    file_name.replace('\"', "\\\"")
+                ));
             }
             script.push_str(" as «class furl»");
             let output = std::process::Command::new("osascript")
@@ -414,7 +453,9 @@ impl NativeFileDialog {
         }
         #[cfg(target_os = "windows")]
         {
-            let mut script = String::from("Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.SaveFileDialog;");
+            let mut script = String::from(
+                "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object System.Windows.Forms.SaveFileDialog;",
+            );
             if let Some(title) = &self.title {
                 script.push_str(&format!(" $f.Title = '{}';", title.replace('\'', "''")));
             }
@@ -422,7 +463,10 @@ impl NativeFileDialog {
                 script.push_str(&format!(" $f.FileName = '{}';", name.replace('\'', "''")));
             }
             if let Some(dir) = &self.directory {
-                script.push_str(&format!(" $f.InitialDirectory = '{}';", dir.display().to_string().replace('\'', "''")));
+                script.push_str(&format!(
+                    " $f.InitialDirectory = '{}';",
+                    dir.display().to_string().replace('\'', "''")
+                ));
             }
             script.push_str(" if ($f.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) { Write-Output $f.FileName }");
             let output = std::process::Command::new("powershell")
@@ -440,7 +484,9 @@ impl NativeFileDialog {
         #[cfg(target_os = "linux")]
         {
             let mut cmd = std::process::Command::new("zenity");
-            cmd.arg("--file-selection").arg("--save").arg("--confirm-overwrite");
+            cmd.arg("--file-selection")
+                .arg("--save")
+                .arg("--confirm-overwrite");
             if let Some(title) = &self.title {
                 cmd.arg(format!("--title={title}"));
             }
@@ -538,8 +584,12 @@ impl NativeMessageDialog {
             };
             let buttons_str = match self.buttons {
                 MessageDialogButtons::Ok => "buttons {\"OK\"} default button \"OK\"",
-                MessageDialogButtons::OkCancel => "buttons {\"Cancel\", \"OK\"} default button \"OK\" cancel button \"Cancel\"",
-                MessageDialogButtons::YesNo => "buttons {\"No\", \"Yes\"} default button \"Yes\" cancel button \"No\"",
+                MessageDialogButtons::OkCancel => {
+                    "buttons {\"Cancel\", \"OK\"} default button \"OK\" cancel button \"Cancel\""
+                }
+                MessageDialogButtons::YesNo => {
+                    "buttons {\"No\", \"Yes\"} default button \"Yes\" cancel button \"No\""
+                }
             };
             let script = format!(
                 "display dialog \"{}\" with title \"{}\" with icon {} {}",
@@ -553,11 +603,11 @@ impl NativeMessageDialog {
                 .arg(&script)
                 .output()
                 .ok();
-            if let Some(output) = output {
-                if output.status.success() {
-                    let out = String::from_utf8_lossy(&output.stdout);
-                    return out.contains("OK") || out.contains("Yes");
-                }
+            if let Some(output) = output
+                && output.status.success()
+            {
+                let out = String::from_utf8_lossy(&output.stdout);
+                return out.contains("OK") || out.contains("Yes");
             }
             false
         }
@@ -571,7 +621,9 @@ impl NativeMessageDialog {
             };
             let buttons = match self.buttons {
                 MessageDialogButtons::Ok => "[System.Windows.Forms.MessageBoxButtons]::OK",
-                MessageDialogButtons::OkCancel => "[System.Windows.Forms.MessageBoxButtons]::OKCancel",
+                MessageDialogButtons::OkCancel => {
+                    "[System.Windows.Forms.MessageBoxButtons]::OKCancel"
+                }
                 MessageDialogButtons::YesNo => "[System.Windows.Forms.MessageBoxButtons]::YesNo",
             };
             let script = format!(
@@ -605,7 +657,9 @@ impl NativeMessageDialog {
             if let Some(title) = &self.title {
                 cmd.arg(format!("--title={title}"));
             }
-            if self.buttons == MessageDialogButtons::OkCancel || self.buttons == MessageDialogButtons::YesNo {
+            if self.buttons == MessageDialogButtons::OkCancel
+                || self.buttons == MessageDialogButtons::YesNo
+            {
                 cmd = std::process::Command::new("zenity");
                 cmd.arg("--question")
                     .arg(format!("--text={}", self.message));
@@ -697,7 +751,10 @@ mod tests {
             .set_file_name("config.json")
             .add_filter("JSON Files", &["json"]);
         assert_eq!(dialog.title.as_deref(), Some("Open Project"));
-        assert_eq!(dialog.directory.as_deref(), Some(std::path::Path::new("/tmp")));
+        assert_eq!(
+            dialog.directory.as_deref(),
+            Some(std::path::Path::new("/tmp"))
+        );
         assert_eq!(dialog.file_name.as_deref(), Some("config.json"));
         assert_eq!(dialog.filters.len(), 1);
         assert_eq!(dialog.filters[0].name, "JSON Files");

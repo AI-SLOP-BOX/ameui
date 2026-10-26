@@ -207,7 +207,12 @@ impl WidgetRenderer {
         } = self;
         let buffer = text_buffers.entry(key).or_insert_with(|| {
             let mut buffer = Buffer::new(font_system, Metrics::new(font_size, font_size * 1.35));
-            buffer.set_text(&field.value, &ui_font_attrs_with(font_family.as_deref()), Shaping::Advanced, None);
+            buffer.set_text(
+                &field.value,
+                &ui_font_attrs_with(font_family.as_deref()),
+                Shaping::Advanced,
+                None,
+            );
             buffer
         });
         buffer.set_size(Some(width), Some(height));
@@ -253,7 +258,12 @@ impl WidgetRenderer {
                 font_system,
                 Metrics::new(scaled_font_size, scaled_font_size * 1.35),
             );
-            buffer.set_text(text, &ui_font_attrs_with(font_family.as_deref()), Shaping::Advanced, None);
+            buffer.set_text(
+                text,
+                &ui_font_attrs_with(font_family.as_deref()),
+                Shaping::Advanced,
+                None,
+            );
             buffer
         });
         buffer.set_size(Some((width * scale).max(1.0)), Some(1_000_000.0));
@@ -289,7 +299,12 @@ impl WidgetRenderer {
                 font_system,
                 Metrics::new(scaled_font_size, scaled_font_size * 1.35),
             );
-            buffer.set_text(text, &ui_font_attrs_with(font_family.as_deref()), Shaping::Advanced, None);
+            buffer.set_text(
+                text,
+                &ui_font_attrs_with(font_family.as_deref()),
+                Shaping::Advanced,
+                None,
+            );
             buffer
         });
         buffer.set_size(Some((width * scale).max(1.0)), Some(1_000_000.0));
@@ -329,7 +344,12 @@ impl WidgetRenderer {
                 font_system,
                 Metrics::new(scaled_font_size, scaled_font_size * 1.35),
             );
-            buffer.set_text(text, &ui_font_attrs_with(font_family.as_deref()), Shaping::Advanced, None);
+            buffer.set_text(
+                text,
+                &ui_font_attrs_with(font_family.as_deref()),
+                Shaping::Advanced,
+                None,
+            );
             buffer
         });
         buffer.set_size(Some((width * scale).max(1.0)), Some(1_000_000.0));
@@ -380,7 +400,12 @@ impl WidgetRenderer {
                 font_system,
                 Metrics::new(scaled_font_size, scaled_font_size * 1.35),
             );
-            buffer.set_text(text, &ui_font_attrs_with(font_family.as_deref()), Shaping::Advanced, None);
+            buffer.set_text(
+                text,
+                &ui_font_attrs_with(font_family.as_deref()),
+                Shaping::Advanced,
+                None,
+            );
             buffer
         });
         buffer.set_size(Some((width * scale).max(1.0)), Some(1_000_000.0));
@@ -440,7 +465,12 @@ impl WidgetRenderer {
                 font_system,
                 Metrics::new(scaled_font_size, scaled_font_size * 1.35),
             );
-            buffer.set_text(text, &ui_font_attrs_with(font_family.as_deref()), Shaping::Advanced, None);
+            buffer.set_text(
+                text,
+                &ui_font_attrs_with(font_family.as_deref()),
+                Shaping::Advanced,
+                None,
+            );
             buffer
         });
         buffer.set_size(Some((width * scale).max(1.0)), Some(1_000_000.0));
@@ -1390,7 +1420,7 @@ fn word_selection_range(value: &str, cursor: usize) -> std::ops::Range<usize> {
     let probe = if cursor == value.len() {
         value
             .grapheme_indices(true)
-            .last()
+            .next_back()
             .map_or(0, |(start, _)| start)
     } else {
         cursor

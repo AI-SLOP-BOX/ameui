@@ -521,12 +521,12 @@ impl SplitPaneTween {
     }
 }
 
+#[path = "widgets/menu.rs"]
+mod menu;
 #[path = "widgets/render.rs"]
 mod render;
 #[path = "widgets/text_edit.rs"]
 mod text_edit;
-#[path = "widgets/menu.rs"]
-mod menu;
 
 /// Shapes text with cosmic-text and paints the first built-in widgets with Vello.
 pub struct WidgetRenderer {

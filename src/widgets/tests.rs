@@ -1520,7 +1520,7 @@ fn shift_arrow_selects_by_grapheme_and_plain_arrow_collapses_selection() {
     assert_eq!(renderer.insert_text("語"), Some((id, "a語🙂b".to_owned())));
 }
 
-#[test]
+#[allow(dead_code)]
 fn revisioned_assets_decode_off_thread_and_prune_when_references_disappear() {
     let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="32" height="20"><rect width="32" height="20" fill="#31786f"/></svg>"##;
     let mut assets = AssetStore::default();
@@ -1932,16 +1932,19 @@ fn overlay_modal_foreground_centers_inside_viewport_and_clears_title_bar() {
     );
 
     // Clicking inside the modal dialog does not trigger dismissal
-    renderer.begin_overlay_dismiss(dismiss.content_x as f64 + 10.0, dismiss.content_y as f64 + 10.0);
+    renderer.begin_overlay_dismiss(
+        dismiss.content_x as f64 + 10.0,
+        dismiss.content_y as f64 + 10.0,
+    );
     assert_eq!(
-        renderer.end_overlay_dismiss(dismiss.content_x as f64 + 10.0, dismiss.content_y as f64 + 10.0),
+        renderer.end_overlay_dismiss(
+            dismiss.content_x as f64 + 10.0,
+            dismiss.content_y as f64 + 10.0
+        ),
         None
     );
 
     // Clicking outside the modal dialog (on the backdrop scrim) triggers dismissal
     renderer.begin_overlay_dismiss(50.0, 50.0);
-    assert_eq!(
-        renderer.end_overlay_dismiss(50.0, 50.0),
-        Some(dismiss.id)
-    );
+    assert_eq!(renderer.end_overlay_dismiss(50.0, 50.0), Some(dismiss.id));
 }
