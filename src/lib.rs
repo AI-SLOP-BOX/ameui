@@ -29,4 +29,6 @@ pub use platform::{
     NativeMessageDialog,
 };
 pub use theme::Theme;
-pub use view::{AnimationSpec, Easing, OpacityView, TableColumn, View};
+pub use view::{
+    AnimationSpec, Easing, OpacityView, TableColumn, TextContrast, TextRole, TextWeight, View,
+};

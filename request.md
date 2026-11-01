@@ -1,0 +1,660 @@
+# AmeUI コードレビュー記録
+
+このファイルはレビュー指摘を積み上げていくログです。既存の `REQUESTS.md`（大文字）は機能要望のリストなので、こちらは **コードレビュー専用** として分けています。
+
+- 追記ルール: 1指摘 = 1セクション。IDは **R-001** の形式で振り、後から追記してもIDは振り直さない。
+- 状態: `未修正` / `修正済み` / `却下`（理由付き）
+- 根拠は必ず `ファイル:行` と再現コマンドを書く。推測で行番号を書かない。
+- **複数セッション運用メモ（2026-10-31 16:50 追記・重要）:** このマシンの APFS は**大文字小文字を区別しない**。実測: `ls -li request.md REQUEST.md` → **両方 inode 105662154（完全に同一ファイル）**、`touch request_probe.tmp` → `ls Request_Probe.TMP` で見える、`git config core.ignorecase` = `true`。つまり **`REQUEST.md`（大文字）と `request.md`（小文字）は同じファイル**で、別セッションが「大文字」に書けば必ずこのファイルを上書きする（16:26 / 16:34 の上書き事故はこれが原因）。**ファイル名で分ける場合は大文字小文字以外の文字を変えること**（例: 相手は `review.md` / `findings-b.md` など）。このファイルの書込みは append のみ、他セッションのセクションを削除・書き換えしない。
+- **担当分担（2026-10-31 16:50）:** 別レビュアーと重複させないため、私（本ファイル）は **入力経路・ダイジェスト・FFI・永続化・git/CI 管理**（R-001〜R-011 と同系統）を担当し、**ノード別描画（`node_paint/*.rs`）とレイアウト尺**は相手側の範囲とする。ただし R-002/R-003/R-008 のキャッシュ×メタデータ問題は本ファイルが所有するため、その修正レビューはここに入れる。
+
+---
+
+## レビュー基準値（2026-10-30 実施）
+
+| 検査 | 結果 |
+| --- | --- |
+| `cargo clippy --all-targets -- -D warnings` | ✅ クリーン |
+| `cargo fmt --all -- --check` | ✅ クリーン |
+| `cargo test --all-targets` | ❌ **1件失敗**（R-001） |
+| `cargo test --lib` | ❌ 531 passed / **1 failed** |
+| 規模 | `src/` 約 78,860 行（Rust） |
+| C ABI ヘッダと実装の突き合わせ | ✅ エクスポート24関数が完全一致 |
+
+**再計測（2026-10-31 16:26）:** `cargo test --lib` → **540 passed / 0 failed**（ただし R-001 のテストが消滅しているため赤くならない。R-008 の修正が入ったことも確認済み）。
+`git status` → 未追跡 185（うち `.rs` 165）/ 変更 134 / 削除 67、HEAD は 2,488 ファイル。
+
+---
+
+## 未修正
+
+### R-001 [Critical] テストが赤い — `focused_selection_item_draws_a_visible_focus_ring`
+
+**状態:** 未修正（ただし **2026-10-31 16:26 の再計測では 540 passed / 0 failed になった。理由は修正ではなく、このテストがリポジトリから消滅しているため**）
+
+```bash
+# 2026-10-31 16:35 時点の検証
+grep -rn "focused_selection_item_draws\|focus_ring\|focus-ring" src/widgets/tests/ src/core/window/tests.rs
+→ ヒット 0 件
+grep -c "#\[test\]" src/widgets/tests/interactions/selection.rs
+→ 5（フォーカスリングを検証するテストは含まれない）
+```
+
+従来の失敗ログ（参考）:
+cargo test --lib focused_selection_item_draws_a_visible_focus_ring
+→ panicked at src/widgets/tests/interactions/selection.rs:211:5
+  focused row should add a focus-ring draw operation
+```
+
+`src/widgets/tests/interactions/selection.rs:198` が
+`renderer.focused_button = Some(tree.root.children[0].identity.clone())`
+としているが、単体で `.build()` した `View::selection_item(...)` は **root自身が SelectionItem で、`children[0]` は Text子ノード** である（実測で確認済み）。
+
+フォーカスリングはノードの identity を完全一致で比較する
+（`src/widgets/render/node_paint/interaction_metadata.rs:282`）ので、Text 子にフォーカスを当ててもリングは描かれない。加えて R-002 の経路で `focused_button` そのものが描画後に消える。
+
+**直し方:** `tree.root.identity` を渡す。ただしテストの意図（フォーカスリングが出るか）を保ったままにするなら、R-002 で直したうえで「再描画後もリングが続く」ことまで検証する形にするのが良い。現状の書き方だと、R-002 が直っても気づけない。
+
+---
+
+### R-002 [High] `SelectionItem` のキーボードフォーカスが再描画のたびに消える
+
+**状態:** 未修正（再現コードで実証済み）
+
+**原因:** `src/widgets/frame.rs:530-541`
+
+```rust
+if self.focused_button.as_ref().is_some_and(|path| {
+    !self.button_bounds.iter().any(|b| &b.identity == path && !b.disabled)
+        && !self.select_bounds.iter().any(|s| &s.identity == path && !s.disabled)
+}) {
+    self.focused_button = None;
+}
+```
+
+フォーカスの生存確認が `button_bounds` と `select_bounds` のみを見ている。`SelectionItem` は
+`src/widgets/render/node_paint/interaction_metadata.rs:211` で **`selection_bounds` にしか積まれない**。
+`select_bounds` はドロップダウンの `ViewKind::Select`（`node_paint/select.rs:96`）用で別物。
+
+→ フォーカスが当たった `SelectionItem` は、**キャッシュが効いていない次の描画で必ず `None` に戻る**。
+
+**再現（検証時に一時追加し、撤回済み）:**
+
+```rust
+// VStack に selection_item を1つ、draw → move_focus → invalidate_paint_cache → draw
+// 結果: left: Some(ViewId(1))  right: None
+```
+
+`invalidate_paint_cache()` を挟まないと通ってしまう点が厄介で、**キャッシュヒット時（`frame.rs:248-258` の早期 return）は発覚しない**。実アプリではホバ・状態変更・アニメーション・リサイズのたびにキャッシュが外れるので、実際には毎フレーム発生する。
+
+**影響:**
+- フォーカスリングが1フレームだけ出て消える（`interaction_metadata.rs:282` のリングが描画後に消える）
+- `release_focused_button()`（Enter キー操作）が効かず、キーボードで選択行が activate できなくなる
+- Tab移動のフォーカス位置が黙って失われる
+
+**直し方:** `frame.rs:530` の条件に `self.selection_bounds` を加える。あわせて `focused_button_id()`（`src/widgets/text_edit.rs:113-131`）は `selection_bounds` を第3候補で見ているので、生存確認と ID解決の候補リストが食い違わないよう揃える。
+
+---
+
+### R-003 [High] 見た目の描画が「メタデータ記録フラグ」に依存している
+
+**状態:** 未修正（再現コードで実証済み）
+
+`src/widgets.rs:662-664`
+
+```rust
+fn should_record_interaction_metadata(&self) -> bool {
+    !self.preserve_interaction_metadata && !self.ignore_pointer_events
+}
+```
+
+このフラグは名前どおりヒットテスト／インスペクタ用のメタデータ記録の制御のはずだが、**純粋なピクセル描画も同じフラグで止められている**。
+
+| 描画物 | 場所 |
+| --- | --- |
+| `SelectionItem` の選択背景＋アクセントレール | `interaction_metadata.rs:230-281` |
+| `SelectionItem` のフォーカスリング | `interaction_metadata.rs:282-301` |
+| `SelectableText` の選択ハイライト | `node_paint.rs:983-1007` |
+
+**再現:** 同じ selected=true の `selection_item` を `.ignore_pointer(true)` で包んだだけの差で、描画オペ数が **3 → 1** に減った（選択背景とレールが消える）。
+
+`View::ignore_pointer` のドキュメント（`src/view/description.rs:809-810`）は
+> Keeps this view painted and laid out while suppressing its input targets.
+
+と明記しており、**「描画は維持する」が実装と矛盾している**。
+
+同じ経路が `preserve_interaction_metadata`（アセット専用フレーム、`frame.rs:274`）でも発生するので、画像差し替えの描画中に選択ハイライトが一瞬消えるケースも想定される。
+
+**直し方:** 描画（背景・レール・リング・選択ハイライト）はフラグから切り離す。フラグは `*_bounds` / `focus_order` への push だけに使う。
+
+---
+
+### R-004 [Medium] FFI の「panicから保護済み」というドキュメントが実装と一致していない
+
+**状態:** 未修正
+
+`src/lang/ffi.rs:2-3` のモジュール docs:
+
+> Every function is panic-contained.
+
+実際は `catch_unwind` を持たないエクスポートが多数ある。
+
+| `catch_unwind` あり | なし |
+| --- | --- |
+| `ame_runtime_new` / `invoke` / `emit_text_change` / `emit_checkbox_change` / `emit_number_change` / `view_json_with_error` | `ame_runtime_theme` / `next_action` / `next_event_json` / `app_name` / `window_json` / `get_int` / `get_bool` / `get_string` / **`set_binding_from_ffi`（`set_int`/`set_float`/`set_bool`/`set_string`/`set_binding_json` の共通実装、`ffi.rs:539`）** / `free` / `string_free` |
+
+（`emit_string_action` は `emit_text_change` へ、`view_json` は `view_json_with_error` へ委譲しているので実質OK。）
+
+本クレートは `edition = "2024"` なので `extern "C"` から unwind すると **定義上 abort** になる。つまり「エラーを返す」のではなく **ホストプロセスが落ちる**。Rust 側の内部不変条件違反や lock 由来でない限り現実化しにくいが、C ABI の契約として「全関数が panic を吞む」を掲げている以上、実装も揃えるかドキュメントを直すかのどちらかが必要。
+
+**直し方:** `set_binding_from_ffi` と残りの getter 系を `catch_unwind` で包み、`ame_ui_abi_version` の挙動（現在 `2`、`ffi.rs:27`）は据え置きでよい。C++ スモーク（`tests/embedding/`）に panic 経路のケースを1本足すと回帰を防げる。
+
+---
+
+### R-005 [High / プロセス] ビルド成果物が 2,221 ファイル追跡済み、リポジトリが 174 MiB
+
+**状態:** 未修正
+
+```
+git ls-files | grep -c '/target/'        → 2210
+git ls-files | grep -c '__pycache__'     →   11
+git count-objects -vH | grep size-pack   → 174.89 MiB
+```
+
+最大の追跡ブロブは `examples/android_native_activity/rust/target/.../libash-*.rmeta` で **63 MB**。
+
+`.gitignore` が `/target/`（ルートのみ）と `/fuzz/target/` を書いているだけなので、
+`examples/android_native_activity/rust/target/` が完全に素通りしている。
+
+ついでに `python/ame_ui/__pycache__/*.pyc`、`python/tests/__pycache__/*.pyc`、
+`examples/__pycache__/*.pyc` も追跡されている（`git status` 上で「変更済み」と表示され続けてノイズになる）。
+
+**直し方:**
+
+```gitignore
+target/
+__pycache__/
+*.pyc
+```
+
+のうえで
+
+```
+git rm -r --cached examples/android_native_activity/rust
+git rm -r --cached $(git ls-files | grep __pycache__)
+```
+
+（履歴から消すのは `git filter-repo` を要判断なので、まず今後の追跡止まりにするのが先。）
+
+---
+
+### R-006 [High / プロセス] 新規実装 165 ファイルが未コミット
+
+**状態:** 未修正
+
+```
+git status --porcelain | grep -c '^??'   → 77（うち .rs が 165）
+git status --porcelain | grep -c '^ M'   → 66
+git status --porcelain | grep -c '^ D'   → 67
+```
+
+`src/core/window/`、`src/lang/parser/`、`src/lang/lower/`、`src/docking/`、`src/task.rs`、
+`src/widgets/frame.rs`、`src/widgets/tests/`（R-001/002/003 の対象も含む）、
+`schemas/ame-view-tree.schema.json` など、**現在のアーキテクチャの中心部がほぼ全部未追跡**。
+
+- `src/view/tests.rs:6` が `include_str!("../../schemas/ame-view-tree.schema.json")` で参照しているファイル自体が未コミットなので、この状態のまま別マシンで clone すると **ビルドが通らない**。
+- CI（`.github/workflows/ci.yml`）は clone して動くので、**現状の HEAD は再現不能**。
+- 67 件の削除（`schemas/ame-view-tree-v1..v45.schema.json`、`tests/fixtures/view-tree-v*.json` など）も未コミットで、意図がコミットメッセージとして残っていない。
+
+**直し方:** 機能単位でコミットを分割して早めに積む。少なくとも「新規ファイル追加」と「旧スキーマ削除」は別コミットにして、`docs/schema-compatibility.md` の意図（履歴スキーマを残さない方針）をメッセージに残す。
+
+---
+
+### R-007 [Low] CI のトリガーが push と pull_request で二重実行される
+
+**状態:** 未修正
+
+`.github/workflows/ci.yml:3-5`
+
+```yaml
+on:
+  push:
+  pull_request:
+```
+
+同じリポジトリのブランチに対する PR では両方発火し、`verify`（3 OS）＋`coverage` ＋`supply-chain` が2回走る。`coverage` と `supply-chain` は毎回 `cargo install` しているので無駄が大きい。
+
+**直し方:** 本ブランチだけ push、それ以外は PR、に分けるのが定石。
+
+```yaml
+on:
+  push:
+    branches: [main]
+  pull_request:
+```
+
+---
+
+---
+
+### R-008 [High → 修正済み] `SelectableText` は2フレーム目から操作不能だった（retained node scene キャッシュがメタデータ再記録をスキップ）
+
+**状態:** 修正済み（2026-10-31 16:19 の `src/widgets/assets.rs` 編集を確認、16:23 に再検証）
+
+**原因（修正前）:**
+
+- `src/widgets/render.rs:325-343` — ノード単位の retained scene キャッシュがヒットすると `paint_node_uncached` を呼ばずに早return。再記録されるのはシーン（ピクセル）だけで、`text_field_bounds` / `focus_order` などのヒットテスト用メタデータは再構築されない。
+- `src/widgets/frame.rs:291-300` — 毎フレーム描画の冒頭でこれらメタデータをクリア。
+- `src/widgets/frame.rs:514-521` — クリア後に `focused_text_field` が `text_field_bounds` に見つからなければ `None` に落とす。
+- `src/widgets/render/node_paint.rs:984-1046` — `text_field_bounds` / `focus_order` の push は `paint_node_uncached` 側にしか存在しない。
+- `src/widgets/assets.rs:337`（修正前）— `ViewKind::SelectableText(_)` が cacheable leaf に含まれ、子を持たない leaf なので必ずキャッシュ対象になっていた。TextField / TextArea は一覧に無く同じ症状は起きない＝`SelectableText` だけの例外。
+
+**再現（修正前の実測・一時テストで確認、検証後は撤回済み）:**
+
+```bash
+cat >> src/widgets/tests/text_edit.rs <<'EOF'
+#[test]
+fn tmp_selectable_text_is_clickable_after_the_second_frame() { /* 1フレーム描画→再描画→中央クリック */ ... }
+EOF
+cargo test --lib tmp_selectable_text_is_clickable_after -- --nocapture
+```
+
+```
+ops=1,1,1 text_field_bounds=1,0,0 focusable_after_2nd_frame=false
+selection_works=false focus_kept_after_3rd=false
+```
+
+1フレーム目はクリック可能、2フレーム目以降は `text_field_bounds` が 0 件になり選択・コピーが不能。
+
+**修正内容:** `src/widgets/assets.rs:333-341` の cacheable leaf 一覧から `SelectableText` を削除し、
+`SelectableText looks visually static, but its retained subtree must be repainted to rebuild live selection/focus hit metadata.` というコメントを追加。
+
+**再検証（16:23・同一の一時テスト再実行）:**
+
+```
+ops=1,1,2 text_field_bounds=1,1 focusable=true selected=true focus_kept=true
+test result: ok
+```
+
+**残る懸念:**
+
+- `SelectableText` をキャッシュから外した分、そのノードは毎フレーム再ラスタ化される。テキストラスタは `text_images` 側で拾える想定だが、キャッシュキーの十分性は別途確認が必要。
+- **この修正を守る回帰テストがリポジトリにない**（上記は追加して撤回した一時テスト）。
+- R-002 と同一系統（「シーンキャッシュヒットが描画以外の副作用をスキップする」）。`SelectionItem` 側は未修正のまま＝R-002。
+
+---
+
+### R-009 [Medium] `ame-host-protocol-v10` スキーマの `ready.tree_version` が `74`、実装は全て `1`
+
+**状態:** 未修正（2026-10-31 16:28 に `const: 74` を再確認）
+
+**実装側は全て 1:**
+
+| 定義元 | 値 | 場所 |
+| --- | --- | --- |
+| Rust | `1` | `src/view/tree.rs:54` `pub const CURRENT_VERSION: u32 = 1;` |
+| Rust（ready 送信） | `tree.version` / `CURRENT_VERSION` | `examples/json_host.rs:469,489,632,816` |
+| JavaScript | `TREE_VERSION = 1` | `javascript/ame-host.js:5` |
+| Go | `TreeVersion = 1` | `go/amehost/host.go:22` |
+| Java | `TREE_VERSION = 1` | `java/src/main/java/ui/ame/AmeHost.java:18` |
+| Python | `TREE_VERSION` | `python/tests/test_view.py:10,409` |
+| ame-view-tree スキーマ | `{"const": 1}` | `schemas/ame-view-tree.schema.json` |
+
+対して:
+
+```bash
+python3 -c "s=open('schemas/ame-host-protocol-v10.schema.json').read(); i=s.find('\"tree_version\": {'); print(s[i:i+60])"
+# "tree_version": {
+#   "const": 74
+# }
+```
+
+**検証が存在しない:**
+
+- `src/view/tests.rs:8` の `jsonschema::validator_for` は `schemas/ame-view-tree.schema.json` のみ検証。
+- `grep -rn "host-protocol" src/ tests/ --include='*.rs'` → 0 件。host-protocol スキーマを検証するテストはどこにもない。
+- `protocol_version` の const は `10`（`src/event.rs:224` `HOST_PROTOCOL_VERSION: u32 = 10` と一致）。不整合は `tree_version` だけ。
+
+**影響:** 実装が実際に送る `{"type":"ready","protocol_version":10,"tree_version":1,...}` は、このスキーマに厳密に従うと検証失敗する。誰も検証していないので放置されている。
+
+**再現:**
+
+```bash
+python3 -c "
+import json, jsonschema
+schema = json.load(open('schemas/ame-host-protocol-v10.schema.json'))
+ready = {'type':'ready','protocol_version':10,'tree_version':1,'mode':'headless'}
+print(list(jsonschema.Draft202012Validator(schema).iter_errors(ready)))
+"
+# jsonschema 未導入の環境では上記 const の突き合わせでも確認できる
+```
+
+**直し方（案）:** `tree_version` の const を `1` に直し、`src/view/tests.rs` に host-protocol スキーマの検証テスト（実装が emit する ready レコードを検証）を追加。実行検証は未完（環境に `jsonschema` ライブラリがないため）。
+
+
+---
+
+---
+
+### R-010 [Low] `unsafe` に SAFETY コメントが無い箇所がある（＋同じ Win32 rename 実装がコピペ重複）
+
+**状態:** 未修正
+
+**根拠（機械的な突き合わせ、2026-10-31 16:42 実施）:**
+
+```bash
+python3 - <<'PY'
+import re, pathlib
+for p in pathlib.Path('src').rglob('*.rs'):
+    if 'tests' in p.parts or p.name == 'ffi.rs':
+        continue
+    lines = p.read_text().split('\n')
+    for i, l in enumerate(lines):
+        if re.search(r'\bunsafe\s*\{|\bunsafe\s+fn\b', l):
+            window = '\n'.join(lines[max(0, i-4):i])
+            if 'SAFETY' not in window:
+                print(f"{p}:{i+1}")
+PY
+# → src/state/persistence.rs:248 の1件のみ
+```
+
+- `src/state/persistence.rs:248` — `let replaced = unsafe { MoveFileExW(...) }` に SAFETY コメントがない。
+- 対して同じ操作を行う `src/main.rs:731` には `// SAFETY: both buffers are NUL-terminated UTF-16 paths alive for this call.` がある。
+- `Cargo.toml` に `[lints]` セクションがなく（`grep -rn "undocumented_unsafe" Cargo.toml` → 0件）、`clippy::undocumented_unsafe_blocks` が有効でないので CI でも止まらない。
+
+**付随する問題（重複実装）:** `MoveFileExW` によるアトミック rename が2箇所にコピペされている。
+
+- `src/main.rs:710-744`（`replace_file`、TODO 保存用）
+- `src/state/persistence.rs:229-261`（`replace_file`、フレームワークの `PersistentState` 用）
+
+挙動を片方だけ変える（フラグ追加・エラー処理変更）と乖離する。
+
+**直し方:** SAFETY コメントを追加し、`replace_file` / `sync_directory` を1箇所（例: `src/state/persistence.rs` の公開ヘルパ）に集約。`[lints.clippy] undocumented_unsafe_blocks = "deny"` を入れれば再発防止になる。
+
+
+---
+
+### R-011 [Medium] `PersistentState` のアトミック書き込みが親ディレクトリの fsync を欠き、main の TODO 保存と非対称
+
+**状態:** 未修正
+
+**根拠:**
+
+- `src/state/persistence.rs:187-226` `write_json_atomically` の処理順:
+  ```rust
+  file.write_all(&bytes)?;   // :216
+  file.sync_all()?;          // :217  ファイル本体は fsync 済み
+  drop(file);
+  replace_file(&temporary, path)   // :219  rename（unix は :230 fs::rename）
+  ```
+  この後 **親ディレクトリの fsync は一切ない**。
+
+```bash
+grep -rn "sync_directory" src/state/    # → 0 件
+grep -rn "sync_directory" src/main.rs   # → 747（定義）, 693（呼び出し）
+```
+
+- 対して `src/main.rs:669-700` の `write_atomically`（アプリの TODO 保存）は同じ順序のあとに **`sync_directory(directory)`（`main.rs:693`、unix 実装は `:747-752` で `File::open(dir).sync_all()`）を呼んでいる**。
+- Windows 版は `persistence.rs:252-253` が `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH` を指定しているため、こちらは十分な担保がある。
+
+**影響:** unix（macOS / Linux）で `PersistentState::set` / `update` の直後に電源喪失・クラッシュすると、rename がディスクに定着せず **以前の設定に戻る（更新の喪失）**。ファイル本体は fsync 済みなので破損はしないが、`request.md` の「良い点」に挙げたアトミック書き込みの耐久性は main.rs 側の保存にしか及んでいない。プラットフォーム間（Windows は保証あり / unix はなし）でも非対称。
+
+**再現（コード上の追跡）:**
+
+```bash
+grep -n "sync_all\|sync_directory\|rename" src/state/persistence.rs
+# 217: file.sync_all()?;
+# 219: replace_file(&temporary, path)
+# 230: fs::rename(temporary, destination)   ← ここで終わる。ディレクトリ fsync なし
+grep -n "sync_directory" src/main.rs
+# 693: sync_directory(directory);           ← main.rs 側のみ
+```
+
+**直し方（案）:** `replace_file` の直後に `sync_directory(parent)` を挟む（`main.rs` の実装を移動して共有）。テストでは破損確認（`persistence.rs:297`）は存在するが、耐久性の検証は不可能なのでドキュメントでも「電源喪失時の挙動」を明記する。
+
+---
+
+## 修正済み
+
+- **R-008**（`SelectableText` が2フレーム目から操作不能）— 2026-10-31 16:19 の `src/widgets/assets.rs` 編集で修正。16:23 に一時テストで再検証し `text_field_bounds=1,1 / focusable=true / selected=true / focus_kept=true` を確認。詳細は上記 R-008。
+
+## 却下
+
+（なし）
+
+---
+
+## 良い点（変更時に壊さないこと）
+
+- `cargo clippy -D warnings` / `cargo fmt --check` がクリーン。`[lints]` がなくても CI で止まっている。
+- ロックの poison を `unwrap_or_else(PoisonError::into_inner)` で握りつぶす方式が全体で一貫（`docking.rs`、`task.rs`、`lang/ffi.rs` 等）。
+- `src/state/persistence.rs:187-226` のアトミック書き込み（一時ファイル → `sync_all` → rename、Windows は `MoveFileExW`）は破損ファイルを残さない設計になっている。破損時のテストも存在する。**ただし unix では親ディレクトリの fsync が無く更新が失われる可能性がある → R-011。**
+- 空チェックの守りが丁寧。`focus.rs:360`（`targets.is_empty()` で early return）、`declarations.rs:664`（`parts.is_empty()`）、`layout.rs:236`（`children.is_empty()`）、`multi_split.rs:57`（`validate_inputs`）などで、`len() - 1` のアンダーフローは実質的に塞がっている。
+- C ABI のヘッダ（`include/ame_ui.h`）と Rust 実装のエクスポート24関数が完全一致。
+- `schemas/ame-view-tree.schema.json` への一本化は `docs/schema-compatibility.md` で意図が明文化されている。
+
+---
+
+## 次のレビューで見る領域
+
+- [x] `src/widgets/text_edit.rs`（1,925行）の IME・選択・Undo 経路 → 問題なし。Undo は件数（100件）＋バイト（1MB）の二重キャップ（`src/widgets/text_edit/state.rs:57-71`、超えるスナップショットは push 自体を拒否）。IME は winit の byte-wise index 契約どおり。ただし再描画経路の欠陥は R-008 として記録。
+- [x] `javascript/` `python/` `go/` `java/` のホストアダプタと `schemas/ame-host-protocol-v10` の整合 → **R-009**
+- [ ] `src/widgets/render/node_paint.rs`（2,956行 → 現在 1,174行＋`node_paint/*.rs` に分割済み）のノード別描画と、キャッシュ対象 leaf に残る `ProgressBar` / `Svg` / `Image` / `AssetImage` がヒットテスト用メタデータを一切 push しないこと（`ProgressBar` は `progress_slider.rs:26-48` で bounds push なし＝安全、他は要確認）
+- [ ] `src/core/window/input.rs`（1,165行 → 現在 1,305行）＋ `event_loop.rs` の再入・ブロッキング。`unwrap`/`expect`/`panic!` は 0 件（16:28 確認）、タッチ→ポインタの再帰ディスパッチ（`input.rs:94-170`）は深度1で閉じる。残りは `RedrawRequested` 分岐（207行以降 約300行）と `dispatch_canvas_*` の early return
+- [ ] `src/task.rs` のタイムアウト／キャンセル状態遷移と通知取りこぼし
+- [x] `src/bin/amec/measure.rs`（2,501行 → 現在 1,112行に縮小済み）の境界値 → `unwrap`/`expect`/`panic!` 0 件、`windows(2)` の単調性チェック（563行）等で問題なし
+- [x] `unsafe` ブロックの棚卸し（ffi/tests 以外は3件）→ **R-010**（SAFETY コメント欠落1件＋重複実装）
+- [x] 永続化経路の耐久性 → **R-011**（`PersistentState` がディレクトリ fsync 欠落）
+- [x] キャッシュ対象 leaf / container と `_bounds.push` の突き合わせ（`node_paint/*.rs` の push 全34箇所）→ cacheable な leaf（`Text`/`Title`/`Caption`/`TextSized`/`ProgressBar`/`Svg`/`Image`/`AssetImage`）はどれもメタデータ push せず、push する kind は全て cacheable 一覧外＝R-008 と同じ欠陥は残っていない。ただし**この不変条件を守るテストが無い**（`collect_cacheable_scene_paths` とメタデータ push の突き合わせテストを追加すべき）
+- [ ] `javascript/` `python/` `go/` `java/` のホストアダプタと `schemas/ame-host-protocol-v10` の整合
+- [ ] R-002 の回帰テスト（再描画後のフォーカス保持）を追加するか
+- [ ] R-001 相当の「SelectionItem のフォーカスリング」テストの再追加（現状ゼロ）
+- [ ] R-008 修正（SelectableText をキャッシュ対象から外した）を守る回帰テストの追加
+- [ ] `src/widgets/input.rs` ではなく `src/widgets.rs:662` の `should_record_interaction_metadata` を使う箇所の一覧化（R-003 の修正範囲把握）
+
+## 2026-10-31 R-011 再確認
+
+`src/state/persistence.rs` の現在の `write_json_atomically` は、ファイルの `sync_all()` と `replace_file()` の後に `crate::atomic_file::sync_directory(parent)` を呼んでいる（220行）。共有実装 `src/atomic_file.rs` はUnixで親ディレクトリを開いて `sync_all()` し、Windowsでは `MOVEFILE_WRITE_THROUGH` を使う。したがってR-011の「未修正」という状態と「親ディレクトリfsyncがない」という根拠は、現在の作業ツリーには当てはまらず、修正済みとして扱う。これは再確認記録であり、永続化コード自体はこのターンでは変更していない。
+
+## 2026-10-31 再確認: R-001〜R-003 とルート intrinsic sizing
+
+以前のレビュー本文は追跡ログとして残し、現在の状態だけをここに追記する。
+
+- **R-001 修正済み:** `src/widgets/tests/interactions/selection.rs` の `selection_item_focus_survives_uncached_redraw_and_keeps_its_ring` が、未キャッシュ再描画後も選択行のフォーカス枠が描かれることを検証する。
+- **R-002 修正済み:** `src/widgets/frame.rs` のフォーカス生存確認に `selection_bounds` が含まれている。上記テストでフォーカス identity の保持も検証する。
+- **R-003 修正済み:** `src/widgets/render/node_paint/interaction_metadata.rs` は選択背景・アクセントレール・フォーカス枠をメタデータ登録ガードの外で描き、`src/widgets/tests/interactions/selection.rs` の `ignored_selection_item_keeps_its_selected_decoration_without_hit_targets` が `IgnorePointer` 下でも装飾を保持することを検証する。SelectableText の選択ハイライトも描画時に同ガードを参照しない。
+- **新規再現・修正:** `set_root_flex_grow` が intrinsic な単一View（Spinner、Text、AspectRatio、TextField など）にまで適用され、ウィンドウの余剰高に引き伸ばしていた。`src/widgets/frame.rs` では `Grow` 子孫がある場合だけルートを伸ばすよう限定し、固定高・比率指定・スクロールルートも除外した。該当する既存回帰テストを含む `cargo test --lib` は **633 passed / 0 failed**。
+- `cargo clippy --lib -- -D warnings`、`cargo fmt --all`、`git diff --check` も通過。
+
+## 2026-10-31 再確認: R-004 FFI パニック境界と R-008 キャッシュ不変条件
+
+- **R-004 修正:** `ame_runtime_set_binding_json` のポインタ検査、文字列変換、JSON解析、バインディング更新を `catch_ffi_with_error` の内側へ移した。Rust panic は ABI の失敗値 `0` に変換し、可能なら `error_out` に説明を返す。エラー文字列の生成自体も二重目の `catch_unwind` で囲い、`extern "C"` 境界へ unwind しないようにした。補助関数の失敗値テストを `src/lang/ffi.rs` に追加。
+- **R-008 回帰テスト追加:** `src/widgets/tests/assets.rs` の `selectable_text_stays_out_of_retained_scene_cache` が、選択可能テキストは retained scene cache 対象外、通常の静的テキストは対象内であることを検証する。コメントには、ピクセル再利用では選択範囲・フォーカス用メタデータが再構築されない理由を記した。
+- **R-011 は既修正:** 親ディレクトリ同期は `src/state/persistence.rs` と共通の `src/atomic_file.rs` に実装済み。今回変更していない。
+- **検証:** 上記2テスト、`cargo clippy --lib -- -D warnings`、`cargo check --tests`、`git diff --check` が通過。`cargo fmt --all` を適用。
+
+## 2026-10-31 再確認: ヘッドレス検証の意味論カバレッジ
+
+- **REQ-114 の主要機能を実装:** `amec measure --assert-text "Saved"` で表示文字列を検証し、`--assert-focused LABEL` で現在のフォーカス先を一意な表示名／アクセッシブル名と照合し、`--assert-state NAME=JSON_VALUE` でバインド値も型を保って比較する。値の内容を結果に出さない。
+- **残件:** 文字列アサーションの部分一致は未対応。
+- **根拠:** 以前のCLIは幾何・描画アサーションのみで、正しい文字列が存在することを機械判定できなかった。画像比較だけでは文言の意味的正しさを保証できない。
+
+## 2026-11-01 現行状態の再照合: R-009〜R-011
+
+追跡ログ内の当初の「未修正」表記は過去時点の記録。現行ソースを再確認した結果を追記する。
+
+- **R-009 修正済み:** `schemas/ame-host-protocol-v10.schema.json` の `ready.tree_version` は `1`。`src/view/tests.rs::host_protocol_schema_accepts_the_runtime_ready_record` が現行の `HOST_PROTOCOL_VERSION` / `ViewTree::CURRENT_VERSION` を使ってreadyレコードをスキーマ検証する。
+- **R-010 修正済み:** Win32の置換処理は `src/atomic_file.rs::replace_file` に集約済みで、`src/main.rs` と `src/state/persistence.rs` が共用する。unsafe呼び出しにSAFETY説明があり、`Cargo.toml` で `clippy::undocumented_unsafe_blocks = "deny"` を有効化済み。
+- **R-011 修正済み:** `PersistentState` は `replace_file` 後に `sync_directory(parent)` を呼び、TODO保存と共通の原子的ファイル処理を使う。
+
+この追記は状態の訂正のみで、ソースコードの変更やテスト実行を伴わない。
+
+---
+
+# 2026-11-01 欲しいリスト（Wish: W-xxx）
+
+コードを一通り見て「書いておかないと、コードを書いているうちに無くなりそうな欲しい」を積み上げる。レビュー指摘（R-xxx）とは別系統の **W-xxx** を振る。根拠は実ファイル確認済み（本日、現行作業ツリー）。
+
+## 最優先（既存パターンの「手作業の裏技」を言語化・API化）
+
+### W-001 背景色・枠線を任意色で描ける汎用ビュー（Surface / Panel）
+`src/view/kind.rs` に `background`/`Color` が存在せず、任意色の面・仕切り・タブ下線を作るために**全アプリが inline SVG rect を書いている**。
+- 実例: `examples/ae_composition_settings.ame:79`（1px 区切り線を SVG で）、`examples/ae_home_authentic.ame:60,106`（178px/786px の 1px 罫線）、`examples/ae_composition_settings.ame:66-76`（アクティブタブの 36×2 オレンジ下線を SVG で偽造）。
+- `Divider` は存在するが色指定不可、`Card`/`CardStyled` はテーマ色固定。`Material`（`src/view/spec.rs:137`）は tint を持つが DSL 側で種別・blur が未実装（`src/lang/parser/declarations.rs:112-160` でランタイム未実装エラー）。
+- 欲しい形: `Surface { background: Color, radius, border, border_color }` 相当＋DSL構文。これ一本で W-003 の半分と authentic 系 examples の SVG ハックが消える。
+
+### W-002 Button への任意子ビュー注入（アイコン自由化）
+Button は `icon_name: Option<String>`（`src/view/kind.rs:346`）で**内蔵アイコンセット固定**。そのため `after_effects_studio.ame` は「▰▱＋✓·」を Unicode 文字で代用し（:103-104, :203-207）、カスタムアイコンは全部生 SVG 化（`ae_home_authentic.ame` に12個、`after_effects_studio.ame` に15個）。
+- REQ-319（フォントウェイト＋Child View）と同根だが、ここでは「**Button の children に View を流せる**」ことを明示。あわせて `Icon` の per-instance 色指定（stroke/fill をビュー側から上書き）が欲しい。
+- 内蔵アイコンは `src/icons.rs` 固定セット。SVG アセット経由の tint（REQ-046系とも関連）と一体で整理したい。
+
+### W-003 宣言的ホバースタイル（Hover Style / :hover 相当）
+ホバー演出のために毎回「state バインディング + on_hover で enter/exit アクション + ホスト側ハンドラ」の3点セットを書かされる。実例: `examples/offset_motion.ame:5-7,38`（`hover_scale` Float をホバーアクションで書き換えてスケールを偽装）。
+- `HoverAction`/`FocusAction` はあるが「hover 中の見た目差分」を宣言できない。REQ-304（Hover Border / Elevation Glow）と同方向。**W-001 の Surface と組み合わせて hover 時の background/border/scale 遷移を1行で書けるのが最終形**。
+- 現状 `AnimationSpec` は {duration_ms, easing} のみ（`src/view/spec.rs:261-264`）で、状態駆動の色/サイズ遷移に乗らない。
+
+### W-004 テキストのタイポグラフィ修飾子（font_weight / line_height / letter_spacing / color）
+- 太さ: REQ-308/REQ-319 と同じ。`Text` 系に weight 修飾子なし。
+- 行間・字間: REQ-320 と同じ。垂直リズムが作れない。
+- 色: `TextSecondary`/`TextAccent` の role 系のみ（`src/lang/ast.rs`）。W-001 が出来ても文字色だけは別途必要。Markdown の span にインライン色/weight 構文もあると CLI ツール系UIで効く。
+- per-view font-family 選択・等幅 TextField も未実装（`docs/roadmap-status.md:28`）— コードツールUI（SQL/JSON表示）を狙うなら等幅指定は早めに欲しい。
+
+## 高（表現力の「構造的な欠落」）
+
+### W-005 Scale / Opacity の modifier 化と pivot 指定
+`Scale { factor }` に anchor/pivot がない（`src/view/kind.rs:96-99`）ため、ホバー拡大が常に左上基準になる。`offset_motion.ame` のスケール演出がセンタリングできない。
+- あわせて Opacity/Scale を「任意ビューへの修飾子」に昇格（現状は wrapping view）。DSL の parse 経路によっては `.frame()`/`.padding()` が animation を黙って捨てている箇所がある（`src/lang/parser/widgets/layout.rs:135,162,205,720-744`）— modifier 化と同時に潰したい。
+
+### W-006 DSL 未公開の Rust API の棚卸しと接続
+Rust 側だけにある能力（`.ame` で書けない）:
+- `MultiSplit`（`src/view/multi_split.rs` — DSL 言及ゼロ、REQ-261系）
+- `FormField`（`src/view/convenience.rs:177`）
+- `controlled_scroll_view` / `scroll_view_with_id`（`convenience.rs:102-136` — REQUESTS.md の同期スクロール REQ と直結）
+- Button/Slider の `.animate`（`src/view/controls.rs:742,783`）
+- 解析された実験構文 `SharedElement`/`PointerLighting`/`Transformable` は下げ処理で常に「not implemented yet」（`src/lang/lower/widgets/dynamic.rs:803-815`）。**着手しないなら DSL から構文だけ消すか、実装するか決める**（パースは通る＝ユーザーが書いて初めてエラーになる罠）。
+
+### W-007 Table の第一級化
+DSL Table は header HStack + VirtualList + selection_item のエミュレーション（`src/lang/lower/widgets/dynamic.rs:482-680`）。100万行のハードガード、列幅は固定 u32、列リサイズ/固定列なし。REQ-103〜108 と重なるが「エミュレーション構造そのものを最終的に置き換える」ことを覚えておきたい。`TableColumnTrack` が `ViewKind` に存在するのに描画側が無い、という中途半端な状態が起点。
+
+### W-008 Skeleton の shimmer
+`src/view/business.rs:349-355` — shimmer は「repeating gradient animation プリミティブが無い」ため意図的に静的。プリミティブ（W-003/W-012 の animation 基盤の一部）が出来たら必ず戻ってくる箇所。
+
+## 中（みえにくいが書いておかないと消える）
+
+### W-009 画像のファイルパス・ネットワーク読み込み
+`src/image.rs:150-165` — 現状 data URI のみ。ファイルパス/URL はレンダラがロードしない。AssetImage でホストが頑張る設計だが、デスクトップ用途では `file://` 程度はランタイム側に欲しい（セキュリティ許可リストの設計が必要なので先に方針だけ書いておく）。
+
+### W-010 パースが通るのに実行時エラーになる構文の文書化
+material の `grain`/`noise` 種別・`blur`/`refraction`/`grain_density` > 0 は AST には入るが下げ処理で拒否される（`src/lang/parser/declarations.rs:121,131,141,160`）。ユーザー視点では「書けるのに動かない」。未実装の間は**パース時に警告 or ドキュメントで状態表**にしておかないと、誰もこの制約を覚えていない。
+
+### W-011 LSP 機能が roadmap に反映されていない
+`src/bin/amec-lsp.rs:172,192,206` は references / prepareRename / rename を実装済みなのに `docs/roadmap-status.md:36` は「References and rename remain disabled」と書いたまま。**ドキュメントの陳腐化パターンが起きている** — 実装済み機能の roadmap 更新をリリース手順に入れたい。
+
+### W-012 アニメーションの適用範囲拡大
+`AnimationSpec` が効くのは 8 kind のみ（Positioned/Offset/SplitPane/Opacity/Scale/Frame/RelativeFrame/Padding、`src/view/kind.rs`）。色・サイズ・テキスト内容・keyframes・repeat なし。spring easing は実装済み（`src/widgets/animation.rs:69-96`）なので「効く対象を広げる」だけで表現力が一段上がる。MotionPreset は 7 個（`src/lang/parser/widgets/modifiers.rs:198-204`）。
+
+## メモ（W-001〜W-012 の出所）
+
+- 例ファイルのハック統計: `photo_home_authentic.ame`（SVG 10個、Spacer 9個）、`after_effects_studio.ame`（SVG 15個、Spacer 約20個、Unicode アイコン代替）。これら authentic 系は「ウィジェットセットが直接表現できない精确な見た目」の証拠ファイルであり、W-001〜W-004 が入ったら書き直してハック残数をゼロにしたい。
+- `src/` に TODO/FIXME/unimplemented! は**ゼロ**（全検索確認済み）。未完は全て「ランタイムエラー文言」か docs にしか存在しない＝このリストが無いと消える。
+
+## 2026-11-01 追加調査（ホストアダプタ・周辺基盤）：W-013〜W-020
+
+前回が `src/`・examples・docs 中心だったため、ホストアダプタ（js/python/go/java）、テスト基盤、スキーマを追加調査した結果。
+
+### W-013 json_host のイベント転送が 3 種しかない（プロトコルの大半が死んでいる）
+`AmeEvent` は約25種ある（`src/event.rs:204-310`：ポインタ/タッチ/ピンチ/IME/スクロール/ファイルD&D/クリップボード等）のに、`examples/json_host.rs:130-135` は `ActionInvoked` / `CloseRequested` / `AssetRequested` しか転送しない。
+- つまり JS/Go/Java ホストでは**ファイルドロップ・ジェスチャ・IME・フォーカス変更が一切届かない**。スキーマ（v9/v10）には event が定義済みで「契約だけ書いて未配線」。
+- あわせて: `.ame` ランタイム側には `FileDropped` の処理がゼロ（`src/lang/runtime*` に該当なし）。Rust ウィンドウ層（`src/event.rs:447-452`）にしかない。DSL で `FileDropZone` が構文としてあるのに foreign host から届かない、という断線。**転送対象を増やすか、転送しないイベント一覧を明示的に文書化したい。**
+
+### W-014 アセット応答が Python ホストだけに実装
+`AssetRequested` は転送されるが、応答できるのは `python/ame_ui/host.py:70-77`（`send_asset`/`fail_asset`）のみ。`javascript/ame-host.js`、`go/amehost/host.go`、`java/.../AmeHost.java` には asset コードがゼロ（grep 確認）。**JS/Go/Java からは `AssetImage` が原理的に使えない**。ホストアダプタの機能マトリクス表を作り、差分を明示したい。
+
+### W-015 Java ホストが他3言語に比べて著しく粗い
+- JSON を正規表現でパース（`java/src/main/java/ui/ame/AmeHost.java:20-24`、`next()` は行頭/行末の中括弧チェックだけ :79-81）
+- `sendBinding` が名前検証のみで**値検証なし**（:98-104）— JS/Go/Python は NaN・巨大整数等を弾くのに、Java は何でも転送する
+- 書き込み直列化なし（JS は `writeChain`、Go は mutex、Java は無防備）
+真面目に使うなら実 JSON パーサ導入＋値検証＋スレッド安全性の3点が要る。
+
+### W-016 C FFI に不足しているエントリポイント
+`include/ame_ui.h` は compile/invoke/状態取得/ウィンドウJSON は揃うが、**set_theme が無い**（`ame_runtime_theme` は読み取り専用）。メニュー・クリップボード・ファイルダイアログ・ウィンドウ制御も C 経由では不可。ネイティブ埋め込み（C++ホスト）を本気で支援するならこの差分が次の ABI（v3）候補。
+- **直近のバグとしてメモ:** `include/ame_ui.h:12` と `src/lang/ffi.rs:34` は ABI version 2 を返すのに、`tests/embedding/cpp_smoke.cpp:8` は `== 1` を assert している。**この C++ スモークテストは現状必ず失敗する（陳腐化済み）**。修正待ち。
+
+### W-017 ホストプロトコル v10 スキーマが「書いただけ」
+`schemas/ame-host-protocol-v10.schema.json` は `protocol_version: 10` と docking ドロップ位置・file-drag を定義するが、実装側は全員 `HOST_PROTOCOL_VERSION = 9`（`src/event.rs:192`、js:4、go:21、java:17）。v10 は未実装契約。どちらか一方に寄せる（v10 実装 or スキーマ差し戻し）必要。テストフィクスチャも host-protocol は v6 で止まっている。R-009 と同系の「スキーマ×実装乖離」パターンの再発なので、**プロトコルバージョン bump 時にスキーマ＋全アダプタ＋フィクスチャを一括更新する手順を CI か make で強制したい**。
+
+### W-018 ヘッドレスハーネスに hover / scroll / 非同期の操作がない
+`UiTestHarness`（`src/testing.rs:30-215`）は click/tab/type_text/drag_slider 等はあるが、**hover 状態・スクロールジェスチャ・非同期タスク完了ポンプ・IME が操作できない**（`docs/roadmap-status.md:25` 自評 "Early"）。`amec measure` に `--assert-text-contains` は既にある（`src/bin/amec/measure.rs:448-450`）が、hover/animation/async のアサーションはゼロ。
+- 特に hover は W-003（宣言的ホバースタイル）とセットで「宣言出来ても検証出来ない」と二重に詰む。`harness.move_pointer(...)` と「アニメ進行時刻を指定した layout_metrics」系が最優先のテスト基盤ギャップ。
+
+### W-019 ホストプロトコル JSON パーサの fuzz target がない
+`fuzz/fuzz_targets/` は `ame_source` と `svg_markup` の2種のみ。外部プロセスから来る JSON-Lines（host-protocol 入力）は未 fuzz。`json_host` は外部入力を受ける境界なので最も fuzz に向いている箇所。
+
+### W-020 docking D&D の foreign host 経路が v10 未実装に釣られている
+docking のドロップ位置は v10 スキーマに定義済みだが未実装（W-017）のため、foreign host から dock DnD を駆動できない。`src/docking.rs:24-29` の制約（MIN/MAX_SPLIT_RATIO 0.05/0.95、MAX_DOCK_DEPTH 64 等）は明文化済み。v10 を実装する時に docking と一緒に着手。
+
+### 補足メモ
+- `apps/` ディレクトリは**空**。実アプリは全部 `examples/`（60+ ファイル）。空ディレクトリが残っている意図（将来のアプリ置き場？）が不明なので、使わないなら消すか README に書くべき。
+- プロトコルサーバ本体（`json_host.rs`）が `examples/` にある。`src/` でないため、 Cargo feature として再利用できない（「example として参照→削除されがち」の典型。`src/bin/json_host.rs` へ昇格は既にされている（Cargo.toml `[[bin]]`）が、`examples/` 側の実体と二重管理になっていないか要確認）。
+
+
+## 2026-11-01 現行コード再照合: R-002〜R-004
+
+既存レビュー本文は当時の記録として保持し、現在の状態はここに追記する。
+
+- **R-002 修正済み:** `src/widgets/frame.rs:742-758` のフォーカス生存確認は `selection_bounds` も確認する。SelectionItem のフォーカスは通常ボタンのboundsではなく専用boundsに登録されるため、この確認が必要。
+- **R-003 修正済み:** `src/widgets/render/node_paint/interaction_metadata.rs:29-90` では SelectionItem の選択背景・アクセント・フォーカス枠をメタデータ記録条件の外で描画し、bounds等の入力メタデータのみを `should_record_interaction_metadata()` で制御する。`src/widgets/render/node_paint.rs:1410-1430` でも SelectableText の選択背景描画は同条件に依存せず、入力bounds登録だけを条件付きにしている。
+- **R-004 対応:** `src/lang/ffi.rs` のモジュール説明を実態に合わせ、「全エクスポートがpanic-contained」とする誤った保証を撤回した。`set_binding_from_ffi` は `catch_unwind` 内で共通のバインディング更新を行い、panic時は `0` と可能な範囲でエラー文字列を返す。一方、各setterの事前検証、単純getter、ABI version取得、解放関数はpanic回復を保証しないことを明記した。C ABIの安全性は引き続き呼び出し側がSafety契約を守る前提であり、不正ポインタや二重解放を `catch_unwind` で回復できるという意味ではない。
+- **確認:** `request.md` の既存レビュー本文は編集・削除せず、この現行状態メモだけを追記した。
+
+## 2026-11-01 W-016 の埋め込みスモーク契約ずれ
+
+`src/lang/ffi.rs:38` と `include/ame_ui.h:13` はABI version 2を公開している一方、`tests/embedding/cpp_smoke.cpp:8` は1を期待していた。スモークの起動時assertを2に合わせ、意図が分かるコメントを添えた。テストはこのターンでは実行していない。
+
+## 2026-11-01 W-011 の現行状態再確認
+
+W-011 の「references / prepareRename / rename は実装済み」という記述は、現在の `src/bin/amec-lsp.rs` と一致しない。初期化応答が宣言するのは `definitionProvider` で、要求ディスパッチも `textDocument/definition` を扱う一方、references / prepareRename / rename の処理は見つからない。`docs/roadmap-status.md` は現在「accurate symbol/scoped definition resolution, rename」等を残件として記載しており、少なくとも rename の未実装表示は現状と合っている。旧W-011の誤認をこの追記で訂正し、既存本文は履歴として保持する。
+
+## 2026-11-01 R-007 修正: PR更新時のCI二重実行
+
+`.github/workflows/ci.yml` の `push` トリガーを `main` ブランチに限定し、`pull_request` は全PRで維持した。これによりPRブランチの更新でpush用とPR用の同じ検証マトリクスが二重起動するのを避ける。設定意図はworkflow内コメントにも記した。CI自体はこのターンでは実行していない。
+
+## 2026-11-01 R-005 部分対応: 入れ子の生成物を今後の追加対象から除外
+
+`.gitignore` のCargo `target/` 規則を全階層に適用し、Pythonの`__pycache__/`と`*.pyc`も追加した。`git check-ignore --no-index` でnested targetとbytecodeに規則が一致することを確認した。既に追跡されている2,210件のtarget成果物と11件のbytecodeはインデックスから外していないため、R-005全体は未完了のまま。追跡解除は大量の削除差分を作る操作なので、このターンでは実行していない。
+
+## 2026-11-01 R-005 完了: 追跡済み生成物をインデックスから解除
+
+直前の部分対応に続け、入れ子の`target/`、`__pycache__/`、`*.pyc`に該当する2,221パスをGitインデックスから解除した。`git rm --cached`を使ったため、生成物の実ファイルは作業フォルダに残る。`.gitignore`の規則と合わせ、以後は通常の追加対象にならない。解除したのは生成物パスだけで、Android exampleのソース一式は対象に含めていない。
+
+## 2026-11-01 W-014 部分対応: JavaScriptホストのアセット応答
+
+`javascript/ame-host.js` に `sendAsset(assetId, revision, mime, data)` と `failAsset(assetId, revision, message)` を追加した。画像応答はNodeの`Buffer`でbase64化し、Rust側プロトコルと同じ4 MiB上限、MIME許可リスト、SVG UTF-8、ID長、JSON safe integer revisionを検証する。エラー応答は1,024文字に制限する。Go/Javaアダプタの応答経路は未実装のため、W-014全体は未完了。
+
+## 2026-11-01 W-014 部分対応: Goホストのアセット応答
+
+`go/amehost/host.go` に `Host.SendAsset` / `Host.FailAsset` を追加した。IDはUnicode rune数で制限し、revisionはJSON safe integer範囲、MIMEはPNG/JPEG/WebP/SVGに限定する。base64化前に4 MiB上限を検証し、SVGのUTF-8とエラー文の1,024文字上限も検証する。JSONL出力は既存のmutex付き`write`経路を通す。Javaホストの応答経路はまだ残る。
+
+## 2026-11-01 W-014 部分対応: Javaホストのアセット応答
+
+`java/.../AmeHost.java` に `sendAsset` / `failAsset` を追加した。IDとrevision、4 MiBサイズ、MIME、SVG UTF-8、空でないエラー文を検証し、エラー文は1,024 Unicode code pointに制限する。バイナリは標準Base64で送信する。JSON依存を追加せず安全に文字列を組み立てるため、生成レコード内の文字列をエスケープする小さな専用関数も置いた。さらに複数スレッドからのJSONL書き込みが交錯しないよう、既存のwrite経路をsynchronizedにした。コード整形差分とJavaコンパイルを確認する。W-014は3ホストに応答APIが揃ったが、各言語の実ホストround-trip検証は未実施。
+
+## 2026-11-01 W-014 Java確認の訂正
+
+前項の追記後にJavaコンパイルを試みたが、この環境にJava Runtime / `javac` がなく起動できなかった。Javaコードのコンパイル確認は未実施として扱う。`git diff --check` は成功。
+
+## 2026-11-01 W-015 部分対応: Java sendBinding のJSON値検証
+
+`AmeHost.sendBinding` に再帰JSON構文検証を追加し、null/boolean/string/number/array/object以外、壊れたescape、余計な末尾データ、深さ128超を拒否する。`BigDecimal`で数値を判定し、数学的に整数となる値はJSON safe integer上限を適用し、double変換が無限大になる値も拒否する。既存の書き込み直列化は前項で対応済み。`next()`の受信イベント解析を正規表現依存から外すこととJSONライブラリ導入は未対応で、Javaコンパイラ不在のためコンパイル確認も未実施。
+
+## 2026-11-01 W-016 部分対応: C ABIからのテーマ変更
+
+`ame_runtime_set_theme(runtime, 0|1, error_out)` をRust C ABIと`include/ame_ui.h`へ追加した。無効なハンドルやテーマ値は失敗値0と診断を返し、成功時はランタイムのsemantic themeと描画テーマを一緒に更新する。これはABIへの後方互換な追加なのでABI revisionは変更していない。メニュー・クリップボード・ファイルダイアログ・ウィンドウ制御のC ABI接続は引き続き未対応。
+
+## 2026-11-01 W-015 追加対応: Java受信イベントのJSON文法検証
+
+`AmeHost.next()` は受信行が波括弧で始まり終わるだけの確認をやめ、`BindingValueParser`でJSON全体を構文検証し、トップレベルがobjectであることを確認する。エラーは`IOException`として上位へ伝える。イベント項目の取り出し自体はまだ正規表現のため、完全な構造化JSON APIへの置換は残件。Javaコンパイラがこの環境にないため、コンパイルは未確認。
+
+## 2026-11-01 W-015 JSON検証の境界補強
+
+JSON検証をbindingのcompact処理より前に適用し、JSON仕様外のUnicode空白を正規化で通してしまう経路を塞いだ。文字列のsurrogate pairとUnicode escapeも検証する。`next()`は外部から届く行全体を同じstrict parserで検証するため、不正行をbrace checkだけで通すことはない。トップレベルフィールド抽出に残る正規表現と、JDK不在によるコンパイル未確認は引き続き残件。

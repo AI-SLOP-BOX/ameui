@@ -1,0 +1,148 @@
+use super::*;
+
+/// Compare two rendered UI snapshots. A channel threshold suppresses harmless
+/// antialiasing noise; `max_changed_ratio` is applied by [`SnapshotDiff::matches`].
+pub fn compare_snapshots(
+    expected: &image::RgbaImage,
+    actual: &image::RgbaImage,
+    channel_threshold: u8,
+) -> Result<SnapshotDiff, String> {
+    if expected.dimensions() != actual.dimensions() {
+        return Err(format!(
+            "snapshot sizes differ: {:?} vs {:?}",
+            expected.dimensions(),
+            actual.dimensions()
+        ));
+    }
+    let (width, height) = expected.dimensions();
+    let mut changed_pixels = 0u64;
+    let (mut min_x, mut min_y, mut max_x, mut max_y) = (width, height, 0, 0);
+    let mut heat = image::RgbaImage::new(width, height);
+    for y in 0..height {
+        for x in 0..width {
+            let a = expected.get_pixel(x, y).0;
+            let b = actual.get_pixel(x, y).0;
+            let delta = (0..4).map(|i| a[i].abs_diff(b[i])).max().unwrap_or(0);
+            if delta > channel_threshold {
+                changed_pixels += 1;
+                min_x = min_x.min(x);
+                min_y = min_y.min(y);
+                max_x = max_x.max(x);
+                max_y = max_y.max(y);
+            }
+            heat.put_pixel(
+                x,
+                y,
+                image::Rgba([
+                    delta,
+                    delta.saturating_mul(2),
+                    0,
+                    if delta == 0 { 0 } else { 255 },
+                ]),
+            );
+        }
+    }
+    let total_pixels = u64::from(width) * u64::from(height);
+    Ok(SnapshotDiff {
+        changed_pixels,
+        total_pixels,
+        changed_ratio: changed_pixels as f64 / total_pixels.max(1) as f64,
+        bounds: (changed_pixels > 0).then(|| [min_x, min_y, max_x - min_x + 1, max_y - min_y + 1]),
+        image: heat,
+    })
+}
+
+/// Save a rendered UI frame as a PNG, creating its parent directory if needed.
+/// This is shared by captured screenshots and approved visual-regression
+/// baselines so all AmeUI tooling uses the same PNG output path.
+pub fn save_snapshot_png(
+    snapshot: &image::RgbaImage,
+    path: impl AsRef<Path>,
+) -> Result<(), String> {
+    let path = path.as_ref();
+    if let Some(parent) = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|error| format!("{}: {error}", parent.display()))?;
+    }
+    snapshot
+        .save_with_format(path, image::ImageFormat::Png)
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+impl SnapshotDiff {
+    /// Whether the image is within the allowed changed-pixel fraction.
+    pub fn matches(&self, max_changed_ratio: f64) -> bool {
+        self.changed_ratio <= max_changed_ratio.clamp(0.0, 1.0)
+    }
+}
+
+pub(super) fn read_snapshot_texture(
+    device: &vello::wgpu::Device,
+    queue: &vello::wgpu::Queue,
+    texture: &vello::wgpu::Texture,
+    width: u32,
+    height: u32,
+) -> Result<image::RgbaImage, UiTestError> {
+    use vello::wgpu;
+    let row_bytes = width * 4;
+    let padded =
+        row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Ame UI snapshot readback"),
+        size: u64::from(padded) * u64::from(height),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("Ame UI snapshot copy"),
+    });
+    encoder.copy_texture_to_buffer(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(padded),
+                rows_per_image: Some(height),
+            },
+        },
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+    );
+    queue.submit([encoder.finish()]);
+    let slice = buffer.slice(..);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    slice.map_async(wgpu::MapMode::Read, move |result| {
+        let _ = sender.send(result);
+    });
+    device
+        .poll(wgpu::PollType::wait_indefinitely())
+        .map_err(|error| UiTestError::Render(error.to_string()))?;
+    receiver
+        .recv()
+        .map_err(|error| UiTestError::Render(error.to_string()))?
+        .map_err(|error| UiTestError::Render(error.to_string()))?;
+    let mapped = slice
+        .get_mapped_range()
+        .map_err(|error| UiTestError::Render(error.to_string()))?;
+    let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+    for y in 0..height as usize {
+        let start = y * padded as usize;
+        pixels.extend_from_slice(&mapped[start..start + row_bytes as usize]);
+    }
+    drop(mapped);
+    buffer.unmap();
+    image::RgbaImage::from_raw(width, height, pixels)
+        .ok_or_else(|| UiTestError::Render("GPU readback returned an invalid image size".into()))
+}

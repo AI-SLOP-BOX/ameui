@@ -1,5 +1,18 @@
 use super::*;
 
+fn parse_theme_color(value: &str) -> Option<vello::peniko::Color> {
+    let hex = value.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let channel = |range| u8::from_str_radix(&hex[range], 16).ok();
+    Some(vello::peniko::Color::from_rgb8(
+        channel(0..2)?,
+        channel(2..4)?,
+        channel(4..6)?,
+    ))
+}
+
 pub(super) fn insert_record_path_types(
     path: &str,
     ty: AmeType,
@@ -452,7 +465,8 @@ impl Parser {
         let app_name = self.take_ident("application name")?;
         self.expect_symbol('{')?;
         let mut window = None;
-        let mut theme = ThemeMode::default();
+        let mut theme = crate::theme::Theme::light();
+        let mut theme_mode = ThemeMode::Light;
         let mut theme_seen = false;
         let mut states = HashMap::new();
         let mut state_types = HashMap::new();
@@ -496,18 +510,16 @@ impl Parser {
                     if theme_seen {
                         return Err(self.error_at(line, column, "duplicate `theme` declaration"));
                     }
-                    theme = match self.take_ident("theme name")?.as_str() {
-                        "light" => ThemeMode::Light,
-                        "dark" => ThemeMode::Dark,
-                        name => {
-                            return Err(self.error_at(
-                                line,
-                                column,
-                                format!("unknown theme `{name}`; expected `light` or `dark`"),
-                            ));
-                        }
-                    };
-                    self.expect_symbol(';')?;
+                    if self.at_symbol('{') {
+                        (theme_mode, theme) = self.parse_theme_block()?;
+                    } else {
+                        (theme_mode, theme) = match self.take_ident("theme name")?.as_str() {
+                            "light" => (ThemeMode::Light, crate::theme::Theme::light()),
+                            "dark" => (ThemeMode::Dark, crate::theme::Theme::dark()),
+                            name => return Err(self.error_at(line, column, format!("unknown theme `{name}`; expected `light`, `dark`, or a theme block"))),
+                        };
+                        self.expect_symbol(';')?;
+                    }
                     theme_seen = true;
                 }
                 "state" => {
@@ -1389,6 +1401,7 @@ impl Parser {
             app_name,
             window,
             theme,
+            theme_mode,
             states,
             state_types,
             bindings,
@@ -1533,6 +1546,139 @@ impl Parser {
         }
         nested.truncate(MAX_DIAGNOSTICS);
         nested
+    }
+
+    fn parse_theme_block(&mut self) -> Result<(ThemeMode, crate::theme::Theme), Diagnostic> {
+        enum Override {
+            Number(String, f64),
+            Color(String, String),
+        }
+
+        self.expect_symbol('{')?;
+        let mut dark = false;
+        let mut mode_seen = false;
+        let mut seen = HashSet::new();
+        let mut overrides = Vec::new();
+        while !self.at_symbol('}') {
+            let (line, column) = self.location();
+            let field = self.take_ident("theme token")?;
+            if !seen.insert(field.clone()) {
+                return Err(self.error_at(line, column, format!("duplicate theme token `{field}`")));
+            }
+            self.expect_symbol(':')?;
+            match field.as_str() {
+                "mode" => {
+                    mode_seen = true;
+                    dark = match self.take_ident("theme mode")?.as_str() {
+                        "light" => false,
+                        "dark" => true,
+                        other => return Err(self.error_at(line, column, format!("unknown theme mode `{other}`; expected light or dark"))),
+                    };
+                }
+                "panel_radius" | "control_radius" | "input_radius"
+                | "panel_padding_x" | "panel_padding_y"
+                | "body_font_size" | "title_font_size" | "caption_font_size" => {
+                    overrides.push(Override::Number(field, self.take_f64("theme number")?));
+                }
+                "background" | "surface" | "surface_border" | "text"
+                | "secondary_text" | "placeholder_text" | "input_background"
+                | "input_border" | "accent" => {
+                    overrides.push(Override::Color(field, self.take_string("#RRGGBB theme color")?));
+                }
+                _ => return Err(self.error_at(line, column, format!("unknown theme token `{field}`"))),
+            }
+            self.expect_symbol(';')?;
+        }
+        self.expect_symbol('}')?;
+
+        let mut theme = if mode_seen && dark {
+            crate::theme::Theme::dark()
+        } else {
+            crate::theme::Theme::light()
+        };
+        for override_value in overrides {
+            match override_value {
+                Override::Number(field, value) => {
+                    let (minimum, maximum) = match field.as_str() {
+                        "panel_radius" | "control_radius" | "input_radius" => (0.0, 32.0),
+                        "panel_padding_x" | "panel_padding_y" => (0.0, 128.0),
+                        "title_font_size" => (8.0, 72.0),
+                        "body_font_size" | "caption_font_size" => (8.0, 32.0),
+                        _ => unreachable!("all theme numeric tokens were classified"),
+                    };
+                    if !(minimum..=maximum).contains(&value) {
+                        return Err(self.error_here(format!("theme token `{field}` must be between {minimum} and {maximum}")));
+                    }
+                    match field.as_str() {
+                        "panel_radius" => theme.panel_radius = value,
+                        "control_radius" => theme.control_radius = value,
+                        "input_radius" => theme.input_radius = value,
+                        "panel_padding_x" => theme.panel_padding_x = value,
+                        "panel_padding_y" => theme.panel_padding_y = value,
+                        "body_font_size" => theme.body_font_size = value as f32,
+                        "title_font_size" => theme.title_font_size = value as f32,
+                        "caption_font_size" => theme.caption_font_size = value as f32,
+                        _ => unreachable!("theme number field was validated while parsing"),
+                    }
+                }
+                Override::Color(field, value) => {
+                    let color = parse_theme_color(&value).ok_or_else(|| {
+                        self.error_here(format!("theme color `{field}` must be a #RRGGBB string"))
+                    })?;
+                    match field.as_str() {
+                        "background" => theme.background = color,
+                        "surface" => theme.surface = color,
+                        "surface_border" => theme.surface_border = color,
+                        "text" => theme.text = color,
+                        "secondary_text" => theme.secondary_text = color,
+                        "placeholder_text" => theme.placeholder_text = color,
+                        "input_background" => theme.input_background = color,
+                        "input_border" => theme.input_border = color,
+                        // Derive hover/pressed/focus colors from the accent instead
+                        // of leaving related semantic tokens inconsistent.
+                        "accent" => theme = theme.with_accent(color),
+                        _ => unreachable!("theme color field was validated while parsing"),
+                    }
+                }
+            }
+        }
+        Ok((if dark { ThemeMode::Dark } else { ThemeMode::Light }, theme))
+    }
+
+    /// Shared parser for Padding blocks and `.padding(...)` so both forms have
+    /// identical shorthand, axis defaults, duplicate checks, and diagnostics.
+    fn parse_padding_values(&mut self) -> Result<(u32, u32), Diagnostic> {
+        let first = self.current().clone();
+        let named = matches!(first.kind, TokenKind::Ident(_))
+            && self
+                .tokens
+                .get(self.cursor + 1)
+                .is_some_and(|token| token.kind == TokenKind::Symbol(':'));
+        if !named {
+            let amount = self.take_u32("padding amount")?;
+            return Ok((amount, amount));
+        }
+
+        let mut horizontal = None;
+        let mut vertical = None;
+        while !self.at_symbol(')') {
+            let (line, column) = self.location();
+            let axis = self.take_ident("padding axis")?;
+            self.expect_symbol(':')?;
+            let value = self.take_u32("padding")?;
+            let slot = match axis.as_str() {
+                "horizontal" => &mut horizontal,
+                "vertical" => &mut vertical,
+                _ => return Err(self.error_at(line, column, "Padding accepts `horizontal` and `vertical`")),
+            };
+            if slot.replace(value).is_some() {
+                return Err(self.error_at(line, column, format!("duplicate Padding axis `{axis}`")));
+            }
+            if !self.at_symbol(')') {
+                self.expect_symbol(',')?;
+            }
+        }
+        Ok((horizontal.unwrap_or(0), vertical.unwrap_or(0)))
     }
 
     fn parse_window(&mut self) -> Result<WindowConfig, Diagnostic> {
@@ -2035,6 +2181,7 @@ impl Parser {
         let body = Widget::Stack {
             axis: StackAxis::Vertical,
             spacing: 0,
+            align_items: None,
             children,
         };
         let slot_count = count_slots(&body);
@@ -2318,24 +2465,7 @@ impl Parser {
                     widget = Widget::Card(vec![widget]);
                 }
                 "padding" => {
-                    let first = self.current().clone();
-                    let named_padding = matches!(first.kind, TokenKind::Ident(_))
-                        && self
-                            .tokens
-                            .get(self.cursor + 1)
-                            .is_some_and(|token| token.kind == TokenKind::Symbol(':'));
-                    let (horizontal, vertical) = if named_padding {
-                        self.expect_keyword("horizontal")?;
-                        self.expect_symbol(':')?;
-                        let horizontal = self.take_u32("horizontal padding")?;
-                        self.expect_symbol(',')?;
-                        self.expect_keyword("vertical")?;
-                        self.expect_symbol(':')?;
-                        (horizontal, self.take_u32("vertical padding")?)
-                    } else {
-                        let amount = self.take_u32("padding amount")?;
-                        (amount, amount)
-                    };
+                    let (horizontal, vertical) = self.parse_padding_values()?;
                     self.expect_symbol(')')?;
                     widget = Widget::PaddingXY {
                         horizontal,
@@ -2422,6 +2552,7 @@ impl Parser {
                         "center" => CrossAlignment::Center,
                         "end" => CrossAlignment::End,
                         "stretch" => CrossAlignment::Stretch,
+                        "baseline" => CrossAlignment::Baseline,
                         other => {
                             return Err(self.error_at(
                                 line,
@@ -2470,6 +2601,35 @@ impl Parser {
                             ));
                         }
                     };
+                }
+                "weight" => {
+                    let weight = match self.take_ident("font weight")?.as_str() {
+                        "regular" => TextWeight::Regular,
+                        "medium" => TextWeight::Medium,
+                        "semibold" => TextWeight::Semibold,
+                        "bold" => TextWeight::Bold,
+                        other => return Err(self.error_at(line, column, format!("unknown text weight `{other}`; expected regular, medium, semibold, or bold"))),
+                    };
+                    self.expect_symbol(')')?;
+                    if !matches!(widget, Widget::Text(_) | Widget::TextSized { .. } | Widget::TextSecondary(_) | Widget::TextSecondarySized(..) | Widget::TextAccent(_) | Widget::TextAccentSized(..) | Widget::TextExpression(_) | Widget::TextExpressionSized { .. } | Widget::TextExpressionSecondary(_) | Widget::TextExpressionSecondarySized(..) | Widget::TextExpressionAccent(_) | Widget::TextExpressionAccentSized(..) | Widget::TextContrast { .. }) {
+                        return Err(self.error_at(line, column, "`.weight(...)` can only modify Text"));
+                    }
+                    // Keep weight as an explicit AST wrapper so the lowering
+                    // path preserves the original text role and interpolation.
+                    widget = Widget::TextWeight { weight, child: Box::new(widget) };
+                }
+                "contrast" => {
+                    let contrast = match self.take_ident("text contrast")?.as_str() {
+                        "high" => TextContrast::High,
+                        "medium" => TextContrast::Medium,
+                        "low" => TextContrast::Low,
+                        other => return Err(self.error_at(line, column, format!("unknown text contrast `{other}`; expected high, medium, or low"))),
+                    };
+                    self.expect_symbol(')')?;
+                    if !matches!(widget, Widget::Text(_) | Widget::TextSized { .. } | Widget::TextSecondary(_) | Widget::TextSecondarySized(..) | Widget::TextAccent(_) | Widget::TextAccentSized(..) | Widget::TextExpression(_) | Widget::TextExpressionSized { .. } | Widget::TextExpressionSecondary(_) | Widget::TextExpressionSecondarySized(..) | Widget::TextExpressionAccent(_) | Widget::TextExpressionAccentSized(..) | Widget::TextWeight { .. }) {
+                        return Err(self.error_at(line, column, "`.contrast(...)` can only modify Text"));
+                    }
+                    widget = Widget::TextContrast { contrast, child: Box::new(widget) };
                 }
                 "secondary" => {
                     self.expect_symbol(')')?;
@@ -2680,6 +2840,25 @@ impl Parser {
                 self.expect_keyword("spacing")?;
                 self.expect_symbol(':')?;
                 let spacing = self.take_u32("stack spacing")?;
+                let align_items = if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("align_items")?;
+                    self.expect_symbol(':')?;
+                    Some(match self.take_ident("stack cross-axis alignment")?.as_str() {
+                        "start" | "top" | "leading" => CrossAlignment::Start,
+                        "center" => CrossAlignment::Center,
+                        "end" | "bottom" | "trailing" => CrossAlignment::End,
+                        "stretch" => CrossAlignment::Stretch,
+                        "baseline" => CrossAlignment::Baseline,
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown stack alignment `{other}`"
+                            )));
+                        }
+                    })
+                } else {
+                    None
+                };
                 self.expect_symbol(')')?;
                 self.expect_symbol('{')?;
                 let mut children = Vec::new();
@@ -2694,6 +2873,7 @@ impl Parser {
                         StackAxis::Horizontal
                     },
                     spacing,
+                    align_items,
                     children,
                 })
             }
@@ -2902,11 +3082,12 @@ impl Parser {
             }
             "Padding" => {
                 self.expect_symbol('(')?;
-                let amount = self.take_u32("padding")?;
+                let (horizontal, vertical) = self.parse_padding_values()?;
                 self.expect_symbol(')')?;
                 let child = self.parse_widget_block()?;
-                Ok(Widget::Padding {
-                    amount,
+                Ok(Widget::PaddingXY {
+                    horizontal,
+                    vertical,
                     child: Box::new(child),
                 })
             }
@@ -3631,6 +3812,24 @@ impl Parser {
                     label,
                     binding,
                     mixed,
+                    action,
+                })
+            }
+            "Rating" => {
+                self.expect_symbol('(')?;
+                let binding = self.take_control_binding("Int rating binding")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("max")?;
+                self.expect_symbol(':')?;
+                let max = self.take_u32("rating maximum")?;
+                let action = self.take_control_action(&binding, "rating change action")?;
+                self.expect_symbol(')')?;
+                if !(1..=10).contains(&max) {
+                    return Err(self.error_here("Rating max must be between 1 and 10"));
+                }
+                Ok(Widget::Rating {
+                    binding,
+                    max: max as u8,
                     action,
                 })
             }
@@ -4569,6 +4768,7 @@ impl Parser {
         Ok(Widget::Stack {
             axis: StackAxis::Vertical,
             spacing: 0,
+            align_items: None,
             children,
         })
     }
@@ -5083,14 +5283,15 @@ pub(super) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         Widget::Positioned { child: body, .. } => vec![body],
         Widget::SplitPane { first, second, .. } => vec![first, second],
         Widget::Opacity { child, .. } => vec![child],
-        Widget::Padding { child, .. }
-        | Widget::PaddingXY { child, .. }
+        Widget::PaddingXY { child, .. }
         | Widget::Indent { child, .. }
         | Widget::MaxWidth { child, .. }
         | Widget::Frame { child, .. }
         | Widget::MinWidth { child, .. }
         | Widget::Grow { child, .. }
-        | Widget::Align { child, .. } => vec![child],
+        | Widget::Align { child, .. }
+        | Widget::TextWeight { child, .. }
+        | Widget::TextContrast { child, .. } => vec![child],
         Widget::Dialog { base, content, .. } => vec![base, content],
         Widget::If {
             then_widget,

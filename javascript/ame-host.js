@@ -101,6 +101,53 @@ export class AmeHost {
     return this.#write({ type: "set_binding", name, value });
   }
 
+  sendAsset(assetId, revision, mime, data) {
+    try {
+      validateAssetIdentity(assetId, revision);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    if (!["image/png", "image/jpeg", "image/webp", "image/svg+xml"].includes(mime)) {
+      return Promise.reject(new TypeError(`unsupported Ame asset MIME type ${mime}`));
+    }
+    if (!(data instanceof Uint8Array) || data.byteLength < 1 || data.byteLength > 4 * 1024 * 1024) {
+      return Promise.reject(new TypeError("Ame asset data must contain 1–4 MiB of bytes"));
+    }
+    if (mime === "image/svg+xml") {
+      try {
+        new TextDecoder("utf-8", { fatal: true }).decode(data);
+      } catch {
+        return Promise.reject(new TypeError("SVG asset data must be valid UTF-8"));
+      }
+    }
+    // Node Buffer performs base64 encoding without constructing a large binary string.
+    const encoded = Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString("base64");
+    return this.#write({
+      type: "asset_response",
+      asset_id: assetId,
+      revision,
+      mime,
+      data: encoded,
+    });
+  }
+
+  failAsset(assetId, revision, message) {
+    try {
+      validateAssetIdentity(assetId, revision);
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    if (typeof message !== "string" || message.length === 0) {
+      return Promise.reject(new TypeError("Ame asset error message must not be empty"));
+    }
+    return this.#write({
+      type: "asset_response",
+      asset_id: assetId,
+      revision,
+      error: [...message].slice(0, 1024).join(""),
+    });
+  }
+
   async close() {
     if (this.closed) return;
     this.closed = true;
@@ -165,4 +212,13 @@ function validateValue(value) {
     return;
   }
   throw new TypeError("unsupported Ame binding value");
+}
+
+function validateAssetIdentity(assetId, revision) {
+  if (typeof assetId !== "string" || [...assetId].length < 1 || [...assetId].length > 1024) {
+    throw new TypeError("Ame asset ID must contain 1–1024 characters");
+  }
+  if (!Number.isSafeInteger(revision) || revision < 0) {
+    throw new TypeError("Ame asset revision must be a safe non-negative integer");
+  }
 }

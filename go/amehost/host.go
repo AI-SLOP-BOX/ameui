@@ -5,6 +5,7 @@ package amehost
 import (
 	"bufio"
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -160,6 +162,70 @@ func (h *Host) SendBinding(name string, value any) error {
 		return err
 	}
 	return h.writeJSON(map[string]any{"type": "set_binding", "name": name, "value": normalized})
+}
+
+// SendAsset returns bounded app-owned image bytes requested by the runtime.
+// The size check happens before base64 encoding to cap both memory use and the
+// JSONL record size at the shared host-protocol limit.
+func (h *Host) SendAsset(assetID string, revision uint64, mime string, data []byte) error {
+	if err := validateAssetIdentity(assetID, revision); err != nil {
+		return err
+	}
+	if len(data) < 1 || len(data) > 4*1024*1024 {
+		return errors.New("Ame asset data must contain 1–4 MiB of bytes")
+	}
+	switch mime {
+	case "image/png", "image/jpeg", "image/webp":
+	case "image/svg+xml":
+		if !utf8.Valid(data) {
+			return errors.New("SVG asset data must be valid UTF-8")
+		}
+	default:
+		return fmt.Errorf("unsupported Ame asset MIME type %q", mime)
+	}
+	return h.writeJSON(map[string]any{
+		"type": "asset_response", "asset_id": assetID, "revision": revision,
+		"mime": mime, "data": base64.StdEncoding.EncodeToString(data),
+	})
+}
+
+// FailAsset returns a recoverable lookup/decode failure for one requested asset.
+func (h *Host) FailAsset(assetID string, revision uint64, message string) error {
+	if err := validateAssetIdentity(assetID, revision); err != nil {
+		return err
+	}
+	if message == "" {
+		return errors.New("Ame asset error message must not be empty")
+	}
+	return h.writeJSON(map[string]any{
+		"type": "asset_response", "asset_id": assetID, "revision": revision,
+		"error": truncateRunes(message, 1024),
+	})
+}
+
+func validateAssetIdentity(assetID string, revision uint64) error {
+	if assetID == "" || utf8.RuneCountInString(assetID) > 1024 {
+		return errors.New("Ame asset ID must contain 1–1024 characters")
+	}
+	if revision > 9_007_199_254_740_991 {
+		return errors.New("Ame asset revision must be a safe non-negative integer")
+	}
+	return nil
+}
+
+func truncateRunes(value string, limit int) string {
+	if limit <= 0 {
+		return ""
+	}
+	if utf8.RuneCountInString(value) <= limit {
+		return value
+	}
+	end := 0
+	for range limit {
+		_, size := utf8.DecodeRuneInString(value[end:])
+		end += size
+	}
+	return value[:end]
 }
 
 func (h *Host) writeJSON(value any) error {

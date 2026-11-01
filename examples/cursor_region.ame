@@ -1,0 +1,25 @@
+app CursorRegionExample {
+  window {
+    title: "Cursor Regions"
+    size: 560, 360
+    min_size: 420, 280
+  }
+
+  action unused_action;
+
+  view {
+    VStack(spacing: 12) {
+      Text("Move the pointer over each region")
+      HStack(spacing: 12) {
+        Card {
+          Text("Canvas tool: crosshair")
+        }.padding(20).cursor(crosshair)
+
+        Card {
+          Text("Pan tool: grab")
+        }.padding(20).cursor(grab)
+      }
+      Button("Clickable pointer", action: unused_action).cursor(pointer)
+    }
+  }
+}

@@ -1,8 +1,14 @@
 //! Stable C ABI for embedding the Ame language runtime.
 //!
-//! Every function is panic-contained. Returned strings are owned by the caller
-//! and must be released with [`ame_string_free`]. Runtime handles must be
-//! released with [`ame_runtime_free`].
+//! Runtime construction, invocation, event emission, the shared binding update
+//! operation, and view-tree assembly have panic guards that translate caught
+//! panics to their documented ABI failure values. This is not a guarantee that
+//! every exported symbol or every allocation is panic-contained: setter
+//! wrappers do some validation before the shared guard, and simple getters,
+//! ABI-version lookup, and deallocation do not promise panic recovery. Callers
+//! must still honor each function's pointer and ownership safety contract.
+//! Returned strings are owned by the caller and must be released with
+//! [`ame_string_free`]. Runtime handles must be released with [`ame_runtime_free`].
 
 use std::{
     ffi::{CStr, CString, c_char},
@@ -43,10 +49,59 @@ pub unsafe extern "C" fn ame_runtime_theme(runtime: *const FfiRuntime) -> i32 {
     if runtime.is_null() {
         return -1;
     }
-    match unsafe { lock_runtime(runtime) }.map(|runtime| runtime.theme) {
+    match unsafe { lock_runtime(runtime) }.map(|runtime| runtime.theme_mode) {
         Some(super::ThemeMode::Light) => 0,
         Some(super::ThemeMode::Dark) => 1,
         None => -1,
+    }
+}
+
+/// Set the runtime's semantic theme (0 = light, 1 = dark). Returns 1 on
+/// success and 0 when the handle, theme value, or runtime update is invalid.
+///
+/// # Safety
+/// `runtime` must be null or a live mutable runtime handle. `error_out` must
+/// be null or point to writable storage initialized to null or an Ame-owned
+/// string. Ame frees the old Ame-owned string when reusing the slot.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ame_runtime_set_theme(
+    runtime: *mut FfiRuntime,
+    theme: i32,
+    error_out: *mut *mut c_char,
+) -> i32 {
+    clear_error(error_out);
+    if runtime.is_null() {
+        set_error(error_out, "runtime must not be null");
+        return 0;
+    }
+    let mode = match theme {
+        0 => super::ThemeMode::Light,
+        1 => super::ThemeMode::Dark,
+        _ => {
+            set_error(error_out, "theme must be 0 (light) or 1 (dark)");
+            return 0;
+        }
+    };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        // SAFETY: the caller supplies a live mutable runtime handle.
+        let mut runtime = unsafe { lock_runtime(runtime) }.ok_or("runtime is unavailable")?;
+        runtime.theme_mode = mode;
+        runtime.theme = match mode {
+            super::ThemeMode::Light => crate::theme::Theme::light(),
+            super::ThemeMode::Dark => crate::theme::Theme::dark(),
+        };
+        Ok::<(), &str>(())
+    }));
+    match result {
+        Ok(Ok(())) => 1,
+        Ok(Err(error)) => {
+            set_error(error_out, error);
+            0
+        }
+        Err(_) => {
+            set_error(error_out, "panic while changing Ame theme");
+            0
+        }
     }
 }
 
@@ -539,29 +594,31 @@ unsafe fn set_binding_from_ffi(
     error_out: *mut *mut c_char,
 ) -> i32 {
     clear_error(error_out);
-    if runtime.is_null() || name.is_null() {
-        set_error(error_out, "runtime and binding name must not be null");
-        return 0;
-    }
-    // SAFETY: caller provides a live mutable runtime and NUL-terminated UTF-8 name.
-    let name = match unsafe { CStr::from_ptr(name) }.to_str() {
-        Ok(name) => name,
-        Err(error) => {
-            set_error(error_out, &error.to_string());
-            return 0;
+    // Keep shared validation and mutation inside the unwind boundary; a panic
+    // in this work maps to the setter's documented failure value, 0.
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        if runtime.is_null() || name.is_null() {
+            return Err("runtime and binding name must not be null".to_owned());
         }
-    };
-    // SAFETY: caller provides a live mutable runtime handle.
-    match unsafe { lock_runtime(runtime) }
-        .ok_or_else(|| "runtime is unavailable".to_owned())
-        .and_then(|mut runtime| {
-            runtime
-                .set_binding(name, value)
-                .map_err(|error| error.to_string())
-        }) {
-        Ok(()) => 1,
-        Err(error) => {
-            set_error(error_out, &error.to_string());
+        // SAFETY: caller provides a live mutable runtime and NUL-terminated UTF-8 name.
+        let name = unsafe { CStr::from_ptr(name) }
+            .to_str()
+            .map_err(|error| error.to_string())?;
+        // SAFETY: caller provides a live mutable runtime handle.
+        let mut runtime = unsafe { lock_runtime(runtime) }
+            .ok_or_else(|| "runtime is unavailable".to_owned())?;
+        runtime
+            .set_binding(name, value)
+            .map_err(|error| error.to_string())
+    }));
+    match result {
+        Ok(Ok(())) => 1,
+        Ok(Err(error)) => {
+            set_error(error_out, &error);
+            0
+        }
+        Err(_) => {
+            set_error(error_out, "panic while updating Ame binding");
             0
         }
     }

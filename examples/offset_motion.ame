@@ -1,0 +1,30 @@
+app OffsetMotionExample {
+  window { title: "Offset Motion" size: 760, 420 min_size: 480, 320 }
+  bind offset_x: Int = 0;
+  bind hover_scale: Float = 1.0;
+  action move_right { offset_x = 80; }
+  action reset { offset_x = 0; }
+  action enlarge_card { hover_scale = 1.04; }
+  action restore_card { hover_scale = 1.0; }
+  view {
+    VStack(spacing: 24) {
+      HStack(spacing: 12) {
+        Button("Move panel", action: move_right)
+        Button("Reset", action: reset)
+      }
+      HStack(spacing: 0) {
+        Card { Text("Layout slot A") }.frame(width: 220, height: 140)
+        Offset(x: offset_x, y: 0) {
+          Card { Text("Animated panel") }.frame(width: 220, height: 140)
+        }.animate(duration_ms: 520, easing: spring(damping: 0.68))
+        Card { Text("Layout slot C") }.frame(width: 220, height: 140)
+      }
+      Caption("The middle panel moves with a damped spring while both neighboring slots stay fixed.")
+      Card { Text("Hover to scale") }
+        .frame(width: 220, height: 72)
+        .scale(hover_scale)
+        .animate(preset: hover)
+        .on_hover(enter: enlarge_card, exit: restore_card)
+    }.padding(24)
+  }
+}

@@ -86,7 +86,8 @@ window        = "window" "{" title size min-size "}"
 title         = "title" ":" string
 size          = "size" ":" integer "," integer
 min-size      = "min_size" ":" integer "," integer
-theme         = "theme" ("light" | "dark") ";"
+theme         = "theme" (("light" | "dark") ";" | "{" theme-token* "}")
+theme-token   = identifier ":" (number | string | ("light" | "dark")) ";"
 enum          = "enum" identifier "{" identifier ("," identifier)* [","] "}"
 const         = "const" identifier [ ":" (scalar-type | enum-name) ] "=" literal ";"
 state         = "state" identifier [ ":" (type | enum-name) ] "=" literal ";"
@@ -109,14 +110,16 @@ parameter     = identifier ":" type
 widget        = primary-widget {modifier}
 primary-widget = stack | wrap | grid | grid-span | card | overlay | padding | indent | tree | max-width | align | scroll-view | spacer | text | markdown | selectable-text | title-widget | caption
                 | button | text-field | text-area | checkbox | slider | tabs | svg | conditional | component-call | for-each
-modifier      = ".padding" "(" integer ")"
+modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".padding" "(" "horizontal:" integer "," "vertical:" integer ")"
                 | ".card" "(" ")"
                 | ".max_width" "(" integer ")"
                 | ".min_width" "(" integer ")"
                 | ".grow" "(" integer ")"
-                | ".align" "(" ("start" | "center" | "end" | "stretch") ")"
+                | ".align" "(" ("start" | "center" | "end" | "stretch" | "baseline") ")"
                 | ".font_size" "(" integer ")"  // Text only
+                | ".weight" "(" ("regular" | "medium" | "semibold" | "bold") ")" // Text only
+                | ".contrast" "(" ("high" | "medium" | "low") ")" // Text only
                 | ".secondary" "(" ")"  // Text only
                 | ".accent" "(" ")"     // Text only
                 | ".frame" "(" ("width:" integer | "height:" integer | "width:" integer "," "height:" integer) ")"
@@ -124,7 +127,11 @@ modifier      = ".padding" "(" integer ")"
                 | ".dialog" "(" expression "," "action" ":" identifier ")" "{" widget* "}"
                 | ".tooltip" "(" string ")"  // Button only; delayed hover hint
                 | ".animate" "(" "duration_ms:" integer "," "easing:" ("linear" | "ease_in" | "ease_out" | "ease_in_out") ")" // SplitPane and opacity wrappers
-stack         = ("VStack" | "HStack") "(" "spacing" ":" integer ")"
+padding-axes  = ["horizontal:" integer] ["," "vertical:" integer]
+                | ["vertical:" integer] ["," "horizontal:" integer]
+padding-block = "Padding" "(" (integer | padding-axes) ")" "{" widget "}"
+stack         = ("VStack" | "HStack") "(" "spacing" ":" integer
+                ["," "align_items" ":" ("start" | "center" | "end" | "stretch" | "baseline")] ")"
                 "{" widget* "}"
 wrap          = "Wrap" "(" "item_spacing" ":" integer ", " "line_spacing" ":" integer ")" "{" widget* "}"
 z-stack       = "ZStack" "{" widget+ "}"
@@ -178,6 +185,8 @@ text-field    = "TextField" "(" identifier "," string
 text-area     = "TextArea" "(" identifier "," string "," integer
                 ["," "action" ":" identifier] ["," "submit_action" ":" identifier] ")"
 checkbox      = "Checkbox" "(" string "," identifier "," "action" ":" identifier ")"
+rating        = "Rating" "(" ["bind" ":"] identifier "," "max" ":" integer
+                ["," "action" ":" identifier] ")"
 slider        = "Slider" "(" identifier "," "min" ":" number "," "max" ":" number "," "action" ":" identifier ")"
 drag-value    = "DragValue" "(" identifier "," "min" ":" number "," "max" ":" number "," "action" ":" identifier ")"
 select        = "Select" "(" identifier "," "action" ":" identifier ")" "{" option+ "}"
@@ -336,6 +345,7 @@ can opt into key bindings through `App::on_shortcut`.
   and use `TextField(bind: query, "Search…")`,
   `TextArea(bind: notes, "Notes…", 180)`,
   `Checkbox("Enabled", bind: enabled)`,
+  `Rating(bind: score, max: 5)`,
   `Slider(bind: opacity, min: 0.0, max: 1.0)`, or
   `Select(bind: quality) { ... }`. Ame updates its runtime binding immediately
   and emits a generic host event. Rust hosts can identify it with
@@ -346,6 +356,15 @@ can opt into key bindings through `App::on_shortcut`.
   its row update policy. `DragValue` keeps an explicit action
   because its text editor emits intermediate strings while its numeric binding
   only accepts finite numbers. See `examples/ame_direct_bindings.ame`.
+  `Rating(bind: score, max: 5)` accepts an `Int` binding in the inclusive
+  range `0..=max`; zero means unrated. Clicking a star updates the binding
+  immediately and emits the one-based rating through the usual action event.
+  Use `Rating(score, max: 5, action: rating_changed)` when the host should
+  receive the change under an explicit action ID; that action carries the
+  selected one-based value as decimal text, matching button action payloads.
+  The maximum is limited to 1 through 10. Dragging from one star and releasing
+  on another commits the release-point value. A filled-star hover preview and
+  continuous value notifications while dragging are not implemented.
 - `TextField(..., submit_action: search)` attaches a separate submit event to
   Enter/Return. It fires only after IME composition has ended; text changes
   continue to use the normal change action/direct binding. TextArea keeps Enter
@@ -395,8 +414,9 @@ can opt into key bindings through `App::on_shortcut`.
   also joins two Strings; arithmetic never implicitly mixes Int and Float.
   `Select(render_quality, action: quality_changed) { Option("draft", "Draft") Option("final", "Final") }`
   requires a String binding and a declared host action. Options use stable IDs
-  separate from their visible labels; IDs must be unique and the current binding
-  must match one of them. Picking an option emits its ID as a string, and the host
+  separate from their visible labels; IDs must be unique. The initial binding may
+  use either an ID or one unambiguous visible label; IDs take precedence when they
+  match. Picking an option always emits its ID as a string, and the host
   writes the accepted value back to the binding. The menu also opens with Enter or
   Space, changes selection with the arrow keys, closes with Escape, and closes on
   an outside click. It flips above the control when the window has less room below,
@@ -606,16 +626,38 @@ can opt into key bindings through `App::on_shortcut`.
   limit, then shrinks with its parent. In a centered dialog, this keeps columns
   and scroll regions visible while preventing desktop content from growing
   without limit. Padding and constraints use logical pixels so the same source
-  follows window scale and DPI across desktop systems. `theme light;` or `theme dark;` selects Ame's
-  semantic built-in palette; embedders can supply a custom palette from the
-  host language. The UI source is not forked by OS.
+  follows window scale and DPI across desktop systems. Both `Padding(...) { ... }`
+  and `.padding(...)` accept a uniform number or `horizontal`/`vertical` axes; an
+  omitted axis is zero. Each wrapper encloses the view written before it, so later
+  chained modifiers sit farther outside: `Text("x").padding(8).card()` is equivalent
+  to `Card { Padding(8) { Text("x") } }`. The Card's own theme inset is additional.
+  `theme light;` or `theme dark;` selects Ame's
+  semantic built-in palette. An app can override common tokens in a `theme { ... }`
+  block, for example:
+  ```ame
+  theme {
+    mode: dark;
+    panel_radius: 8;
+    body_font_size: 15;
+    accent: "#E98245";
+  }
+  ```
+  Supported tokens include panel/control/input radii, panel padding, body/title/caption
+  font sizes, semantic surface/text/border colors, and accent. The font scale applies to
+  Text, Title, Caption, buttons, text inputs, Select and checkbox labels, menus, and drag previews.
+  Body and caption sizes accept 8–32px; title size accepts 8–72px;
+  radii and padding are range-checked. Embedders can still provide a complete custom palette
+  from the host language. The UI source is not forked by OS.
   Layout wrappers can also be chained as postfix modifiers:
   `Text("Hello").font_size(20).padding(8).align(center)`. Padding can also be
   set independently with `.padding(horizontal: 16, vertical: 8)`, and `.frame(width: 320)`,
   `.frame(height: 180)`, or both dimensions constrain only the requested logical-pixel sizes.
   `.secondary()` and `.accent()` use theme semantic colors while keeping body-sized typography.
-  Text style and size modifiers can be chained in either order. Modifiers apply from
-  left to right; `.font_size(...)` currently applies to `Text`, while layout
+  `.contrast(high|medium|low)` selects the primary, secondary, or placeholder theme text color.
+  `.weight(regular|medium|semibold|bold)` selects an explicit text weight; its
+  measured width and rendered glyphs use the same font weight.
+  Text color and size modifiers can be chained. Modifiers apply from
+  left to right; `.font_size(...)` and `.weight(...)` apply to `Text`, while layout
   modifiers wrap any widget. `.max_width(...)`, `.min_width(...)`, `.grow(...)`,
   and `.align(...)` use the same shared layout behavior as their block forms;
   `.card()` applies the built-in surface treatment around a widget.

@@ -1,0 +1,57 @@
+app LayoutBaseline {
+  window {
+    title: "AmeUI Visual Regression"
+    size: 1280, 800
+    min_size: 480, 320
+  }
+
+  theme dark {
+    accent: "#FF9B70";
+    background: "#10151B";
+    surface: "#19212A";
+    border: "#34414D";
+    text: "#EEF1F4";
+    secondary_text: "#AEB9C3";
+  }
+
+  view {
+    Grow(1) {
+      HStack(spacing: 0) {
+        VStack(spacing: 10) {
+          Card { Icon("home", 20) }
+          Card { Icon("music", 20) }
+          Card { Icon("film", 20) }
+          Spacer
+          Card { Icon("settings", 20) }
+        }
+        .padding(12)
+        .frame(width: 72)
+
+        Grow(1) {
+          VStack(spacing: 16) {
+            HStack(spacing: 12) {
+              Card { Icon("search", 18) }
+              Spacer
+              Card { Icon("heart", 18) }
+            }
+
+            If(ViewportWidth() < 700) {
+              VStack(spacing: 14) {
+                Card { Icon("album", 24) }.frame(height: 88)
+                Card { Icon("queue", 24) }.frame(height: 88)
+              }
+            } else {
+              HStack(spacing: 14) {
+                Grow(1) { Card { Icon("album", 24) }.frame(height: 500) }
+                Grow(1) { Card { Icon("queue", 24) }.frame(height: 500) }
+              }
+            }
+
+            Spacer
+          }
+          .padding(horizontal: 20, vertical: 8)
+        }
+      }
+    }
+  }
+}

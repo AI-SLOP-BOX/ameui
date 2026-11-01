@@ -13,6 +13,9 @@ typedef struct AmeRuntime AmeRuntime;
 uint32_t ame_ui_abi_version(void);
 /* Ame source theme: 0 = light, 1 = dark, -1 for an invalid handle. */
 int32_t ame_runtime_theme(const AmeRuntime *runtime);
+/* Override the runtime theme: 0 = light, 1 = dark. Returns 1 on success;
+ * error_out receives an owned diagnostic on failure when non-NULL. */
+int32_t ame_runtime_set_theme(AmeRuntime *runtime, int32_t theme, char **error_out);
 /* Runtime calls are mutex-serialized. Do not race ame_runtime_free with calls.
  * Error slots must start as NULL or contain an Ame-owned string; Ame frees a
  * prior Ame-owned string when reusing the slot. Other returned strings remain

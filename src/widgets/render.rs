@@ -1,5 +1,21 @@
 use super::*;
 
+fn text_weight(kind: &ViewKind) -> TextWeight {
+    match kind {
+        ViewKind::TextWeighted { weight, .. } => *weight,
+        _ => TextWeight::Regular,
+    }
+}
+
+fn cosmic_weight(weight: TextWeight) -> Weight {
+    match weight {
+        TextWeight::Regular => Weight::NORMAL,
+        TextWeight::Medium => Weight::MEDIUM,
+        TextWeight::Semibold => Weight::SEMIBOLD,
+        TextWeight::Bold => Weight::BOLD,
+    }
+}
+
 impl WidgetRenderer {
     pub(super) fn draw_pointer_drag_ghost(&mut self, scene: &mut Scene, viewport: Viewport) {
         let Some((source_width, source_height, current_x, current_y, payload)) = self
@@ -78,7 +94,7 @@ impl WidgetRenderer {
             y + 7.0,
             (width - 26.0).max(1.0),
             (height - 14.0).max(1.0),
-            14.0,
+            self.theme.body_font_size,
             self.theme.text,
             Wrap::WordOrGlyph,
         );
@@ -332,6 +348,7 @@ impl WidgetRenderer {
                     crate::view::CrossAlignment::Center => taffy::AlignSelf::CENTER,
                     crate::view::CrossAlignment::End => taffy::AlignSelf::END,
                     crate::view::CrossAlignment::Stretch => taffy::AlignSelf::STRETCH,
+                    crate::view::CrossAlignment::Baseline => taffy::AlignSelf::BASELINE,
                 };
                 let style = FlexStyle {
                     flex_direction: taffy::FlexDirection::Column,
@@ -503,6 +520,7 @@ impl WidgetRenderer {
             ViewKind::VStack
             | ViewKind::HStack
             | ViewKind::Stack { .. }
+            | ViewKind::AlignedStack { .. }
             | ViewKind::Wrap { .. }
             | ViewKind::Grid { .. }
             | ViewKind::Center
@@ -518,6 +536,10 @@ impl WidgetRenderer {
                     || matches!(
                         &node.kind,
                         ViewKind::Stack {
+                            axis: StackAxis::Horizontal,
+                            ..
+                        }
+                        | ViewKind::AlignedStack {
                             axis: StackAxis::Horizontal,
                             ..
                         }
@@ -548,7 +570,8 @@ impl WidgetRenderer {
                 let centered = matches!(&node.kind, ViewKind::Center);
                 let card = matches!(&node.kind, ViewKind::Card);
                 let stack_spacing = match &node.kind {
-                    ViewKind::Stack { spacing, .. } => *spacing as f32,
+                    ViewKind::Stack { spacing, .. }
+                    | ViewKind::AlignedStack { spacing, .. } => *spacing as f32,
                     ViewKind::Grid { spacing, .. } => *spacing as f32,
                     ViewKind::Wrap { item_spacing, .. } => *item_spacing as f32,
                     _ if horizontal => 10.0,
@@ -578,14 +601,20 @@ impl WidgetRenderer {
                         },
                         height: taffy::style::Dimension::auto(),
                     },
-                    align_items: if centered {
-                        taffy::AlignItems::CENTER
-                    } else if card {
-                        taffy::AlignItems::STRETCH
-                    } else if horizontal {
-                        taffy::AlignItems::CENTER
-                    } else {
-                        taffy::AlignItems::STRETCH
+                    align_items: match &node.kind {
+                        ViewKind::AlignedStack { align_items: alignment, .. } => match alignment {
+                            crate::view::CrossAlignment::Start => taffy::AlignItems::FLEX_START,
+                            crate::view::CrossAlignment::Center => taffy::AlignItems::CENTER,
+                            crate::view::CrossAlignment::End => taffy::AlignItems::FLEX_END,
+                            crate::view::CrossAlignment::Stretch => taffy::AlignItems::STRETCH,
+                            crate::view::CrossAlignment::Baseline => taffy::AlignItems::BASELINE,
+                        },
+                        _ if centered => taffy::AlignItems::CENTER,
+                        _ if card => taffy::AlignItems::STRETCH,
+                        // Match the primary container path: callers opt into
+                        // centered mixed-height rows through align_items.
+                        _ if horizontal => taffy::AlignItems::FLEX_START,
+                        _ => taffy::AlignItems::STRETCH,
                     },
                     justify_content: if centered {
                         taffy::JustifyContent::CENTER
@@ -660,17 +689,19 @@ impl WidgetRenderer {
             | ViewKind::SelectableText(text)
             | ViewKind::Title(text)
             | ViewKind::Caption(text)
-            | ViewKind::TextSized { text, .. } => {
+            | ViewKind::TextSized { text, .. }
+            | ViewKind::TextWeighted { text, .. } => {
                 let font_size = match &node.kind {
-                    ViewKind::Title(_) => 28.0,
-                    ViewKind::Caption(_) => 13.0,
+                    ViewKind::Title(_) => self.theme.title_font_size,
+                    ViewKind::Caption(_) => self.theme.caption_font_size,
                     ViewKind::TextSized { size, .. } => *size as f32,
-                    _ => 16.0,
+                    ViewKind::TextWeighted { size, .. } => *size as f32,
+                    _ => self.theme.body_font_size,
                 };
                 let (width, height) = if matches!(node.kind, ViewKind::SelectableText(_)) {
                     self.measure_text(text, font_size)
                 } else {
-                    self.measure_text_wrapped(text, font_size, self.text_wrap_width)
+                    self.measure_text_wrapped_weighted(text, font_size, self.text_wrap_width, text_weight(&node.kind))
                 };
                 self.upsert_layout_node(
                     layout,
@@ -693,7 +724,7 @@ impl WidgetRenderer {
             }
             ViewKind::Markdown { spans } => {
                 let text = markdown_plain_text(spans);
-                let (width, height) = self.measure_text_wrapped(&text, 16.0, self.text_wrap_width);
+                let (width, height) = self.measure_text_wrapped(&text, self.theme.body_font_size, self.text_wrap_width);
                 self.upsert_layout_node(
                     layout,
                     node,
@@ -772,11 +803,11 @@ impl WidgetRenderer {
                 FlexStyle {
                     size: LayoutSize {
                         width: taffy::style::Dimension::auto(),
-                        height: length(36.0),
+                        height: length((self.theme.body_font_size * 1.35 + 12.0).max(36.0)),
                     },
                     min_size: LayoutSize {
                         width: length(144.0),
-                        height: length(36.0),
+                        height: length((self.theme.body_font_size * 1.35 + 12.0).max(36.0)),
                     },
                     flex_grow: 1.0,
                     flex_shrink: 1.0,
@@ -821,11 +852,16 @@ impl WidgetRenderer {
                 parent_is_horizontal,
             ),
             ViewKind::Button { label, size, .. } => {
-                let (font_size, horizontal_padding, height) = match size {
-                    ButtonSize::Small => (12.0, 20.0, 28.0),
-                    ButtonSize::Regular => (14.0, 28.0, 36.0),
-                    ButtonSize::Large => (16.0, 36.0, 44.0),
+                // These size ratios preserve the built-in scale at the default
+                // 16px body token while letting custom themes scale button text.
+                let (font_scale, horizontal_padding, min_height, vertical_padding):
+                    (f32, f32, f32, f32) = match size {
+                    ButtonSize::Small => (0.75, 20.0, 28.0, 8.0),
+                    ButtonSize::Regular => (0.875, 28.0, 36.0, 12.0),
+                    ButtonSize::Large => (1.0, 36.0, 44.0, 16.0),
                 };
+                let font_size = self.theme.body_font_size * font_scale;
+                let height = min_height.max(font_size * 1.35 + vertical_padding);
                 let (text_width, _) = self.measure_text(label, font_size);
                 self.upsert_layout_node(
                     layout,
@@ -843,14 +879,15 @@ impl WidgetRenderer {
                 )
             }
             ViewKind::Checkbox { label, .. } => {
-                let (text_width, _) = self.measure_text(label, 15.0);
+                let font_size = self.theme.body_font_size;
+                let (text_width, _) = self.measure_text(label, font_size);
                 self.upsert_layout_node(
                     layout,
                     node,
                     FlexStyle {
                         size: LayoutSize {
                             width: length(text_width + 42.0),
-                            height: length(32.0),
+                            height: length((font_size * 1.35 + 8.0).max(32.0)),
                         },
                         flex_shrink: 0.0,
                         ..Default::default()
@@ -859,17 +896,21 @@ impl WidgetRenderer {
                     parent_is_horizontal,
                 )
             }
-            ViewKind::TextField { .. } => self.upsert_layout_node(
+            ViewKind::TextField { .. } => {
+                // Keep the editable line box plus its insets intact when an app
+                // selects a larger body size in its theme block.
+                let min_height = (self.theme.body_font_size * 1.35 + 24.0).max(44.0);
+                self.upsert_layout_node(
                 layout,
                 node,
                 FlexStyle {
                     size: LayoutSize {
                         width: taffy::style::Dimension::auto(),
-                        height: length(44.0),
+                        height: length(min_height),
                     },
                     min_size: LayoutSize {
                         width: length(0.0),
-                        height: length(44.0),
+                        height: length(min_height),
                     },
                     flex_grow: 1.0,
                     flex_shrink: 1.0,
@@ -877,7 +918,8 @@ impl WidgetRenderer {
                 },
                 &[],
                 parent_is_horizontal,
-            ),
+            )
+            }
             ViewKind::TextArea { height, .. } => self.upsert_layout_node(
                 layout,
                 node,
@@ -888,7 +930,7 @@ impl WidgetRenderer {
                     },
                     min_size: LayoutSize {
                         width: length(0.0),
-                        height: length(48.0),
+                        height: length((self.theme.body_font_size * 1.35 + 24.0).max(48.0)),
                     },
                     flex_grow: 1.0,
                     flex_shrink: 1.0,
@@ -1076,18 +1118,20 @@ impl WidgetRenderer {
         | ViewKind::SelectableText(text)
         | ViewKind::Title(text)
         | ViewKind::Caption(text)
-        | ViewKind::TextSized { text, .. } = &node.kind
+        | ViewKind::TextSized { text, .. }
+        | ViewKind::TextWeighted { text, .. } = &node.kind
         {
             let font_size = match &node.kind {
-                ViewKind::Title(_) => 28.0,
-                ViewKind::Caption(_) => 13.0,
+                ViewKind::Title(_) => self.theme.title_font_size,
+                ViewKind::Caption(_) => self.theme.caption_font_size,
                 ViewKind::TextSized { size, .. } => *size as f32,
-                _ => 16.0,
+                ViewKind::TextWeighted { size, .. } => *size as f32,
+                _ => self.theme.body_font_size,
             };
             let (width, height) = if matches!(node.kind, ViewKind::SelectableText(_)) {
                 self.measure_text(text, font_size)
             } else {
-                self.measure_text_wrapped(text, font_size, self.text_wrap_width)
+                self.measure_text_wrapped_weighted(text, font_size, self.text_wrap_width, text_weight(&node.kind))
             };
             let layout_node = *self
                 .layout_nodes
@@ -1112,7 +1156,7 @@ impl WidgetRenderer {
         }
         if let ViewKind::Markdown { spans } = &node.kind {
             let text = markdown_plain_text(spans);
-            let (width, height) = self.measure_text_wrapped(&text, 16.0, self.text_wrap_width);
+            let (width, height) = self.measure_text_wrapped(&text, self.theme.body_font_size, self.text_wrap_width);
             let layout_node = *self
                 .layout_nodes
                 .get(&node.id)
@@ -1164,24 +1208,27 @@ impl WidgetRenderer {
         | ViewKind::SelectableText(text)
         | ViewKind::Title(text)
         | ViewKind::Caption(text)
-        | ViewKind::TextSized { text, .. } = &node.kind
+        | ViewKind::TextSized { text, .. }
+        | ViewKind::TextWeighted { text, .. } = &node.kind
         {
             let font_size = match &node.kind {
-                ViewKind::Title(_) => 28.0,
-                ViewKind::Caption(_) => 13.0,
+                ViewKind::Title(_) => self.theme.title_font_size,
+                ViewKind::Caption(_) => self.theme.caption_font_size,
                 ViewKind::TextSized { size, .. } => *size as f32,
-                _ => 16.0,
+                ViewKind::TextWeighted { size, .. } => *size as f32,
+                _ => self.theme.body_font_size,
             };
             let layout_node = *self
                 .layout_nodes
                 .get(&node.id)
                 .ok_or_else(|| format!("missing text layout node for {:?}", node.id))?;
             let available_width = layout.layout(layout_node)?.size.width.max(1.0);
-            let intrinsic_width = self.measure_text(text, font_size).0;
+            let weight = text_weight(&node.kind);
+            let intrinsic_width = self.measure_text_weighted(text, font_size, weight).0;
             if !matches!(node.kind, ViewKind::SelectableText(_))
                 && available_width + 0.5 < intrinsic_width
             {
-                let (width, height) = self.measure_text_wrapped(text, font_size, available_width);
+                let (width, height) = self.measure_text_wrapped_weighted(text, font_size, available_width, weight);
                 layout.upsert(
                     Some(layout_node),
                     FlexStyle {
@@ -1208,9 +1255,9 @@ impl WidgetRenderer {
                 .get(&node.id)
                 .ok_or_else(|| format!("missing text layout node for {:?}", node.id))?;
             let available_width = layout.layout(layout_node)?.size.width.max(1.0);
-            let intrinsic_width = self.measure_text(&text, 16.0).0;
+            let intrinsic_width = self.measure_text(&text, self.theme.body_font_size).0;
             if available_width + 0.5 < intrinsic_width {
-                let (width, height) = self.measure_text_wrapped(&text, 16.0, available_width);
+                let (width, height) = self.measure_text_wrapped(&text, self.theme.body_font_size, available_width);
                 layout.upsert(
                     Some(layout_node),
                     FlexStyle {
@@ -1248,12 +1295,25 @@ impl WidgetRenderer {
     }
 
     pub(super) fn measure_text(&mut self, text: &str, font_size: f32) -> (f32, f32) {
-        let key = (text.to_owned(), font_size.round() as u32, 0);
+        self.measure_text_weighted(text, font_size, TextWeight::Regular)
+    }
+
+    fn measure_text_weighted(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        weight: TextWeight,
+    ) -> (f32, f32) {
+        // The third cache-key field is zero for ordinary text and carries a
+        // stable small discriminator here, keeping differently shaped weights
+        // from reusing each other's intrinsic measurements.
+        let weight_key = weight as u32;
+        let key = (text.to_owned(), font_size.round() as u32, weight_key);
         if let Some(size) = self.text_measurements.get(&key) {
             return *size;
         }
         let font_family = self.font_family.clone();
-        let attrs = ui_font_attrs_with(font_family.as_deref());
+        let attrs = ui_font_attrs_with(font_family.as_deref()).weight(cosmic_weight(weight));
         let mut buffer = Buffer::new(
             &mut self.font_system,
             Metrics::new(font_size, font_size * 1.35),
@@ -1309,18 +1369,29 @@ impl WidgetRenderer {
         font_size: f32,
         max_width: f32,
     ) -> (f32, f32) {
-        let (intrinsic_width, intrinsic_height) = self.measure_text(text, font_size);
+        self.measure_text_wrapped_weighted(text, font_size, max_width, TextWeight::Regular)
+    }
+
+    fn measure_text_wrapped_weighted(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        max_width: f32,
+        weight: TextWeight,
+    ) -> (f32, f32) {
+        let (intrinsic_width, intrinsic_height) = self.measure_text_weighted(text, font_size, weight);
         let width = intrinsic_width.min(max_width.max(1.0));
         if intrinsic_width <= width {
             return (width, intrinsic_height);
         }
         let width_key = (f64::from(width).ceil().clamp(1.0, f64::from(u32::MAX))) as u32;
+        let width_key = width_key.saturating_mul(4).saturating_add(weight as u32);
         let key = (text.to_owned(), font_size.round() as u32, width_key);
         if let Some(size) = self.text_measurements.get(&key) {
             return *size;
         }
         let font_family = self.font_family.clone();
-        let attrs = ui_font_attrs_with(font_family.as_deref());
+        let attrs = ui_font_attrs_with(font_family.as_deref()).weight(cosmic_weight(weight));
         let mut buffer = Buffer::new(
             &mut self.font_system,
             Metrics::new(font_size, font_size * 1.35),
@@ -2088,6 +2159,7 @@ impl WidgetRenderer {
             ViewKind::VStack
             | ViewKind::HStack
             | ViewKind::Stack { .. }
+            | ViewKind::AlignedStack { .. }
             | ViewKind::Wrap { .. }
             | ViewKind::ZStack
             | ViewKind::Positioned { .. }
@@ -2363,26 +2435,37 @@ impl WidgetRenderer {
                 y,
                 bounds.size.width,
                 bounds.size.height,
-                16.0,
+                theme.body_font_size,
                 theme,
             ),
             ViewKind::Text(text)
             | ViewKind::SelectableText(text)
             | ViewKind::Title(text)
             | ViewKind::Caption(text)
-            | ViewKind::TextSized { text, .. } => {
+            | ViewKind::TextSized { text, .. }
+            | ViewKind::TextWeighted { text, .. } => {
                 let (font_size, color) = match &node.kind {
-                    ViewKind::Title(_) => (28.0, theme.text),
-                    ViewKind::Caption(_) => (13.0, theme.secondary_text),
+                    ViewKind::Title(_) => (theme.title_font_size, theme.text),
+                    ViewKind::Caption(_) => (theme.caption_font_size, theme.secondary_text),
                     ViewKind::TextSized { size, role, .. } => (
                         *size as f32,
                         match role {
                             TextRole::Caption => theme.secondary_text,
+                            TextRole::Low => theme.placeholder_text,
                             TextRole::Accent => theme.accent,
                             TextRole::Body | TextRole::Title => theme.text,
                         },
                     ),
-                    _ => (16.0, theme.text),
+                    ViewKind::TextWeighted { size, role, .. } => (
+                        *size as f32,
+                        match role {
+                            TextRole::Caption => theme.secondary_text,
+                            TextRole::Low => theme.placeholder_text,
+                            TextRole::Accent => theme.accent,
+                            TextRole::Body | TextRole::Title => theme.text,
+                        },
+                    ),
+                    _ => (theme.body_font_size, theme.text),
                 };
                 let selectable = matches!(node.kind, ViewKind::SelectableText(_));
                 if selectable && !self.preserve_interaction_metadata {
@@ -2393,13 +2476,20 @@ impl WidgetRenderer {
                     let editor_value = editor.get();
                     let (start, end) = selection_range(&editor_value, text);
                     if self.focused_text_field.as_ref() == Some(&node.identity) && start < end {
-                        let left = self.measure_text(&text[..start], 16.0).0;
-                        let selected = self.measure_text(&text[start..end], 16.0).0.max(1.0);
+                        let left = self
+                            .measure_text(&text[..start], theme.body_font_size)
+                            .0;
+                        let selected = self
+                            .measure_text(&text[start..end], theme.body_font_size)
+                            .0
+                            .max(1.0);
+                        let line_height = theme.body_font_size * 1.35;
+                        let line_top = y + (bounds.size.height - line_height) * 0.5;
                         let rect = Rect::new(
                             f64::from(x + 1.0 + left),
-                            f64::from(y + 2.0),
+                            f64::from(line_top),
                             f64::from(x + 1.0 + left + selected),
-                            f64::from(y + 22.0),
+                            f64::from(line_top + line_height),
                         );
                         scene.fill(
                             Fill::NonZero,
@@ -2415,6 +2505,7 @@ impl WidgetRenderer {
                         value: text.clone(),
                         multiline: false,
                         editable: false,
+                        font_size: theme.body_font_size,
                         editor,
                         x: x - 11.0,
                         y,
@@ -2431,21 +2522,39 @@ impl WidgetRenderer {
                         is_drag_source: false,
                     });
                 }
-                self.draw_text(
-                    scene,
-                    text,
-                    x + 1.0,
-                    y,
-                    bounds.size.width,
-                    bounds.size.height,
-                    font_size,
-                    color,
-                    if selectable {
-                        Wrap::None
-                    } else {
-                        Wrap::WordOrGlyph
-                    },
-                );
+                if let ViewKind::TextWeighted { weight, .. } = &node.kind {
+                    let style = match *weight {
+                        TextWeight::Regular => TextSpanStyle::Plain,
+                        TextWeight::Medium => TextSpanStyle::Medium,
+                        TextWeight::Semibold => TextSpanStyle::Semibold,
+                        TextWeight::Bold => TextSpanStyle::Strong,
+                    };
+                    self.draw_styled_text_with_scroll(
+                        scene,
+                        &[TextSpan { text: text.clone(), style, target: None }],
+                        x + 1.0,
+                        y,
+                        bounds.size.width,
+                        bounds.size.height,
+                        font_size,
+                        color,
+                        Wrap::WordOrGlyph,
+                        Scroll::default(),
+                        None,
+                    );
+                } else {
+                    self.draw_text(
+                        scene,
+                        text,
+                        x + 1.0,
+                        y,
+                        bounds.size.width,
+                        bounds.size.height,
+                        font_size,
+                        color,
+                        if selectable { Wrap::None } else { Wrap::WordOrGlyph },
+                    );
+                }
             }
             ViewKind::ProgressBar { value } => {
                 let width = bounds.size.width.max(0.0);
@@ -2636,7 +2745,8 @@ impl WidgetRenderer {
                     .iter()
                     .find(|option| &option.id == selected)
                     .map_or("", |option| option.label.as_str());
-                let (text_width, text_height) = self.measure_text(label, 14.0);
+                let font_size = theme.body_font_size;
+                let (text_width, text_height) = self.measure_text(label, font_size);
                 self.draw_text(
                     scene,
                     label,
@@ -2644,7 +2754,7 @@ impl WidgetRenderer {
                     y + (bounds.size.height - text_height) / 2.0,
                     (width - 40.0).max(1.0),
                     text_height + 2.0,
-                    14.0,
+                    font_size,
                     if *disabled {
                         theme.disabled_text
                     } else {
@@ -2828,9 +2938,9 @@ impl WidgetRenderer {
                 ..
             } => {
                 let (font_size, corner_radius) = match size {
-                    ButtonSize::Small => (12.0, theme.control_radius),
-                    ButtonSize::Regular => (14.0, theme.control_radius),
-                    ButtonSize::Large => (16.0, theme.control_radius),
+                    ButtonSize::Small => (theme.body_font_size * 0.75, theme.control_radius),
+                    ButtonSize::Regular => (theme.body_font_size * 0.875, theme.control_radius),
+                    ButtonSize::Large => (theme.body_font_size, theme.control_radius),
                 };
                 let hovered = states
                     .state_for(&node.identity, false)
@@ -2942,14 +3052,23 @@ impl WidgetRenderer {
                     && self.visible_tooltip.as_ref() == Some(&node.identity)
                     && let Some(tooltip_text) = tooltip
                 {
-                    let font_size = 13.0;
-                    let (text_width, text_height) = self.measure_text(tooltip_text, font_size);
+                    let font_size = theme.caption_font_size;
+                    let (text_width, _) = self.measure_text(tooltip_text, font_size);
                     let bubble_width = (text_width + 20.0).clamp(96.0, 320.0);
-                    let bubble_height = text_height + 14.0;
                     let viewport = self.last_painted_viewport.unwrap_or(crate::app::Viewport {
                         width: u32::MAX,
                         height: u32::MAX,
                     });
+                    // Wrapping is determined by the clamped bubble width, so
+                    // measure the content at that same width before sizing the
+                    // bubble; the intrinsic one-line height clips long hints.
+                    let (_, wrapped_text_height) = self.measure_text_wrapped(
+                        tooltip_text,
+                        font_size,
+                        (bubble_width - 20.0).max(1.0),
+                    );
+                    let max_bubble_height = (viewport.height as f32 - 8.0).max(1.0);
+                    let bubble_height = (wrapped_text_height + 14.0).min(max_bubble_height);
                     let max_x = (viewport.width as f32 - bubble_width - 4.0).max(4.0);
                     let bubble_x = (x + (bounds.size.width - bubble_width) * 0.5).clamp(4.0, max_x);
                     let preferred_y = if y >= bubble_height + 8.0 {
@@ -3117,7 +3236,8 @@ impl WidgetRenderer {
                         is_drag_source: false,
                     });
                 }
-                let (text_width, text_height) = self.measure_text(label, 15.0);
+                let font_size = theme.body_font_size;
+                let (text_width, text_height) = self.measure_text(label, font_size);
                 self.draw_text(
                     scene,
                     label,
@@ -3125,7 +3245,7 @@ impl WidgetRenderer {
                     y + (bounds.size.height - text_height) / 2.0,
                     text_width + 2.0,
                     text_height + 2.0,
-                    15.0,
+                    font_size,
                     if *disabled {
                         theme.disabled_text
                     } else {
@@ -3199,6 +3319,8 @@ impl WidgetRenderer {
                 let (display_value, caret) = compose_preedit(value, &editor_value);
                 let caret_index = clamp_boundary(&display_value, caret);
                 let (caret_line, caret_line_start) = line_at_byte(&display_value, caret_index);
+                let editor_font_size = theme.body_font_size;
+                let editor_line_height = editor_font_size * 1.35;
                 let content_width = (bounds.size.width - 24.0).max(1.0);
                 let caret_layout = multiline
                     .then(|| {
@@ -3206,23 +3328,23 @@ impl WidgetRenderer {
                             &display_value,
                             content_width,
                             caret_index,
-                            18.0,
+                            editor_font_size,
                         )
                     })
                     .flatten();
                 let caret_x = caret_layout.map_or_else(
                     || {
-                        self.measure_text(&display_value[caret_line_start..caret_index], 18.0)
+                        self.measure_text(&display_value[caret_line_start..caret_index], editor_font_size)
                             .0
                     },
                     |position| position.0,
                 );
-                let full_text_width = self.measure_text(&display_value, 18.0).0;
+                let full_text_width = self.measure_text(&display_value, editor_font_size).0;
                 let content_height = if multiline {
-                    self.text_area_content_height(&display_value, content_width, 18.0)
-                        .max((bounds.size.height - 24.0).max(24.0))
+                    self.text_area_content_height(&display_value, content_width, editor_font_size)
+                        .max((bounds.size.height - 24.0).max(editor_line_height))
                 } else {
-                    (bounds.size.height - 24.0).max(24.0)
+                    (bounds.size.height - 24.0).max(editor_line_height)
                 };
                 let max_vertical_scroll = if multiline {
                     (content_height - (bounds.size.height - 24.0).max(1.0)).max(0.0)
@@ -3232,13 +3354,13 @@ impl WidgetRenderer {
                 let mut vertical_scroll =
                     editor_value.vertical_scroll.clamp(0.0, max_vertical_scroll);
                 if multiline && focused {
-                    let caret_top = caret_layout.map_or(caret_line as f32 * 24.3, |p| p.1);
+                    let caret_top = caret_layout.map_or(caret_line as f32 * editor_line_height, |p| p.1);
                     let viewport_height = (bounds.size.height - 24.0).max(1.0);
                     if caret_top < vertical_scroll {
                         vertical_scroll = caret_top.max(0.0);
-                    } else if caret_top + 24.0 > vertical_scroll + viewport_height {
+                    } else if caret_top + editor_line_height > vertical_scroll + viewport_height {
                         vertical_scroll =
-                            (caret_top + 24.0 - viewport_height).clamp(0.0, max_vertical_scroll);
+                            (caret_top + editor_line_height - viewport_height).clamp(0.0, max_vertical_scroll);
                     }
                 }
                 if vertical_scroll != editor_value.vertical_scroll {
@@ -3279,6 +3401,9 @@ impl WidgetRenderer {
                 );
                 scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
                 let (selection_start, selection_end) = selection_range(&editor_value, value);
+                // Keep the single-line caret, selection and composition underline
+                // centered on the same theme-sized line box as the rendered text.
+                let single_line_top = y + (bounds.size.height - editor_line_height) * 0.5;
                 if focused && selection_start != selection_end {
                     if multiline {
                         for (start_x, line_top, span_width, line_height) in self
@@ -3287,7 +3412,7 @@ impl WidgetRenderer {
                                 content_width,
                                 selection_start,
                                 selection_end,
-                                18.0,
+                                editor_font_size,
                             )
                         {
                             let rect = Rect::new(
@@ -3306,15 +3431,15 @@ impl WidgetRenderer {
                         }
                     } else {
                         let start_x =
-                            x + 12.0 + self.measure_text(&value[..selection_start], 18.0).0
+                            x + 12.0 + self.measure_text(&value[..selection_start], editor_font_size).0
                                 - horizontal_scroll;
-                        let end_x = x + 12.0 + self.measure_text(&value[..selection_end], 18.0).0
+                        let end_x = x + 12.0 + self.measure_text(&value[..selection_end], editor_font_size).0
                             - horizontal_scroll;
                         let selection_rect = Rect::new(
                             f64::from(start_x),
-                            f64::from(y + 13.0),
+                            f64::from(y + (bounds.size.height - editor_line_height) * 0.5),
                             f64::from(end_x),
-                            f64::from(y + 35.0),
+                            f64::from(y + (bounds.size.height + editor_line_height) * 0.5),
                         );
                         scene.fill(
                             Fill::NonZero,
@@ -3332,8 +3457,8 @@ impl WidgetRenderer {
                         x + 12.0,
                         y + 12.0,
                         bounds.size.width - 24.0,
-                        (bounds.size.height - 24.0).max(24.0),
-                        18.0,
+                        (bounds.size.height - 24.0).max(editor_line_height),
+                        editor_font_size,
                         text_color,
                         Wrap::WordOrGlyph,
                         Scroll::new(0, vertical_scroll * self.scale_factor, 0.0),
@@ -3343,10 +3468,10 @@ impl WidgetRenderer {
                         scene,
                         shown,
                         x + 12.0 - horizontal_scroll,
-                        y + 14.0,
+                        single_line_top,
                         bounds.size.width - 24.0,
-                        (bounds.size.height - 24.0).max(24.0),
-                        18.0,
+                        (bounds.size.height - 24.0).max(editor_line_height),
+                        editor_font_size,
                         text_color,
                         Wrap::None,
                     );
@@ -3360,7 +3485,7 @@ impl WidgetRenderer {
                                 value,
                                 content_width,
                                 composition_start,
-                                18.0,
+                                editor_font_size,
                             )
                         })
                         .flatten();
@@ -3368,24 +3493,24 @@ impl WidgetRenderer {
                         + 12.0
                         + preedit_layout.map_or_else(
                             || {
-                                self.measure_text(&value[line_start..composition_start], 18.0)
+                                self.measure_text(&value[line_start..composition_start], editor_font_size)
                                     .0
                             },
                             |position| position.0,
                         )
                         - horizontal_scroll;
-                    let end_x = start_x + self.measure_text(&editor_value.preedit, 18.0).0;
+                    let end_x = start_x + self.measure_text(&editor_value.preedit, editor_font_size).0;
                     let line_y = y + if multiline {
-                        12.0 + preedit_layout.map_or(composition_line as f32 * 24.3, |p| p.1)
+                        12.0 + preedit_layout.map_or(composition_line as f32 * editor_line_height, |p| p.1)
                             - vertical_scroll
                     } else {
-                        24.0
+                        single_line_top
                     };
                     let underline = Rect::new(
                         f64::from(start_x),
-                        f64::from(line_y + 24.0),
+                        f64::from(line_y + editor_line_height - 1.0),
                         f64::from(end_x.max(start_x + 1.0)),
-                        f64::from(line_y + 25.0),
+                        f64::from(line_y + editor_line_height),
                     );
                     scene.fill(
                         Fill::NonZero,
@@ -3398,16 +3523,16 @@ impl WidgetRenderer {
                 if focused && self.caret_visible {
                     let caret_x = x + 12.0 + caret_x - horizontal_scroll;
                     let caret_y = y + if multiline {
-                        12.0 + caret_layout.map_or(caret_line as f32 * 24.3, |p| p.1)
+                        12.0 + caret_layout.map_or(caret_line as f32 * editor_line_height, |p| p.1)
                             - vertical_scroll
                     } else {
-                        12.0
+                        single_line_top
                     };
                     let caret_rect = Rect::new(
                         f64::from(caret_x),
                         f64::from(caret_y),
                         f64::from(caret_x + 1.0),
-                        f64::from(caret_y + 24.0),
+                        f64::from(caret_y + editor_line_height),
                     );
                     scene.fill(
                         Fill::NonZero,
@@ -3425,6 +3550,7 @@ impl WidgetRenderer {
                         value: value.clone(),
                         multiline,
                         editable: true,
+                        font_size: editor_font_size,
                         editor,
                         x,
                         y,
@@ -3617,7 +3743,8 @@ impl WidgetRenderer {
                     &highlight,
                 );
             }
-            let (_, text_height) = self.measure_text(&option.label, 14.0);
+            let font_size = theme.body_font_size;
+            let (_, text_height) = self.measure_text(&option.label, font_size);
             self.draw_text(
                 scene,
                 &option.label,
@@ -3625,7 +3752,7 @@ impl WidgetRenderer {
                 y + (row_height - text_height) / 2.0,
                 select.width - 24.0,
                 text_height + 2.0,
-                14.0,
+                font_size,
                 theme.text,
                 Wrap::None,
             );
@@ -3654,7 +3781,7 @@ impl WidgetRenderer {
         let width = bounds
             .items
             .iter()
-            .map(|item| self.measure_text(&item.label, 14.0).0 + 48.0)
+            .map(|item| self.measure_text(&item.label, theme.body_font_size).0 + 48.0)
             .fold(184.0_f32, f32::max)
             .min(360.0)
             .min(viewport_width.max(1.0));
@@ -3743,7 +3870,7 @@ impl WidgetRenderer {
                 row_y + 4.0,
                 width - 28.0,
                 22.0,
-                14.0,
+                theme.body_font_size,
                 if item.disabled {
                     theme.disabled_text
                 } else {
@@ -3898,6 +4025,8 @@ impl WidgetRenderer {
                 let mut attrs = ui_font_attrs_with(font_family.as_deref());
                 match span.style {
                     TextSpanStyle::Plain => {}
+                    TextSpanStyle::Medium => attrs = attrs.weight(Weight::MEDIUM),
+                    TextSpanStyle::Semibold => attrs = attrs.weight(Weight::SEMIBOLD),
                     TextSpanStyle::Strong => attrs = attrs.weight(Weight::BOLD),
                     TextSpanStyle::Emphasis => attrs = attrs.style(TextStyle::Italic),
                     TextSpanStyle::Code => attrs = attrs.family(Family::Monospace),

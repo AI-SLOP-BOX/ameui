@@ -1,0 +1,331 @@
+app MotionCompositionSettings {
+  window {
+    title: "新規コンポジション"
+    size: 994, 924
+    min_size: 800, 680
+  }
+
+  theme dark;
+
+  bind comp_name: String = "コンプ 1";
+  bind preset: String = "HDTV 1080 29.97";
+  bind width_str: String = "1920";
+  bind height_str: String = "1080";
+  bind lock_aspect: Bool = true;
+  bind pixel_aspect: String = "正方形ピクセル (1.0)";
+  bind frame_rate: String = "29.97";
+  bind resolution: String = "フル画質";
+  bind start_tc: String = "00:00:00:00";
+  bind duration_tc: String = "00:00:30:00";
+  bind bg_color: String = "#000000";
+
+  action ok_action;
+  action cancel_action;
+  action tab_basic;
+  action tab_advanced;
+  action tab_3d;
+  action color_picker;
+
+  view {
+    Padding(36) {
+      VStack(spacing: 20) {
+        // Window Title
+        HStack(spacing: 8) {
+          Text("新規コンポジション")
+            .font_size(17)
+          Spacer
+        }
+
+        // Tab Bar: 基本 (active with orange underline), 高度, 3Dレンダラー
+        HStack(spacing: 36) {
+          VStack(spacing: 8) {
+            Text("基本")
+              .font_size(13)
+            Svg("<svg viewBox='0 0 64 2' width='64' height='2'><rect width='64' height='2' rx='1' fill='#eb9339'/></svg>", 64, 2)
+          }
+
+          VStack(spacing: 8) {
+            Text("高度")
+              .font_size(13)
+              .secondary()
+            Spacer
+          }
+
+          VStack(spacing: 8) {
+            Text("3Dレンダラー")
+              .font_size(13)
+              .secondary()
+            Spacer
+          }
+
+          Spacer
+        }
+
+        // Horizontal Separator beneath tabs
+        Svg("<svg viewBox='0 0 922 1' width='922' height='1'><line x1='0' y1='0.5' x2='922' y2='0.5' stroke='#32363e'/></svg>", 922, 1)
+
+        // Main Content Area: Left Settings Form (636px) + Gap (46px) + Right Ratio Preview Card (240px)
+        HStack(spacing: 46) {
+          // Left Settings Column
+          VStack(spacing: 16) {
+            // Row 1: コンポジション名 (Input spans full width: 466px)
+            HStack(spacing: 14) {
+              HStack(spacing: 0) {
+                Spacer
+                Text("コンポジション名")
+                  .font_size(12)
+                  .secondary()
+              }.frame(width: 170)
+
+              TextField(comp_name, "コンプ 1")
+                .frame(width: 466)
+              Spacer
+            }
+
+            // Row 2: プリセット (Dropdown spans full width: 466px)
+            HStack(spacing: 14) {
+              HStack(spacing: 0) {
+                Spacer
+                Text("プリセット")
+                  .font_size(12)
+                  .secondary()
+              }.frame(width: 170)
+
+              Select(preset) {
+                Option("HDTV 1080 29.97", "HDTV 1080 29.97")
+                Option("HDTV 1080 24", "HDTV 1080 24")
+                Option("HDTV 720 29.97", "HDTV 720 29.97")
+                Option("4K UHD 29.97", "4K UHD 29.97")
+              }.frame(width: 466)
+              Spacer
+            }
+
+            // Row 3: サイズ (幅 x 高さ px + link icon + checkbox)
+            HStack(spacing: 14) {
+              HStack(spacing: 0) {
+                Spacer
+                Text("サイズ")
+                  .font_size(12)
+                  .secondary()
+              }.frame(width: 170)
+
+              HStack(spacing: 10) {
+                TextField(width_str, "1920")
+                  .frame(width: 90)
+                Text("×").font_size(12).secondary()
+                TextField(height_str, "1080")
+                  .frame(width: 90)
+                Text("px").font_size(12).secondary()
+
+                HStack(spacing: 0) { Spacer }.frame(width: 6)
+
+                // Chain Link Icon
+                Svg("<svg viewBox='0 0 16 16' width='16' height='16'><path d='M6.5 9.5a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-1 1' stroke='#8f96a4' stroke-width='1.5' fill='none' stroke-linecap='round'/><path d='M9.5 6.5a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l1-1' stroke='#8f96a4' stroke-width='1.5' fill='none' stroke-linecap='round'/></svg>", 16, 16)
+
+                HStack(spacing: 0) { Spacer }.frame(width: 6)
+
+                Checkbox("縦横比を固定 (16:9)", lock_aspect)
+              }
+              Spacer
+            }
+
+            // Row 4: ピクセル縦横比 (Dropdown spans full width: 466px)
+            HStack(spacing: 14) {
+              HStack(spacing: 0) {
+                Spacer
+                Text("ピクセル縦横比")
+                  .font_size(12)
+                  .secondary()
+              }.frame(width: 170)
+
+              Select(pixel_aspect) {
+                Option("正方形ピクセル (1.0)", "正方形ピクセル (1.0)")
+                Option("D1/DV NTSC (0.91)", "D1/DV NTSC (0.91)")
+                Option("D1/DV PAL (1.09)", "D1/DV PAL (1.09)")
+              }.frame(width: 466)
+              Spacer
+            }
+
+            // Row 5: フレームレート (Dropdown + unit)
+            HStack(spacing: 14) {
+              HStack(spacing: 0) {
+                Spacer
+                Text("フレームレート")
+                  .font_size(12)
+                  .secondary()
+              }.frame(width: 170)
+
+              HStack(spacing: 16) {
+                Select(frame_rate) {
+                  Option("23.976", "23.976")
+                  Option("24", "24")
+                  Option("29.97", "29.97")
+                  Option("30", "30")
+                  Option("59.94", "59.94")
+                  Option("60", "60")
+                }.frame(width: 160)
+
+                Text("fps").font_size(12).secondary()
+              }
+              Spacer
+            }
+
+            // Row 6: 解像度 (Dropdown + details)
+            HStack(spacing: 14) {
+              HStack(spacing: 0) {
+                Spacer
+                Text("解像度")
+                  .font_size(12)
+                  .secondary()
+              }.frame(width: 170)
+
+              HStack(spacing: 16) {
+                Select(resolution) {
+                  Option("フル画質", "フル画質")
+                  Option("1/2", "1/2")
+                  Option("1/3", "1/3")
+                  Option("1/4", "1/4")
+                }.frame(width: 220)
+
+                Text("(1920 × 1080, 7.9 MB)").font_size(11).secondary()
+              }
+              Spacer
+            }
+
+            // Separator before Time section
+            Svg("<svg viewBox='0 0 650 1' width='650' height='1'><line x1='0' y1='0.5' x2='650' y2='0.5' stroke='#30333b'/></svg>", 650, 1)
+
+            // Section Header: 時間 (Indented to match 2-column form hierarchy)
+            HStack(spacing: 14) {
+              HStack(spacing: 0) {
+                Spacer
+                Text("時間")
+                  .font_size(12)
+              }.frame(width: 170)
+              Spacer
+            }
+
+            // Row 7: 開始タイムコード
+            HStack(spacing: 14) {
+              HStack(spacing: 0) {
+                Spacer
+                Text("開始タイムコード")
+                  .font_size(12)
+                  .secondary()
+              }.frame(width: 170)
+
+              HStack(spacing: 16) {
+                TextField(start_tc, "00:00:00:00")
+                  .frame(width: 190)
+                Text("0 フレーム")
+                  .font_size(11)
+                  .secondary()
+              }
+              Spacer
+            }
+
+            // Row 8: デュレーション
+            HStack(spacing: 14) {
+              HStack(spacing: 0) {
+                Spacer
+                Text("デュレーション")
+                  .font_size(12)
+                  .secondary()
+              }.frame(width: 170)
+
+              HStack(spacing: 16) {
+                TextField(duration_tc, "00:00:30:00")
+                  .frame(width: 190)
+                Text("899 フレーム (30.00 秒)")
+                  .font_size(11)
+                  .secondary()
+              }
+              Spacer
+            }
+
+            // Separator before Background color section
+            Svg("<svg viewBox='0 0 650 1' width='650' height='1'><line x1='0' y1='0.5' x2='650' y2='0.5' stroke='#30333b'/></svg>", 650, 1)
+
+            // Row 9: 背景色 (Color swatch + #000000 + eyedropper + label)
+            HStack(spacing: 14) {
+              HStack(spacing: 0) {
+                Spacer
+                Text("背景色")
+                  .font_size(12)
+                  .secondary()
+              }.frame(width: 170)
+
+              HStack(spacing: 12) {
+                HStack(spacing: 8) {
+                  Svg("<svg viewBox='0 0 44 22' width='44' height='22'><rect width='44' height='22' rx='3' fill='#000000' stroke='#383d47'/></svg>", 44, 22)
+                  TextField(bg_color, "#000000")
+                    .frame(width: 90)
+                }
+
+                // Eyedropper icon
+                Svg("<svg viewBox='0 0 16 16' width='16' height='16'><path d='M13.5 1.5a2 2 0 0 1 1 3L11 8 8 5l3.5-3.5a2 2 0 0 1 2 0zM7 6l-5 5v3h3l5-5-3-3z' fill='none' stroke='#8f96a4' stroke-width='1.4' stroke-linejoin='round'/><circle cx='4' cy='12' r='0.5' fill='#8f96a4'/></svg>", 16, 16)
+
+                Text("ビューアの背景ベース色")
+                  .font_size(11)
+                  .secondary()
+              }
+              Spacer
+            }
+
+            Spacer
+          }.grow(1)
+
+          // Right Aspect Ratio Preview Card
+          Card {
+            Padding(14) {
+              VStack(spacing: 16) {
+                HStack(spacing: 0) {
+                  Text("比率プレビュー")
+                    .font_size(12)
+                    .secondary()
+                  Spacer
+                }
+
+                // Aspect Preview Viewport Box
+                Svg("<svg viewBox='0 0 190 114' width='190' height='114'><rect width='190' height='114' rx='4' fill='#17191d' stroke='#282a30'/><rect x='10' y='12' width='170' height='90' rx='2' fill='none' stroke='#d9822b' stroke-width='1.5'/><line x1='91' y1='57' x2='99' y2='57' stroke='#ff9b26' stroke-width='1.5'/><line x1='95' y1='53' x2='95' y2='61' stroke='#ff9b26' stroke-width='1.5'/><text x='95' y='90' font-family='sans-serif' font-size='9' fill='#8f96a4' text-anchor='middle'>16:9 (1.78)</text></svg>", 190, 114)
+
+                // Technical Metadata Details
+                VStack(spacing: 8) {
+                  HStack(spacing: 8) {
+                    Text("ピクセル:").font_size(11).secondary()
+                    Spacer
+                    Text("1920 × 1080").font_size(11).secondary()
+                  }
+                  HStack(spacing: 8) {
+                    Text("アスペクト比:").font_size(11).secondary()
+                    Spacer
+                    Text("16:9").font_size(11).secondary()
+                  }
+                  HStack(spacing: 8) {
+                    Text("カラー深度:").font_size(11).secondary()
+                    Spacer
+                    Text("8 bpc (SDR)").font_size(11).secondary()
+                  }
+                }
+                .frame(width: 190)
+
+                Spacer
+              }
+            }
+          }.frame(width: 240)
+        }
+
+        Spacer
+
+        // Footer Actions: Cancel and Accent OK
+        HStack(spacing: 16) {
+          Spacer
+          Button("キャンセル", action: cancel_action, tone: secondary)
+            .frame(width: 104)
+          Button("OK", action: ok_action, tone: primary)
+            .frame(width: 98)
+        }
+      }
+    }
+  }
+}

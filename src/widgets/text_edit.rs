@@ -172,7 +172,7 @@ impl WidgetRenderer {
         let Some(content) = field.value.get(line_start..) else {
             return field.value.len();
         };
-        let font_size = if field.editable { 18.0 } else { 16.0 };
+        let font_size = field.font_size;
         let content = content.split('\n').next().unwrap_or_default();
         let mut nearest = line_start;
         for (byte_index, _) in content
@@ -194,7 +194,7 @@ impl WidgetRenderer {
         x: f64,
         y: f64,
     ) -> usize {
-        let font_size = (18.0 * self.scale_factor).round().max(1.0);
+        let font_size = (field.font_size * self.scale_factor).round().max(1.0);
         let key = (field.value.clone(), font_size as u32);
         self.touch_text_buffer(&key);
         let width = ((field.width - 24.0) * self.scale_factor).max(1.0);
@@ -330,7 +330,7 @@ impl WidgetRenderer {
         up: bool,
     ) -> Option<(usize, f32)> {
         let scale = self.scale_factor;
-        let scaled_font_size = (18.0 * scale).round().max(1.0);
+        let scaled_font_size = (self.theme.body_font_size * scale).round().max(1.0);
         let key = (text.to_owned(), scaled_font_size as u32);
         self.touch_text_buffer(&key);
         let font_family = self.font_family.clone();
@@ -386,7 +386,7 @@ impl WidgetRenderer {
         end: bool,
     ) -> Option<usize> {
         let scale = self.scale_factor;
-        let scaled_font_size = (18.0 * scale).round().max(1.0);
+        let scaled_font_size = (self.theme.body_font_size * scale).round().max(1.0);
         let key = (text.to_owned(), scaled_font_size as u32);
         self.touch_text_buffer(&key);
         let font_family = self.font_family.clone();
@@ -572,7 +572,7 @@ impl WidgetRenderer {
             })
             .cloned();
         field.is_some_and(|field| {
-            self.text_area_content_height(&field.value, (field.width - 24.0).max(1.0), 18.0)
+            self.text_area_content_height(&field.value, (field.width - 24.0).max(1.0), field.font_size)
                 > (field.height - 24.0).max(1.0)
         })
     }
@@ -640,7 +640,7 @@ impl WidgetRenderer {
             .cloned();
         if let Some(field) = text_area {
             let content_height =
-                self.text_area_content_height(&field.value, field.width - 24.0, 18.0);
+                self.text_area_content_height(&field.value, field.width - 24.0, field.font_size);
             let max_offset = (content_height - (field.height - 24.0).max(1.0)).max(0.0);
             let previous = field.editor.get().vertical_scroll;
             let next = finite_scroll_offset(previous - delta_y as f32, max_offset);
@@ -959,12 +959,12 @@ impl WidgetRenderer {
         };
         let multiline_position = field
             .multiline
-            .then(|| self.text_area_cursor_position(&display, field.width - 24.0, caret, 18.0))
+            .then(|| self.text_area_cursor_position(&display, field.width - 24.0, caret, field.font_size))
             .flatten();
         let x = field.x
             + 12.0
             + multiline_position.map_or_else(
-                || self.measure_text(&display[line_start..caret], 18.0).0,
+                || self.measure_text(&display[line_start..caret], field.font_size).0,
                 |position| position.0,
             )
             - if field.multiline {
@@ -975,7 +975,7 @@ impl WidgetRenderer {
         let y = field.y
             + 12.0
             + if field.multiline {
-                multiline_position.map_or(line as f32 * 24.3, |position| position.1)
+                multiline_position.map_or(line as f32 * field.font_size * 1.35, |position| position.1)
                     - field.editor.get().vertical_scroll
             } else {
                 0.0

@@ -5,7 +5,8 @@
 #include <iostream>
 
 int main() {
-    assert(ame_ui_abi_version() == 1);
+    // Keep the smoke host aligned with the current C ABI declared by AmeUI.
+    assert(ame_ui_abi_version() == 2);
     const char *source = R"AME(app Counter {
       window { title: "Embedded" size: 800, 600 min_size: 400, 300 }
       bind count: Int = 0;

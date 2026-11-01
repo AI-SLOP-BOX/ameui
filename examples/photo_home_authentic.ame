@@ -1,0 +1,229 @@
+app PhotoStudioHomeAuthentic {
+  content_max_width: none;
+  window {
+    title: "Amethyst Creative Studio 2026"
+    size: 1240, 800
+    min_size: 960, 640
+  }
+  theme carbon {
+    density: compact;
+    caption_size: 11;
+    button_small_size: 12;
+    background: "#1a1a1a";
+    surface: "#262626";
+    secondary_text: "#808080";
+  }
+
+  action new_file_action;
+  action open_file_action;
+  action dummy_action;
+
+  view {
+    VStack(spacing: 0) {
+      // =========================================================================
+      // 1. Desktop Menu Bar (Flush, Clean Typography)
+      // =========================================================================
+      Card {
+        Padding(6) {
+          HStack(spacing: 16) {
+            Caption("ファイル(F)")
+            Caption("編集(E)")
+            Caption("イメージ(I)")
+            Caption("レイヤー(L)")
+            Caption("書式(Y)")
+            Caption("選択範囲(S)")
+            Caption("フィルター(T)")
+            Caption("表示(V)")
+            Caption("プラグイン")
+            Caption("ウィンドウ(W)")
+            Caption("ヘルプ(H)")
+            Spacer
+          }
+        }
+      }
+
+      // =========================================================================
+      // 2. Application Header Bar (Pixel-Perfect Sharp Icons)
+      // =========================================================================
+      Padding(10) {
+        HStack(spacing: 16) {
+          // Sharp App Logo Emblem: Integer 32x32 pixel grid
+          Svg("<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'><rect x='0.5' y='0.5' width='31' height='31' rx='6' fill='#001e36' stroke='#007acc' stroke-width='1'/><text x='5' y='22' font-family='sans-serif' font-size='16' font-weight='800' fill='#31a8ff'>Am</text></svg>", 32, 32)
+          Spacer
+          // Sharp Vector Tool Icons
+          HStack(spacing: 20) {
+            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='#cccccc' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z'/></svg>", 18, 18)
+            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='#cccccc' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='8'/><line x1='21' y1='21' x2='16.65' y2='16.65'/></svg>", 18, 18)
+            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='#cccccc' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='20 12 20 22 4 22 4 12'/><rect x='2' y='7' width='20' height='5'/><line x1='12' y1='22' x2='12' y2='7'/><path d='M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z'/><path d='M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z'/></svg>", 18, 18)
+          }
+        }
+      }
+
+      // =========================================================================
+      // 3. Main Work Area: Left Sidebar + Modern Spacious Dashboard
+      // =========================================================================
+      HStack(spacing: 0) {
+        Responsive(breakpoint: 780) {
+          narrow: Padding(4, 8) {
+            VStack(spacing: 14) {
+              Padding(5, 0) {
+                Button("", action: new_file_action, tone: primary, size: small, icon: "add")
+              }
+              Padding(5, 0) {
+                Button("", action: open_file_action, tone: ghost, size: small, icon: "folder_open")
+              }
+              Divider(1)
+              HStack(spacing: 2) {
+                Svg("<svg xmlns='http://www.w3.org/2000/svg' width='3' height='20' viewBox='0 0 3 20'><rect width='3' height='20' rx='1.5' fill='#31a8ff'/></svg>", 3, 20)
+                Button("", action: dummy_action, tone: secondary, size: small, icon: "home")
+              }
+              Padding(5, 0) {
+                Button("", action: dummy_action, tone: ghost, size: small, icon: "light")
+              }
+              Divider(1)
+              Padding(5, 0) {
+                VStack(spacing: 14) {
+                  Button("", action: dummy_action, tone: ghost, size: small, icon: "folder")
+                  Button("", action: dummy_action, tone: ghost, size: small, icon: "environment")
+                  Button("", action: dummy_action, tone: ghost, size: small, icon: "camera")
+                  Button("", action: dummy_action, tone: ghost, size: small, icon: "close")
+                }
+              }
+              Spacer
+            }
+          }
+          .frame(width: 48)
+
+          wide: Padding(14) {
+            VStack(spacing: 14) {
+              VStack(spacing: 8) {
+                Button("新規ファイル", action: new_file_action, tone: primary, size: regular)
+                Button("開く", action: open_file_action, tone: ghost, size: small)
+              }
+              Divider(1)
+              VStack(spacing: 2) {
+                HStack(spacing: 8) {
+                  Svg("<svg xmlns='http://www.w3.org/2000/svg' width='3' height='20' viewBox='0 0 3 20'><rect width='3' height='20' rx='1.5' fill='#31a8ff'/></svg>", 3, 20)
+                  Button("ホーム", action: dummy_action, tone: secondary, size: small, icon: "home")
+                }
+                Button("学ぶ", action: dummy_action, tone: ghost, size: small, icon: "light")
+                VStack(spacing: 2) {
+                  Padding(horizontal: 10, vertical: 8) {
+                    Text("ファイル").font_size(10).secondary()
+                  }
+                  Button("自分のファイル", action: dummy_action, tone: ghost, size: small, icon: "folder")
+                  Button("共有されたアイテム", action: dummy_action, tone: ghost, size: small, icon: "environment")
+                  Button("Lightroom の写真", action: dummy_action, tone: ghost, size: small, icon: "camera")
+                  Button("削除済み", action: dummy_action, tone: ghost, size: small, icon: "close")
+                }
+              }
+              Spacer
+            }
+          }
+          .frame(width: 200)
+        }
+
+        // Right Content Area
+        ScrollView(1000) {
+            Padding(20) {
+            VStack(spacing: 24) {
+              // Section Header: Medium Weight, Clear Alignment
+              HStack(spacing: 12) {
+                Title("作成するものを選択してください。")
+                Spacer
+                Button("情報を非表示  ▲", action: dummy_action, tone: ghost, size: small)
+              }
+
+              // Top 3 Featured Cards: Adaptive columns
+              AdaptiveGrid(min_item_width: 260, max_columns: 3, spacing: 20) {
+                // Card 1: New Creation (新規作成)
+                Card {
+                  Padding(22) {
+                    VStack(spacing: 16) {
+                      HStack(spacing: 8) {
+                        Title("新規作成")
+                        Spacer
+                      }
+                      // Razor-Sharp Photo Upload Wireframe (100% integer coordinates)
+                      Card {
+                        Padding(24) {
+                          VStack(spacing: 8) {
+                            Svg("<svg xmlns='http://www.w3.org/2000/svg' width='60' height='46' viewBox='0 0 60 46' fill='none' stroke='#a0a0a0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><rect x='2' y='2' width='42' height='32' rx='3' stroke-dasharray='4 3'/><rect x='12' y='10' width='42' height='32' rx='3'/><polyline points='16 32 28 20 40 32'/><circle cx='42' cy='18' r='2' fill='#a0a0a0'/><line x1='33' y1='26' x2='33' y2='42'/><polyline points='28 37 33 42 38 37'/></svg>", 60, 46)
+                          }
+                        }
+                      }
+                      VStack(spacing: 8) {
+                        HStack(spacing: 4) {
+                          Title("画像を追加")
+                          Spacer
+                        }
+                        Caption("画面上の任意の場所にドラッグ＆ドロップするか、アイコンを選択して読み込み")
+                      }
+                    }
+                  }
+                }
+
+                // Card 2: Feature 1 - "「詳細」を選択"
+                Card {
+                  Padding(22) {
+                    VStack(spacing: 16) {
+                      // Sharp Graphic Preview (260x130 with pixel-aligned vectors)
+                      Card {
+                        Padding(0) {
+                          Svg("<svg xmlns='http://www.w3.org/2000/svg' width='260' height='130' viewBox='0 0 260 130'><defs><linearGradient id='bg2' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='#2b3240'/><stop offset='100%' stop-color='#1a1f29'/></linearGradient><linearGradient id='skin' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='#f6d365'/><stop offset='100%' stop-color='#fda085'/></linearGradient></defs><rect width='260' height='130' rx='4' fill='url(#bg2)'/><circle cx='180' cy='60' r='36' fill='url(#skin)'/><rect x='130' y='75' width='100' height='55' rx='10' fill='#6c5ce7'/><rect x='18' y='20' width='88' height='75' rx='4' fill='#1e232d' stroke='#3e4756' stroke-width='1'/><circle cx='35' cy='36' r='6' fill='#00b894'/><rect x='48' y='33' width='42' height='6' rx='2' fill='#666'/><rect x='28' y='52' width='64' height='18' rx='3' fill='#0984e3'/><text x='35' y='65' font-family='sans-serif' font-size='9' font-weight='bold' fill='white'>被写体を選択</text><path d='M80 65 L95 85 L90 88 L85 82 L78 95 Z' fill='white' stroke='#333' stroke-width='1'/></svg>", 260, 130)
+                        }
+                      }
+                      VStack(spacing: 8) {
+                        HStack(spacing: 4) {
+                          Title("「詳細」を選択")
+                          Spacer
+                        }
+                        Caption("複雑な詳細をすばやく分離して、より正確に編集しましょう。")
+                      }
+                    }
+                  }
+                }
+
+                // Card 3: Feature 2 - "クイックスキルガイド"
+                Card {
+                  Padding(22) {
+                    VStack(spacing: 16) {
+                      // Sharp Graphic Preview (260x130 with pixel-aligned controls)
+                      Card {
+                        Padding(0) {
+                          Svg("<svg xmlns='http://www.w3.org/2000/svg' width='260' height='130' viewBox='0 0 260 130'><defs><linearGradient id='bg3' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='#1f242d'/><stop offset='100%' stop-color='#0f1115'/></linearGradient><linearGradient id='sphere' x1='0' y1='0' x2='1' y2='1'><stop offset='0%' stop-color='#00f2fe'/><stop offset='100%' stop-color='#4facfe'/></linearGradient></defs><rect width='260' height='130' rx='4' fill='url(#bg3)'/><circle cx='130' cy='65' r='38' fill='url(#sphere)'/><circle cx='130' cy='65' r='32' fill='none' stroke='#ff7675' stroke-width='2' stroke-dasharray='4 3'/><rect x='15' y='18' width='66' height='40' rx='3' fill='#252a34' stroke='#e17055' stroke-width='1'/><line x1='22' y1='28' x2='68' y2='28' stroke='#e17055' stroke-width='2'/><line x1='22' y1='36' x2='55' y2='36' stroke='#777' stroke-width='2'/><rect x='170' y='50' width='76' height='45' rx='3' fill='#252a34' stroke='#fdcb6e' stroke-width='1'/><rect x='85' y='105' width='90' height='18' rx='9' fill='#1b1e24' stroke='#0984e3' stroke-width='1'/><circle cx='95' cy='114' r='4' fill='#0984e3'/></svg>", 260, 130)
+                        }
+                      }
+                      VStack(spacing: 8) {
+                        HStack(spacing: 4) {
+                          Title("クイックスキルガイド")
+                          Spacer
+                        }
+                        Caption("思い描いているタスクに必要なツールを見つけましょう")
+                      }
+                    }
+                  }
+                }
+              }
+
+              // Giant Drop Zone: Generous Padding(48) + Relaxed Spacing
+              Card {
+                Padding(48) {
+                  VStack(spacing: 16) {
+                    Svg("<svg xmlns='http://www.w3.org/2000/svg' width='68' height='54' viewBox='0 0 68 54' fill='none' stroke='#a0a0a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='4' y='4' width='48' height='36' rx='3' stroke-dasharray='5 4'/><rect x='14' y='12' width='48' height='36' rx='3'/><polyline points='18 36 32 22 46 36'/><circle cx='48' cy='20' r='2.5' fill='#a0a0a0'/><line x1='38' y1='30' x2='38' y2='48'/><polyline points='32 42 38 48 44 42'/></svg>", 68, 54)
+                    Title("画像をドラッグ＆ドロップ")
+                    HStack(spacing: 6) {
+                      Caption("または")
+                      Button("コンピューターから選択", action: open_file_action, tone: ghost, size: small)
+                      Caption("して作業開始")
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

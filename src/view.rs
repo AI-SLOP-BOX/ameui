@@ -71,6 +71,12 @@ pub enum View {
         spacing: u32,
         children: Vec<View>,
     },
+    AlignedStack {
+        axis: StackAxis,
+        spacing: u32,
+        align_items: CrossAlignment,
+        children: Vec<View>,
+    },
     Wrap {
         item_spacing: u32,
         line_spacing: u32,
@@ -188,6 +194,13 @@ pub enum View {
         text: String,
         size: u32,
         role: TextRole,
+    },
+    /// Text with an explicit font weight, retained through layout and painting.
+    TextWeighted {
+        text: String,
+        size: u32,
+        role: TextRole,
+        weight: TextWeight,
     },
     Title(String),
     Caption(String),
@@ -488,6 +501,7 @@ pub enum CrossAlignment {
     Center,
     End,
     Stretch,
+    Baseline,
 }
 
 /// Semantic text role retained when a caller overrides its size.
@@ -497,7 +511,31 @@ pub enum TextRole {
     Body,
     Title,
     Caption,
+    Low,
     Accent,
+}
+
+/// Relative text contrast tier, mapped to existing theme colors. High uses the
+/// primary token, medium secondary text, and low placeholder text.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextContrast {
+    #[default]
+    High,
+    Medium,
+    Low,
+}
+
+/// Font weight for standalone text. Medium and semibold are distinct from bold
+/// so dense desktop interfaces can establish hierarchy without overemphasis.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextWeight {
+    #[default]
+    Regular,
+    Medium,
+    Semibold,
+    Bold,
 }
 
 /// Inline text treatment used by the shared rich-text representation.
@@ -506,6 +544,8 @@ pub enum TextRole {
 pub enum TextSpanStyle {
     #[default]
     Plain,
+    Medium,
+    Semibold,
     Strong,
     Emphasis,
     Code,
@@ -778,18 +818,43 @@ impl View {
 
     /// Sets the logical-pixel font size of text.
     pub fn font_size(self, size: u32) -> Self {
-        let (text, role) = match self {
-            Self::Text(text) => (text, TextRole::Body),
-            Self::Title(text) => (text, TextRole::Title),
-            Self::Caption(text) => (text, TextRole::Caption),
-            Self::TextSized { text, role, .. } => (text, role),
+        let (text, role, weight) = match self {
+            Self::Text(text) => (text, TextRole::Body, TextWeight::Regular),
+            Self::Title(text) => (text, TextRole::Title, TextWeight::Regular),
+            Self::Caption(text) => (text, TextRole::Caption, TextWeight::Regular),
+            Self::TextSized { text, role, .. } => (text, role, TextWeight::Regular),
+            Self::TextWeighted { text, role, weight, .. } => (text, role, weight),
             other => return other,
         };
-        Self::TextSized {
+        Self::TextWeighted {
             text,
             size: size.clamp(1, 512),
             role,
+            weight,
         }
+    }
+
+    /// Sets the font weight while preserving the text's semantic role and size.
+    pub fn weight(self, weight: TextWeight) -> Self {
+        let (text, size, role) = match self {
+            Self::Text(text) => (text, 16, TextRole::Body),
+            Self::Title(text) => (text, 28, TextRole::Title),
+            Self::Caption(text) => (text, 13, TextRole::Caption),
+            Self::TextSized { text, size, role }
+            | Self::TextWeighted { text, size, role, .. } => (text, size, role),
+            other => return other,
+        };
+        Self::TextWeighted { text, size, role, weight }
+    }
+
+    /// Selects a theme-backed contrast tier without changing text size or weight.
+    pub fn contrast(self, contrast: TextContrast) -> Self {
+        let role = match contrast {
+            TextContrast::High => TextRole::Body,
+            TextContrast::Medium => TextRole::Caption,
+            TextContrast::Low => TextRole::Low,
+        };
+        self.with_text_role(role)
     }
 
     /// Uses the active theme's accent color for this text while preserving its size.
@@ -803,14 +868,15 @@ impl View {
     }
 
     fn with_text_role(self, role: TextRole) -> Self {
-        let (text, size) = match self {
-            Self::Text(text) => (text, 16),
-            Self::Title(text) => (text, 28),
-            Self::Caption(text) => (text, 13),
-            Self::TextSized { text, size, .. } => (text, size),
+        let (text, size, weight) = match self {
+            Self::Text(text) => (text, 16, TextWeight::Regular),
+            Self::Title(text) => (text, 28, TextWeight::Regular),
+            Self::Caption(text) => (text, 13, TextWeight::Regular),
+            Self::TextSized { text, size, .. } => (text, size, TextWeight::Regular),
+            Self::TextWeighted { text, size, weight, .. } => (text, size, weight),
             other => return other,
         };
-        Self::TextSized { text, size, role }
+        Self::TextWeighted { text, size, role, weight }
     }
 }
 
@@ -1041,6 +1107,40 @@ pub fn AssetImageWithFit(
 #[allow(non_snake_case)]
 pub fn Button(label: impl Into<String>) -> ButtonView {
     ButtonView::new(label)
+}
+
+/// Builds a compact star rating from ordinary accessible buttons.
+///
+/// Each star invokes `action_id` with its one-based rating as a string. The
+/// host owns the value and rebuilds this view after accepting a change; zero
+/// means unrated and `max` is capped so accidental input cannot grow an
+/// unbounded button row.
+#[allow(non_snake_case)]
+pub fn Rating(value: u8, max: u8, action_id: impl Into<String>) -> View {
+    let max = max.clamp(1, 10);
+    let value = value.min(max);
+    let action_id = action_id.into();
+    let stars = (1..=max)
+        .map(|rating| {
+            let selected = rating <= value;
+            let description = if selected {
+                format!("Rate {rating} of {max} stars; current rating")
+            } else {
+                format!("Rate {rating} of {max} stars")
+            };
+            let button = ButtonView::new(if selected { "★" } else { "☆" })
+                .small()
+                .action_id(action_id.clone())
+                .action_value(rating.to_string())
+                .tooltip(description.clone());
+            View::accessible(
+                View::Button(if selected { button.primary() } else { button.secondary() }),
+                AccessibilityRole::Button,
+                description,
+            )
+        })
+        .collect();
+    View::accessible(View::HStack(stars), AccessibilityRole::Group, "Rating")
 }
 
 /// Displays a controlled, keyboard-focusable checkbox with a change callback.
@@ -2072,6 +2172,11 @@ pub enum ViewKind {
         axis: StackAxis,
         spacing: u32,
     },
+    AlignedStack {
+        axis: StackAxis,
+        spacing: u32,
+        align_items: CrossAlignment,
+    },
     Wrap {
         item_spacing: u32,
         line_spacing: u32,
@@ -2167,6 +2272,12 @@ pub enum ViewKind {
         text: String,
         size: u32,
         role: TextRole,
+    },
+    TextWeighted {
+        text: String,
+        size: u32,
+        role: TextRole,
+        weight: TextWeight,
     },
     ProgressBar {
         value: u8,

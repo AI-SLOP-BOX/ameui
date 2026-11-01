@@ -1,0 +1,18 @@
+app SearchableSelectExample {
+  window { title: "Searchable Select" size: 520, 240 min_size: 400, 180 }
+
+  bind region: String = "jp";
+
+  view {
+    VStack(spacing: 12) {
+      Text("Region")
+      Select(region, searchable: true) {
+        Option("jp", "Japan")
+        Option("kr", "Korea")
+        Option("tw", "Taiwan")
+        Option("us", "United States")
+      }
+      Text("Selected: {region}")
+    }
+  }
+}

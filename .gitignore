@@ -1,5 +1,8 @@
-/target/
-/fuzz/target/
+# Build output can appear in nested example crates as well as the root crate.
+target/
+# Generated Python bytecode is never part of the source tree.
+__pycache__/
+*.pyc
 /bom.json
 /ame-ui.cdx.json
 .DS_Store

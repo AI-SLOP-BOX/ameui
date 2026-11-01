@@ -2,6 +2,9 @@ name: CI
 
 on:
   push:
+    # Feature branches are covered by pull_request; run push CI on main only
+    # to avoid duplicating the full matrix for every PR update.
+    branches: [main]
   pull_request:
 
 permissions:

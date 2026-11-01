@@ -128,15 +128,24 @@ pub(super) fn lower_widget(
         Widget::Stack {
             axis,
             spacing,
+            align_items,
             children,
-        } => View::Stack {
-            axis: *axis,
-            spacing: *spacing,
-            children: children
+        } => {
+            let children = children
                 .iter()
                 .map(|child| lower_widget(child, states, components, component_stack))
-                .collect::<Result<_, _>>()?,
-        },
+                .collect::<Result<_, _>>()?;
+            if let Some(align_items) = align_items {
+                View::AlignedStack {
+                    axis: *axis,
+                    spacing: *spacing,
+                    align_items: *align_items,
+                    children,
+                }
+            } else {
+                View::Stack { axis: *axis, spacing: *spacing, children }
+            }
+        }
         Widget::Wrap {
             item_spacing,
             line_spacing,
@@ -254,10 +263,6 @@ pub(super) fn lower_widget(
                 None => View::overlay(base, foreground),
             }
         }
-        Widget::Padding { amount, child } => View::Padding {
-            insets: EdgeInsets::all(*amount),
-            child: Box::new(lower_widget(child, states, components, component_stack)?),
-        },
         Widget::PaddingXY {
             horizontal,
             vertical,
@@ -416,6 +421,12 @@ pub(super) fn lower_widget(
         Widget::TextSized { template, size } => {
             View::Text(render_template(template, states)?).font_size(*size)
         }
+        Widget::TextWeight { weight, child } => {
+            lower_widget(child, states, components, component_stack)?.weight(*weight)
+        }
+        Widget::TextContrast { contrast, child } => {
+            lower_widget(child, states, components, component_stack)?.contrast(*contrast)
+        }
         Widget::Title(template) => View::Title(render_template(template, states)?),
         Widget::Caption(template) => View::Caption(render_template(template, states)?),
         Widget::ProgressBar(value) => View::ProgressBar(match value {
@@ -467,11 +478,6 @@ pub(super) fn lower_widget(
             let Some(Value::String(selected)) = states.get(binding) else {
                 return Err(format!("Select binding `{binding}` must be String"));
             };
-            if !options.iter().any(|option| option.id == *selected) {
-                return Err(format!(
-                    "Select value `{selected}` does not match any option ID"
-                ));
-            }
             let localized_options = options
                 .iter()
                 .map(|option| {
@@ -481,7 +487,31 @@ pub(super) fn lower_widget(
                     ))
                 })
                 .collect::<Result<Vec<_>, String>>()?;
-            View::Select(SelectView::new(selected.clone(), localized_options).action_id(action))
+            // IDs remain canonical because actions return IDs. For projects
+            // whose initial state stores the visible label, accept only one
+            // exact label match rather than silently picking among duplicates.
+            let selected_id = if options.iter().any(|option| option.id == *selected) {
+                selected.clone()
+            } else {
+                let label_matches = localized_options
+                    .iter()
+                    .filter(|option| option.label == *selected)
+                    .collect::<Vec<_>>();
+                match label_matches.as_slice() {
+                    [option] => option.id.clone(),
+                    [] => {
+                        return Err(format!(
+                            "Select value `{selected}` matches neither an option ID nor a label"
+                        ));
+                    }
+                    _ => {
+                        return Err(format!(
+                            "Select label `{selected}` is ambiguous; initialize the binding with an option ID"
+                        ));
+                    }
+                }
+            };
+            View::Select(SelectView::new(selected_id, localized_options).action_id(action))
         }
         Widget::Tabs {
             binding,
@@ -675,6 +705,22 @@ pub(super) fn lower_widget(
                     .indeterminate(indeterminate)
                     .action_id(action),
             )
+        }
+        Widget::Rating {
+            binding,
+            max,
+            action,
+        } => {
+            let value = states
+                .get(binding)
+                .ok_or_else(|| format!("unknown binding `{binding}`"))?;
+            let Value::Int(value) = value else {
+                return Err(format!("Rating binding `{binding}` must be Int"));
+            };
+            if !(0..=i64::from(*max)).contains(value) {
+                return Err(format!("Rating binding `{binding}` must be between 0 and {max}"));
+            }
+            crate::view::Rating(*value as u8, *max, action.clone())
         }
         Widget::If {
             condition,
@@ -1350,20 +1396,6 @@ pub(super) fn validate_widget(
                 )?;
             }
         }
-        Widget::Padding { child, .. } => {
-            validate_widget(
-                child,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
-        }
         Widget::Indent { depth, child } => {
             if check_expression(depth, state_types)? != AmeType::Int {
                 return Err("Indent depth expression must have type Int".to_owned());
@@ -1713,6 +1745,18 @@ pub(super) fn validate_widget(
                 )?;
             }
         }
+        Widget::TextWeight { child, .. } | Widget::TextContrast { child, .. } => validate_widget(
+            child,
+            state_types,
+            actions,
+            host_actions,
+            host_action_types,
+            bindings,
+            components,
+            component_stack,
+            records,
+            collection_types,
+        )?,
         Widget::Opacity { binding, child, .. } => {
             validate_control_value_path(binding, AmeType::Float, "Opacity", state_types, bindings)?;
             validate_widget(
@@ -2703,6 +2747,25 @@ pub(super) fn validate_widget(
             }
             if !is_implicit_binding_action(action) {
                 register_host_action_type(action, AmeType::Bool, host_action_types)?;
+            }
+        }
+        Widget::Rating {
+            binding,
+            max,
+            action,
+        } => {
+            validate_control_value_path(binding, AmeType::Int, "Rating", state_types, bindings)?;
+            if !(1..=10).contains(max) {
+                return Err("Rating max must be between 1 and 10".to_owned());
+            }
+            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+                return Err(format!("Rating requires a declared host action `{action}`"));
+            }
+            if !is_implicit_binding_action(action) {
+                // Rating is rendered as ordinary star buttons whose established
+                // action payload is text; only the implicit binding bridge parses
+                // that payload back into the Int state value.
+                register_host_action_type(action, AmeType::String, host_action_types)?;
             }
         }
     }

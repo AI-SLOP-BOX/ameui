@@ -229,6 +229,16 @@ pub(super) fn build_node(
                 })
                 .collect::<Result<Vec<_>, _>>()?,
         ),
+        View::AlignedStack { axis, spacing, align_items, children } => (
+            ViewKind::AlignedStack { axis, spacing, align_items },
+            children
+                .into_iter()
+                .enumerate()
+                .map(|(slot, child)| {
+                    build_node(child, next_id, actions, &identity.child_slot(slot as u32))
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
         View::Wrap {
             item_spacing,
             line_spacing,
@@ -609,6 +619,9 @@ pub(super) fn build_node(
         View::Caption(text) => (ViewKind::Caption(text), Vec::new()),
         View::TextSized { text, size, role } => {
             (ViewKind::TextSized { text, size, role }, Vec::new())
+        }
+        View::TextWeighted { text, size, role, weight } => {
+            (ViewKind::TextWeighted { text, size, role, weight }, Vec::new())
         }
         View::ProgressBar(value) => (ViewKind::ProgressBar { value }, Vec::new()),
         View::Slider(mut slider) => {

@@ -1,0 +1,13 @@
+app RatingExample {
+  window { title: "Rating" size: 420, 180 min_size: 320, 140 }
+
+  bind score: Int = 3;
+
+  view {
+    VStack(spacing: 12) {
+      Title("Rate this item")
+      Rating(score, max: 5)
+      Caption("Current rating: {score} / 5")
+    }
+  }
+}

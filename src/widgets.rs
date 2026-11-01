@@ -54,8 +54,8 @@ use crate::{
     svg::SvgRasterizer,
     theme::Theme,
     view::{
-        ButtonSize, ButtonTone, StackAxis, TextRole, TextSpan, TextSpanStyle, ViewId, ViewKind,
-        ViewNode, ViewTree,
+        ButtonSize, ButtonTone, StackAxis, TextRole, TextSpan, TextSpanStyle, TextWeight, ViewId,
+        ViewKind, ViewNode, ViewTree,
     },
 };
 
@@ -401,6 +401,7 @@ struct TextFieldBounds {
     value: String,
     multiline: bool,
     editable: bool,
+    font_size: f32,
     editor: State<TextEditorState>,
     x: f32,
     y: f32,
@@ -1732,7 +1733,8 @@ impl WidgetRenderer {
                 | ViewKind::SelectableText(text)
                 | ViewKind::Title(text)
                 | ViewKind::Caption(text)
-                | ViewKind::TextSized { text, .. } => {
+                | ViewKind::TextSized { text, .. }
+                | ViewKind::TextWeighted { text, .. } => {
                     active.insert(text.clone());
                 }
                 ViewKind::Markdown { spans } => {
@@ -2640,6 +2642,7 @@ impl WidgetRenderer {
         changed
     }
 
+
     pub(crate) fn tooltip_deadline(&self) -> Option<Instant> {
         if self.visible_tooltip.is_some() {
             None
@@ -2718,7 +2721,30 @@ impl WidgetRenderer {
             .find(|bounds| bounds.identity == path)?;
         let activate = !bounds.disabled && contains(bounds, x, y);
         bounds.pressed.set(false);
-        activate.then_some(bounds.id)
+        if activate {
+            return Some(bounds.id);
+        }
+
+        // Rating is composed from regular buttons. If a pointer starts on one
+        // star and ends on another in the same rating row, commit the star at
+        // the release point instead of treating the gesture as a cancelled click.
+        if !is_rating_button(bounds) {
+            return None;
+        }
+        let mut rating_group = bounds.identity.clone();
+        rating_group.segments.pop();
+        self.button_bounds
+            .iter()
+            .rev()
+            .find(|candidate| {
+                !candidate.disabled
+                    && candidate.identity != path
+                    && is_rating_button(candidate)
+                    && candidate.identity.segments.len() == rating_group.segments.len() + 1
+                    && candidate.identity.segments.starts_with(&rating_group.segments)
+                    && contains(candidate, x, y)
+            })
+            .map(|candidate| candidate.id)
     }
 
     pub fn cancel_button_press(&mut self) -> bool {
@@ -3418,6 +3444,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
         ViewKind::VStack => "VStack",
         ViewKind::HStack => "HStack",
         ViewKind::Stack { .. } => "Stack",
+        ViewKind::AlignedStack { .. } => "Stack",
         ViewKind::Wrap { .. } => "Wrap",
         ViewKind::ZStack => "ZStack",
         ViewKind::Positioned { .. } => "Positioned",
@@ -3445,7 +3472,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
         ViewKind::Markdown { .. } => "Markdown",
         ViewKind::Title(_) => "Title",
         ViewKind::Caption(_) => "Caption",
-        ViewKind::TextSized { .. } => "Text",
+        ViewKind::TextSized { .. } | ViewKind::TextWeighted { .. } => "Text",
         ViewKind::ProgressBar { .. } => "ProgressBar",
         ViewKind::Slider { .. } => "Slider",
         ViewKind::Select { .. } => "Select",
@@ -3478,7 +3505,8 @@ fn inspector_node_label(node: &crate::view::ViewNode) -> String {
             | crate::view::ViewKind::SelectableText(value)
             | crate::view::ViewKind::Title(value)
             | crate::view::ViewKind::Caption(value) => Some(value.as_str()),
-            crate::view::ViewKind::TextSized { text, .. } => Some(text.as_str()),
+            crate::view::ViewKind::TextSized { text, .. }
+            | crate::view::ViewKind::TextWeighted { text, .. } => Some(text.as_str()),
             crate::view::ViewKind::Button { label, .. }
             | crate::view::ViewKind::Checkbox { label, .. } => Some(label.as_str()),
             crate::view::ViewKind::TextField { placeholder, .. }
@@ -3520,6 +3548,7 @@ fn append_accessibility_nodes(
             | ViewKind::Title(_)
             | ViewKind::Caption(_)
             | ViewKind::TextSized { .. }
+            | ViewKind::TextWeighted { .. }
             | ViewKind::Markdown { .. } => Role::Label,
             ViewKind::Button { .. } => Role::Button,
             ViewKind::Checkbox { .. } => Role::CheckBox,
@@ -3596,7 +3625,8 @@ fn append_accessibility_nodes(
         | ViewKind::SelectableText(text)
         | ViewKind::Title(text)
         | ViewKind::Caption(text)
-        | ViewKind::TextSized { text, .. } => Some(text.clone()),
+        | ViewKind::TextSized { text, .. }
+        | ViewKind::TextWeighted { text, .. } => Some(text.clone()),
         ViewKind::Markdown { spans } => Some(markdown_plain_text(spans)),
         ViewKind::Button { label, .. } | ViewKind::Checkbox { label, .. } => Some(label.clone()),
         ViewKind::TextField { placeholder, .. } | ViewKind::TextArea { placeholder, .. } => {
@@ -3715,7 +3745,9 @@ fn inspector_layout_summary(kind: &crate::view::ViewKind) -> Option<String> {
     use crate::view::ViewKind;
 
     match kind {
-        ViewKind::Stack { axis, spacing } => Some(format!("{axis:?} stack  ·  spacing {spacing}")),
+        ViewKind::Stack { axis, spacing } | ViewKind::AlignedStack { axis, spacing, .. } => {
+            Some(format!("{axis:?} stack  ·  spacing {spacing}"))
+        }
         ViewKind::Wrap {
             item_spacing,
             line_spacing,
@@ -3844,6 +3876,7 @@ fn collect_cacheable_scene_paths(
                 ViewKind::Text(_)
                     | ViewKind::SelectableText(_)
                     | ViewKind::TextSized { .. }
+                    | ViewKind::TextWeighted { .. }
                     | ViewKind::Title(_)
                     | ViewKind::Caption(_)
                     | ViewKind::ProgressBar { .. }
@@ -3863,6 +3896,7 @@ fn collect_cacheable_scene_paths(
             ViewKind::VStack
                 | ViewKind::HStack
                 | ViewKind::Stack { .. }
+                | ViewKind::AlignedStack { .. }
                 | ViewKind::Wrap { .. }
                 | ViewKind::Grid { .. }
                 | ViewKind::Center
@@ -3923,6 +3957,18 @@ fn contains(bounds: &ButtonBounds, x: f64, y: f64) -> bool {
         && x < f64::from(bounds.x + bounds.width)
         && y < f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
+fn is_rating_button(bounds: &ButtonBounds) -> bool {
+    let Some(tooltip) = bounds.tooltip.as_deref() else {
+        return false;
+    };
+    let mut words = tooltip.split_whitespace();
+    matches!(words.next(), Some("Rate"))
+        && words.next().is_some_and(|word| word.parse::<u8>().is_ok())
+        && matches!(words.next(), Some("of"))
+        && words.next().is_some_and(|word| word.parse::<u8>().is_ok())
+        && matches!(words.next(), Some("stars"))
 }
 
 fn contains_select(bounds: &SelectBounds, x: f64, y: f64) -> bool {

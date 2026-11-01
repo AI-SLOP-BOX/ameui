@@ -1,7 +1,7 @@
 use super::*;
 
 impl ViewTree {
-    pub const CURRENT_VERSION: u32 = 50;
+    pub const CURRENT_VERSION: u32 = 51;
 
     pub fn validate_version(&self) -> Result<(), UnsupportedViewTreeVersion> {
         if self.version == Self::CURRENT_VERSION {
@@ -326,6 +326,9 @@ impl ViewTree {
                 ViewKind::TextSized { size, .. } if !(1..=512).contains(size) => {
                     return Err("text size must be between 1 and 512".to_owned());
                 }
+                ViewKind::TextWeighted { size, .. } if !(1..=512).contains(size) => {
+                    return Err("text size must be between 1 and 512".to_owned());
+                }
                 ViewKind::ProgressBar { value } if *value > 100 => {
                     return Err("progress value must be between 0 and 100".to_owned());
                 }
@@ -518,6 +521,7 @@ impl ViewTree {
                 ViewKind::VStack
                 | ViewKind::HStack
                 | ViewKind::Stack { .. }
+                | ViewKind::AlignedStack { .. }
                 | ViewKind::Wrap { .. }
                 | ViewKind::ZStack
                 | ViewKind::SplitPane { .. }

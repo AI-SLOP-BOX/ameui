@@ -3,7 +3,7 @@ use crate::view;
 
 fn validate_schema(tree: &ViewTree) {
     let schema: serde_json::Value =
-        serde_json::from_str(include_str!("../../schemas/ame-view-tree-v50.schema.json"))
+        serde_json::from_str(include_str!("../../schemas/ame-view-tree-v51.schema.json"))
             .expect("schema JSON is valid");
     let validator = jsonschema::validator_for(&schema).expect("schema compiles");
     let serialized = serde_json::to_value(tree).expect("tree serializes");
@@ -20,7 +20,7 @@ fn current_view_tree_version_matches_latest_schema_filename() {
         current_version, 50,
         "ViewTree::CURRENT_VERSION should match the latest schema version"
     );
-    let schema_str = include_str!("../../schemas/ame-view-tree-v50.schema.json");
+    let schema_str = include_str!("../../schemas/ame-view-tree-v51.schema.json");
     let schema: serde_json::Value =
         serde_json::from_str(schema_str).expect("v50 schema JSON is valid");
     assert!(schema.is_object());

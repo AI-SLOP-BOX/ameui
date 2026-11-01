@@ -29,8 +29,8 @@ use crate::{
     view::{
         AnimationSpec, ButtonSize, ButtonTone, ButtonView, CheckboxView, CrossAlignment,
         DragValueView, Easing, EdgeInsets, ImageFit, NodePath, SelectOption, SelectView,
-        SliderView, StableKey, StackAxis, TextAreaView, TextFieldView, TextRole, TextSpan,
-        TextSpanStyle, View, ViewKind, ViewTree,
+        SliderView, StableKey, StackAxis, TextAreaView, TextFieldView, TextContrast, TextRole,
+        TextSpan, TextSpanStyle, TextWeight, View, ViewKind, ViewTree,
     },
 };
 use notify::{RecursiveMode, Watcher};
@@ -800,6 +800,7 @@ enum Widget {
     Stack {
         axis: StackAxis,
         spacing: u32,
+        align_items: Option<CrossAlignment>,
         children: Vec<Widget>,
     },
     Wrap {
@@ -845,10 +846,6 @@ enum Widget {
     Overlay {
         children: Vec<Widget>,
         dismiss_action: Option<String>,
-    },
-    Padding {
-        amount: u32,
-        child: Box<Widget>,
     },
     PaddingXY {
         horizontal: u32,
@@ -917,6 +914,14 @@ enum Widget {
     TextSized {
         template: String,
         size: u32,
+    },
+    TextWeight {
+        weight: TextWeight,
+        child: Box<Widget>,
+    },
+    TextContrast {
+        contrast: TextContrast,
+        child: Box<Widget>,
     },
     Title(String),
     Caption(String),
@@ -989,6 +994,11 @@ enum Widget {
         label: String,
         binding: String,
         mixed: Option<Expr>,
+        action: String,
+    },
+    Rating {
+        binding: String,
+        max: u8,
         action: String,
     },
     If {
@@ -1183,7 +1193,7 @@ struct TableColumn {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum ThemeMode {
+pub(super) enum ThemeMode {
     #[default]
     Light,
     Dark,
@@ -1403,7 +1413,10 @@ pub(crate) struct Shortcut {
 pub struct AmeRuntime {
     pub app_name: String,
     pub window: WindowConfig,
-    theme: ThemeMode,
+    theme: crate::theme::Theme,
+    // Retain the selected preset separately because the C ABI reports light/dark
+    // mode even when this runtime also carries per-app token overrides.
+    theme_mode: ThemeMode,
     states: HashMap<String, Value>,
     state_types: HashMap<String, AmeType>,
     bindings: HashSet<String>,
@@ -2052,10 +2065,7 @@ impl AmeRuntime {
 
 impl crate::app::App for AmeRuntime {
     fn theme(&self) -> crate::theme::Theme {
-        match self.theme {
-            ThemeMode::Light => crate::theme::Theme::light(),
-            ThemeMode::Dark => crate::theme::Theme::dark(),
-        }
+        self.theme
     }
 
     fn window_config(&self) -> WindowConfig {
@@ -2180,7 +2190,11 @@ impl crate::app::App for AmeRuntime {
                 .ok()
                 .and_then(|tree| tree.node(*target).map(|node| node.identity.clone()));
             if let Some(binding) = action_id.strip_prefix(IMPLICIT_BINDING_ACTION_PREFIX) {
-                let Some(binding_value) = value.as_ref().and_then(action_value_to_binding) else {
+                let expected_type = self.state_types.get(binding).copied();
+                let Some(binding_value) = value
+                    .as_ref()
+                    .and_then(|value| action_value_to_binding(value, expected_type))
+                else {
                     return;
                 };
                 if self.set_binding(binding, binding_value).is_ok() {
@@ -2202,11 +2216,29 @@ impl crate::app::App for AmeRuntime {
     }
 }
 
-fn action_value_to_binding(value: &ActionValue) -> Option<Value> {
+fn action_value_to_binding(value: &ActionValue, expected_type: Option<AmeType>) -> Option<Value> {
     match value {
-        ActionValue::Text(value) => Some(Value::String(value.clone())),
+        ActionValue::Text(value) => match expected_type {
+            Some(AmeType::Int) => value.parse::<i64>().ok().map(Value::Int),
+            Some(AmeType::Float) => value
+                .parse::<f64>()
+                .ok()
+                .filter(|value| value.is_finite())
+                .map(Value::Float),
+            _ => Some(Value::String(value.clone())),
+        },
         ActionValue::Checked(value) => Some(Value::Bool(*value)),
-        ActionValue::Number(value) if value.is_finite() => Some(Value::Float(*value)),
+        ActionValue::Number(value) if value.is_finite() => match expected_type {
+            Some(AmeType::Int)
+                if value.fract() == 0.0
+                    && *value >= i64::MIN as f64
+                    && *value <= i64::MAX as f64 =>
+            {
+                Some(Value::Int(*value as i64))
+            }
+            Some(AmeType::Float) | None => Some(Value::Float(*value)),
+            _ => None,
+        },
         _ => None,
     }
 }

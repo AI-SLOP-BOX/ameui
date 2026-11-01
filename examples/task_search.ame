@@ -1,0 +1,36 @@
+app TaskSearch {
+  window {
+    title: "Ame — Task Search"
+    size: 680, 520
+    min_size: 480, 360
+  }
+  theme dark;
+
+  bind query: String = "";
+  bind status: String = "content";
+  bind progress: Float? = null;
+  bind result: String = "Type a query to start a background search.";
+  bind error: String = "";
+  action search_changed;
+
+  view {
+    Card {
+      Padding(20) {
+        VStack(spacing: 14) {
+          Title("Background search")
+          Caption("The host owns work; this .ame file owns the screen.")
+          TextField(query, "Search projects", action: search_changed)
+          Async(status) {
+            loading: VStack(spacing: 8) {
+              Text("Searching… {progress}")
+            }
+            error: Text(error)
+            cancelled: Text("Search cancelled")
+            timeout: Text("Search timed out")
+            content: Text(result)
+          }
+        }
+      }
+    }
+  }
+}

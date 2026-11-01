@@ -1,0 +1,39 @@
+app NativeFileDialogExample {
+  window { title: "Native File Dialog" size: 560, 280 min_size: 400, 220 }
+
+  bind selected_path: String? = null;
+
+  action choose_image {
+    file_dialog: pick_file;
+    bind: selected_path;
+    title: "Choose an image";
+    filter: "Images";
+    extensions: "png,jpg,jpeg,webp";
+  }
+
+  action save_document {
+    file_dialog: save_file;
+    bind: selected_path;
+    title: "Save document";
+    filter: "Text files";
+    extensions: "txt,md";
+    file_name: "untitled.txt";
+  }
+
+  action choose_folder {
+    file_dialog: pick_folder;
+    bind: selected_path;
+    title: "Choose a folder";
+  }
+
+  view {
+    VStack(spacing: 12) {
+      HStack(spacing: 8) {
+        Button("Open image", action: choose_image)
+        Button("Save as", action: save_document)
+        Button("Choose folder", action: choose_folder)
+      }
+      Text(selected_path ?? "No selection")
+    }
+  }
+}
