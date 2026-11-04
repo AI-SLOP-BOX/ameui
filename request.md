@@ -658,3 +658,39 @@ W-011 の「references / prepareRename / rename は実装済み」という記�
 ## 2026-11-01 W-015 JSON検証の境界補強
 
 JSON検証をbindingのcompact処理より前に適用し、JSON仕様外のUnicode空白を正規化で通してしまう経路を塞いだ。文字列のsurrogate pairとUnicode escapeも検証する。`next()`は外部から届く行全体を同じstrict parserで検証するため、不正行をbrace checkだけで通すことはない。トップレベルフィールド抽出に残る正規表現と、JDK不在によるコンパイル未確認は引き続き残件。
+
+## 2026-11-03 状態同期: W-xxx リストと 11/3 対応の突き合わせ
+
+11/1〜11/3 の別セッション対応（リクエスト履歴.md 参照）を受け、本ファイルの W-xxx の現状を同期する。**ソース変更はしていない。**
+
+- **W-002（Button 任意子ビュー）→ 実質完了:** REQ-319 完了（2026-11-03）。Rust の `ButtonView::content(view)` で子Viewを注入可能、ViewTree schema は v52 へ。DSL 構文側の接続が残るかは要確認。
+- **W-004（タイポグラフィ）→ 実質完了:** REQ-320/321 完了。`.bold()` / `.italic()` / `.underline()` / `.letter_spacing(n)` / `.font_family(...)` が通常 Text・Title/Caption・secondary/accent ロール付きまで効く。行高・字間（REQ-320 2026-11-01 完了）込み。**line_height の明示指定がユーザー側から出来るかだけ未確認。**
+- **W-016（C FFI set_theme）→ 完了:** `ame_runtime_set_theme` 追加済み。cpp_smoke の ABI assert ずれも修正済み。メニュー等の他エントリは残件のまま。
+- **W-014/W-015 → 大部分完了:** 3ホストのアセット応答実装、Java の値検証・受信JSON strict 検証・write 直列化。Java の正規表現抽出と実機コンパイル確認が残る。
+- **W-011 → 訂正済み:** references/rename は未実装で、当初の私の記述が誤りだった（2026-11-01 訂正済み、現行 `amec-lsp.rs` は definition のみ）。
+- **W-001 / W-003 / W-005〜W-013 / W-017〜W-020 → 未着手。** 特に W-001（Surface）は REQ-304 と同根でリクエスト.md 未完了一覧に残っており、最優先のまま。
+- 関連で完了した近隣項目: REQ-254（パスワード入力）、REQ-255（Select searchable）、REQ-253（ファイルダイアログ、部分）、REQ-084（Rating ホバー/ドラッグ）、REQ-047（GIF 再生、部分）、REQ-271（ホットリロード エラーオーバーレイ）、REQ-306（DropdownButton DSL）。
+
+**付帯指摘（軽微）:** リクエスト履歴.md に「2026-11-02 REQ-321 部分対応: フォントファミリー指定」と「2026-11-02 REQ-271 完了」の同一エントリが**それぞれ2回重複**している（編集事故）。内容は同一なので削除側の判断で良い。
+
+## 2026-11-03 R-002 実行経路を再監査して修正
+
+- 過去履歴では`src/widgets/frame.rs`の`selection_bounds`生存確認を根拠にR-002を修正済みとしていたが、`src/widgets.rs`から`frame.rs`へのmodule宣言・呼び出しはなく、この修正は現行経路に含まれていなかった。
+- 実行される`src/widgets.rs`の描画後フォーカス生存確認にも`selection_bounds`を加えた。SelectionItemは通常のbutton boundsとは別配列で追跡されるため、次フレームでもfocused identityが保持される。
+- 変更理由: 未参照の分割ファイルだけを直してもユーザー動作は変わらない。コンパイル経路上の`WidgetRenderer`実装に修正を置き、同じ誤認を避けるためmodule実体を検索して確認した。
+- 検証: `cargo check --lib --bin amec` と `git diff --check`。回帰テストは今回追加・実行していない。
+
+## 2026-11-03 R/W項目の現行状態再集計
+
+既存ログは追跡用に保持し、現行コードを読み直した結果だけを追記する。
+
+- **R項目:** R-001〜R-011のうち、R-001のフォーカスリング回帰テストは `src/widgets/tests/interactions/selection.rs` に現存し、R-002/R-003も実行経路に修正がある。R-004はFFI docsを実態に合わせ、R-005は `git ls-files` 上の `target/`・Python bytecodeが0件、R-007はpushをmain限定、R-009はhost protocol v10のtree versionが1、R-010/R-011は共通の`atomic_file`とディレクトリ同期を確認した。**R-006だけは未解決:** 現在の作業ツリーに141件の変更・未追跡パスがあり、コミット状態ではない。以前の「165個の.rs」「clone不能」等の数字・説明は現状の根拠として再利用しない。
+- **W項目:** 20件のうちW-011は旧記述が誤りと訂正済み。W-014はJS/Go/Java/PythonにAsset応答APIが存在するため実装項目としては対応済みだが、Javaのコンパイルと各ホストのround-trip確認は未実施。W-001〜010（W-011除く）、W-012〜013、W-015〜020は未完または部分対応として残る。特にW-001は現行`Surface`がテーマ付きCardの別名で、任意背景色・枠線のSurfaceではない。W-002はRust側Buttonの任意content APIはあるが、`.ame Button`の子View構文は未接続。W-004も明示line-heightを `.ame` から指定する構文は確認できない。
+- **数え方:** W項目はREQと重なるテーマがあるため、REQ件数へ単純加算しない。Wごとの重複・残件を一件ずつREQへ統合する作業は未完了。
+- これは読み取りと既存記録への追記のみ。ソース変更・テスト実行はしていない。
+
+## 2026-11-04 Kagari セッションのホスト側改善レポートの着地先
+
+Kagari 側で完了した改善（環境設定の再設計、アクセント色/グリッド等の core 接続、MLT/MOGRT/Lottie エクスポート、不可见 Select 値による黒窗修正など）と、それに付随する AmeUI 側の残件は、コードレビュー対象ではなく機能要求のため、このファイルではなく `REQUESTS.md` の「2026-11-04 Kagari セッション」節に追記した。重複記述を避けるため、ここには要約と参照だけを残す。
+
+- `REQUESTS.md` にホスト側改善の一覧と AmeUI 側残件（Overlay/Center 裁剪、異步 AssetImage repaint、透明ナビ行高度、導航プリミティブ、Select 値校验）がまとまっている。

@@ -34,3 +34,24 @@ These are the active AmeUI priorities for Kagari. Framework-side fixes are autho
 - **Small SVG asset stability:** fixed the delayed/repaint-sensitive path for small SVG `AssetImage`s. AmeUI now rasterizes these synchronously on first paint and keeps the result in the renderer cache; larger SVGs and raster images retain the bounded background decode path.
 - **Action-to-paint synchronization:** fixed stale settings content after host-owned state changes. Full paint invalidation now clears retained node scenes as well as the composed scene; otherwise matching node identities and sizes could reuse old pixels after conditional content or labels changed. The window runtime also requests a frame after dispatched input. Confirm at different window sizes that the settings pane stays visible while resizing and switching every category.
 - **Scrollable editor rows with canvases:** a vertical `ScrollView` containing an `HStack` with a fixed-height `Canvas` and a `Grow` child paints the row labels but leaves the canvas area blank when the canvas content is taller than the viewport. Kagari's timeline needs one vertical scroll offset shared by track labels and their canvas rows; expose reliable clipped viewport sizing for this pattern, or provide a synchronized scroll container so both columns move together while the canvas remains painted and interactive.
+
+## 2026-11-04 Kagari セッションの改善内容と、AmeUI側に残っているもの
+
+Host 侧（Kagari）已经完成的：
+
+- 环境设置改成按 `assets/gui` 全尺寸页面（一般 / パフォーマンス / メディア / 表示 / 再生 / ショートカット / ファイルパス / 外部連携 / 実験的機能），不再是透明小图标 + 不清不楚的弹窗。
+- 主题 accent 现在由用户设置驱动（8 色可选），不再是固定橙色；网格 / 安全区 / 预览分辨率 / 静止画默认时长 / 播放开始位置 / 自动保存目录 / 备份保留代数（超出自动删除旧备份）等都已接入 core。
+- 修掉了一个会让窗口直接变黑的 bug：`Select(autosave_interval)` 的值 `30` 在选项里不存在，导致 `.ame` 求值失败、整个 UI 不渲染。AmeUI 侧对此不需要报错覆盖层，但需要把“选项不匹配时渲染空白”改成能被 host 观察到的诊断 / 或者干脆在 host 端验证。
+- 导入 / 导出已接入 MLT XML（Shotcut/Kdenlive）、MOGRT（文本层自动暴露为 Essential Properties）、Lottie（含预 comp）。不支持的层类型与混合模式会明确报错，不会静默丢弃。
+
+Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）：
+
+1. **Overlay 弹窗定位/裁剪**：原来的环境设置是 `Overlay + Center`，窗口顶部被裁掉，内容高度不固定时整个窗口直接“看上去空了”。Kagari 只能绕开，把设置改成整屏路由（`settings_page`）。希望 AmeUI 修好 Overlay：前景垂直居中、限制最大高度并裁剪超高内容、Esc/背景点击关闭、并在窗口缩放时保持居中。
+2. **`MaxWidth` 在 `Center` 里被压成 0 宽度，`Card` 又因为内容很高导致整体被顶到负坐标**：之前的现象是设置内容完全看不见、仅剩一个残缺的橙色条。修掉之后不需要宿主再手动包 `Frame` / 固定高度。
+3. **资产异步解码后没有触发 repaint**：打开 Home 时 `AssetImage(最近の预览)` 一开始是黑块直到 resize 才出现。希望 AssetImage 在后台解码完成后强制一次 invalidate/frame。
+4. **环境设置左侧图标（播放 / 键盘 / 文件夹 / 拼图 / 滑块）在 AmeUI 的 `AssetImage` 下仍然不渲染**：Kagari 侧已改用内联 `Svg` 兜底。希望资产商店里这些 icon 正常出现。
+5. **透明 decorated row 的高度不稳定**：未选中行高度随文字走，选中行需要 56 高的 SVG 才能撑开。希望 AmeUI 提供 `Frame`/`minimum_height` 之类的稳定约束，而不是让宿主加透明 SVG 占位。
+6. **导航行（`NavigationItem`）**：希望内建“选中=深色背景+左侧 accent rail+全宽可点击+无 focus ring 粗边、图标与文字颜色可独立配置、紧凑模式不显示文字”的原语。Kagari 现在还得继续用 `ZStack + Positioned(opacity=0)` + `Button` 伪造整行命中区，这种做法容易造成字仍然可见、布局受透明文字影响。
+7. **Select 值校验**：希望 AmeUI 对 `Select` 的值未命中任何 `Option` 时给出诊断或至少保留上一次有效值，而不是让宿主自己猜；Kagari 黑窗就是这个原因。
+
+其余 host-side 事情已在 Kagari 仓库单独提交，不在 AmeUI 范围内。
