@@ -1,0 +1,14 @@
+// Shared app typography profile. Import this declaration inside the app source.
+fonts {
+  default: "Inter";
+  latin: "Inter" height: 1.0;
+  japanese: "Noto Sans JP" height: 0.98;
+  chinese: "Noto Sans SC" height: 1.0;
+  korean: "Noto Sans KR" height: 1.0;
+  arabic: "Noto Sans Arabic" height: 1.0;
+  hebrew: "Noto Sans Hebrew" height: 1.0;
+  cyrillic: "Inter" height: 1.0;
+  greek: "Inter" height: 1.0;
+  devanagari: "Noto Sans Devanagari" height: 1.0;
+  thai: "Noto Sans Thai" height: 1.0;
+}

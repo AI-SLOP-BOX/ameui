@@ -1,0 +1,37 @@
+app WideTableExample {
+  window { title: "Wide Table" size: 900, 560 min_size: 560, 360 }
+  theme dark;
+
+  record Asset {
+    id: Int;
+    name: String;
+    type: String;
+    location: String;
+  }
+
+  bind assets: List<Asset> = [
+    { id: 1, name: "Main Composition", type: "Project", location: "/projects/current/main" },
+    { id: 2, name: "Particle Texture Atlas", type: "Image", location: "/projects/current/assets/textures" },
+    { id: 3, name: "Studio Environment", type: "HDRI", location: "/shared/environments/studio" }
+  ];
+  bind sort_field: String = "";
+  bind sort_descending: Bool = false;
+  action sort_assets;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Project assets")
+        Caption("Header and rows share one horizontal scroll position")
+        Table(assets, key: id, height: 420, row_height: 38, horizontal_scroll: 720,
+          frozen_columns: 1,
+          sort_action: sort_assets, sort_field: sort_field,
+          sort_descending: sort_descending) {
+          Column(name, "Name", width: 240)
+          Column(type, "Type", width: 160)
+          Column(location, "Location", width: 480)
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,5 @@
+// Shared timing values for transitions. Easing controls the shape of a motion;
+// these values keep its duration consistent across screens.
+const MOTION_FAST_MS: Int = 120;
+const MOTION_STANDARD_MS: Int = 220;
+const MOTION_SLOW_MS: Int = 520;

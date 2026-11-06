@@ -1,0 +1,3 @@
+// Shared viewport thresholds, in logical pixels. Keep these aligned across
+// responsive navigation, panels, and page layouts.
+const COMPACT_BREAKPOINT: Int = 640;

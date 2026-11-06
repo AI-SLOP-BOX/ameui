@@ -1,0 +1,29 @@
+import "motion.ame";
+
+app MotionTokensExample {
+  window { title: "Motion Tokens" size: 800, 480 min_size: 560, 360 }
+  bind inspector_ratio: Float = 0.68;
+  action inspector_resized;
+
+  view {
+    SplitPane(Horizontal, inspector_ratio, action: inspector_resized) {
+      Card {
+        Padding(16) {
+          VStack(spacing: 8) {
+            Title("Workspace")
+            Text("Drag the divider to preview the shared transition timing.")
+          }
+        }
+      }
+      Card {
+        Padding(16) {
+          VStack(spacing: 8) {
+            Title("Inspector")
+            Text("Standard motion token")
+          }
+        }
+      }
+    }
+    .animate(duration_ms: MOTION_STANDARD_MS, easing: ease_out)
+  }
+}

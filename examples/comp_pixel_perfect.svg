@@ -1,0 +1,151 @@
+<svg viewBox='0 0 1024 935' width='1024' height='935' xmlns='http://www.w3.org/2000/svg' style='background:#171a1f;'>
+  <!-- Outer Backdrop (Darkest backdrop #171a1f) -->
+  <rect x='0' y='0' width='1024' height='935' fill='#171a1f'/>
+
+  <!-- Floating Modal Window Container (#24252a with authentic border #34353a) -->
+  <rect x='18' y='17' width='988' height='884' rx='10' fill='#24252a' stroke='#34353a' stroke-width='1.2'/>
+
+  <!-- 1. Modal Title Header Bar (#272b2e) -->
+  <path d='M18 27 a10 10 0 0 1 10 -10 h968 a10 10 0 0 1 10 10 v45 h-988 z' fill='#272b2e'/>
+  <line x1='18' y1='72' x2='1006' y2='72' stroke='#25282d' stroke-width='1'/>
+  <text x='48' y='52' font-family='Noto Sans JP, Inter, sans-serif' font-size='20' font-weight='500' fill='#ffffff'>新規コンポジション</text>
+
+  <!-- 2. Tab Navigation Bar -->
+  <text x='64' y='108' font-family='Noto Sans JP, Inter, sans-serif' font-size='15' font-weight='500' fill='#ffffff'>基本</text>
+  <!-- Orange Active Tab Indicator -->
+  <rect x='53' y='127' width='64' height='4' rx='2' fill='#dfb36c'/>
+
+  <text x='160' y='108' font-family='Noto Sans JP, Inter, sans-serif' font-size='15' font-weight='400' fill='#bebdc2'>高度</text>
+  <text x='258' y='108' font-family='Noto Sans JP, Inter, sans-serif' font-size='15' font-weight='400' fill='#bebdc2'>3Dレンダラー</text>
+
+  <!-- Tab Separator Line (#34353a) -->
+  <line x1='18' y1='131.5' x2='1006' y2='131.5' stroke='#34353a' stroke-width='1'/>
+
+  <!-- 3. Left Form Controls -->
+  <!-- Row 0: コンポジション名 -->
+  <text x='66' y='193' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#eff2f4'>コンポジション名</text>
+  <!-- Sunken TextField: interior #1a1b1f, stroke #34373d (width tuned to 340 for better balance) -->
+  <rect x='228' y='166' width='340' height='40' rx='4' fill='#1a1b1f' stroke='#34373d' stroke-width='1'/>
+  <text x='246' y='193' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#fcfdff'>コンプ 1</text>
+
+  <!-- Row 1: プリセット -->
+  <text x='69' y='259' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#eff2f4'>プリセット</text>
+  <!-- Raised Dropdown Button: interior #35373d, stroke #222328 -->
+  <rect x='227' y='232' width='424' height='42' rx='4' fill='#35373d' stroke='#222328' stroke-width='1'/>
+  <text x='246' y='259' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#feffff'>HDTV 1080 29.97</text>
+  <!-- Chevron -->
+  <path d='M633 252 l4 4 l4 -4' fill='none' stroke='#888c94' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
+
+  <!-- Row 2: サイズ -->
+  <text x='72' y='324' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#eff2f4'>サイズ</text>
+  <!-- Sunken TextField: 1920 -->
+  <rect x='228' y='298' width='90' height='40' rx='4' fill='#1a1b1f' stroke='#34373d' stroke-width='1'/>
+  <text x='246' y='324' font-family='Inter, Noto Sans JP, sans-serif' font-size='17' font-weight='400' fill='#fcfdff'>1920</text>
+  <text x='332' y='324' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#9a9ea1'>×</text>
+  <!-- Sunken TextField: 1080 -->
+  <rect x='350' y='298' width='90' height='40' rx='4' fill='#1a1b1f' stroke='#34373d' stroke-width='1'/>
+  <text x='368' y='324' font-family='Inter, Noto Sans JP, sans-serif' font-size='17' font-weight='400' fill='#fcfdff'>1080</text>
+  <text x='454' y='324' font-family='Inter, Noto Sans JP, sans-serif' font-size='16' font-weight='400' fill='#9a9ea1'>px</text>
+
+  <!-- Chain Link Icon -->
+  <g transform='translate(482, 312)'>
+    <path d='M4 7 a2.2 2.2 0 0 0 3.1 0 l1.8 -1.8 a2.2 2.2 0 0 0 -3.1 -3.1 l-0.8 0.8' stroke='#888c94' stroke-width='1.5' fill='none' stroke-linecap='round'/>
+    <path d='M7 4 a2.2 2.2 0 0 0 -3.1 0 l-1.8 1.8 a2.2 2.2 0 0 0 3.1 3.1 l0.8 -0.8' stroke='#888c94' stroke-width='1.5' fill='none' stroke-linecap='round'/>
+  </g>
+
+  <!-- Checkbox: 縦横比を固定 -->
+  <rect x='524' y='311' width='17' height='17' rx='3' fill='#eb9339'/>
+  <path d='M528 320 l3 3 l6 -6' fill='none' stroke='#ffffff' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
+  <text x='550' y='324' font-family='Noto Sans JP, Inter, sans-serif' font-size='15' font-weight='400' fill='#eff2f4'>縦横比を固定 (16:9)</text>
+
+  <!-- Row 3: ピクセル縦横比 -->
+  <text x='75' y='382' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#eff2f4'>ピクセル縦横比</text>
+  <!-- Raised Dropdown Button: interior #35373d, stroke #222328 -->
+  <rect x='227' y='355' width='424' height='42' rx='4' fill='#35373d' stroke='#222328' stroke-width='1'/>
+  <text x='246' y='382' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#feffff'>正方形ピクセル (1.0)</text>
+  <path d='M633 375 l4 4 l4 -4' fill='none' stroke='#888c94' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
+
+  <!-- Row 4: フレームレート -->
+  <text x='74' y='442' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#eff2f4'>フレームレート</text>
+  <!-- Raised Dropdown Button: interior #35373d, stroke #222328 -->
+  <rect x='227' y='415' width='157' height='42' rx='4' fill='#35373d' stroke='#222328' stroke-width='1'/>
+  <text x='246' y='442' font-family='Inter, Noto Sans JP, sans-serif' font-size='17' font-weight='400' fill='#feffff'>29.97</text>
+  <path d='M366 435 l4 4 l4 -4' fill='none' stroke='#888c94' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
+  <text x='404' y='442' font-family='Inter, Noto Sans JP, sans-serif' font-size='16' font-weight='400' fill='#9a9ea1'>fps</text>
+
+  <!-- Row 5: 解像度 -->
+  <text x='72' y='502' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#eff2f4'>解像度</text>
+  <!-- Raised Dropdown Button: interior #35373d, stroke #222328 -->
+  <rect x='227' y='475' width='223' height='42' rx='4' fill='#35373d' stroke='#222328' stroke-width='1'/>
+  <text x='246' y='502' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#feffff'>フル画質</text>
+  <path d='M432 495 l4 4 l4 -4' fill='none' stroke='#888c94' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/>
+  <text x='470' y='502' font-family='Inter, Noto Sans JP, sans-serif' font-size='15' font-weight='400' fill='#9a9ea1'>(1920 × 1080, 7.9 MB)</text>
+
+  <!-- Section Divider above 時間 (Exact: y=533, stroke #34353a, stroke-width 1.2) -->
+  <line x1='60' y1='533' x2='653' y2='533' stroke='#34353a' stroke-width='1.2'/>
+
+  <!-- Section Heading '時間' (Exact: x=62, baseline y=567, color #eff2f4) -->
+  <text x='62' y='567' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='500' fill='#eff2f4'>時間</text>
+
+  <!-- Row 7: 開始タイムコード -->
+  <text x='74' y='613' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#eff2f4'>開始タイムコード</text>
+  <!-- Sunken TextField -->
+  <rect x='228' y='586' width='156' height='40' rx='4' fill='#1a1b1f' stroke='#34373d' stroke-width='1'/>
+  <text x='246' y='613' font-family='Inter, Noto Sans JP, sans-serif' font-size='17' font-weight='400' fill='#fcfdff'>00:00:00:00</text>
+  <text x='404' y='613' font-family='Noto Sans JP, Inter, sans-serif' font-size='15' font-weight='400' fill='#9a9ea1'>0 フレーム</text>
+
+  <!-- Row 8: デュレーション -->
+  <text x='74' y='663' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#eff2f4'>デュレーション</text>
+  <!-- Sunken TextField -->
+  <rect x='228' y='636' width='156' height='40' rx='4' fill='#1a1b1f' stroke='#34373d' stroke-width='1'/>
+  <text x='246' y='663' font-family='Inter, Noto Sans JP, sans-serif' font-size='17' font-weight='400' fill='#fcfdff'>00:00:30:00</text>
+  <text x='404' y='663' font-family='Noto Sans JP, Inter, sans-serif' font-size='15' font-weight='400' fill='#9a9ea1'>899 フレーム (30.00 秒)</text>
+
+  <!-- Section Divider above 背景色 -->
+  <line x1='60' y1='698' x2='653' y2='698' stroke='#34353a' stroke-width='1.2'/>
+
+  <!-- Row 9: 背景色 -->
+  <text x='68' y='743' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='400' fill='#eff2f4'>背景色</text>
+  <rect x='228' y='718' width='48' height='38' rx='4' fill='#141414' stroke='#5e5f61' stroke-width='1.5'/>
+  <rect x='286' y='718' width='88' height='38' rx='4' fill='#2e3036' stroke='#3d4047' stroke-width='1'/>
+  <text x='300' y='743' font-family='Inter, Noto Sans JP, sans-serif' font-size='15' font-weight='400' fill='#ced1d8'>#000000</text>
+
+  <!-- Eyedropper icon -->
+  <g transform='translate(388, 727)'>
+    <path d='M13.5 1.5 a2 2 0 0 1 1 3 L11 8 L8 5 L11.5 1.5 a2 2 0 0 1 2 0 z M7 6 l-5 5 v3 h3 l5 -5 l-3 -3 z' fill='none' stroke='#888c94' stroke-width='1.4' stroke-linejoin='round'/>
+    <circle cx='4' cy='12' r='0.5' fill='#888c94'/>
+  </g>
+  <text x='420' y='743' font-family='Noto Sans JP, Inter, sans-serif' font-size='15' font-weight='400' fill='#9a9ea1'>ビューアの背景ベース色</text>
+
+  <!-- 4. Right Preview Card (Intrinsic height tuned to 365px to eliminate bottom whitespace) -->
+  <rect x='692' y='131' width='287' height='365' rx='8' fill='#202227' stroke='#1a1b1f' stroke-width='1.2'/>
+  <text x='716' y='163' font-family='Noto Sans JP, Inter, sans-serif' font-size='17' font-weight='500' fill='#f0f2f5'>比率プレビュー</text>
+
+  <!-- Preview Monitor Box (Monitor screen: #17181c, stroke #222328) -->
+  <rect x='716' y='181' width='239' height='163' rx='5' fill='#17181c' stroke='#222328' stroke-width='1'/>
+  <!-- Inner orange wireframe rectangle -->
+  <rect x='731' y='196' width='209' height='133' rx='2.5' fill='none' stroke='#cf8816' stroke-width='1.5'/>
+  <!-- Crosshair '+' -->
+  <line x1='830' y1='262' x2='840' y2='262' stroke='#cf8816' stroke-width='1.5'/>
+  <line x1='835' y1='257' x2='835' y2='267' stroke='#cf8816' stroke-width='1.5'/>
+  <text x='835' y='307' font-family='Inter, Noto Sans JP, sans-serif' font-size='12' font-weight='400' fill='#e1aa64' text-anchor='middle'>16:9 (1.78)</text>
+
+  <!-- Metadata Table (Tightened layout) -->
+  <g transform='translate(716, 375)'>
+    <text x='0' y='0' font-family='Noto Sans JP, Inter, sans-serif' font-size='15' font-weight='400' fill='#95999c'>ピクセル:</text>
+    <text x='100' y='0' font-family='Inter, Noto Sans JP, sans-serif' font-size='15' font-weight='400' fill='#f0f2f5'>1920 × 1080</text>
+
+    <text x='0' y='30' font-family='Noto Sans JP, Inter, sans-serif' font-size='15' font-weight='400' fill='#95999c'>アスペクト比:</text>
+    <text x='100' y='30' font-family='Inter, Noto Sans JP, sans-serif' font-size='15' font-weight='400' fill='#f0f2f5'>16:9</text>
+
+    <text x='0' y='60' font-family='Noto Sans JP, Inter, sans-serif' font-size='15' font-weight='400' fill='#95999c'>カラー深度:</text>
+    <text x='100' y='60' font-family='Inter, Noto Sans JP, sans-serif' font-size='15' font-weight='400' fill='#f0f2f5'>8 bpc (SDR)</text>
+  </g>
+
+  <!-- 5. Footer Buttons -->
+  <rect x='767' y='826' width='106' height='46' rx='6' fill='#393b41' stroke='#45474d' stroke-width='1.2'/>
+  <text x='820' y='855' font-family='Noto Sans JP, Inter, sans-serif' font-size='16' font-weight='400' fill='#ebecee' text-anchor='middle'>キャンセル</text>
+
+  <rect x='887' y='826' width='98' height='46' rx='6' fill='#f68e20'/>
+  <text x='936' y='855' font-family='Noto Sans JP, Inter, sans-serif' font-size='16' font-weight='500' fill='#ffffff' text-anchor='middle'>OK</text>
+</svg>

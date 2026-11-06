@@ -1,0 +1,16 @@
+app RelativeHeight {
+  window { title: "Relative Height" size: 800, 600 min_size: 400, 320 }
+
+  view {
+    VStack(spacing: 12) {
+      Title("Parent-relative height")
+      Card {
+        Text("Half the available parent height")
+      }
+      .relative_frame(height: 0.5, min_height: 120, max_height: 360)
+      Grow(1) {
+        Card { Text("Remaining space") }
+      }
+    }
+  }
+}

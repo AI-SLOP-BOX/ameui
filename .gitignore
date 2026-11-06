@@ -6,3 +6,7 @@ __pycache__/
 /bom.json
 /ame-ui.cdx.json
 .DS_Store
+
+# Local screenshot artifacts and archive snapshots
+/*.png
+/src.zip

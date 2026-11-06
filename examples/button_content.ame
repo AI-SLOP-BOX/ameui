@@ -1,0 +1,14 @@
+app ButtonContentExample {
+  window { title: "Button Content" size: 520, 360 min_size: 360, 240 }
+  action save { }
+
+  view {
+    VStack(spacing: 16) {
+      // The visible contents are a custom horizontal view; the label remains the accessible name.
+      Button("Save project", action: save) {
+        Icon("check", 16, color: "#57A6FF")
+        Text("Save")
+      }
+    }.padding(24)
+  }
+}

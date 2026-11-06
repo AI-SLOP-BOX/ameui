@@ -1,0 +1,8 @@
+// Shared spacing scale. Use these tokens instead of inventing nearby values
+// in each screen so cards, forms, and navigation keep a consistent rhythm.
+const SPACE_XS: Int = 4;
+const SPACE_SM: Int = 8;
+const SPACE_MD: Int = 12;
+const SPACE_LG: Int = 16;
+const SPACE_XL: Int = 24;
+const PANEL_INSET: Int = 16;

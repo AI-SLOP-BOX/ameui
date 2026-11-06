@@ -1,0 +1,24 @@
+app MotionCompositionSettings {
+  window {
+    title: "新規コンポジション"
+    size: 1024, 935
+    min_size: 800, 680
+  }
+
+  theme dark;
+
+  view {
+    Padding(horizontal: 18, vertical: 17) {
+      Card {
+        Padding(horizontal: 0, vertical: 0) {
+          VStack(spacing: 0) {
+            Svg("<svg viewBox='0 0 988 58' width='988' height='58'><rect width='988' height='58' fill='#2c2f35'/><line x1='0' y1='57.5' x2='988' y2='57.5' stroke='#363a42' stroke-width='1'/><text x='30' y='36' font-family='Noto Sans JP, Inter, sans-serif' font-size='20' font-weight='bold' fill='#edf0f5'>新規コンポジション</text></svg>", 988, 58)
+            Padding(horizontal: 30, vertical: 20) {
+              Text("ダイアログ内部")
+            }
+          }
+        }
+      }
+    }
+  }
+}

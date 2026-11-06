@@ -1,0 +1,20 @@
+app ScaleExample {
+  window { title: "Scale Modifier" size: 520, 340 min_size: 360, 240 }
+  bind scale_factor: Float = 1.0;
+  action enlarge { scale_factor = 1.15; }
+  action reset { scale_factor = 1.0; }
+
+  view {
+    VStack(spacing: 16) {
+      HStack(spacing: 8) {
+        Button("Enlarge", action: enlarge)
+        Button("Reset", action: reset)
+      }
+      // The full subtree scales around its center; its layout slot and hit area stay fixed.
+      Card { Text("Animated scale") }
+        .frame(width: 260, height: 100)
+        .scale(scale_factor)
+        .animate(duration_ms: 180, easing: ease_out)
+    }.padding(24)
+  }
+}

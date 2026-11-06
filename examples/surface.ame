@@ -1,0 +1,19 @@
+app SurfaceExample {
+  window { title: "Surface Example" size: 640, 420 min_size: 480, 320 }
+
+  view {
+    VStack(spacing: 16) {
+      Surface(background: "#20242A", border: true, border_color: "#414852", radius: 12) {
+        Padding(20) {
+          VStack(spacing: 8) {
+            Title("Custom surface")
+            Text("Background, outline, and radius are configured directly.")
+          }
+        }
+      }
+      Surface(background: "#2E6B55", border: false, radius: 8) {
+        Padding(12) { Text("Borderless surface") }
+      }
+    }
+  }
+}

@@ -1,0 +1,36 @@
+app ShortcutEditorExample {
+  window { title: "Shortcut Editor" size: 900, 600 min_size: 720, 480 }
+
+  bind shortcut_category: String = "all";
+  bind shortcut_search: String = "";
+  bind save_shortcut: String = "Primary+S";
+  bind open_shortcut: String = "Primary+O";
+  bind duplicate_shortcut: String = "Primary+S";
+
+  action record_shortcut;
+  action reset_shortcuts;
+  action import_shortcuts;
+  action export_shortcuts;
+
+  view {
+    ShortcutEditor(
+      category: shortcut_category,
+      search: shortcut_search,
+      reset_action: reset_shortcuts,
+      import_action: import_shortcuts,
+      export_action: export_shortcuts
+    ) {
+      ShortcutCategory("file", "File") {
+        ShortcutGroup("Project") {
+          Keybinding("save", "Save project", save_shortcut, record_action: record_shortcut)
+          Keybinding("open", "Open project", open_shortcut, record_action: record_shortcut)
+        }
+      }
+      ShortcutCategory("edit", "Edit") {
+        ShortcutGroup("History") {
+          Keybinding("duplicate", "Duplicate", duplicate_shortcut, record_action: record_shortcut)
+        }
+      }
+    }
+  }
+}

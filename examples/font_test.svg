@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200" viewBox="0 0 400 200">
+  <rect width="400" height="200" fill="#1c1e24"/>
+  <!-- Weight 500 -->
+  <text x="20" y="40" fill="#ffffff" font-family="Hiragino Sans, Hiragino Kaku Gothic Pro, Noto Sans JP, sans-serif" font-size="12" font-weight="500">前回のプロジェクトを開く (weight 500)</text>
+  <!-- Weight 600 -->
+  <text x="20" y="80" fill="#ffffff" font-family="Hiragino Sans, Hiragino Kaku Gothic Pro, Noto Sans JP, sans-serif" font-size="12" font-weight="600">前回のプロジェクトを開く (weight 600)</text>
+  <!-- Weight 700 -->
+  <text x="20" y="120" fill="#ffffff" font-family="Hiragino Sans, Hiragino Kaku Gothic Pro, Noto Sans JP, sans-serif" font-size="12" font-weight="700">前回のプロジェクトを開く (weight 700)</text>
+  <!-- Weight 600 + stroke 0.3 -->
+  <text x="20" y="160" fill="#ffffff" stroke="#ffffff" stroke-width="0.3" font-family="Hiragino Sans, Hiragino Kaku Gothic Pro, Noto Sans JP, sans-serif" font-size="12" font-weight="600">前回のプロジェクトを開く (weight 600 + stroke 0.3)</text>
+</svg>

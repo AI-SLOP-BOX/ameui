@@ -1,0 +1,14 @@
+app FormFieldExample {
+  window { title: "Form Field" size: 440, 260 min_size: 340, 200 }
+  bind email: String = "";
+  bind email_error: String = "Enter a valid email address.";
+
+  view {
+    VStack(spacing: 16) {
+      FormField("Email address", error: email_error) {
+        TextField(bind: email, "name@example.com")
+      }
+      Caption("The message is a normal String binding and disappears when empty.")
+    }.padding(24)
+  }
+}

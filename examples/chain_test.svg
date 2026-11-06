@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="52" viewBox="0 0 48 52">
+  <rect width="48" height="52" fill="#22252b"/>
+  <!-- Chain link centered at (24, 26) -->
+  <g transform="translate(24, 26)" stroke="#ffffff" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Left capsule tilted -38 deg -->
+    <rect x="-5.5" y="-3.2" width="11" height="6.4" rx="3.2" transform="translate(-3.2, 1.2) rotate(-38)"/>
+    <!-- Right capsule tilted -38 deg -->
+    <rect x="-5.5" y="-3.2" width="11" height="6.4" rx="3.2" transform="translate(3.2, -1.2) rotate(-38)"/>
+  </g>
+</svg>

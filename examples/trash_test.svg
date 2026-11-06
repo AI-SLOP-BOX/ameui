@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="46" height="40" viewBox="0 0 46 40">
+  <rect width="46" height="40" fill="#2b2e35"/>
+  <!-- Button outline & background as seen in user crop -->
+  <rect x="2" y="4" width="42" height="32" rx="5" fill="#393b42"/>
+
+  <!-- Trash Icon centered at (21, 19) -->
+  <g transform="translate(21, 19)" stroke="#ffffff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Lid handle -->
+    <path d="M-2.8 -6.8 v-1.2 a1 1 0 0 1 1 -1 h3.6 a1 1 0 0 1 1 1 v1.2"/>
+    <!-- Lid horizontal brim -->
+    <line x1="-7.5" y1="-6.8" x2="7.5" y2="-6.8"/>
+    <!-- Body can tapered -->
+    <path d="M-5.8 -6.8 l0.9 12.2 a1.8 1.8 0 0 0 1.8 1.6 h6.2 a1.8 1.8 0 0 0 1.8 -1.6 l0.9 -12.2"/>
+    <!-- Two vertical lines inside -->
+    <line x1="-1.8" y1="-3.5" x2="-1.5" y2="4.5"/>
+    <line x1="1.8" y1="-3.5" x2="1.5" y2="4.5"/>
+  </g>
+</svg>

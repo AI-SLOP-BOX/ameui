@@ -1,0 +1,25 @@
+import "layout.ame";
+import "spacing.ame";
+import "theme.ame";
+import "components.ame";
+
+app ProportionalLayout {
+  window { title: "Proportional Layout" size: 960, 640 min_size: 560, 400 }
+
+  view {
+    HStack(spacing: SPACE_MD) {
+      Grow(SIDEBAR_WEIGHT) {
+        PanelSummary(
+          title: "Sidebar",
+          detail: "One part of the available width"
+        )
+      }
+      Grow(CONTENT_WEIGHT) {
+        PanelSummary(
+          title: "Main content",
+          detail: "Three parts of the available width"
+        )
+      }
+    }
+  }
+}

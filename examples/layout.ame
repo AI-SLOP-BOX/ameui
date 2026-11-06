@@ -1,0 +1,4 @@
+// Shared proportional layout values. Grow weights divide available space;
+// they do not reserve fixed pixel widths.
+const SIDEBAR_WEIGHT: Int = 1;
+const CONTENT_WEIGHT: Int = 3;

@@ -1,0 +1,66 @@
+app SettingsRowExample {
+  window { title: "Settings Row" size: 720, 500 min_size: 520, 300 }
+
+  bind display_name: String = "Ame";
+  bind compact_mode: Bool = false;
+  bind accent_color: String = "#E98245";
+  bind quality: Float = 0.8;
+  bind cache_gb: Float = 11.2;
+  bind scale: Float = 1.0;
+  bind scale_unit: String = "x";
+  bind export_path: String = "~/Movies/Exports";
+
+  action display_name_changed {}
+  action compact_mode_changed {}
+  action quality_changed {}
+  action choose_folder {}
+  action export_path_changed {}
+  action scale_changed {}
+  action scale_unit_changed {}
+
+  view {
+    VStack(spacing: 12) {
+      SettingsCard("Preferences") {
+        SettingsSection("Interface") {
+          SettingsRow("Accent color") {
+            ColorSwatches(selected: accent_color) {
+              Swatch("#E98245")
+              Swatch("#5B8DEF")
+              Swatch("#43A982")
+              Swatch("#D85F75")
+            }
+          }
+          SettingsRow("Sidebar label") {
+            AdaptiveLabel("Keyboard Shortcuts", compact: "Shortcuts", breakpoint: 240)
+          }
+          SettingsRow("Display name") {
+            TextField(display_name, "Name", action: display_name_changed)
+          }
+          SettingsRow("Compact mode") {
+            Checkbox("", compact_mode, action: compact_mode_changed)
+          }
+        }
+        SettingsSection("Export") {
+          SettingsRow("Output folder") {
+            AttachedButton("Browse…", action: choose_folder) {
+              TextField(export_path, "Choose a folder", action: export_path_changed)
+            }
+          }
+          SettingsRow("Quality", label_width: 180) {
+            Slider(quality, min: 0.0, max: 1.0, action: quality_changed)
+            Text("{quality}")
+          }
+          SettingsRow("Memory limit") {
+            ValueSlider(cache_gb, min: 0.0, max: 16.0, unit: "GB", precision: 1)
+          }
+          SettingsRow("Scale") {
+            UnitPicker(scale, scale_unit, min: 0.25, max: 4.0, value_action: scale_changed, unit_action: scale_unit_changed) {
+              Option("x", "×")
+              Option("percent", "%")
+            }
+          }
+        }
+      }
+    }
+  }
+}

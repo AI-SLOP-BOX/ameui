@@ -1,0 +1,24 @@
+// Shared interface copy. Keep keys stable and add each supported locale here
+// so screens use the same wording and fallback behavior.
+translations(locale: locale, fallback: "en") {
+  locale "en" {
+    title: "Language settings";
+    language: "Language";
+    english: "English";
+    japanese: "Japanese";
+    french: "French";
+    greeting: "Hello, {name}";
+    search_placeholder: "Search settings…";
+    save: "Save changes";
+  }
+  locale "ja" {
+    title: "言語設定";
+    language: "表示言語";
+    english: "英語";
+    japanese: "日本語";
+    french: "フランス語";
+    greeting: "こんにちは、{name}さん";
+    search_placeholder: "設定を検索…";
+    save: "変更を保存";
+  }
+}

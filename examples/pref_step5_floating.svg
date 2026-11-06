@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1084 742" width="1084" height="742">
+  <defs>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="4" stdDeviation="12" flood-color="#000000" flood-opacity="0.55" />
+    </filter>
+    <clipPath id="window-corners">
+      <rect x="30" y="30" width="1024" height="682" rx="10" ry="10" />
+    </clipPath>
+  </defs>
+  <!-- Home screen backdrop -->
+  <rect width="1084" height="742" fill="#18191d" />
+  
+  <!-- Modal shadow -->
+  <rect x="30" y="30" width="1024" height="682" rx="10" ry="10" fill="#000000" filter="url(#shadow)" />
+  
+  <!-- Modal content -->
+  <g transform="translate(30, 30)">
+
+  </g>
+</svg>

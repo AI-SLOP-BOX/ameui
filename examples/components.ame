@@ -1,0 +1,12 @@
+// Reusable visual components. Keep shared structure here so screens use the
+// same padding and type hierarchy instead of rebuilding similar panels.
+component PanelSummary(title: String, detail: String) {
+  Card {
+    Padding(PANEL_INSET) {
+      VStack(spacing: SPACE_SM) {
+        Title("{title}")
+        Text("{detail}")
+      }
+    }
+  }
+}

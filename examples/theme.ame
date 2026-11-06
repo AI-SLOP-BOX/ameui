@@ -1,0 +1,22 @@
+// Shared dark visual language for the AmeUI examples. Tune these tokens once
+// so surfaces, text, controls, and spacing stay visually related.
+theme {
+  mode: dark;
+  background: "#191A1D";
+  surface: "#25272B";
+  surface_border: "#36393F";
+  text: "#F4F5F6";
+  secondary_text: "#C1C4CA";
+  placeholder_text: "#969BA4";
+  input_background: "#202125";
+  input_border: "#41444B";
+  accent: "#3888E8";
+  panel_radius: 8;
+  control_radius: 6;
+  input_radius: 6;
+  panel_padding_x: 18;
+  panel_padding_y: 14;
+  body_font_size: 14;
+  title_font_size: 24;
+  caption_font_size: 12;
+}
