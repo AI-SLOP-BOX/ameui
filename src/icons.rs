@@ -141,6 +141,52 @@ const PATHS: &[(&str, &str)] = &[
         "<path d='M12 3v12m-5-5 5-5 5 5M4 17v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3'/>",
     ),
     ("arrow_right", "<path d='M5 12h14m-6-6 6 6-6 6'/>"),
+    ("arrow_left", "<path d='M19 12H5m6-6-6 6 6 6'/>"),
+    ("arrow_up", "<path d='M12 19V5m-6 6 6-6 6 6'/>"),
+    ("arrow_down", "<path d='M12 5v14m6-6-6 6-6-6'/>"),
+    ("chevron_up", "<path d='m5 15 7-7 7 7'/>"),
+    ("chevron_down", "<path d='m5 9 7 7 7-7'/>"),
+    ("chevron_left", "<path d='m15 5-7 7 7 7'/>"),
+    ("minus", "<path d='M5 12h14'/>"),
+    ("rewind", "<path d='m7 5-4 7 4 7zM19 5l-4 7 4 7z' fill='#d7dadd' stroke='none'/>"),
+    ("fast_forward", "<path d='m3 5 4 7-4 7zM13 5l4 7-4 7z' fill='#d7dadd' stroke='none'/>"),
+    ("step_next", "<path d='m7 5 8 7-8 7zM19 5v14'/>"),
+    ("step_prev", "<path d='m17 5-8 7 8 7zM5 5v14'/>"),
+    ("repeat", "<path d='M17 2.5 21 6.5l-4 4M21 6.5H8a5 5 0 0 0-5 5v1M7 21.5 3 17.5l4-4M3 17.5h13a5 5 0 0 0 5-5v-1'/>"),
+    ("diamond", "<path d='M12 3l7 9-7 9-7-9z' fill='#ff8a36' fill-opacity='.35'/>"),
+    ("diamond_outline", "<path d='M12 3l7 9-7 9-7-9z'/>"),
+    ("undo", "<path d='M9 14 4 9l5-5M4 9h9a7 7 0 1 1-7 7v1'/>"),
+    ("redo", "<path d='m15 14 5-5-5-5M20 9h-9a7 7 0 1 0 7 7v1'/>"),
+    ("reset", "<path d='M3 12a9 9 0 1 0 2.6-6.4M3 4v5h5'/>"),
+    ("hand", "<path d='M5 11V5a1.5 1.5 0 0 1 3 0v5V4a1.5 1.5 0 0 1 3 0v6V5a1.5 1.5 0 0 1 3 0v6-4a1.5 1.5 0 0 1 3 0v8a7 7 0 0 1-7 7h-1c-3 0-5-1.5-6-4L3 15a1.7 1.7 0 0 1 2-4z'/>"),
+    ("zoom_in", "<circle cx='10.5' cy='10.5' r='6.5'/><path d='m15.5 15.5 5 5M10.5 7.5v6M7.5 10.5h6'/>"),
+    ("zoom_out", "<circle cx='10.5' cy='10.5' r='6.5'/><path d='m15.5 15.5 5 5M7.5 10.5h6'/>"),
+    ("type", "<path d='M4 7V5h16v2M12 5v14M9 19h6'/>"),
+    ("shape", "<rect x='4' y='4' width='16' height='16' rx='2'/>"),
+    ("pen", "<path d='M12 3v18M3 12h18'/>"),
+    ("brush", "<path d='M14 3l7 7-8.5 8.5a2.1 2.1 0 0 1-3 0L3 12l7-7zM4 21h4'/>"),
+    ("wave", "<path d='M3 12c2-6 4-6 6 0s4 6 6 0 4-6 6 0'/>"),
+    ("list", "<path d='M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01'/>"),
+    ("bookmark", "<path d='M6 3h12v18l-6-4-6 4z'/>"),
+    ("magnet", "<path d='M5 4v8a7 7 0 0 0 14 0V4M5 4h4v7H5zM15 4h4v7h-4z'/>"),
+    ("save", "<path d='M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM8 3v5h7V3M8 21v-7h8v7'/>"),
+    ("download", "<path d='M12 4v11m-5-4 5 5 5-5M4 19h16'/>"),
+    ("split", "<path d='M12 3v18M3 12h18M5 8 3 12l2 4M19 8l2 4-2 4'/>"),
+    ("flag", "<path d='M5 22V4m0 1h11l-2.5 3.5L16 12H5'/>"),
+    ("bell", "<path d='M18 9a6 6 0 1 0-12 0c0 6-2 6-2 8h16c0-2-2-2-2-8M10 20a2 2 0 0 0 4 0'/>"),
+    ("image", "<rect x='3' y='4' width='18' height='16' rx='2'/><circle cx='8.5' cy='9' r='1.5'/><path d='m21 16-5-5-8 8'/>"),
+    ("audio", "<path d='M4 10v4h4l5 4V6l-5 4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11'/>"),
+    ("video", "<rect x='2' y='5' width='14' height='14' rx='2'/><path d='m16 10 6-3v10l-6-3z'/>"),
+    ("star", "<path d='m12 2.5 2.9 6 6.6.9-4.8 4.6 1.2 6.5-5.9-3.2-5.9 3.2 1.2-6.5L2.5 9.4l6.6-.9z'/>"),
+    ("circle", "<circle cx='12' cy='12' r='8'/>"),
+    ("square", "<rect x='4' y='4' width='16' height='16' rx='1'/>"),
+    ("triangle", "<path d='M12 4 21 20H3z'/>"),
+    ("hexagon", "<path d='M12 3l8 4.5v9L12 21l-8-4.5v-9z'/>"),
+    ("clock", "<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3.5 2'/>"),
+    ("link", "<path d='M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1.5 1.5M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1.5-1.5'/>"),
+    ("unlink", "<path d='M8 6 18 16M6 18l-2-2a4 4 0 0 1 0-6l3-3a4 4 0 0 1 5.5 0M14 18l3 3a4 4 0 0 0 0-6l-3-3a4 4 0 0 0-5.5 0'/>"),
+    ("inpoint", "<path d='M6 4v16M6 4l10 8-10 8'/>"),
+    ("outpoint", "<path d='M18 4v16M18 4 8 12l10 8'/>"),
     ("minimize", "<path d='M5 12h14'/>"),
     (
         "maximize",
@@ -158,6 +204,54 @@ pub fn svg(name: &str, size: u32) -> Option<String> {
     Some(format!(
         "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'><g fill='none' stroke='#d7dadd' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>"
     ))
+}
+
+/// Returns a monochrome variant of a built-in icon in the requested RGB color.
+/// Existing palette colors inside a glyph are replaced too, so a tinted icon
+/// does not retain an unrelated accent-colored detail.
+pub fn svg_with_color(name: &str, size: u32, color: &str) -> Result<String, String> {
+    if !is_hex_color(color) {
+        return Err("icon color must use #RRGGBB".to_owned());
+    }
+    let (_, paths) = PATHS
+        .iter()
+        .find(|(candidate, _)| *candidate == name)
+        .ok_or_else(|| format!("unknown Ame icon `{name}`"))?;
+    let paths = replace_hex_literals(paths, color);
+    Ok(format!(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'><g fill='none' stroke='{color}' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>"
+    ))
+}
+
+fn is_hex_color(color: &str) -> bool {
+    color.len() == 7
+        && color.starts_with('#')
+        && color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn replace_hex_literals(markup: &str, color: &str) -> String {
+    let mut output = String::with_capacity(markup.len());
+    let mut chars = markup.char_indices().peekable();
+    while let Some((index, ch)) = chars.next() {
+        if ch == '#' {
+            let end = index + 7;
+            let candidate = markup.get(index..end);
+            if candidate.is_some_and(|value| {
+                value.len() == 7 && value[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+            }) {
+                output.push_str(color);
+                while chars
+                    .peek()
+                    .is_some_and(|(next_index, _)| *next_index < end)
+                {
+                    chars.next();
+                }
+                continue;
+            }
+        }
+        output.push(ch);
+    }
+    output
 }
 
 /// Names available to `.ame` and Rust callers.
