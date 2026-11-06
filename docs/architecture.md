@@ -51,7 +51,7 @@ would make prototypes behave differently after hardening.
 Every frontend lowers to the same versioned, declarative `ViewTree`. Rust's
 `view!` macro and the `.ame` compiler are authoring frontends; other language
 hosts consume that same tree and runtime contract. The JSON representation is defined by
-[`schemas/ame-view-tree-v50.schema.json`](../schemas/ame-view-tree-v50.schema.json).
+[`schemas/ame-view-tree-v59.schema.json`](../schemas/ame-view-tree-v59.schema.json).
 Asset requests and native file drag/drop events in JSON Lines use the separate
 [`schemas/ame-host-protocol-v9.schema.json`](../schemas/ame-host-protocol-v9.schema.json)
 contract.

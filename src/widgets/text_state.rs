@@ -26,7 +26,12 @@ pub(super) fn markdown_plain_text(spans: &[TextSpan]) -> String {
 pub(super) fn markdown_cache_signature(spans: &[TextSpan]) -> String {
     if spans
         .iter()
-        .all(|span| span.style == TextSpanStyle::Plain && span.target.is_none())
+        .all(|span| {
+            span.style == TextSpanStyle::Plain
+                && span.target.is_none()
+                && span.letter_spacing.is_none()
+                && span.font_family.is_none()
+        })
     {
         markdown_plain_text(spans)
     } else {

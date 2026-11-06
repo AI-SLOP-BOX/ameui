@@ -9,6 +9,33 @@ use crate::view::{View, ViewTree};
 
 pub use crate::state::{State, StateContext, StateStoreError, ViewStateStore};
 
+/// Thread-safe sender for messages delivered to an app on Ame's native event
+/// loop. Use it when a background operation must return data to app state.
+#[derive(Clone)]
+pub struct AppEventSender {
+    send: Arc<dyn Fn(String) -> bool + Send + Sync>,
+}
+
+impl AppEventSender {
+    pub(crate) fn new(send: impl Fn(String) -> bool + Send + Sync + 'static) -> Self {
+        Self {
+            send: Arc::new(send),
+        }
+    }
+
+    /// Queues a message for `App::on_event`; returns false if the event loop
+    /// has already stopped.
+    pub fn send(&self, message: impl Into<String>) -> bool {
+        (self.send)(message.into())
+    }
+}
+
+impl std::fmt::Debug for AppEventSender {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("AppEventSender { .. }")
+    }
+}
+
 /// Android's NativeActivity handle required when starting the winit event loop.
 #[cfg(target_os = "android")]
 pub use winit::platform::android::activity::AndroidApp;
@@ -454,6 +481,17 @@ impl Default for WindowConfig {
 
 /// Implement this trait to receive normalized events and draw each frame.
 pub trait App {
+    /// Called when Ame can deliver messages from background work to this app.
+    fn on_event_loop_ready(&mut self, _sender: AppEventSender) {}
+
+    /// Use the full viewport for app content instead of reserving Ame's
+    /// standard desktop chrome insets. This is intended for custom-chrome and
+    /// edge-to-edge window designs; native window decorations remain owned by
+    /// the host window configuration.
+    fn full_bleed_layout(&self) -> bool {
+        false
+    }
+
     /// Insets the drawable content away from native occlusions such as a
     /// display cutout, home indicator, or visible software keyboard. Values
     /// are logical pixels. Mobile hosts should update this as the OS changes
@@ -471,6 +509,19 @@ pub trait App {
     /// When `None`, the default system font for the current OS is used
     /// (e.g. "Hiragino Sans" on macOS, "Yu Gothic UI" on Windows, "Noto Sans CJK JP" on Linux).
     fn font_family(&self) -> Option<&str> {
+        None
+    }
+
+    /// Font files owned by the app and registered before the first frame.
+    /// Return the borrowed bytes from a [`crate::FontRegistry`] stored on the
+    /// app; the renderer copies them into its font database during startup.
+    fn font_data(&self) -> Vec<&[u8]> {
+        Vec::new()
+    }
+
+    /// Script-aware font selection for text shaping. Ame apps can declare this
+    /// profile in an imported `fonts.ame` file; native apps may build it directly.
+    fn font_profile(&self) -> Option<&crate::font::FontProfile> {
         None
     }
 
@@ -568,6 +619,17 @@ pub trait App {
         false
     }
 
+    /// Preserve raw key presses for a temporary app-owned key capture, even if
+    /// a text control still has focus. The capture must consume those keys.
+    fn captures_keyboard_input(&self) -> bool {
+        false
+    }
+
+    /// Receives the app's background task manager once the native event loop
+    /// is ready. Hosts can spawn scoped work here and connect results to
+    /// bindings through [`crate::lang::AmeRuntime::bind_task_result`].
+    fn on_task_manager_ready(&mut self, _tasks: crate::task::TaskManager) {}
+
     /// Observe timing for each successfully presented frame. This callback is
     /// intended for diagnostics; avoid changing UI state from it.
     fn on_frame_metrics(&mut self, _metrics: FrameMetrics) {}
@@ -580,6 +642,12 @@ pub trait App {
     /// Draw layout bounds and hovered-node details for development previews.
     fn show_layout_inspector_overlay(&self) -> bool {
         false
+    }
+
+    /// Optional development error shown above the last valid preview frame.
+    /// Production apps should leave this unset.
+    fn development_error_overlay_message(&self) -> Option<&str> {
+        None
     }
 
     /// Describe the current UI. The runtime rebuilds this tree when a frame is requested.

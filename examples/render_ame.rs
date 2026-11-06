@@ -1,10 +1,10 @@
-use std::{error::Error, path::PathBuf, sync::mpsc};
 use ame_ui::{
     app::{App, CanvasContext, StateContext, Viewport},
     core::engine::Engine,
     lang::compile_file,
     widgets::WidgetRenderer,
 };
+use std::{error::Error, path::PathBuf, sync::mpsc};
 use vello::{Scene, util::RenderContext, wgpu};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -19,8 +19,16 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     let default_width = runtime.window.width as u32;
     let default_height = runtime.window.height as u32;
-    let width = if args.len() > 3 { args[3].parse()? } else { default_width };
-    let height = if args.len() > 4 { args[4].parse()? } else { default_height };
+    let width = if args.len() > 3 {
+        args[3].parse()?
+    } else {
+        default_width
+    };
+    let height = if args.len() > 4 {
+        args[4].parse()?
+    } else {
+        default_height
+    };
 
     let tree = runtime.view_tree().map_err(|e| e.to_string())?;
     let theme = runtime.theme();
@@ -34,9 +42,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut engine = Engine::new(device)?;
 
     let mut renderer = WidgetRenderer::new();
+    renderer.set_full_bleed(true);
     let mut scene = Scene::new();
     {
-        let mut canvas_context = CanvasContext::new(device, queue, &mut engine);
+        let _canvas_context = CanvasContext::new(device, queue, &mut engine);
         renderer.draw_with_canvas(
             &mut scene,
             &tree,
@@ -74,10 +83,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     )?;
 
     let pixels = read_texture(device, queue, &texture, width, height)?;
-    if let Some(parent) = out_path.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)?;
-        }
+    if let Some(parent) = out_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)?;
     }
     image::RgbaImage::from_raw(width, height, pixels)
         .ok_or("GPU readback returned the wrong number of pixels")?

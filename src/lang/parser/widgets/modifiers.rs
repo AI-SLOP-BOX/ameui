@@ -248,6 +248,12 @@ impl Parser {
                     Widget::Opacity { .. } => {
                         return Err(self.error_at(line, column, "`.animate(...)` is repeated"));
                     }
+                    Widget::Scale { animation, .. } if animation.is_none() => {
+                        *animation = Some(spec);
+                    }
+                    Widget::Scale { .. } => {
+                        return Err(self.error_at(line, column, "`.animate(...)` is repeated"));
+                    }
                     Widget::AnimatedVisibility { .. } => {
                         return Err(self.error_at(
                             line,
@@ -307,7 +313,7 @@ impl Parser {
                         return Err(self.error_at(
                             line,
                             column,
-                            "`.animate(...)` applies to SplitPane, opacity, Positioned, Frame, and padding",
+                            "`.animate(...)` applies to SplitPane, opacity, scale, Positioned, Frame, and padding",
                         ));
                     }
                 }

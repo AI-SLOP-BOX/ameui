@@ -2,11 +2,11 @@
 
 use std::{
     any::Any,
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicU64, Ordering},
     },
 };
 
@@ -32,6 +32,8 @@ static NEXT_STATE_ID: AtomicU64 = AtomicU64::new(1);
 
 thread_local! {
     static DEPENDENCY_SCOPES: RefCell<Vec<HashSet<StateId>>> = const { RefCell::new(Vec::new()) };
+    static VIEW_BUILD_DEPTH: Cell<usize> = const { Cell::new(0) };
+    static UNTRACKED_VIEW_READ: Cell<bool> = const { Cell::new(false) };
 }
 
 #[cfg(debug_assertions)]
@@ -132,6 +134,51 @@ fn record_read(id: StateId) {
     }
     #[cfg(not(debug_assertions))]
     let _ = (in_scope, inserted);
+    if !in_scope {
+        VIEW_BUILD_DEPTH.with(|depth| {
+            if depth.get() > 0 {
+                UNTRACKED_VIEW_READ.with(|untracked| untracked.set(true));
+            }
+        });
+    }
+}
+
+/// Runs one app-view build and reports whether every state read was captured
+/// by a `track_view` scope. The runtime may skip unrelated state invalidations
+/// only when this is true; ordinary unwrapped `State::get()` keeps the safe
+/// full-rebuild behavior.
+pub(crate) fn track_view_build<T>(build: impl FnOnce() -> T) -> (T, bool) {
+    struct BuildScope {
+        previous_depth: usize,
+        previous_untracked: bool,
+    }
+    impl Drop for BuildScope {
+        fn drop(&mut self) {
+            let child_untracked = UNTRACKED_VIEW_READ.with(Cell::get);
+            VIEW_BUILD_DEPTH.with(|depth| depth.set(self.previous_depth));
+            UNTRACKED_VIEW_READ
+                .with(|untracked| untracked.set(self.previous_untracked || child_untracked));
+        }
+    }
+
+    let previous_depth = VIEW_BUILD_DEPTH.with(|depth| {
+        let previous = depth.get();
+        depth.set(previous.saturating_add(1));
+        previous
+    });
+    let previous_untracked = UNTRACKED_VIEW_READ.with(|untracked| {
+        let previous = untracked.get();
+        untracked.set(false);
+        previous
+    });
+    let scope = BuildScope {
+        previous_depth,
+        previous_untracked,
+    };
+    let result = build();
+    let complete = !UNTRACKED_VIEW_READ.with(Cell::get);
+    drop(scope);
+    (result, complete)
 }
 
 /// Creates state values that notify an Ame runtime when their value changes.
@@ -142,14 +189,30 @@ pub struct StateContext {
 
 impl StateContext {
     pub(crate) fn bind(&self, proxy: EventLoopProxy<RuntimeEvent>) {
+        // Values may have changed before the event loop existed. The first
+        // rendered tree observes their latest values, so clear that startup
+        // queue before publishing the proxy to concurrent state writers.
+        *self
+            .invalidator
+            .pending_changes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = PendingStateChanges::default();
         *self.invalidator.proxy.lock().unwrap_or_else(|poison| {
             eprintln!("ame-ui: recovered poisoned state lock");
             poison.into_inner()
         }) = Some(proxy);
     }
 
-    pub(crate) fn clear_pending(&self) {
-        self.invalidator.pending.store(false, Ordering::Release);
+    pub(crate) fn take_pending_changes(&self) -> (HashSet<StateId>, bool) {
+        let mut pending = self
+            .invalidator
+            .pending_changes
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let states = std::mem::take(&mut pending.states);
+        let requires_full_rebuild = std::mem::replace(&mut pending.requires_full_rebuild, false);
+        pending.event_queued = false;
+        (states, requires_full_rebuild)
     }
 
     pub(crate) fn asset_ready(&self, key: crate::asset::AssetKey) {
@@ -175,6 +238,7 @@ impl StateContext {
             value: Arc::new(Mutex::new(value)),
             invalidator: Arc::clone(&self.invalidator),
             id: StateId(NEXT_STATE_ID.fetch_add(1, Ordering::Relaxed)),
+            dependency_tracked: true,
         }
     }
 
@@ -212,6 +276,7 @@ impl ViewStateStore {
             value: Arc::new(Mutex::new(initial)),
             invalidator: Arc::clone(&self.invalidator),
             id: StateId(NEXT_STATE_ID.fetch_add(1, Ordering::Relaxed)),
+            dependency_tracked: false,
         };
         self.values.insert(path.clone(), Box::new(state.clone()));
         Ok(state)
@@ -243,25 +308,45 @@ impl std::error::Error for StateStoreError {}
 
 struct Invalidator {
     proxy: Mutex<Option<EventLoopProxy<RuntimeEvent>>>,
-    pending: AtomicBool,
+    pending_changes: Mutex<PendingStateChanges>,
+}
+
+#[derive(Default)]
+struct PendingStateChanges {
+    states: HashSet<StateId>,
+    requires_full_rebuild: bool,
+    event_queued: bool,
 }
 
 impl Default for Invalidator {
     fn default() -> Self {
         Self {
             proxy: Mutex::new(None),
-            pending: AtomicBool::new(false),
+            pending_changes: Mutex::new(PendingStateChanges::default()),
         }
     }
 }
 
 impl Invalidator {
-    fn notify(&self) {
-        if self
-            .pending
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_err()
-        {
+    fn notify(&self, state: StateId, dependency_tracked: bool) {
+        let should_send = {
+            let mut pending = self
+                .pending_changes
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if dependency_tracked {
+                pending.states.insert(state);
+            } else {
+                pending.requires_full_rebuild = true;
+            }
+            if pending.event_queued {
+                false
+            } else {
+                pending.event_queued = true;
+                true
+            }
+        };
+        if !should_send {
             return;
         }
 
@@ -274,7 +359,10 @@ impl Invalidator {
             })
             .clone();
         if proxy.is_none_or(|proxy| proxy.send_event(RuntimeEvent::StateChanged).is_err()) {
-            self.pending.store(false, Ordering::Release);
+            self.pending_changes
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .event_queued = false;
         }
     }
 }
@@ -284,6 +372,7 @@ pub struct State<T> {
     value: Arc<Mutex<T>>,
     invalidator: Arc<Invalidator>,
     id: StateId,
+    dependency_tracked: bool,
 }
 
 impl<T> Clone for State<T> {
@@ -292,6 +381,7 @@ impl<T> Clone for State<T> {
             value: Arc::clone(&self.value),
             invalidator: Arc::clone(&self.invalidator),
             id: self.id,
+            dependency_tracked: self.dependency_tracked,
         }
     }
 }
@@ -325,7 +415,7 @@ where
             }
         };
         if changed {
-            self.invalidator.notify();
+            self.invalidator.notify(self.id, self.dependency_tracked);
         }
     }
 
@@ -340,7 +430,7 @@ where
             *current != previous
         };
         if changed {
-            self.invalidator.notify();
+            self.invalidator.notify(self.id, self.dependency_tracked);
         }
     }
 }

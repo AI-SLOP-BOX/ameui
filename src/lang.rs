@@ -24,21 +24,34 @@ use crate::app::{FrameMetrics, NativeMenu, NativeMenuItem};
 use crate::event::ActionValue;
 
 pub(super) const IMPLICIT_BINDING_ACTION_PREFIX: &str = "__ame_binding_update_";
+pub(super) const SHORTCUT_RECORD_ACTION_PREFIX: &str = "__ame_shortcut_record__";
+pub(super) const SHORTCUT_RECORDING_STATE: &str = "__ame_internal_shortcut_recording";
+pub(super) const SHORTCUT_RESET_ACTION_PREFIX: &str = "__ame_shortcut_reset__";
+pub(super) const SHORTCUT_GROUP_ACTION_PREFIX: &str = "__ame_shortcut_group__";
+pub(super) const SHORTCUT_GROUP_COLLAPSED_PREFIX: &str =
+    "__ame_internal_shortcut_group_collapsed__";
 use crate::{
     app::WindowConfig,
     view::{
         AnimationSpec, ButtonSize, ButtonTone, ButtonView, CheckboxView, CrossAlignment,
         DragValueView, Easing, EdgeInsets, ImageFit, NodePath, SelectOption, SelectView,
-        SliderView, StableKey, StackAxis, TextAreaView, TextFieldView, TextContrast, TextRole,
+        SliderView, StableKey, StackAxis, TextAreaView, TextContrast, TextFieldView, TextRole,
         TextSpan, TextSpanStyle, TextWeight, View, ViewKind, ViewTree,
     },
 };
 use notify::{RecursiveMode, Watcher};
 use unicode_segmentation::UnicodeSegmentation;
+use unicode_width::UnicodeWidthChar;
 
+mod codegen;
 pub mod ffi;
+mod manifest;
 #[path = "lang/parser.rs"]
 mod parser;
+#[path = "lang/runtime.rs"]
+pub(in crate::lang) mod runtime;
+
+pub use manifest::AmeEdition;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
@@ -80,11 +93,30 @@ impl Diagnostic {
         let source_line = source_text.lines().nth(line_number - 1).unwrap_or("");
         let gutter_width = line_number.to_string().len();
         let caret_column = self.column.saturating_sub(1);
-        let caret_prefix = source_line
-            .chars()
-            .take(caret_column)
-            .map(|character| if character == '\t' { '\t' } else { ' ' })
-            .collect::<String>();
+        let mut display_source_line = String::new();
+        let mut display_column = 0usize;
+        for character in source_line.chars() {
+            if character == '\t' {
+                let next_tab_stop = (display_column / 8 + 1) * 8;
+                display_source_line.push_str(&" ".repeat(next_tab_stop - display_column));
+                display_column = next_tab_stop;
+            } else {
+                let width = character.width().unwrap_or(0);
+                display_source_line.push(character);
+                display_column += width;
+            }
+        }
+        let caret_display_column =
+            source_line
+                .chars()
+                .take(caret_column)
+                .fold(0usize, |column, character| {
+                    if character == '\t' {
+                        (column / 8 + 1) * 8
+                    } else {
+                        column + character.width().unwrap_or(0)
+                    }
+                });
         let hint = if self.message.starts_with("unknown state")
             || self.message.starts_with("unknown binding")
         {
@@ -190,9 +222,9 @@ impl Diagnostic {
             self.message,
             "",
             line_number,
-            source_line,
+            display_source_line,
             "",
-            caret_prefix,
+            " ".repeat(caret_display_column),
             hint,
             gutter_width = gutter_width,
         )
@@ -614,6 +646,50 @@ enum Expr {
     },
 }
 
+/// Keep recursive type checking and evaluation bounded even for flat operator
+/// chains, which do not consume the parser's syntactic nesting counter.
+fn expression_within_limits(expression: &Expr) -> bool {
+    const MAX_NODES: usize = 32_768;
+    const MAX_DEPTH: usize = 128;
+    let mut pending = vec![(expression, 1usize)];
+    let mut visited = 0usize;
+    while let Some((current, depth)) = pending.pop() {
+        visited += 1;
+        if visited > MAX_NODES || depth > MAX_DEPTH {
+            return false;
+        }
+        match current {
+            Expr::Optionalize(value)
+            | Expr::Negate(value)
+            | Expr::Not(value)
+            | Expr::Length(value)
+            | Expr::Count(value) => pending.push((value, depth + 1)),
+            Expr::Arithmetic { left, right, .. }
+            | Expr::Compare { left, right, .. }
+            | Expr::Logical { left, right, .. }
+            | Expr::Coalesce { left, right } => {
+                pending.push((left, depth + 1));
+                pending.push((right, depth + 1));
+            }
+            Expr::Conditional {
+                condition,
+                when_true,
+                when_false,
+            } => {
+                pending.push((condition, depth + 1));
+                pending.push((when_true, depth + 1));
+                pending.push((when_false, depth + 1));
+            }
+            Expr::Literal(_)
+            | Expr::EnumCase { .. }
+            | Expr::TypedNull(_)
+            | Expr::Variable(_)
+            | Expr::Modifier(_) => {}
+        }
+    }
+    true
+}
+
 #[derive(Debug, Clone, Copy)]
 enum ModifierKey {
     Shift,
@@ -688,7 +764,7 @@ fn expanded_expression_size(
     depth: usize,
     limit: usize,
 ) -> Option<usize> {
-    if depth > 256 {
+    if depth > 128 {
         return None;
     }
     let next_depth = depth + 1;
@@ -782,6 +858,18 @@ struct Assignment {
 }
 
 #[derive(Debug, Clone)]
+// Keep branches structured: flattening to guarded assignments would re-evaluate
+// a condition after earlier assignments and change ordinary if/else semantics.
+enum ActionStatement {
+    Assignment(Assignment),
+    If {
+        condition: Expr,
+        then_branch: Vec<ActionStatement>,
+        else_branch: Vec<ActionStatement>,
+    },
+}
+
+#[derive(Debug, Clone)]
 struct ComponentParameter {
     name: String,
     ty: AmeType,
@@ -792,6 +880,41 @@ struct Component {
     parameters: Vec<ComponentParameter>,
     body: Widget,
     has_children_slot: bool,
+}
+
+#[derive(Debug, Clone)]
+struct ShortcutEditorCategory {
+    id: String,
+    label: String,
+    groups: Vec<ShortcutEditorGroup>,
+}
+
+#[derive(Debug, Clone)]
+struct ShortcutEditorGroup {
+    title: String,
+    bindings: Vec<ShortcutEditorBinding>,
+}
+
+#[derive(Debug, Clone)]
+struct ShortcutEditorBinding {
+    id: String,
+    label: String,
+    binding: String,
+    record_action: String,
+}
+
+#[derive(Debug, Clone)]
+struct PendingShortcutCapture {
+    binding: String,
+    binding_id: String,
+    action: String,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ShortcutBindingsFile {
+    version: u32,
+    bindings: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone)]
@@ -824,8 +947,19 @@ enum Widget {
         first: Box<Widget>,
         second: Box<Widget>,
     },
+    MultiSplit {
+        axis: StackAxis,
+        action: String,
+        ratio_bindings: Vec<String>,
+        children: Vec<Widget>,
+    },
     Opacity {
         binding: String,
+        animation: Option<AnimationSpec>,
+        child: Box<Widget>,
+    },
+    Scale {
+        factor: Expr,
         animation: Option<AnimationSpec>,
         child: Box<Widget>,
     },
@@ -833,6 +967,50 @@ enum Widget {
         columns: u32,
         spacing: u32,
         children: Vec<Widget>,
+    },
+    SettingsRow {
+        label: String,
+        label_width: u32,
+        children: Vec<Widget>,
+    },
+    SettingsSection {
+        title: String,
+        children: Vec<Widget>,
+    },
+    AttachedButton {
+        label: String,
+        action: String,
+        child: Box<Widget>,
+    },
+    SettingsCard {
+        title: String,
+        children: Vec<Widget>,
+    },
+    UnitPicker {
+        value_binding: String,
+        unit_binding: String,
+        min: f64,
+        max: f64,
+        value_action: String,
+        unit_action: String,
+        options: Vec<SelectOption>,
+    },
+    ColorSwatches {
+        binding: String,
+        colors: Vec<String>,
+    },
+    ShortcutEditor {
+        category_binding: String,
+        search_binding: String,
+        reset_action: String,
+        import_action: String,
+        export_action: String,
+        categories: Vec<ShortcutEditorCategory>,
+    },
+    AdaptiveLabel {
+        full_label: String,
+        compact_label: String,
+        breakpoint: u32,
     },
     GridSpan {
         column: Option<u32>,
@@ -843,6 +1021,22 @@ enum Widget {
     },
     Center(Vec<Widget>),
     Card(Vec<Widget>),
+    CardStyled {
+        children: Vec<Widget>,
+        padding: Option<u32>,
+        spacing: Option<u32>,
+        hover_color: Option<String>,
+        hover_border_color: Option<String>,
+        hover_duration_ms: Option<u32>,
+        hover_easing: Option<Easing>,
+        hover_elevation: Option<f32>,
+        hover_strength: Option<f32>,
+        hover_scale: Option<f32>,
+        background_color: Option<String>,
+        border_color: Option<String>,
+        radius: Option<f32>,
+        border: Option<bool>,
+    },
     Overlay {
         children: Vec<Widget>,
         dismiss_action: Option<String>,
@@ -863,6 +1057,12 @@ enum Widget {
     Frame {
         width: Option<u32>,
         height: Option<u32>,
+        child: Box<Widget>,
+    },
+    RelativeFrame {
+        height: Expr,
+        min_height: Option<u32>,
+        max_height: Option<u32>,
         child: Box<Widget>,
     },
     MinWidth {
@@ -919,6 +1119,14 @@ enum Widget {
         weight: TextWeight,
         child: Box<Widget>,
     },
+    /// Inline italic/underline treatment for plain Text and Text expressions.
+    TextDecoration {
+        style: Option<crate::view::TextSpanStyle>,
+        letter_spacing: Option<i16>,
+        font_family: Option<String>,
+        role: Option<TextRole>,
+        child: Box<Widget>,
+    },
     TextContrast {
         contrast: TextContrast,
         child: Box<Widget>,
@@ -932,6 +1140,14 @@ enum Widget {
         max: f64,
         action: String,
     },
+    ValueSlider {
+        binding: String,
+        min: f64,
+        max: f64,
+        unit: String,
+        precision: u8,
+        action: String,
+    },
     DragValue {
         binding: String,
         min: f64,
@@ -942,6 +1158,7 @@ enum Widget {
         binding: String,
         action: String,
         options: Vec<SelectOption>,
+        searchable: bool,
     },
     Tabs {
         binding: String,
@@ -955,6 +1172,9 @@ enum Widget {
         size: ButtonSize,
         tooltip: Option<String>,
         disabled: Option<Expr>,
+        loading: Option<Expr>,
+        icon_name: Option<String>,
+        content: Option<Box<Widget>>,
     },
     TextField {
         binding: String,
@@ -962,6 +1182,13 @@ enum Widget {
         action: String,
         submit_action: Option<String>,
         invalid: Option<Expr>,
+        password: Option<Expr>,
+        allow_reveal: Option<Expr>,
+    },
+    FormField {
+        label: String,
+        error_binding: Option<String>,
+        child: Box<Widget>,
     },
     TextArea {
         binding: String,
@@ -978,6 +1205,7 @@ enum Widget {
     Icon {
         name: String,
         size: u32,
+        color: Option<String>,
     },
     Image {
         source: String,
@@ -1052,11 +1280,16 @@ enum Widget {
         height: u32,
         row_height: u32,
         overscan: u32,
+        horizontal_scroll: Option<u32>,
         source_id: String,
         sort_action: Option<String>,
+        sort_field: Option<String>,
+        sort_descending: Option<String>,
+        filter: Option<String>,
         selected_field: Option<String>,
         select_action: Option<String>,
         columns: Vec<TableColumn>,
+        frozen_columns: usize,
     },
     DragSource {
         payload: Expr,
@@ -1134,6 +1367,7 @@ enum Widget {
         escape_dismiss: bool,
         #[allow(dead_code)]
         focus_return: bool,
+        dismiss_action: Option<String>,
         base: Box<Widget>,
         overlay: Box<Widget>,
     },
@@ -1190,6 +1424,7 @@ struct TabItem {
 struct TableColumn {
     field: String,
     label: String,
+    width: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -1397,7 +1632,34 @@ pub struct ActionMetadata {
     pub description: Option<String>,
     pub undo_action: Option<String>,
     pub redo_action: Option<String>,
+    pub file_dialog: Option<FileDialogAction>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileDialogOperation {
+    PickFile,
+    SaveFile,
+    PickFolder,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileDialogAction {
+    pub operation: FileDialogOperation,
+    pub binding: String,
+    pub title: Option<String>,
+    pub filter_name: Option<String>,
+    pub extensions: Vec<String>,
+    pub directory: Option<String>,
+    pub file_name: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct FileDialogCompletion {
+    binding: String,
+    path: Option<String>,
+}
+
+const FILE_DIALOG_COMPLETION_PREFIX: &str = "__ame_file_dialog_completion__";
 
 #[derive(Debug, Clone)]
 pub(crate) struct Shortcut {
@@ -1413,24 +1675,30 @@ pub(crate) struct Shortcut {
 pub struct AmeRuntime {
     pub app_name: String,
     pub window: WindowConfig,
+    edition: AmeEdition,
     theme: crate::theme::Theme,
+    font_profile: Option<crate::font::FontProfile>,
     // Retain the selected preset separately because the C ABI reports light/dark
     // mode even when this runtime also carries per-app token overrides.
     theme_mode: ThemeMode,
     states: HashMap<String, Value>,
     state_types: HashMap<String, AmeType>,
     bindings: HashSet<String>,
+    default_bindings: HashMap<String, Value>,
+    shortcut_bindings: HashSet<String>,
     view: Widget,
     components: HashMap<String, Component>,
     binding_types: HashMap<String, AmeType>,
     records: HashMap<String, HashMap<String, AmeType>>,
     enum_variants: HashMap<u32, HashSet<String>>,
     enum_names: HashMap<u32, String>,
+    record_names: HashMap<u32, String>,
     collection_types: HashMap<String, String>,
-    actions: HashMap<String, Vec<Assignment>>,
+    actions: HashMap<String, Vec<ActionStatement>>,
     command_history: CommandHistory,
     selection_models: HashMap<String, SelectionModel>,
     action_metadata: HashMap<String, ActionMetadata>,
+    app_event_sender: Option<crate::app::AppEventSender>,
     accessibility_adaptation: AccessibilityAdaptation,
     materials: HashMap<String, MaterialSpec>,
     settings: HashMap<String, SettingSpec>,
@@ -1447,8 +1715,12 @@ pub struct AmeRuntime {
     drag_value_actions: HashSet<String>,
     current_modifiers: crate::event::KeyModifiers,
     pending_actions: Vec<HostAction>,
+    pending_shortcut_capture: Option<PendingShortcutCapture>,
     virtual_list_ranges: HashMap<String, Range<usize>>,
     cached_view_tree: RefCell<Option<Arc<ViewTree>>>,
+    // Bindings actually read by the most recently lowered tree. This lets
+    // unrelated host state updates leave a valid tree cached.
+    view_binding_dependencies: RefCell<HashSet<String>>,
     virtual_list_key_fields: HashMap<String, Vec<String>>,
     binding_generations: HashMap<String, u64>,
     binding_spans: HashMap<String, (usize, usize)>,
@@ -1458,10 +1730,88 @@ pub struct AmeRuntime {
     virtual_list_source_indices: HashMap<String, usize>,
     frame_metrics_output: bool,
     layout_inspector_output: bool,
+    task_manager: Option<crate::task::TaskManager>,
+    task_status_bindings: HashMap<u64, runtime::tasks::TaskStatusBindings>,
+    task_result_bindings: HashMap<u64, runtime::tasks::TaskResultBinding>,
     source: String,
 }
 
 impl AmeRuntime {
+    /// Return the current key assignments as a versioned JSON document.
+    /// The object is keyed by `.ame` binding name so hosts can persist it as-is.
+    pub fn export_shortcut_bindings(&self) -> Result<String, Diagnostic> {
+        let mut bindings = std::collections::BTreeMap::new();
+        for name in &self.shortcut_bindings {
+            let Some(Value::String(value)) = self.states.get(name) else {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!("shortcut binding `{name}` is not a String"),
+                ));
+            };
+            bindings.insert(name.clone(), value.clone());
+        }
+        serde_json::to_string(&ShortcutBindingsFile {
+            version: 1,
+            bindings,
+        })
+        .map_err(|error| self.diagnostic(1, 1, format!("could not serialize shortcuts: {error}")))
+    }
+
+    /// Import a versioned JSON document produced by `export_shortcut_bindings`.
+    /// The update is validated in full before any live binding is changed.
+    pub fn import_shortcut_bindings(&mut self, json: &str) -> Result<(), Diagnostic> {
+        let file: ShortcutBindingsFile = serde_json::from_str(json).map_err(|error| {
+            self.diagnostic(1, 1, format!("invalid shortcut settings JSON: {error}"))
+        })?;
+        if file.version != 1 {
+            return Err(self.diagnostic(
+                1,
+                1,
+                format!("unsupported shortcut settings version {}", file.version),
+            ));
+        }
+        for (name, shortcut) in &file.bindings {
+            if !self.shortcut_bindings.contains(name) {
+                return Err(self.diagnostic(1, 1, format!("unknown shortcut binding `{name}`")));
+            }
+            if !shortcut.is_empty() && crate::event::Shortcut::parse(shortcut).is_err() {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!("invalid shortcut `{shortcut}` for binding `{name}`"),
+                ));
+            }
+        }
+        for (name, shortcut) in file.bindings {
+            self.set_binding(&name, Value::String(shortcut))?;
+        }
+        Ok(())
+    }
+
+    fn reset_shortcut_bindings(&mut self) {
+        // Reset to the values declared in `.ame`, not empty strings: these are
+        // the author's intended defaults and are captured before host edits.
+        let defaults = self
+            .shortcut_bindings
+            .iter()
+            .filter_map(|name| {
+                self.default_bindings
+                    .get(name)
+                    .cloned()
+                    .map(|value| (name.clone(), value))
+            })
+            .collect::<Vec<_>>();
+        for (name, value) in defaults {
+            let _ = self.set_binding(&name, value);
+        }
+    }
+
+    /// Language edition selected by the project's `ame.toml` manifest.
+    pub fn language_edition(&self) -> AmeEdition {
+        self.edition
+    }
+
     /// Returns selection model configured for a given target name.
     pub fn selection_model(&self, target: &str) -> Option<&SelectionModel> {
         self.selection_models.get(target)
@@ -1748,7 +2098,7 @@ impl AmeRuntime {
         } else {
             self.states.insert(name.to_owned(), value);
         }
-        self.invalidate_view_tree();
+        self.invalidate_view_tree_for_bindings(&[name.to_owned()]);
         Ok(())
     }
 
@@ -1827,6 +2177,7 @@ impl AmeRuntime {
                 runtime: self,
                 frame_metrics_output,
                 layout_inspector_output,
+                reload_error: None,
                 receiver,
                 revision,
                 stop,
@@ -1848,6 +2199,13 @@ impl AmeRuntime {
         target: Option<NodePath>,
         modifiers: crate::event::KeyModifiers,
     ) -> Result<(), Diagnostic> {
+        if let Some(spec) = self
+            .action_metadata
+            .get(name)
+            .and_then(|metadata| metadata.file_dialog.clone())
+        {
+            return self.launch_file_dialog(spec);
+        }
         if self.host_actions.contains(name) {
             let drag_value_action = self.drag_value_actions.contains(name);
             if let Some(value) = &value {
@@ -1867,7 +2225,16 @@ impl AmeRuntime {
                         ));
                     }
                 };
-                if !drag_value_action && self.host_action_types.get(name) != Some(&actual) {
+                // An unannotated host action is allowed to receive a control's
+                // typed payload; only actions with an explicit type contract
+                // need an exact match. Requiring Some(actual) here silently
+                // discarded ordinary String/Bool control and recorder events.
+                if !drag_value_action
+                    && self
+                        .host_action_types
+                        .get(name)
+                        .is_some_and(|expected| expected != &actual)
+                {
                     return Err(self.diagnostic(
                         1,
                         1,
@@ -1891,60 +2258,26 @@ impl AmeRuntime {
             });
             return Ok(());
         }
-        let assignments = self
+        let statements = self
             .actions
             .get(name)
             .cloned()
             .ok_or_else(|| self.diagnostic(1, 1, format!("unknown action `{name}`")))?;
         let mut updates = HashMap::new();
-        for assignment in assignments {
-            let state = ActionStateOverlay {
-                base: &self.states,
-                updates: &updates,
-                modifiers,
-            };
-            let value = evaluate(&assignment.value, &state)
-                .map_err(|message| self.diagnostic(1, 1, message.to_string()))?;
-            let value = self
-                .state_types
-                .get(&assignment.name)
-                .copied()
-                .map(|ty| optionalize(ty, value.clone()))
-                .unwrap_or(value);
-            if let Some((root_name, path)) = assignment.name.split_once('.') {
-                let Some(mut root) = updates
-                    .get(root_name)
-                    .cloned()
-                    .or_else(|| self.states.get(root_name).cloned())
-                else {
-                    return Err(self.diagnostic(
-                        1,
-                        1,
-                        format!("nested state `{}` has no root record", assignment.name),
-                    ));
-                };
-                if !set_value_at_path(&mut root, path, value) {
-                    return Err(self.diagnostic(
-                        1,
-                        1,
-                        format!("nested state path `{}` is invalid", assignment.name),
-                    ));
-                }
-                updates.insert(root_name.to_owned(), root);
-            } else {
-                updates.insert(assignment.name, value);
-            }
-        }
+        self.execute_action_statements(&statements, modifiers, &mut updates)
+            .map_err(|message| self.diagnostic(1, 1, message))?;
         let changed_bindings: Vec<_> = updates
             .iter()
             .filter(|(binding, value)| self.states.get(*binding) != Some(*value))
             .map(|(binding, _)| binding.clone())
             .collect();
         let has_changes = !changed_bindings.is_empty();
-        for binding in changed_bindings {
+        // Validate every changed collection before mutating generation metadata
+        // so a rejected multi-binding action cannot leave partial bookkeeping.
+        for binding in &changed_bindings {
             if let (Some(key_fields), Some(Value::List(items))) = (
-                self.virtual_list_key_fields.get(&binding),
-                updates.get(&binding),
+                self.virtual_list_key_fields.get(binding),
+                updates.get(binding),
             ) {
                 for key_field in key_fields {
                     validate_virtual_list_keys(items, key_field).map_err(|message| {
@@ -1952,9 +2285,11 @@ impl AmeRuntime {
                     })?;
                 }
             }
+        }
+        for binding in &changed_bindings {
             let generation = self.binding_generations.entry(binding.clone()).or_default();
             *generation = generation.saturating_add(1);
-            if let Some(key_fields) = self.virtual_list_key_fields.get(&binding) {
+            if let Some(key_fields) = self.virtual_list_key_fields.get(binding) {
                 for key_field in key_fields {
                     self.validated_virtual_list_generations
                         .insert((binding.clone(), key_field.clone()), *generation);
@@ -1962,9 +2297,118 @@ impl AmeRuntime {
             }
         }
         if has_changes {
-            self.invalidate_view_tree();
+            self.invalidate_view_tree_for_bindings(&changed_bindings);
         }
         self.states.extend(updates);
+        Ok(())
+    }
+
+    fn launch_file_dialog(&self, spec: FileDialogAction) -> Result<(), Diagnostic> {
+        let Some(sender) = self.app_event_sender.clone() else {
+            return Err(self.diagnostic(
+                1,
+                1,
+                "native file dialogs are only available in the desktop runtime".to_owned(),
+            ));
+        };
+        let mut dialog = crate::platform::NativeFileDialog::new();
+        if let Some(title) = spec.title {
+            dialog = dialog.set_title(title);
+        }
+        if let Some(directory) = spec.directory {
+            dialog = dialog.set_directory(directory);
+        }
+        if let Some(file_name) = spec.file_name {
+            dialog = dialog.set_file_name(file_name);
+        }
+        if let Some(filter_name) = spec.filter_name {
+            let extensions = spec
+                .extensions
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>();
+            dialog = dialog.add_filter(filter_name, &extensions);
+        }
+        let binding = spec.binding;
+        let complete = move |path: Option<PathBuf>| {
+            let completion = FileDialogCompletion {
+                binding,
+                path: path.map(|path| path.to_string_lossy().into_owned()),
+            };
+            if let Ok(payload) = serde_json::to_string(&completion) {
+                let _ = sender.send(format!("{FILE_DIALOG_COMPLETION_PREFIX}{payload}"));
+            }
+        };
+        match spec.operation {
+            FileDialogOperation::PickFile => dialog.pick_file_async(complete),
+            FileDialogOperation::SaveFile => dialog.save_file_async(complete),
+            FileDialogOperation::PickFolder => dialog.pick_folder_async(complete),
+        }
+        Ok(())
+    }
+
+    fn execute_action_statements(
+        &self,
+        statements: &[ActionStatement],
+        modifiers: crate::event::KeyModifiers,
+        updates: &mut HashMap<String, Value>,
+    ) -> Result<(), String> {
+        for statement in statements {
+            match statement {
+                ActionStatement::Assignment(assignment) => {
+                    let state = ActionStateOverlay {
+                        base: &self.states,
+                        updates,
+                        modifiers,
+                    };
+                    let value = evaluate(&assignment.value, &state)?;
+                    let value = self
+                        .state_types
+                        .get(&assignment.name)
+                        .copied()
+                        .map(|ty| optionalize(ty, value.clone()))
+                        .unwrap_or(value);
+                    if let Some((root_name, path)) = assignment.name.split_once('.') {
+                        let Some(mut root) = updates
+                            .get(root_name)
+                            .cloned()
+                            .or_else(|| self.states.get(root_name).cloned())
+                        else {
+                            return Err(format!(
+                                "nested state `{}` has no root record",
+                                assignment.name
+                            ));
+                        };
+                        if !set_value_at_path(&mut root, path, value) {
+                            return Err(format!(
+                                "nested state path `{}` is invalid",
+                                assignment.name
+                            ));
+                        }
+                        updates.insert(root_name.to_owned(), root);
+                    } else {
+                        updates.insert(assignment.name.clone(), value);
+                    }
+                }
+                ActionStatement::If {
+                    condition,
+                    then_branch,
+                    else_branch,
+                } => {
+                    let state = ActionStateOverlay {
+                        base: &self.states,
+                        updates,
+                        modifiers,
+                    };
+                    let branch = match evaluate(condition, &state)? {
+                        Value::Bool(true) => then_branch,
+                        Value::Bool(false) => else_branch,
+                        _ => return Err("if condition did not evaluate to Bool".to_owned()),
+                    };
+                    self.execute_action_statements(branch, modifiers, updates)?;
+                }
+            }
+        }
         Ok(())
     }
 
@@ -2002,6 +2446,28 @@ impl AmeRuntime {
         *self.cached_view_tree.borrow_mut() = None;
     }
 
+    fn invalidate_view_tree_for_bindings(&self, changed: &[String]) {
+        if self.cached_view_tree.borrow().is_none() {
+            return;
+        }
+        let dependencies = self.view_binding_dependencies.borrow();
+        let affects_view = changed.iter().any(|name| {
+            dependencies.iter().any(|dependency| {
+                dependency == name
+                    || dependency
+                        .strip_prefix(name)
+                        .is_some_and(|suffix| suffix.starts_with('.'))
+                    || name
+                        .strip_prefix(dependency)
+                        .is_some_and(|suffix| suffix.starts_with('.'))
+            })
+        });
+        drop(dependencies);
+        if affects_view {
+            self.invalidate_view_tree();
+        }
+    }
+
     fn build_view_tree(&self) -> Result<ViewTree, Diagnostic> {
         let profile = std::env::var_os("AME_UI_PROFILE").is_some();
         let started = Instant::now();
@@ -2017,9 +2483,11 @@ impl AmeRuntime {
             foreach_selection_cache: &self.foreach_selection_cache,
             virtual_list_source_indices: &self.virtual_list_source_indices,
             virtual_list_range_cursors: RefCell::new(HashMap::new()),
+            reads: RefCell::new(HashSet::new()),
         };
         let view = lower::lower_widget(&self.view, &lookup, &self.components, &mut Vec::new())
             .map_err(|message| self.diagnostic(1, 1, message))?;
+        let dependencies = lookup.reads.borrow().clone();
         let lowered = Instant::now();
         let mut tree = view
             .build()
@@ -2030,6 +2498,9 @@ impl AmeRuntime {
             &self.virtual_list_source_indices,
             &mut HashMap::new(),
         );
+        // Track only the active branches of this snapshot. A state change
+        // which switches a branch invalidates the tree and refreshes this set.
+        *self.view_binding_dependencies.borrow_mut() = dependencies;
         if profile {
             let mut pending = vec![&tree.root];
             let mut nodes = 0usize;
@@ -2063,9 +2534,111 @@ impl AmeRuntime {
     }
 }
 
+impl AmeRuntime {
+    fn finish_shortcut_capture(&mut self) -> Option<PendingShortcutCapture> {
+        let pending = self.pending_shortcut_capture.take()?;
+        self.states.remove(SHORTCUT_RECORDING_STATE);
+        self.invalidate_view_tree();
+        Some(pending)
+    }
+
+    fn capture_shortcut_key(&mut self, key: &str, modifiers: crate::event::KeyModifiers) -> bool {
+        let key = normalize_shortcut_key(key);
+        if key.eq_ignore_ascii_case("Escape") {
+            if let Some(capture) = self.finish_shortcut_capture() {
+                // Keep the row ID and outcome together for hosts that persist shortcut changes.
+                let result = format!("{}\t<canceled>", capture.binding_id);
+                let _ = self.invoke_action_with_context(
+                    &capture.action,
+                    Some(ActionValue::Text(result)),
+                    None,
+                    modifiers,
+                );
+            }
+            return true;
+        }
+        if matches!(
+            key.to_ascii_lowercase().as_str(),
+            "shift" | "control" | "ctrl" | "alt" | "super" | "meta"
+        ) {
+            return true;
+        }
+
+        let assignment = if modifiers.is_empty()
+            && (key.eq_ignore_ascii_case("Backspace") || key.eq_ignore_ascii_case("Delete"))
+        {
+            String::new()
+        } else {
+            let mut parts = Vec::with_capacity(4);
+            if modifiers.is_primary() {
+                parts.push("Primary");
+            } else {
+                if modifiers.control {
+                    parts.push("Ctrl");
+                }
+                if modifiers.super_key {
+                    parts.push("Win");
+                }
+            }
+            if modifiers.alt {
+                parts.push("Alt");
+            }
+            if modifiers.shift {
+                parts.push("Shift");
+            }
+            let printable_key = if key.chars().count() == 1 {
+                key.to_ascii_uppercase()
+            } else {
+                key
+            };
+            let pattern = if parts.is_empty() {
+                printable_key
+            } else {
+                format!("{}+{printable_key}", parts.join("+"))
+            };
+            if crate::event::Shortcut::parse(&pattern).is_err() {
+                return true;
+            }
+            pattern
+        };
+        let Some(capture) = self.finish_shortcut_capture() else {
+            return true;
+        };
+        if let Err(error) = self.set_binding(&capture.binding, Value::String(assignment.clone())) {
+            eprintln!(
+                "ame: could not record shortcut `{}`: {error}",
+                capture.binding_id
+            );
+        }
+        // The row ID disambiguates shared record actions; the binding itself is already updated.
+        let result = format!("{}\t{assignment}", capture.binding_id);
+        let _ = self.invoke_action_with_context(
+            &capture.action,
+            Some(ActionValue::Text(result)),
+            None,
+            modifiers,
+        );
+        true
+    }
+}
+
 impl crate::app::App for AmeRuntime {
+    fn on_event_loop_ready(&mut self, sender: crate::app::AppEventSender) {
+        self.app_event_sender = Some(sender);
+    }
+
     fn theme(&self) -> crate::theme::Theme {
         self.theme
+    }
+
+    fn font_family(&self) -> Option<&str> {
+        self.font_profile
+            .as_ref()
+            .and_then(|profile| profile.default_family.as_deref())
+    }
+
+    fn font_profile(&self) -> Option<&crate::font::FontProfile> {
+        self.font_profile.as_ref()
     }
 
     fn window_config(&self) -> WindowConfig {
@@ -2083,6 +2656,9 @@ impl crate::app::App for AmeRuntime {
     }
 
     fn on_shortcut(&mut self, key: &str, modifiers: crate::event::KeyModifiers) -> bool {
+        if self.pending_shortcut_capture.is_some() {
+            return self.capture_shortcut_key(key, modifiers);
+        }
         let platform = crate::platform::DesktopPlatform::current();
         let key = normalize_shortcut_key(key);
         let Some(shortcut) = self.shortcuts.iter().find(|shortcut| {
@@ -2106,7 +2682,11 @@ impl crate::app::App for AmeRuntime {
     }
 
     fn has_global_shortcuts(&self) -> bool {
-        !self.shortcuts.is_empty()
+        !self.shortcuts.is_empty() || self.pending_shortcut_capture.is_some()
+    }
+
+    fn captures_keyboard_input(&self) -> bool {
+        self.pending_shortcut_capture.is_some()
     }
 
     fn on_frame_metrics(&mut self, metrics: FrameMetrics) {
@@ -2167,6 +2747,29 @@ impl crate::app::App for AmeRuntime {
     }
 
     fn on_event(&mut self, event: &crate::event::AmeEvent) {
+        if let crate::event::AmeEvent::TaskUpdated { task_id } = event
+            && let Some(snapshot) = self
+                .task_manager
+                .as_ref()
+                .and_then(|tasks| tasks.snapshot_by_id(*task_id))
+        {
+            self.update_task_status_bindings(*task_id, &snapshot);
+        }
+        if let crate::event::AmeEvent::AppMessage(message) = event
+            && let Some(payload) = message.strip_prefix(FILE_DIALOG_COMPLETION_PREFIX)
+        {
+            match serde_json::from_str::<FileDialogCompletion>(payload) {
+                Ok(completion) => {
+                    let value =
+                        Value::Optional(completion.path.map(|path| Box::new(Value::String(path))));
+                    if let Err(error) = self.set_binding(&completion.binding, value) {
+                        eprintln!("ame: could not apply file dialog result: {error}");
+                    }
+                }
+                Err(error) => eprintln!("ame: invalid file dialog completion: {error}"),
+            }
+            return;
+        }
         if let crate::event::AmeEvent::Key { modifiers, .. } = event {
             self.current_modifiers = *modifiers;
         } else if matches!(
@@ -2177,6 +2780,13 @@ impl crate::app::App for AmeRuntime {
         ) {
             self.current_modifiers = crate::event::KeyModifiers::default();
         }
+        if matches!(
+            event,
+            crate::event::AmeEvent::Focused(false) | crate::event::AmeEvent::AppSuspended
+        ) && self.pending_shortcut_capture.is_some()
+        {
+            self.finish_shortcut_capture();
+        }
         if let crate::event::AmeEvent::ActionInvoked {
             target,
             action_id,
@@ -2185,10 +2795,71 @@ impl crate::app::App for AmeRuntime {
         {
             // Compile-time validation guarantees that declared button actions
             // exist; runtime evaluation can still fail (for example overflow).
-            let identity = self
-                .cached_view_tree_arc()
-                .ok()
-                .and_then(|tree| tree.node(*target).map(|node| node.identity.clone()));
+            let target_info = self.cached_view_tree_arc().ok().and_then(|tree| {
+                tree.node(*target).map(|node| {
+                    let sort_binding = match &node.kind {
+                        crate::view::ViewKind::Button {
+                            action_id: Some(button_action),
+                            action_value: Some(button_value),
+                            sort_field_binding: Some(field_binding),
+                            sort_descending_binding,
+                            ..
+                        } if button_action == action_id
+                            && matches!(value, Some(ActionValue::Text(value)) if value == button_value) =>
+                        {
+                            Some((
+                                field_binding.clone(),
+                                sort_descending_binding.clone(),
+                                button_value.clone(),
+                            ))
+                        }
+                        _ => None,
+                    };
+                    (node.identity.clone(), sort_binding)
+                })
+            });
+            let identity = target_info.as_ref().map(|(identity, _)| identity.clone());
+            if let Some(group_key) = action_id.strip_prefix(SHORTCUT_GROUP_ACTION_PREFIX) {
+                let state_key = format!("{SHORTCUT_GROUP_COLLAPSED_PREFIX}{group_key}");
+                let collapsed = matches!(self.states.get(&state_key), Some(Value::Bool(true)));
+                self.states.insert(state_key, Value::Bool(!collapsed));
+                self.invalidate_view_tree();
+                return;
+            }
+            if let Some(action) = action_id.strip_prefix(SHORTCUT_RESET_ACTION_PREFIX) {
+                self.reset_shortcut_bindings();
+                let _ =
+                    self.invoke_action_with_context(action, None, identity, self.current_modifiers);
+                return;
+            }
+            if let Some(payload) = action_id.strip_prefix(SHORTCUT_RECORD_ACTION_PREFIX) {
+                let Some((binding, action)) = payload.split_once('|') else {
+                    return;
+                };
+                let Some(ActionValue::Text(binding_id)) = value.as_ref() else {
+                    return;
+                };
+                if !self.bindings.contains(binding) || !self.host_actions.contains(action) {
+                    return;
+                }
+                self.pending_shortcut_capture = Some(PendingShortcutCapture {
+                    binding: binding.to_owned(),
+                    binding_id: binding_id.clone(),
+                    action: action.to_owned(),
+                });
+                self.states.insert(
+                    SHORTCUT_RECORDING_STATE.to_owned(),
+                    Value::String(binding_id.clone()),
+                );
+                self.invalidate_view_tree();
+                let _ = self.invoke_action_with_context(
+                    action,
+                    Some(ActionValue::Text(binding_id.clone())),
+                    identity,
+                    self.current_modifiers,
+                );
+                return;
+            }
             if let Some(binding) = action_id.strip_prefix(IMPLICIT_BINDING_ACTION_PREFIX) {
                 let expected_type = self.state_types.get(binding).copied();
                 let Some(binding_value) = value
@@ -2205,6 +2876,23 @@ impl crate::app::App for AmeRuntime {
                     });
                 }
             } else {
+                if let Some((field_binding, descending_binding, selected_field)) =
+                    target_info.and_then(|(_, sort_binding)| sort_binding)
+                {
+                    let same_field = matches!(
+                        self.state(&field_binding),
+                        Some(Value::String(current)) if current == &selected_field
+                    );
+                    let _ = self.set_binding(&field_binding, Value::String(selected_field));
+                    if let Some(descending_binding) = descending_binding {
+                        let descending = if same_field {
+                            !matches!(self.state(&descending_binding), Some(Value::Bool(true)))
+                        } else {
+                            false
+                        };
+                        let _ = self.set_binding(&descending_binding, Value::Bool(descending));
+                    }
+                }
                 let _ = self.invoke_action_with_context(
                     action_id,
                     value.clone(),
@@ -2254,6 +2942,7 @@ struct PreviewApp {
     runtime: AmeRuntime,
     frame_metrics_output: bool,
     layout_inspector_output: bool,
+    reload_error: Option<String>,
     receiver: Receiver<Result<AmeRuntime, String>>,
     revision: crate::state::State<u64>,
     stop: Arc<AtomicBool>,
@@ -2272,6 +2961,18 @@ impl Drop for PreviewApp {
 impl crate::app::App for PreviewApp {
     fn theme(&self) -> crate::theme::Theme {
         crate::app::App::theme(&self.runtime)
+    }
+
+    fn font_family(&self) -> Option<&str> {
+        crate::app::App::font_family(&self.runtime)
+    }
+
+    fn font_data(&self) -> Vec<&[u8]> {
+        crate::app::App::font_data(&self.runtime)
+    }
+
+    fn font_profile(&self) -> Option<&crate::font::FontProfile> {
+        crate::app::App::font_profile(&self.runtime)
     }
 
     fn window_config(&self) -> WindowConfig {
@@ -2323,6 +3024,10 @@ impl crate::app::App for PreviewApp {
         self.layout_inspector_output
     }
 
+    fn development_error_overlay_message(&self) -> Option<&str> {
+        self.reload_error.as_deref()
+    }
+
     fn shared_view_tree(&mut self) -> Option<ViewTree> {
         self.try_shared_view_tree().ok().flatten()
     }
@@ -2337,8 +3042,12 @@ impl crate::app::App for PreviewApp {
                     runtime.frame_metrics_output = self.frame_metrics_output;
                     runtime.layout_inspector_output = self.layout_inspector_output;
                     self.runtime = runtime;
+                    self.reload_error = None;
                 }
-                Err(diagnostic) => eprintln!("{diagnostic}"),
+                Err(diagnostic) => {
+                    eprintln!("{diagnostic}");
+                    self.reload_error = Some(diagnostic);
+                }
             }
         }
         self.runtime
@@ -2357,8 +3066,12 @@ impl crate::app::App for PreviewApp {
                     runtime.frame_metrics_output = self.frame_metrics_output;
                     runtime.layout_inspector_output = self.layout_inspector_output;
                     self.runtime = runtime;
+                    self.reload_error = None;
                 }
-                Err(diagnostic) => eprintln!("{diagnostic}"),
+                Err(diagnostic) => {
+                    eprintln!("{diagnostic}");
+                    self.reload_error = Some(diagnostic);
+                }
             }
         }
         self.runtime
@@ -2525,6 +3238,17 @@ fn register_import_directories(
 
 /// Parse and type-check an `.ame` source file into an executable program.
 pub fn compile(source_name: impl Into<String>, source: &str) -> Result<AmeRuntime, Diagnostic> {
+    compile_with_edition(source_name, source, AmeEdition::Legacy)
+}
+
+/// Parse and type-check in-memory `.ame` source using an explicit language edition.
+/// Use this when the source comes from an embedder rather than `compile_file`,
+/// which resolves the edition from the nearest `ame.toml`.
+pub fn compile_with_edition(
+    source_name: impl Into<String>,
+    source: &str,
+    edition: AmeEdition,
+) -> Result<AmeRuntime, Diagnostic> {
     let source_name = source_name.into();
     if source.len() > 8 * 1024 * 1024 {
         return Err(Diagnostic {
@@ -2541,7 +3265,7 @@ pub fn compile(source_name: impl Into<String>, source: &str) -> Result<AmeRuntim
     const LARGE_SOURCE_THRESHOLD: usize = 16 * 1024;
     const PARSER_STACK_SIZE: usize = 8 * 1024 * 1024;
     if source.len() < LARGE_SOURCE_THRESHOLD {
-        return parser::parse(source_name, source);
+        return parser::parse_with_edition(source_name, source, edition);
     }
     let error_source = source_name.clone();
     let worker_result: Result<Result<AmeRuntime, Diagnostic>, String> =
@@ -2549,7 +3273,9 @@ pub fn compile(source_name: impl Into<String>, source: &str) -> Result<AmeRuntim
             let worker = std::thread::Builder::new()
                 .name("ame-parser".to_owned())
                 .stack_size(PARSER_STACK_SIZE)
-                .spawn_scoped(scope, move || parser::parse(source_name, source))
+                .spawn_scoped(scope, move || {
+                    parser::parse_with_edition(source_name, source, edition)
+                })
                 .map_err(|error| error.to_string())?;
             let parsed = worker
                 .join()
@@ -2569,20 +3295,23 @@ pub fn compile(source_name: impl Into<String>, source: &str) -> Result<AmeRuntim
 }
 
 /// Compile an `.ame` file with declaration fragments from relative imports.
-/// Imported files contain `enum`, `component`, `record`, or `action` declarations;
-/// the root file owns the single `app` declaration.
+/// Imported files contain reusable `const`, `enum`, `component`, `record`,
+/// `action`, `theme`, `translations`, or `fonts` declarations; the root file owns the single `app` declaration.
 pub fn compile_file(path: impl AsRef<std::path::Path>) -> Result<AmeRuntime, Diagnostic> {
     let path = path.as_ref();
+    let edition = manifest::edition_for_source(path)?;
     let mut visited = HashSet::new();
     let mut active = HashSet::new();
     let mut total_bytes = 0usize;
     let expanded = expand_ame_file(path, true, &mut visited, &mut active, &mut total_bytes)?;
-    parser::parse(path.display().to_string(), &expanded.text).map_err(|mut diagnostic| {
-        let flattened_line = diagnostic.line;
-        remap_expanded_diagnostic(&mut diagnostic, &expanded.locations);
-        add_previous_declaration_location(&mut diagnostic, &expanded, flattened_line);
-        diagnostic
-    })
+    parser::parse_with_edition(path.display().to_string(), &expanded.text, edition).map_err(
+        |mut diagnostic| {
+            let flattened_line = diagnostic.line;
+            remap_expanded_diagnostic(&mut diagnostic, &expanded.locations);
+            add_previous_declaration_location(&mut diagnostic, &expanded, flattened_line);
+            diagnostic
+        },
+    )
 }
 
 #[derive(Default)]
@@ -2932,14 +3661,17 @@ struct RuntimeLookup<'a> {
     foreach_selection_cache: &'a ForEachSelectionCache,
     virtual_list_source_indices: &'a HashMap<String, usize>,
     virtual_list_range_cursors: RefCell<HashMap<String, usize>>,
+    reads: RefCell<HashSet<String>>,
 }
 
 impl StateLookup for RuntimeLookup<'_> {
     fn get(&self, name: &str) -> Option<&Value> {
+        self.reads.borrow_mut().insert(name.to_owned());
         map_value_path(self.states, name)
     }
     fn localized(&self, key: &str) -> Option<String> {
         let locale_binding = self.translation_locale_binding?;
+        self.reads.borrow_mut().insert(locale_binding.to_owned());
         let locale = match self.states.get(locale_binding)? {
             Value::String(locale) => locale,
             _ => return None,
@@ -3606,6 +4338,17 @@ pub fn compile_with_sources(
     root_source: &str,
     modules: &[(&str, &str)],
 ) -> Result<AmeRuntime, Diagnostic> {
+    compile_with_sources_and_edition(root_name, root_source, modules, AmeEdition::Legacy)
+}
+
+/// Compile an in-memory root and declaration fragments using an explicit Ame
+/// language edition. `compile_with_sources` retains the legacy default.
+pub fn compile_with_sources_and_edition(
+    root_name: impl Into<String>,
+    root_source: &str,
+    modules: &[(&str, &str)],
+    edition: AmeEdition,
+) -> Result<AmeRuntime, Diagnostic> {
     let root_name = root_name.into();
     let mut imported_lines = Vec::new();
     for (module_name, module_source) in modules {
@@ -3656,7 +4399,7 @@ pub fn compile_with_sources(
         .map(|(_, location)| location)
         .collect::<Vec<_>>();
 
-    parser::parse(root_name, &text).map_err(|mut diagnostic| {
+    parser::parse_with_edition(root_name, &text, edition).map_err(|mut diagnostic| {
         let flattened_line = diagnostic.line;
         remap_expanded_diagnostic(&mut diagnostic, &locations);
         add_previous_declaration_location(
@@ -4068,7 +4811,7 @@ app FunctionTypo {
         }
         source.push_str("view { Text(f19(value)) } }");
         let error = compile("expansion.ame", &source).unwrap_err();
-        assert!(error.message.contains("expression limit"));
+        assert!(error.message.contains("32,768-node"));
     }
 
     #[test]
@@ -4329,8 +5072,9 @@ app WorkspaceGrid {
 
     #[test]
     fn localization_resolves_current_locale_and_falls_back_to_default() {
-        let source = include_str!("../examples/localized_settings.ame");
-        let mut runtime = compile("localized_settings.ame", source).unwrap();
+        // `import` is resolved while reading files from disk, so compile from
+        // the examples directory instead of the in-memory source.
+        let mut runtime = compile_file("examples/localized_settings.ame").unwrap();
 
         let english = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
         assert!(english.contains("Language settings"));
@@ -4353,13 +5097,23 @@ app WorkspaceGrid {
         assert!(fallback.contains("Language settings"));
         assert!(fallback.contains("Save changes"));
 
-        let missing_fallback_key = source.replace("save: \"Save changes\";", "");
+        // Compile a variant whose fallback translation loses one key; the
+        // import resolver reads both files from a temporary directory.
+        let dir = std::env::temp_dir().join("ame-localization-test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let strings = std::fs::read_to_string("examples/strings.ame").unwrap();
+        let missing_fallback_key = strings.replace("save: \"Save changes\";", "");
+        std::fs::write(dir.join("strings.ame"), missing_fallback_key).unwrap();
+        let source = std::fs::read_to_string("examples/localized_settings.ame").unwrap();
+        std::fs::write(dir.join("localized_settings.ame"), source).unwrap();
         assert!(
-            compile("missing_translation.ame", &missing_fallback_key)
+            compile_file(dir.join("localized_settings.ame"))
                 .unwrap_err()
                 .message
                 .contains("missing from the fallback locale")
         );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

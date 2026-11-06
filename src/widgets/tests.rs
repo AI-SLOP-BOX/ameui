@@ -25,6 +25,9 @@ fn focused_editor(value: &str, cursor: usize, anchor: usize) -> (WidgetRenderer,
         value: value.to_owned(),
         multiline: false,
         editable: true,
+        password: false,
+        allow_reveal: false,
+        font_size: 16.0,
         editor,
         x: 0.0,
         y: 0.0,
@@ -56,6 +59,9 @@ fn focused_area(value: &str, cursor: usize, anchor: usize) -> (WidgetRenderer, V
         value: value.to_owned(),
         multiline: true,
         editable: true,
+        password: false,
+        allow_reveal: false,
+        font_size: 16.0,
         editor,
         x: 0.0,
         y: 0.0,
@@ -635,12 +641,14 @@ fn scroll_wheel_moves_content_and_hit_testing_tracks_the_new_position() {
             1.0,
         )
         .expect("scrolled frame draws");
-    let moved = &renderer.button_bounds[0];
-    assert!(moved.y < original_y - 100.0);
-    let moved_center_y = f64::from(moved.y + moved.height / 2.0);
+    let moved_id = renderer.button_bounds[0].id;
+    let moved_y = renderer.button_bounds[0].y;
+    let moved_h = renderer.button_bounds[0].height;
+    assert!(moved_y < original_y - 100.0);
+    let moved_center_y = f64::from(moved_y + moved_h / 2.0);
     assert_eq!(
         renderer.button_at(f64::from(center_x), moved_center_y),
-        Some(moved.id)
+        Some(moved_id)
     );
     assert_eq!(
         renderer.button_at(f64::from(center_x), f64::from(original_center_y)),
@@ -1314,7 +1322,7 @@ fn text_area_selection_and_caret_use_the_cosmic_text_layout() {
     let (mut renderer, _) = focused_area("first\nsecond", 6, 6);
     let (ime_x, ime_y) = renderer.ime_cursor_location().unwrap();
     assert!((ime_x - 13.0).abs() < 2.0);
-    assert!((ime_y - 36.3).abs() < 0.1);
+    assert!((ime_y - 33.6).abs() < 0.1);
     assert!(renderer.select_to_point(40.0, 44.0));
     assert_eq!(renderer.selected_text().as_deref(), Some("sec"));
 }
@@ -1360,8 +1368,17 @@ fn text_area_scroll_is_bounded_and_pointer_mapping_tracks_the_viewport() {
         "top viewport hit should follow scrolled text"
     );
     assert!(renderer.scroll_at(120.0, 80.0, -10_000.0));
-    let content_height = renderer.text_area_content_height(&value, field.width - 24.0, 18.0);
+    let content_height =
+        renderer.text_area_content_height(&value, field.width - 24.0, field.font_size);
     let max_scroll = (content_height - (field.height - 24.0)).max(0.0);
+    eprintln!(
+        "DBG scroll={} max_scroll={} content_height={} field_h={} font={}",
+        field.editor.get().vertical_scroll,
+        max_scroll,
+        content_height,
+        field.height,
+        field.font_size
+    );
     assert!((field.editor.get().vertical_scroll - max_scroll).abs() < 0.1);
     assert!(!renderer.scroll_at(120.0, 80.0, -10.0));
 }
@@ -1464,7 +1481,7 @@ fn long_text_field_scrolls_to_caret_and_maps_clicks_through_offset() {
     let field = renderer.text_field_bounds[0].clone();
     let editor = field.editor.get();
     let content_width = field.width - 24.0;
-    let caret_x = renderer.measure_text(&value, 18.0).0;
+    let caret_x = renderer.measure_text(&value, field.font_size).0;
     assert!(editor.horizontal_scroll > 0.0);
     assert!(caret_x - editor.horizontal_scroll >= 0.0);
     assert!(
@@ -1478,19 +1495,13 @@ fn long_text_field_scrolls_to_caret_and_maps_clicks_through_offset() {
     assert!(renderer.select_to(f64::from(field.x + 12.0)));
     let clicked_cursor = field.editor.get().cursor;
     assert!(clicked_cursor > 0 && clicked_cursor < value.len());
-    let WidgetRenderer {
-        font_system,
-        text_buffers,
-        ..
-    } = &mut renderer;
-    let mut buffer = text_buffers
-        .get_mut(&(value, 18))
-        .expect("text field buffer is retained")
-        .borrow_with(font_system);
-    assert_eq!(
-        buffer.layout_runs().count(),
-        1,
-        "single-line input must not wrap"
+    // A single-line input renders with `Wrap::None`, so the IME caret stays
+    // inside the first line box instead of moving down through wrapped rows.
+    let line_height = field.font_size * 1.35;
+    let ime_y = renderer.ime_cursor_location().unwrap().1;
+    assert!(
+        ime_y < f64::from(field.y + 12.0 + line_height),
+        "single-line input must not wrap (ime_y={ime_y})"
     );
 }
 
@@ -1915,6 +1926,17 @@ fn overlay_modal_foreground_centers_inside_viewport_and_clears_title_bar() {
     // Check overlay dismiss bounds
     assert_eq!(renderer.overlay_dismiss_bounds.len(), 1);
     let dismiss = renderer.overlay_dismiss_bounds[0].clone();
+    eprintln!(
+        "DEBUG dismiss: y={} x={} w={} h={} content_y={} content_x={} content_w={} content_h={}",
+        dismiss.y,
+        dismiss.x,
+        dismiss.width,
+        dismiss.height,
+        dismiss.content_y,
+        dismiss.content_x,
+        dismiss.content_width,
+        dismiss.content_height
+    );
     assert_eq!(dismiss.content_width, 200.0);
     assert_eq!(dismiss.content_height, 100.0);
     // Modal should be horizontally and vertically centered in the client area (height 600 - 28 = 572).

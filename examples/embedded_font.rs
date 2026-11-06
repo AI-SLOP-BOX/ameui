@@ -4,7 +4,7 @@ use ame_ui::{
     FontRegistry,
     app::{App, WindowConfig},
     theme::Theme,
-    view::{Easing, StackAxis, View},
+    view::{StackAxis, View},
 };
 
 struct FontDemo {
@@ -42,8 +42,7 @@ impl App for FontDemo {
                 View::Title("Embedded font registration".into()),
                 View::Text(format!("This text uses {}.", self.family)),
                 View::Text("0123456789  ABCDEFGHIJKLMNOPQRSTUVWXYZ".into()),
-                View::Text("A navigation page transition helper is also available.".into())
-                    .navigation_page(true, 560, 240, Easing::EaseOutCubic),
+                View::Text("This app-owned font is registered before the first frame.".into()),
             ],
         }
     }

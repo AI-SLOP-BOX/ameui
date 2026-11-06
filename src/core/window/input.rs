@@ -1,6 +1,95 @@
 use super::*;
 
+fn find_tree_disclosure(
+    node: &crate::view::ViewNode,
+    key: &str,
+    expected_label: &str,
+) -> Option<(crate::view::ViewId, String)> {
+    if let crate::view::ViewKind::Button {
+        label,
+        action_id: Some(action_id),
+        action_value: Some(action_value),
+        ..
+    } = &node.kind
+        && action_value == key
+        && label == expected_label
+    {
+        return Some((node.id, action_id.clone()));
+    }
+    node.children
+        .iter()
+        .find_map(|child| find_tree_disclosure(child, key, expected_label))
+}
+
+fn find_tree_disclosure_for_focus(
+    node: &crate::view::ViewNode,
+    focused: crate::view::ViewId,
+    key: &str,
+    expected_label: &str,
+) -> (bool, Option<(crate::view::ViewId, String)>) {
+    if node.id == focused {
+        return (true, None);
+    }
+    let mut focused_child_id = None;
+    let mut nested_disclosure = None;
+    for child in &node.children {
+        let (contains_focus, disclosure) =
+            find_tree_disclosure_for_focus(child, focused, key, expected_label);
+        if contains_focus {
+            focused_child_id = Some(child.id);
+            nested_disclosure = disclosure;
+            break;
+        }
+    }
+    let Some(focused_child_id) = focused_child_id else {
+        return (
+            false,
+            find_tree_disclosure(node, key, expected_label),
+        );
+    };
+
+    let sibling_disclosure = node.children.iter().find_map(|sibling| {
+        (sibling.id != focused_child_id)
+            .then(|| find_tree_disclosure(sibling, key, expected_label))
+            .flatten()
+    });
+    (true, sibling_disclosure.or(nested_disclosure))
+}
+
 impl<A: App> AmeApplication<A> {
+    fn focused_tree_disclosure_action(
+        &mut self,
+        key: &str,
+    ) -> Option<(crate::view::ViewId, String, String)> {
+        let focused = self.runtime.widgets.focused_button_bounds()?.0;
+        let tree = self.runtime.last_view_tree.as_ref()?;
+        let selected = tree.node(focused)?;
+        let crate::view::ViewKind::Button {
+            selection_group: Some(_),
+            selection_key: Some(row_key),
+            ..
+        } = &selected.kind
+        else {
+            return None;
+        };
+        let expected_label = match key {
+            "Named(ArrowRight)" => "›",
+            "Named(ArrowLeft)" => "⌄",
+            _ => return None,
+        };
+        let (contains_focus, disclosure) = find_tree_disclosure_for_focus(
+            &tree.root,
+            focused,
+            row_key,
+            expected_label,
+        );
+        if !contains_focus {
+            return None;
+        }
+        let (target, action_id) = disclosure?;
+        Some((target, action_id, row_key.clone()))
+    }
+
     pub(super) fn dispatch_widget_pointer_capture(&mut self, event: &AmeEvent) -> bool {
         let capture = self.runtime.widgets.widget_pointer_capture();
         let text_selection_capture = capture.is_none()
@@ -1479,6 +1568,21 @@ impl<A: App> AmeApplication<A> {
                         if let Some(window) = &self.runtime.window {
                             window.request_redraw();
                         }
+                    }
+                } else if matches!(key.as_str(), "Named(ArrowLeft)" | "Named(ArrowRight)")
+                    && let Some((target, action_id, row_key)) =
+                        self.focused_tree_disclosure_action(key)
+                {
+                    // Tree rows are flattened for virtualization; reuse the
+                    // disclosure button's existing action so the host remains
+                    // the source of truth for expanded state.
+                    self.app.on_event(&AmeEvent::ActionInvoked {
+                        target,
+                        action_id,
+                        value: Some(crate::event::ActionValue::Text(row_key)),
+                    });
+                    if let Some(window) = &self.runtime.window {
+                        window.request_redraw();
                     }
                 } else if matches!(key.as_str(), "Named(ArrowUp)" | "Named(ArrowDown)")
                     && let Some((id, value)) = self.runtime.widgets.move_focused_selection(

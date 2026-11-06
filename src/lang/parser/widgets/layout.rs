@@ -486,12 +486,14 @@ impl Parser {
                         mut radius_right,
                         mut border_style,
                         mut elevation,
-                    ) = (None, None, None, None, None, None, None);
+                        mut padding,
+                        mut spacing,
+                    ) = (None, None, None, None, None, None, None, None, None);
                     let mut seen = std::collections::HashSet::new();
                     while !self.at_symbol(')') {
                         let (line, column) = self.location();
                         let property = self.take_ident(
-                            "Card property (surface, border, radius, radius_left, radius_right, border_style, elevation)",
+                            "Card property (surface, border, radius, radius_left, radius_right, border_style, elevation, padding, spacing)",
                         )?;
                         if !seen.insert(property.clone()) {
                             return Err(self.error_at(
@@ -508,6 +510,8 @@ impl Parser {
                             "radius_left" => radius_left = Some(self.parse_expression()?),
                             "radius_right" => radius_right = Some(self.parse_expression()?),
                             "elevation" => elevation = Some(self.parse_expression()?),
+                            "padding" => padding = Some(self.parse_expression()?),
+                            "spacing" => spacing = Some(self.parse_expression()?),
                             "border_style" => {
                                 border_style =
                                     Some(match self.take_ident("Card border style")?.as_str() {
@@ -547,6 +551,8 @@ impl Parser {
                         radius_right,
                         border_style,
                         elevation,
+                        padding,
+                        spacing,
                     })
                 })())
             }

@@ -3,6 +3,26 @@ use super::*;
 const MAX_MARKDOWN_CHARACTERS: usize = 32_768;
 const MAX_MARKDOWN_SPANS: usize = 2_048;
 
+fn compare_table_values(left: Option<&Value>, right: Option<&Value>) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (left, right) {
+        (Some(Value::Int(left)), Some(Value::Int(right))) => left.cmp(right),
+        (Some(Value::Float(left)), Some(Value::Float(right))) => left.total_cmp(right),
+        (Some(Value::Bool(left)), Some(Value::Bool(right))) => left.cmp(right),
+        (Some(Value::String(left)), Some(Value::String(right))) => left.cmp(right),
+        (Some(Value::Optional(None)), Some(Value::Optional(None))) => Ordering::Equal,
+        (Some(Value::Optional(None)), _) => Ordering::Less,
+        (_, Some(Value::Optional(None))) => Ordering::Greater,
+        (Some(Value::Optional(Some(left))), Some(Value::Optional(Some(right)))) => {
+            compare_table_values(Some(left), Some(right))
+        }
+        (Some(left), Some(right)) => left.display().cmp(&right.display()),
+        (None, None) => Ordering::Equal,
+        (None, Some(_)) => Ordering::Less,
+        (Some(_), None) => Ordering::Greater,
+    }
+}
+
 fn push_markdown_span(
     spans: &mut Vec<TextSpan>,
     text: String,
@@ -27,7 +47,11 @@ fn push_markdown_span(
     spans.push(TextSpan {
         text,
         style,
+        role: None,
         target,
+        letter_spacing: None,
+        font_family: None,
+        font_scale_per_mille: None,
     });
     Ok(())
 }
@@ -143,7 +167,11 @@ pub(super) fn lower_widget(
                     children,
                 }
             } else {
-                View::Stack { axis: *axis, spacing: *spacing, children }
+                View::Stack {
+                    axis: *axis,
+                    spacing: *spacing,
+                    children,
+                }
             }
         }
         Widget::Wrap {
@@ -198,6 +226,42 @@ pub(super) fn lower_widget(
                 second: Box::new(lower_widget(second, states, components, component_stack)?),
             }
         }
+        Widget::MultiSplit {
+            axis,
+            action,
+            ratio_bindings,
+            children,
+        } => {
+            let mut weights = Vec::with_capacity(children.len());
+            let mut remaining = 1.0_f64;
+            for binding in ratio_bindings {
+                let Some(Value::Float(ratio)) = states.get(binding) else {
+                    return Err(format!(
+                        "MultiSplit divider binding `{binding}` must be Float"
+                    ));
+                };
+                if !ratio.is_finite() || !(0.05..=0.95).contains(ratio) {
+                    return Err(format!(
+                        "MultiSplit divider binding `{binding}` must be between 0.05 and 0.95"
+                    ));
+                }
+                weights.push((remaining * ratio) as f32);
+                remaining *= 1.0 - ratio;
+            }
+            weights.push(remaining as f32);
+            let panes = children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<Vec<_>, _>>()?;
+            crate::view::multi_split_pane_with_action(
+                *axis,
+                panes,
+                weights.clone(),
+                Some(action.clone()),
+                |_, _| {},
+            )
+            .map_err(|error| format!("invalid MultiSplit: {error}"))?
+        }
         Widget::Opacity {
             binding,
             animation,
@@ -208,6 +272,23 @@ pub(super) fn lower_widget(
             };
             View::Opacity {
                 opacity: *opacity as f32,
+                animation: *animation,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::Scale {
+            factor,
+            animation,
+            child,
+        } => {
+            let Value::Float(factor) = evaluate(factor, states)? else {
+                return Err("Scale factor must evaluate to Float".to_owned());
+            };
+            if !factor.is_finite() || !(0.01..=100.0).contains(&factor) {
+                return Err("Scale factor must be finite and between 0.01 and 100".to_owned());
+            }
+            View::Scale {
+                factor: factor as f32,
                 animation: *animation,
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
@@ -224,6 +305,80 @@ pub(super) fn lower_widget(
                 .map(|child| lower_widget(child, states, components, component_stack))
                 .collect::<Result<Vec<_>, _>>()?,
         ),
+        Widget::SettingsRow {
+            label,
+            label_width,
+            children,
+        } => {
+            let controls = children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<Vec<_>, _>>()?;
+            // One shared label track aligns controls across sibling settings
+            // rows, while Grow lets each control area use the remaining width.
+            View::HStack(vec![
+                View::Text(label.clone()).frame(Some(*label_width), None),
+                View::HStack(controls).grow(1),
+            ])
+        }
+        Widget::SettingsSection { title, children } => {
+            let mut section = vec![View::Caption(title.clone())];
+            for child in children {
+                section.push(
+                    lower_widget(child, states, components, component_stack)?.padding_insets(
+                        crate::view::EdgeInsets {
+                            top: 0,
+                            right: 0,
+                            bottom: 0,
+                            left: 12,
+                        },
+                    ),
+                );
+            }
+            View::VStack(section)
+        }
+        Widget::AttachedButton {
+            label,
+            action,
+            child,
+        } => {
+            let input = lower_widget(child, states, components, component_stack)?.grow(1);
+            let button = View::Button(ButtonView::new(label).action_id(action).secondary());
+            // A zero-gap horizontal group keeps the trailing browse action
+            // adjacent to its field while preserving normal focus and input nodes.
+            View::Stack {
+                axis: StackAxis::Horizontal,
+                spacing: 0,
+                children: vec![input, button],
+            }
+        }
+        Widget::SettingsCard { title, children } => {
+            let mut content = Vec::with_capacity(children.len() + 1);
+            content.push(View::Caption(title.clone()));
+            for child in children {
+                content.push(lower_widget(child, states, components, component_stack)?);
+            }
+            View::CardStyled {
+                children: vec![View::Stack {
+                    axis: StackAxis::Vertical,
+                    spacing: 12,
+                    children: content,
+                }],
+                padding: Some(16),
+                spacing: Some(12),
+                hover_color: None,
+                hover_border_color: None,
+                hover_duration_ms: None,
+                hover_easing: None,
+                hover_elevation: None,
+                hover_strength: None,
+                hover_scale: None,
+                background_color: None,
+                border_color: None,
+                radius: None,
+                border: None,
+            }
+        }
         Widget::GridSpan {
             column,
             row,
@@ -249,6 +404,40 @@ pub(super) fn lower_widget(
                 .map(|child| lower_widget(child, states, components, component_stack))
                 .collect::<Result<_, _>>()?,
         ),
+        Widget::CardStyled {
+            children,
+            padding,
+            spacing,
+            hover_color,
+            hover_border_color,
+            hover_duration_ms,
+            hover_easing,
+            hover_elevation,
+            hover_strength,
+            hover_scale,
+            background_color,
+            border_color,
+            radius,
+            border,
+        } => View::CardStyled {
+            children: children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<_, _>>()?,
+            padding: *padding,
+            spacing: *spacing,
+            hover_color: hover_color.clone(),
+            hover_border_color: hover_border_color.clone(),
+            hover_duration_ms: *hover_duration_ms,
+            hover_easing: *hover_easing,
+            hover_elevation: *hover_elevation,
+            hover_strength: *hover_strength,
+            hover_scale: *hover_scale,
+            background_color: background_color.clone(),
+            border_color: border_color.clone(),
+            radius: *radius,
+            border: *border,
+        },
         Widget::Overlay {
             children,
             dismiss_action,
@@ -297,6 +486,27 @@ pub(super) fn lower_widget(
             *width,
             *height,
         ),
+        Widget::RelativeFrame {
+            height,
+            min_height,
+            max_height,
+            child,
+        } => {
+            let height = match evaluate(height, states)? {
+                Value::Int(value) => value as f32,
+                Value::Float(value) => value as f32,
+                _ => return Err("RelativeFrame height must evaluate to a number".to_owned()),
+            };
+            if !height.is_finite() || !(0.0..=4.0).contains(&height) {
+                return Err("RelativeFrame height must be a finite fraction from 0 to 4".to_owned());
+            }
+            View::relative_height(
+                lower_widget(child, states, components, component_stack)?,
+                height,
+                *min_height,
+                *max_height,
+            )
+        }
         Widget::MinWidth { width, child } => View::LayoutLimits {
             min_width: Some(*width),
             max_width: None,
@@ -365,6 +575,76 @@ pub(super) fn lower_widget(
         },
         Widget::Spacer => View::Spacer,
         Widget::Text(template) => View::Text(render_template(template, states)?),
+        Widget::TextDecoration { .. } => {
+            let mut current = widget;
+            let mut style = crate::view::TextSpanStyle::Plain;
+            let mut letter_spacing = None;
+            let mut font_family = None;
+            let mut role = None;
+            let text = loop {
+                match current {
+                    Widget::Text(template) => break render_template(template, states)?,
+                    Widget::TextExpression(expression) => {
+                        break evaluate(expression, states)?.display();
+                    }
+                    Widget::Title(template) => {
+                        role = Some(crate::view::TextRole::Title);
+                        break render_template(template, states)?;
+                    }
+                    Widget::Caption(template) => {
+                        role = Some(crate::view::TextRole::Caption);
+                        break render_template(template, states)?;
+                    }
+                    Widget::TextSecondary(template) => {
+                        role = Some(crate::view::TextRole::Caption);
+                        break render_template(template, states)?;
+                    }
+                    Widget::TextExpressionSecondary(expression) => {
+                        role = Some(crate::view::TextRole::Caption);
+                        break evaluate(expression, states)?.display();
+                    }
+                    Widget::TextAccent(template) => {
+                        role = Some(crate::view::TextRole::Accent);
+                        break render_template(template, states)?;
+                    }
+                    Widget::TextExpressionAccent(expression) => {
+                        role = Some(crate::view::TextRole::Accent);
+                        break evaluate(expression, states)?.display();
+                    }
+                    Widget::TextDecoration {
+                        style: decoration,
+                        letter_spacing: spacing,
+                        font_family: family,
+                        role: decoration_role,
+                        child,
+                    } => {
+                        if let Some(decoration) = decoration {
+                            style = *decoration;
+                        }
+                        if spacing.is_some() {
+                            letter_spacing = *spacing;
+                        }
+                        if family.is_some() {
+                            font_family.clone_from(family);
+                        }
+                        if decoration_role.is_some() {
+                            role = *decoration_role;
+                        }
+                        current = child.as_ref();
+                    }
+                    _ => return Err("text modifiers can only wrap plain Text".to_owned()),
+                }
+            };
+            View::Markdown(vec![crate::view::TextSpan {
+                text,
+                style,
+                role,
+                target: None,
+                letter_spacing,
+                font_family,
+                font_scale_per_mille: None,
+            }])
+        }
         Widget::Markdown(template) => {
             View::Markdown(parse_markdown_spans(&render_template(template, states)?)?)
         }
@@ -452,6 +732,52 @@ pub(super) fn lower_widget(
             }
             View::Slider(SliderView::new(*value as f32, *min as f32, *max as f32).action_id(action))
         }
+        Widget::ValueSlider {
+            binding,
+            min,
+            max,
+            unit,
+            precision,
+            action,
+        } => {
+            let Some(Value::Float(value)) = states.get(binding) else {
+                return Err(format!("ValueSlider binding `{binding}` must be Float"));
+            };
+            if !value.is_finite() || *value < *min || *value > *max {
+                return Err(format!(
+                    "ValueSlider binding `{binding}` must be finite and within [{min}, {max}]"
+                ));
+            }
+            // Derive the percentage from the declared range so non-zero minima still read correctly.
+            let ratio = ((*value - min) / (max - min)).clamp(0.0, 1.0);
+            let percent = (ratio * 100.0).round() as u32;
+            let decimals = usize::from(*precision);
+            let value_text = format!("{value:.decimals$}");
+            let mut labels = vec![View::Text(format!("{percent}%"))];
+            if !unit.is_empty() {
+                labels.push(View::Caption(format!(
+                    "{value_text} / {max:.decimals$} {unit}"
+                )));
+            }
+            View::Stack {
+                axis: StackAxis::Horizontal,
+                spacing: 12,
+                children: vec![
+                    // Keep a useful track length when the settings row is measured from
+                    // intrinsic content; the dynamic value labels stay beside the control.
+                    View::Slider(
+                        SliderView::new(*value as f32, *min as f32, *max as f32).action_id(action),
+                    )
+                    .frame(Some(160), None),
+                    View::AlignedStack {
+                        axis: StackAxis::Vertical,
+                        spacing: 2,
+                        children: labels,
+                        align_items: crate::view::CrossAlignment::End,
+                    },
+                ],
+            }
+        }
         Widget::DragValue {
             binding,
             min,
@@ -470,10 +796,274 @@ pub(super) fn lower_widget(
                 .action_id(action)
                 .into()
         }
+        Widget::UnitPicker {
+            value_binding,
+            unit_binding,
+            min,
+            max,
+            value_action,
+            unit_action,
+            options,
+        } => {
+            let Some(Value::Float(value)) = states.get(value_binding) else {
+                return Err(format!(
+                    "UnitPicker value binding `{value_binding}` must be Float"
+                ));
+            };
+            if !value.is_finite() || *value < *min || *value > *max {
+                return Err(format!(
+                    "UnitPicker value `{value_binding}` must be finite and within [{min}, {max}]"
+                ));
+            }
+            let Some(Value::String(selected)) = states.get(unit_binding) else {
+                return Err(format!(
+                    "UnitPicker unit binding `{unit_binding}` must be String"
+                ));
+            };
+            let localized = options
+                .iter()
+                .map(|option| {
+                    Ok(crate::view::SelectOption::new(
+                        &option.id,
+                        render_template(&option.label, states)?,
+                    ))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            let selected_id = if options.iter().any(|option| option.id == *selected) {
+                selected.clone()
+            } else {
+                let matches = localized
+                    .iter()
+                    .filter(|option| option.label == *selected)
+                    .collect::<Vec<_>>();
+                match matches.as_slice() {
+                    [option] => option.id.clone(),
+                    [] => {
+                        return Err(format!(
+                            "UnitPicker unit `{selected}` is not an option ID or label"
+                        ));
+                    }
+                    _ => return Err(format!("UnitPicker label `{selected}` is ambiguous")),
+                }
+            };
+            View::Stack {
+                axis: StackAxis::Horizontal,
+                spacing: 8,
+                children: vec![
+                    DragValueView::new(*value as f32, *min as f32, *max as f32)
+                        .action_id(value_action)
+                        .into(),
+                    View::Select(SelectView::new(selected_id, localized).action_id(unit_action)),
+                ],
+            }
+        }
+        Widget::ColorSwatches { binding, colors } => {
+            let Some(Value::String(selected)) = states.get(binding) else {
+                return Err(format!("ColorSwatches binding `{binding}` must be String"));
+            };
+            View::Stack {
+                axis: StackAxis::Horizontal,
+                spacing: 8,
+                children: colors
+                    .iter()
+                    .map(|color| {
+                        crate::view::ButtonView::new(format!("Color {color}"))
+                            .small()
+                            .action_id(format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"))
+                            .action_value(color)
+                            .color_swatch(color, selected.eq_ignore_ascii_case(color))
+                            .into()
+                    })
+                    .collect(),
+            }
+        }
+        Widget::ShortcutEditor {
+            category_binding,
+            search_binding,
+            reset_action,
+            import_action,
+            export_action,
+            categories,
+        } => {
+            let Some(Value::String(selected_category)) = states.get(category_binding) else {
+                return Err(format!(
+                    "ShortcutEditor category `{category_binding}` must be String"
+                ));
+            };
+            let Some(Value::String(search_value)) = states.get(search_binding) else {
+                return Err(format!(
+                    "ShortcutEditor search `{search_binding}` must be String"
+                ));
+            };
+            let search = search_value.trim().to_lowercase();
+            // Parse through the shared shortcut grammar so `Primary+S` and its
+            // platform-specific spelling produce the same conflict identity.
+            let assigned = categories
+                .iter()
+                .flat_map(|category| &category.groups)
+                .flat_map(|group| &group.bindings)
+                .filter_map(|item| match states.get(&item.binding) {
+                    Some(Value::String(value)) if !value.trim().is_empty() => {
+                        crate::event::Shortcut::parse(value.trim())
+                            .ok()
+                            .map(|shortcut| (item.id.as_str(), shortcut))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            let all_button = if selected_category == "all" {
+                ButtonView::new("All").primary()
+            } else {
+                ButtonView::new("All").secondary()
+            };
+            let mut navigation = vec![
+                all_button
+                    .action_id(format!(
+                        "{IMPLICIT_BINDING_ACTION_PREFIX}{category_binding}"
+                    ))
+                    .action_value("all")
+                    .into(),
+            ];
+            for category in categories {
+                let button = if selected_category.as_str() == category.id {
+                    ButtonView::new(&category.label).primary()
+                } else {
+                    ButtonView::new(&category.label).secondary()
+                };
+                navigation.push(
+                    button
+                        .action_id(format!(
+                            "{IMPLICIT_BINDING_ACTION_PREFIX}{category_binding}"
+                        ))
+                        .action_value(&category.id)
+                        .into(),
+                );
+            }
+            let mut content = vec![
+                TextFieldView::new(search_value, "Search shortcuts")
+                    .change_action_id(format!("{IMPLICIT_BINDING_ACTION_PREFIX}{search_binding}"))
+                    .into(),
+            ];
+            let mut visible_count = 0usize;
+            for category in categories.iter().filter(|category| {
+                selected_category == "all" || selected_category.as_str() == category.id
+            }) {
+                for (group_index, group) in category.groups.iter().enumerate() {
+                    let matching = group
+                        .bindings
+                        .iter()
+                        .filter_map(|item| {
+                            let Some(Value::String(shortcut)) = states.get(&item.binding) else {
+                                return None;
+                            };
+                            let searchable = format!("{} {} {}", group.title, item.label, shortcut)
+                                .to_lowercase();
+                            if !search.is_empty() && !searchable.contains(&search) {
+                                None
+                            } else {
+                                Some((item, shortcut.as_str()))
+                            }
+                        })
+                        .collect::<Vec<_>>();
+                    if matching.is_empty() {
+                        continue;
+                    }
+                    visible_count += matching.len();
+                    let group_key = format!("{}::{group_index}::{}", category.id, group.title);
+                    let collapsed = search.is_empty()
+                        && matches!(
+                            states.get(&format!("{SHORTCUT_GROUP_COLLAPSED_PREFIX}{group_key}")),
+                            Some(Value::Bool(true))
+                        );
+                    let mut group_views = vec![
+                        ButtonView::new(format!(
+                            "{} {}",
+                            if collapsed { "▸" } else { "▾" },
+                            group.title
+                        ))
+                        .secondary()
+                        .action_id(format!("{SHORTCUT_GROUP_ACTION_PREFIX}{group_key}"))
+                        .into(),
+                    ];
+                    if !collapsed {
+                        for (item, shortcut) in matching {
+                            let recording = matches!(
+                                states.get(SHORTCUT_RECORDING_STATE),
+                                Some(Value::String(binding_id)) if binding_id == &item.id
+                            );
+                            let assigned_key = crate::event::Shortcut::parse(shortcut.trim()).ok();
+                            let conflict = assigned_key.as_ref().is_some_and(|assigned_key| {
+                                assigned.iter().any(|(other_id, other_key)| {
+                                    *other_id != item.id && other_key == assigned_key
+                                })
+                            });
+                            let mut row = vec![
+                                View::Text(item.label.clone()).grow(1),
+                                ButtonView::new(if recording {
+                                    "Press a key…"
+                                } else if shortcut.trim().is_empty() {
+                                    "Press a key"
+                                } else {
+                                    shortcut
+                                })
+                                .secondary()
+                                // The runtime owns capture so raw native key presses cannot leak to other shortcuts.
+                                .action_id(format!(
+                                    "{SHORTCUT_RECORD_ACTION_PREFIX}{}|{}",
+                                    item.binding, item.record_action
+                                ))
+                                .action_value(&item.id)
+                                .into(),
+                            ];
+                            if conflict {
+                                row.push(View::Caption("Conflict".to_owned()));
+                            }
+                            group_views.push(View::HStack(row));
+                        }
+                    }
+                    content.push(View::Card(group_views));
+                }
+            }
+            if visible_count == 0 {
+                content.push(View::Caption("No shortcuts found".to_owned()));
+            }
+            content.push(View::HStack(vec![
+                ButtonView::new("Reset all")
+                    .secondary()
+                    // Runtime reset restores the `.ame` defaults; the suffix
+                    // still dispatches the host hook for persistence/UI feedback.
+                    .action_id(format!("{SHORTCUT_RESET_ACTION_PREFIX}{reset_action}"))
+                    .into(),
+                ButtonView::new("Import…")
+                    .secondary()
+                    .action_id(import_action)
+                    .into(),
+                ButtonView::new("Export…")
+                    .secondary()
+                    .action_id(export_action)
+                    .into(),
+            ]));
+            View::HStack(vec![
+                View::VStack(navigation).frame(Some(152), None),
+                View::VStack(content).grow(1),
+            ])
+        }
+        Widget::AdaptiveLabel {
+            full_label,
+            compact_label,
+            breakpoint,
+        } => View::Responsive {
+            breakpoint: *breakpoint,
+            regular_breakpoint: None,
+            compact: Some(Box::new(View::Text(compact_label.clone()))),
+            regular: None,
+            wide: Box::new(View::Text(full_label.clone())),
+        },
         Widget::Select {
             binding,
             action,
             options,
+            searchable,
         } => {
             let Some(Value::String(selected)) = states.get(binding) else {
                 return Err(format!("Select binding `{binding}` must be String"));
@@ -511,7 +1101,11 @@ pub(super) fn lower_widget(
                     }
                 }
             };
-            View::Select(SelectView::new(selected_id, localized_options).action_id(action))
+            View::Select(
+                SelectView::new(selected_id, localized_options)
+                    .action_id(action)
+                    .searchable(*searchable),
+            )
         }
         Widget::Tabs {
             binding,
@@ -562,6 +1156,9 @@ pub(super) fn lower_widget(
             size,
             tooltip,
             disabled,
+            loading,
+            icon_name,
+            content,
         } => {
             let is_disabled = match disabled {
                 Some(expression) => match evaluate(expression, states)? {
@@ -570,9 +1167,26 @@ pub(super) fn lower_widget(
                 },
                 None => false,
             };
-            let button = ButtonView::new(render_template(label, states)?)
+            let is_loading = match loading {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("Button loading expression must be Bool".to_owned()),
+                },
+                None => false,
+            };
+            let mut button = ButtonView::new(render_template(label, states)?)
                 .action_id(action)
-                .disabled(is_disabled);
+                .disabled(is_disabled)
+                .loading(is_loading);
+            if let Some(icon_name) = icon_name {
+                button = button.icon(icon_name);
+            }
+            let button = button;
+            let button = if let Some(content) = content {
+                button.content(lower_widget(content, states, components, component_stack)?)
+            } else {
+                button
+            };
             let button = if let Some(tooltip) = tooltip {
                 button.tooltip(tooltip)
             } else {
@@ -596,6 +1210,8 @@ pub(super) fn lower_widget(
             action,
             submit_action,
             invalid,
+            password,
+            allow_reveal,
         } => {
             let value = states
                 .get(binding)
@@ -610,13 +1226,59 @@ pub(super) fn lower_widget(
                 },
                 None => false,
             };
+            let password = match password {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("TextField password option must be Bool".to_owned()),
+                },
+                None => false,
+            };
+            let allow_reveal = match allow_reveal {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("TextField allow_reveal option must be Bool".to_owned()),
+                },
+                None => false,
+            };
+            if allow_reveal && !password {
+                return Err("TextField allow_reveal requires password: true".to_owned());
+            }
             let mut field = TextFieldView::new(value, render_template(placeholder, states)?)
                 .change_action_id(action)
-                .invalid(invalid);
+                .invalid(invalid)
+                .password(password)
+                .allow_reveal(allow_reveal);
             if let Some(submit_action) = submit_action {
                 field = field.submit_action_id(submit_action.clone());
             }
             View::TextField(field)
+        }
+        Widget::FormField {
+            label,
+            error_binding,
+            child,
+        } => {
+            let mut children = vec![
+                View::Caption(label.clone()),
+                lower_widget(child, states, components, component_stack)?,
+            ];
+            if let Some(binding) = error_binding {
+                match states.get(binding) {
+                    Some(Value::String(message)) if !message.trim().is_empty() => {
+                        children.push(View::Caption(message.clone()));
+                    }
+                    Some(Value::String(_)) => {}
+                    Some(_) => {
+                        return Err(format!(
+                            "FormField error binding `{binding}` must be String"
+                        ));
+                    }
+                    None => {
+                        return Err(format!("FormField error binding `{binding}` is missing"));
+                    }
+                }
+            }
+            View::VStack(children)
         }
         Widget::TextArea {
             binding,
@@ -649,9 +1311,13 @@ pub(super) fn lower_widget(
             height: *height,
             fit: ImageFit::Contain,
         },
-        Widget::Icon { name, size } => View::Svg {
-            source: crate::icons::svg(name, *size)
-                .ok_or_else(|| format!("unknown Ame icon `{name}`"))?,
+        Widget::Icon { name, size, color } => View::Svg {
+            source: if let Some(color) = color {
+                crate::icons::svg_with_color(name, *size, color)?
+            } else {
+                crate::icons::svg(name, *size)
+                    .ok_or_else(|| format!("unknown Ame icon `{name}`"))?
+            },
             width: *size,
             height: *size,
             fit: ImageFit::Contain,
@@ -718,7 +1384,9 @@ pub(super) fn lower_widget(
                 return Err(format!("Rating binding `{binding}` must be Int"));
             };
             if !(0..=i64::from(*max)).contains(value) {
-                return Err(format!("Rating binding `{binding}` must be between 0 and {max}"));
+                return Err(format!(
+                    "Rating binding `{binding}` must be between 0 and {max}"
+                ));
             }
             crate::view::Rating(*value as u8, *max, action.clone())
         }
@@ -1019,11 +1687,17 @@ pub(super) fn lower_widget(
             height,
             row_height,
             overscan,
+            horizontal_scroll,
             source_id,
             sort_action,
+            sort_field,
+            sort_descending,
+            filter,
             selected_field,
             select_action,
             columns,
+            frozen_columns,
+            ..
         } => {
             let Some(Value::List(items)) = states.get(collection) else {
                 return Err(format!("Table source `{collection}` is not a List<Record>"));
@@ -1050,15 +1724,106 @@ pub(super) fn lower_widget(
                     }
                 }
             }
+            let filter_text = filter
+                .as_ref()
+                .map(|binding| match states.get(binding) {
+                    Some(Value::String(value)) => Ok(value.trim().to_lowercase()),
+                    Some(_) => Err(format!("Table filter binding `{binding}` must be String")),
+                    None => Err(format!("unknown Table filter binding `{binding}`")),
+                })
+                .transpose()?
+                .unwrap_or_default();
+            let mut selected_indices = items
+                .iter()
+                .enumerate()
+                .filter_map(|(index, item)| {
+                    let Value::Record(fields) = item else {
+                        return None;
+                    };
+                    let matches = filter_text.is_empty()
+                        || columns.iter().any(|column| {
+                            fields.get(&column.field).is_some_and(|value| {
+                                value.display().to_lowercase().contains(&filter_text)
+                            })
+                        });
+                    matches.then_some(index)
+                })
+                .collect::<Vec<_>>();
+            let active_sort_field = if let Some(binding) = sort_field {
+                match states.get(binding) {
+                    Some(Value::String(value)) if !value.is_empty() => Some(value.as_str()),
+                    Some(Value::String(_)) => None,
+                    Some(_) => {
+                        return Err(format!(
+                            "Table sort field binding `{binding}` must be String"
+                        ));
+                    }
+                    None => return Err(format!("unknown Table sort field binding `{binding}`")),
+                }
+            } else {
+                None
+            };
+            if let Some(sort_field) = active_sort_field {
+                if !columns.iter().any(|column| column.field == sort_field) {
+                    return Err(format!(
+                        "Table sort field `{sort_field}` is not a declared column"
+                    ));
+                }
+                let descending = sort_descending
+                    .as_ref()
+                    .map(|binding| match states.get(binding) {
+                        Some(Value::Bool(value)) => Ok(*value),
+                        Some(_) => Err(format!(
+                            "Table sort direction binding `{binding}` must be Bool"
+                        )),
+                        None => Err(format!("unknown Table sort direction binding `{binding}`")),
+                    })
+                    .transpose()?
+                    .unwrap_or(false);
+                selected_indices.sort_by(|left_index, right_index| {
+                    let left = match &items[*left_index] {
+                        Value::Record(fields) => fields.get(sort_field),
+                        _ => None,
+                    };
+                    let right = match &items[*right_index] {
+                        Value::Record(fields) => fields.get(sort_field),
+                        _ => None,
+                    };
+                    let order = compare_table_values(left, right);
+                    if descending { order.reverse() } else { order }
+                });
+            }
+            let filtered_count = selected_indices.len();
             let first_visible = states.virtual_list_range(source_id).unwrap_or_else(|| {
                 0..((*height as usize - *row_height as usize).div_ceil(*row_height as usize)
                     + *overscan as usize)
-                    .min(items.len())
+                    .min(filtered_count)
             });
-            let start_index = first_visible.start.min(items.len());
-            let end_index = first_visible.end.max(start_index).min(items.len());
+            let start_index = first_visible.start.min(filtered_count);
+            let end_index = first_visible.end.max(start_index).min(filtered_count);
+            let table_content_width = columns
+                .iter()
+                .filter_map(|column| column.width)
+                .fold(0_u32, u32::saturating_add);
+            let pinned_width = columns
+                .iter()
+                .take(*frozen_columns)
+                .filter_map(|column| column.width)
+                .fold(0_u32, u32::saturating_add);
+            if let Some(viewport_width) = horizontal_scroll
+                && *frozen_columns > 0
+                && pinned_width >= *viewport_width
+            {
+                return Err(
+                    "Table frozen columns must be narrower than the horizontal viewport".to_owned(),
+                );
+            }
             let mut rows = Vec::with_capacity(end_index - start_index);
-            for item in &items[start_index..end_index] {
+            let mut row_scroll_ids = Vec::new();
+            for (visible_offset, source_index) in
+                selected_indices[start_index..end_index].iter().enumerate()
+            {
+                let item = &items[*source_index];
                 let Value::Record(fields) = item else {
                     return Err(format!(
                         "Table source `{collection}` contains a non-record item"
@@ -1080,19 +1845,59 @@ pub(super) fn lower_widget(
                             Some(_) => Err(format!("Table selected field `{field}` must be Bool")),
                             None => Err(format!("Table row is missing selected field `{field}`")),
                         })?;
-                let cells = columns
+                let mut cell_views = columns
                     .iter()
                     .map(|column| {
                         let value = fields.get(&column.field).ok_or_else(|| {
                             format!("Table row is missing field `{}`", column.field)
                         })?;
-                        Ok(View::Text(value.display()))
+                        let cell = View::Text(value.display());
+                        Ok(if horizontal_scroll.is_some() {
+                            View::Frame {
+                                width: column.width,
+                                height: None,
+                                child: Box::new(cell),
+                            }
+                        } else {
+                            cell
+                        })
                     })
                     .collect::<Result<Vec<_>, String>>()?;
+                let cells = if let Some(viewport_width) = horizontal_scroll {
+                    if *frozen_columns > 0 {
+                        let scrolling = cell_views.split_off(*frozen_columns);
+                        let pinned = cell_views;
+                        let scroll_id = format!("{source_id}.row.{}", start_index + visible_offset);
+                        // Give each materialized row its own clipped viewport;
+                        // the sync group keeps those viewports aligned with the header.
+                        row_scroll_ids.push(scroll_id.clone());
+                        View::HStack(vec![
+                            View::HStack(pinned),
+                            View::horizontal_scroll_view_synced(
+                                viewport_width.saturating_sub(pinned_width).max(1),
+                                scroll_id,
+                                vec![View::HStack(scrolling).frame(
+                                    Some(table_content_width.saturating_sub(pinned_width)),
+                                    None,
+                                )],
+                            ),
+                        ])
+                    } else {
+                        View::HStack(cell_views)
+                    }
+                } else {
+                    View::grid(columns.len() as u32, 8, cell_views)
+                };
                 let row = View::Frame {
-                    width: None,
+                    width: horizontal_scroll.map(|width| {
+                        if *frozen_columns > 0 {
+                            width
+                        } else {
+                            table_content_width
+                        }
+                    }),
                     height: Some(*row_height),
-                    child: Box::new(View::grid(columns.len() as u32, 8, cells)),
+                    child: Box::new(cells),
                 };
                 let row = if let Some(action) = select_action {
                     View::selection_item(row, source_id.clone(), key_text, action.clone(), selected)
@@ -1105,42 +1910,116 @@ pub(super) fn lower_widget(
                 .iter()
                 .map(|column| Ok((column, render_template(&column.label, states)?)))
                 .collect::<Result<Vec<_>, String>>()?;
-            let header_cells = localized_columns
+            let mut header_cell_views = localized_columns
                 .iter()
                 .map(|(column, label)| {
-                    if let Some(action) = sort_action {
+                    let cell = if let Some(action) = sort_action {
                         View::accessible(
-                            View::Button(
-                                ButtonView::new(label)
+                            View::Button({
+                                let mut button = ButtonView::new(label)
                                     .small()
                                     .secondary()
                                     .action_id(action)
-                                    .action_value(&column.field),
-                            ),
+                                    .action_value(&column.field);
+                                if let Some(binding) = sort_field {
+                                    button =
+                                        button.table_sort_binding(binding, sort_descending.clone());
+                                }
+                                button
+                            }),
                             crate::view::AccessibilityRole::Button,
                             format!("Sort by {label}"),
                         )
                     } else {
                         View::Caption(label.clone())
+                    };
+                    if horizontal_scroll.is_some() {
+                        View::Frame {
+                            width: column.width,
+                            height: None,
+                            child: Box::new(cell),
+                        }
+                    } else {
+                        cell
                     }
                 })
                 .collect::<Vec<_>>();
+            let header_cells = if let Some(viewport_width) = horizontal_scroll {
+                if *frozen_columns > 0 {
+                    let scrolling = header_cell_views.split_off(*frozen_columns);
+                    let pinned = header_cell_views;
+                    let header_scroll_id = format!("{source_id}.header.scroll");
+                    row_scroll_ids.insert(0, header_scroll_id.clone());
+                    View::HStack(vec![
+                        View::HStack(pinned),
+                        View::horizontal_scroll_view_synced(
+                            viewport_width.saturating_sub(pinned_width).max(1),
+                            header_scroll_id,
+                            vec![View::HStack(scrolling).frame(
+                                Some(table_content_width.saturating_sub(pinned_width)),
+                                None,
+                            )],
+                        ),
+                    ])
+                } else {
+                    View::HStack(header_cell_views)
+                }
+            } else {
+                View::grid(columns.len() as u32, 8, header_cell_views)
+            };
             let header = View::Frame {
-                width: None,
+                width: horizontal_scroll.map(|width| {
+                    if *frozen_columns > 0 {
+                        width
+                    } else {
+                        table_content_width
+                    }
+                }),
                 height: Some(*row_height),
-                child: Box::new(View::grid(columns.len() as u32, 8, header_cells)),
+                child: Box::new(header_cells),
             };
             let list = View::virtual_list_windowed(
                 height.saturating_sub(*row_height).max(1),
                 *row_height,
                 *overscan,
-                items.len(),
+                filtered_count,
                 start_index,
                 source_id.clone(),
                 rows,
             );
+            let table_content = if let Some(viewport_width) = horizontal_scroll {
+                let header_id = format!("{source_id}.header");
+                let body_id = format!("{source_id}.body");
+                if *frozen_columns > 0 {
+                    if row_scroll_ids.len() > 1 {
+                        View::sync_scroll(row_scroll_ids, false, View::VStack(vec![header, list]))
+                    } else {
+                        // An empty table has no row viewport to synchronize yet.
+                        View::VStack(vec![header, list])
+                    }
+                } else {
+                    View::sync_scroll(
+                        [header_id.clone(), body_id.clone()],
+                        false,
+                        View::VStack(vec![
+                            View::horizontal_scroll_view_synced(
+                                *viewport_width,
+                                header_id,
+                                vec![header],
+                            ),
+                            View::horizontal_scroll_view_synced(
+                                *viewport_width,
+                                body_id,
+                                vec![list.frame(Some(table_content_width), None)],
+                            ),
+                        ]),
+                    )
+                }
+            } else {
+                View::VStack(vec![header, list])
+            };
             View::accessible(
-                View::VStack(vec![header, list]),
+                table_content,
                 crate::view::AccessibilityRole::Group,
                 "Table".to_owned(),
             )
@@ -1176,17 +2055,49 @@ pub(super) fn lower_widget(
                 })
                 .collect::<Result<Vec<_>, String>>()?,
         ),
-        Widget::Tooltip { child, .. }
-        | Widget::FocusScope { child, .. }
-        | Widget::SharedElement { child, .. }
-        | Widget::Material { child, .. }
-        | Widget::PointerLighting { child, .. }
-        | Widget::SyncScroll { child, .. }
-        | Widget::Transformable { child, .. }
-        | Widget::NotificationToast { child, .. } => {
-            lower_widget(child, states, components, component_stack)?
+        Widget::SyncScroll {
+            views,
+            proportional,
+            child,
+        } => View::sync_scroll(
+            views.clone(),
+            *proportional,
+            lower_widget(child, states, components, component_stack)?,
+        ),
+        Widget::Material { material, .. } => {
+            return Err(format!(
+                "Material `{material}` is not implemented by the Ame renderer yet"
+            ));
         }
-        Widget::ManagedOverlay { id, base, overlay, .. } => {
+        Widget::Tooltip { .. } => {
+            return Err(
+                "Tooltip is only supported as a Button modifier; standalone Tooltip rendering is not implemented yet"
+                    .to_owned(),
+            );
+        }
+        Widget::FocusScope { .. } => {
+            return Err("FocusScope is not implemented by the Ame runtime yet".to_owned());
+        }
+        Widget::SharedElement { .. } => {
+            return Err("SharedElement is not implemented by the Ame runtime yet".to_owned());
+        }
+        Widget::PointerLighting { .. } => {
+            return Err("PointerLighting is not implemented by the Ame runtime yet".to_owned());
+        }
+        Widget::Transformable { .. } => {
+            return Err("Transformable is not implemented by the Ame runtime yet".to_owned());
+        }
+        Widget::NotificationToast { .. } => {
+            return Err("NotificationToast is not implemented by the Ame runtime yet".to_owned());
+        }
+        Widget::ManagedOverlay {
+            id,
+            modal,
+            dismiss_action,
+            base,
+            overlay,
+            ..
+        } => {
             let is_active = match states.get(id) {
                 Some(Value::Bool(b)) => *b,
                 _ => match states.get(&format!("show_{id}")) {
@@ -1196,10 +2107,15 @@ pub(super) fn lower_widget(
             };
             let base_view = lower_widget(base, states, components, component_stack)?;
             if is_active {
-                View::overlay(
-                    base_view,
-                    lower_widget(overlay, states, components, component_stack)?,
-                )
+                let content = lower_widget(overlay, states, components, component_stack)?;
+                let action_id = dismiss_action
+                    .clone()
+                    .unwrap_or_else(|| format!("__ame_managed_overlay_dismiss__{id}"));
+                if *modal {
+                    View::overlay_with_dismissal(base_view, content, action_id)
+                } else {
+                    View::overlay(base_view, content)
+                }
             } else {
                 base_view
             }
@@ -1214,7 +2130,11 @@ pub(super) fn lower_widget(
             }
             View::HStack(views)
         }
-        Widget::EmptyState { collection, on_empty, content } => {
+        Widget::EmptyState {
+            collection,
+            on_empty,
+            content,
+        } => {
             let is_empty = match states.get(collection) {
                 Some(Value::List(items)) => items.is_empty(),
                 _ => false,
@@ -1226,12 +2146,12 @@ pub(super) fn lower_widget(
             }
         }
         Widget::EditableText {
-            binding,
-            action,
-            ..
+            binding, action, ..
         } => {
             let current = states.get(binding).map(|v| v.display()).unwrap_or_default();
-            View::TextField(crate::view::TextFieldView::new(binding, current).change_action_id(action))
+            View::TextField(
+                crate::view::TextFieldView::new(binding, current).change_action_id(action),
+            )
         }
         Widget::AsyncBoundary {
             binding,
@@ -1332,7 +2252,7 @@ fn stable_key(value: &Value) -> Result<StableKey, String> {
 pub(super) fn validate_widget(
     widget: &Widget,
     state_types: &HashMap<String, AmeType>,
-    actions: &HashMap<String, Vec<Assignment>>,
+    actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
     host_action_types: &mut HashMap<String, AmeType>,
     bindings: &HashSet<String>,
@@ -1344,6 +2264,22 @@ pub(super) fn validate_widget(
     match widget {
         Widget::Canvas(_) | Widget::Slot => {}
         Widget::Center(children) | Widget::Card(children) => {
+            for child in children {
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+        }
+        Widget::CardStyled { children, .. } => {
             for child in children {
                 validate_widget(
                     child,
@@ -1464,6 +2400,37 @@ pub(super) fn validate_widget(
                 return Err(
                     "Frame dimensions must be between 1 and 16384 logical pixels".to_owned(),
                 );
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::RelativeFrame {
+            height,
+            min_height,
+            max_height,
+            child,
+        } => {
+            if !matches!(
+                check_expression(height, state_types)?,
+                AmeType::Int | AmeType::Float
+            ) {
+                return Err("RelativeFrame height must have type Int or Float".to_owned());
+            }
+            if min_height.is_some_and(|value| !(1..=32_768).contains(&value))
+                || max_height.is_some_and(|value| !(1..=32_768).contains(&value))
+                || matches!((min_height, max_height), (Some(min), Some(max)) if min > max)
+            {
+                return Err("RelativeFrame height bounds must be 1–32768 and ordered".to_owned());
             }
             validate_widget(
                 child,
@@ -1635,7 +2602,7 @@ pub(super) fn validate_widget(
                 return Err("Svg dimensions must be between 1 and 16384 logical pixels".to_owned());
             }
         }
-        Widget::Icon { name, size } => {
+        Widget::Icon { name, size, .. } => {
             if !(8..=256).contains(size) || crate::icons::svg(name, *size).is_none() {
                 return Err(format!("invalid Ame icon `{name}` or icon size `{size}`"));
             }
@@ -1745,7 +2712,52 @@ pub(super) fn validate_widget(
                 )?;
             }
         }
-        Widget::TextWeight { child, .. } | Widget::TextContrast { child, .. } => validate_widget(
+        Widget::MultiSplit {
+            action,
+            ratio_bindings,
+            children,
+            ..
+        } => {
+            if !host_actions.contains(action) {
+                return Err(format!(
+                    "MultiSplit requires a declared host action `{action}`"
+                ));
+            }
+            register_host_action_type(action, AmeType::Float, host_action_types)?;
+            if children.len() < 2 || children.len() != ratio_bindings.len() + 1 {
+                return Err(format!(
+                    "MultiSplit requires at least two panes and one divider ratio per divider (got {} panes and {} ratios)",
+                    children.len(),
+                    ratio_bindings.len()
+                ));
+            }
+            for binding in ratio_bindings {
+                validate_control_value_path(
+                    binding,
+                    AmeType::Float,
+                    "MultiSplit divider",
+                    state_types,
+                    bindings,
+                )?;
+            }
+            for child in children {
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+        }
+        Widget::TextWeight { child, .. }
+        | Widget::TextContrast { child, .. }
+        | Widget::TextDecoration { child, .. } => validate_widget(
             child,
             state_types,
             actions,
@@ -1771,6 +2783,117 @@ pub(super) fn validate_widget(
                 records,
                 collection_types,
             )?;
+        }
+        Widget::Scale { factor, child, .. } => {
+            if check_expression(factor, state_types)? != AmeType::Float {
+                return Err("Scale factor must have type Float".to_owned());
+            }
+            if matches!(factor, Expr::Literal(Value::Float(value)) if !value.is_finite() || !(0.01..=100.0).contains(value))
+            {
+                return Err("Scale factor must be between 0.01 and 100".to_owned());
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::SettingsRow {
+            label,
+            label_width,
+            children,
+        } => {
+            if label.trim().is_empty() || label.chars().count() > 256 {
+                return Err("SettingsRow label must contain 1–256 characters".to_owned());
+            }
+            if !(48..=640).contains(label_width) {
+                return Err("SettingsRow label_width must be between 48 and 640".to_owned());
+            }
+            for child in children {
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+        }
+        Widget::SettingsSection { title, children } => {
+            if title.trim().is_empty() || title.chars().count() > 256 {
+                return Err("SettingsSection title must contain 1–256 characters".to_owned());
+            }
+            for child in children {
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+        }
+        Widget::AttachedButton {
+            label,
+            action,
+            child,
+        } => {
+            if label.trim().is_empty() || label.chars().count() > 128 {
+                return Err("AttachedButton label must contain 1–128 characters".to_owned());
+            }
+            if !actions.contains_key(action) {
+                return Err(format!(
+                    "AttachedButton refers to unknown action `{action}`"
+                ));
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::SettingsCard { title, children } => {
+            if title.trim().is_empty() || title.chars().count() > 256 {
+                return Err("SettingsCard title must contain 1–256 characters".to_owned());
+            }
+            for child in children {
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
         }
         Widget::Grid {
             columns,
@@ -1857,11 +2980,7 @@ pub(super) fn validate_widget(
                 )?;
             }
         }
-        Widget::Responsive {
-            narrow,
-            wide,
-            ..
-        } => {
+        Widget::Responsive { narrow, wide, .. } => {
             validate_widget(
                 narrow,
                 state_types,
@@ -1913,6 +3032,43 @@ pub(super) fn validate_widget(
                 register_host_action_type(action, AmeType::Float, host_action_types)?;
             }
         }
+        Widget::ValueSlider {
+            binding,
+            min,
+            max,
+            unit,
+            precision,
+            action,
+        } => {
+            validate_control_value_path(
+                binding,
+                AmeType::Float,
+                "ValueSlider",
+                state_types,
+                bindings,
+            )?;
+            if !min.is_finite()
+                || !max.is_finite()
+                || min >= max
+                || *min < -(f32::MAX as f64)
+                || *max > f32::MAX as f64
+            {
+                return Err(
+                    "ValueSlider bounds must be finite f32 values with min < max".to_owned(),
+                );
+            }
+            if unit.chars().count() > 16 || *precision > 3 {
+                return Err("ValueSlider unit or precision is invalid".to_owned());
+            }
+            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+                return Err(format!(
+                    "ValueSlider requires a declared host action `{action}`"
+                ));
+            }
+            if !is_implicit_binding_action(action) {
+                register_host_action_type(action, AmeType::Float, host_action_types)?;
+            }
+        }
         Widget::DragValue {
             binding,
             min,
@@ -1940,6 +3096,175 @@ pub(super) fn validate_widget(
                 ));
             }
             register_host_action_type(action, AmeType::Float, host_action_types)?;
+        }
+        Widget::UnitPicker {
+            value_binding,
+            unit_binding,
+            min,
+            max,
+            value_action,
+            unit_action,
+            options,
+        } => {
+            validate_control_value_path(
+                value_binding,
+                AmeType::Float,
+                "UnitPicker value",
+                state_types,
+                bindings,
+            )?;
+            validate_control_value_path(
+                unit_binding,
+                AmeType::String,
+                "UnitPicker unit",
+                state_types,
+                bindings,
+            )?;
+            if !min.is_finite()
+                || !max.is_finite()
+                || min >= max
+                || *min < -(f32::MAX as f64)
+                || *max > f32::MAX as f64
+            {
+                return Err("UnitPicker bounds must be finite f32 values with min < max".to_owned());
+            }
+            if !host_actions.contains(value_action) {
+                return Err(format!(
+                    "UnitPicker requires a declared value action `{value_action}`"
+                ));
+            }
+            if !host_actions.contains(unit_action) {
+                return Err(format!(
+                    "UnitPicker requires a declared unit action `{unit_action}`"
+                ));
+            }
+            register_host_action_type(value_action, AmeType::Float, host_action_types)?;
+            register_host_action_type(unit_action, AmeType::String, host_action_types)?;
+            if options.is_empty() || options.len() > 64 {
+                return Err("UnitPicker must contain 1–64 unit options".to_owned());
+            }
+            if options
+                .iter()
+                .any(|option| option.label.trim().is_empty() || option.label.chars().count() > 1024)
+            {
+                return Err("UnitPicker labels must contain 1–1024 characters".to_owned());
+            }
+            for option in options {
+                validate_template(&option.label, state_types)?;
+            }
+        }
+        Widget::ColorSwatches { binding, colors } => {
+            validate_control_value_path(
+                binding,
+                AmeType::String,
+                "ColorSwatches",
+                state_types,
+                bindings,
+            )?;
+            if colors.is_empty() || colors.len() > 32 {
+                return Err("ColorSwatches must contain 1–32 colors".to_owned());
+            }
+            let mut seen = HashSet::new();
+            for color in colors {
+                let Some(hex) = color.strip_prefix('#') else {
+                    return Err("ColorSwatches colors must use #RRGGBB".to_owned());
+                };
+                if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                    return Err("ColorSwatches colors must use #RRGGBB".to_owned());
+                }
+                if !seen.insert(color.to_ascii_uppercase()) {
+                    return Err("ColorSwatches cannot contain duplicate colors".to_owned());
+                }
+            }
+        }
+        Widget::ShortcutEditor {
+            category_binding,
+            search_binding,
+            reset_action,
+            import_action,
+            export_action,
+            categories,
+        } => {
+            validate_control_value_path(
+                category_binding,
+                AmeType::String,
+                "ShortcutEditor category",
+                state_types,
+                bindings,
+            )?;
+            validate_control_value_path(
+                search_binding,
+                AmeType::String,
+                "ShortcutEditor search",
+                state_types,
+                bindings,
+            )?;
+            for action in [reset_action, import_action, export_action] {
+                if !host_actions.contains(action) {
+                    return Err(format!(
+                        "ShortcutEditor requires declared action `{action}`"
+                    ));
+                }
+            }
+            if categories.is_empty() || categories.len() > 64 {
+                return Err("ShortcutEditor must contain 1–64 categories".to_owned());
+            }
+            let mut category_ids = HashSet::new();
+            let mut binding_ids = HashSet::new();
+            for category in categories {
+                if category.id == "all"
+                    || category.label.trim().is_empty()
+                    || !category_ids.insert(&category.id)
+                    || category.groups.is_empty()
+                {
+                    return Err("ShortcutEditor category metadata is invalid".to_owned());
+                }
+                for group in &category.groups {
+                    if group.title.trim().is_empty() || group.bindings.is_empty() {
+                        return Err(
+                            "ShortcutEditor groups need a title and at least one keybinding"
+                                .to_owned(),
+                        );
+                    }
+                    for item in &group.bindings {
+                        if item.id.trim().is_empty()
+                            || item.label.trim().is_empty()
+                            || !binding_ids.insert(&item.id)
+                        {
+                            return Err("ShortcutEditor keybinding metadata is invalid".to_owned());
+                        }
+                        validate_control_value_path(
+                            &item.binding,
+                            AmeType::String,
+                            "ShortcutEditor keybinding",
+                            state_types,
+                            bindings,
+                        )?;
+                        if !host_actions.contains(&item.record_action) {
+                            return Err(format!(
+                                "ShortcutEditor requires declared recording action `{}`",
+                                item.record_action
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        Widget::AdaptiveLabel {
+            full_label,
+            compact_label,
+            breakpoint,
+        } => {
+            if full_label.trim().is_empty()
+                || compact_label.trim().is_empty()
+                || full_label.chars().count() > 256
+                || compact_label.chars().count() > 256
+            {
+                return Err("AdaptiveLabel labels must contain 1–256 characters".to_owned());
+            }
+            if !(96..=2048).contains(breakpoint) {
+                return Err("AdaptiveLabel breakpoint must be between 96 and 2048".to_owned());
+            }
         }
         Widget::Tabs {
             binding,
@@ -1971,6 +3296,7 @@ pub(super) fn validate_widget(
             binding,
             action,
             options,
+            searchable: _,
         } => {
             validate_control_value_path(binding, AmeType::String, "Select", state_types, bindings)?;
             for option in options {
@@ -2047,12 +3373,20 @@ pub(super) fn validate_widget(
             height,
             row_height,
             overscan,
+            horizontal_scroll,
             sort_action,
+            sort_field,
+            sort_descending,
+            filter,
             selected_field,
             select_action,
             columns,
+            frozen_columns,
             ..
         } => {
+            if columns.is_empty() || columns.len() > 64 {
+                return Err("Table requires 1–64 columns".to_owned());
+            }
             if !bindings.contains(collection)
                 || state_types.get(collection) != Some(&AmeType::ListRecord)
             {
@@ -2062,6 +3396,34 @@ pub(super) fn validate_widget(
             }
             if *height <= *row_height || *row_height == 0 || *overscan > 64 {
                 return Err("Table height must exceed row_height; row_height must be positive and overscan 0–64".to_owned());
+            }
+            if horizontal_scroll.is_some() {
+                if columns.iter().any(|column| column.width.is_none()) {
+                    return Err(
+                        "Table horizontal_scroll requires an explicit width on every Column"
+                            .to_owned(),
+                    );
+                }
+                let content_width = columns
+                    .iter()
+                    .filter_map(|column| column.width)
+                    .try_fold(0_u32, u32::checked_add)
+                    .ok_or_else(|| "Table total column width exceeds 4294967295".to_owned())?;
+                if content_width == 0 || content_width > 32768 {
+                    return Err("Table total column width must be between 1 and 32768".to_owned());
+                }
+                let frozen_width = columns
+                    .iter()
+                    .take(*frozen_columns)
+                    .filter_map(|column| column.width)
+                    .fold(0_u32, u32::saturating_add);
+                if *frozen_columns >= columns.len()
+                    || frozen_width >= horizontal_scroll.unwrap_or_default()
+                {
+                    return Err("Table frozen columns must leave at least one scrollable column and fit inside the horizontal viewport".to_owned());
+                }
+            } else if *frozen_columns != 0 {
+                return Err("Table frozen_columns requires horizontal_scroll".to_owned());
             }
             let record_name = collection_types
                 .get(collection)
@@ -2080,6 +3442,36 @@ pub(super) fn validate_widget(
                     "Table selection requires both `selected: field` and `select_action: action`"
                         .to_owned(),
                 );
+            }
+            if let Some(binding) = sort_field {
+                validate_control_value_path(
+                    binding,
+                    AmeType::String,
+                    "Table sort field",
+                    state_types,
+                    bindings,
+                )?;
+            }
+            if let Some(binding) = sort_descending {
+                if sort_field.is_none() {
+                    return Err("Table `sort_descending` requires `sort_field`".to_owned());
+                }
+                validate_control_value_path(
+                    binding,
+                    AmeType::Bool,
+                    "Table sort direction",
+                    state_types,
+                    bindings,
+                )?;
+            }
+            if let Some(binding) = filter {
+                validate_control_value_path(
+                    binding,
+                    AmeType::String,
+                    "Table filter",
+                    state_types,
+                    bindings,
+                )?;
             }
             if let Some(field) = selected_field
                 && fields.get(field) != Some(&AmeType::Bool)
@@ -2195,12 +3587,44 @@ pub(super) fn validate_widget(
                 collection_types,
             )?;
         }
+        Widget::SyncScroll {
+            views,
+            proportional: _,
+            child,
+        } => {
+            let unique = views.iter().collect::<HashSet<_>>();
+            if views.len() < 2
+                || unique.len() != views.len()
+                || views
+                    .iter()
+                    .any(|id| id.trim().is_empty() || id.chars().count() > 128)
+            {
+                return Err(
+                    "SyncScroll requires at least two distinct valid viewport IDs".to_owned(),
+                );
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::Material { material, .. } => {
+            return Err(format!(
+                "Material `{material}` is not implemented by the Ame renderer yet"
+            ));
+        }
         Widget::Tooltip { child, .. }
         | Widget::FocusScope { child, .. }
         | Widget::SharedElement { child, .. }
-        | Widget::Material { child, .. }
         | Widget::PointerLighting { child, .. }
-        | Widget::SyncScroll { child, .. }
         | Widget::Transformable { child, .. }
         | Widget::NotificationToast { child, .. } => {
             validate_widget(
@@ -2232,7 +3656,24 @@ pub(super) fn validate_widget(
                 )?;
             }
         }
-        Widget::ManagedOverlay { base, overlay, .. } => {
+        Widget::ManagedOverlay {
+            id,
+            dismiss_action,
+            base,
+            overlay,
+            ..
+        } => {
+            if state_types.get(id) != Some(&AmeType::Bool) {
+                return Err(format!(
+                    "ManagedOverlay `{id}` requires a Bool state or binding"
+                ));
+            }
+            if let Some(action) = dismiss_action
+                && !actions.contains_key(action)
+                && !host_actions.contains(action)
+            {
+                return Err(format!("unknown ManagedOverlay dismiss action `{action}`"));
+            }
             validate_widget(
                 base,
                 state_types,
@@ -2258,7 +3699,11 @@ pub(super) fn validate_widget(
                 collection_types,
             )?;
         }
-        Widget::EmptyState { collection, on_empty, content } => {
+        Widget::EmptyState {
+            collection,
+            on_empty,
+            content,
+        } => {
             if !state_types.contains_key(collection) && !bindings.contains(collection) {
                 return Err(format!("unknown collection `{collection}` in EmptyState"));
             }
@@ -2645,6 +4090,8 @@ pub(super) fn validate_widget(
             label,
             action,
             disabled,
+            loading,
+            content,
             ..
         } => {
             validate_template(label, state_types)?;
@@ -2656,6 +4103,52 @@ pub(super) fn validate_widget(
             {
                 return Err("Button disabled expression must have type Bool".to_owned());
             }
+            if let Some(loading) = loading
+                && check_expression(loading, state_types)? != AmeType::Bool
+            {
+                return Err("Button loading expression must have type Bool".to_owned());
+            }
+            if let Some(content) = content {
+                validate_widget(
+                    content,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+        }
+        Widget::FormField {
+            error_binding,
+            child,
+            ..
+        } => {
+            if let Some(binding) = error_binding {
+                validate_control_value_path(
+                    binding,
+                    AmeType::String,
+                    "FormField error",
+                    state_types,
+                    bindings,
+                )?;
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
         }
         Widget::TextField {
             binding,
@@ -2663,6 +4156,8 @@ pub(super) fn validate_widget(
             submit_action,
             invalid,
             placeholder,
+            password: _,
+            allow_reveal: _,
         } => {
             validate_template(placeholder, state_types)?;
             validate_control_value_path(

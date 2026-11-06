@@ -60,8 +60,13 @@ class ViewBuilderTests(unittest.TestCase):
         ]
         for case in tree_cases:
             with self.subTest(case=case["name"]):
+                input_tree = case["input"]
+                # Historical fixtures were written against older schema
+                # versions; re-stamp them so only the node contract is tested.
+                if case["name"] != "unsupported_version":
+                    input_tree["version"] = TREE_VERSION
                 if case["valid"]:
-                    self.assertEqual(json.loads(dump_tree(case["input"])), case["input"])
+                    self.assertEqual(json.loads(dump_tree(input_tree)), input_tree)
                 else:
                     with self.assertRaises(ValueError):
                         dump_tree(case["input"])
@@ -185,7 +190,7 @@ class ViewBuilderTests(unittest.TestCase):
         self.assertEqual(kinds[2]["value"]["change_action_id"], "query.changed")
         self.assertEqual(kinds[3]["value"]["height"], 160)
         self.assertEqual(kinds[3]["value"]["submit_action_id"], "body.submit")
-        self.assertEqual(json.loads(json.dumps(tree))["version"], 37)
+        self.assertEqual(json.loads(json.dumps(tree))["version"], TREE_VERSION)
 
     def test_all_public_node_families_pass_shared_tree_validation(self):
         tree = build_tree(
@@ -235,7 +240,7 @@ class ViewBuilderTests(unittest.TestCase):
 
     def test_asset_image_uses_opaque_revisioned_host_identity(self):
         tree = build_tree(asset_image("avatars.user-7", 3, 64, 64, fit="cover"))
-        self.assertEqual(tree["version"], 37)
+        self.assertEqual(tree["version"], TREE_VERSION)
         self.assertEqual(
             tree["root"]["kind"]["value"],
             {

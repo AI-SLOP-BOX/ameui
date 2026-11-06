@@ -1332,7 +1332,7 @@ app FunctionTypo {
     }
     source.push_str("view { Text(f19(value)) } }");
     let error = compile("expansion.ame", &source).unwrap_err();
-    assert!(error.message.contains("expression limit"));
+    assert!(error.message.contains("32,768-node"));
 }
 
 #[test]

@@ -199,10 +199,14 @@ impl<'a> Lexer<'a> {
                 self.advance_byte();
                 TokenKind::Symbol(byte as char)
             } else {
+                let unexpected = self.source[self.offset..]
+                    .chars()
+                    .next()
+                    .unwrap_or(char::REPLACEMENT_CHARACTER);
                 return Err(self.error(
                     line,
                     column,
-                    format!("unexpected character `{}`", byte as char),
+                    format!("unexpected character `{unexpected}`"),
                 ));
             };
             tokens.push(Token { kind, line, column });
@@ -325,15 +329,47 @@ impl<'a> Lexer<'a> {
     }
 }
 
+fn supports_text_decoration(widget: &Widget) -> bool {
+    matches!(
+        widget,
+        Widget::Text(_)
+            | Widget::TextExpression(_)
+            | Widget::TextSecondary(_)
+            | Widget::TextExpressionSecondary(_)
+            | Widget::TextAccent(_)
+            | Widget::TextExpressionAccent(_)
+            | Widget::Title(_)
+            | Widget::Caption(_)
+    )
+}
+
+fn text_role_for_decoration(widget: &Widget) -> Option<crate::view::TextRole> {
+    match widget {
+        Widget::Title(_) => Some(crate::view::TextRole::Title),
+        Widget::Caption(_)
+        | Widget::TextSecondary(_)
+        | Widget::TextExpressionSecondary(_)
+        | Widget::TextSecondarySized(..)
+        | Widget::TextExpressionSecondarySized(..) => Some(crate::view::TextRole::Caption),
+        Widget::TextAccent(_)
+        | Widget::TextExpressionAccent(_)
+        | Widget::TextAccentSized(..)
+        | Widget::TextExpressionAccentSized(..) => Some(crate::view::TextRole::Accent),
+        _ => None,
+    }
+}
+
 struct Parser {
     source_name: String,
     tokens: Vec<Token>,
     cursor: usize,
-    inline_actions: HashMap<String, Vec<Assignment>>,
+    edition: super::AmeEdition,
+    inline_actions: HashMap<String, Vec<ActionStatement>>,
     inline_action_lines: HashMap<String, (usize, usize)>,
     next_inline_action: usize,
     next_tree_source: usize,
     recursion_depth: usize,
+    expression_parse_depth: usize,
     visible_types: HashMap<String, AmeType>,
     constants: HashMap<String, Value>,
     host_bindings: HashSet<String>,
@@ -348,6 +384,7 @@ struct Parser {
     drag_value_actions: HashSet<String>,
     allow_modifier_expressions: bool,
     component_slot_allowed: bool,
+    shortcut_bindings: HashSet<String>,
 }
 
 impl Parser {
@@ -438,11 +475,13 @@ impl Parser {
             source_name,
             tokens,
             cursor: 0,
+            edition: super::AmeEdition::Legacy,
             inline_actions: HashMap::new(),
             inline_action_lines: HashMap::new(),
             next_inline_action: 0,
             next_tree_source: 0,
             recursion_depth: 0,
+            expression_parse_depth: 0,
             visible_types: HashMap::new(),
             constants: HashMap::new(),
             host_bindings: HashSet::new(),
@@ -457,10 +496,12 @@ impl Parser {
             drag_value_actions: HashSet::new(),
             allow_modifier_expressions: false,
             component_slot_allowed: false,
+            shortcut_bindings: HashSet::new(),
         }
     }
 
-    fn parse(mut self) -> Result<AmeRuntime, Diagnostic> {
+    fn parse(mut self, edition: super::AmeEdition) -> Result<AmeRuntime, Diagnostic> {
+        self.edition = edition;
         self.expect_keyword("app")?;
         let app_name = self.take_ident("application name")?;
         self.expect_symbol('{')?;
@@ -468,6 +509,7 @@ impl Parser {
         let mut theme = crate::theme::Theme::light();
         let mut theme_mode = ThemeMode::Light;
         let mut theme_seen = false;
+        let mut font_profile = None;
         let mut states = HashMap::new();
         let mut state_types = HashMap::new();
         let mut bindings = HashSet::new();
@@ -521,6 +563,12 @@ impl Parser {
                         self.expect_symbol(';')?;
                     }
                     theme_seen = true;
+                }
+                "fonts" => {
+                    if font_profile.is_some() {
+                        return Err(self.error_at(line, column, "duplicate `fonts` block"));
+                    }
+                    font_profile = Some(self.parse_font_profile()?);
                 }
                 "state" => {
                     let (name, ty, value, item_type) = self.parse_state()?;
@@ -722,6 +770,9 @@ impl Parser {
                     }
                     action_lines.insert(name.clone(), (line, column));
                     let (meta, stmts) = self.parse_action_declaration(&name)?;
+                    let is_file_dialog = meta
+                        .as_ref()
+                        .is_some_and(|metadata| metadata.file_dialog.is_some());
                     if let Some(m) = meta {
                         if let Some(ref sc) = m.shortcut {
                             // Automatically synthesize shortcut if parseable
@@ -731,7 +782,7 @@ impl Parser {
                         }
                         action_metadata.insert(name.clone(), m);
                     }
-                    if stmts.is_empty() {
+                    if stmts.is_empty() && !is_file_dialog {
                         host_actions.insert(name.clone());
                     }
                     actions.insert(name, stmts);
@@ -749,7 +800,11 @@ impl Parser {
                                 match m.as_str() {
                                     "single" => model.mode = super::SelectionMode::Single,
                                     "multiple" => model.mode = super::SelectionMode::Multiple,
-                                    _ => return Err(self.error_here("selection mode must be `single` or `multiple`")),
+                                    _ => {
+                                        return Err(self.error_here(
+                                            "selection mode must be `single` or `multiple`",
+                                        ));
+                                    }
                                 }
                             }
                             "keyboard_nav" => {
@@ -761,7 +816,11 @@ impl Parser {
                             "toggle_key_primary" => {
                                 model.toggle_key_primary = self.take_bool("toggle_key_primary")?;
                             }
-                            _ => return Err(self.error_here(format!("unknown selection option `{key}`"))),
+                            _ => {
+                                return Err(
+                                    self.error_here(format!("unknown selection option `{key}`"))
+                                );
+                            }
                         }
                         if self.at_symbol(';') {
                             self.advance();
@@ -813,17 +872,38 @@ impl Parser {
                                 };
                             }
                             "blur" => spec.blur = self.take_u32("blur")? as f32,
-                            "refraction" => spec.refraction = self.take_u32("refraction percent")? as f32 / 100.0,
-                            "specular_border" | "border" => spec.specular_border = self.take_u32("specular_border")? as f32,
-                            "iridescence" => spec.iridescence = self.take_u32("iridescence")? as f32 / 100.0,
-                            "intensity" => spec.intensity = self.take_u32("intensity")? as f32 / 100.0,
+                            "refraction" => {
+                                spec.refraction =
+                                    self.take_u32("refraction percent")? as f32 / 100.0
+                            }
+                            "specular_border" | "border" => {
+                                spec.specular_border = self.take_u32("specular_border")? as f32
+                            }
+                            "iridescence" => {
+                                spec.iridescence = self.take_u32("iridescence")? as f32 / 100.0
+                            }
+                            "intensity" => {
+                                spec.intensity = self.take_u32("intensity")? as f32 / 100.0
+                            }
                             "radius" => spec.radius = self.take_u32("radius")? as f32,
                             "elevation" => spec.elevation = self.take_u32("elevation")? as f32,
-                            "light_angle" => spec.light_angle = self.take_u32("light_angle")? as f32,
-                            "roughness" => spec.roughness = self.take_u32("roughness")? as f32 / 100.0,
-                            "grain_density" | "grain" => spec.grain_density = self.take_u32("grain_density")? as f32 / 100.0,
-                            "border_width" => spec.border_width = self.take_u32("border_width")? as f32,
-                            _ => return Err(self.error_here(format!("unknown material property `{prop}`"))),
+                            "light_angle" => {
+                                spec.light_angle = self.take_u32("light_angle")? as f32
+                            }
+                            "roughness" => {
+                                spec.roughness = self.take_u32("roughness")? as f32 / 100.0
+                            }
+                            "grain_density" | "grain" => {
+                                spec.grain_density = self.take_u32("grain_density")? as f32 / 100.0
+                            }
+                            "border_width" => {
+                                spec.border_width = self.take_u32("border_width")? as f32
+                            }
+                            _ => {
+                                return Err(
+                                    self.error_here(format!("unknown material property `{prop}`"))
+                                );
+                            }
                         }
                         if self.at_symbol(';') {
                             self.advance();
@@ -871,7 +951,10 @@ impl Parser {
                             self.expect_symbol(':')?;
                             match prop.as_str() {
                                 "label" => label = Some(self.take_string("setting label")?),
-                                _ => return Err(self.error_here(format!("unknown setting property `{prop}`"))),
+                                _ => {
+                                    return Err(self
+                                        .error_here(format!("unknown setting property `{prop}`")));
+                                }
                             }
                             if self.at_symbol(';') {
                                 self.advance();
@@ -882,14 +965,17 @@ impl Parser {
                         self.advance();
                     }
 
-                    settings.insert(key.clone(), super::SettingSpec {
-                        key,
-                        ty_name: format!("{ty:?}"),
-                        label,
-                        min,
-                        max,
-                        default_value,
-                    });
+                    settings.insert(
+                        key.clone(),
+                        super::SettingSpec {
+                            key,
+                            ty_name: format!("{ty:?}"),
+                            label,
+                            min,
+                            max,
+                            default_value,
+                        },
+                    );
                 }
                 "window_snap" => {
                     self.expect_symbol('{')?;
@@ -912,7 +998,10 @@ impl Parser {
                             "gap" => {
                                 window_snap.gap = self.take_u32("snap gap")?;
                             }
-                            other => return Err(self.error_here(format!("unknown window_snap option `{other}`"))),
+                            other => {
+                                return Err(self
+                                    .error_here(format!("unknown window_snap option `{other}`")));
+                            }
                         }
                         if self.at_symbol(';') {
                             self.advance();
@@ -929,7 +1018,9 @@ impl Parser {
                             "persist" => {
                                 self.expect_symbol('[')?;
                                 while !self.at_symbol(']') {
-                                    workspace_restore.persist_items.push(self.take_ident("persist item")?);
+                                    workspace_restore
+                                        .persist_items
+                                        .push(self.take_ident("persist item")?);
                                     if self.at_symbol(',') {
                                         self.advance();
                                     } else {
@@ -939,10 +1030,16 @@ impl Parser {
                                 self.expect_symbol(']')?;
                             }
                             "restore" => {
-                                let restore_trigger = self.take_ident("restore trigger (e.g. on_launch)")?;
-                                workspace_restore.restore_on_launch = restore_trigger == "on_launch";
+                                let restore_trigger =
+                                    self.take_ident("restore trigger (e.g. on_launch)")?;
+                                workspace_restore.restore_on_launch =
+                                    restore_trigger == "on_launch";
                             }
-                            other => return Err(self.error_here(format!("unknown workspace option `{other}`"))),
+                            other => {
+                                return Err(
+                                    self.error_here(format!("unknown workspace option `{other}`"))
+                                );
+                            }
                         }
                         if self.at_symbol(';') {
                             self.advance();
@@ -957,12 +1054,19 @@ impl Parser {
                         self.expect_symbol(':')?;
                         match prop.as_str() {
                             "strategy" => {
-                                shortcut_conflict.strategy = self.take_ident("conflict strategy")?;
+                                shortcut_conflict.strategy =
+                                    self.take_ident("conflict strategy")?;
                             }
                             "log_conflicts" => {
-                                shortcut_conflict.log_conflicts = self.take_bool("log_conflicts boolean")?;
+                                shortcut_conflict.log_conflicts =
+                                    self.take_bool("log_conflicts boolean")?;
                             }
-                            other => return Err(self.error_here(format!("unknown shortcut_conflict option `{}`", other))),
+                            other => {
+                                return Err(self.error_here(format!(
+                                    "unknown shortcut_conflict option `{}`",
+                                    other
+                                )));
+                            }
                         }
                         if self.at_symbol(';') {
                             self.advance();
@@ -1014,13 +1118,21 @@ impl Parser {
                     if let Some(idx) = existing_index {
                         match shortcut_conflict.strategy.as_str() {
                             "last_wins" => {
-                                shortcuts[idx] = Shortcut { key, modifiers, action };
+                                shortcuts[idx] = Shortcut {
+                                    key,
+                                    modifiers,
+                                    action,
+                                };
                             }
                             "first_wins" => {
                                 // Keep existing
                             }
                             _ => {
-                                return Err(self.error_at(line, column, "duplicate keyboard shortcut"));
+                                return Err(self.error_at(
+                                    line,
+                                    column,
+                                    "duplicate keyboard shortcut",
+                                ));
                             }
                         }
                     } else {
@@ -1225,8 +1337,33 @@ impl Parser {
         action_lines.extend(std::mem::take(&mut self.inline_action_lines));
 
         let mut action_diagnostics = Vec::new();
-        for (action_name, statements) in &actions {
-            for statement in statements {
+        // Actions live in a HashMap for fast lookup at runtime. Validate them in
+        // source order so the primary diagnostic stays stable across builds.
+        let mut action_names: Vec<_> = actions.keys().collect();
+        action_names.sort_by_key(|name| action_lines.get(*name).copied().unwrap_or_default());
+        for action_name in action_names {
+            let statements = &actions[action_name];
+            let mut assignments = Vec::new();
+            let mut conditions = Vec::new();
+            collect_action_statements(statements, &mut assignments, &mut conditions);
+            for condition in conditions {
+                match check_expression(condition, &state_types) {
+                    Ok(AmeType::Bool) => {}
+                    Ok(actual) => {
+                        let (line, column) = action_lines[action_name];
+                        action_diagnostics.push(self.error_at(
+                            line,
+                            column,
+                            format!("if condition must be Bool, got {}", actual.name()),
+                        ));
+                    }
+                    Err(message) => {
+                        let (line, column) = action_lines[action_name];
+                        action_diagnostics.push(self.error_at(line, column, message.to_string()));
+                    }
+                }
+            }
+            for statement in assignments {
                 if self.constants.contains_key(&statement.name) {
                     let (line, column) = action_lines[action_name];
                     action_diagnostics.push(self.error_at(
@@ -1310,7 +1447,12 @@ impl Parser {
             }
         }
         let mut component_diagnostics = Vec::new();
-        for component in components.values() {
+        // Keep validation order deterministic; otherwise which component error
+        // becomes primary can vary with randomized HashMap iteration order.
+        let mut component_names: Vec<_> = components.keys().collect();
+        component_names.sort();
+        for component_name in component_names {
+            let component = &components[component_name];
             let mut component_types = state_types.clone();
             for parameter in &component.parameters {
                 if component_types
@@ -1389,6 +1531,10 @@ impl Parser {
             }
         }
         let binding_generations = bindings.iter().map(|name| (name.clone(), 0)).collect();
+        let default_bindings = bindings
+            .iter()
+            .filter_map(|name| states.get(name).cloned().map(|value| (name.clone(), value)))
+            .collect();
         let validated_virtual_list_generations = virtual_list_key_fields
             .iter()
             .flat_map(|(collection, key_fields)| {
@@ -1400,21 +1546,31 @@ impl Parser {
         Ok(AmeRuntime {
             app_name,
             window,
+            edition,
             theme,
+            font_profile,
             theme_mode,
             states,
             state_types,
             bindings,
+            default_bindings,
+            shortcut_bindings: self.shortcut_bindings,
             view,
             components,
             binding_types,
             records,
             enum_variants,
             enum_names: self.enum_names,
+            record_names: self
+                .record_ids
+                .iter()
+                .map(|(name, id)| (*id, name.clone()))
+                .collect(),
             collection_types,
             actions,
             command_history: super::CommandHistory::new(100),
             action_metadata,
+            app_event_sender: None,
             selection_models,
             accessibility_adaptation: accessibility,
             materials,
@@ -1432,8 +1588,10 @@ impl Parser {
             drag_value_actions: self.drag_value_actions,
             current_modifiers: crate::event::KeyModifiers::default(),
             pending_actions: Vec::new(),
+            pending_shortcut_capture: None,
             virtual_list_ranges: HashMap::new(),
             cached_view_tree: std::cell::RefCell::new(None),
+            view_binding_dependencies: std::cell::RefCell::new(HashSet::new()),
             virtual_list_key_fields,
             binding_generations,
             validated_virtual_list_generations,
@@ -1443,6 +1601,9 @@ impl Parser {
             virtual_list_source_indices,
             frame_metrics_output: false,
             layout_inspector_output: false,
+            task_manager: None,
+            task_status_bindings: HashMap::new(),
+            task_result_bindings: HashMap::new(),
             source: self.source_name,
         })
     }
@@ -1452,7 +1613,7 @@ impl Parser {
         &self,
         widget: &Widget,
         state_types: &HashMap<String, AmeType>,
-        actions: &HashMap<String, Vec<Assignment>>,
+        actions: &HashMap<String, Vec<ActionStatement>>,
         host_actions: &HashSet<String>,
         host_action_types: &HashMap<String, AmeType>,
         bindings: &HashSet<String>,
@@ -1548,6 +1709,93 @@ impl Parser {
         nested
     }
 
+    fn parse_font_profile(&mut self) -> Result<crate::font::FontProfile, Diagnostic> {
+        self.expect_symbol('{')?;
+        let mut profile = crate::font::FontProfile::default();
+        let mut seen = HashSet::new();
+        while !self.at_symbol('}') {
+            let (line, column) = self.location();
+            let key = self
+                .take_ident("font script or `default`")?
+                .to_ascii_lowercase();
+            if !seen.insert(key.clone()) {
+                return Err(self.error_at(
+                    line,
+                    column,
+                    format!("duplicate font profile entry `{key}`"),
+                ));
+            }
+            self.expect_symbol(':')?;
+            let family = self.take_string("font family")?;
+            if family.trim().is_empty()
+                || family.len() > 128
+                || family.chars().any(char::is_control)
+            {
+                return Err(self.error_at(
+                    line,
+                    column,
+                    "font family must be a non-empty name of at most 128 bytes",
+                ));
+            }
+            if key == "default" {
+                profile.default_family = Some(family);
+                self.expect_symbol(';')?;
+                continue;
+            }
+            let script = match key.as_str() {
+                "latin" => crate::font::FontScript::Latin,
+                "japanese" | "ja" => crate::font::FontScript::Japanese,
+                "chinese" | "han" | "zh" => crate::font::FontScript::Chinese,
+                "korean" | "ko" => crate::font::FontScript::Korean,
+                "arabic" | "ar" => crate::font::FontScript::Arabic,
+                "hebrew" | "he" => crate::font::FontScript::Hebrew,
+                "cyrillic" => crate::font::FontScript::Cyrillic,
+                "greek" => crate::font::FontScript::Greek,
+                "devanagari" => crate::font::FontScript::Devanagari,
+                "thai" => crate::font::FontScript::Thai,
+                _ => {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        format!("unknown font script `{key}`"),
+                    ));
+                }
+            };
+            if profile.scripts.contains_key(&script) {
+                return Err(self.error_at(
+                    line,
+                    column,
+                    format!("font script `{key}` is configured more than once"),
+                ));
+            }
+            let height_per_mille = if self.at_symbol(';') {
+                1000
+            } else {
+                self.expect_keyword("height")?;
+                self.expect_symbol(':')?;
+                let ratio = self.take_f64("font height ratio")?;
+                if !(0.5..=2.0).contains(&ratio) {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "font height ratio must be between 0.5 and 2.0",
+                    ));
+                }
+                (ratio * 1000.0).round() as u16
+            };
+            self.expect_symbol(';')?;
+            profile.scripts.insert(
+                script,
+                crate::font::FontFaceSpec {
+                    family,
+                    height_per_mille,
+                },
+            );
+        }
+        self.expect_symbol('}')?;
+        Ok(profile)
+    }
+
     fn parse_theme_block(&mut self) -> Result<(ThemeMode, crate::theme::Theme), Diagnostic> {
         enum Override {
             Number(String, f64),
@@ -1563,7 +1811,11 @@ impl Parser {
             let (line, column) = self.location();
             let field = self.take_ident("theme token")?;
             if !seen.insert(field.clone()) {
-                return Err(self.error_at(line, column, format!("duplicate theme token `{field}`")));
+                return Err(self.error_at(
+                    line,
+                    column,
+                    format!("duplicate theme token `{field}`"),
+                ));
             }
             self.expect_symbol(':')?;
             match field.as_str() {
@@ -1572,20 +1824,34 @@ impl Parser {
                     dark = match self.take_ident("theme mode")?.as_str() {
                         "light" => false,
                         "dark" => true,
-                        other => return Err(self.error_at(line, column, format!("unknown theme mode `{other}`; expected light or dark"))),
+                        other => {
+                            return Err(self.error_at(
+                                line,
+                                column,
+                                format!("unknown theme mode `{other}`; expected light or dark"),
+                            ));
+                        }
                     };
                 }
-                "panel_radius" | "control_radius" | "input_radius"
-                | "panel_padding_x" | "panel_padding_y"
-                | "body_font_size" | "title_font_size" | "caption_font_size" => {
+                "panel_radius" | "control_radius" | "input_radius" | "panel_padding_x"
+                | "panel_padding_y" | "body_font_size" | "title_font_size"
+                | "caption_font_size" => {
                     overrides.push(Override::Number(field, self.take_f64("theme number")?));
                 }
-                "background" | "surface" | "surface_border" | "text"
-                | "secondary_text" | "placeholder_text" | "input_background"
-                | "input_border" | "accent" => {
-                    overrides.push(Override::Color(field, self.take_string("#RRGGBB theme color")?));
+                "background" | "surface" | "surface_border" | "text" | "secondary_text"
+                | "placeholder_text" | "input_background" | "input_border" | "accent" => {
+                    overrides.push(Override::Color(
+                        field,
+                        self.take_string("#RRGGBB theme color")?,
+                    ));
                 }
-                _ => return Err(self.error_at(line, column, format!("unknown theme token `{field}`"))),
+                _ => {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        format!("unknown theme token `{field}`"),
+                    ));
+                }
             }
             self.expect_symbol(';')?;
         }
@@ -1607,7 +1873,9 @@ impl Parser {
                         _ => unreachable!("all theme numeric tokens were classified"),
                     };
                     if !(minimum..=maximum).contains(&value) {
-                        return Err(self.error_here(format!("theme token `{field}` must be between {minimum} and {maximum}")));
+                        return Err(self.error_here(format!(
+                            "theme token `{field}` must be between {minimum} and {maximum}"
+                        )));
                     }
                     match field.as_str() {
                         "panel_radius" => theme.panel_radius = value,
@@ -1642,7 +1910,14 @@ impl Parser {
                 }
             }
         }
-        Ok((if dark { ThemeMode::Dark } else { ThemeMode::Light }, theme))
+        Ok((
+            if dark {
+                ThemeMode::Dark
+            } else {
+                ThemeMode::Light
+            },
+            theme,
+        ))
     }
 
     /// Shared parser for Padding blocks and `.padding(...)` so both forms have
@@ -1669,10 +1944,20 @@ impl Parser {
             let slot = match axis.as_str() {
                 "horizontal" => &mut horizontal,
                 "vertical" => &mut vertical,
-                _ => return Err(self.error_at(line, column, "Padding accepts `horizontal` and `vertical`")),
+                _ => {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "Padding accepts `horizontal` and `vertical`",
+                    ));
+                }
             };
             if slot.replace(value).is_some() {
-                return Err(self.error_at(line, column, format!("duplicate Padding axis `{axis}`")));
+                return Err(self.error_at(
+                    line,
+                    column,
+                    format!("duplicate Padding axis `{axis}`"),
+                ));
             }
             if !self.at_symbol(')') {
                 self.expect_symbol(',')?;
@@ -2005,35 +2290,34 @@ impl Parser {
         Ok(Value::String(case))
     }
 
-
     fn parse_shortcut_spec(spec: &str, action_name: &str) -> Option<super::Shortcut> {
-    let parts: Vec<&str> = spec.split_whitespace().collect();
-    if parts.is_empty() {
-        return None;
-    }
-    let mut modifiers = super::ShortcutModifiers::default();
-    let key_str = parts.last()?.trim_matches('"');
-    for part in &parts[..parts.len() - 1] {
-        match part.to_ascii_lowercase().as_str() {
-            "primary" | "cmd" | "ctrl_or_cmd" => modifiers.primary = true,
-            "shift" => modifiers.shift = true,
-            "alt" | "opt" | "option" => modifiers.alt = true,
-            "control" | "ctrl" => modifiers.control = true,
-            "super" | "win" | "command" => modifiers.super_key = true,
-            _ => {}
+        let parts: Vec<&str> = spec.split_whitespace().collect();
+        if parts.is_empty() {
+            return None;
         }
+        let mut modifiers = super::ShortcutModifiers::default();
+        let key_str = parts.last()?.trim_matches('"');
+        for part in &parts[..parts.len() - 1] {
+            match part.to_ascii_lowercase().as_str() {
+                "primary" | "cmd" | "ctrl_or_cmd" => modifiers.primary = true,
+                "shift" => modifiers.shift = true,
+                "alt" | "opt" | "option" => modifiers.alt = true,
+                "control" | "ctrl" => modifiers.control = true,
+                "super" | "win" | "command" => modifiers.super_key = true,
+                _ => {}
+            }
+        }
+        Some(super::Shortcut {
+            key: key_str.to_string(),
+            modifiers,
+            action: action_name.to_string(),
+        })
     }
-    Some(super::Shortcut {
-        key: key_str.to_string(),
-        modifiers,
-        action: action_name.to_string(),
-    })
-}
 
     fn parse_action_declaration(
         &mut self,
         _action_name: &str,
-    ) -> Result<(Option<super::ActionMetadata>, Vec<Assignment>), Diagnostic> {
+    ) -> Result<(Option<super::ActionMetadata>, Vec<ActionStatement>), Diagnostic> {
         if self.at_symbol(';') {
             self.advance();
             return Ok((None, Vec::new()));
@@ -2044,6 +2328,13 @@ impl Parser {
         let mut meta = super::ActionMetadata::default();
         let mut has_meta = false;
         let mut statements = Vec::new();
+        let mut file_dialog_operation = None;
+        let mut file_dialog_binding = None;
+        let mut file_dialog_title = None;
+        let mut file_dialog_filter = None;
+        let mut file_dialog_extensions = Vec::new();
+        let mut file_dialog_directory = None;
+        let mut file_dialog_file_name = None;
 
         self.allow_modifier_expressions = true;
         let prev = self.allow_modifier_expressions;
@@ -2053,13 +2344,32 @@ impl Parser {
             let is_meta_field = if let TokenKind::Ident(ref id) = self.current().kind {
                 matches!(
                     id.as_str(),
-                    "shortcut" | "palette" | "context_menu" | "label" | "description" | "undo" | "redo"
+                    "shortcut"
+                        | "palette"
+                        | "context_menu"
+                        | "label"
+                        | "description"
+                        | "undo"
+                        | "redo"
+                        | "file_dialog"
+                        | "bind"
+                        | "title"
+                        | "filter"
+                        | "extensions"
+                        | "directory"
+                        | "file_name"
                 )
             } else {
                 false
             };
 
-            if is_meta_field && self.tokens.get(self.cursor + 1).map(|t| t.kind == TokenKind::Symbol(':')).unwrap_or(false) {
+            if is_meta_field
+                && self
+                    .tokens
+                    .get(self.cursor + 1)
+                    .map(|t| t.kind == TokenKind::Symbol(':'))
+                    .unwrap_or(false)
+            {
                 let key = self.take_ident("metadata key")?;
                 self.expect_symbol(':')?;
                 has_meta = true;
@@ -2084,6 +2394,49 @@ impl Parser {
                         let redo_act = self.take_ident("redo action name")?;
                         meta.redo_action = Some(redo_act);
                     }
+                    "file_dialog" => {
+                        file_dialog_operation =
+                            Some(match self.take_ident("file dialog operation")?.as_str() {
+                                "pick_file" => super::FileDialogOperation::PickFile,
+                                "save_file" => super::FileDialogOperation::SaveFile,
+                                "pick_folder" => super::FileDialogOperation::PickFolder,
+                                _ => {
+                                    return Err(self.error_here(
+                                        "file_dialog must be pick_file, save_file, or pick_folder",
+                                    ));
+                                }
+                            });
+                    }
+                    "bind" => {
+                        file_dialog_binding = Some(self.take_path("file dialog result binding")?);
+                    }
+                    "title" => file_dialog_title = Some(self.take_string("file dialog title")?),
+                    "filter" => {
+                        file_dialog_filter = Some(self.take_string("file dialog filter name")?);
+                    }
+                    "extensions" => {
+                        file_dialog_extensions = self
+                            .take_string("comma-separated file extensions")?
+                            .split(',')
+                            .map(|extension| extension.trim().trim_start_matches('.').to_owned())
+                            .filter(|extension| !extension.is_empty())
+                            .collect();
+                        if file_dialog_extensions.iter().any(|extension| {
+                            !extension.bytes().all(|byte| {
+                                byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+                            })
+                        }) {
+                            return Err(self.error_here(
+                                "file dialog extensions must contain only ASCII letters, digits, `_`, or `-`",
+                            ));
+                        }
+                    }
+                    "directory" => {
+                        file_dialog_directory = Some(self.take_string("initial directory")?);
+                    }
+                    "file_name" => {
+                        file_dialog_file_name = Some(self.take_string("default file name")?);
+                    }
                     "palette" => {
                         meta.palette = self.take_bool("palette")?;
                     }
@@ -2097,29 +2450,121 @@ impl Parser {
                     self.advance();
                 }
             } else {
-                statements.push(self.parse_assignment()?);
+                statements.push(self.parse_action_statement()?);
             }
         }
         self.expect_symbol('}')?;
         self.allow_modifier_expressions = prev;
+        if let Some(operation) = file_dialog_operation {
+            if !statements.is_empty() {
+                return Err(self.error_here("native file dialog actions may contain metadata only"));
+            }
+            let binding = file_dialog_binding.ok_or_else(|| {
+                self.error_here("file_dialog action requires `bind: result_path`")
+            })?;
+            if !self.host_bindings.contains(&binding) {
+                return Err(self.error_here(format!(
+                    "file dialog result `{binding}` must be a top-level `bind`"
+                )));
+            }
+            let Some(AmeType::Optional(ScalarType::String)) = self.visible_types.get(&binding)
+            else {
+                return Err(self.error_here(format!(
+                    "file dialog result `{binding}` must have type String?"
+                )));
+            };
+            if matches!(
+                operation,
+                super::FileDialogOperation::PickFile | super::FileDialogOperation::SaveFile
+            ) && (file_dialog_filter.is_some() != !file_dialog_extensions.is_empty())
+            {
+                return Err(self.error_here("file filters require both `filter` and `extensions`"));
+            }
+            if operation == super::FileDialogOperation::PickFolder
+                && (file_dialog_filter.is_some() || !file_dialog_extensions.is_empty())
+            {
+                return Err(self.error_here("pick_folder does not accept file filters"));
+            }
+            meta.file_dialog = Some(super::FileDialogAction {
+                operation,
+                binding,
+                title: file_dialog_title,
+                filter_name: file_dialog_filter,
+                extensions: file_dialog_extensions,
+                directory: file_dialog_directory,
+                file_name: file_dialog_file_name,
+            });
+            has_meta = true;
+        } else if file_dialog_binding.is_some()
+            || file_dialog_title.is_some()
+            || file_dialog_filter.is_some()
+            || !file_dialog_extensions.is_empty()
+            || file_dialog_directory.is_some()
+            || file_dialog_file_name.is_some()
+        {
+            return Err(self.error_here("file dialog options require `file_dialog: ...`"));
+        }
         Ok((if has_meta { Some(meta) } else { None }, statements))
     }
 
-
-
-    fn parse_action_body_after_open(&mut self) -> Result<Vec<Assignment>, Diagnostic> {
+    fn parse_action_body_after_open(&mut self) -> Result<Vec<ActionStatement>, Diagnostic> {
         let previous = self.allow_modifier_expressions;
         self.allow_modifier_expressions = true;
         let mut statements = Vec::new();
         let result = (|| {
             while !self.at_symbol('}') {
-                statements.push(self.parse_assignment()?);
+                statements.push(self.parse_action_statement()?);
             }
             self.expect_symbol('}')?;
             Ok(statements)
         })();
         self.allow_modifier_expressions = previous;
         result
+    }
+
+    fn parse_action_statement(&mut self) -> Result<ActionStatement, Diagnostic> {
+        if !matches!(&self.current().kind, TokenKind::Ident(keyword) if keyword == "if") {
+            return self.parse_assignment().map(ActionStatement::Assignment);
+        }
+        if self.recursion_depth >= 128 {
+            return Err(self.error_here("action nesting exceeds the 128-level limit"));
+        }
+        self.recursion_depth += 1;
+        let result = self.parse_if_action_statement();
+        self.recursion_depth -= 1;
+        result
+    }
+
+    fn parse_if_action_statement(&mut self) -> Result<ActionStatement, Diagnostic> {
+        self.expect_keyword("if")?;
+        let condition = self.parse_expression()?;
+        let then_branch = self.parse_action_statement_block()?;
+        let else_branch = if matches!(&self.current().kind, TokenKind::Ident(keyword) if keyword == "else")
+        {
+            self.advance();
+            if matches!(&self.current().kind, TokenKind::Ident(keyword) if keyword == "if") {
+                vec![self.parse_action_statement()?]
+            } else {
+                self.parse_action_statement_block()?
+            }
+        } else {
+            Vec::new()
+        };
+        Ok(ActionStatement::If {
+            condition,
+            then_branch,
+            else_branch,
+        })
+    }
+
+    fn parse_action_statement_block(&mut self) -> Result<Vec<ActionStatement>, Diagnostic> {
+        self.expect_symbol('{')?;
+        let mut statements = Vec::new();
+        while !self.at_symbol('}') {
+            statements.push(self.parse_action_statement()?);
+        }
+        self.expect_symbol('}')?;
+        Ok(statements)
     }
 
     fn parse_assignment(&mut self) -> Result<Assignment, Diagnostic> {
@@ -2379,7 +2824,9 @@ impl Parser {
                             delay_ms = Some(self.take_u32("tooltip delay in milliseconds")?);
                         }
                         other => {
-                            return Err(self.error_here(format!("unknown tooltip option `{other}`; expected `shortcut` or `delay`")));
+                            return Err(self.error_here(format!(
+                                "unknown tooltip option `{other}`; expected `shortcut` or `delay`"
+                            )));
                         }
                     }
                 }
@@ -2448,18 +2895,152 @@ impl Parser {
                     Widget::Opacity { .. } => {
                         return Err(self.error_at(line, column, "`.animate(...)` is repeated"));
                     }
+                    Widget::Scale { animation, .. } if animation.is_none() => {
+                        *animation = Some(AnimationSpec::new(duration_ms, easing));
+                    }
+                    Widget::Scale { .. } => {
+                        return Err(self.error_at(line, column, "`.animate(...)` is repeated"));
+                    }
                     _ => {
                         return Err(self.error_at(
                             line,
                             column,
-                            "`.animate(...)` currently applies to SplitPane or opacity",
+                            "`.animate(...)` currently applies to SplitPane, opacity, or scale",
                         ));
                     }
                 }
                 continue;
             }
+            if modifier == "scale" {
+                self.expect_symbol('(')?;
+                let factor = self.parse_expression()?;
+                self.expect_symbol(')')?;
+                widget = Widget::Scale {
+                    factor,
+                    animation: None,
+                    child: Box::new(widget),
+                };
+                continue;
+            }
             self.expect_symbol('(')?;
             match modifier.as_str() {
+                "italic" | "underline" => {
+                    self.expect_symbol(')')?;
+                    let style = if modifier == "italic" {
+                        crate::view::TextSpanStyle::Emphasis
+                    } else {
+                        crate::view::TextSpanStyle::Underline
+                    };
+                    if let Widget::TextDecoration { style: current, .. } = &mut widget {
+                        // Keep italics and underlining independently composable so modifier order
+                        // does not discard one of the requested text treatments.
+                        *current = Some(match (*current, style) {
+                            (None, style) => style,
+                            (
+                                Some(crate::view::TextSpanStyle::Emphasis),
+                                crate::view::TextSpanStyle::Underline,
+                            )
+                            | (
+                                Some(crate::view::TextSpanStyle::Underline),
+                                crate::view::TextSpanStyle::Emphasis,
+                            ) => crate::view::TextSpanStyle::EmphasisUnderline,
+                            _ => {
+                                return Err(self.error_at(
+                                    line,
+                                    column,
+                                    "italic or underline is already specified",
+                                ));
+                            }
+                        });
+                    } else if supports_text_decoration(&widget) {
+                        widget = Widget::TextDecoration {
+                            style: Some(style),
+                            letter_spacing: None,
+                            font_family: None,
+                            role: text_role_for_decoration(&widget),
+                            child: Box::new(widget),
+                        };
+                    } else {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            format!("`.{modifier}()` can only modify plain Text"),
+                        ));
+                    }
+                }
+                "letter_spacing" => {
+                    let spacing = self.take_i32("letter spacing")?;
+                    self.expect_symbol(')')?;
+                    if !(-10..=100).contains(&spacing) {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "letter spacing must be between -10 and 100 logical pixels",
+                        ));
+                    }
+                    if let Widget::TextDecoration { letter_spacing, .. } = &mut widget {
+                        if letter_spacing.is_some() {
+                            return Err(self.error_at(
+                                line,
+                                column,
+                                "letter spacing is already specified",
+                            ));
+                        }
+                        *letter_spacing = Some(spacing as i16);
+                    } else if supports_text_decoration(&widget) {
+                        widget = Widget::TextDecoration {
+                            style: None,
+                            letter_spacing: Some(spacing as i16),
+                            font_family: None,
+                            role: text_role_for_decoration(&widget),
+                            child: Box::new(widget),
+                        };
+                    } else {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "`.letter_spacing()` can only modify plain Text",
+                        ));
+                    }
+                }
+                "font_family" => {
+                    let family = self.take_string("font family")?;
+                    self.expect_symbol(')')?;
+                    if family.trim().is_empty()
+                        || family.len() > 128
+                        || family.chars().any(char::is_control)
+                    {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "font family must be a non-empty name of at most 128 bytes",
+                        ));
+                    }
+                    if let Widget::TextDecoration { font_family, .. } = &mut widget {
+                        if font_family.is_some() {
+                            return Err(self.error_at(
+                                line,
+                                column,
+                                "font family is already specified",
+                            ));
+                        }
+                        *font_family = Some(family);
+                    } else if supports_text_decoration(&widget) {
+                        widget = Widget::TextDecoration {
+                            style: None,
+                            letter_spacing: None,
+                            font_family: Some(family),
+                            role: text_role_for_decoration(&widget),
+                            child: Box::new(widget),
+                        };
+                    } else {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "`.font_family()` can only modify plain Text",
+                        ));
+                    }
+                }
                 "card" => {
                     self.expect_symbol(')')?;
                     widget = Widget::Card(vec![widget]);
@@ -2518,6 +3099,76 @@ impl Parser {
                     widget = Widget::Frame {
                         width,
                         height,
+                        child: Box::new(widget),
+                    };
+                }
+                "relative_frame" => {
+                    let mut height = None;
+                    let mut min_height = None;
+                    let mut max_height = None;
+                    while !self.at_symbol(')') {
+                        let (field_line, field_column) = self.location();
+                        let field = self.take_ident("relative frame dimension or height bound")?;
+                        self.expect_symbol(':')?;
+                        match field.as_str() {
+                            "height" => {
+                                if height.replace(self.parse_expression()?).is_some() {
+                                    return Err(self.error_at(
+                                        field_line,
+                                        field_column,
+                                        "duplicate relative frame dimension `height`",
+                                    ));
+                                }
+                            }
+                            "min_height" | "max_height" => {
+                                let value = self.take_u32("relative frame height bound")?;
+                                let slot = if field == "min_height" {
+                                    &mut min_height
+                                } else {
+                                    &mut max_height
+                                };
+                                if slot.replace(value).is_some() {
+                                    return Err(self.error_at(
+                                        field_line,
+                                        field_column,
+                                        format!("duplicate relative frame `{field}`"),
+                                    ));
+                                }
+                            }
+                            _ => {
+                                return Err(self.error_at(
+                                    field_line,
+                                    field_column,
+                                    "relative_frame currently accepts `height`, `min_height`, and `max_height`",
+                                ));
+                            }
+                        }
+                        if !self.at_symbol(')') {
+                            self.expect_symbol(',')?;
+                        }
+                    }
+                    let Some(height) = height else {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "relative_frame requires `height`",
+                        ));
+                    };
+                    if min_height.is_some_and(|value| value == 0 || value > 32_768)
+                        || max_height.is_some_and(|value| value == 0 || value > 32_768)
+                        || matches!((min_height, max_height), (Some(min), Some(max)) if min > max)
+                    {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "relative_frame height bounds must be 1..=32768 and min_height must not exceed max_height",
+                        ));
+                    }
+                    self.expect_symbol(')')?;
+                    widget = Widget::RelativeFrame {
+                        height,
+                        min_height,
+                        max_height,
                         child: Box::new(widget),
                     };
                 }
@@ -2611,29 +3262,95 @@ impl Parser {
                         other => return Err(self.error_at(line, column, format!("unknown text weight `{other}`; expected regular, medium, semibold, or bold"))),
                     };
                     self.expect_symbol(')')?;
-                    if !matches!(widget, Widget::Text(_) | Widget::TextSized { .. } | Widget::TextSecondary(_) | Widget::TextSecondarySized(..) | Widget::TextAccent(_) | Widget::TextAccentSized(..) | Widget::TextExpression(_) | Widget::TextExpressionSized { .. } | Widget::TextExpressionSecondary(_) | Widget::TextExpressionSecondarySized(..) | Widget::TextExpressionAccent(_) | Widget::TextExpressionAccentSized(..) | Widget::TextContrast { .. }) {
-                        return Err(self.error_at(line, column, "`.weight(...)` can only modify Text"));
+                    if !matches!(
+                        widget,
+                        Widget::Text(_)
+                            | Widget::TextSized { .. }
+                            | Widget::TextSecondary(_)
+                            | Widget::TextSecondarySized(..)
+                            | Widget::TextAccent(_)
+                            | Widget::TextAccentSized(..)
+                            | Widget::TextExpression(_)
+                            | Widget::TextExpressionSized { .. }
+                            | Widget::TextExpressionSecondary(_)
+                            | Widget::TextExpressionSecondarySized(..)
+                            | Widget::TextExpressionAccent(_)
+                            | Widget::TextExpressionAccentSized(..)
+                            | Widget::TextContrast { .. }
+                    ) {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "`.weight(...)` can only modify Text",
+                        ));
                     }
                     // Keep weight as an explicit AST wrapper so the lowering
                     // path preserves the original text role and interpolation.
-                    widget = Widget::TextWeight { weight, child: Box::new(widget) };
+                    widget = Widget::TextWeight {
+                        weight,
+                        child: Box::new(widget),
+                    };
                 }
                 "contrast" => {
-                    let contrast = match self.take_ident("text contrast")?.as_str() {
-                        "high" => TextContrast::High,
-                        "medium" => TextContrast::Medium,
-                        "low" => TextContrast::Low,
-                        other => return Err(self.error_at(line, column, format!("unknown text contrast `{other}`; expected high, medium, or low"))),
-                    };
+                    let contrast =
+                        match self.take_ident("text contrast")?.as_str() {
+                            "high" => TextContrast::High,
+                            "medium" => TextContrast::Medium,
+                            "low" => TextContrast::Low,
+                            other => return Err(self.error_at(
+                                line,
+                                column,
+                                format!(
+                                    "unknown text contrast `{other}`; expected high, medium, or low"
+                                ),
+                            )),
+                        };
                     self.expect_symbol(')')?;
-                    if !matches!(widget, Widget::Text(_) | Widget::TextSized { .. } | Widget::TextSecondary(_) | Widget::TextSecondarySized(..) | Widget::TextAccent(_) | Widget::TextAccentSized(..) | Widget::TextExpression(_) | Widget::TextExpressionSized { .. } | Widget::TextExpressionSecondary(_) | Widget::TextExpressionSecondarySized(..) | Widget::TextExpressionAccent(_) | Widget::TextExpressionAccentSized(..) | Widget::TextWeight { .. }) {
-                        return Err(self.error_at(line, column, "`.contrast(...)` can only modify Text"));
+                    if !matches!(
+                        widget,
+                        Widget::Text(_)
+                            | Widget::TextSized { .. }
+                            | Widget::TextSecondary(_)
+                            | Widget::TextSecondarySized(..)
+                            | Widget::TextAccent(_)
+                            | Widget::TextAccentSized(..)
+                            | Widget::TextExpression(_)
+                            | Widget::TextExpressionSized { .. }
+                            | Widget::TextExpressionSecondary(_)
+                            | Widget::TextExpressionSecondarySized(..)
+                            | Widget::TextExpressionAccent(_)
+                            | Widget::TextExpressionAccentSized(..)
+                            | Widget::TextWeight { .. }
+                    ) {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "`.contrast(...)` can only modify Text",
+                        ));
                     }
-                    widget = Widget::TextContrast { contrast, child: Box::new(widget) };
+                    widget = Widget::TextContrast {
+                        contrast,
+                        child: Box::new(widget),
+                    };
                 }
                 "secondary" => {
                     self.expect_symbol(')')?;
                     widget = match widget {
+                        Widget::TextDecoration {
+                            style,
+                            letter_spacing,
+                            font_family,
+                            child,
+                            ..
+                        } => Widget::TextDecoration {
+                            style,
+                            letter_spacing,
+                            font_family,
+                            // The semantic role must survive whether it appears
+                            // before or after the inline text decorations.
+                            role: Some(crate::view::TextRole::Caption),
+                            child,
+                        },
                         Widget::Text(text) | Widget::TextSecondary(text) => {
                             Widget::TextSecondary(text)
                         }
@@ -2661,6 +3378,20 @@ impl Parser {
                 "accent" => {
                     self.expect_symbol(')')?;
                     widget = match widget {
+                        Widget::TextDecoration {
+                            style,
+                            letter_spacing,
+                            font_family,
+                            child,
+                            ..
+                        } => Widget::TextDecoration {
+                            style,
+                            letter_spacing,
+                            font_family,
+                            // Preserve the accent role across modifier order.
+                            role: Some(crate::view::TextRole::Accent),
+                            child,
+                        },
                         Widget::Text(text) | Widget::TextAccent(text) => Widget::TextAccent(text),
                         Widget::TextSized { template, size }
                         | Widget::TextAccentSized(template, size) => {
@@ -2694,7 +3425,9 @@ impl Parser {
                                 trap = self.take_bool("focus trap boolean")?;
                             }
                             other => {
-                                return Err(self.error_here(format!("unknown focus_scope option `{other}`; expected `trap`")));
+                                return Err(self.error_here(format!(
+                                    "unknown focus_scope option `{other}`; expected `trap`"
+                                )));
                             }
                         }
                         if self.at_symbol(',') {
@@ -2742,7 +3475,9 @@ impl Parser {
                     let mut preserve_aspect = false;
                     let mut snap_grid = None;
                     while !self.at_symbol(')') {
-                        let prop = self.take_ident("transformable option (handles, preserve_aspect, snap_grid)")?;
+                        let prop = self.take_ident(
+                            "transformable option (handles, preserve_aspect, snap_grid)",
+                        )?;
                         self.expect_symbol(':')?;
                         match prop.as_str() {
                             "handles" => {
@@ -2759,14 +3494,19 @@ impl Parser {
                             }
                             "aspect_ratio" | "preserve_aspect" => {
                                 preserve_aspect = true;
-                                if matches!(&self.current().kind, TokenKind::Ident(w) if w == "preserve") {
+                                if matches!(&self.current().kind, TokenKind::Ident(w) if w == "preserve")
+                                {
                                     self.advance();
                                 }
                             }
                             "snap" | "snap_grid" => {
                                 snap_grid = Some(self.take_u32("snap grid size")?);
                             }
-                            other => return Err(self.error_here(format!("unknown transformable option `{other}`"))),
+                            other => {
+                                return Err(self.error_here(format!(
+                                    "unknown transformable option `{other}`"
+                                )));
+                            }
                         }
                         if self.at_symbol(',') {
                             self.advance();
@@ -2786,12 +3526,20 @@ impl Parser {
                     let mut on_success = None;
                     let mut on_failure = None;
                     while !self.at_symbol(')') {
-                        let prop = self.take_ident("notification option (on_success, on_failure)")?;
+                        let prop =
+                            self.take_ident("notification option (on_success, on_failure)")?;
                         self.expect_symbol(':')?;
                         match prop.as_str() {
-                            "on_success" => on_success = Some(self.take_string("success toast message")?),
-                            "on_failure" => on_failure = Some(self.take_string("failure alert message")?),
-                            other => return Err(self.error_here(format!("unknown notification option `{other}`"))),
+                            "on_success" => {
+                                on_success = Some(self.take_string("success toast message")?)
+                            }
+                            "on_failure" => {
+                                on_failure = Some(self.take_string("failure alert message")?)
+                            }
+                            other => {
+                                return Err(self
+                                    .error_here(format!("unknown notification option `{other}`")));
+                            }
                         }
                         if self.at_symbol(',') {
                             self.advance();
@@ -2844,18 +3592,20 @@ impl Parser {
                     self.advance();
                     self.expect_keyword("align_items")?;
                     self.expect_symbol(':')?;
-                    Some(match self.take_ident("stack cross-axis alignment")?.as_str() {
-                        "start" | "top" | "leading" => CrossAlignment::Start,
-                        "center" => CrossAlignment::Center,
-                        "end" | "bottom" | "trailing" => CrossAlignment::End,
-                        "stretch" => CrossAlignment::Stretch,
-                        "baseline" => CrossAlignment::Baseline,
-                        other => {
-                            return Err(self.error_here(format!(
-                                "unknown stack alignment `{other}`"
-                            )));
-                        }
-                    })
+                    Some(
+                        match self.take_ident("stack cross-axis alignment")?.as_str() {
+                            "start" | "top" | "leading" => CrossAlignment::Start,
+                            "center" => CrossAlignment::Center,
+                            "end" | "bottom" | "trailing" => CrossAlignment::End,
+                            "stretch" => CrossAlignment::Stretch,
+                            "baseline" => CrossAlignment::Baseline,
+                            other => {
+                                return Err(
+                                    self.error_here(format!("unknown stack alignment `{other}`"))
+                                );
+                            }
+                        },
+                    )
                 } else {
                     None
                 };
@@ -2996,6 +3746,139 @@ impl Parser {
                     second: Box::new(second),
                 })
             }
+            "MultiSplit" => {
+                self.expect_symbol('(')?;
+                let axis = match self
+                    .take_ident("multi-split axis (Horizontal or Vertical)")?
+                    .as_str()
+                {
+                    "Horizontal" => StackAxis::Horizontal,
+                    "Vertical" => StackAxis::Vertical,
+                    _ => {
+                        return Err(
+                            self.error_here("multi-split axis must be Horizontal or Vertical")
+                        );
+                    }
+                };
+                self.expect_symbol(',')?;
+                self.expect_keyword("action")?;
+                self.expect_symbol(':')?;
+                let action = self.take_ident("multi-split divider action")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("ratios")?;
+                self.expect_symbol(':')?;
+                self.expect_symbol('[')?;
+                let mut ratio_bindings = Vec::new();
+                let mut seen_ratios = HashSet::new();
+                while !self.at_symbol(']') {
+                    let binding = self.take_control_binding("Float divider ratio binding")?;
+                    if !seen_ratios.insert(binding.clone()) {
+                        return Err(self.error_here(format!(
+                            "MultiSplit divider ratio binding `{binding}` is repeated"
+                        )));
+                    }
+                    ratio_bindings.push(binding);
+                    if self.at_symbol(']') {
+                        break;
+                    }
+                    self.expect_symbol(',')?;
+                }
+                self.expect_symbol(']')?;
+                self.expect_symbol(')')?;
+                let children = self.parse_widget_block_children()?;
+                if children.len() < 2 {
+                    return Err(self.error_here("MultiSplit requires at least two panes"));
+                }
+                if children.len() != ratio_bindings.len() + 1 {
+                    return Err(self.error_here(format!(
+                        "MultiSplit requires one fewer divider ratio than panes (got {} panes and {} ratios)",
+                        children.len(),
+                        ratio_bindings.len()
+                    )));
+                }
+                Ok(Widget::MultiSplit {
+                    axis,
+                    action,
+                    ratio_bindings,
+                    children,
+                })
+            }
+            "AttachedButton" => {
+                self.expect_symbol('(')?;
+                let label = self.take_string("attached button label")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("action")?;
+                self.expect_symbol(':')?;
+                let action = self.take_ident("attached button action")?;
+                self.expect_symbol(')')?;
+                let mut children = self.parse_widget_block_children()?;
+                if children.len() != 1 {
+                    return Err(self.error_here(
+                        "AttachedButton requires exactly one input or content widget",
+                    ));
+                }
+                Ok(Widget::AttachedButton {
+                    label,
+                    action,
+                    child: Box::new(
+                        children
+                            .pop()
+                            .ok_or_else(|| self.error_here("missing AttachedButton child"))?,
+                    ),
+                })
+            }
+            "SettingsSection" => {
+                self.expect_symbol('(')?;
+                let title = self.take_string("settings section title")?;
+                self.expect_symbol(')')?;
+                let children = self.parse_widget_block_children()?;
+                Ok(Widget::SettingsSection { title, children })
+            }
+            "SettingsCard" => {
+                self.expect_symbol('(')?;
+                let title = self.take_string("settings card title")?;
+                self.expect_symbol(')')?;
+                let children = self.parse_widget_block_children()?;
+                Ok(Widget::SettingsCard { title, children })
+            }
+            "SettingsRow" => {
+                self.expect_symbol('(')?;
+                let label = self.take_string("settings row label")?;
+                let mut label_width = 180;
+                if !self.at_symbol(')') {
+                    self.expect_symbol(',')?;
+                    let (property_line, property_column) = self.location();
+                    let property = self.take_ident("SettingsRow property (`label_width`)")?;
+                    if property != "label_width" {
+                        return Err(self.error_at(
+                            property_line,
+                            property_column,
+                            format!("unknown SettingsRow property `{property}`"),
+                        ));
+                    }
+                    self.expect_symbol(':')?;
+                    label_width = self.take_u32("SettingsRow label width")?;
+                    if !(48..=640).contains(&label_width) {
+                        return Err(self.error_at(
+                            property_line,
+                            property_column,
+                            "SettingsRow label_width must be between 48 and 640",
+                        ));
+                    }
+                    if !self.at_symbol(')') {
+                        return Err(self.error_here(
+                            "SettingsRow accepts only one optional `label_width` property",
+                        ));
+                    }
+                }
+                self.expect_symbol(')')?;
+                let children = self.parse_widget_block_children()?;
+                Ok(Widget::SettingsRow {
+                    label,
+                    label_width,
+                    children,
+                })
+            }
             "Grid" => {
                 self.expect_symbol('(')?;
                 self.expect_keyword("columns")?;
@@ -3063,7 +3946,261 @@ impl Parser {
                 })
             }
             "Center" => Ok(Widget::Center(self.parse_widget_block_children()?)),
-            "Card" => Ok(Widget::Card(self.parse_widget_block_children()?)),
+            "Card" | "Surface" => {
+                let (
+                    padding,
+                    spacing,
+                    hover_color,
+                    hover_border_color,
+                    hover_duration_ms,
+                    hover_easing,
+                    hover_elevation,
+                    hover_strength,
+                    hover_scale,
+                    background_color,
+                    border_color,
+                    radius,
+                    border,
+                ) = if self.at_symbol('(') {
+                    self.expect_symbol('(')?;
+                    let mut padding = None;
+                    let mut spacing = None;
+                    let mut hover_color = None;
+                    let mut hover_border_color = None;
+                    let mut hover_duration_ms = None;
+                    let mut hover_easing = None;
+                    let mut hover_elevation = None;
+                    let mut hover_strength = None;
+                    let mut hover_scale = None;
+                    let mut background_color = None;
+                    let mut border_color = None;
+                    let mut radius = None;
+                    let mut border = None;
+                    while !self.at_symbol(')') {
+                        let property = self.take_ident("Card property")?;
+                        self.expect_symbol(':')?;
+                        match property.as_str() {
+                            "padding" | "spacing" => {
+                                let value = self.take_u32("Card dimension")?;
+                                if value > 256 {
+                                    return Err(self.error_here(
+                                        "Card padding and spacing must be between 0 and 256",
+                                    ));
+                                }
+                                let slot = if property == "padding" {
+                                    &mut padding
+                                } else {
+                                    &mut spacing
+                                };
+                                if slot.replace(value).is_some() {
+                                    return Err(self.error_here(format!(
+                                        "Card property `{property}` is repeated"
+                                    )));
+                                }
+                            }
+                            "hover_color" => {
+                                let value = self.take_string("#RRGGBB hover color")?;
+                                if parse_theme_color(&value).is_none() {
+                                    return Err(self
+                                        .error_here("Card hover_color must be a #RRGGBB string"));
+                                }
+                                if hover_color.replace(value).is_some() {
+                                    return Err(
+                                        self.error_here("Card property `hover_color` is repeated")
+                                    );
+                                }
+                            }
+                            "hover_border_color" => {
+                                let value = self.take_string("#RRGGBB hover border color")?;
+                                if parse_theme_color(&value).is_none() {
+                                    return Err(self.error_here(
+                                        "Card hover_border_color must be a #RRGGBB string",
+                                    ));
+                                }
+                                if hover_border_color.replace(value).is_some() {
+                                    return Err(self.error_here(
+                                        "Card property `hover_border_color` is repeated",
+                                    ));
+                                }
+                            }
+                            "hover_duration_ms" => {
+                                let value = self.take_u32("Card hover duration")?;
+                                if !(1..=10_000).contains(&value) {
+                                    return Err(self.error_here(
+                                        "Card hover_duration_ms must be between 1 and 10000",
+                                    ));
+                                }
+                                if hover_duration_ms.replace(value).is_some() {
+                                    return Err(self.error_here(
+                                        "Card property `hover_duration_ms` is repeated",
+                                    ));
+                                }
+                            }
+                            "hover_easing" => {
+                                let (line, column) = self.location();
+                                let easing = match self.take_ident("Card hover easing")?.as_str() {
+                                    "linear" => Easing::Linear,
+                                    "ease_in" => Easing::EaseIn,
+                                    "ease_out" => Easing::EaseOut,
+                                    "ease_in_out" => Easing::EaseInOut,
+                                    _ => {
+                                        return Err(self.error_at(
+                                            line,
+                                            column,
+                                            "hover_easing must be linear, ease_in, ease_out, or ease_in_out",
+                                        ));
+                                    }
+                                };
+                                if hover_easing.replace(easing).is_some() {
+                                    return Err(
+                                        self.error_here("Card property `hover_easing` is repeated")
+                                    );
+                                }
+                            }
+                            "hover_elevation" => {
+                                let value = self.take_f64("Card hover elevation")? as f32;
+                                if !value.is_finite() || !(0.0..=64.0).contains(&value) {
+                                    return Err(self.error_here(
+                                        "Card hover_elevation must be between 0 and 64",
+                                    ));
+                                }
+                                if hover_elevation.replace(value).is_some() {
+                                    return Err(self.error_here(
+                                        "Card property `hover_elevation` is repeated",
+                                    ));
+                                }
+                            }
+                            "background" | "border_color" => {
+                                let value = self.take_string("#RRGGBB surface color")?;
+                                if parse_theme_color(&value).is_none() {
+                                    return Err(self.error_here(format!(
+                                        "Card {property} must be a #RRGGBB string"
+                                    )));
+                                }
+                                let slot = if property == "background" {
+                                    &mut background_color
+                                } else {
+                                    &mut border_color
+                                };
+                                if slot.replace(value).is_some() {
+                                    return Err(self.error_here(format!(
+                                        "Card property `{property}` is repeated"
+                                    )));
+                                }
+                            }
+                            "radius" => {
+                                let value = self.take_f64("surface radius")? as f32;
+                                if !value.is_finite() || !(0.0..=256.0).contains(&value) {
+                                    return Err(
+                                        self.error_here("Card radius must be between 0 and 256")
+                                    );
+                                }
+                                if radius.replace(value).is_some() {
+                                    return Err(
+                                        self.error_here("Card property `radius` is repeated")
+                                    );
+                                }
+                            }
+                            "border" => {
+                                let value = self.take_bool("surface border flag")?;
+                                if border.replace(value).is_some() {
+                                    return Err(
+                                        self.error_here("Card property `border` is repeated")
+                                    );
+                                }
+                            }
+                            "hover_strength" => {
+                                let value = self.take_f64("Card hover strength")? as f32;
+                                if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+                                    return Err(self.error_here(
+                                        "Card hover_strength must be between 0.0 and 1.0",
+                                    ));
+                                }
+                                if hover_strength.replace(value).is_some() {
+                                    return Err(self
+                                        .error_here("Card property `hover_strength` is repeated"));
+                                }
+                            }
+                            "hover_scale" => {
+                                let value = self.take_f64("Card hover scale")? as f32;
+                                if !value.is_finite() || !(0.8..=1.2).contains(&value) {
+                                    return Err(self.error_here(
+                                        "Card hover_scale must be between 0.8 and 1.2",
+                                    ));
+                                }
+                                if hover_scale.replace(value).is_some() {
+                                    return Err(
+                                        self.error_here("Card property `hover_scale` is repeated")
+                                    );
+                                }
+                            }
+                            _ => {
+                                return Err(
+                                    self.error_here(format!("unknown Card property `{property}`"))
+                                );
+                            }
+                        }
+                        if !self.at_symbol(')') {
+                            self.expect_symbol(',')?;
+                        }
+                    }
+                    self.expect_symbol(')')?;
+                    (
+                        padding,
+                        spacing,
+                        hover_color,
+                        hover_border_color,
+                        hover_duration_ms,
+                        hover_easing,
+                        hover_elevation,
+                        hover_strength,
+                        hover_scale,
+                        background_color,
+                        border_color,
+                        radius,
+                        border,
+                    )
+                } else {
+                    (
+                        None, None, None, None, None, None, None, None, None, None, None, None,
+                        None,
+                    )
+                };
+                let children = self.parse_widget_block_children()?;
+                if padding.is_some()
+                    || spacing.is_some()
+                    || hover_color.is_some()
+                    || hover_border_color.is_some()
+                    || hover_duration_ms.is_some()
+                    || hover_easing.is_some()
+                    || hover_elevation.is_some()
+                    || hover_strength.is_some()
+                    || hover_scale.is_some()
+                    || background_color.is_some()
+                    || border_color.is_some()
+                    || radius.is_some()
+                    || border.is_some()
+                {
+                    Ok(Widget::CardStyled {
+                        children,
+                        padding,
+                        spacing,
+                        hover_color,
+                        hover_border_color,
+                        hover_duration_ms,
+                        hover_easing,
+                        hover_elevation,
+                        hover_strength,
+                        hover_scale,
+                        background_color,
+                        border_color,
+                        radius,
+                        border,
+                    })
+                } else {
+                    Ok(Widget::Card(children))
+                }
+            }
             "Overlay" => {
                 let dismiss_action = if self.at_symbol('(') {
                     self.expect_symbol('(')?;
@@ -3256,6 +4393,51 @@ impl Parser {
                     action,
                 })
             }
+            "ValueSlider" => {
+                self.expect_symbol('(')?;
+                let binding = self.take_control_binding("Float binding")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("min")?;
+                self.expect_symbol(':')?;
+                let min = self.take_f64("ValueSlider minimum")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("max")?;
+                self.expect_symbol(':')?;
+                let max = self.take_f64("ValueSlider maximum")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("unit")?;
+                self.expect_symbol(':')?;
+                let unit = self.take_string("ValueSlider unit")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("precision")?;
+                self.expect_symbol(':')?;
+                let precision = self.take_u32("ValueSlider decimal precision")?;
+                let action = self.take_control_action(&binding, "ValueSlider change action")?;
+                self.expect_symbol(')')?;
+                if min >= max
+                    || (max - min) > f32::MAX as f64
+                    || min < -(f32::MAX as f64)
+                    || max > f32::MAX as f64
+                {
+                    return Err(self.error_here(
+                        "ValueSlider requires finite bounds representable as f32, with min < max",
+                    ));
+                }
+                if precision > 3 {
+                    return Err(self.error_here("ValueSlider precision must be between 0 and 3"));
+                }
+                if unit.chars().count() > 16 {
+                    return Err(self.error_here("ValueSlider unit must be at most 16 characters"));
+                }
+                Ok(Widget::ValueSlider {
+                    binding,
+                    min,
+                    max,
+                    unit,
+                    precision: precision as u8,
+                    action,
+                })
+            }
             "DragValue" => {
                 self.expect_symbol('(')?;
                 let binding = self.take_path("Float binding")?;
@@ -3289,10 +4471,325 @@ impl Parser {
                     action,
                 })
             }
-            "Select" => {
+            "UnitPicker" => {
+                self.expect_symbol('(')?;
+                let value_binding = self.take_control_binding("Float value binding")?;
+                self.expect_symbol(',')?;
+                let unit_binding = self.take_control_binding("String unit binding")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("min")?;
+                self.expect_symbol(':')?;
+                let min = self.take_f64("UnitPicker minimum")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("max")?;
+                self.expect_symbol(':')?;
+                let max = self.take_f64("UnitPicker maximum")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("value_action")?;
+                self.expect_symbol(':')?;
+                let value_action = self.take_ident("UnitPicker value change action")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("unit_action")?;
+                self.expect_symbol(':')?;
+                let unit_action = self.take_ident("UnitPicker unit change action")?;
+                self.expect_symbol(')')?;
+                if min >= max
+                    || (max - min) > f32::MAX as f64
+                    || min < -(f32::MAX as f64)
+                    || max > f32::MAX as f64
+                {
+                    return Err(self.error_here(
+                        "UnitPicker requires finite bounds representable as f32, with min < max",
+                    ));
+                }
+                self.expect_symbol('{')?;
+                let mut options = Vec::new();
+                let mut ids = HashSet::new();
+                while !self.at_symbol('}') {
+                    let (option_line, option_column) = self.location();
+                    self.expect_keyword("Option")?;
+                    self.expect_symbol('(')?;
+                    let id = self.take_string("unit ID")?;
+                    self.expect_symbol(',')?;
+                    let label = self.take_string("unit label")?;
+                    self.expect_symbol(')')?;
+                    if id.trim().is_empty() || id.chars().count() > 64 {
+                        return Err(self.error_at(
+                            option_line,
+                            option_column,
+                            "unit IDs must contain 1–64 characters",
+                        ));
+                    }
+                    if !ids.insert(id.clone()) {
+                        return Err(self.error_at(
+                            option_line,
+                            option_column,
+                            format!("duplicate unit ID `{id}`"),
+                        ));
+                    }
+                    options.push(SelectOption::new(id, label));
+                    if options.len() > 64 {
+                        return Err(self.error_at(
+                            option_line,
+                            option_column,
+                            "UnitPicker supports at most 64 units",
+                        ));
+                    }
+                }
+                self.expect_symbol('}')?;
+                if options.is_empty() {
+                    return Err(self.error_here("UnitPicker requires at least one Option"));
+                }
+                self.drag_value_actions.insert(value_action.clone());
+                Ok(Widget::UnitPicker {
+                    value_binding,
+                    unit_binding,
+                    min,
+                    max,
+                    value_action,
+                    unit_action,
+                    options,
+                })
+            }
+            "ColorSwatches" => {
+                self.expect_symbol('(')?;
+                self.expect_keyword("selected")?;
+                self.expect_symbol(':')?;
+                let binding = self.take_control_binding("String color binding")?;
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let mut colors = Vec::new();
+                let mut seen = HashSet::new();
+                while !self.at_symbol('}') {
+                    let (line, column) = self.location();
+                    self.expect_keyword("Swatch")?;
+                    self.expect_symbol('(')?;
+                    let color = self.take_string("#RRGGBB swatch color")?;
+                    self.expect_symbol(')')?;
+                    if parse_theme_color(&color).is_none() {
+                        return Err(self.error_at(line, column, "Swatch color must be #RRGGBB"));
+                    }
+                    if !seen.insert(color.to_ascii_uppercase()) {
+                        return Err(self.error_at(line, column, "duplicate ColorSwatches color"));
+                    }
+                    colors.push(color);
+                    if colors.len() > 32 {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "ColorSwatches supports at most 32 colors",
+                        ));
+                    }
+                }
+                self.expect_symbol('}')?;
+                if colors.is_empty() {
+                    return Err(self.error_here("ColorSwatches requires at least one Swatch"));
+                }
+                Ok(Widget::ColorSwatches { binding, colors })
+            }
+            "ShortcutEditor" => {
+                self.expect_symbol('(')?;
+                self.expect_keyword("category")?;
+                self.expect_symbol(':')?;
+                let category_binding = self.take_control_binding("String category binding")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("search")?;
+                self.expect_symbol(':')?;
+                let search_binding = self.take_control_binding("String search binding")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("reset_action")?;
+                self.expect_symbol(':')?;
+                let reset_action = self.take_ident("reset action")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("import_action")?;
+                self.expect_symbol(':')?;
+                let import_action = self.take_ident("import action")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("export_action")?;
+                self.expect_symbol(':')?;
+                let export_action = self.take_ident("export action")?;
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let mut categories = Vec::new();
+                let mut category_ids = HashSet::new();
+                let mut binding_ids = HashSet::new();
+                while !self.at_symbol('}') {
+                    let (line, column) = self.location();
+                    self.expect_keyword("ShortcutCategory")?;
+                    self.expect_symbol('(')?;
+                    let id = self.take_string("shortcut category ID")?;
+                    self.expect_symbol(',')?;
+                    let label = self.take_string("shortcut category label")?;
+                    self.expect_symbol(')')?;
+                    if id.trim().is_empty() || id == "all" || id.chars().count() > 64 {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "shortcut category IDs must contain 1–64 characters and cannot be `all`",
+                        ));
+                    }
+                    if !category_ids.insert(id.clone()) {
+                        return Err(self.error_at(line, column, "duplicate shortcut category ID"));
+                    }
+                    let mut groups = Vec::new();
+                    self.expect_symbol('{')?;
+                    while !self.at_symbol('}') {
+                        let (group_line, group_column) = self.location();
+                        self.expect_keyword("ShortcutGroup")?;
+                        self.expect_symbol('(')?;
+                        let title = self.take_string("shortcut group title")?;
+                        self.expect_symbol(')')?;
+                        let mut bindings = Vec::new();
+                        self.expect_symbol('{')?;
+                        while !self.at_symbol('}') {
+                            let (binding_line, binding_column) = self.location();
+                            self.expect_keyword("Keybinding")?;
+                            self.expect_symbol('(')?;
+                            let binding_id = self.take_string("keybinding ID")?;
+                            self.expect_symbol(',')?;
+                            let binding_label = self.take_string("keybinding label")?;
+                            self.expect_symbol(',')?;
+                            let binding = self.take_control_binding("String shortcut binding")?;
+                            self.shortcut_bindings.insert(binding.clone());
+                            self.expect_symbol(',')?;
+                            self.expect_keyword("record_action")?;
+                            self.expect_symbol(':')?;
+                            let record_action = self.take_ident("key recording action")?;
+                            self.expect_symbol(')')?;
+                            if binding_id.trim().is_empty()
+                                || binding_id.chars().count() > 128
+                                || !binding_ids.insert(binding_id.clone())
+                            {
+                                return Err(self.error_at(
+                                    binding_line,
+                                    binding_column,
+                                    "keybinding IDs must be unique and contain 1–128 characters",
+                                ));
+                            }
+                            if binding_label.trim().is_empty()
+                                || binding_label.chars().count() > 256
+                            {
+                                return Err(self.error_at(
+                                    binding_line,
+                                    binding_column,
+                                    "keybinding labels must contain 1–256 characters",
+                                ));
+                            }
+                            bindings.push(ShortcutEditorBinding {
+                                id: binding_id,
+                                label: binding_label,
+                                binding,
+                                record_action,
+                            });
+                        }
+                        self.expect_symbol('}')?;
+                        if title.trim().is_empty()
+                            || title.chars().count() > 128
+                            || bindings.is_empty()
+                        {
+                            return Err(self.error_at(
+                                group_line,
+                                group_column,
+                                "shortcut groups need a 1–128 character title and at least one Keybinding",
+                            ));
+                        }
+                        groups.push(ShortcutEditorGroup { title, bindings });
+                    }
+                    self.expect_symbol('}')?;
+                    if label.trim().is_empty() || label.chars().count() > 128 || groups.is_empty() {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "shortcut categories need a 1–128 character label and at least one group",
+                        ));
+                    }
+                    categories.push(ShortcutEditorCategory { id, label, groups });
+                    if categories.len() > 64 {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "ShortcutEditor supports at most 64 categories",
+                        ));
+                    }
+                }
+                self.expect_symbol('}')?;
+                if categories.is_empty() {
+                    return Err(
+                        self.error_here("ShortcutEditor requires at least one ShortcutCategory")
+                    );
+                }
+                Ok(Widget::ShortcutEditor {
+                    category_binding,
+                    search_binding,
+                    reset_action,
+                    import_action,
+                    export_action,
+                    categories,
+                })
+            }
+            "AdaptiveLabel" => {
+                self.expect_symbol('(')?;
+                let full_label = self.take_string("full adaptive label")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("compact")?;
+                self.expect_symbol(':')?;
+                let compact_label = self.take_string("compact adaptive label")?;
+                let breakpoint = if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("breakpoint")?;
+                    self.expect_symbol(':')?;
+                    self.take_u32("adaptive label breakpoint")?
+                } else {
+                    240
+                };
+                self.expect_symbol(')')?;
+                if !(96..=2048).contains(&breakpoint) {
+                    return Err(self.error_here(
+                        "AdaptiveLabel breakpoint must be between 96 and 2048 logical pixels",
+                    ));
+                }
+                if full_label.trim().is_empty()
+                    || compact_label.trim().is_empty()
+                    || full_label.chars().count() > 256
+                    || compact_label.chars().count() > 256
+                {
+                    return Err(self.error_here(
+                        "AdaptiveLabel full and compact labels must contain 1–256 characters",
+                    ));
+                }
+                Ok(Widget::AdaptiveLabel {
+                    full_label,
+                    compact_label,
+                    breakpoint,
+                })
+            }
+            // DropdownButton is a semantic alias for Select: it communicates
+            // command-style choices while reusing the same runtime behavior.
+            "Select" | "DropdownButton" => {
                 self.expect_symbol('(')?;
                 let binding = self.take_control_binding("String selection binding")?;
-                let action = self.take_control_action(&binding, "selection change action")?;
+                // A top-level bind already has an implicit change action. Let
+                // it pass through when the first optional argument is the
+                // search flag instead of mistaking that flag for `action:`.
+                let action = if self.at_symbol(',')
+                    && matches!(
+                        self.tokens.get(self.cursor + 1).map(|token| &token.kind),
+                        Some(TokenKind::Ident(name)) if name == "searchable"
+                    )
+                    && self.host_bindings.contains(&binding)
+                {
+                    format!("{}{binding}", super::IMPLICIT_BINDING_ACTION_PREFIX)
+                } else {
+                    self.take_control_action(&binding, "selection change action")?
+                };
+                let searchable = if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("searchable")?;
+                    self.expect_symbol(':')?;
+                    self.take_bool("Select searchable")?
+                } else {
+                    false
+                };
                 self.expect_symbol(')')?;
                 self.expect_symbol('{')?;
                 let mut options = Vec::new();
@@ -3336,6 +4833,7 @@ impl Parser {
                     binding,
                     action,
                     options,
+                    searchable,
                 })
             }
             "Tabs" => {
@@ -3438,6 +4936,7 @@ impl Parser {
                 let mut tone = ButtonTone::Secondary;
                 let mut size = ButtonSize::Regular;
                 let mut disabled = None;
+                let loading = None;
                 let action = if self.at_symbol(',') {
                     self.advance();
                     self.expect_keyword("action")?;
@@ -3505,42 +5004,19 @@ impl Parser {
                         .insert(action.clone(), (action_line, action_column));
                     action
                 };
-                let glyph = match icon_name.as_str() {
-                    "cursor" => "↖",
-                    "move" => "✣",
-                    "rotate" => "↻",
-                    "scale" => "⤢",
-                    "particle" => "☍",
-                    "force" => "✦",
-                    "collision" => "⊚",
-                    "play" => "▶",
-                    "stop" => "■",
-                    "plus" => "＋",
-                    "search" => "⌕",
-                    "more" => "⋮",
-                    "close" => "×",
-                    "check" => "✓",
-                    "folder" => "📁",
-                    "eye" => "👁",
-                    "settings" => "⚙",
-                    "minimize" => "—",
-                    "maximize" => "▢",
-                    "export" => "↑",
-                    "film" => "🎞",
-                    "music" => "🎵",
-                    "effect" => "✨",
-                    "help" => "?",
-                    "home" => "⌂",
-                    "trash" => "🗑",
-                    other => other,
-                };
+                if !crate::icons::names().any(|known| known == icon_name) {
+                    return Err(self.error_here(format!("unknown Ame icon `{icon_name}`")));
+                }
                 Ok(Widget::Button {
-                    label: glyph.to_owned(),
+                    label: icon_name.clone(),
                     action,
                     tone,
                     size,
                     tooltip: None,
                     disabled,
+                    loading,
+                    icon_name: Some(icon_name),
+                    content: None,
                 })
             }
             "Button" => {
@@ -3549,6 +5025,8 @@ impl Parser {
                 let mut tone = ButtonTone::Primary;
                 let mut size = ButtonSize::Regular;
                 let mut disabled = None;
+                let mut loading = None;
+                let mut icon_name: Option<String> = None;
                 let action = if self.at_symbol(',') {
                     self.advance();
                     self.expect_keyword("action")?;
@@ -3569,6 +5047,23 @@ impl Parser {
                         }
                         if option == "disabled" {
                             disabled = Some(self.parse_expression()?);
+                            continue;
+                        }
+                        if option == "loading" {
+                            loading = Some(self.parse_expression()?);
+                            continue;
+                        }
+                        if option == "icon" {
+                            let (icon_line, icon_column) = self.location();
+                            let name = self.take_string("icon name")?;
+                            if !crate::icons::names().any(|known| known == name) {
+                                return Err(self.error_at(
+                                    icon_line,
+                                    icon_column,
+                                    format!("unknown Ame icon `{name}`"),
+                                ));
+                            }
+                            icon_name = Some(name);
                             continue;
                         }
                         let value = self.take_ident("button option value")?;
@@ -3597,7 +5092,7 @@ impl Parser {
                                 return Err(self.error_at(
                                     option_line,
                                     option_column,
-                                    "button options are `tone`, `size`, and `disabled`",
+                                    "button options are `tone`, `size`, `disabled`, and `loading`",
                                 ));
                             }
                         }
@@ -3616,6 +5111,34 @@ impl Parser {
                         .insert(action.clone(), (action_line, action_column));
                     action
                 };
+                let content = if self.at_symbol('{') {
+                    self.advance();
+                    let mut children = Vec::new();
+                    while !self.at_symbol('}') {
+                        if matches!(self.current().kind, TokenKind::Eof) {
+                            return Err(self.error_here("unterminated Button content block"));
+                        }
+                        children.push(self.parse_widget()?);
+                    }
+                    self.expect_symbol('}')?;
+                    if children.is_empty() {
+                        return Err(self.error_here("Button content block must contain a view"));
+                    }
+                    Some(Box::new(if children.len() == 1 {
+                        children.remove(0)
+                    } else {
+                        // Multiple direct children use the same compact horizontal
+                        // arrangement as a native icon-and-label button.
+                        Widget::Stack {
+                            axis: StackAxis::Horizontal,
+                            spacing: 8,
+                            align_items: Some(CrossAlignment::Center),
+                            children,
+                        }
+                    }))
+                } else {
+                    None
+                };
                 Ok(Widget::Button {
                     label,
                     action,
@@ -3623,6 +5146,28 @@ impl Parser {
                     size,
                     tooltip: None,
                     disabled,
+                    loading,
+                    icon_name,
+                    content,
+                })
+            }
+            "FormField" => {
+                self.expect_symbol('(')?;
+                let label = self.take_string("form field label")?;
+                let error_binding = if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("error")?;
+                    self.expect_symbol(':')?;
+                    Some(self.take_control_binding("String error binding")?)
+                } else {
+                    None
+                };
+                self.expect_symbol(')')?;
+                let child = self.parse_widget_block()?;
+                Ok(Widget::FormField {
+                    label,
+                    error_binding,
+                    child: Box::new(child),
                 })
             }
             "TextField" => {
@@ -3633,6 +5178,8 @@ impl Parser {
                 let mut action = None;
                 let mut submit_action = None;
                 let mut invalid = None;
+                let mut password = None;
+                let mut allow_reveal = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident("TextField option")?;
@@ -3646,10 +5193,16 @@ impl Parser {
                             action = Some(name);
                         }
                         "invalid" if invalid.is_none() => invalid = Some(self.parse_expression()?),
+                        "password" if password.is_none() => {
+                            password = Some(self.parse_expression()?)
+                        }
+                        "allow_reveal" if allow_reveal.is_none() => {
+                            allow_reveal = Some(self.parse_expression()?)
+                        }
                         "submit_action" if submit_action.is_none() => {
                             submit_action = Some(self.take_ident("text submit action")?);
                         }
-                        "action" | "invalid" | "submit_action" => {
+                        "action" | "invalid" | "submit_action" | "password" | "allow_reveal" => {
                             return Err(
                                 self.error_here(format!("TextField option `{option}` is repeated"))
                             );
@@ -3672,6 +5225,8 @@ impl Parser {
                     action,
                     submit_action,
                     invalid,
+                    password,
+                    allow_reveal,
                 })
             }
             "TextArea" => {
@@ -3734,6 +5289,26 @@ impl Parser {
                 let name = self.take_string("icon name")?;
                 self.expect_symbol(',')?;
                 let size = self.take_u32("icon size")?;
+                let color = if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("color")?;
+                    self.expect_symbol(':')?;
+                    let (color_line, color_column) = self.location();
+                    let color = self.take_string("#RRGGBB icon color")?;
+                    if color.len() != 7
+                        || !color.starts_with('#')
+                        || !color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+                    {
+                        return Err(self.error_at(
+                            color_line,
+                            color_column,
+                            "icon color must use #RRGGBB",
+                        ));
+                    }
+                    Some(color)
+                } else {
+                    None
+                };
                 self.expect_symbol(')')?;
                 if !(8..=256).contains(&size) {
                     return Err(self.error_here("icon size must be between 8 and 256"));
@@ -3741,7 +5316,7 @@ impl Parser {
                 if crate::icons::svg(&name, size).is_none() {
                     return Err(self.error_here(format!("unknown Ame icon `{name}`")));
                 }
-                Ok(Widget::Icon { name, size })
+                Ok(Widget::Icon { name, size, color })
             }
             "Image" => {
                 self.expect_symbol('(')?;
@@ -3862,7 +5437,9 @@ impl Parser {
                             breakpoint = self.take_u32("breakpoint width")?;
                         }
                         other => {
-                            return Err(self.error_here(format!("unknown Responsive option `{other}`; expected `breakpoint`")));
+                            return Err(self.error_here(format!(
+                                "unknown Responsive option `{other}`; expected `breakpoint`"
+                            )));
                         }
                     }
                     if self.at_symbol(',') {
@@ -3882,18 +5459,24 @@ impl Parser {
                     match branch.as_str() {
                         "narrow" => {
                             if narrow.is_some() {
-                                return Err(self.error_here("duplicate `narrow:` branch in Responsive"));
+                                return Err(
+                                    self.error_here("duplicate `narrow:` branch in Responsive")
+                                );
                             }
                             narrow = Some(widget);
                         }
                         "wide" => {
                             if wide.is_some() {
-                                return Err(self.error_here("duplicate `wide:` branch in Responsive"));
+                                return Err(
+                                    self.error_here("duplicate `wide:` branch in Responsive")
+                                );
                             }
                             wide = Some(widget);
                         }
                         other => {
-                            return Err(self.error_here(format!("unknown Responsive branch `{other}`; expected `narrow` or `wide`")));
+                            return Err(self.error_here(format!(
+                                "unknown Responsive branch `{other}`; expected `narrow` or `wide`"
+                            )));
                         }
                     }
                     if self.at_symbol(',') {
@@ -3901,8 +5484,10 @@ impl Parser {
                     }
                 }
                 self.expect_symbol('}')?;
-                let narrow = narrow.ok_or_else(|| self.error_here("Responsive requires `narrow: <Widget>`"))?;
-                let wide = wide.ok_or_else(|| self.error_here("Responsive requires `wide: <Widget>`"))?;
+                let narrow = narrow
+                    .ok_or_else(|| self.error_here("Responsive requires `narrow: <Widget>`"))?;
+                let wide =
+                    wide.ok_or_else(|| self.error_here("Responsive requires `wide: <Widget>`"))?;
                 Ok(Widget::Responsive {
                     breakpoint,
                     narrow: Box::new(narrow),
@@ -3949,8 +5534,10 @@ impl Parser {
                     }
                 }
                 self.expect_symbol('}')?;
-                let loading = loading.ok_or_else(|| self.error_here("Async requires `loading: <Widget>`"))?;
-                let content = content.ok_or_else(|| self.error_here("Async requires `content: <Widget>`"))?;
+                let loading =
+                    loading.ok_or_else(|| self.error_here("Async requires `loading: <Widget>`"))?;
+                let content =
+                    content.ok_or_else(|| self.error_here("Async requires `content: <Widget>`"))?;
                 Ok(Widget::AsyncBoundary {
                     binding,
                     loading: Box::new(loading),
@@ -3978,7 +5565,11 @@ impl Parser {
                         "non_empty" => {
                             non_empty = self.take_bool("non_empty boolean")?;
                         }
-                        other => return Err(self.error_here(format!("unknown EditableText option `{other}`"))),
+                        other => {
+                            return Err(
+                                self.error_here(format!("unknown EditableText option `{other}`"))
+                            );
+                        }
                     }
                 }
                 self.expect_symbol(')')?;
@@ -4018,21 +5609,81 @@ impl Parser {
                     child: Box::new(child),
                 })
             }
+            "Modal" => {
+                self.expect_symbol('(')?;
+                self.expect_keyword("is_open")?;
+                self.expect_symbol(':')?;
+                let id = self.take_ident("modal Bool binding")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("on_close")?;
+                self.expect_symbol(':')?;
+                let dismiss_action = self.take_ident("modal close action")?;
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let mut base = None;
+                let mut overlay = None;
+                while !self.at_symbol('}') {
+                    let branch = self.take_ident("Modal branch (base, content)")?;
+                    self.expect_symbol(':')?;
+                    let widget = self.parse_widget()?;
+                    match branch.as_str() {
+                        "base" => base = Some(widget),
+                        "content" | "overlay" => overlay = Some(widget),
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown Modal branch `{other}`; expected `base` or `content`"
+                            )));
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    }
+                }
+                self.expect_symbol('}')?;
+                let base =
+                    base.ok_or_else(|| self.error_here("Modal requires `base: <Widget>`"))?;
+                let overlay =
+                    overlay.ok_or_else(|| self.error_here("Modal requires `content: <Widget>`"))?;
+                // Keep modal rendering, focus restoration, and dismissal on the
+                // established ManagedOverlay path; this syntax only packages
+                // its common always-modal settings and explicit close action.
+                Ok(Widget::ManagedOverlay {
+                    id,
+                    modal: true,
+                    escape_dismiss: true,
+                    focus_return: true,
+                    dismiss_action: Some(dismiss_action),
+                    base: Box::new(base),
+                    overlay: Box::new(overlay),
+                })
+            }
             "ManagedOverlay" => {
                 self.expect_symbol('(')?;
                 let id = self.take_ident("overlay id")?;
                 let mut modal = true;
                 let mut escape_dismiss = true;
                 let mut focus_return = true;
+                let mut dismiss_action = None;
                 while self.at_symbol(',') {
                     self.advance();
-                    let key = self.take_ident("overlay option (modal, escape_dismiss, focus_return)")?;
+                    let key = self.take_ident(
+                        "overlay option (modal, escape_dismiss, focus_return, dismiss_action)",
+                    )?;
                     self.expect_symbol(':')?;
                     match key.as_str() {
                         "modal" | "modality" => modal = self.take_bool("modal boolean")?,
-                        "escape" | "escape_dismiss" => escape_dismiss = self.take_bool("escape_dismiss boolean")?,
+                        "escape" | "escape_dismiss" => {
+                            escape_dismiss = self.take_bool("escape_dismiss boolean")?
+                        }
                         "focus_return" => focus_return = self.take_bool("focus_return boolean")?,
-                        other => return Err(self.error_here(format!("unknown ManagedOverlay option `{other}`"))),
+                        "dismiss" | "dismiss_action" => {
+                            dismiss_action = Some(self.take_ident("overlay dismiss action")?)
+                        }
+                        other => {
+                            return Err(
+                                self.error_here(format!("unknown ManagedOverlay option `{other}`"))
+                            );
+                        }
                     }
                 }
                 self.expect_symbol(')')?;
@@ -4046,20 +5697,28 @@ impl Parser {
                     match branch.as_str() {
                         "base" => base = Some(w),
                         "overlay" => overlay = Some(w),
-                        other => return Err(self.error_here(format!("unknown ManagedOverlay branch `{other}`"))),
+                        other => {
+                            return Err(
+                                self.error_here(format!("unknown ManagedOverlay branch `{other}`"))
+                            );
+                        }
                     }
                     if self.at_symbol(',') {
                         self.advance();
                     }
                 }
                 self.expect_symbol('}')?;
-                let base = base.ok_or_else(|| self.error_here("ManagedOverlay requires `base: <Widget>`"))?;
-                let overlay = overlay.ok_or_else(|| self.error_here("ManagedOverlay requires `overlay: <Widget>`"))?;
+                let base = base
+                    .ok_or_else(|| self.error_here("ManagedOverlay requires `base: <Widget>`"))?;
+                let overlay = overlay.ok_or_else(|| {
+                    self.error_here("ManagedOverlay requires `overlay: <Widget>`")
+                })?;
                 Ok(Widget::ManagedOverlay {
                     id,
                     modal,
                     escape_dismiss,
                     focus_return,
+                    dismiss_action,
                     base: Box::new(base),
                     overlay: Box::new(overlay),
                 })
@@ -4081,10 +5740,7 @@ impl Parser {
                     }
                 }
                 self.expect_symbol('}')?;
-                Ok(Widget::CompositeInput {
-                    label,
-                    children,
-                })
+                Ok(Widget::CompositeInput { label, children })
             }
             "EmptyState" => {
                 self.expect_symbol('(')?;
@@ -4100,15 +5756,21 @@ impl Parser {
                     match branch.as_str() {
                         "empty" | "on_empty" | "onboarding" => on_empty = Some(w),
                         "content" | "items" => content = Some(w),
-                        other => return Err(self.error_here(format!("unknown EmptyState branch `{other}`"))),
+                        other => {
+                            return Err(
+                                self.error_here(format!("unknown EmptyState branch `{other}`"))
+                            );
+                        }
                     }
                     if self.at_symbol(',') {
                         self.advance();
                     }
                 }
                 self.expect_symbol('}')?;
-                let on_empty = on_empty.ok_or_else(|| self.error_here("EmptyState requires `empty: <Widget>`"))?;
-                let content = content.ok_or_else(|| self.error_here("EmptyState requires `content: <Widget>`"))?;
+                let on_empty = on_empty
+                    .ok_or_else(|| self.error_here("EmptyState requires `empty: <Widget>`"))?;
+                let content = content
+                    .ok_or_else(|| self.error_here("EmptyState requires `content: <Widget>`"))?;
                 Ok(Widget::EmptyState {
                     collection,
                     on_empty: Box::new(on_empty),
@@ -4335,7 +5997,12 @@ impl Parser {
                 let mut height = 480;
                 let mut row_height = 34;
                 let mut overscan = 4;
+                let mut horizontal_scroll = None;
+                let mut frozen_columns = 0usize;
                 let mut sort_action = None;
+                let mut sort_field = None;
+                let mut sort_descending = None;
+                let mut filter = None;
                 let mut selected_field = None;
                 let mut select_action = None;
                 let mut options = HashSet::new();
@@ -4356,7 +6023,21 @@ impl Parser {
                         "height" => height = self.take_u32("Table height")?,
                         "row_height" => row_height = self.take_u32("Table row height")?,
                         "overscan" => overscan = self.take_u32("Table overscan")?,
+                        "horizontal_scroll" => {
+                            horizontal_scroll =
+                                Some(self.take_u32("Table horizontal viewport width")?)
+                        }
+                        "frozen_columns" => {
+                            frozen_columns = self.take_u32("Table frozen column count")? as usize
+                        }
                         "sort_action" => sort_action = Some(self.take_ident("Table sort action")?),
+                        "sort_field" => {
+                            sort_field = Some(self.take_ident("Table sort field binding")?)
+                        }
+                        "sort_descending" => {
+                            sort_descending = Some(self.take_ident("Table sort direction binding")?)
+                        }
+                        "filter" => filter = Some(self.take_ident("Table filter text binding")?),
                         "selected" => {
                             selected_field = Some(self.take_ident("Table selected field")?)
                         }
@@ -4376,6 +6057,11 @@ impl Parser {
                 if height <= row_height || row_height == 0 || overscan > 64 {
                     return Err(self.error_here("Table height must exceed row_height; row_height must be positive and overscan 0–64"));
                 }
+                if horizontal_scroll.is_some_and(|width| width == 0 || width > 32768) {
+                    return Err(
+                        self.error_here("Table horizontal_scroll must be between 1 and 32768")
+                    );
+                }
                 self.expect_symbol('{')?;
                 let mut columns = Vec::new();
                 let mut column_fields = HashSet::new();
@@ -4386,7 +6072,21 @@ impl Parser {
                     let field = self.take_ident("Table record field")?;
                     self.expect_symbol(',')?;
                     let label = self.take_string("Table column heading")?;
+                    let mut width = None;
+                    if self.at_symbol(',') {
+                        self.advance();
+                        self.expect_keyword("width")?;
+                        self.expect_symbol(':')?;
+                        width = Some(self.take_u32("Table column width")?);
+                    }
                     self.expect_symbol(')')?;
+                    if width == Some(0) || width.is_some_and(|width| width > 32768) {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "Table column width must be between 1 and 32768",
+                        ));
+                    }
                     if !column_fields.insert(field.clone()) {
                         return Err(self.error_at(
                             line,
@@ -4401,18 +6101,31 @@ impl Parser {
                             "Table headings must contain 1–128 characters",
                         ));
                     }
-                    columns.push(TableColumn { field, label });
-                    if columns.len() > 16 {
+                    columns.push(TableColumn {
+                        field,
+                        label,
+                        width,
+                    });
+                    // Keep the DSL limit aligned with the public Rust table
+                    // builder, while bounding per-row layout and hit-test work.
+                    if columns.len() > 64 {
                         return Err(self.error_at(
                             line,
                             column,
-                            "Table supports at most 16 columns",
+                            "Table supports at most 64 columns",
                         ));
                     }
                 }
                 self.expect_symbol('}')?;
                 if columns.is_empty() {
                     return Err(self.error_here("Table requires at least one Column"));
+                }
+                if frozen_columns > 0
+                    && (horizontal_scroll.is_none() || frozen_columns >= columns.len())
+                {
+                    return Err(self.error_here(
+                        "Table frozen_columns requires horizontal_scroll and must leave at least one scrollable column",
+                    ));
                 }
                 let source_id = format!("ame_table_{}", self.next_tree_source);
                 self.next_tree_source += 1;
@@ -4423,11 +6136,16 @@ impl Parser {
                     height,
                     row_height,
                     overscan,
+                    horizontal_scroll,
                     source_id,
                     sort_action,
+                    sort_field,
+                    sort_descending,
+                    filter,
                     selected_field,
                     select_action,
                     columns,
+                    frozen_columns,
                 })
             }
             "DragSource" => {
@@ -4475,7 +6193,9 @@ impl Parser {
                             }
                         }
                         "preview" => {
-                            preview = Some(self.take_ident("preview style (e.g. insertion_marker, ghost)")?);
+                            preview = Some(
+                                self.take_ident("preview style (e.g. insertion_marker, ghost)")?,
+                            );
                         }
                         other => {
                             return Err(self.error_here(
@@ -4490,9 +6210,8 @@ impl Parser {
                     }
                 }
                 self.expect_symbol(')')?;
-                let action = action.ok_or_else(|| {
-                    self.error_here("DropTarget requires `action: <name>`")
-                })?;
+                let action = action
+                    .ok_or_else(|| self.error_here("DropTarget requires `action: <name>`"))?;
                 let child = self.parse_widget_block()?;
                 Ok(Widget::DropTarget {
                     action,
@@ -4582,10 +6301,19 @@ impl Parser {
         if self.recursion_depth >= MAX_PARSE_DEPTH {
             return Err(self.error_here("parser nesting exceeds the 128-level limit"));
         }
+        let check_limits = self.expression_parse_depth == 0;
+        self.expression_parse_depth += 1;
         self.recursion_depth += 1;
         let result = self.parse_expression_inner();
         self.recursion_depth -= 1;
-        result
+        self.expression_parse_depth -= 1;
+        match result {
+            Ok(expression) if check_limits && !expression_within_limits(&expression) => {
+                Err(self
+                    .error_here("expression exceeds the 32,768-node or 128-level nesting limit"))
+            }
+            result => result,
+        }
     }
 
     fn parse_expression_inner(&mut self) -> Result<Expr, Diagnostic> {
@@ -4612,6 +6340,11 @@ impl Parser {
                 } else {
                     &when_true
                 };
+                if !expression_within_limits(value_branch) {
+                    return Err(self.error_here(
+                        "expression exceeds the 32,768-node or 128-level nesting limit",
+                    ));
+                }
                 if let Ok(value_type) = check_expression(value_branch, &self.visible_types) {
                     let optional_type = match value_type {
                         AmeType::Optional(_) => Some(value_type),
@@ -4680,6 +6413,11 @@ impl Parser {
             let right_is_null = is_null_literal(&right);
             if left_is_null ^ right_is_null {
                 let value_branch = if left_is_null { &right } else { &expression };
+                if !expression_within_limits(value_branch) {
+                    return Err(self.error_here(
+                        "expression exceeds the 32,768-node or 128-level nesting limit",
+                    ));
+                }
                 if let Ok(AmeType::Optional(inner)) =
                     check_expression(value_branch, &self.visible_types)
                 {
@@ -4782,6 +6520,16 @@ impl Parser {
         let mut children = Vec::new();
         while !self.at_symbol('}') {
             children.push(self.parse_widget()?);
+            if self.at_symbol(';') {
+                if self.edition == super::AmeEdition::Legacy {
+                    return Err(self.error_here(
+                        "`;` is not a widget separator in the legacy edition; use edition 2026",
+                    ));
+                }
+                // Edition 2026 treats a semicolon after a widget as an optional
+                // separator, matching declaration and action blocks.
+                self.advance();
+            }
         }
         self.expect_symbol('}')?;
         Ok(children)
@@ -5097,6 +6845,24 @@ impl Parser {
         }
     }
 
+    fn take_i32(&mut self, label: &str) -> Result<i32, Diagnostic> {
+        let negative = self.at_symbol('-');
+        if negative {
+            self.advance();
+        }
+        match self.current().kind.clone() {
+            TokenKind::Int(value)
+                if (!negative && value <= i32::MAX as i64)
+                    || (negative && value <= i32::MAX as i64 + 1) =>
+            {
+                self.advance();
+                let signed = if negative { -value } else { value };
+                Ok(signed as i32)
+            }
+            _ => Err(self.error_here(format!("expected integer {label}"))),
+        }
+    }
+
     fn take_bool(&mut self, label: &str) -> Result<bool, Diagnostic> {
         match self.current().kind.clone() {
             TokenKind::Ident(value) if value == "true" || value == "false" => {
@@ -5271,18 +7037,21 @@ pub(super) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::ZStack(children)
         | Widget::Grid { children, .. }
         | Widget::Card(children)
+        | Widget::CardStyled { children, .. }
+        | Widget::MultiSplit { children, .. }
         | Widget::ScrollView { children, .. }
         | Widget::HorizontalScrollView { children, .. }
         | Widget::Overlay { children, .. } => children.iter().collect(),
         Widget::ForEach { body, .. }
         | Widget::VirtualList { body, .. }
+        | Widget::FormField { child: body, .. }
         | Widget::GridSpan { child: body, .. }
         | Widget::DragSource { child: body, .. }
         | Widget::DropTarget { child: body, .. }
         | Widget::ContextMenu { child: body, .. } => vec![body],
         Widget::Positioned { child: body, .. } => vec![body],
         Widget::SplitPane { first, second, .. } => vec![first, second],
-        Widget::Opacity { child, .. } => vec![child],
+        Widget::Opacity { child, .. } | Widget::Scale { child, .. } => vec![child],
         Widget::PaddingXY { child, .. }
         | Widget::Indent { child, .. }
         | Widget::MaxWidth { child, .. }
@@ -5301,6 +7070,10 @@ pub(super) fn validation_children(widget: &Widget) -> Vec<&Widget> {
             .chain(else_widget.iter().map(Box::as_ref))
             .collect(),
         Widget::Responsive { narrow, wide, .. } => vec![narrow.as_ref(), wide.as_ref()],
+        Widget::Button {
+            content: Some(child),
+            ..
+        } => vec![child.as_ref()],
         Widget::Tooltip { child, .. }
         | Widget::FocusScope { child, .. }
         | Widget::SharedElement { child, .. }
@@ -5310,8 +7083,13 @@ pub(super) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::Transformable { child, .. }
         | Widget::NotificationToast { child, .. } => vec![child.as_ref()],
         Widget::CompositeInput { children, .. } => children.iter().collect(),
+        Widget::SettingsSection { children, .. } => children.iter().collect(),
+        Widget::SettingsCard { children, .. } => children.iter().collect(),
+        Widget::AttachedButton { child, .. } => vec![child.as_ref()],
         Widget::ManagedOverlay { base, overlay, .. } => vec![base.as_ref(), overlay.as_ref()],
-        Widget::EmptyState { on_empty, content, .. } => vec![on_empty.as_ref(), content.as_ref()],
+        Widget::EmptyState {
+            on_empty, content, ..
+        } => vec![on_empty.as_ref(), content.as_ref()],
         Widget::AsyncBoundary {
             loading,
             error,
@@ -5361,6 +7139,27 @@ fn localization_references(template: &str) -> Vec<&str> {
     references
 }
 
+fn collect_action_statements<'a>(
+    statements: &'a [ActionStatement],
+    assignments: &mut Vec<&'a Assignment>,
+    conditions: &mut Vec<&'a Expr>,
+) {
+    for statement in statements {
+        match statement {
+            ActionStatement::Assignment(assignment) => assignments.push(assignment),
+            ActionStatement::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                conditions.push(condition);
+                collect_action_statements(then_branch, assignments, conditions);
+                collect_action_statements(else_branch, assignments, conditions);
+            }
+        }
+    }
+}
+
 fn widget_templates(widget: &Widget) -> Vec<&str> {
     let mut templates = Vec::new();
     match widget {
@@ -5402,18 +7201,23 @@ fn widget_templates(widget: &Widget) -> Vec<&str> {
     templates
 }
 
+#[cfg(test)]
 pub(super) fn parse(source_name: String, source: &str) -> Result<AmeRuntime, Diagnostic> {
+    parse_with_edition(source_name, source, super::AmeEdition::Legacy)
+}
+
+pub(super) fn parse_with_edition(
+    source_name: String,
+    source: &str,
+    edition: super::AmeEdition,
+) -> Result<AmeRuntime, Diagnostic> {
     let tokens = Lexer::new(&source_name, source).lex()?;
-    Parser::new(source_name, tokens).parse()
+    Parser::new(source_name, tokens).parse(edition)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-
-
-
 
     #[test]
     fn parse_composite_input_materials_and_shortcut_conflicts() {
@@ -5463,7 +7267,8 @@ app StudioAdvanced {
   }
 }
 "##;
-        let runtime = parse("advanced_test.ame".into(), src).expect("Advanced features should parse cleanly");
+        let runtime =
+            parse("advanced_test.ame".into(), src).expect("Advanced features should parse cleanly");
         assert_eq!(runtime.shortcut_conflict().strategy, "last_wins");
         assert!(runtime.shortcut_conflict().log_conflicts);
         assert_eq!(runtime.materials().len(), 3);
@@ -5517,7 +7322,8 @@ app StudioWorkflow {
   }
 }
 "##;
-        let runtime = parse("workflow_test.ame".into(), src).expect("Workflow declarations should parse");
+        let runtime =
+            parse("workflow_test.ame".into(), src).expect("Workflow declarations should parse");
         let snap = runtime.window_snap();
         assert_eq!(snap.gap, 8);
         assert_eq!(snap.snap_to.len(), 2);
@@ -5551,8 +7357,11 @@ app ConfigApp {
   }
 }
 "##;
-        let runtime = parse("config_app.ame".into(), src).expect("Settings and EditableText should parse");
-        let accent = runtime.setting("accent_color").expect("accent_color setting exists");
+        let runtime =
+            parse("config_app.ame".into(), src).expect("Settings and EditableText should parse");
+        let accent = runtime
+            .setting("accent_color")
+            .expect("accent_color setting exists");
         assert_eq!(accent.label.as_deref(), Some("アクセントカラー"));
 
         let scale = runtime.setting("scale").expect("scale setting exists");
@@ -5598,19 +7407,26 @@ app MaterialShowcase {
   action submit;
 }
 "#;
-        let runtime = parse("material_test.ame".into(), src).expect("Material declarations should parse");
-        let glass = runtime.material("GlassCard").expect("GlassCard material should exist");
+        let runtime =
+            parse("material_test.ame".into(), src).expect("Material declarations should parse");
+        let glass = runtime
+            .material("GlassCard")
+            .expect("GlassCard material should exist");
         assert_eq!(glass.kind, super::super::MaterialKind::LiquidGlass);
         assert_eq!(glass.blur, 24.0);
         assert_eq!(glass.refraction, 0.35);
         assert_eq!(glass.specular_border, 1.0);
 
-        let neon = runtime.material("NeonGlow").expect("NeonGlow material should exist");
+        let neon = runtime
+            .material("NeonGlow")
+            .expect("NeonGlow material should exist");
         assert_eq!(neon.kind, super::super::MaterialKind::Bloom);
         assert_eq!(neon.intensity, 1.5);
         assert_eq!(neon.radius, 12.0);
 
-        let soft = runtime.material("SoftButton").expect("SoftButton material should exist");
+        let soft = runtime
+            .material("SoftButton")
+            .expect("SoftButton material should exist");
         assert_eq!(soft.kind, super::super::MaterialKind::Neumorphic);
         assert_eq!(soft.elevation, 4.0);
         assert_eq!(soft.light_angle, 135.0);
@@ -5638,7 +7454,11 @@ app AsyncSharedTest {
 }
 "#;
         let runtime = parse("async_test.ame".into(), src);
-        assert!(runtime.is_ok(), "AsyncBoundary and SharedElement should parse successfully: {:?}", runtime.err());
+        assert!(
+            runtime.is_ok(),
+            "AsyncBoundary and SharedElement should parse successfully: {:?}",
+            runtime.err()
+        );
     }
 
     #[test]
@@ -5656,7 +7476,8 @@ app A11yTest {
   }
 }
 "#;
-        let runtime = parse("a11y_test.ame".into(), src).expect("Accessibility adaptation should parse");
+        let runtime =
+            parse("a11y_test.ame".into(), src).expect("Accessibility adaptation should parse");
         let a11y = runtime.accessibility_adaptation();
         assert!(a11y.high_contrast);
         assert!(!a11y.reduced_motion);
@@ -5679,7 +7500,11 @@ app TooltipFocusTest {
 }
 "#;
         let runtime = parse("tooltip_focus_test.ame".into(), src);
-        assert!(runtime.is_ok(), "Tooltip and FocusScope should parse successfully: {:?}", runtime.err());
+        assert!(
+            runtime.is_ok(),
+            "Tooltip and FocusScope should parse successfully: {:?}",
+            runtime.err()
+        );
     }
 
     #[test]
@@ -5701,7 +7526,11 @@ app ResponsiveTest {
 }
 "#;
         let runtime = parse("responsive_test.ame".into(), src);
-        assert!(runtime.is_ok(), "Responsive layout should parse successfully: {:?}", runtime.err());
+        assert!(
+            runtime.is_ok(),
+            "Responsive layout should parse successfully: {:?}",
+            runtime.err()
+        );
     }
 
     #[test]
@@ -5719,7 +7548,11 @@ app DropTargetTest {
 }
 "#;
         let runtime = parse("drop_target_test.ame".into(), src);
-        assert!(runtime.is_ok(), "Semantic DropTarget should parse successfully: {:?}", runtime.err());
+        assert!(
+            runtime.is_ok(),
+            "Semantic DropTarget should parse successfully: {:?}",
+            runtime.err()
+        );
     }
 
     #[test]
@@ -5741,8 +7574,11 @@ app CommandUndoTest {
   }
 }
 "#;
-        let mut runtime = parse("command_test.ame".into(), src).expect("should parse command declaration");
-        let meta = runtime.action_metadata("rename_item").expect("rename_item meta exists");
+        let mut runtime =
+            parse("command_test.ame".into(), src).expect("should parse command declaration");
+        let meta = runtime
+            .action_metadata("rename_item")
+            .expect("rename_item meta exists");
         assert_eq!(meta.undo_action.as_deref(), Some("restore_previous_name"));
         assert_eq!(meta.redo_action.as_deref(), Some("reapply_name"));
         assert_eq!(meta.label.as_deref(), Some("名前の変更"));
@@ -5790,13 +7626,17 @@ app SelectionModelTest {
 }
 "#;
         let runtime = parse("sel_test.ame".into(), src).expect("should parse selection models");
-        let layers_sel = runtime.selection_model("timeline_layers").expect("timeline_layers selection model exists");
+        let layers_sel = runtime
+            .selection_model("timeline_layers")
+            .expect("timeline_layers selection model exists");
         assert_eq!(layers_sel.mode, super::super::SelectionMode::Multiple);
         assert!(layers_sel.keyboard_nav);
         assert!(layers_sel.range_key_shift);
         assert!(layers_sel.toggle_key_primary);
 
-        let tab_sel = runtime.selection_model("active_tab").expect("active_tab selection model exists");
+        let tab_sel = runtime
+            .selection_model("active_tab")
+            .expect("active_tab selection model exists");
         assert_eq!(tab_sel.mode, super::super::SelectionMode::Single);
         assert!(!tab_sel.keyboard_nav);
     }
@@ -5827,12 +7667,17 @@ app ActionMetaTest {
 }
 "#;
         let runtime = parse("meta_test.ame".into(), src).expect("should parse successfully");
-        let meta = runtime.action_metadata("rename_item").expect("rename_item should have metadata");
+        let meta = runtime
+            .action_metadata("rename_item")
+            .expect("rename_item should have metadata");
         assert_eq!(meta.label.as_deref(), Some("名前の変更"));
         assert_eq!(meta.shortcut.as_deref(), Some("Primary R"));
         assert!(meta.palette);
         assert!(meta.context_menu);
-        assert_eq!(meta.description.as_deref(), Some("選択中のアイテム名をインライン編集"));
+        assert_eq!(
+            meta.description.as_deref(),
+            Some("選択中のアイテム名をインライン編集")
+        );
 
         let palette = runtime.palette_actions();
         assert_eq!(palette.len(), 2);
@@ -5895,7 +7740,7 @@ app TestApp {
         let err = parse("test.ame".into(), invalid_option_src).unwrap_err();
         assert!(
             err.message
-                .contains("button options are `tone`, `size`, and `disabled`"),
+                .contains("button options are `tone`, `size`, `disabled`, and `loading`"),
             "Expected options diagnostic, got: {}",
             err.message
         );

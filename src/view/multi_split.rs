@@ -12,7 +12,21 @@ pub fn multi_split_pane(
     weights: Vec<f32>,
     on_change: impl FnMut(usize, f32) + 'static,
 ) -> Result<View, MultiSplitPaneError> {
-    if panes.len() < 3 {
+    multi_split_pane_with_action(axis, panes, weights, None, on_change)
+}
+
+/// Builds a multi-pane layout whose dividers share one action ID. The target
+/// node ID in the emitted UI event identifies the changed divider.
+pub fn multi_split_pane_with_action(
+    axis: StackAxis,
+    panes: Vec<View>,
+    weights: Vec<f32>,
+    action_id: Option<String>,
+    on_change: impl FnMut(usize, f32) + 'static,
+) -> Result<View, MultiSplitPaneError> {
+    // Two panes are a valid multi-split and compose directly to one SplitPane.
+    // Only zero or one pane cannot form a divider.
+    if panes.len() < 2 {
         return Err(MultiSplitPaneError::TooFewPanes);
     }
     if weights.len() != panes.len() {
@@ -40,7 +54,7 @@ pub fn multi_split_pane(
     }
 
     let callback = Rc::new(RefCell::new(on_change));
-    Ok(compose(axis, panes, weights, 0, callback))
+    Ok(compose(axis, panes, weights, 0, action_id, callback))
 }
 
 fn compose<F>(
@@ -48,6 +62,7 @@ fn compose<F>(
     mut panes: Vec<View>,
     mut weights: Vec<f32>,
     divider_index: usize,
+    action_id: Option<String>,
     callback: Rc<RefCell<F>>,
 ) -> View
 where
@@ -65,10 +80,17 @@ where
             panes,
             weights,
             divider_index + 1,
+            action_id.clone(),
             Rc::clone(&callback),
         )
     };
-    SplitPaneView::new(axis, ratio, first, second)
+    let split = SplitPaneView::new(axis, ratio, first, second);
+    let split = if let Some(action_id) = action_id {
+        split.action_id(action_id)
+    } else {
+        split
+    };
+    split
         .on_change(move |ratio| (callback.borrow_mut())(divider_index, ratio))
         .into()
 }
@@ -85,7 +107,7 @@ pub enum MultiSplitPaneError {
 impl std::fmt::Display for MultiSplitPaneError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::TooFewPanes => formatter.write_str("multi-split needs at least three panes"),
+            Self::TooFewPanes => formatter.write_str("multi-split needs at least two panes"),
             Self::WeightCount { panes, weights } => write!(
                 formatter,
                 "multi-split has {panes} panes but {weights} weights"

@@ -54,6 +54,33 @@ routes it back to the host. `state` and inline action blocks are also available
 for small presentation-local interactions; they are not the place for domain
 logic, I/O, or host services.
 
+Presentation-local actions support `if`/`else` blocks for updating related UI
+state together. Conditions must be `Bool`; branch assignments are evaluated
+against the updates already made earlier in that action, and the resulting
+state changes are committed as one action:
+
+```ame
+state is_ready: Bool = false;
+state status: String = "Waiting";
+state button_label: String = "Start";
+
+action set_ready {
+  is_ready = true;
+  if is_ready {
+    status = "Ready";
+    button_label = "Run";
+  } else {
+    status = "Waiting";
+    button_label = "Start";
+  }
+}
+```
+
+Expression trees are limited to 32,768 nodes and 128 nested levels. This also
+bounds long flat operator chains before recursive type checking or evaluation.
+String concatenation and rendered template output are each limited to 1 MiB;
+larger results return a runtime diagnostic instead of growing without a bound.
+
 App-wide shortcuts can target either a host action or a presentation-local
 action. `Primary` means Command on macOS and Control on Windows/Linux. Modifier
 matches are exact, and shortcuts are ignored while a text editor or IME owns
@@ -109,7 +136,7 @@ component     = "component" identifier "(" [parameter ("," parameter)*] ")"
 parameter     = identifier ":" type
 widget        = primary-widget {modifier}
 primary-widget = stack | wrap | grid | grid-span | card | overlay | padding | indent | tree | max-width | align | scroll-view | spacer | text | markdown | selectable-text | title-widget | caption
-                | button | text-field | text-area | checkbox | slider | tabs | svg | conditional | component-call | for-each
+                | button | text-field | text-area | checkbox | slider | tabs | icon | svg | conditional | component-call | for-each
 modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".padding" "(" "horizontal:" integer "," "vertical:" integer ")"
                 | ".card" "(" ")"
@@ -119,6 +146,8 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".align" "(" ("start" | "center" | "end" | "stretch" | "baseline") ")"
                 | ".font_size" "(" integer ")"  // Text only
                 | ".weight" "(" ("regular" | "medium" | "semibold" | "bold") ")" // Text only
+                | ".letter_spacing" "(" integer ")" // Text only; -10..100 logical pixels
+                | ".font_family" "(" string ")" // Text only; system or app-registered family
                 | ".contrast" "(" ("high" | "medium" | "low") ")" // Text only
                 | ".secondary" "(" ")"  // Text only
                 | ".accent" "(" ")"     // Text only
@@ -126,7 +155,7 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".opacity" "(" identifier ")" // Float binding; wraps the current widget
                 | ".dialog" "(" expression "," "action" ":" identifier ")" "{" widget* "}"
                 | ".tooltip" "(" string ")"  // Button only; delayed hover hint
-                | ".animate" "(" "duration_ms:" integer "," "easing:" ("linear" | "ease_in" | "ease_out" | "ease_in_out") ")" // SplitPane and opacity wrappers
+                | ".animate" "(" "duration_ms:" integer "," "easing:" ("linear" | "ease_in" | "ease_out" | "ease_in_out") ")" // SplitPane, opacity, and scale wrappers
 padding-axes  = ["horizontal:" integer] ["," "vertical:" integer]
                 | ["vertical:" integer] ["," "horizontal:" integer]
 padding-block = "Padding" "(" (integer | padding-axes) ")" "{" widget "}"
@@ -140,12 +169,17 @@ edge-offset   = ("top" | "right" | "bottom" | "left") ":" integer
 split-pane    = "SplitPane" "(" ("Horizontal" | "Vertical") "," identifier
                 "," "action" ":" identifier ")" "{" widget widget "}"
                 [".animate" "(" animation-options ")"]
+multi-split   = "MultiSplit" "(" ("Horizontal" | "Vertical") ","
+                "action" ":" identifier "," "ratios" ":" "[" identifier {"," identifier} "]" ")"
+                "{" widget widget+ "}"
 animation-options = "duration_ms:" integer "," "easing:" ("linear" | "ease_in" | "ease_out" | "ease_in_out")
 grid          = "Grid" "(" "columns" ":" integer "," "spacing" ":" integer ")"
 grid-span     = "GridSpan" "(" ["column" ":" integer ","] ["row" ":" integer ","] "columns" ":" integer "," "rows" ":" integer ")" "{" widget "}"
                 "{" widget* "}"
 card          = "Card" "{" widget* "}"
 overlay       = "Overlay" ["(" "action:" identifier ")"] "{" widget widget "}"  // base then foreground
+modal         = "Modal" "(" "is_open:" identifier "," "on_close:" identifier ")"
+                "{" "base:" widget "content:" widget "}" // modal with Escape/backdrop dismissal
 padding       = "Padding" "(" integer ")" "{" widget* "}"
 indent        = "Indent" "(" expression ")" "{" widget "}"
 tree          = "Tree" "(" identifier "," tree-option {"," tree-option} ")"
@@ -164,6 +198,7 @@ align         = "Align" "(" ("start" | "center" | "end" | "stretch") ")" "{" wid
 scroll-view   = "ScrollView" "(" integer
                 ["," "follow_bottom" ":" identifier]
                 ["," "scroll_to" ":" identifier] ")" "{" widget* "}"
+form-field    = "FormField" "(" string ["," "error" ":" identifier] ")" "{" widget "}"
 horizontal-scroll-view = "HorizontalScrollView" "(" integer ")" "{" widget* "}"
 context-menu = widget ".context_menu()" "{" ("Item" "(" string "," "action:" identifier ")")+ "}"
 spacer        = "Spacer"
@@ -172,13 +207,15 @@ selectable-text = "SelectableText" "(" (template | expression) ")"
 markdown      = "Markdown" "(" template ")"
 title-widget  = "Title" "(" template ")"
 caption       = "Caption" "(" template ")"
+icon          = "Icon" "(" string "," integer ["," "color:" string] ")" // color is #RRGGBB
 progress-bar  = "ProgressBar" "(" (integer | identifier) ")"
 button        = "Button" "(" template ")" "{" assignment* "}"
               | "Button" "(" template "," "action" ":" identifier
-                ("," button-option)* ")"
+                ("," button-option)* ")" ["{" widget+ "}"]
 button-option = "tone" ":" ("primary" | "secondary" | "destructive")
               | "size" ":" ("small" | "regular" | "large")
               | "disabled" ":" expression
+              | "loading" ":" expression
 text-field    = "TextField" "(" identifier "," string
                 ["," "action" ":" identifier]
                 ["," "submit_action" ":" identifier] ["," "invalid" ":" expression] ")"
@@ -189,7 +226,10 @@ rating        = "Rating" "(" ["bind" ":"] identifier "," "max" ":" integer
                 ["," "action" ":" identifier] ")"
 slider        = "Slider" "(" identifier "," "min" ":" number "," "max" ":" number "," "action" ":" identifier ")"
 drag-value    = "DragValue" "(" identifier "," "min" ":" number "," "max" ":" number "," "action" ":" identifier ")"
-select        = "Select" "(" identifier "," "action" ":" identifier ")" "{" option+ "}"
+select        = ("Select" | "DropdownButton") "(" identifier
+                ["," "action" ":" identifier]
+                ["," "searchable" ":" ("true" | "false")]
+                ")" "{" option+ "}"
 option        = "Option" "(" string "," string ")"
 tabs          = "Tabs" "(" identifier "," "action" ":" identifier ")" "{" tab+ "}"
 tab           = "Tab" "(" string "," string ")" "{" widget* "}"
@@ -209,7 +249,9 @@ for-each      = "ForEach" "(" identifier "," identifier "," "key" ":" identifier
                  "," "overscan" ":" integer] ")"
                 "{" widget* "}"
 action        = "action" identifier ";"
-              | "action" identifier "{" assignment* "}"  // presentation-local action
+              | "action" identifier "{" action-statement* "}"  // presentation-local action
+action-statement = assignment | "if" expression "{" action-statement* "}"
+                   ["else" ("{" action-statement* "}" | action-statement)]
 shortcut      = "shortcut" [modifier { ["+"] modifier }] string "action" identifier ";"
 menu          = "menu" string "{" ("item" string "action" identifier ";")+ "}"
 modifier      = "Primary" | "Shift" | "Alt" | "Control" | "Super"
@@ -251,6 +293,51 @@ translations(locale: locale, fallback: "en") {
 Use the key in any text template, including a button, placeholder, Select
 option, table heading, or context-menu item: `Button("{t.save}", action: save)`.
 See `examples/localized_settings.ame` for a complete source file.
+Its locale catalog is kept separately in `examples/strings.ame`, imported after
+the `locale` and interpolation bindings are declared.
+
+### Language editions and version reporting
+
+An `ame.toml` project manifest pins the language edition independently from the
+AmeUI runtime release and the ViewTree/host protocol versions:
+
+```toml
+[language]
+edition = "2026"
+```
+
+Use `edition = "legacy"` to pin the original grammar explicitly while still
+using a project manifest.
+
+`amec check FILE.ame` searches the source directory and its parents for the
+nearest `ame.toml`, then reports the selected edition. If there is no manifest,
+or the nearest manifest has no `[language]` table, source uses the legacy
+dialect. Rust embedders compiling a source string or in-memory modules can
+select a dialect with `lang::compile_with_edition` or
+`lang::compile_with_sources_and_edition`; existing compile APIs retain legacy
+behavior. C hosts can use `ame_runtime_new_with_edition` with
+`AME_EDITION_LEGACY` or `AME_EDITION_2026`; `ame_runtime_new` remains a legacy
+alias. Edition 2026 accepts an optional
+semicolon after each widget in a widget block, so declarations and view children
+can use consistent separators:
+
+```ame
+view {
+  VStack {
+    Text("Name");
+    Text(title);
+  }
+}
+```
+
+The legacy edition keeps rejecting semicolons between widgets, preserving the
+existing grammar for unversioned projects. Future breaking language changes
+will be introduced under a new edition. Unsupported edition values are reported
+before the source is compiled. `amec --version` prints the compiler, current
+language edition, ViewTree version, and host protocol version. New projects
+created by `amec new` include an explicit 2026 edition manifest. Unknown keys
+inside `[language]` are errors, so misspelling `edition` cannot silently select
+the legacy dialect; other manifest sections are left to their own tools.
 
 Enums provide closed, compiler-checked choices for presentation state. Declare
 one before using it in a `state` or `bind`:
@@ -316,7 +403,7 @@ can opt into key bindings through `App::on_shortcut`.
   `take_pending_action` returns it to an embedding host. The host updates values
   declared with `bind` through the typed `set_binding` API. This is the normal
   path for application behavior. One host action can be reused by many controls;
-  each emitted event carries its typed value and stable `target` path. For a
+  each emitted event may carry its typed value and stable `target` path. For a
   control inside a keyed `ForEach`, that path includes the row key, so the host
   can identify the affected item without inventing one action name per row.
   `Button("Apply") { state_value = state_value + 1; }` is an inline local action
@@ -339,6 +426,14 @@ can opt into key bindings through `App::on_shortcut`.
   The optional `invalid:` expression must be `Bool`; when true, the field uses
   the theme's error border. Place a conditional `Caption` beside it for the
   validation message. The validation rule and message remain app-owned.
+  `FormField("Email", error: email_error) { TextField(email, "name@example.com") }`
+  provides the common vertical label/control/error arrangement. `email_error`
+  must be a String binding, and its caption is omitted while the string is empty.
+  This is a presentation helper: validation remains app-owned, and set `invalid:`
+  on the input when the theme error border is also wanted.
+  At the default 16px body text size, TextField, Select, and Checkbox use a
+  shared compact line-box height of 25.6px. Larger theme text expands the row
+  enough to keep its glyphs visible. Card children use an 8px vertical gap.
   `examples/admin_bulk_selection.ame` shows an aggregate checkbox driven by a
   selected-count expression.
 - For a host-owned scalar binding, input controls can omit the named action
@@ -365,11 +460,19 @@ can opt into key bindings through `App::on_shortcut`.
   The maximum is limited to 1 through 10. Dragging from one star and releasing
   on another commits the release-point value. A filled-star hover preview and
   continuous value notifications while dragging are not implemented.
+- `TextField(..., password: true, allow_reveal: true)` masks the value and adds
+  a trailing reveal control (mouse click or Alt+R while focused). Password
+  values remain masked in accessibility output and cannot be copied or cut.
+- In a multiline `TextArea`, hold Alt/Option and drag to select a rectangular
+  block across visual lines, including wrapped rows. Copy, delete, and typing
+  apply to each selected row without splitting grapheme clusters.
 - `TextField(..., submit_action: search)` attaches a separate submit event to
   Enter/Return. It fires only after IME composition has ended; text changes
   continue to use the normal change action/direct binding. TextArea keeps Enter
   for newlines and submits with the platform primary modifier plus Enter. The
   submit action can be a local `.ame` action or a host action declaration.
+- `Rating(value, max, action_id)` previews stars up to the pointer and emits
+  the hovered one-based value while dragging; clicking still emits on release.
 - `SelectableText(template_or_expression)` displays a single-line label that
   can receive Tab or pointer focus, select text by dragging, and copy the
   selection with the platform copy shortcut. It is read-only: paste, cut, and
@@ -384,7 +487,16 @@ can opt into key bindings through `App::on_shortcut`.
   requesting a fixed logical-pixel editor height. `ScrollView(height)` and
   `Spacer` lower to shared-tree layout primitives; `Grow(weight) { ... }`
   divides the remaining main-axis space among sibling panes by weight (for
-  example, weights 22:56:22 keep sidebars balanced around a wider canvas).
+  example, weights 3:1 allocate three quarters to the first pane and one
+  quarter to the second). The weights are proportions, not pixel sizes. Put
+  reusable weights and spacing values in imported `.ame` files with `const`
+  declarations; see `examples/layout.ame`, `examples/spacing.ame`,
+  `examples/breakpoints.ame`, `examples/components.ame`,
+  `examples/motion.ame`, `examples/proportional_layout.ame`, and
+  `examples/responsive_tokens.ame`.
+  Animation durations can use the same imported integer constants; easing stays
+  local to each animation because it describes that transition's character.
+  See `examples/motion_tokens.ame` for a complete use.
   `Svg(source, width, height)`
   feeds the SVG renderer. `Icon("cursor", 20)` chooses a built-in vector icon
   and lowers to the same portable SVG node, so common interface icons do not
@@ -420,15 +532,37 @@ can opt into key bindings through `App::on_shortcut`.
   writes the accepted value back to the binding. The menu also opens with Enter or
   Space, changes selection with the arrow keys, closes with Escape, and closes on
   an outside click. It flips above the control when the window has less room below,
-  and long option lists scroll within the available menu area.
+  and long option lists scroll within the available menu area. Add
+  `searchable: true` to the control arguments to show a case-insensitive inline
+  filter field; for example,
+  `Select(bind: region, searchable: true) { Option("jp", "Japan") Option("us", "United States") }`.
+  The query filters labels while preserving each option's stable ID as the value.
+  `DropdownButton` is an equivalent spelling for command-like choices such as
+  `DropdownButton(bind: sort_order) { Option("recent", "Recently edited") Option("name", "Name") }`;
+  it shares the same popup, selection, keyboard, and accessibility behavior.
   `SplitPane(Horizontal, inspector_ratio, action: inspector_resized) { ... }.animate(duration_ms: 250, easing: ease_out)`
   takes exactly two children and a Float binding in the range 0.05–0.95. Drag
   the divider to emit the new numeric ratio; the host accepts it by updating
   the binding. `Vertical` divides top and bottom instead.
+  `MultiSplit(Horizontal, action: panes_resized, ratios: [left_ratio, editor_ratio]) { ... }`
+  composes three panes from the same constrained split primitive. It takes one
+  Float binding per divider; each value is that divider's local ratio and must
+  stay between 0.05 and 0.95. Divider events share the declared action ID; the
+  target node ID identifies the divider, and the numeric event value is its new
+  ratio. Resolve the ID against the current ViewTree to find the corresponding
+  ratio binding, then write the value back so layout survives the next tree
+  update. The composed layout also enforces a 5% minimum for every pane. See
+  `examples/multi_split.ame`.
   `.opacity(panel_alpha).animate(duration_ms: 180, easing: ease_out)` applies
   the Float binding as composited alpha to the wrapped subtree. Updating the
   binding retargets from the currently sampled value, keeping repeated changes
   during a transition continuous.
+  `.scale(hover_scale).animate(duration_ms: 180, easing: ease_out)` applies a
+  center-anchored visual scale to the complete wrapped subtree while retaining
+  its layout slot and original hit area. Scale changes retarget from the sampled
+  value, so rapid hover updates do not restart from a stale factor.
+  See [`examples/scale.ame`](../examples/scale.ame) for a complete binding-driven
+  example.
   `HorizontalScrollView(900) { ... }` creates a clipped 900-logical-pixel-wide
   viewport. It scrolls horizontally from trackpad input, horizontal wheel
   events, or Shift+wheel and uses the same platform-specific momentum rules as
@@ -459,6 +593,13 @@ can opt into key bindings through `App::on_shortcut`.
   plain click, `toggle` for Command-click on macOS or Ctrl-click on Windows/Linux,
   and `extend` for Shift-click. The host applies it to the full collection and
   writes selected fields back, so virtualized/off-screen rows remain selected.
+  Up/Down moves focus and sends the same selection request for the adjacent
+  visible row in that Tree selection group; Shift+Up/Down extends from the
+  current selection anchor. When movement reaches the edge of the currently
+  materialized virtual rows, the viewport reveals the adjacent row and replays
+  the pending navigation after that row has been built.
+  With a tree row focused, Right expands a collapsed parent and Left collapses
+  an expanded parent by invoking its existing `toggle_action` with that row key.
   Optional `height`,
   `row_height`, and `overscan` settings configure the viewport (defaults 360,
   28, and 3); only visible rows plus overscan become view nodes. The runtime
@@ -466,14 +607,52 @@ can opt into key bindings through `App::on_shortcut`.
   with a one-million-row safety limit. The host owns source rows and writes
   updated expansion/selection state back. `examples/layer_tree.ame`
   shows the pattern.
-  `Table(layers, key: id, height: 480, row_height: 34, overscan: 4, sort_action: sort_layers, selected: selected, select_action: select_layer) { Column(name, "Name") ... }`
+  `Table(layers, key: id, height: 480, row_height: 34, overscan: 4, horizontal_scroll: 720, sort_action: sort_layers, sort_field: order_field, sort_descending: order_descending, filter: search_text, selected: selected, select_action: select_layer) { Column(name, "Name", width: 220) ... }`
+
+  `sort_field` is a `String` binding updated automatically by the selected
+  header; `sort_descending` is a `Bool` binding toggled when the active column
+  is selected again. The same header action value is still sent to the host.
+  `filter` names a `String` binding and matches case-insensitively across the displayed columns.
+  Sorting and filtering run before row virtualization, so the viewport and row
+  selection use the filtered order.
   shows scalar record fields in equal-width columns with a persistent header
   and a stable-keyed virtual row window. Add both `selected: field` and `select_action: action` to make whole rows selectable; the Bool field controls the selected appearance, while the host applies replace/toggle/range intents by stable key. It accepts one to sixteen distinct
   scalar columns and up to one million source rows. With `sort_action`, clicking
-  a heading emits its record field name as a string; the host sorts and writes
-  the collection back. The host owns and updates the collection. This first
-  version does not yet provide column resizing or native table accessibility semantics;
+  a heading emits its record field name as a string and updates the configured
+  sort bindings locally. The host still receives the action and owns the source
+  collection. With a selected row focused, the platform copy shortcut copies
+  that row's cell text as TSV; tabs, line breaks, and quotes inside a value are
+  escaped so they stay within the copied cell. This first version does not yet
+  provide column resizing or native table accessibility semantics;
   `examples/table.ame` shows the layout.
+  `horizontal_scroll` adds a fixed-width horizontal viewport and synchronizes
+  the header with the virtualized body. In this mode every column must declare
+  `width`, and the combined column width is capped at 32768 logical pixels.
+  `frozen_columns: N` keeps the first N columns visible while the remaining
+  columns scroll horizontally; N must leave at least one scrollable column and
+  the frozen columns must fit inside the viewport. See
+  `examples/table_horizontal_scroll.ame`. Rust callers can use
+  `View::table_with_horizontal_scroll(...)` or
+  `View::table_with_frozen_columns(...)` for the same synchronized layout.
+  The Rust builder requires explicit widths so its scroll geometry is
+  deterministic; each row must provide one cell per column:
+
+  ```rust
+  let table = View::table_with_frozen_columns(
+      "assets",
+      720,
+      1,
+      520,
+      36,
+      vec![
+          TableColumn::new("Name").width(240),
+          TableColumn::new("Format").width(120),
+          TableColumn::new("Status").width(220),
+      ],
+      rows,
+  )?;
+  ```
+
   `DragSource(layer.id, action: drag_started) { ... }` and
   `DropTarget(action: layer_dropped) { ... }` provide same-window pointer and
   keyboard drag-and-drop. Pointer dragging fires the source action after a
@@ -507,6 +686,13 @@ can opt into key bindings through `App::on_shortcut`.
   This makes `DropTarget` a file-drop zone as well as an Ame-to-Ame drop
   target; the host handles the path payload in its declared action. See
   `examples/file_drop_zone.ame` for a minimal media-import surface.
+  Desktop apps can also open a native picker from an action:
+  `action choose_file { file_dialog: pick_file; bind: selected_path; title: "Open"; filter: "Images"; extensions: "png,jpg"; }`.
+  The result binding must be `String?`; after the asynchronous dialog closes, it
+  receives the selected path, or `null` when the user cancels. `save_file` and
+  `pick_folder` are also supported. These actions require the desktop runtime;
+  use the returned path in host code when the app needs to read or write file
+  contents. See `examples/native_file_dialog.ame` for all three operation forms.
   A view can attach a secondary-click menu with
   `.context_menu() { Item("Copy", action: copy_item) Item("Delete", action: delete_item) }`.
   Menu actions must be declared host actions. The menu opens beside the pointer,
@@ -521,7 +707,9 @@ can opt into key bindings through `App::on_shortcut`.
   transient widget state is discarded, matching the runtime's normal removal
   policy.
   `Image(data_uri, width, height)` displays a bounded
-  PNG, JPEG, or WebP base64 data URI using cover fitting. `AssetImage(id,
+  PNG, JPEG, WebP, or GIF base64 data URI using cover fitting. GIF data URIs
+  with multiple frames play automatically; PNG/APNG and animated WebP still
+  render as a static image. `AssetImage(id,
   revision, width, height)` references host-owned image bytes through the shared
   revisioned asset contract. These are reusable UI capabilities and do
   not embed application-specific list or task behavior.
@@ -615,7 +803,12 @@ can opt into key bindings through `App::on_shortcut`.
   to 0–6 decimal places and integer padding to widths 2–9. These formats are
   locale-independent; use host-formatted strings for locale-aware number and
   date output.
-- `Overlay { base foreground }` keeps a base view visible under a centered foreground and routes interaction only to the foreground while present. `Overlay(action: close_dialog) { ... }` invokes the named action on backdrop click or Escape; app state still decides whether the layer closes.
+- `Overlay { base foreground }` keeps a base view visible under a centered foreground and routes interaction only to the foreground while present. The centering layer fills the window, while its dialog child keeps its intrinsic height; only explicit size constraints such as `Frame(height: ...)` make it fixed-height. `Overlay(action: close_dialog) { ... }` invokes the named action on backdrop click or Escape; app state still decides whether the layer closes.
+  `Modal(is_open: dialog_open, on_close: close_dialog) { base: ... content: ... }`
+  is the explicit controller form: it keeps the base screen mounted, renders the
+  centered modal only while the Bool is true, blocks background interaction, and
+  sends backdrop or Escape dismissal through `close_dialog`. Focus returns to its
+  prior control when the modal closes.
   For the common case of opening a modal from the current screen, chain
   `.dialog(is_open, action: close_dialog) { ... }` onto the base widget. The
   dialog content is only built while open; Escape and backdrop clicks invoke
@@ -630,7 +823,71 @@ can opt into key bindings through `App::on_shortcut`.
   and `.padding(...)` accept a uniform number or `horizontal`/`vertical` axes; an
   omitted axis is zero. Each wrapper encloses the view written before it, so later
   chained modifiers sit farther outside: `Text("x").padding(8).card()` is equivalent
-  to `Card { Padding(8) { Text("x") } }`. The Card's own theme inset is additional.
+  to `Card { Padding(8) { Text("x") } }`. The Card's own theme inset is additional
+  unless a direct `Padding` child is used. Styled cards can override local density,
+  for example `Card(padding: 12, spacing: 8, hover_color: "#FF8844", hover_strength: 0.7) { ... }`;
+  padding and spacing are integer logical pixels, hover colors use `#RRGGBB`,
+  and hover strength is a number from `0.0` to `1.0`. `Surface(...) { ... }`
+  also accepts `background: "#RRGGBB"`, `border: true|false`,
+  `border_color: "#RRGGBB"`, and `radius: 0..256` to style its fill and outline.
+  Both styled containers accept `hover_border_color: "#RRGGBB"` to tint the
+  outline during pointer hover; keyboard focus retains the theme focus ring.
+  `hover_duration_ms: 1..10000` and `hover_easing: linear|ease_in|ease_out|ease_in_out`
+  override the shared hover transition for that surface. Defaults are 140ms and
+  `ease_out`; retargeting mid-transition starts from the current sampled value.
+  `hover_elevation: 0..64` controls the hover shadow in logical pixels; zero
+  disables it, and omission keeps the existing 3px default.
+  Both `Card` and `Surface` also accept `hover_scale: 0.8..1.2`; the complete
+  surface scales around its center on hover while its layout slot and hit bounds
+  stay fixed. For example:
+  `Surface(hover_color: "#344B68", hover_scale: 1.03) { Text("Hover me") }`.
+  Dimensions are logical pixels. Omitted colors inherit the theme; outline width
+  remains one logical pixel, and omitted values retain the existing defaults.
+  `examples/card_density.ame` shows a standard and compact card side by side.
+  `SettingsRow("Label", label_width: 180) { ... }` creates a two-column settings
+  row: labels share a fixed logical-pixel column and the control area grows into
+  the remaining width. The default label column is 180px; explicit widths must
+  be 48–640px. `SettingsSection("Interface") { ... }` adds a section caption
+  and indents each contained row by 12px, preserving alignment without manual
+  padding. `AttachedButton("Browse…", action: choose_folder) { TextField(...) }`
+  places a secondary action directly after a growing input while keeping the
+  input and button as ordinary focusable controls. `SettingsCard("Preferences")`
+  supplies a themed card with a title, 16px inset, and 12px content spacing.
+  `UnitPicker(value, unit, min: 0.0, max: 10.0, value_action: ..., unit_action: ...)`
+  combines a numeric drag field with a unit Select; declare its available units
+  with `Option("id", "label")` entries in the body. The numeric and unit changes
+  remain separate typed actions. `ValueSlider(memory_gb, min: 0.0, max: 16.0, unit: "GB", precision: 1)`
+  pairs a growing slider with a percentage and, when a unit is supplied, a
+  formatted current/maximum value. Precision is limited to 0–3 decimals and
+  top-level bindings use the normal implicit binding update action.
+  `AdaptiveLabel("Keyboard Shortcuts", compact: "Shortcuts", breakpoint: 240)`
+  switches between full and compact text using the available width of its parent.
+  `ColorSwatches(selected: accent_color) { Swatch("#E98245") ... }` draws a
+  compact row of circular color choices. The selected hex color is a String
+  binding; clicking a swatch updates it directly. Swatch colors must be unique
+  `#RRGGBB` values, with 1–32 choices. Selection uses a double ring and hover
+  adds an accent outline. See `examples/settings_row.ame`.
+  `ShortcutEditor(category: category, search: query, reset_action: reset,
+  import_action: import_bindings, export_action: export_bindings) { ... }`
+  builds a two-pane category navigator and searchable shortcut groups. Declare
+  entries as `ShortcutCategory("file", "File") { ShortcutGroup("Project") {
+  Keybinding("save", "Save project", save_shortcut, record_action: record) } }`.
+  The category and search are String bindings; key assignments are String
+  bindings. Duplicate non-empty assignments are marked as conflicts. Activating a
+  key row captures the next key chord in the runtime; Escape cancels and an
+  unmodified Backspace/Delete clears the assignment. The declared `record_action`
+  receives the stable row ID when capture starts and `row-id<TAB>shortcut` when it
+  finishes (`row-id<TAB><canceled>` on Escape), so a host can persist or audit the
+  result. `Reset all` restores keybinding String bindings to their `.ame`
+  initial values, then emits the declared reset host action. Groups can be
+  collapsed independently; matching groups stay expanded while a search query
+  is active. Import and export buttons emit their host actions so the host can choose a file or storage
+  location. Hosts can serialize current assignments with
+  `AmeRuntime::export_shortcut_bindings()` and apply that versioned JSON with
+  `AmeRuntime::import_shortcut_bindings(&json)`; import validates every binding
+  name and shortcut before changing any value. The JSON has `version: 1` and a
+  `bindings` object keyed by `.ame` binding name. See
+  `examples/shortcut_editor.ame`.
   `theme light;` or `theme dark;` selects Ame's
   semantic built-in palette. An app can override common tokens in a `theme { ... }`
   block, for example:
@@ -648,14 +905,37 @@ can opt into key bindings through `App::on_shortcut`.
   Body and caption sizes accept 8–32px; title size accepts 8–72px;
   radii and padding are range-checked. Embedders can still provide a complete custom palette
   from the host language. The UI source is not forked by OS.
+  A theme block can live in an imported `theme.ame` file, so multiple screens
+  share the same palette, typography scale, radii, and panel density. See
+  `examples/theme.ame` and `examples/proportional_layout.ame`.
   Layout wrappers can also be chained as postfix modifiers:
   `Text("Hello").font_size(20).padding(8).align(center)`. Padding can also be
   set independently with `.padding(horizontal: 16, vertical: 8)`, and `.frame(width: 320)`,
   `.frame(height: 180)`, or both dimensions constrain only the requested logical-pixel sizes.
+  `.relative_frame(height: 0.5, min_height: 160, max_height: 420)` sizes a child to
+  half of its parent's content height, clamped to the optional logical-pixel bounds.
+  The parent must have a definite height for the fraction to resolve; it composes with
+  `.grow()` in nested vertical layouts.
   `.secondary()` and `.accent()` use theme semantic colors while keeping body-sized typography.
   `.contrast(high|medium|low)` selects the primary, secondary, or placeholder theme text color.
   `.weight(regular|medium|semibold|bold)` selects an explicit text weight; its
   measured width and rendered glyphs use the same font weight.
+  `Text(...)`, `Title(...)`, `Caption(...)`, `.secondary()`, and `.accent()` text
+  support `.italic()` and `.underline()` inline styles; the two may be chained in
+  either order. Role-based text keeps its theme size and semantic color when decorated.
+  `.letter_spacing(-1)` through `.letter_spacing(100)` adjusts spacing in logical
+  pixels and can be chained with those inline styles.
+  `.font_family("Noto Sans JP")` selects a system-installed or app-registered
+  family for one text run; ordinary text continues to use the platform UI font.
+  For app-wide script selection, put a `fonts { ... }` block in an imported
+  file such as `examples/fonts.ame`. Set `default` for the common family, then
+  map `latin`, `japanese`, `chinese`, `korean`, `arabic`, `hebrew`, `cyrillic`,
+  `greek`, `devanagari`, or `thai` to a family. Each script entry can set
+  `height: 0.5..2.0` to tune its glyph height; `1.0` keeps the requested text
+  size. Japanese Han characters use the Japanese family when the same text
+  contains Hiragana or Katakana; otherwise Han uses the Chinese family.
+  Import the profile before the app with `import "fonts.ame";`. Families may
+  be OS-installed or registered from app-owned font files with `FontRegistry`.
   Text color and size modifiers can be chained. Modifiers apply from
   left to right; `.font_size(...)` and `.weight(...)` apply to `Text`, while layout
   modifiers wrap any widget. `.max_width(...)`, `.min_width(...)`, `.grow(...)`,
@@ -690,6 +970,20 @@ can opt into key bindings through `App::on_shortcut`.
   activation. Add `.tooltip("Save the project")` to a Button to show a small
   hint after the pointer rests over it; the hint disappears when the pointer
   leaves or the button is disabled. Tooltip text is limited to 512 characters.
+  `loading: save_pending` also accepts a Bool expression. While true, the button
+  keeps its measured size, shows the built-in spinner, and ignores pointer,
+  keyboard, and accessibility activation. Set this binding from the task
+  lifecycle and clear it on completion; this is the visual/interaction bridge,
+  while task ownership and cancellation remain with the app or host.
+  To supply custom visible content, add a block after the explicit action form:
+  `Button("Save project", action: save) { Icon("check", 16) Text("Save") }`.
+  Multiple direct children are placed in a centered horizontal row with 8px
+  spacing. The first string remains the accessible name and fallback label;
+  the supplied views provide only the button's presentation.
+  Built-in icons accept an optional `color: "#RRGGBB"` such as
+  `Icon("check", 16, color: "#57A6FF")`. This recolors every colored path in
+  that built-in icon to one monochrome tint; without it, the standard palette
+  remains. This option does not recolor arbitrary `Svg` or `AssetImage` content.
 - `NavigationItem("Home", width: sidebar_width, selected: page == "home", compact: narrow, group: "sidebar", key: "home", action: go_home) { AssetImage("app.nav.home", 1, 20, 20) }` builds a reusable, accessible navigation control. The application supplies its own icon view, so SVGs and registered assets stay app-owned. The standard row composes icon and label with a shared selection background and accent rail; compact mode keeps the icon hit target and exposes the label to assistive technology. Selection keeps the label in the regular text color. `width` accepts an integer or float expression; `selected` and optional `compact` must be Bool. Keys must be unique within a selection group.
 - `Text("Section label", size: 12)` overrides body text size in logical pixels
   while retaining the body text role and current theme colors. The allowed range
@@ -843,12 +1137,14 @@ An application can import declaration fragments from relative `.ame` files.
 Imports before the root `app` declaration are expanded immediately inside the
 app block. An import may also appear inside the root app after its state and
 action declarations; this lets imported components refer to those declarations
-while they are compiled. Imported files contain `enum`, `component`, `record`,
-or `action` declarations and do not declare another app. Names are currently
-shared in one app namespace.
+while they are compiled. Imported files can contain `const`, `enum`, `component`,
+`record`, `action`, `translations`, a `theme` block, or a `fonts` profile block
+and do not declare another app.
+Names are currently shared in one app namespace.
 
 ```ame
 import "components/toolbar.ame";
+import "layout.ame";
 
 app Editor {
   window { title: "Editor" size: 960, 640 min_size: 520, 400 }
@@ -896,6 +1192,14 @@ the operating system may constrain transparency or topmost behavior. Hiding the
 titlebar removes native decorations, so the application must provide its own
 window controls and a window-drag region. It does not provide macOS full-size
 content view or titlebar accessory integration.
+
+### Material declarations
+
+Material specifications can be parsed and inspected as project metadata, but
+the native renderer does not yet apply them to a view. `amec check` rejects a
+view that wraps content in `Material(name)` instead of silently rendering the
+child without the requested effect. In particular,
+`blur`, `refraction`, and grain effects do not currently have a drawing path.
 
 ### Custom canvas slots
 

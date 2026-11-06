@@ -149,6 +149,37 @@ impl LayoutTree {
         self.tree.set_style(node, style).map_err(Into::into)
     }
 
+    /// Caps an overlay's content against its full-viewport centering parent.
+    /// Percentage constraints let the same retained tree adapt after resize.
+    pub fn constrain_to_parent_fraction(
+        &mut self,
+        node: NodeId,
+        width: f32,
+        height: f32,
+    ) -> Result<(), LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        style.max_size.width = taffy::style::LengthPercentageAuto::percent(width.clamp(0.0, 1.0));
+        style.max_size.height = taffy::style::LengthPercentageAuto::percent(height.clamp(0.0, 1.0));
+        self.tree.set_style(node, style).map_err(Into::into)
+    }
+
+    /// Shows or hides a retained branch without rebuilding its node identity.
+    pub fn set_display(
+        &mut self,
+        node: NodeId,
+        display: taffy::style::Display,
+    ) -> Result<bool, LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        if style.display != display {
+            style.display = display;
+            self.tree
+                .set_style(node, style)
+                .map_err(LayoutError::from)?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
     /// Places a view as an edge-to-edge layer inside its positioned parent.
     pub fn set_absolute_fill(&mut self, node: NodeId) -> Result<(), LayoutError> {
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
@@ -166,14 +197,24 @@ impl LayoutTree {
         self.tree.set_style(node, style).map_err(Into::into)
     }
 
-    /// Pins a virtual row to its declared height without allowing flex shrink.
-    pub fn set_fixed_height(&mut self, node: NodeId, height: f32) -> Result<(), LayoutError> {
+    /// Pins a node to a measured height without allowing flex shrink.
+    pub fn set_fixed_height(&mut self, node: NodeId, height: f32) -> Result<bool, LayoutError> {
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        let fixed = taffy::style::LengthPercentageAuto::length(height);
+        if style.size.height == taffy::style::Dimension::length(height)
+            && style.min_size.height == fixed
+            && style.max_size.height == fixed
+        {
+            return Ok(false);
+        }
         style.size.height = taffy::style::Dimension::length(height);
-        style.min_size.height = taffy::style::LengthPercentageAuto::length(height);
-        style.max_size.height = taffy::style::LengthPercentageAuto::length(height);
+        style.min_size.height = fixed;
+        style.max_size.height = fixed;
         style.flex_shrink = 0.0;
-        self.tree.set_style(node, style).map_err(Into::into)
+        self.tree
+            .set_style(node, style)
+            .map_err(LayoutError::from)?;
+        Ok(true)
     }
 
     /// Makes a node consume its weighted share of the parent's main axis.

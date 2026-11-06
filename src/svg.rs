@@ -15,9 +15,20 @@ const MAX_PIXELS: u64 = 16 * 1024 * 1024;
 ///
 /// This first implementation intentionally accepts SVG markup only. External file
 /// references are disabled; embedded `data:` images are handled by usvg/resvg.
-#[derive(Default)]
 pub struct SvgRasterizer {
     cache: ImageCache<(u64, u32, u32, ImageFit)>,
+    fontdb: Arc<resvg::usvg::fontdb::Database>,
+}
+
+impl Default for SvgRasterizer {
+    fn default() -> Self {
+        let mut fontdb = resvg::usvg::fontdb::Database::new();
+        fontdb.load_system_fonts();
+        Self {
+            cache: ImageCache::default(),
+            fontdb: Arc::new(fontdb),
+        }
+    }
 }
 
 impl SvgRasterizer {
@@ -42,6 +53,10 @@ impl SvgRasterizer {
         }
 
         let options = resvg::usvg::Options {
+            // Keep SVG text aligned with Ame's platform default instead of
+            // forcing a macOS-only family on Windows, Linux, or Android.
+            font_family: crate::widgets::DEFAULT_UI_FONT_FAMILY.to_owned(),
+            fontdb: self.fontdb.clone(),
             image_href_resolver: resvg::usvg::ImageHrefResolver {
                 resolve_data: resvg::usvg::ImageHrefResolver::default_data_resolver(),
                 resolve_string: Box::new(|_, _| None),

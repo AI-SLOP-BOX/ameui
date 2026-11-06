@@ -1,12 +1,13 @@
 use super::*;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
 #[derive(Debug, Clone)]
-pub(super) struct TaskStatusBindings {
+pub(in crate::lang) struct TaskStatusBindings {
     status: String,
     progress: Option<String>,
 }
 
-pub(super) struct TaskResultBinding {
+pub(in crate::lang) struct TaskResultBinding {
     status: String,
     progress: Option<String>,
     result: String,
@@ -239,7 +240,7 @@ impl AmeRuntime {
         Ok(())
     }
 
-    pub(super) fn update_task_status_bindings(
+    pub(in crate::lang) fn update_task_status_bindings(
         &mut self,
         task_id: u64,
         snapshot: &crate::task::TaskSnapshot,

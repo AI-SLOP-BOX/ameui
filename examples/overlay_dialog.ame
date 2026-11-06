@@ -11,32 +11,22 @@ app OverlayDialog {
   action close_dialog { dialog_open = false; }
 
   view {
-    If(dialog_open) {
-      Overlay(action: close_dialog) {
-        Card {
-          VStack(spacing: 16) {
-            Title("Workspace")
-            Text("The background remains visible under the modal layer.")
-            Button("Open dialog", action: open_dialog, tone: secondary, size: regular)
-          }
-        }
-        Card {
-          VStack(spacing: 16) {
-            Title("Unsaved changes")
-            Text("The overlay owns focus and blocks the workspace behind it.")
-            HStack(spacing: 12) {
-              Button("Keep editing", action: close_dialog, tone: primary, size: regular)
-              Button("Discard", action: close_dialog, tone: secondary, size: regular)
-            }
-          }
-        }
-      }
-    } else {
-      Card {
+    Modal(is_open: dialog_open, on_close: close_dialog) {
+      base: Card {
         VStack(spacing: 16) {
           Title("Workspace")
-          Text("A reusable modal overlay, controlled by ordinary app state.")
+          Text("The background remains visible under the modal layer.")
           Button("Open dialog", action: open_dialog, tone: primary, size: regular)
+        }
+      }
+      content: Card {
+        VStack(spacing: 16) {
+          Title("Unsaved changes")
+          Text("The modal owns focus and blocks the workspace behind it.")
+          HStack(spacing: 12) {
+            Button("Keep editing", action: close_dialog, tone: primary, size: regular)
+            Button("Discard", action: close_dialog, tone: secondary, size: regular)
+          }
         }
       }
     }

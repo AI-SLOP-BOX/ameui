@@ -205,6 +205,14 @@ pub enum AmeEvent {
     CloseRequested,
     AppResumed,
     AppSuspended,
+    /// A task spawned through [`crate::task::TaskManager`] changed status or
+    /// produced a result. Hosts route this to the app so bound `.ame` fields
+    /// refresh before the next frame.
+    TaskUpdated {
+        task_id: u64,
+    },
+    /// Message delivered from background app work on the native event loop.
+    AppMessage(String),
     AssetRequested {
         asset_id: String,
         revision: u64,

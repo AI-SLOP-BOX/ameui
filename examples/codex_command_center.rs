@@ -50,14 +50,22 @@ impl AmeCodexApp {
     }
 
     fn sync_bindings(&mut self) -> Result<(), Box<dyn std::error::Error>> {
-        self.ui.set_binding("is_work_mode", Value::Bool(self.is_work_mode))?;
-        self.ui.set_binding("is_chat_mode", Value::Bool(!self.is_work_mode))?;
-        self.ui.set_binding("model_name", Value::String(self.model_name.clone()))?;
-        self.ui.set_binding("access_mode", Value::String(self.access_mode.clone()))?;
-        self.ui.set_binding("work_prompt", Value::String(self.work_prompt.clone()))?;
-        self.ui.set_binding("pinned_open", Value::Bool(self.pinned_open))?;
-        self.ui.set_binding("projects_open", Value::Bool(self.projects_open))?;
-        self.ui.set_binding("recents_open", Value::Bool(self.recents_open))?;
+        self.ui
+            .set_binding("is_work_mode", Value::Bool(self.is_work_mode))?;
+        self.ui
+            .set_binding("is_chat_mode", Value::Bool(!self.is_work_mode))?;
+        self.ui
+            .set_binding("model_name", Value::String(self.model_name.clone()))?;
+        self.ui
+            .set_binding("access_mode", Value::String(self.access_mode.clone()))?;
+        self.ui
+            .set_binding("work_prompt", Value::String(self.work_prompt.clone()))?;
+        self.ui
+            .set_binding("pinned_open", Value::Bool(self.pinned_open))?;
+        self.ui
+            .set_binding("projects_open", Value::Bool(self.projects_open))?;
+        self.ui
+            .set_binding("recents_open", Value::Bool(self.recents_open))?;
         Ok(())
     }
 
@@ -97,6 +105,9 @@ impl App for AmeCodexApp {
             panel_padding_y: 12.0,
             control_radius: 20.0,
             input_radius: 12.0,
+            body_font_size: 15.0,
+            title_font_size: 24.0,
+            caption_font_size: 12.5,
             // Authentic ChatGPT Dark Canvas (#18181B - warm deep charcoal)
             background: Color::from_rgb8(24, 24, 27),
             // Authentic Sidebar (#212124 - higher elevated surface)
@@ -135,7 +146,11 @@ impl App for AmeCodexApp {
     }
 
     fn shared_view_tree(&mut self) -> Option<ViewTree> {
-        Some(self.ui.view_tree().expect("Codex workspace view tree should compile"))
+        Some(
+            self.ui
+                .view_tree()
+                .expect("Codex workspace view tree should compile"),
+        )
     }
 
     fn on_event(&mut self, event: &AmeEvent) {

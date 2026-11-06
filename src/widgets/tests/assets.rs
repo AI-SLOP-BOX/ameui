@@ -180,11 +180,17 @@ fn markdown_link_bounds_are_hit_testable_and_use_pointer_cursor() {
             text: "Read ".to_owned(),
             style: crate::view::TextSpanStyle::Plain,
             target: None,
+            letter_spacing: None,
+            font_family: None,
+            font_scale_per_mille: None,
         },
         crate::view::TextSpan {
             text: "the guide".to_owned(),
             style: crate::view::TextSpanStyle::Link,
             target: Some("https://example.com/guide".to_owned()),
+            letter_spacing: None,
+            font_family: None,
+            font_scale_per_mille: None,
         },
     ])
     .build()

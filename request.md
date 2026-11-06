@@ -497,17 +497,6 @@ grep -n "sync_directory" src/main.rs
 
 ## 最優先（既存パターンの「手作業の裏技」を言語化・API化）
 
-### W-001 背景色・枠線を任意色で描ける汎用ビュー（Surface / Panel）
-`src/view/kind.rs` に `background`/`Color` が存在せず、任意色の面・仕切り・タブ下線を作るために**全アプリが inline SVG rect を書いている**。
-- 実例: `examples/ae_composition_settings.ame:79`（1px 区切り線を SVG で）、`examples/ae_home_authentic.ame:60,106`（178px/786px の 1px 罫線）、`examples/ae_composition_settings.ame:66-76`（アクティブタブの 36×2 オレンジ下線を SVG で偽造）。
-- `Divider` は存在するが色指定不可、`Card`/`CardStyled` はテーマ色固定。`Material`（`src/view/spec.rs:137`）は tint を持つが DSL 側で種別・blur が未実装（`src/lang/parser/declarations.rs:112-160` でランタイム未実装エラー）。
-- 欲しい形: `Surface { background: Color, radius, border, border_color }` 相当＋DSL構文。これ一本で W-003 の半分と authentic 系 examples の SVG ハックが消える。
-
-### W-002 Button への任意子ビュー注入（アイコン自由化）
-Button は `icon_name: Option<String>`（`src/view/kind.rs:346`）で**内蔵アイコンセット固定**。そのため `after_effects_studio.ame` は「▰▱＋✓·」を Unicode 文字で代用し（:103-104, :203-207）、カスタムアイコンは全部生 SVG 化（`ae_home_authentic.ame` に12個、`after_effects_studio.ame` に15個）。
-- REQ-319（フォントウェイト＋Child View）と同根だが、ここでは「**Button の children に View を流せる**」ことを明示。あわせて `Icon` の per-instance 色指定（stroke/fill をビュー側から上書き）が欲しい。
-- 内蔵アイコンは `src/icons.rs` 固定セット。SVG アセット経由の tint（REQ-046系とも関連）と一体で整理したい。
-
 ### W-003 宣言的ホバースタイル（Hover Style / :hover 相当）
 ホバー演出のために毎回「state バインディング + on_hover で enter/exit アクション + ホスト側ハンドラ」の3点セットを書かされる。実例: `examples/offset_motion.ame:5-7,38`（`hover_scale` Float をホバーアクションで書き換えてスケールを偽装）。
 - `HoverAction`/`FocusAction` はあるが「hover 中の見た目差分」を宣言できない。REQ-304（Hover Border / Elevation Glow）と同方向。**W-001 の Surface と組み合わせて hover 時の background/border/scale 遷移を1行で書けるのが最終形**。
@@ -521,20 +510,17 @@ Button は `icon_name: Option<String>`（`src/view/kind.rs:346`）で**内蔵ア
 
 ## 高（表現力の「構造的な欠落」）
 
-### W-005 Scale / Opacity の modifier 化と pivot 指定
-`Scale { factor }` に anchor/pivot がない（`src/view/kind.rs:96-99`）ため、ホバー拡大が常に左上基準になる。`offset_motion.ame` のスケール演出がセンタリングできない。
-- あわせて Opacity/Scale を「任意ビューへの修飾子」に昇格（現状は wrapping view）。DSL の parse 経路によっては `.frame()`/`.padding()` が animation を黙って捨てている箇所がある（`src/lang/parser/widgets/layout.rs:135,162,205,720-744`）— modifier 化と同時に潰したい。
-
 ### W-006 DSL 未公開の Rust API の棚卸しと接続
-Rust 側だけにある能力（`.ame` で書けない）:
-- `MultiSplit`（`src/view/multi_split.rs` — DSL 言及ゼロ、REQ-261系）
-- `FormField`（`src/view/convenience.rs:177`）
-- `controlled_scroll_view` / `scroll_view_with_id`（`convenience.rs:102-136` — REQUESTS.md の同期スクロール REQ と直結）
-- Button/Slider の `.animate`（`src/view/controls.rs:742,783`）
-- 解析された実験構文 `SharedElement`/`PointerLighting`/`Transformable` は下げ処理で常に「not implemented yet」（`src/lang/lower/widgets/dynamic.rs:803-815`）。**着手しないなら DSL から構文だけ消すか、実装するか決める**（パースは通る＝ユーザーが書いて初めてエラーになる罠）。
+Rust API の公開状況を現行経路で再確認する:
+- `MultiSplit` は2026-11-04に `.ame` へ接続。`MultiSplit(axis, action: id, ratios: [binding...]) { pane... }` はdividerごとのFloat bindingを使って既存の制約付きSplitPaneを合成する。全dividerから同じAction IDを送り、イベントのtarget node IDを現行ViewTreeで引いて対象dividerを識別できる。各paneは全体の5%以上で、ホストはイベント値を対応するbindingへ戻す。Rust側は`multi_split_pane_with_action`を追加。
+- `FormField` は2026-11-04に `.ame` へ接続。`FormField("Email", error: message) { ... }` はラベル・子コントロール・空でないエラー文字列を縦に表示する。検証規則そのものはアプリ側の責務。
+- `controlled_scroll_view` 相当は既に `.ame ScrollView(height, follow_bottom: ..., scroll_to: ...)` として利用できる。`scroll_view_with_id` は`src/view/convenience.rs`にあるものの、現行`src/view.rs`からmodule接続されておらず、現行View APIにも`ScrollController`にも存在しない。DSL接続対象として扱わず、将来必要になった時に独立した実機能として設計する。
+- 現行DSLの`.animate(...)`は`SplitPane`、`opacity`、`scale`のみ。Button/SliderにアニメーションAPIがあるという旧記述は誤りなので訂正する。
+- `SharedElement` / `PointerLighting` / `Transformable` / `FocusScope` / standalone `Tooltip` / `NotificationToast` は構文だけ存在する。未実装のものをLoweringで子要素へ黙って置換していたため、2026-11-04に機能別の明示エラーへ変更。Buttonの`.tooltip(...)`は既存の実装経路を維持する。
 
 ### W-007 Table の第一級化
-DSL Table は header HStack + VirtualList + selection_item のエミュレーション（`src/lang/lower/widgets/dynamic.rs:482-680`）。100万行のハードガード、列幅は固定 u32、列リサイズ/固定列なし。REQ-103〜108 と重なるが「エミュレーション構造そのものを最終的に置き換える」ことを覚えておきたい。`TableColumnTrack` が `ViewKind` に存在するのに描画側が無い、という中途半端な状態が起点。
+現行DSL Tableはヘッダーと固定高VirtualListを合成する実装で、専用のTable ViewKind/model API、列幅ドラッグ変更、列幅永続化、ネイティブなTableアクセシビリティ意味情報は未実装。`TableColumnTrack`を扱う分割ファイルはあるが、現行の`View`/`ViewKind`とビルダーへ接続されていないため、利用可能な機能として数えない。水平スクロール同期と固定列はDSLに接続済み。100万行ガードは意図した安全上限。
+- 2026-11-04: DSL parser が16列で拒否する一方、Rustの横スクロールTable APIは最大64列を受け付けていた。DSL parserとLoweringの両方を1〜64列に揃え、直接構築されたASTにも上限を適用した。残る本題は「エミュレーションから専用のTableノード/modelへ移す価値があるか」の評価と、未実装のリサイズ・永続化・アクセシビリティ。
 
 ### W-008 Skeleton の shimmer
 `src/view/business.rs:349-355` — shimmer は「repeating gradient animation プリミティブが無い」ため意図的に静的。プリミティブ（W-003/W-012 の animation 基盤の一部）が出来たら必ず戻ってくる箇所。
@@ -543,12 +529,6 @@ DSL Table は header HStack + VirtualList + selection_item のエミュレーシ
 
 ### W-009 画像のファイルパス・ネットワーク読み込み
 `src/image.rs:150-165` — 現状 data URI のみ。ファイルパス/URL はレンダラがロードしない。AssetImage でホストが頑張る設計だが、デスクトップ用途では `file://` 程度はランタイム側に欲しい（セキュリティ許可リストの設計が必要なので先に方針だけ書いておく）。
-
-### W-010 パースが通るのに実行時エラーになる構文の文書化
-material の `grain`/`noise` 種別・`blur`/`refraction`/`grain_density` > 0 は AST には入るが下げ処理で拒否される（`src/lang/parser/declarations.rs:121,131,141,160`）。ユーザー視点では「書けるのに動かない」。未実装の間は**パース時に警告 or ドキュメントで状態表**にしておかないと、誰もこの制約を覚えていない。
-
-### W-011 LSP 機能が roadmap に反映されていない
-`src/bin/amec-lsp.rs:172,192,206` は references / prepareRename / rename を実装済みなのに `docs/roadmap-status.md:36` は「References and rename remain disabled」と書いたまま。**ドキュメントの陳腐化パターンが起きている** — 実装済み機能の roadmap 更新をリリース手順に入れたい。
 
 ### W-012 アニメーションの適用範囲拡大
 `AnimationSpec` が効くのは 8 kind のみ（Positioned/Offset/SplitPane/Opacity/Scale/Frame/RelativeFrame/Padding、`src/view/kind.rs`）。色・サイズ・テキスト内容・keyframes・repeat なし。spring easing は実装済み（`src/widgets/animation.rs:69-96`）なので「効く対象を広げる」だけで表現力が一段上がる。MotionPreset は 7 個（`src/lang/parser/widgets/modifiers.rs:198-204`）。
@@ -668,7 +648,11 @@ JSON検証をbindingのcompact処理より前に適用し、JSON仕様外のUnic
 - **W-016（C FFI set_theme）→ 完了:** `ame_runtime_set_theme` 追加済み。cpp_smoke の ABI assert ずれも修正済み。メニュー等の他エントリは残件のまま。
 - **W-014/W-015 → 大部分完了:** 3ホストのアセット応答実装、Java の値検証・受信JSON strict 検証・write 直列化。Java の正規表現抽出と実機コンパイル確認が残る。
 - **W-011 → 訂正済み:** references/rename は未実装で、当初の私の記述が誤りだった（2026-11-01 訂正済み、現行 `amec-lsp.rs` は definition のみ）。
-- **W-001 / W-003 / W-005〜W-013 / W-017〜W-020 → 未着手。** 特に W-001（Surface）は REQ-304 と同根でリクエスト.md 未完了一覧に残っており、最優先のまま。
+- **W-001 → 完了:** Surfaceに任意背景色・枠色・枠の有無・角丸をRust APIと`.ame`から指定できる。枠線幅は1 logical px固定。
+- **W-010 → 完了（未実装機能の明示）:** `Material(name)`など描画未実装の宣言はLoweringで明示エラーにし、現状の制約を言語ガイドへ記載した。Material効果自体の実装は別の機能要求。
+- **未着手または部分対応:** W-007〜W-009/W-012〜W-013/W-017〜W-020。W-002とW-004は既存実装との重複を再監査する。
+- **W-003 完了（2026-11-05）:** `.ame` の `Card` / `Surface` で hover fill、outline、scale、surfaceごとのduration/easing、elevationを宣言可能。ホバー表現は同じ進捗で遷移し、再ターゲット時は現在のサンプル位置から指定曲線で動く。elevationは0〜64 logical pxで指定でき、0で影を無効化、未指定では従来の3pxを維持する。レイアウト枠とヒット領域は固定し、キーボードフォーカス時はテーマのフォーカスリングを優先する。Rust View APIとViewTree v65にも反映。DSL例は `examples/hover_style.ame`。
+- **W-006 完了（2026-11-04）:** 現行Rust実装だけを対象に再監査し、`MultiSplit`と`FormField`をDSLへ接続、`controlled_scroll_view`は既存のDSLを確認、未実装ラッパーは黙って無視せず診断エラーに変更。`scroll_view_with_id`は未参照のファイル内にしかなく、現行機能ではないため接続対象から除外した。Button/Sliderに`.animate`があるという誤記も訂正。
 - 関連で完了した近隣項目: REQ-254（パスワード入力）、REQ-255（Select searchable）、REQ-253（ファイルダイアログ、部分）、REQ-084（Rating ホバー/ドラッグ）、REQ-047（GIF 再生、部分）、REQ-271（ホットリロード エラーオーバーレイ）、REQ-306（DropdownButton DSL）。
 
 **付帯指摘（軽微）:** リクエスト履歴.md に「2026-11-02 REQ-321 部分対応: フォントファミリー指定」と「2026-11-02 REQ-271 完了」の同一エントリが**それぞれ2回重複**している（編集事故）。内容は同一なので削除側の判断で良い。
@@ -688,6 +672,36 @@ JSON検証をbindingのcompact処理より前に適用し、JSON仕様外のUnic
 - **W項目:** 20件のうちW-011は旧記述が誤りと訂正済み。W-014はJS/Go/Java/PythonにAsset応答APIが存在するため実装項目としては対応済みだが、Javaのコンパイルと各ホストのround-trip確認は未実施。W-001〜010（W-011除く）、W-012〜013、W-015〜020は未完または部分対応として残る。特にW-001は現行`Surface`がテーマ付きCardの別名で、任意背景色・枠線のSurfaceではない。W-002はRust側Buttonの任意content APIはあるが、`.ame Button`の子View構文は未接続。W-004も明示line-heightを `.ame` から指定する構文は確認できない。
 - **数え方:** W項目はREQと重なるテーマがあるため、REQ件数へ単純加算しない。Wごとの重複・残件を一件ずつREQへ統合する作業は未完了。
 - これは読み取りと既存記録への追記のみ。ソース変更・テスト実行はしていない。
+
+## 2026-11-04 W-001 完了: 任意スタイルのSurface
+
+`Surface(background: "#20242A", border: true, border_color: "#414852", radius: 12) { ... }` を追加し、Rustの`View::surface_styled`からも同じ背景色・枠色・枠表示・角丸を指定できるようにした。既定色はテーマから継承し、既存カードのホバー表示は維持する。枠線幅は1 logical px。
+
+描画変更の意図: 任意色の面をSVG画像で偽造せず、通常のCardと同じレイアウト・ホバー経路を使う。Surface自体は追加の別レンダラーを持たない。
+
+`examples/surface.ame`を追加し、塗り・枠ありと枠なしの両方を記録。ViewTree schemaと言語ガイドを更新した。検証: `cargo fmt`、`cargo check --lib --bin amec`、`amec check examples/surface.ame`、`git diff --check`通過。テストおよびOS実機確認は実施していない。
+
+## 2026-11-04 W-005 完了: Scaleの実描画とアニメーション
+
+`View::Scale`をRust View APIとViewTreeへ追加し、`.scale(factor).animate(...)`のDSL構文・検証・Lowering・描画を接続した。現行レンダラーは子サブツリーを一時Sceneへ描き、Scaleラッパーの中心をpivotとして合成するため、テキストやCanvasを含む全描画が同じ変換を受ける。Scaleアニメーションは既存のAnimationSpec/easingを使い、アニメ中は通常の再描画スケジュールに参加する。レイアウト枠とヒット領域はAPI説明どおり維持する。ViewTree v61 schemaにもScale variantを追加し、誤っていたversion constを61へ合わせた。
+
+意図: 描画だけを個別ノードへ適用すると文字・画像・Canvasで変換が食い違うため、子Scene全体を一括変換する。`examples/scale.ame`を追加。検証: `cargo fmt`、`cargo check --lib --bin amec`、`amec check examples/scale.ame`、schema JSON構文確認、`git diff --check`。テストとOS実機確認は未実施。
+
+## 2026-11-04 W項目状態の追補
+
+直前のW一覧には古い集計が残っていたため訂正する。W-001、W-005、W-010は完了履歴へ移動済み。W-005はScale描画未接続を修正した。W-011は初期記述が誤りで、LSP rename等は未実装という訂正を維持する。
+
+## 2026-11-04 W-002 部分対応: `.ame` Buttonのカスタム子View
+
+明示アクション形式の`Button(label, action: id) { ... }`で任意の子Viewを指定できるようにした。複数の直下Viewは8px間隔の中央揃えHStackへまとめ、Rustの`ButtonView::content`へ渡す。元のlabelはフォールバック表示およびアクセシブル名として維持する。ボタン内部の独立操作部品は避ける旨を説明に記載。`Icon`/SVGのper-instance tintは未対応のためW-002は部分対応のまま。
+
+変更理由: `.ame`のButtonは以前文字列labelしかLoweringせず、Rust側だけのcontent APIをDSLから使えなかった。検証: `cargo fmt`、`cargo check --lib --bin amec`、一時DSLを`amec check`で確認。テストとOS実機確認は未実施。
+
+## 2026-11-04 W-002 完了: Button子Viewと組み込みIconの個別色
+
+前項のカスタム子Viewに加え、`Icon(name, size, color: "#RRGGBB")`をDSLから使えるようにし、Rustにも`IconWithColor`を追加した。指定色は組み込みアイコン内の全色パスへ適用し、未指定時は既存パレットを保つ。任意SVGやAssetImageのtintはこの要件に含めず、別の機能要求として扱う。
+
+`examples/button_content.ame`を青いアイコン付きの実例へ更新し、言語ガイドの構文と色の適用範囲を追記。検証: `cargo fmt`、`cargo check --lib --bin amec`、`amec check examples/button_content.ame`、`git diff --check`。テストとOS実機確認は未実施。
 
 ## 2026-11-04 Kagari セッションのホスト側改善レポートの着地先
 

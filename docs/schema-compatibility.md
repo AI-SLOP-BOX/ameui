@@ -7,14 +7,62 @@ version.
 
 ## Current pre-1.0 policy
 
-- View tree **v50 is the only version accepted by the current runtime**.
-- The v1-v49 schema files are historical records of development. They are not
+- View tree **v65 is the only version accepted by the current runtime**.
+- The v1-v64 schema files are historical records of development. They are not
   supported input formats, and no automatic migration from them is provided.
 - Before Ame UI 1.0, schema changes may be breaking. A schema bump must update
   `ViewTree::CURRENT_VERSION`, the current schema, its producer/consumer, and
   the compatibility notes together.
 - Old schema files stay in the repository for review and history; their
   presence does not imply compatibility.
+
+## View tree v58 to v59
+
+v59 adds optional viewport IDs to horizontal scroll nodes and the `sync_scroll`
+container node. Hosts can now synchronize identified horizontal scroll regions,
+including the header and virtualized body of an `.ame Table`. Existing v58 trees
+remain historical and are not accepted by the current runtime.
+
+## View tree v60 to v61
+
+v61 adds optional `auto_height` to `scroll_view`. Overlay foregrounds use this
+mode inside their centered viewport: short dialogs keep intrinsic height, while
+long content is capped and scrolls through the normal scroll interaction path. Earlier trees remain
+historical and are not accepted by the current runtime.
+
+## View tree v61 to v62
+
+v62 adds optional `hover_scale` to styled cards and surfaces. The renderer
+interpolates the complete painted subtree from scale 1.0 to the requested value
+when hovered, while leaving layout and pointer bounds unchanged. Earlier trees
+remain historical and are not accepted by the current runtime.
+
+## View tree v62 to v63
+
+v63 adds the optional `hover_border_color` property to styled cards and
+surfaces. It controls the interpolated pointer-hover outline while keyboard
+focus continues to use the theme focus ring. Earlier trees remain historical
+and are not accepted by the current runtime.
+
+## View tree v63 to v64
+
+v64 adds optional `hover_duration_ms` and `hover_easing` properties to styled
+cards and surfaces. They override the shared hover preset for that surface;
+omitted values retain the default transition. Earlier trees remain historical
+and are not accepted by the current runtime.
+
+## View tree v64 to v65
+
+v65 adds optional `hover_elevation` to styled cards and surfaces. It controls
+the shadow size during pointer hover; zero disables the shadow, while an omitted
+value preserves the existing default. Earlier trees remain historical and are
+not accepted by the current runtime.
+
+## View tree v59 to v60
+
+v60 adds the `relative_frame` layout wrapper. It sizes a child to a fraction of
+its parent content height and can clamp that height with optional pixel bounds.
+Earlier trees remain historical and are not accepted by the current runtime.
 
 ## View tree v38 to v39
 
@@ -253,3 +301,31 @@ and disabled state. Secondary-clicking its child opens a menu at the pointer;
 Escape dismisses it, outside clicks close it, and pointer or keyboard selection
 dispatches `ActionInvoked` with the wrapper node as target. This is a pre-1.0
 schema change; v37 readers reject v36 trees.
+
+## View tree v52 to v53
+
+Adds an optional `loading` boolean to button values. When true, hosts show the
+button's busy indicator and suppress activation; the application remains the
+owner of task lifecycle and must clear the value when the operation finishes or
+is cancelled. This is a pre-1.0 schema change; v53 readers reject v52 trees.
+
+## View tree v55 to v56
+
+v56 adds optional table-sort binding metadata to button nodes. A Table header
+button updates the bound sort field and toggles its bound direction when the
+same column is selected again, while still dispatching the declared host action.
+v55 trees remain historical and are not accepted by the current runtime.
+
+## View tree v54 to v55
+
+v55 adds optional `hover_color` (`#RRGGBB`) and `hover_strength` (`0.0..=1.0`)
+values to `card_styled` nodes. Cards inherit the theme hover color and full
+strength when these values are omitted. v54 trees remain historical and are
+not accepted by the current runtime.
+
+## View tree v53 to v54
+
+v54 adds the `card_styled` node with optional `padding` and `spacing` values.
+Both are logical pixels in the range 0–256; omitted values retain the theme's
+existing card inset and child spacing. v53 trees remain historical and are not
+accepted by the current runtime.

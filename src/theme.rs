@@ -60,8 +60,10 @@ impl Theme {
             surface: Color::from_rgb8(255, 254, 250),
             surface_border: Color::from_rgb8(228, 226, 217),
             text: Color::from_rgb8(35, 49, 52),
-            secondary_text: Color::from_rgb8(96, 112, 105),
-            placeholder_text: Color::from_rgb8(143, 155, 148),
+            // Slightly darken supporting copy so it stays readable beside the
+            // already dark primary text on common laptop panels.
+            secondary_text: Color::from_rgb8(88, 102, 96),
+            placeholder_text: Color::from_rgb8(130, 142, 135),
             accent: Color::from_rgb8(49, 120, 111),
             accent_hover: Color::from_rgb8(39, 99, 92),
             accent_pressed: Color::from_rgb8(31, 81, 75),
@@ -98,8 +100,10 @@ impl Theme {
             surface: Color::from_rgb8(30, 32, 36),
             surface_border: Color::from_rgb8(54, 57, 65),
             text: Color::from_rgb8(238, 240, 244),
-            secondary_text: Color::from_rgb8(142, 148, 160),
-            placeholder_text: Color::from_rgb8(105, 110, 122),
+            // Lift secondary text and placeholders a little: the previous
+            // values looked washed out at the compact default typography size.
+            secondary_text: Color::from_rgb8(158, 164, 176),
+            placeholder_text: Color::from_rgb8(122, 127, 139),
             accent: Color::from_rgb8(235, 147, 57),
             accent_hover: Color::from_rgb8(245, 160, 75),
             accent_pressed: Color::from_rgb8(215, 130, 40),

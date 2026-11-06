@@ -53,7 +53,8 @@ pub(super) fn lower_layout_widget(
         Widget::TextAlignment { alignment, child } => Some(View::TextAlignment {
             alignment: *alignment,
             child: Box::new(lower_widget(child, states, components, component_stack)?),
-        }),        Widget::Canvas(canvas_id) => Some(View::canvas(canvas_id.clone())),
+        }),
+        Widget::Canvas(canvas_id) => Some(View::canvas(canvas_id.clone())),
         Widget::Slot => Some({
             let (slot, slot_states) = states.slot_binding().ok_or_else(|| {
                 "`slot` is only valid inside a component with children".to_owned()
@@ -388,6 +389,8 @@ pub(super) fn lower_layout_widget(
             radius_right,
             border_style,
             elevation,
+            padding,
+            spacing,
         } => {
             let radius = radius
                 .as_ref()
@@ -430,11 +433,38 @@ pub(super) fn lower_layout_widget(
                     "Card border dash and gap must be finite and between 1 and 64".to_owned(),
                 );
             }
+            // Card density is local to this instance. Validate it before
+            // constructing layout wrappers so invalid DSL values fail during
+            // lowering instead of becoming negative or non-finite Taffy gaps.
+            let padding = padding
+                .as_ref()
+                .map(|expression| evaluate_layout_gap(expression, states, 256, "Card padding"))
+                .transpose()?;
+            let spacing = spacing
+                .as_ref()
+                .map(|expression| evaluate_layout_gap(expression, states, 256, "Card spacing"))
+                .transpose()?;
+            let mut card_children = children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<Vec<_>, _>>()?;
+            if let Some(spacing) = spacing {
+                // Keep Card's established 12px default when spacing is omitted;
+                // only an explicit DSL value replaces it.
+                card_children = vec![View::Stack {
+                    axis: StackAxis::Vertical,
+                    spacing,
+                    children: card_children,
+                }];
+            }
+            if let Some(padding) = padding {
+                card_children = vec![View::Padding {
+                    insets: crate::view::EdgeInsets::all(padding),
+                    child: Box::new(View::VStack(card_children)),
+                }];
+            }
             Some(View::CardStyled {
-                children: children
-                    .iter()
-                    .map(|child| lower_widget(child, states, components, component_stack))
-                    .collect::<Result<_, _>>()?,
+                children: card_children,
                 style: crate::view::CardStyle {
                     surface: *surface,
                     border: *border,

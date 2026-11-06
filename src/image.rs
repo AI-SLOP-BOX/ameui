@@ -3,7 +3,9 @@
 use std::{
     collections::HashMap,
     hash::{DefaultHasher, Hash, Hasher},
+    io::Cursor,
     sync::Arc,
+    time::{Duration, Instant},
 };
 
 use base64::Engine as _;
@@ -17,6 +19,19 @@ const MAX_DIMENSION: u32 = 4096;
 const MAX_PIXELS: u64 = 16 * 1024 * 1024;
 const MAX_CACHE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_CACHE_ENTRIES: usize = 32;
+// Animation frames multiply image memory, so cap both work per asset and the
+// shared retained frame cache independently from the still-image LRU.
+const MAX_ANIMATION_FRAMES: usize = 48;
+const MAX_ANIMATION_BYTES: usize = 32 * 1024 * 1024;
+
+struct AnimatedEntry {
+    source: Arc<str>,
+    frames: Vec<ImageData>,
+    delays: Vec<Duration>,
+    duration: Duration,
+    started: Instant,
+    bytes: usize,
+}
 
 struct CacheEntry {
     image: ImageData,
@@ -119,16 +134,149 @@ impl<K: Clone + Eq + Hash> ImageCache<K> {
 
 /// Decodes bounded `data:image/...;base64,...` sources into shareable Vello images.
 ///
-/// PNG, JPEG, and WebP are supported. Network URLs and filesystem paths are not
+/// PNG, JPEG, WebP, and GIF data URIs are supported; multi-frame GIF playback
+/// uses a separate bounded cache. Network URLs and filesystem paths are not
 /// loaded by the renderer; callers can load them themselves and pass data URIs.
 #[derive(Default)]
 pub struct ImageDecoder {
     cache: ImageCache<(u64, u32, u32, ImageFit)>,
+    animations: HashMap<(u64, u32, u32, ImageFit), AnimatedEntry>,
+    animation_cache_bytes: usize,
 }
 
 impl ImageDecoder {
     pub(crate) fn cache_stats(&self) -> (usize, usize) {
         self.cache.stats()
+    }
+
+    pub(crate) fn decode_animated_frame(
+        &mut self,
+        source: &str,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    ) -> Result<Option<ImageData>, String> {
+        if !source.starts_with("data:image/gif;base64,") {
+            return Ok(None);
+        }
+        validate_dimensions(width, height)?;
+        if source.len() > MAX_SOURCE_BYTES {
+            return Err("animated image data URI exceeds the 4 MiB source limit".to_owned());
+        }
+        let key = (source_fingerprint(source), width, height, fit);
+        if self
+            .animations
+            .get(&key)
+            .is_some_and(|entry| entry.source.as_ref() != source)
+            && let Some(previous) = self.animations.remove(&key)
+        {
+            self.animation_cache_bytes = self.animation_cache_bytes.saturating_sub(previous.bytes);
+        }
+        if !self.animations.contains_key(&key) {
+            let payload = source
+                .strip_prefix("data:image/gif;base64,")
+                .ok_or_else(|| "GIF source must be a base64 data URI".to_owned())?;
+            let encoded = base64::engine::general_purpose::STANDARD
+                .decode(payload)
+                .map_err(|error| format!("invalid base64 GIF data: {error}"))?;
+            let decoder = image::codecs::gif::GifDecoder::new(Cursor::new(encoded))
+                .map_err(|error| format!("invalid GIF data: {error}"))?;
+            let mut frames = Vec::new();
+            let mut delays = Vec::new();
+            let mut bytes = 0usize;
+            for frame in
+                image::AnimationDecoder::into_frames(decoder).take(MAX_ANIMATION_FRAMES + 1)
+            {
+                let frame = frame.map_err(|error| format!("invalid GIF frame: {error}"))?;
+                if frames.len() == MAX_ANIMATION_FRAMES {
+                    return Err("GIF exceeds the 48-frame animation limit".to_owned());
+                }
+                let (numerator, denominator) = frame.delay().numer_denom_ms();
+                let buffer = frame.into_buffer();
+                if buffer.width() > MAX_DIMENSION
+                    || buffer.height() > MAX_DIMENSION
+                    || u64::from(buffer.width()) * u64::from(buffer.height()) > MAX_PIXELS
+                {
+                    return Err("GIF frame exceeds the 4096 pixel / 16 megapixel limit".to_owned());
+                }
+                let image = image::DynamicImage::ImageRgba8(buffer);
+                let fitted = fit_image(image, width, height, fit);
+                let rgba = fitted.into_raw();
+                bytes = bytes.saturating_add(rgba.len());
+                if bytes > MAX_ANIMATION_BYTES {
+                    return Err("decoded GIF frames exceed the 32 MiB animation limit".to_owned());
+                }
+                frames.push(ImageData {
+                    data: Blob::new(Arc::new(rgba)),
+                    format: ImageFormat::Rgba8,
+                    alpha_type: ImageAlphaType::Alpha,
+                    width,
+                    height,
+                });
+                let millis = if denominator == 0 {
+                    100
+                } else {
+                    let (divided, overflowed) = numerator.overflowing_div(denominator);
+                    if overflowed { u32::MAX } else { divided }
+                };
+                delays.push(Duration::from_millis(u64::from(millis.max(10))));
+            }
+            if frames.len() < 2 {
+                return Ok(None);
+            }
+            let duration = delays
+                .iter()
+                .copied()
+                .fold(Duration::ZERO, |sum, delay| sum + delay);
+            if bytes > MAX_ANIMATION_BYTES {
+                return Err(
+                    "decoded GIF frames exceed the 32 MiB animation cache budget".to_owned(),
+                );
+            }
+            while self.animations.len() >= 4
+                || self.animation_cache_bytes.saturating_add(bytes) > MAX_ANIMATION_BYTES
+            {
+                let oldest = self
+                    .animations
+                    .iter()
+                    .min_by_key(|(_, entry)| entry.started)
+                    .map(|(key, _)| *key);
+                let Some(oldest) = oldest else { break };
+                if let Some(removed) = self.animations.remove(&oldest) {
+                    self.animation_cache_bytes =
+                        self.animation_cache_bytes.saturating_sub(removed.bytes);
+                }
+            }
+            self.animation_cache_bytes = self.animation_cache_bytes.saturating_add(bytes);
+            self.animations.insert(
+                key,
+                AnimatedEntry {
+                    source: Arc::from(source),
+                    frames,
+                    delays,
+                    duration,
+                    started: Instant::now(),
+                    bytes,
+                },
+            );
+        }
+        let entry = self
+            .animations
+            .get_mut(&key)
+            .expect("animation inserted above");
+        if entry.source.as_ref() != source {
+            return Ok(None);
+        }
+        let mut position = entry.started.elapsed().as_nanos() % entry.duration.as_nanos().max(1);
+        let mut selected = 0;
+        for (index, delay) in entry.delays.iter().enumerate() {
+            if position < delay.as_nanos() {
+                selected = index;
+                break;
+            }
+            position -= delay.as_nanos();
+        }
+        Ok(entry.frames.get(selected).cloned())
     }
 
     pub fn decode(
@@ -155,6 +303,7 @@ impl ImageDecoder {
             "png" => image::ImageFormat::Png,
             "jpeg" | "jpg" => image::ImageFormat::Jpeg,
             "webp" => image::ImageFormat::WebP,
+            "gif" => image::ImageFormat::Gif,
             _ => return Err(format!("unsupported image MIME type: image/{mime}")),
         };
         let encoded = base64::engine::general_purpose::STANDARD
@@ -252,6 +401,71 @@ pub(crate) fn source_fingerprint(source: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
     source.hash(&mut hasher);
     hasher.finish()
+}
+
+fn fit_image(
+    decoded: image::DynamicImage,
+    width: u32,
+    height: u32,
+    fit: ImageFit,
+) -> image::RgbaImage {
+    let source_width = decoded.width();
+    let source_height = decoded.height();
+    let source_ratio = source_width as f64 / source_height as f64;
+    let target_ratio = width as f64 / height as f64;
+    match fit {
+        ImageFit::Contain => {
+            let scale =
+                (width as f64 / source_width as f64).min(height as f64 / source_height as f64);
+            let fitted_width = (source_width as f64 * scale)
+                .round()
+                .clamp(1.0, width as f64) as u32;
+            let fitted_height = (source_height as f64 * scale)
+                .round()
+                .clamp(1.0, height as f64) as u32;
+            let fitted = decoded.resize_exact(
+                fitted_width,
+                fitted_height,
+                image::imageops::FilterType::Lanczos3,
+            );
+            let mut canvas = image::RgbaImage::new(width, height);
+            image::imageops::overlay(
+                &mut canvas,
+                &fitted.into_rgba8(),
+                i64::from((width - fitted_width) / 2),
+                i64::from((height - fitted_height) / 2),
+            );
+            canvas
+        }
+        ImageFit::Cover => {
+            let crop = if source_ratio > target_ratio {
+                let crop_width = (source_height as f64 * target_ratio)
+                    .round()
+                    .clamp(1.0, source_width as f64) as u32;
+                decoded.crop_imm(
+                    (source_width - crop_width) / 2,
+                    0,
+                    crop_width,
+                    source_height,
+                )
+            } else {
+                let crop_height = (source_width as f64 / target_ratio)
+                    .round()
+                    .clamp(1.0, source_height as f64) as u32;
+                decoded.crop_imm(
+                    0,
+                    (source_height - crop_height) / 2,
+                    source_width,
+                    crop_height,
+                )
+            };
+            crop.resize_exact(width, height, image::imageops::FilterType::Lanczos3)
+                .into_rgba8()
+        }
+        ImageFit::Fill => decoded
+            .resize_exact(width, height, image::imageops::FilterType::Lanczos3)
+            .into_rgba8(),
+    }
 }
 
 fn validate_dimensions(width: u32, height: u32) -> Result<(), String> {

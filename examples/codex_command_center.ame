@@ -5,22 +5,11 @@ app AmeCodexApp {
     min_size: 960, 640
   }
   theme dark;
+  // Material wrappers were removed because the native renderer did not apply them.
 
   window_snap {
     snap_to: [screen_edges, sibling_windows]
     gap: 8
-  }
-
-  material SidebarMat {
-    kind: custom
-  }
-
-  material WorkDockMat {
-    kind: custom
-  }
-
-  material SegmentPillMat {
-    kind: custom
   }
 
   bind is_work_mode: Bool = true;
@@ -138,7 +127,6 @@ app AmeCodexApp {
         .padding(8)
       }
       .frame(width: 250)
-      .material(SidebarMat)
 
       // 3. Main Stage Canvas (True clean centered workspace matching screenshot exactly)
       VStack(spacing: 0) {
@@ -159,7 +147,6 @@ app AmeCodexApp {
               }
             }
           }
-          .material(SegmentPillMat)
           Spacer
         }
         .padding(16)
@@ -229,7 +216,6 @@ app AmeCodexApp {
             }
           }
           .frame(width: 680)
-          .material(WorkDockMat)
           Spacer
         }
         .padding(24)

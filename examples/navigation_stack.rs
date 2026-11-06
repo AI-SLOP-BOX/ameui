@@ -135,7 +135,7 @@ impl NavigationDemo {
     fn view_for_width(&mut self, width: u32) -> View {
         let history = self.history.get();
         let current_index = history.current_index();
-        let animation = ame_ui::view::Easing::EaseOutCubic;
+        let animation = ame_ui::view::Easing::EaseOut;
         let pages = if let Some(outgoing_index) = history
             .transition_from_index()
             .filter(|index| *index != current_index)
@@ -206,14 +206,6 @@ impl App for NavigationDemo {
 
     fn view(&mut self) -> View {
         self.view_for_width(760)
-    }
-
-    fn view_with_state_and_viewport(
-        &mut self,
-        _state: &mut ame_ui::state::ViewStateStore,
-        viewport: ame_ui::app::Viewport,
-    ) -> View {
-        self.view_for_width(viewport.width)
     }
 }
 

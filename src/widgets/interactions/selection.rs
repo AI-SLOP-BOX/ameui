@@ -6,13 +6,18 @@ impl WidgetRenderer {
     /// treating every selectable list item as tabular data.
     pub(crate) fn focused_table_row_text(&self, tree: &crate::view::ViewTree) -> Option<String> {
         let identity = self.focused_identity()?;
-        let row = find_node_by_identity(&tree.root, identity)?;
-        if row.accessibility.as_ref()?.role != Some(crate::view::AccessibilityRole::Row) {
-            return None;
-        }
+        // The current shared tree encodes Table as a named Group and rows as
+        // SelectionItems; don't mistake an arbitrary selected Grid for a row.
+        let row = find_table_selection_for_identity(&tree.root, identity, false)?;
         let mut cells = Vec::new();
-        collect_accessible_cells(row, &mut cells);
-        (!cells.is_empty()).then(|| cells.join("\t"))
+        collect_table_cell_text(row, &mut cells);
+        (!cells.is_empty()).then(|| {
+            cells
+                .iter()
+                .map(|cell| escape_tsv_cell(cell))
+                .collect::<Vec<_>>()
+                .join("\t")
+        })
     }
 
     /// Builds a portable selection intent for a selectable button at a point.
@@ -211,34 +216,57 @@ impl WidgetRenderer {
     }
 }
 
-fn find_node_by_identity<'a>(
+fn find_table_selection_for_identity<'a>(
     node: &'a crate::view::ViewNode,
     identity: &crate::view::NodePath,
+    inside_table: bool,
 ) -> Option<&'a crate::view::ViewNode> {
+    let inside_table = inside_table
+        || (node.accessibility.as_ref().and_then(|props| props.role)
+            == Some(crate::view::AccessibilityRole::Group)
+            && node
+                .accessibility
+                .as_ref()
+                .and_then(|props| props.name.as_deref())
+                == Some("Table"));
     if &node.identity == identity {
-        return Some(node);
+        return (inside_table
+            && matches!(&node.kind, crate::view::ViewKind::SelectionItem { .. }))
+            .then_some(node);
     }
     node.children
         .iter()
-        .find_map(|child| find_node_by_identity(child, identity))
+        .find_map(|child| find_table_selection_for_identity(child, identity, inside_table))
 }
 
-fn collect_accessible_cells(node: &crate::view::ViewNode, cells: &mut Vec<String>) {
-    if node
-        .accessibility
-        .as_ref()
-        .is_some_and(|properties| properties.role == Some(crate::view::AccessibilityRole::Cell))
+fn escape_tsv_cell(value: &str) -> String {
+    if value
+        .chars()
+        .any(|character| matches!(character, '\t' | '\n' | '\r' | '"'))
     {
-        if let Some(name) = node
-            .accessibility
-            .as_ref()
-            .and_then(|properties| properties.name.as_ref())
-        {
-            cells.push(name.clone());
-        }
+        // Quoting keeps embedded tabs and line breaks inside one copied cell;
+        // doubling quotes follows the convention understood by spreadsheet paste.
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value.to_owned()
+    }
+}
+
+fn collect_table_cell_text(node: &crate::view::ViewNode, cells: &mut Vec<String>) {
+    let text = match &node.kind {
+        crate::view::ViewKind::Text(text)
+        | crate::view::ViewKind::SelectableText(text)
+        | crate::view::ViewKind::Title(text)
+        | crate::view::ViewKind::Caption(text)
+        | crate::view::ViewKind::TextSized { text, .. }
+        | crate::view::ViewKind::TextWeighted { text, .. } => Some(text),
+        _ => None,
+    };
+    if let Some(text) = text {
+        cells.push(text.clone());
         return;
     }
     for child in &node.children {
-        collect_accessible_cells(child, cells);
+        collect_table_cell_text(child, cells);
     }
 }

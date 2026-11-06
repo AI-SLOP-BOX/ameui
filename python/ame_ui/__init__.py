@@ -16,7 +16,7 @@ import binascii
 import math
 
 
-TREE_VERSION = 50
+TREE_VERSION = 65
 HOST_PROTOCOL_VERSION = 9
 
 

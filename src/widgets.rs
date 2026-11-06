@@ -10,9 +10,10 @@ use std::{
 };
 
 use cosmic_text::{
-    Attrs, Buffer, Color as TextColor, Cursor, Family, FontSystem, Metrics, Scroll, Shaping,
-    Style as TextStyle, SwashCache, UnderlineStyle, Weight, Wrap,
+    Attrs, Buffer, Color as TextColor, Cursor, Ellipsize, EllipsizeHeightLimit, Family, FontSystem,
+    Metrics, Scroll, Shaping, Style as TextStyle, SwashCache, UnderlineStyle, Weight, Wrap,
 };
+use unicode_script::{Script, UnicodeScript};
 use unicode_segmentation::UnicodeSegmentation;
 use vello::{
     Scene,
@@ -91,11 +92,247 @@ struct ButtonBounds {
     tooltip: Option<String>,
     selection_group: Option<String>,
     selection_key: Option<String>,
+    action_id: Option<String>,
+    action_value: Option<String>,
     x: f32,
     y: f32,
     width: f32,
     height: f32,
     clips: Vec<ClipBounds>,
+}
+
+#[derive(Clone)]
+struct CardBounds {
+    identity: crate::view::NodePath,
+    hover_duration_ms: u32,
+    hover_easing: crate::view::Easing,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    clips: Vec<ClipBounds>,
+}
+
+/// Uniform-grid candidate index for pointer interactions. It narrows repeated
+/// hover/press checks to buttons intersecting the pointer's 128px cell while
+/// preserving the original tree order for overlapping targets.
+#[derive(Default)]
+struct ButtonHitIndex {
+    cells: HashMap<(i32, i32), Vec<usize>>,
+    oversized: Vec<usize>,
+    by_identity: HashMap<crate::view::NodePath, usize>,
+    by_id: HashMap<ViewId, usize>,
+    indexed_len: Option<usize>,
+}
+
+/// Reusable uniform-grid index for non-button pointer targets. Bounds are
+/// rebuilt only when the target count changes or the active frame invalidates
+/// the index, so pointer moves do not allocate a temporary rectangle array.
+#[derive(Default)]
+struct RectHitIndex {
+    cells: HashMap<(i32, i32), Vec<usize>>,
+    oversized: Vec<usize>,
+    indexed_len: Option<usize>,
+}
+
+/// Maps stable interaction identities back to current-frame metadata. Text
+/// input, captured drags, and focus lookups can all hit this on event hot paths.
+#[derive(Default)]
+struct IdentityIndex {
+    indices: HashMap<crate::view::NodePath, usize>,
+    last_indices: HashMap<crate::view::NodePath, usize>,
+    indexed_len: Option<usize>,
+}
+
+impl IdentityIndex {
+    fn invalidate(&mut self) {
+        self.indices.clear();
+        self.last_indices.clear();
+        self.indexed_len = None;
+    }
+
+    fn index_of(
+        &mut self,
+        len: usize,
+        mut identity_at: impl FnMut(usize) -> crate::view::NodePath,
+        identity: &crate::view::NodePath,
+    ) -> Option<usize> {
+        if self.indexed_len != Some(len) {
+            self.indices.clear();
+            self.last_indices.clear();
+            for index in 0..len {
+                // Keep the same first-match rule as the former linear scans.
+                let identity = identity_at(index);
+                self.indices.entry(identity.clone()).or_insert(index);
+                self.last_indices.insert(identity, index);
+            }
+            self.indexed_len = Some(len);
+        }
+        self.indices.get(identity).copied()
+    }
+
+    fn last_index_of(
+        &mut self,
+        len: usize,
+        identity_at: impl FnMut(usize) -> crate::view::NodePath,
+        identity: &crate::view::NodePath,
+    ) -> Option<usize> {
+        self.index_of(len, identity_at, identity)?;
+        self.last_indices.get(identity).copied()
+    }
+}
+
+impl RectHitIndex {
+    fn invalidate(&mut self) {
+        self.indexed_len = None;
+        self.cells.clear();
+        self.oversized.clear();
+    }
+
+    fn candidates(
+        &mut self,
+        len: usize,
+        mut rect_at: impl FnMut(usize) -> [f32; 4],
+        x: f64,
+        y: f64,
+    ) -> Vec<usize> {
+        if self.indexed_len != Some(len) {
+            self.cells.clear();
+            self.oversized.clear();
+            for index in 0..len {
+                let [left, top, width, height] = rect_at(index);
+                let right = left + width;
+                let bottom = top + height;
+                if ![left, top, right, bottom].into_iter().all(f32::is_finite)
+                    || width <= 0.0
+                    || height <= 0.0
+                {
+                    continue;
+                }
+                let min_x = (left / ButtonHitIndex::CELL_SIZE).floor() as i32;
+                let min_y = (top / ButtonHitIndex::CELL_SIZE).floor() as i32;
+                let max_x = (right / ButtonHitIndex::CELL_SIZE).floor() as i32;
+                let max_y = (bottom / ButtonHitIndex::CELL_SIZE).floor() as i32;
+                let columns = i64::from(max_x) - i64::from(min_x) + 1;
+                let rows = i64::from(max_y) - i64::from(min_y) + 1;
+                if columns <= 0
+                    || rows <= 0
+                    || columns.saturating_mul(rows) > ButtonHitIndex::MAX_CELLS_PER_BUTTON
+                {
+                    self.oversized.push(index);
+                    continue;
+                }
+                for cell_y in min_y..=max_y {
+                    for cell_x in min_x..=max_x {
+                        self.cells.entry((cell_x, cell_y)).or_default().push(index);
+                    }
+                }
+            }
+            self.indexed_len = Some(len);
+        }
+        if !x.is_finite() || !y.is_finite() {
+            return Vec::new();
+        }
+        let cell = (
+            (x / f64::from(ButtonHitIndex::CELL_SIZE)).floor() as i32,
+            (y / f64::from(ButtonHitIndex::CELL_SIZE)).floor() as i32,
+        );
+        let mut candidates = self.cells.get(&cell).cloned().unwrap_or_default();
+        candidates.extend(self.oversized.iter().copied());
+        candidates.sort_unstable();
+        candidates.dedup();
+        candidates
+    }
+}
+
+impl ButtonHitIndex {
+    const CELL_SIZE: f32 = 128.0;
+    const MAX_CELLS_PER_BUTTON: i64 = 64;
+
+    fn invalidate(&mut self) {
+        self.indexed_len = None;
+        self.cells.clear();
+        self.oversized.clear();
+        self.by_identity.clear();
+        self.by_id.clear();
+    }
+
+    fn ensure(&mut self, bounds: &[ButtonBounds]) {
+        if self.indexed_len == Some(bounds.len()) {
+            return;
+        }
+        self.cells.clear();
+        self.oversized.clear();
+        self.by_identity.clear();
+        self.by_id.clear();
+        for (index, button) in bounds.iter().enumerate() {
+            self.by_identity.insert(button.identity.clone(), index);
+            // Match the previous `iter().find()` behavior if malformed input
+            // ever supplies duplicate IDs: the first registered button wins.
+            self.by_id.entry(button.id).or_insert(index);
+            let right = button.x + button.width;
+            let bottom = button.y + button.height;
+            if ![button.x, button.y, right, bottom]
+                .into_iter()
+                .all(f32::is_finite)
+                || button.width <= 0.0
+                || button.height <= 0.0
+            {
+                continue;
+            }
+            let min_x = (button.x / Self::CELL_SIZE).floor() as i32;
+            let min_y = (button.y / Self::CELL_SIZE).floor() as i32;
+            let max_x = (right / Self::CELL_SIZE).floor() as i32;
+            let max_y = (bottom / Self::CELL_SIZE).floor() as i32;
+            let columns = i64::from(max_x) - i64::from(min_x) + 1;
+            let rows = i64::from(max_y) - i64::from(min_y) + 1;
+            if columns <= 0
+                || rows <= 0
+                || columns.saturating_mul(rows) > Self::MAX_CELLS_PER_BUTTON
+            {
+                // Giant controls are rare; keep them in a short fallback list
+                // instead of expanding them into thousands of grid entries.
+                self.oversized.push(index);
+                continue;
+            }
+            for cell_y in min_y..=max_y {
+                for cell_x in min_x..=max_x {
+                    self.cells.entry((cell_x, cell_y)).or_default().push(index);
+                }
+            }
+        }
+        self.indexed_len = Some(bounds.len());
+    }
+
+    fn candidates(&mut self, bounds: &[ButtonBounds], x: f64, y: f64) -> Vec<usize> {
+        self.ensure(bounds);
+        if !x.is_finite() || !y.is_finite() {
+            return Vec::new();
+        }
+        let cell = (
+            (x / f64::from(Self::CELL_SIZE)).floor() as i32,
+            (y / f64::from(Self::CELL_SIZE)).floor() as i32,
+        );
+        let mut candidates = self.cells.get(&cell).cloned().unwrap_or_default();
+        candidates.extend(self.oversized.iter().copied());
+        candidates.sort_unstable();
+        candidates.dedup();
+        candidates
+    }
+
+    fn index_of(
+        &mut self,
+        bounds: &[ButtonBounds],
+        identity: &crate::view::NodePath,
+    ) -> Option<usize> {
+        self.ensure(bounds);
+        self.by_identity.get(identity).copied()
+    }
+
+    fn index_for_id(&mut self, bounds: &[ButtonBounds], id: ViewId) -> Option<usize> {
+        self.ensure(bounds);
+        self.by_id.get(&id).copied()
+    }
 }
 
 #[derive(Clone)]
@@ -115,6 +352,15 @@ struct OverlayDismissBounds {
 #[derive(Clone)]
 struct FocusTarget {
     id: ViewId,
+    identity: crate::view::NodePath,
+    is_text_field: bool,
+    is_slider: bool,
+    is_split_pane: bool,
+    is_drag_source: bool,
+}
+
+#[derive(Clone)]
+struct ModalFocusTarget {
     identity: crate::view::NodePath,
     is_text_field: bool,
     is_slider: bool,
@@ -169,6 +415,7 @@ struct ContextMenuBounds {
 #[derive(Clone)]
 struct SelectionBounds {
     id: ViewId,
+    identity: crate::view::NodePath,
     group: String,
     key: String,
     x: f32,
@@ -176,6 +423,15 @@ struct SelectionBounds {
     width: f32,
     height: f32,
     clips: Vec<ClipBounds>,
+}
+
+#[derive(Clone)]
+struct TableCellBounds {
+    identity: crate::view::NodePath,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
 }
 
 #[derive(Clone)]
@@ -316,11 +572,96 @@ fn markdown_plain_text(spans: &[TextSpan]) -> String {
         .collect::<String>()
 }
 
-fn markdown_cache_signature(spans: &[TextSpan]) -> String {
-    if spans
+fn script_bucket(script: Script, japanese_context: bool) -> Option<crate::font::FontScript> {
+    use crate::font::FontScript;
+    Some(match script {
+        Script::Latin => FontScript::Latin,
+        Script::Hiragana | Script::Katakana => FontScript::Japanese,
+        Script::Han => {
+            if japanese_context {
+                FontScript::Japanese
+            } else {
+                FontScript::Chinese
+            }
+        }
+        Script::Hangul => FontScript::Korean,
+        Script::Arabic => FontScript::Arabic,
+        Script::Hebrew => FontScript::Hebrew,
+        Script::Cyrillic => FontScript::Cyrillic,
+        Script::Greek => FontScript::Greek,
+        Script::Devanagari => FontScript::Devanagari,
+        Script::Thai => FontScript::Thai,
+        Script::Common | Script::Inherited | Script::Unknown => return None,
+        _ => return None,
+    })
+}
+
+pub(super) fn font_profile_spans(
+    spans: &[TextSpan],
+    profile: &crate::font::FontProfile,
+) -> Vec<TextSpan> {
+    // Han is shared by Japanese and Chinese; kana in the same text run is a
+    // deterministic signal that the run should use its Japanese Han face.
+    let japanese_context = spans
         .iter()
-        .all(|span| span.style == TextSpanStyle::Plain && span.target.is_none())
-    {
+        .flat_map(|span| span.text.chars())
+        .any(|ch| matches!(ch.script(), Script::Hiragana | Script::Katakana));
+    let mut output = Vec::new();
+    for span in spans {
+        let mut previous_key: Option<(Option<String>, u16)> = None;
+        let mut run = String::new();
+        let mut last_script = None;
+        let flush =
+            |run: &mut String, key: &Option<(Option<String>, u16)>, output: &mut Vec<TextSpan>| {
+                if run.is_empty() {
+                    return;
+                }
+                let Some((family, scale)) = key.as_ref() else {
+                    return;
+                };
+                let mut styled = span.clone();
+                styled.text = std::mem::take(run);
+                styled.font_family.clone_from(family);
+                styled.font_scale_per_mille = (*scale != 1000).then_some(*scale);
+                output.push(styled);
+            };
+        for ch in span.text.chars() {
+            let bucket = script_bucket(ch.script(), japanese_context).or(last_script);
+            if let Some(strong) = script_bucket(ch.script(), japanese_context) {
+                last_script = Some(strong);
+            }
+            let face = bucket.and_then(|script| profile.scripts.get(&script));
+            let key = if span.font_family.is_some() {
+                (
+                    span.font_family.clone(),
+                    span.font_scale_per_mille.unwrap_or(1000),
+                )
+            } else if let Some(face) = face {
+                (Some(face.family.clone()), face.height_per_mille)
+            } else {
+                (None, span.font_scale_per_mille.unwrap_or(1000))
+            };
+            if previous_key.as_ref() != Some(&key) {
+                flush(&mut run, &previous_key, &mut output);
+                previous_key = Some(key);
+            }
+            run.push(ch);
+        }
+        flush(&mut run, &previous_key, &mut output);
+    }
+    output
+}
+
+fn markdown_cache_signature(spans: &[TextSpan]) -> String {
+    // Keep the text-only fast path limited to runs whose shaping metrics are
+    // entirely the platform default; explicit family/spacing must key caches.
+    if spans.iter().all(|span| {
+        span.style == TextSpanStyle::Plain
+            && span.role.is_none()
+            && span.target.is_none()
+            && span.letter_spacing.is_none()
+            && span.font_family.is_none()
+    }) {
         markdown_plain_text(spans)
     } else {
         format!(
@@ -344,6 +685,9 @@ struct TextEditorState {
     redo: Vec<TextEditSnapshot>,
     last_insert: Option<Instant>,
     last_insert_cursor: Option<usize>,
+    password_revealed: bool,
+    block_selection: Option<Vec<std::ops::Range<usize>>>,
+    block_selection_anchor: Option<(f64, f64)>,
 }
 
 #[derive(Clone, PartialEq)]
@@ -378,6 +722,9 @@ impl TextEditorState {
         self.redo.clear();
         self.last_insert = None;
         self.last_insert_cursor = None;
+        self.password_revealed = false;
+        self.block_selection = None;
+        self.block_selection_anchor = None;
     }
 }
 
@@ -401,6 +748,8 @@ struct TextFieldBounds {
     value: String,
     multiline: bool,
     editable: bool,
+    password: bool,
+    allow_reveal: bool,
     font_size: f32,
     editor: State<TextEditorState>,
     x: f32,
@@ -485,6 +834,7 @@ impl AssetDecodePool {
 struct NodeSceneCacheEntry {
     node: ViewNode,
     parent_origin: (u32, u32),
+    layout_location: (u32, u32),
     size: (u32, u32),
     theme: Theme,
     scale_bits: u32,
@@ -533,24 +883,60 @@ mod text_edit;
 pub struct WidgetRenderer {
     theme: Theme,
     font_family: Option<String>,
+    font_profile: Option<crate::font::FontProfile>,
     max_content_width: Option<f32>,
     font_system: FontSystem,
     swash_cache: SwashCache,
     button_bounds: Vec<ButtonBounds>,
+    card_bounds: Vec<CardBounds>,
+    button_hit_index: ButtonHitIndex,
+    text_field_hit_index: RectHitIndex,
+    scroll_hit_index: RectHitIndex,
+    overlay_hit_index: RectHitIndex,
+    split_pane_hit_index: RectHitIndex,
+    split_pane_identity_index: IdentityIndex,
+    scroll_identity_index: IdentityIndex,
+    drag_source_hit_index: RectHitIndex,
+    drag_source_identity_index: IdentityIndex,
+    drop_target_hit_index: RectHitIndex,
+    drop_target_identity_index: IdentityIndex,
+    text_field_identity_index: IdentityIndex,
+    inspector_hit_index: RectHitIndex,
+    canvas_hit_index: RectHitIndex,
+    canvas_by_id: HashMap<String, usize>,
+    slider_hit_index: RectHitIndex,
+    slider_identity_index: IdentityIndex,
+    select_hit_index: RectHitIndex,
+    select_identity_index: IdentityIndex,
+    selection_hit_index: RectHitIndex,
+    hovered_button_identities: HashSet<crate::view::NodePath>,
+    hovered_card: Option<crate::view::NodePath>,
+    card_hover_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
+    hovered_rating_values: HashMap<crate::view::NodePath, u8>,
+    rating_drag_group: Option<crate::view::NodePath>,
+    rating_drag_value: Option<u8>,
     tooltip_hover_since: Option<(crate::view::NodePath, Instant)>,
     visible_tooltip: Option<crate::view::NodePath>,
     overlay_dismiss_bounds: Vec<OverlayDismissBounds>,
     pending_overlay_dismiss: Option<crate::view::NodePath>,
+    // Keep one focus checkpoint per visible modal so nested dialogs return
+    // focus to their parent, then eventually to the control behind the stack.
+    modal_focus_returns: Vec<(crate::view::NodePath, Option<ModalFocusTarget>)>,
+    painted_modal_paths: Vec<crate::view::NodePath>,
     slider_bounds: Vec<SliderBounds>,
     select_bounds: Vec<SelectBounds>,
     context_menu_bounds: Vec<ContextMenuBounds>,
     canvas_bounds: Vec<(String, crate::app::CanvasBounds)>,
     selection_bounds: Vec<SelectionBounds>,
+    table_cell_bounds: Vec<TableCellBounds>,
+    table_virtual_list_paths: HashSet<crate::view::NodePath>,
+    table_cell_paths: HashSet<crate::view::NodePath>,
     split_pane_bounds: Vec<SplitPaneBounds>,
     active_split_pane: Option<crate::view::NodePath>,
     split_pane_drag_origin: Option<(crate::view::NodePath, f32)>,
     split_pane_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
     opacity_tweens: HashMap<crate::view::NodePath, OpacityTween>,
+    scale_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
     drag_source_bounds: Vec<DragSourceBounds>,
     drop_target_bounds: Vec<DropTargetBounds>,
     pending_pointer_drag: Option<PendingPointerDrag>,
@@ -562,6 +948,7 @@ pub struct WidgetRenderer {
     text_field_bounds: Vec<TextFieldBounds>,
     focus_order: Vec<FocusTarget>,
     scroll_bounds: Vec<ScrollBounds>,
+    pending_virtual_navigation: Option<(i32, KeyModifiers, crate::platform::DesktopPlatform)>,
     active_clips: Vec<ClipBounds>,
     inspector_enabled: bool,
     accessibility_enabled: bool,
@@ -618,6 +1005,7 @@ pub struct WidgetRenderer {
     last_painted_theme: Option<Theme>,
     svg_rasterizer: SvgRasterizer,
     image_decoder: ImageDecoder,
+    active_animated_images: bool,
     requested_assets: HashSet<AssetKey>,
     pending_asset_requests: Vec<AssetKey>,
     asset_decode_sender: Sender<(AssetRenderKey, Result<ImageData, String>)>,
@@ -641,6 +1029,10 @@ pub struct WidgetRenderer {
     scroll_axis_lock: Option<ScrollAxisLock>,
     last_drag_autoscroll_tick: Option<Instant>,
     last_animation_tick: Option<Instant>,
+    // An injected clock keeps animations and delayed tooltip display
+    // deterministic in headless scenarios; native rendering uses wall time.
+    animation_time_override: Option<Instant>,
+    full_bleed: bool,
     scroll_physics: crate::platform::ScrollPhysics,
     selection_anchors: HashMap<String, String>,
 }
@@ -661,24 +1053,58 @@ impl Default for WidgetRenderer {
         Self {
             theme: Theme::default(),
             font_family: None,
+            font_profile: None,
             max_content_width: Some(1240.0),
             font_system: FontSystem::new(),
             swash_cache: SwashCache::new(),
             button_bounds: Vec::new(),
+            card_bounds: Vec::new(),
+            button_hit_index: ButtonHitIndex::default(),
+            text_field_hit_index: RectHitIndex::default(),
+            scroll_hit_index: RectHitIndex::default(),
+            overlay_hit_index: RectHitIndex::default(),
+            split_pane_hit_index: RectHitIndex::default(),
+            split_pane_identity_index: IdentityIndex::default(),
+            scroll_identity_index: IdentityIndex::default(),
+            drag_source_hit_index: RectHitIndex::default(),
+            drag_source_identity_index: IdentityIndex::default(),
+            drop_target_hit_index: RectHitIndex::default(),
+            drop_target_identity_index: IdentityIndex::default(),
+            text_field_identity_index: IdentityIndex::default(),
+            inspector_hit_index: RectHitIndex::default(),
+            canvas_hit_index: RectHitIndex::default(),
+            canvas_by_id: HashMap::new(),
+            slider_hit_index: RectHitIndex::default(),
+            slider_identity_index: IdentityIndex::default(),
+            select_hit_index: RectHitIndex::default(),
+            select_identity_index: IdentityIndex::default(),
+            selection_hit_index: RectHitIndex::default(),
+            hovered_button_identities: HashSet::new(),
+            hovered_card: None,
+            card_hover_tweens: HashMap::new(),
+            hovered_rating_values: HashMap::new(),
+            rating_drag_group: None,
+            rating_drag_value: None,
             tooltip_hover_since: None,
             visible_tooltip: None,
             overlay_dismiss_bounds: Vec::new(),
             pending_overlay_dismiss: None,
+            modal_focus_returns: Vec::new(),
+            painted_modal_paths: Vec::new(),
             slider_bounds: Vec::new(),
             select_bounds: Vec::new(),
             context_menu_bounds: Vec::new(),
             canvas_bounds: Vec::new(),
             selection_bounds: Vec::new(),
+            table_cell_bounds: Vec::new(),
+            table_virtual_list_paths: HashSet::new(),
+            table_cell_paths: HashSet::new(),
             split_pane_bounds: Vec::new(),
             active_split_pane: None,
             split_pane_drag_origin: None,
             split_pane_tweens: HashMap::new(),
             opacity_tweens: HashMap::new(),
+            scale_tweens: HashMap::new(),
             drag_source_bounds: Vec::new(),
             drop_target_bounds: Vec::new(),
             pending_pointer_drag: None,
@@ -690,6 +1116,7 @@ impl Default for WidgetRenderer {
             text_field_bounds: Vec::new(),
             focus_order: Vec::new(),
             scroll_bounds: Vec::new(),
+            pending_virtual_navigation: None,
             active_clips: Vec::new(),
             inspector_enabled: false,
             accessibility_enabled: false,
@@ -746,6 +1173,7 @@ impl Default for WidgetRenderer {
             last_painted_theme: None,
             svg_rasterizer: SvgRasterizer::default(),
             image_decoder: ImageDecoder::default(),
+            active_animated_images: false,
             requested_assets: HashSet::new(),
             pending_asset_requests: Vec::new(),
             asset_decode_sender,
@@ -769,6 +1197,8 @@ impl Default for WidgetRenderer {
             scroll_axis_lock: None,
             last_drag_autoscroll_tick: None,
             last_animation_tick: None,
+            animation_time_override: None,
+            full_bleed: false,
             scroll_physics: crate::platform::ScrollPhysics::current().normalized(),
             selection_anchors: HashMap::new(),
         }
@@ -776,14 +1206,75 @@ impl Default for WidgetRenderer {
 }
 
 impl WidgetRenderer {
+    pub(crate) fn set_animation_time_override(&mut self, now: Option<Instant>) {
+        self.animation_time_override = now;
+    }
+
+    fn animation_now(&self) -> Instant {
+        self.animation_time_override.unwrap_or_else(Instant::now)
+    }
+
+    fn retarget_card_hover(&mut self, identity: &crate::view::NodePath, target: f32) {
+        let (duration_ms, easing) = self
+            .card_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)
+            .map_or((140, crate::view::Easing::EaseOut), |bounds| {
+                (bounds.hover_duration_ms, bounds.hover_easing)
+            });
+        let now = self.animation_now();
+        let from = self
+            .card_hover_tweens
+            .get(identity)
+            .map_or(if target > 0.0 { 0.0 } else { 1.0 }, |tween| {
+                tween.sample(now)
+            });
+        if (from - target).abs() < f32::EPSILON {
+            self.card_hover_tweens.remove(identity);
+            return;
+        }
+        self.card_hover_tweens.insert(
+            identity.clone(),
+            SplitPaneTween {
+                target,
+                from,
+                started: now,
+                duration: std::time::Duration::from_millis(u64::from(duration_ms)),
+                easing,
+            },
+        );
+    }
+
+    fn sample_card_hover(&mut self, identity: &crate::view::NodePath) -> f32 {
+        let target = if self.hovered_card.as_ref() == Some(identity) {
+            1.0
+        } else {
+            0.0
+        };
+        let now = self.animation_now();
+        let Some(tween) = self.card_hover_tweens.get(identity) else {
+            return target;
+        };
+        if now.duration_since(tween.started) >= tween.duration {
+            self.card_hover_tweens.remove(identity);
+            target
+        } else {
+            tween.sample(now).clamp(0.0, 1.0)
+        }
+    }
+
     pub(crate) fn has_active_animations(&self) -> bool {
-        let now = Instant::now();
-        self.split_pane_tweens
-            .values()
-            .chain(self.opacity_tweens.values())
-            .any(|tween| {
-                tween.from != tween.target && now.duration_since(tween.started) < tween.duration
-            })
+        let now = self.animation_now();
+        self.active_animated_images
+            || self
+                .split_pane_tweens
+                .values()
+                .chain(self.opacity_tweens.values())
+                .chain(self.scale_tweens.values())
+                .chain(self.card_hover_tweens.values())
+                .any(|tween| {
+                    tween.from != tween.target && now.duration_since(tween.started) < tween.duration
+                })
     }
 
     fn sample_opacity(
@@ -796,7 +1287,7 @@ impl WidgetRenderer {
             self.opacity_tweens.remove(identity);
             return target;
         };
-        let now = Instant::now();
+        let now = self.animation_now();
         if self
             .opacity_tweens
             .get(identity)
@@ -839,6 +1330,59 @@ impl WidgetRenderer {
         }
     }
 
+    fn sample_scale(
+        &mut self,
+        identity: &crate::view::NodePath,
+        target: f32,
+        animation: Option<crate::view::AnimationSpec>,
+    ) -> f32 {
+        let Some(animation) = animation else {
+            self.scale_tweens.remove(identity);
+            return target;
+        };
+        let now = self.animation_now();
+        if self
+            .scale_tweens
+            .get(identity)
+            .is_some_and(|tween| tween.target.to_bits() != target.to_bits())
+        {
+            let from = self
+                .scale_tweens
+                .get(identity)
+                .map_or(target, |tween| tween.sample(now));
+            self.scale_tweens.insert(
+                identity.clone(),
+                SplitPaneTween {
+                    target,
+                    from,
+                    started: now,
+                    duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
+                    easing: animation.easing,
+                },
+            );
+        } else if !self.scale_tweens.contains_key(identity) {
+            self.scale_tweens.insert(
+                identity.clone(),
+                SplitPaneTween {
+                    target,
+                    from: target,
+                    started: now,
+                    duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
+                    easing: animation.easing,
+                },
+            );
+        }
+        let Some(tween) = self.scale_tweens.get(identity) else {
+            return target;
+        };
+        if now.duration_since(tween.started) >= tween.duration {
+            self.scale_tweens.remove(identity);
+            target
+        } else {
+            tween.sample(now)
+        }
+    }
+
     fn sample_split_pane_ratio(
         &mut self,
         identity: &crate::view::NodePath,
@@ -854,7 +1398,7 @@ impl WidgetRenderer {
             return target;
         }
 
-        let now = Instant::now();
+        let now = self.animation_now();
         if self
             .split_pane_tweens
             .get(identity)
@@ -898,6 +1442,17 @@ impl WidgetRenderer {
         }
     }
 
+    pub fn set_full_bleed(&mut self, full_bleed: bool) {
+        if self.full_bleed != full_bleed {
+            self.full_bleed = full_bleed;
+            // The mode changes available layout bounds and paint origin; a
+            // retained layout from the previous mode would preserve stale
+            // offsets until some unrelated resize or tree change occurs.
+            self.layout_tree_valid = false;
+            self.invalidate_paint_cache();
+        }
+    }
+
     pub(crate) fn set_viewport_insets(&mut self, insets: crate::view::EdgeInsets) {
         let insets = crate::view::EdgeInsets {
             top: insets.top.min(32768),
@@ -916,12 +1471,14 @@ impl WidgetRenderer {
         std::mem::take(&mut self.followup_redraw_requested)
     }
 
-    pub(crate) fn cursor_icon_at(&self, x: f64, y: f64) -> winit::window::CursorIcon {
+    pub(crate) fn cursor_icon_at(&mut self, x: f64, y: f64) -> winit::window::CursorIcon {
         if let Some(identity) = &self.active_split_pane
-            && let Some(bounds) = self
-                .split_pane_bounds
-                .iter()
-                .find(|bounds| &bounds.identity == identity)
+            && let Some(index) = self.split_pane_identity_index.index_of(
+                self.split_pane_bounds.len(),
+                |index| self.split_pane_bounds[index].identity.clone(),
+                identity,
+            )
+            && let Some(bounds) = self.split_pane_bounds.get(index)
         {
             return if bounds.axis == crate::view::StackAxis::Horizontal {
                 winit::window::CursorIcon::EwResize
@@ -935,79 +1492,122 @@ impl WidgetRenderer {
         if self.pointer_drag_active() {
             return winit::window::CursorIcon::Grabbing;
         }
-        if self
-            .split_pane_bounds
-            .iter()
+        let split = self
+            .split_pane_hit_index
+            .candidates(
+                self.split_pane_bounds.len(),
+                |index| {
+                    let bounds = &self.split_pane_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
-            .any(|bounds| split_divider_contains(bounds, x, y))
-        {
-            return self
-                .split_pane_bounds
-                .iter()
-                .rev()
-                .find(|bounds| split_divider_contains(bounds, x, y))
-                .map_or(winit::window::CursorIcon::Default, |bounds| {
-                    if bounds.axis == crate::view::StackAxis::Horizontal {
-                        winit::window::CursorIcon::EwResize
-                    } else {
-                        winit::window::CursorIcon::NsResize
-                    }
-                });
+            .filter_map(|index| self.split_pane_bounds.get(index))
+            .find(|bounds| split_divider_contains(bounds, x, y));
+        if let Some(bounds) = split {
+            return if bounds.axis == crate::view::StackAxis::Horizontal {
+                winit::window::CursorIcon::EwResize
+            } else {
+                winit::window::CursorIcon::NsResize
+            };
         }
-        if self
-            .text_field_bounds
-            .iter()
+        let text_field_hovered = self
+            .text_field_hit_index
+            .candidates(
+                self.text_field_bounds.len(),
+                |index| {
+                    let bounds = &self.text_field_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
-            .any(|bounds| bounds.editable && contains_field(bounds, x, y))
-        {
+            .filter_map(|index| self.text_field_bounds.get(index))
+            .any(|bounds| bounds.editable && contains_field(bounds, x, y));
+        if text_field_hovered {
             return winit::window::CursorIcon::Text;
         }
-        if self
-            .button_bounds
-            .iter()
+        let button_hovered = self
+            .button_hit_index
+            .candidates(&self.button_bounds, x, y)
+            .into_iter()
             .rev()
-            .any(|bounds| !bounds.disabled && contains(bounds, x, y))
-            || self
-                .select_bounds
-                .iter()
-                .rev()
-                .any(|bounds| !bounds.disabled && contains_select(bounds, x, y))
-        {
+            .filter_map(|index| self.button_bounds.get(index))
+            .any(|bounds| !bounds.disabled && contains(bounds, x, y));
+        let select_hovered = self
+            .select_hit_index
+            .candidates(
+                self.select_bounds.len(),
+                |index| {
+                    let bounds = &self.select_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.select_bounds.get(index))
+            .any(|bounds| !bounds.disabled && contains_select(bounds, x, y));
+        if button_hovered || select_hovered {
             return winit::window::CursorIcon::Pointer;
         }
         winit::window::CursorIcon::Default
     }
 
     /// Return the topmost visible canvas slot under a logical pointer position.
-    pub fn canvas_at(&self, x: f64, y: f64) -> Option<(&str, crate::app::CanvasBounds)> {
+    /// The mutable borrow allows lazy construction of the current-layout index.
+    pub fn canvas_at(&mut self, x: f64, y: f64) -> Option<(&str, crate::app::CanvasBounds)> {
         if !x.is_finite() || !y.is_finite() {
             return None;
         }
-        self.canvas_bounds
-            .iter()
+        let index = self
+            .canvas_hit_index
+            .candidates(
+                self.canvas_bounds.len(),
+                |index| {
+                    let (_, bounds) = &self.canvas_bounds[index];
+                    [
+                        bounds.clip_x,
+                        bounds.clip_y,
+                        bounds.clip_width,
+                        bounds.clip_height,
+                    ]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
-            .find(|(_, bounds)| {
-                x >= f64::from(bounds.clip_x)
-                    && y >= f64::from(bounds.clip_y)
-                    && x < f64::from(bounds.clip_x + bounds.clip_width)
-                    && y < f64::from(bounds.clip_y + bounds.clip_height)
-            })
+            .find(|index| {
+                self.canvas_bounds.get(*index).is_some_and(|(_, bounds)| {
+                    x >= f64::from(bounds.clip_x)
+                        && y >= f64::from(bounds.clip_y)
+                        && x < f64::from(bounds.clip_x + bounds.clip_width)
+                        && y < f64::from(bounds.clip_y + bounds.clip_height)
+                })
+            })?;
+        self.canvas_bounds
+            .get(index)
             .map(|(id, bounds)| (id.as_str(), *bounds))
     }
 
     /// Find current rendered bounds for a captured canvas identifier.
     pub fn canvas_bounds(&self, canvas_id: &str) -> Option<crate::app::CanvasBounds> {
-        self.canvas_bounds
-            .iter()
-            .rev()
-            .find(|(id, _)| id == canvas_id)
-            .map(|(_, bounds)| *bounds)
+        let index = *self.canvas_by_id.get(canvas_id)?;
+        self.canvas_bounds.get(index).map(|(_, bounds)| *bounds)
     }
 
     pub(crate) fn set_accessibility_enabled(&mut self, enabled: bool) {
         if self.accessibility_enabled != enabled {
             self.accessibility_enabled = enabled;
             self.inspector_nodes.clear();
+            self.inspector_hit_index.invalidate();
             self.invalidate_paint_cache();
         }
     }
@@ -1087,6 +1687,7 @@ impl WidgetRenderer {
         if self.inspector_enabled != enabled {
             self.inspector_enabled = enabled;
             self.inspector_nodes.clear();
+            self.inspector_hit_index.invalidate();
             self.inspector_hovered = None;
             self.inspector_selected = None;
             self.inspector_panel = None;
@@ -1510,8 +2111,22 @@ impl WidgetRenderer {
                     return Some(identity.clone());
                 }
             }
+            let candidates = self.inspector_hit_index.candidates(
+                self.inspector_nodes.len(),
+                |index| {
+                    let node = &self.inspector_nodes[index];
+                    [node.x, node.y, node.width, node.height]
+                },
+                f64::from(x),
+                f64::from(y),
+            );
+            // Keep the original node order so equal-area overlap ties still
+            // resolve to the last node, matching the pre-index inspector.
             let mut best: Option<(&InspectorNodeBounds, f32)> = None;
-            for node in &self.inspector_nodes {
+            for node in candidates
+                .into_iter()
+                .filter_map(|index| self.inspector_nodes.get(index))
+            {
                 let inside = x >= node.x
                     && y >= node.y
                     && x < node.x + node.width
@@ -1662,6 +2277,81 @@ impl WidgetRenderer {
         }
     }
 
+    pub(crate) fn draw_development_error_overlay(
+        &mut self,
+        scene: &mut Scene,
+        viewport: Viewport,
+        message: &str,
+    ) {
+        if message.is_empty() || viewport.width < 40 || viewport.height < 40 {
+            return;
+        }
+
+        // Keep compiler diagnostics bounded so generated errors cannot trigger
+        // unbounded text shaping in the preview renderer.
+        let mut visible_message = message.chars().take(1200).collect::<String>();
+        if message.chars().count() > 1200 {
+            visible_message.push('…');
+        }
+        let width = 620.0_f32.min(viewport.width.saturating_sub(24) as f32);
+        let height = 132.0_f32.min(viewport.height.saturating_sub(24) as f32);
+        let x = 12.0;
+        let y = (viewport.height as f32 - height - 12.0).max(12.0);
+        let panel = RoundedRect::new(
+            f64::from(x),
+            f64::from(y),
+            f64::from(x + width),
+            f64::from(y + height),
+            8.0,
+        );
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgba8(49, 20, 23, 246),
+            None,
+            &panel,
+        );
+        scene.stroke(
+            &vello::kurbo::Stroke::new(1.0),
+            Affine::IDENTITY,
+            Color::from_rgb8(226, 83, 89),
+            None,
+            &panel,
+        );
+        self.draw_text_with_scroll(
+            scene,
+            "PREVIEW RELOAD FAILED · showing last valid UI",
+            x + 12.0,
+            y + 9.0,
+            width - 24.0,
+            20.0,
+            13.0,
+            Color::from_rgb8(255, 202, 203),
+            Wrap::None,
+            Scroll::default(),
+        );
+        let text_clip = Rect::new(
+            f64::from(x + 8.0),
+            f64::from(y + 32.0),
+            f64::from(x + width - 8.0),
+            f64::from(y + height - 8.0),
+        );
+        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &text_clip);
+        self.draw_text_with_scroll(
+            scene,
+            &visible_message,
+            x + 12.0,
+            y + 34.0,
+            width - 24.0,
+            height - 44.0,
+            12.0,
+            Color::from_rgb8(245, 237, 237),
+            Wrap::WordOrGlyph,
+            Scroll::default(),
+        );
+        scene.pop_layer();
+    }
+
     pub fn new() -> Self {
         Self::default()
     }
@@ -1690,6 +2380,46 @@ impl WidgetRenderer {
             self.text_image_cache_bytes = 0;
             self.invalidate_paint_cache();
         }
+    }
+
+    /// Set script-specific family and visual height rules for text shaping.
+    pub fn set_font_profile(&mut self, profile: Option<&crate::font::FontProfile>) {
+        let profile = profile.cloned();
+        if self.font_profile != profile {
+            self.font_profile = profile;
+            self.text_measurements.clear();
+            self.text_measurement_order.clear();
+            self.text_measurement_cache_bytes = 0;
+            self.text_buffers.clear();
+            self.text_images.clear();
+            self.text_image_cache_bytes = 0;
+            self.invalidate_paint_cache();
+        }
+    }
+
+    /// Register an app-owned TTF/OTF file in this renderer's font database.
+    /// Layout and raster caches are cleared because the new face can change
+    /// both glyph selection and measured text dimensions.
+    pub fn load_font_data(&mut self, data: &[u8]) -> Result<usize, String> {
+        if data.is_empty() {
+            return Err("font data is empty".to_owned());
+        }
+        let before = self.font_system.db().faces().count();
+        self.font_system.db_mut().load_font_data(data.to_vec());
+        let loaded = self.font_system.db().faces().count().saturating_sub(before);
+        if loaded == 0 {
+            return Err("font data contains no readable font faces".to_owned());
+        }
+        self.text_measurements.clear();
+        self.text_measurement_order.clear();
+        self.text_measurement_cache_bytes = 0;
+        self.text_buffers.clear();
+        self.text_buffer_recency.clear();
+        self.text_images.clear();
+        self.text_image_recency.clear();
+        self.text_image_cache_bytes = 0;
+        self.invalidate_paint_cache();
+        Ok(loaded)
     }
 
     /// Returns the text attributes using the configured font family.
@@ -1985,6 +2715,9 @@ impl WidgetRenderer {
         }
         let virtual_range_changed = self.prepare_virtual_ranges(&tree.root, states)?;
         let animation_active = self.has_active_animations();
+        // Recomputed while painting the visible tree so removed/offscreen GIFs
+        // stop requesting frames instead of keeping the window awake forever.
+        self.active_animated_images = false;
         let reuse_layout = reuse_layout && !virtual_range_changed && !animation_active;
         if virtual_range_changed {
             self.invalidate_paint_cache();
@@ -2035,6 +2768,8 @@ impl WidgetRenderer {
             && self.last_painted_theme == Some(*theme);
         let has_custom_canvas = tree_contains_canvas(&tree.root);
         self.canvas_bounds.clear();
+        self.canvas_by_id.clear();
+        self.canvas_hit_index.invalidate();
         if !has_custom_canvas
             && !self.inspector_enabled
             && !self.accessibility_enabled
@@ -2052,8 +2787,20 @@ impl WidgetRenderer {
         if !tree_unchanged {
             self.retain_text_caches_for_tree(tree);
         }
+        self.table_virtual_list_paths.clear();
+        self.table_cell_paths.clear();
+        render::collect_table_focus_paths(
+            &tree.root,
+            false,
+            &mut self.table_virtual_list_paths,
+            &mut self.table_cell_paths,
+        );
         self.cacheable_scene_paths =
             collect_cacheable_scene_paths(&tree.root, &self.virtual_ranges);
+        // Cell leaves register focus geometry during paint. Reusing their
+        // cached scene would skip the live cell-level focus metadata.
+        self.cacheable_scene_paths
+            .retain(|path| !self.table_cell_paths.contains(path));
         self.node_scene_cache
             .retain(|path, _| self.cacheable_scene_paths.contains(path));
         self.node_scene_recency
@@ -2064,12 +2811,32 @@ impl WidgetRenderer {
         let profile = std::env::var_os("AME_UI_PROFILE").is_some();
         let profile_start = Instant::now();
         if !asset_only_frame {
+            self.painted_modal_paths.clear();
             self.button_bounds.clear();
+            self.card_bounds.clear();
+            self.button_hit_index.invalidate();
+            self.text_field_hit_index.invalidate();
+            self.scroll_hit_index.invalidate();
+            self.scroll_identity_index.invalidate();
+            self.overlay_hit_index.invalidate();
+            self.split_pane_hit_index.invalidate();
+            self.split_pane_identity_index.invalidate();
+            self.drag_source_hit_index.invalidate();
+            self.drag_source_identity_index.invalidate();
+            self.drop_target_hit_index.invalidate();
+            self.drop_target_identity_index.invalidate();
+            self.text_field_identity_index.invalidate();
+            self.slider_hit_index.invalidate();
+            self.slider_identity_index.invalidate();
+            self.select_hit_index.invalidate();
+            self.select_identity_index.invalidate();
+            self.selection_hit_index.invalidate();
             self.overlay_dismiss_bounds.clear();
             self.slider_bounds.clear();
             self.select_bounds.clear();
             self.context_menu_bounds.clear();
             self.selection_bounds.clear();
+            self.table_cell_bounds.clear();
             self.split_pane_bounds.clear();
             self.drag_source_bounds.clear();
             self.drop_target_bounds.clear();
@@ -2081,17 +2848,22 @@ impl WidgetRenderer {
         self.active_scroll_paths.clear();
         if self.inspector_enabled || self.accessibility_enabled {
             self.inspector_nodes.clear();
+            self.inspector_hit_index.invalidate();
         }
         self.layout_nodes.clear();
         let mut layout = std::mem::take(&mut self.layout_tree);
         self.layout_tree_valid = false;
         let insets = self.viewport_insets;
+        let horizontal_chrome = if self.full_bleed { 0.0 } else { 48.0 };
+        let top_chrome = if self.full_bleed { 0.0 } else { 28.0 };
         let available_width =
-            (viewport.width as f32 - insets.left as f32 - insets.right as f32 - 48.0).max(1.0);
+            (viewport.width as f32 - insets.left as f32 - insets.right as f32 - horizontal_chrome)
+                .max(1.0);
         let content_width = self
             .max_content_width
             .map_or(available_width, |max_width| available_width.min(max_width));
-        self.text_wrap_width = (content_width - 48.0).max(1.0);
+        let wrap_chrome = if self.full_bleed { 0.0 } else { 48.0 };
+        self.text_wrap_width = (content_width - wrap_chrome).max(1.0);
         let content = if reuse_layout {
             self.map_retained_layout_nodes(&tree.root)?;
             if viewport_changed {
@@ -2111,7 +2883,8 @@ impl WidgetRenderer {
         // shrink to the visible viewport instead of trapping their scroll range
         // behind the window edge.
         let content_height =
-            (viewport.height as f32 - insets.top as f32 - insets.bottom as f32 - 28.0).max(1.0);
+            (viewport.height as f32 - insets.top as f32 - insets.bottom as f32 - top_chrome)
+                .max(1.0);
         let shell = layout.upsert(
             self.layout_shell,
             FlexStyle {
@@ -2150,6 +2923,14 @@ impl WidgetRenderer {
         self.layout_root = Some(root);
         if !reuse_layout || viewport_changed {
             layout.compute(root, viewport.width as f32, viewport.height as f32)?;
+            // Responsive branches are selected from their parent-constrained
+            // width, which is only known after the first layout pass.
+            for _ in 0..3 {
+                if !self.finalize_responsive_branches(&tree.root, &mut layout)? {
+                    break;
+                }
+                layout.compute(root, viewport.width as f32, viewport.height as f32)?;
+            }
         }
         if (!reuse_layout || viewport_changed)
             && self.remeasure_constrained_text(&mut layout, &tree.root)?
@@ -2159,6 +2940,7 @@ impl WidgetRenderer {
         let profile_layout = Instant::now();
         let shell_box = layout.layout(shell)?;
         let mut widget_scene = Scene::new();
+        let top_offset = if self.full_bleed { 0.0 } else { 28.0 };
         self.paint_node(
             &mut widget_scene,
             &layout,
@@ -2168,15 +2950,19 @@ impl WidgetRenderer {
             assets,
             state_context,
             shell_box.location.x,
-            shell_box.location.y + 28.0,
+            shell_box.location.y + top_offset,
             canvas_painter,
         )?;
-        self.draw_open_select_menu(&mut widget_scene, theme, viewport.height as f32 - 28.0);
+        self.draw_open_select_menu(
+            &mut widget_scene,
+            theme,
+            viewport.height as f32 - top_offset,
+        );
         self.draw_open_context_menu(
             &mut widget_scene,
             theme,
             viewport.width as f32,
-            viewport.height as f32 - 28.0,
+            viewport.height as f32 - top_offset,
         );
         let profile_paint = Instant::now();
         if !reuse_layout {
@@ -2211,6 +2997,20 @@ impl WidgetRenderer {
         }
         self.layout_tree = layout;
         self.layout_tree_valid = true;
+        let painted_cards = self
+            .card_bounds
+            .iter()
+            .map(|bounds| bounds.identity.clone())
+            .collect::<HashSet<_>>();
+        self.card_hover_tweens
+            .retain(|identity, _| painted_cards.contains(identity));
+        if self
+            .hovered_card
+            .as_ref()
+            .is_some_and(|identity| !painted_cards.contains(identity))
+        {
+            self.hovered_card = None;
+        }
         scene.append(&widget_scene, None);
         self.draw_pointer_drag_ghost(scene, viewport);
         self.cached_scene = widget_scene;
@@ -2229,6 +3029,47 @@ impl WidgetRenderer {
                 profile_layout.duration_since(profile_nodes).as_secs_f64() * 1000.0,
                 profile_paint.duration_since(profile_layout).as_secs_f64() * 1000.0,
             );
+        }
+        // A modal disappearing removes its interaction tree before focus
+        // metadata is validated. Restore the nearest still-mounted checkpoint
+        // first, so a nested modal returns to its parent instead of losing the
+        // original background focus target.
+        if self
+            .modal_focus_returns
+            .iter()
+            .any(|(identity, _)| !self.painted_modal_paths.contains(identity))
+        {
+            let mut restore_target = None;
+            self.modal_focus_returns.retain(|(identity, target)| {
+                if self.painted_modal_paths.contains(identity) {
+                    return true;
+                }
+                if let Some(target) = target
+                    && self
+                        .focus_order
+                        .iter()
+                        .any(|visible| visible.identity == target.identity)
+                {
+                    // If several layers disappear at once, the last usable
+                    // checkpoint is the deepest one whose owner still exists.
+                    restore_target = Some(target.clone());
+                }
+                false
+            });
+            if let Some(target) = restore_target {
+                self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
+                self.focused_button = (!target.is_text_field
+                    && !target.is_slider
+                    && !target.is_split_pane
+                    && !target.is_drag_source)
+                    .then(|| target.identity.clone());
+                self.focused_slider = target.is_slider.then(|| target.identity.clone());
+                self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
+                self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
+                self.caret_visible = true;
+                self.invalidate_paint_cache();
+                self.followup_redraw_requested = true;
+            }
         }
         if self.focused_text_field.as_ref().is_some_and(|path| {
             !self
@@ -2255,6 +3096,12 @@ impl WidgetRenderer {
                     .select_bounds
                     .iter()
                     .any(|select| &select.identity == path && !select.disabled)
+                // SelectionItem focus geometry is tracked separately from
+                // ordinary buttons and dropdown Select controls.
+                && !self
+                    .selection_bounds
+                    .iter()
+                    .any(|selection| &selection.identity == path)
         }) {
             self.focused_button = None;
         }
@@ -2423,42 +3270,104 @@ impl WidgetRenderer {
     pub fn set_focus_at(&mut self, x: f64, y: f64) -> bool {
         self.keyboard_drag = None;
         let next = self
-            .text_field_bounds
-            .iter()
+            .text_field_hit_index
+            .candidates(
+                self.text_field_bounds.len(),
+                |index| {
+                    let field = &self.text_field_bounds[index];
+                    [field.x, field.y, field.width, field.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
+            .filter_map(|index| self.text_field_bounds.get(index))
             .find(|field| contains_field(field, x, y))
             .map(|field| field.identity.clone());
-        let button = self
-            .button_bounds
-            .iter()
+        let button_index = self
+            .button_hit_index
+            .candidates(&self.button_bounds, x, y)
+            .into_iter()
             .rev()
-            .find(|button| !button.disabled && contains(button, x, y));
+            .find(|index| {
+                self.button_bounds
+                    .get(*index)
+                    .is_some_and(|button| !button.disabled && contains(button, x, y))
+            });
+        let button = button_index.and_then(|index| self.button_bounds.get(index));
         let next_button = button.map(|button| button.identity.clone());
-        let select = self.select_bounds.iter().rev().find(|select| {
-            !select.disabled
-                && x >= f64::from(select.x)
-                && y >= f64::from(select.y)
-                && x < f64::from(select.x + select.width)
-                && y < f64::from(select.y + select.height)
-                && select.clips.iter().all(|clip| contains_clip(clip, x, y))
-        });
+        let select_index = self
+            .select_hit_index
+            .candidates(
+                self.select_bounds.len(),
+                |index| {
+                    let select = &self.select_bounds[index];
+                    [select.x, select.y, select.width, select.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .find(|index| {
+                self.select_bounds.get(*index).is_some_and(|select| {
+                    !select.disabled
+                        && x >= f64::from(select.x)
+                        && y >= f64::from(select.y)
+                        && x < f64::from(select.x + select.width)
+                        && y < f64::from(select.y + select.height)
+                        && select.clips.iter().all(|clip| contains_clip(clip, x, y))
+                })
+            });
+        let select = select_index.and_then(|index| self.select_bounds.get(index));
         let next_button = next_button.or_else(|| select.map(|select| select.identity.clone()));
         let next_slider = self
-            .slider_bounds
-            .iter()
+            .slider_hit_index
+            .candidates(
+                self.slider_bounds.len(),
+                |index| {
+                    let slider = &self.slider_bounds[index];
+                    [slider.x, slider.y, slider.width, slider.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
+            .filter_map(|index| self.slider_bounds.get(index))
             .find(|slider| !slider.disabled && contains_slider(slider, x, y))
             .map(|slider| slider.identity.clone());
         let next_split_pane = self
-            .split_pane_bounds
-            .iter()
+            .split_pane_hit_index
+            .candidates(
+                self.split_pane_bounds.len(),
+                |index| {
+                    let split = &self.split_pane_bounds[index];
+                    [split.x, split.y, split.width, split.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
+            .filter_map(|index| self.split_pane_bounds.get(index))
             .find(|split| split_divider_contains(split, x, y))
             .map(|split| split.identity.clone());
         let next_drag_source = self
-            .drag_source_bounds
-            .iter()
+            .drag_source_hit_index
+            .candidates(
+                self.drag_source_bounds.len(),
+                |index| {
+                    let source = &self.drag_source_bounds[index];
+                    [source.x, source.y, source.width, source.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
+            .filter_map(|index| self.drag_source_bounds.get(index))
             .find(|source| contains_drag_source(source, x, y))
             .map(|source| source.identity.clone());
         let changed = self.focused_text_field != next
@@ -2550,6 +3459,312 @@ impl WidgetRenderer {
         true
     }
 
+    fn focus_bounds_for(&self, identity: &crate::view::NodePath) -> Option<[f32; 4]> {
+        self.button_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)
+            .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            .or_else(|| {
+                self.text_field_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+            .or_else(|| {
+                self.select_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+            .or_else(|| {
+                self.selection_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+            .or_else(|| {
+                self.table_cell_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+            .or_else(|| {
+                self.slider_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+            .or_else(|| {
+                self.split_pane_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+            .or_else(|| {
+                self.drag_source_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+    }
+
+    /// Moves focus spatially; virtualized Table cells participate as individual targets.
+    pub fn move_focus_direction(&mut self, dx: i32, dy: i32) -> bool {
+        let current = self
+            .focused_text_field
+            .as_ref()
+            .or(self.focused_button.as_ref())
+            .or(self.focused_slider.as_ref())
+            .or(self.focused_split_pane.as_ref())
+            .or(self.focused_drag_source.as_ref())
+            .cloned();
+        let Some(current) = current else {
+            return false;
+        };
+        let Some([x, y, width, height]) = self.focus_bounds_for(&current) else {
+            return false;
+        };
+        let origin = (x + width * 0.5, y + height * 0.5);
+        let mut best: Option<(f32, FocusTarget)> = None;
+        for target in &self.focus_order {
+            if target.identity == current {
+                continue;
+            }
+            let Some([tx, ty, tw, th]) = self.focus_bounds_for(&target.identity) else {
+                continue;
+            };
+            let offset_x = tx + tw * 0.5 - origin.0;
+            let offset_y = ty + th * 0.5 - origin.1;
+            let primary = offset_x * dx as f32 + offset_y * dy as f32;
+            if !primary.is_finite() || primary <= 0.5 {
+                continue;
+            }
+            let cross = (offset_x * dy as f32 - offset_y * dx as f32).abs();
+            let score = primary + cross * 2.0;
+            if best
+                .as_ref()
+                .is_none_or(|(best_score, _)| score < *best_score)
+            {
+                best = Some((score, target.clone()));
+            }
+        }
+        let Some((_, target)) = best else {
+            return false;
+        };
+        self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
+        self.focused_button = (!target.is_text_field
+            && !target.is_slider
+            && !target.is_split_pane
+            && !target.is_drag_source)
+            .then(|| target.identity.clone());
+        self.focused_slider = target.is_slider.then(|| target.identity.clone());
+        self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
+        self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
+        self.ensure_focus_visible(&target.identity);
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// Moves keyboard focus between visible items in the same selection group.
+    /// This gives Tree rows and selectable Table rows predictable Up/Down
+    /// behavior while leaving text editing and dropdown navigation untouched.
+    pub fn move_focused_selection(
+        &mut self,
+        direction: i32,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> Option<(ViewId, crate::event::ActionValue)> {
+        if direction == 0 {
+            return None;
+        }
+        let current_identity = self
+            .focused_text_field
+            .as_ref()
+            .or(self.focused_button.as_ref())
+            .or(self.focused_slider.as_ref())
+            .or(self.focused_split_pane.as_ref())
+            .or(self.focused_drag_source.as_ref())?
+            .clone();
+        let current_group = self
+            .selection_bounds
+            .iter()
+            .find(|bounds| bounds.identity == current_identity)
+            .map(|bounds| bounds.group.clone())
+            .or_else(|| {
+                self.button_bounds
+                    .iter()
+                    .find(|bounds| bounds.identity == current_identity)
+                    .and_then(|bounds| bounds.selection_group.clone())
+            })?;
+        let targets = self
+            .focus_order
+            .iter()
+            .filter_map(|target| {
+                if let Some(bounds) = self
+                    .selection_bounds
+                    .iter()
+                    .find(|bounds| bounds.identity == target.identity)
+                {
+                    return Some((
+                        bounds.id,
+                        bounds.identity.clone(),
+                        bounds.group.clone(),
+                        bounds.key.clone(),
+                    ));
+                }
+                let bounds = self
+                    .button_bounds
+                    .iter()
+                    .find(|bounds| bounds.identity == target.identity)?;
+                Some((
+                    bounds.id,
+                    bounds.identity.clone(),
+                    bounds.selection_group.clone()?,
+                    bounds.selection_key.clone()?,
+                ))
+            })
+            .filter(|(_, _, group, _)| group == &current_group)
+            .collect::<Vec<_>>();
+        let index = targets
+            .iter()
+            .position(|(_, identity, _, _)| identity == &current_identity)?;
+        let next_index = if direction < 0 {
+            index.checked_sub(1)?
+        } else {
+            index.checked_add(1).filter(|next| *next < targets.len())?
+        };
+        let (id, identity, group, key) = targets.get(next_index)?.clone();
+        self.focused_text_field = None;
+        self.focused_button = Some(identity.clone());
+        self.focused_slider = None;
+        self.focused_split_pane = None;
+        self.focused_drag_source = None;
+        self.ensure_focus_visible(&identity);
+        self.invalidate_paint_cache();
+        self.selection_action_for_data(id, group, key, modifiers, platform)
+    }
+
+    /// Scrolls the next virtualized selection row into the mounted range when
+    /// the current keyboard move reaches the edge of the rows currently built.
+    /// Once the redraw materializes that row, the pending move is replayed
+    /// through normal focus and host-selection paths.
+    pub(crate) fn scroll_focused_virtual_neighbor(
+        &mut self,
+        direction: i32,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> bool {
+        if direction == 0 {
+            return false;
+        }
+        let Some(identity) = self
+            .focused_text_field
+            .as_ref()
+            .or(self.focused_button.as_ref())
+            .or(self.focused_slider.as_ref())
+            .or(self.focused_split_pane.as_ref())
+            .or(self.focused_drag_source.as_ref())
+            .cloned()
+        else {
+            return false;
+        };
+        let Some(tree) = self.last_painted_tree.as_ref() else {
+            return false;
+        };
+
+        fn find_virtual_list(
+            node: &ViewNode,
+            target: &crate::view::NodePath,
+        ) -> Option<(String, crate::view::NodePath, usize, usize, u32, u32)> {
+            if let ViewKind::VirtualList {
+                height,
+                row_height,
+                start_index,
+                total_count,
+                source_id: Some(source_id),
+                ..
+            } = &node.kind
+            {
+                for (local_index, child) in node.children.iter().enumerate() {
+                    if contains_identity(child, target) {
+                        return Some((
+                            source_id.clone(),
+                            node.identity.clone(),
+                            start_index + local_index,
+                            *total_count,
+                            *row_height,
+                            *height,
+                        ));
+                    }
+                }
+            }
+            node.children
+                .iter()
+                .find_map(|child| find_virtual_list(child, target))
+        }
+
+        fn contains_identity(node: &ViewNode, target: &crate::view::NodePath) -> bool {
+            &node.identity == target
+                || node
+                    .children
+                    .iter()
+                    .any(|child| contains_identity(child, target))
+        }
+
+        let Some((_source_id, list_identity, current_index, total_count, row_height, _height)) =
+            find_virtual_list(&tree.root, &identity)
+        else {
+            return false;
+        };
+        let Some(target_index) = (if direction < 0 {
+            current_index.checked_sub(1)
+        } else {
+            current_index
+                .checked_add(1)
+                .filter(|index| *index < total_count)
+        }) else {
+            return false;
+        };
+        let Some(bounds) = self
+            .scroll_bounds
+            .iter()
+            .rev()
+            .find(|bounds| bounds.identity == list_identity && !bounds.horizontal)
+        else {
+            return false;
+        };
+        let target_start = target_index as f32 * row_height as f32;
+        let visible_end = bounds.motion.get().offset + bounds.height;
+        let next_offset = if target_start < bounds.motion.get().offset {
+            target_start
+        } else if target_start + row_height as f32 > visible_end {
+            target_start + row_height as f32 - bounds.height
+        } else {
+            return false;
+        }
+        .clamp(0.0, bounds.max_offset.max(0.0));
+        let motion = bounds.motion.get();
+        if motion.offset == next_offset {
+            return false;
+        }
+        bounds.motion.set(ScrollMotion {
+            offset: next_offset,
+            velocity: 0.0,
+            overscroll: 0.0,
+            spring_velocity: 0.0,
+            overscroll_held: false,
+            ..motion
+        });
+        self.pending_virtual_navigation = Some((direction.signum(), modifiers, platform));
+        true
+    }
+
+    pub(crate) fn take_pending_virtual_navigation(
+        &mut self,
+    ) -> Option<(i32, KeyModifiers, crate::platform::DesktopPlatform)> {
+        self.pending_virtual_navigation.take()
+    }
+
     pub(crate) fn focus_accessibility_node(&mut self, id: ViewId) -> bool {
         let Some(target) = self
             .focus_order
@@ -2590,32 +3805,95 @@ impl WidgetRenderer {
     /// Updates persistent hover state using a structural node identity.
     pub fn update_hover(&mut self, x: f64, y: f64) -> bool {
         let mut changed = false;
-        let tooltip_target = self
-            .button_bounds
+        let next_card = self
+            .card_bounds
             .iter()
-            .find(|bounds| !bounds.disabled && bounds.tooltip.is_some() && contains(bounds, x, y))
+            .rev()
+            .find(|bounds| contains_card(bounds, x, y))
             .map(|bounds| bounds.identity.clone());
+        if next_card != self.hovered_card {
+            if let Some(previous) = self.hovered_card.clone() {
+                self.retarget_card_hover(&previous, 0.0);
+            }
+            if let Some(current) = next_card.as_ref() {
+                self.retarget_card_hover(current, 1.0);
+            }
+            self.hovered_card = next_card;
+            changed = true;
+        }
+        let hovered_indices = self
+            .button_hit_index
+            .candidates(&self.button_bounds, x, y)
+            .into_iter()
+            .filter(|index| {
+                self.button_bounds
+                    .get(*index)
+                    .is_some_and(|bounds| !bounds.disabled && contains(bounds, x, y))
+            })
+            .collect::<Vec<_>>();
+        let mut next_rating_values = HashMap::new();
+        for index in &hovered_indices {
+            let Some(bounds) = self.button_bounds.get(*index) else {
+                continue;
+            };
+            let Some((rating, _)) = bounds.tooltip.as_deref().and_then(parse_rating_tooltip) else {
+                continue;
+            };
+            // The tooltip carries the one-based star number, keeping transient
+            // hover preview separate from the app-owned committed value.
+            let mut group = bounds.identity.clone();
+            group.segments.pop();
+            next_rating_values.insert(group, rating);
+        }
+        if next_rating_values != self.hovered_rating_values {
+            self.hovered_rating_values = next_rating_values;
+            changed = true;
+        }
+        let tooltip_target = hovered_indices.iter().find_map(|index| {
+            self.button_bounds
+                .get(*index)
+                .filter(|bounds| bounds.tooltip.is_some())
+                .map(|bounds| bounds.identity.clone())
+        });
         if tooltip_target.as_ref() != self.tooltip_hover_since.as_ref().map(|(path, _)| path) {
-            self.tooltip_hover_since = tooltip_target.map(|path| (path, Instant::now()));
+            let now = self.animation_now();
+            self.tooltip_hover_since = tooltip_target.map(|path| (path, now));
             self.visible_tooltip = None;
             changed = true;
         }
-        for bounds in &self.button_bounds {
-            let hovered = !bounds.disabled && contains(bounds, x, y);
-            if bounds.hovered.get() != hovered {
-                bounds.hovered.set(hovered);
+        let next_hovered = hovered_indices
+            .iter()
+            .filter_map(|index| self.button_bounds.get(*index))
+            .map(|bounds| bounds.identity.clone())
+            .collect::<HashSet<_>>();
+        let previous_hovered =
+            std::mem::replace(&mut self.hovered_button_identities, next_hovered.clone());
+        for identity in previous_hovered.difference(&next_hovered) {
+            if let Some(index) = self.button_hit_index.by_identity.get(identity)
+                && let Some(bounds) = self.button_bounds.get(*index)
+                && bounds.hovered.get()
+            {
+                bounds.hovered.set(false);
                 changed = true;
             }
         }
-        if let Some(path) = self.pressed_button.as_ref() {
-            for bounds in &self.button_bounds {
-                if &bounds.identity == path {
-                    let pressed = !bounds.disabled && contains(bounds, x, y);
-                    if bounds.pressed.get() != pressed {
-                        bounds.pressed.set(pressed);
-                        changed = true;
-                    }
-                }
+        for identity in next_hovered.difference(&previous_hovered) {
+            if let Some(index) = self.button_hit_index.by_identity.get(identity)
+                && let Some(bounds) = self.button_bounds.get(*index)
+                && !bounds.hovered.get()
+            {
+                bounds.hovered.set(true);
+                changed = true;
+            }
+        }
+        if let Some(path) = self.pressed_button.as_ref()
+            && let Some(index) = self.button_hit_index.by_identity.get(path)
+            && let Some(bounds) = self.button_bounds.get(*index)
+        {
+            let pressed = !bounds.disabled && contains(bounds, x, y);
+            if bounds.pressed.get() != pressed {
+                bounds.pressed.set(pressed);
+                changed = true;
             }
         }
         if let Some(open) = &mut self.open_context_menu
@@ -2642,6 +3920,53 @@ impl WidgetRenderer {
         changed
     }
 
+    pub fn begin_rating_drag(&mut self, x: f64, y: f64) -> bool {
+        let Some(bounds) = self.button_bounds.iter().find(|bounds| {
+            !bounds.disabled
+                && contains(bounds, x, y)
+                && bounds
+                    .tooltip
+                    .as_deref()
+                    .and_then(parse_rating_tooltip)
+                    .is_some()
+        }) else {
+            return false;
+        };
+        let Some((rating, _)) = bounds.tooltip.as_deref().and_then(parse_rating_tooltip) else {
+            return false;
+        };
+        self.rating_drag_group = Some(rating_group_for_path(&bounds.identity));
+        self.rating_drag_value = Some(rating);
+        true
+    }
+
+    pub fn update_rating_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, String, String)> {
+        let group = self.rating_drag_group.as_ref()?;
+        let bounds = self.button_bounds.iter().find(|bounds| {
+            !bounds.disabled
+                && contains(bounds, x, y)
+                && rating_group_for_path(&bounds.identity) == *group
+                && bounds
+                    .tooltip
+                    .as_deref()
+                    .and_then(parse_rating_tooltip)
+                    .is_some()
+        })?;
+        let (rating, _) = bounds.tooltip.as_deref().and_then(parse_rating_tooltip)?;
+        if self.rating_drag_value == Some(rating) {
+            return None;
+        }
+        let id = bounds.id;
+        let action_id = bounds.action_id.clone()?;
+        let value = bounds.action_value.clone()?;
+        self.rating_drag_value = Some(rating);
+        Some((id, action_id, value))
+    }
+
+    pub fn end_rating_drag(&mut self) {
+        self.rating_drag_group = None;
+        self.rating_drag_value = None;
+    }
 
     pub(crate) fn tooltip_deadline(&self) -> Option<Instant> {
         if self.visible_tooltip.is_some() {
@@ -2667,11 +3992,17 @@ impl WidgetRenderer {
     /// Begins a pointer press and returns its button target, if any.
     pub fn begin_button_press(&mut self, x: f64, y: f64) -> Option<ViewId> {
         self.cancel_button_press();
-        let bounds = self
-            .button_bounds
-            .iter()
+        let index = self
+            .button_hit_index
+            .candidates(&self.button_bounds, x, y)
+            .into_iter()
             .rev()
-            .find(|bounds| !bounds.disabled && contains(bounds, x, y))?;
+            .find(|index| {
+                self.button_bounds
+                    .get(*index)
+                    .is_some_and(|bounds| !bounds.disabled && contains(bounds, x, y))
+            })?;
+        let bounds = self.button_bounds.get(index)?;
         bounds.pressed.set(true);
         self.pressed_button = Some(bounds.identity.clone());
         Some(bounds.id)
@@ -2679,9 +4010,19 @@ impl WidgetRenderer {
 
     pub fn begin_overlay_dismiss(&mut self, x: f64, y: f64) {
         self.pending_overlay_dismiss = self
-            .overlay_dismiss_bounds
-            .iter()
+            .overlay_hit_index
+            .candidates(
+                self.overlay_dismiss_bounds.len(),
+                |index| {
+                    let bounds = &self.overlay_dismiss_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
+            .filter_map(|index| self.overlay_dismiss_bounds.get(index))
             .find(|bounds| {
                 contains_overlay(bounds, x, y)
                     && !(x >= f64::from(bounds.content_x)
@@ -2715,10 +4056,8 @@ impl WidgetRenderer {
     /// Ends the current pointer press; only returns a button if released inside it.
     pub fn end_button_press(&mut self, x: f64, y: f64) -> Option<ViewId> {
         let path = self.pressed_button.take()?;
-        let bounds = self
-            .button_bounds
-            .iter()
-            .find(|bounds| bounds.identity == path)?;
+        let index = self.button_hit_index.index_of(&self.button_bounds, &path)?;
+        let bounds = self.button_bounds.get(index)?;
         let activate = !bounds.disabled && contains(bounds, x, y);
         bounds.pressed.set(false);
         if activate {
@@ -2733,15 +4072,20 @@ impl WidgetRenderer {
         }
         let mut rating_group = bounds.identity.clone();
         rating_group.segments.pop();
-        self.button_bounds
+        self.button_hit_index
+            .candidates(&self.button_bounds, x, y)
             .iter()
             .rev()
+            .filter_map(|index| self.button_bounds.get(*index))
             .find(|candidate| {
                 !candidate.disabled
                     && candidate.identity != path
                     && is_rating_button(candidate)
                     && candidate.identity.segments.len() == rating_group.segments.len() + 1
-                    && candidate.identity.segments.starts_with(&rating_group.segments)
+                    && candidate
+                        .identity
+                        .segments
+                        .starts_with(&rating_group.segments)
                     && contains(candidate, x, y)
             })
             .map(|candidate| candidate.id)
@@ -2751,10 +4095,8 @@ impl WidgetRenderer {
         let Some(path) = self.pressed_button.take() else {
             return false;
         };
-        if let Some(bounds) = self
-            .button_bounds
-            .iter()
-            .find(|bounds| bounds.identity == path)
+        if let Some(index) = self.button_hit_index.index_of(&self.button_bounds, &path)
+            && let Some(bounds) = self.button_bounds.get(index)
         {
             bounds.pressed.set(false);
         }
@@ -2766,10 +4108,15 @@ impl WidgetRenderer {
         let Some(path) = self.focused_button.as_ref() else {
             return false;
         };
+        // Focus traversal already records a stable identity; resolve it through
+        // the frame's index so keyboard activation does not rescan every button.
+        let Some(index) = self.button_hit_index.index_of(&self.button_bounds, path) else {
+            return false;
+        };
         let Some(bounds) = self
             .button_bounds
-            .iter()
-            .find(|bounds| &bounds.identity == path && !bounds.disabled)
+            .get(index)
+            .filter(|bounds| !bounds.disabled)
         else {
             return false;
         };
@@ -2783,10 +4130,8 @@ impl WidgetRenderer {
         let Some(path) = self.keyboard_pressed_button.take() else {
             return false;
         };
-        if let Some(bounds) = self
-            .button_bounds
-            .iter()
-            .find(|bounds| bounds.identity == path)
+        if let Some(index) = self.button_hit_index.index_of(&self.button_bounds, &path)
+            && let Some(bounds) = self.button_bounds.get(index)
         {
             bounds.pressed.set(false);
         }
@@ -2795,10 +4140,20 @@ impl WidgetRenderer {
 
     pub fn clear_hover(&mut self) -> bool {
         let mut changed = self.cancel_button_press();
+        if let Some(previous) = self.hovered_card.take() {
+            self.retarget_card_hover(&previous, 0.0);
+            changed = true;
+        }
+        changed |= !self.hovered_rating_values.is_empty();
+        self.hovered_rating_values.clear();
         changed |= self.tooltip_hover_since.take().is_some();
         changed |= self.visible_tooltip.take().is_some();
-        for bounds in &self.button_bounds {
-            if bounds.hovered.get() {
+        self.button_hit_index.ensure(&self.button_bounds);
+        for identity in std::mem::take(&mut self.hovered_button_identities) {
+            if let Some(index) = self.button_hit_index.by_identity.get(&identity)
+                && let Some(bounds) = self.button_bounds.get(*index)
+                && bounds.hovered.get()
+            {
                 bounds.hovered.set(false);
                 changed = true;
             }
@@ -2808,12 +4163,25 @@ impl WidgetRenderer {
 
     /// Begins dragging the topmost enabled slider under the pointer.
     pub fn begin_slider_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
-        let target = self
-            .slider_bounds
-            .iter()
+        let target_index = self
+            .slider_hit_index
+            .candidates(
+                self.slider_bounds.len(),
+                |index| {
+                    let bounds = &self.slider_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
-            .find(|bounds| !bounds.disabled && contains_slider(bounds, x, y))?
-            .clone();
+            .find(|index| {
+                self.slider_bounds
+                    .get(*index)
+                    .is_some_and(|bounds| !bounds.disabled && contains_slider(bounds, x, y))
+            })?;
+        let target = self.slider_bounds.get(target_index)?.clone();
         self.active_slider = Some(target.identity.clone());
         self.slider_drag_origin = Some((target.identity, target.value));
         self.update_slider_drag(x, y)
@@ -2822,10 +4190,15 @@ impl WidgetRenderer {
     /// Updates the captured slider even after the pointer leaves its bounds.
     pub fn update_slider_drag(&mut self, x: f64, _y: f64) -> Option<(ViewId, f32)> {
         let identity = self.active_slider.as_ref()?;
+        let index = self.slider_identity_index.index_of(
+            self.slider_bounds.len(),
+            |index| self.slider_bounds[index].identity.clone(),
+            identity,
+        )?;
         let bounds = self
             .slider_bounds
-            .iter_mut()
-            .find(|bounds| &bounds.identity == identity && !bounds.disabled)?;
+            .get_mut(index)
+            .filter(|bounds| !bounds.disabled)?;
         let usable_width = (bounds.width - 16.0).max(1.0);
         let fraction = ((x as f32 - bounds.x - 8.0) / usable_width).clamp(0.0, 1.0);
         let value = bounds.min + (bounds.max - bounds.min) * fraction;
@@ -2842,10 +4215,12 @@ impl WidgetRenderer {
         coarse: bool,
     ) -> Option<(ViewId, f32)> {
         let identity = self.focused_split_pane.as_ref()?;
-        let bounds = self
-            .split_pane_bounds
-            .iter_mut()
-            .find(|bounds| &bounds.identity == identity)?;
+        let index = self.split_pane_identity_index.index_of(
+            self.split_pane_bounds.len(),
+            |index| self.split_pane_bounds[index].identity.clone(),
+            identity,
+        )?;
+        let bounds = self.split_pane_bounds.get_mut(index)?;
         let step = if coarse { 0.1 } else { 0.01 };
         let ratio = (bounds.ratio + step * direction.signum()).clamp(0.05, 0.95);
         if ratio == bounds.ratio {
@@ -2864,19 +4239,31 @@ impl WidgetRenderer {
     pub fn cancel_slider_drag(&mut self) -> Option<(ViewId, f32)> {
         let (identity, value) = self.slider_drag_origin.take()?;
         self.active_slider = None;
-        let bounds = self
-            .slider_bounds
-            .iter_mut()
-            .find(|bounds| bounds.identity == identity)?;
+        let index = self.slider_identity_index.index_of(
+            self.slider_bounds.len(),
+            |index| self.slider_bounds[index].identity.clone(),
+            &identity,
+        )?;
+        let bounds = self.slider_bounds.get_mut(index)?;
         bounds.value = value;
         Some((bounds.id, value))
     }
 
     pub fn begin_split_pane_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
         let target = self
-            .split_pane_bounds
-            .iter()
+            .split_pane_hit_index
+            .candidates(
+                self.split_pane_bounds.len(),
+                |index| {
+                    let bounds = &self.split_pane_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
+            .filter_map(|index| self.split_pane_bounds.get(index))
             .find(|bounds| split_divider_contains(bounds, x, y))?
             .clone();
         self.active_split_pane = Some(target.identity.clone());
@@ -2886,10 +4273,12 @@ impl WidgetRenderer {
 
     pub fn update_split_pane_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
         let identity = self.active_split_pane.as_ref()?;
-        let bounds = self
-            .split_pane_bounds
-            .iter_mut()
-            .find(|bounds| &bounds.identity == identity)?;
+        let index = self.split_pane_identity_index.index_of(
+            self.split_pane_bounds.len(),
+            |index| self.split_pane_bounds[index].identity.clone(),
+            identity,
+        )?;
+        let bounds = self.split_pane_bounds.get_mut(index)?;
         let span = if bounds.axis == crate::view::StackAxis::Horizontal {
             bounds.width
         } else {
@@ -2920,21 +4309,37 @@ impl WidgetRenderer {
     pub fn cancel_split_pane_drag(&mut self) -> Option<(ViewId, f32)> {
         let (identity, ratio) = self.split_pane_drag_origin.take()?;
         self.active_split_pane = None;
-        let bounds = self
-            .split_pane_bounds
-            .iter_mut()
-            .find(|bounds| bounds.identity == identity)?;
+        let index = self.split_pane_identity_index.index_of(
+            self.split_pane_bounds.len(),
+            |index| self.split_pane_bounds[index].identity.clone(),
+            &identity,
+        )?;
+        let bounds = self.split_pane_bounds.get_mut(index)?;
         bounds.ratio = ratio;
         Some((bounds.id, ratio))
     }
 
     pub fn begin_pointer_drag(&mut self, x: f64, y: f64) -> bool {
         self.keyboard_drag = None;
-        let source = self
-            .drag_source_bounds
-            .iter()
+        let source_index = self
+            .drag_source_hit_index
+            .candidates(
+                self.drag_source_bounds.len(),
+                |index| {
+                    let bounds = &self.drag_source_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
-            .find(|bounds| contains_drag_source(bounds, x, y));
+            .find(|index| {
+                self.drag_source_bounds
+                    .get(*index)
+                    .is_some_and(|bounds| contains_drag_source(bounds, x, y))
+            });
+        let source = source_index.and_then(|index| self.drag_source_bounds.get(index));
         self.pending_pointer_drag = source.map(|source| PendingPointerDrag {
             source_id: source.id,
             action_id: source.action_id.clone(),
@@ -2978,15 +4383,29 @@ impl WidgetRenderer {
     }
 
     pub fn external_drop_target_at(
-        &self,
+        &mut self,
         x: f64,
         y: f64,
     ) -> Option<(ViewId, String, crate::event::DropPosition)> {
-        let target = self
-            .drop_target_bounds
-            .iter()
+        let target_index = self
+            .drop_target_hit_index
+            .candidates(
+                self.drop_target_bounds.len(),
+                |index| {
+                    let bounds = &self.drop_target_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
-            .find(|target| contains_drop_target(target, x, y))?;
+            .find(|index| {
+                self.drop_target_bounds
+                    .get(*index)
+                    .is_some_and(|target| contains_drop_target(target, x, y))
+            })?;
+        let target = self.drop_target_bounds.get(target_index)?;
         Some((
             target.id,
             target.action_id.clone(),
@@ -3031,11 +4450,25 @@ impl WidgetRenderer {
         if !pending.active {
             return (false, None);
         }
-        let target = self
-            .drop_target_bounds
-            .iter()
+        let target_index = self
+            .drop_target_hit_index
+            .candidates(
+                self.drop_target_bounds.len(),
+                |index| {
+                    let bounds = &self.drop_target_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
-            .find(|bounds| contains_drop_target(bounds, x, y));
+            .find(|index| {
+                self.drop_target_bounds
+                    .get(*index)
+                    .is_some_and(|bounds| contains_drop_target(bounds, x, y))
+            });
+        let target = target_index.and_then(|index| self.drop_target_bounds.get(index));
         (
             true,
             target.map(|target| {
@@ -3061,12 +4494,15 @@ impl WidgetRenderer {
             .is_some_and(|pending| pending.active)
     }
 
-    pub fn focused_drag_source_id(&self) -> Option<ViewId> {
+    /// Resolve the focused drag source through the lazy frame identity index.
+    pub fn focused_drag_source_id(&mut self) -> Option<ViewId> {
         let identity = self.focused_drag_source.as_ref()?;
-        self.drag_source_bounds
-            .iter()
-            .find(|source| &source.identity == identity)
-            .map(|source| source.id)
+        let index = self.drag_source_identity_index.index_of(
+            self.drag_source_bounds.len(),
+            |index| self.drag_source_bounds[index].identity.clone(),
+            identity,
+        )?;
+        self.drag_source_bounds.get(index).map(|source| source.id)
     }
 
     pub fn keyboard_drag_active(&self) -> bool {
@@ -3079,10 +4515,15 @@ impl WidgetRenderer {
             return None;
         }
         let identity = self.focused_drag_source.as_ref()?;
+        let source_index = self.drag_source_identity_index.index_of(
+            self.drag_source_bounds.len(),
+            |index| self.drag_source_bounds[index].identity.clone(),
+            identity,
+        )?;
         let source = self
             .drag_source_bounds
-            .iter()
-            .find(|source| &source.identity == identity && drag_source_visible(source))?
+            .get(source_index)
+            .filter(|source| drag_source_visible(source))?
             .clone();
         let target = self
             .drop_target_bounds
@@ -3169,20 +4610,29 @@ impl WidgetRenderer {
             let current = visible_targets[index];
             let center_x = current.x + current.width * 0.5;
             let center_y = current.y + current.height * 0.5;
-            if let Some(scroll) = self.scroll_bounds.iter().rev().find(|bounds| {
-                Some(&bounds.identity) == scroll_identity.as_ref()
-                    && !bounds.horizontal
-                    && center_x >= bounds.x
-                    && center_x <= bounds.x + bounds.width
-                    && center_y >= bounds.y
-                    && center_y <= bounds.y + bounds.height
-                    && bounds.clips.iter().all(|clip| {
-                        center_x >= clip.x
-                            && center_x <= clip.x + clip.width
-                            && center_y >= clip.y
-                            && center_y <= clip.y + clip.height
-                    })
-            }) {
+            let scroll_index = scroll_identity.as_ref().and_then(|identity| {
+                self.scroll_identity_index.last_index_of(
+                    self.scroll_bounds.len(),
+                    |index| self.scroll_bounds[index].identity.clone(),
+                    identity,
+                )
+            });
+            if let Some(scroll) = scroll_index
+                .and_then(|index| self.scroll_bounds.get(index))
+                .filter(|bounds| {
+                    !bounds.horizontal
+                        && center_x >= bounds.x
+                        && center_x <= bounds.x + bounds.width
+                        && center_y >= bounds.y
+                        && center_y <= bounds.y + bounds.height
+                        && bounds.clips.iter().all(|clip| {
+                            center_x >= clip.x
+                                && center_x <= clip.x + clip.width
+                                && center_y >= clip.y
+                                && center_y <= clip.y + clip.height
+                        })
+                })
+            {
                 let motion = scroll.motion.get();
                 let step = (current.height.max(24.0) * 1.25).clamp(24.0, 80.0);
                 let offset = finite_scroll_offset(
@@ -3254,10 +4704,12 @@ impl WidgetRenderer {
         &mut self,
     ) -> Option<(ViewId, String, String, crate::event::DropPosition)> {
         let drag = self.keyboard_drag.take()?;
-        let target = self
-            .drop_target_bounds
-            .iter()
-            .find(|target| target.identity == drag.target_identity)?;
+        let target_index = self.drop_target_identity_index.index_of(
+            self.drop_target_bounds.len(),
+            |index| self.drop_target_bounds[index].identity.clone(),
+            &drag.target_identity,
+        )?;
+        let target = self.drop_target_bounds.get(target_index)?;
         Some((
             target.id,
             target.action_id.clone(),
@@ -3280,10 +4732,15 @@ impl WidgetRenderer {
 
     pub fn adjust_focused_slider(&mut self, direction: f32, coarse: bool) -> Option<(ViewId, f32)> {
         let identity = self.focused_slider.as_ref()?;
+        let index = self.slider_identity_index.index_of(
+            self.slider_bounds.len(),
+            |index| self.slider_bounds[index].identity.clone(),
+            identity,
+        )?;
         let bounds = self
             .slider_bounds
-            .iter_mut()
-            .find(|bounds| &bounds.identity == identity && !bounds.disabled)?;
+            .get_mut(index)
+            .filter(|bounds| !bounds.disabled)?;
         let step = (bounds.max - bounds.min) * if coarse { 0.1 } else { 0.01 };
         let value = (bounds.value + step * direction.signum()).clamp(bounds.min, bounds.max);
         if value == bounds.value {
@@ -3294,12 +4751,20 @@ impl WidgetRenderer {
     }
 
     /// Returns the topmost button containing a point in logical pixels.
-    pub fn button_at(&self, x: f64, y: f64) -> Option<ViewId> {
-        self.button_bounds
-            .iter()
+    /// The mutable borrow is needed because the first query after a rendered
+    /// layout lazily prepares the spatial index.
+    pub fn button_at(&mut self, x: f64, y: f64) -> Option<ViewId> {
+        let index = self
+            .button_hit_index
+            .candidates(&self.button_bounds, x, y)
+            .into_iter()
             .rev()
-            .find(|bounds| !bounds.disabled && contains(bounds, x, y))
-            .map(|bounds| bounds.id)
+            .find(|index| {
+                self.button_bounds
+                    .get(*index)
+                    .is_some_and(|bounds| !bounds.disabled && contains(bounds, x, y))
+            })?;
+        self.button_bounds.get(index).map(|bounds| bounds.id)
     }
 
     /// Returns a button's logical-pixel rectangle from the most recent layout.
@@ -3311,12 +4776,14 @@ impl WidgetRenderer {
     }
 
     /// Returns the focused built-in button and its logical-pixel rectangle.
-    pub fn focused_button_bounds(&self) -> Option<(ViewId, [f32; 4])> {
+    /// Returns focused button geometry using the lazy identity index.
+    /// A mutable borrow is needed when this frame has not built the index yet.
+    pub fn focused_button_bounds(&mut self) -> Option<(ViewId, [f32; 4])> {
         let identity = self.focused_button.as_ref()?;
-        let bounds = self
-            .button_bounds
-            .iter()
-            .find(|bounds| &bounds.identity == identity)?;
+        let index = self
+            .button_hit_index
+            .index_of(&self.button_bounds, identity)?;
+        let bounds = self.button_bounds.get(index)?;
         Some((bounds.id, [bounds.x, bounds.y, bounds.width, bounds.height]))
     }
 
@@ -3328,21 +4795,36 @@ impl WidgetRenderer {
         modifiers: KeyModifiers,
         platform: crate::platform::DesktopPlatform,
     ) -> Option<(ViewId, crate::event::ActionValue)> {
-        if let Some(bounds) = self
-            .selection_bounds
-            .iter()
+        let selection_index = self
+            .selection_hit_index
+            .candidates(
+                self.selection_bounds.len(),
+                |index| {
+                    let bounds = &self.selection_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
-            .find(|bounds| contains_selection(bounds, x, y))
-        {
+            .find(|index| {
+                self.selection_bounds
+                    .get(*index)
+                    .is_some_and(|bounds| contains_selection(bounds, x, y))
+            });
+        if let Some(bounds) = selection_index.and_then(|index| self.selection_bounds.get(index)) {
             let id = bounds.id;
             let group = bounds.group.clone();
             let key = bounds.key.clone();
             return self.selection_action_for_data(id, group, key, modifiers, platform);
         }
         let id = self
-            .button_bounds
-            .iter()
+            .button_hit_index
+            .candidates(&self.button_bounds, x, y)
+            .into_iter()
             .rev()
+            .filter_map(|index| self.button_bounds.get(index))
             .find(|bounds| {
                 !bounds.disabled
                     && bounds.selection_group.is_some()
@@ -3359,9 +4841,13 @@ impl WidgetRenderer {
         modifiers: KeyModifiers,
         platform: crate::platform::DesktopPlatform,
     ) -> Option<(ViewId, crate::event::ActionValue)> {
-        let bounds = self.button_bounds.iter().find(|bounds| {
-            bounds.id == id && !bounds.disabled && bounds.selection_group.is_some()
-        })?;
+        let index = self
+            .button_hit_index
+            .index_for_id(&self.button_bounds, id)?;
+        let bounds = self.button_bounds.get(index)?;
+        if bounds.disabled || bounds.selection_group.is_none() {
+            return None;
+        }
         let group = bounds.selection_group.clone()?;
         let key = bounds.selection_key.clone()?;
         self.selection_action_for_data(id, group, key, modifiers, platform)
@@ -3450,16 +4936,20 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
         ViewKind::Positioned { .. } => "Positioned",
         ViewKind::SplitPane { .. } => "SplitPane",
         ViewKind::Opacity { .. } => "Opacity",
+        ViewKind::Scale { .. } => "Scale",
         ViewKind::Grid { .. } => "Grid",
+        ViewKind::Responsive { .. } => "Responsive",
         ViewKind::GridSpan { .. } => "GridSpan",
         ViewKind::VirtualList { .. } => "VirtualList",
         ViewKind::Center => "Center",
         ViewKind::Overlay { .. } => "Overlay",
-        ViewKind::Card => "Card",
+        ViewKind::Card | ViewKind::CardStyled { .. } => "Card",
         ViewKind::Spacer => "Spacer",
         ViewKind::ScrollView { .. } => "ScrollView",
         ViewKind::HorizontalScrollView { .. } => "HorizontalScrollView",
+        ViewKind::SyncScroll { .. } => "SyncScroll",
         ViewKind::Frame { .. } => "Frame",
+        ViewKind::RelativeFrame { .. } => "RelativeFrame",
         ViewKind::Grow { .. } => "Grow",
         ViewKind::Aligned { .. } => "Aligned",
         ViewKind::MaxWidth { .. } => "MaxWidth",
@@ -3484,6 +4974,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
         ViewKind::Checkbox { .. } => "Checkbox",
         ViewKind::TextField { .. } => "TextField",
         ViewKind::TextArea { .. } => "TextArea",
+        ViewKind::TableColumnTrack { .. } => "TableColumnTrack",
     }
 }
 
@@ -3528,6 +5019,25 @@ fn accesskit_id(id: ViewId) -> accesskit::NodeId {
     accesskit::NodeId(id.0.saturating_add(1))
 }
 
+fn parse_rating_tooltip(text: &str) -> Option<(u8, u8)> {
+    let remainder = text.strip_prefix("Rate ")?;
+    let (rating, remainder) = remainder.split_once(" of ")?;
+    let (maximum, _) = remainder.split_once(" stars")?;
+    Some((rating.parse().ok()?, maximum.parse().ok()?))
+}
+
+fn rating_group_for_path(path: &crate::view::NodePath) -> crate::view::NodePath {
+    let mut group = path.clone();
+    group.segments.pop();
+    group
+}
+
+fn password_reveal_accesskit_id(id: ViewId) -> accesskit::NodeId {
+    // Reserve the high-bit namespace for synthetic controls so they cannot
+    // collide with ViewIds emitted by the declarative tree.
+    accesskit::NodeId((1_u64 << 63) | id.0.saturating_add(1))
+}
+
 fn append_accessibility_nodes(
     view: &crate::view::ViewNode,
     scale: f32,
@@ -3552,6 +5062,7 @@ fn append_accessibility_nodes(
             | ViewKind::Markdown { .. } => Role::Label,
             ViewKind::Button { .. } => Role::Button,
             ViewKind::Checkbox { .. } => Role::CheckBox,
+            ViewKind::TextField { password: true, .. } => Role::PasswordInput,
             ViewKind::TextField { .. } => Role::TextInput,
             ViewKind::TextArea { .. } => Role::MultilineTextInput,
             ViewKind::Slider { .. } => Role::Slider,
@@ -3609,12 +5120,21 @@ fn append_accessibility_nodes(
         x1: physical(x + width),
         y1: physical(y + height),
     });
-    node.set_children(
-        view.children
-            .iter()
-            .map(|child| accesskit_id(child.id))
-            .collect::<Vec<_>>(),
-    );
+    let mut child_ids = view
+        .children
+        .iter()
+        .map(|child| accesskit_id(child.id))
+        .collect::<Vec<_>>();
+    if matches!(
+        view.kind,
+        ViewKind::TextField {
+            allow_reveal: true,
+            ..
+        }
+    ) {
+        child_ids.push(password_reveal_accesskit_id(view.id));
+    }
+    node.set_children(child_ids);
 
     let explicit_name = view
         .accessibility
@@ -3686,7 +5206,18 @@ fn append_accessibility_nodes(
                 node.add_action(Action::Focus);
             }
         }
-        ViewKind::TextField { value, .. } | ViewKind::TextArea { value, .. } => {
+        ViewKind::TextField {
+            value, password, ..
+        } => {
+            node.set_value(if *password {
+                mask_password_value(value)
+            } else {
+                value.clone()
+            });
+            node.add_action(Action::Focus);
+            node.add_action(Action::SetValue);
+        }
+        ViewKind::TextArea { value, .. } => {
             node.set_value(value.clone());
             node.add_action(Action::Focus);
             node.add_action(Action::SetValue);
@@ -3736,6 +5267,24 @@ fn append_accessibility_nodes(
     }
 
     output.push((accesskit_id(view.id), node));
+    if matches!(
+        view.kind,
+        ViewKind::TextField {
+            allow_reveal: true,
+            ..
+        }
+    ) {
+        let mut reveal = Node::new(Role::Button);
+        reveal.set_label("Toggle password visibility");
+        reveal.set_bounds(Rect {
+            x0: physical(x + (width - 38.0).max(0.0)),
+            y0: physical(y),
+            x1: physical(x + width),
+            y1: physical(y + height),
+        });
+        reveal.add_action(Action::Click);
+        output.push((password_reveal_accesskit_id(view.id), reveal));
+    }
     for child in &view.children {
         append_accessibility_nodes(child, scale, bounds, output);
     }
@@ -3768,6 +5317,16 @@ fn inspector_layout_summary(kind: &crate::view::ViewKind) -> Option<String> {
             width.map_or_else(|| "auto".to_owned(), |value| value.to_string()),
             height.map_or_else(|| "auto".to_owned(), |value| value.to_string())
         )),
+        ViewKind::RelativeFrame {
+            height,
+            min_height,
+            max_height,
+        } => Some(format!(
+            "relative frame  ·  height {:.0}%  bounds {}…{}",
+            height * 100.0,
+            min_height.map_or_else(|| "auto".to_owned(), |value| value.to_string()),
+            max_height.map_or_else(|| "auto".to_owned(), |value| value.to_string())
+        )),
         ViewKind::LayoutLimits {
             min_width,
             max_width,
@@ -3788,7 +5347,7 @@ fn inspector_layout_summary(kind: &crate::view::ViewKind) -> Option<String> {
         ViewKind::Aligned { alignment } => Some(format!("alignment  ·  {alignment:?}")),
         ViewKind::MaxWidth { width } => Some(format!("maximum width  ·  {width}")),
         ViewKind::ScrollView { height, .. } => Some(format!("vertical scroll  ·  height {height}")),
-        ViewKind::HorizontalScrollView { width } => {
+        ViewKind::HorizontalScrollView { width, .. } => {
             Some(format!("horizontal scroll  ·  width {width}"))
         }
         ViewKind::VirtualList {
@@ -3870,6 +5429,12 @@ fn collect_cacheable_scene_paths(
         virtual_ranges: &HashMap<crate::view::NodePath, std::ops::Range<usize>>,
         paths: &mut HashSet<crate::view::NodePath>,
     ) -> Option<usize> {
+        if matches!(&node.kind, ViewKind::Image { source, .. } if source.starts_with("data:image/gif;base64,"))
+        {
+            // A cached leaf or ancestor would freeze the first frame into the
+            // retained scene; keep the whole containing branch live instead.
+            return None;
+        }
         if node.children.is_empty() {
             let is_cacheable = matches!(
                 node.kind,
@@ -3901,7 +5466,9 @@ fn collect_cacheable_scene_paths(
                 | ViewKind::Grid { .. }
                 | ViewKind::Center
                 | ViewKind::Card
+                | ViewKind::CardStyled { .. }
                 | ViewKind::Frame { .. }
+                | ViewKind::RelativeFrame { .. }
                 | ViewKind::Grow { .. }
                 | ViewKind::Aligned { .. }
                 | ViewKind::MaxWidth { .. }
@@ -3952,6 +5519,14 @@ fn button_pressed_path(path: &crate::view::NodePath) -> crate::view::NodePath {
 }
 
 fn contains(bounds: &ButtonBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
+fn contains_card(bounds: &CardBounds, x: f64, y: f64) -> bool {
     x >= f64::from(bounds.x)
         && y >= f64::from(bounds.y)
         && x < f64::from(bounds.x + bounds.width)
@@ -4184,6 +5759,12 @@ fn clamp_boundary(value: &str, index: usize) -> usize {
         .take_while(|boundary| *boundary <= index)
         .last()
         .unwrap_or(0)
+}
+
+pub(crate) fn mask_password_value(value: &str) -> String {
+    // Count graphemes rather than bytes so combining marks and emoji each
+    // reveal only one mask glyph and never leak their original shape.
+    "•".repeat(value.graphemes(true).count())
 }
 
 fn previous_boundary(value: &str, index: usize) -> usize {

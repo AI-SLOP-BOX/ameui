@@ -229,8 +229,17 @@ pub(super) fn build_node(
                 })
                 .collect::<Result<Vec<_>, _>>()?,
         ),
-        View::AlignedStack { axis, spacing, align_items, children } => (
-            ViewKind::AlignedStack { axis, spacing, align_items },
+        View::AlignedStack {
+            axis,
+            spacing,
+            align_items,
+            children,
+        } => (
+            ViewKind::AlignedStack {
+                axis,
+                spacing,
+                align_items,
+            },
             children
                 .into_iter()
                 .enumerate()
@@ -342,6 +351,26 @@ pub(super) fn build_node(
                 )?],
             )
         }
+        View::Scale {
+            factor,
+            animation,
+            child,
+        } => {
+            if !factor.is_finite() || !(0.01..=100.0).contains(&factor) {
+                return Err(ViewBuildError::InvalidTree(
+                    "scale factor must be finite and between 0.01 and 100".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Scale { factor, animation },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
         View::Grid {
             columns,
             spacing,
@@ -356,6 +385,54 @@ pub(super) fn build_node(
                 })
                 .collect::<Result<Vec<_>, _>>()?,
         ),
+        View::Responsive {
+            breakpoint,
+            regular_breakpoint,
+            compact,
+            regular,
+            wide,
+        } => {
+            let has_compact = compact.is_some();
+            let has_regular = regular.is_some();
+            if breakpoint == 0 || regular_breakpoint.is_some_and(|regular| regular <= breakpoint) {
+                return Err(ViewBuildError::InvalidTree(
+                    "responsive breakpoints must be positive and strictly increasing".to_owned(),
+                ));
+            }
+            let mut children =
+                Vec::with_capacity(1 + usize::from(has_compact) + usize::from(has_regular));
+            if let Some(compact) = compact {
+                children.push(build_node(
+                    *compact,
+                    next_id,
+                    actions,
+                    &identity.child_slot(children.len() as u32),
+                )?);
+            }
+            if let Some(regular) = regular {
+                children.push(build_node(
+                    *regular,
+                    next_id,
+                    actions,
+                    &identity.child_slot(children.len() as u32),
+                )?);
+            }
+            children.push(build_node(
+                *wide,
+                next_id,
+                actions,
+                &identity.child_slot(children.len() as u32),
+            )?);
+            (
+                ViewKind::Responsive {
+                    breakpoint,
+                    regular_breakpoint,
+                    has_compact,
+                    has_regular,
+                },
+                children,
+            )
+        }
         View::GridSpan {
             column,
             row,
@@ -455,6 +532,45 @@ pub(super) fn build_node(
                 })
                 .collect::<Result<Vec<_>, _>>()?,
         ),
+        View::CardStyled {
+            children,
+            padding,
+            spacing,
+            hover_color,
+            hover_border_color,
+            hover_duration_ms,
+            hover_easing,
+            hover_elevation,
+            hover_strength,
+            hover_scale,
+            background_color,
+            border_color,
+            radius,
+            border,
+        } => (
+            ViewKind::CardStyled {
+                padding,
+                spacing,
+                hover_color,
+                hover_border_color,
+                hover_duration_ms,
+                hover_easing,
+                hover_elevation,
+                hover_strength,
+                hover_scale,
+                background_color,
+                border_color,
+                radius,
+                border,
+            },
+            children
+                .into_iter()
+                .enumerate()
+                .map(|(slot, child)| {
+                    build_node(child, next_id, actions, &identity.child_slot(slot as u32))
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
         View::Spacer => (ViewKind::Spacer, Vec::new()),
         View::ScrollView {
             height,
@@ -463,7 +579,8 @@ pub(super) fn build_node(
             children,
         } => (
             ViewKind::ScrollView {
-                height,
+                height: if height == u32::MAX { 1 } else { height },
+                auto_height: height == u32::MAX,
                 follow_bottom,
                 scroll_to,
             },
@@ -476,7 +593,7 @@ pub(super) fn build_node(
                 .collect::<Result<Vec<_>, _>>()?,
         ),
         View::HorizontalScrollView { width, children } => (
-            ViewKind::HorizontalScrollView { width },
+            ViewKind::HorizontalScrollView { width, id: None },
             children
                 .into_iter()
                 .enumerate()
@@ -485,12 +602,63 @@ pub(super) fn build_node(
                 })
                 .collect::<Result<Vec<_>, _>>()?,
         ),
+        View::HorizontalScrollViewSynced {
+            width,
+            id,
+            children,
+        } => (
+            ViewKind::HorizontalScrollView {
+                width,
+                id: Some(id),
+            },
+            children
+                .into_iter()
+                .enumerate()
+                .map(|(slot, child)| {
+                    build_node(child, next_id, actions, &identity.child_slot(slot as u32))
+                })
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+        View::SyncScroll {
+            views,
+            proportional,
+            child,
+        } => (
+            ViewKind::SyncScroll {
+                views,
+                proportional,
+            },
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
         View::Frame {
             width,
             height,
             child,
         } => (
             ViewKind::Frame { width, height },
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
+        View::RelativeFrame {
+            height,
+            min_height,
+            max_height,
+            child,
+        } => (
+            ViewKind::RelativeFrame {
+                height,
+                min_height,
+                max_height,
+            },
             vec![build_node(
                 *child,
                 next_id,
@@ -620,9 +788,20 @@ pub(super) fn build_node(
         View::TextSized { text, size, role } => {
             (ViewKind::TextSized { text, size, role }, Vec::new())
         }
-        View::TextWeighted { text, size, role, weight } => {
-            (ViewKind::TextWeighted { text, size, role, weight }, Vec::new())
-        }
+        View::TextWeighted {
+            text,
+            size,
+            role,
+            weight,
+        } => (
+            ViewKind::TextWeighted {
+                text,
+                size,
+                role,
+                weight,
+            },
+            Vec::new(),
+        ),
         View::ProgressBar(value) => (ViewKind::ProgressBar { value }, Vec::new()),
         View::Slider(mut slider) => {
             if !slider.min.is_finite()
@@ -681,6 +860,7 @@ pub(super) fn build_node(
                     selected: select.selected,
                     options: select.options,
                     disabled: select.disabled,
+                    searchable: select.searchable,
                     action_id: select.action_id,
                 },
                 Vec::new(),
@@ -758,20 +938,34 @@ pub(super) fn build_node(
             if let Some(action) = button.on_press.take() {
                 actions.actions.insert(id, action);
             }
+            let children = button
+                .content
+                .take()
+                .map(|content| {
+                    build_node(*content, next_id, actions, &identity.child_slot(0))
+                        .map(|child| vec![child])
+                })
+                .transpose()?
+                .unwrap_or_default();
             (
                 ViewKind::Button {
                     label: button.label,
+                    icon_name: button.icon_name,
                     tone: button.tone,
                     size: button.size,
                     tooltip: button.tooltip,
                     disabled: button.disabled,
+                    loading: button.loading,
                     action_id: button.action_id,
                     action_value: button.action_value,
                     selection_group: button.selection_group,
                     selection_key: button.selection_key,
                     selected: button.selected,
+                    sort_field_binding: button.sort_field_binding,
+                    sort_descending_binding: button.sort_descending_binding,
+                    swatch_color: button.swatch_color,
                 },
-                Vec::new(),
+                children,
             )
         }
         View::Checkbox(mut checkbox) => {
@@ -801,6 +995,8 @@ pub(super) fn build_node(
                     value: field.value,
                     placeholder: field.placeholder,
                     invalid: field.invalid,
+                    password: field.password,
+                    allow_reveal: field.allow_reveal,
                     change_action_id: field.change_action_id,
                     submit_action_id: field.submit_action_id,
                 },

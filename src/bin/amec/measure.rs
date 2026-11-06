@@ -190,6 +190,7 @@ pub(super) fn run(
     let mut explicit_width_or_height = false;
     let mut snapshot_path: Option<PathBuf> = None;
     let mut full_page = false;
+    let mut full_bleed = false;
     let mut scroll_x: Option<f32> = None;
     let mut scroll_y: Option<f32> = None;
     let mut baseline_path: Option<PathBuf> = None;
@@ -247,7 +248,7 @@ pub(super) fn run(
     let mut normalized = Vec::with_capacity(remaining.len() + 1);
     let mut index = 0;
     while index < remaining.len() {
-        if remaining[index] == "--full-page" {
+        if matches!(remaining[index].as_str(), "--full-page" | "--full-bleed") {
             normalized.push(remaining[index].clone());
             normalized.push("true".to_owned());
             index += 1;
@@ -379,6 +380,12 @@ pub(super) fn run(
                     return Err("--full-page expects `true`".into());
                 }
                 full_page = true;
+            }
+            "--full-bleed" => {
+                if value != "true" {
+                    return Err("--full-bleed expects `true`".into());
+                }
+                full_bleed = true;
             }
             "--scroll-y" => {
                 let offset = value
@@ -990,6 +997,11 @@ pub(super) fn run(
             let mut harness =
                 ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, scale)
                     .map_err(|error| error.to_string())?;
+            if full_bleed {
+                harness
+                    .set_full_bleed(true)
+                    .map_err(|error| error.to_string())?;
+            }
             let mut run_scale_changes = Vec::new();
             let mut pointer_position = None;
             let initial_frame_ms = started.elapsed().as_secs_f64() * 1000.0;

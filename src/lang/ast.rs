@@ -414,6 +414,8 @@ pub(super) enum Widget {
         radius_right: Option<Expr>,
         border_style: Option<crate::view::BorderStyle>,
         elevation: Option<Expr>,
+        padding: Option<Expr>,
+        spacing: Option<Expr>,
     },
     ActionCard {
         action: String,

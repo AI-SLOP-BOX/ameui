@@ -129,6 +129,9 @@ impl App for PhotoshopStudio {
     fn theme(&self) -> Theme {
         // A neutral charcoal workspace with Adobe-like restrained blue focus.
         Theme {
+            body_font_size: 13.0,
+            title_font_size: 20.0,
+            caption_font_size: 11.0,
             panel_radius: 5.0,
             panel_padding_x: 12.0,
             panel_padding_y: 10.0,

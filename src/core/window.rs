@@ -32,9 +32,65 @@ use crate::state::{StateContext, ViewStateStore};
 use crate::view::{ActionRegistry, PressEvent};
 use crate::widgets::WidgetRenderer;
 
+fn find_tree_disclosure(
+    node: &crate::view::ViewNode,
+    key: &str,
+    expected_label: &str,
+) -> Option<(crate::view::ViewId, String)> {
+    if let crate::view::ViewKind::Button {
+        label,
+        action_id: Some(action_id),
+        action_value: Some(action_value),
+        ..
+    } = &node.kind
+        && action_value == key
+        && label == expected_label
+    {
+        return Some((node.id, action_id.clone()));
+    }
+    node.children
+        .iter()
+        .find_map(|child| find_tree_disclosure(child, key, expected_label))
+}
+
+fn find_tree_disclosure_for_focus(
+    node: &crate::view::ViewNode,
+    focused: crate::view::ViewId,
+    key: &str,
+    expected_label: &str,
+) -> (bool, Option<(crate::view::ViewId, String)>) {
+    if node.id == focused {
+        return (true, None);
+    }
+    let mut focused_child_id = None;
+    let mut nested_disclosure = None;
+    for child in &node.children {
+        let (contains_focus, disclosure) =
+            find_tree_disclosure_for_focus(child, focused, key, expected_label);
+        if contains_focus {
+            focused_child_id = Some(child.id);
+            nested_disclosure = disclosure;
+            break;
+        }
+    }
+    let Some(focused_child_id) = focused_child_id else {
+        return (false, find_tree_disclosure(node, key, expected_label));
+    };
+    let sibling_disclosure = node.children.iter().find_map(|sibling| {
+        (sibling.id != focused_child_id)
+            .then(|| find_tree_disclosure(sibling, key, expected_label))
+            .flatten()
+    });
+    (true, sibling_disclosure.or(nested_disclosure))
+}
+
 pub(crate) enum RuntimeEvent {
     StateChanged,
+    AppMessage(String),
     AssetReady(crate::asset::AssetKey),
+    /// A background task changed status; delivered to the app and acknowledged
+    /// so finished snapshots do not accumulate in the task manager.
+    TaskUpdated(crate::task::TaskId),
     Accessibility(AccessKitEvent),
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     NativeMenuAction(String),
@@ -114,6 +170,7 @@ struct AmeApplication<A> {
     surface: Option<RenderSurface<'static>>,
     accesskit_adapter: Option<AccessKitAdapter>,
     event_loop_proxy: Option<EventLoopProxy<RuntimeEvent>>,
+    app_event_sender_ready: bool,
     accessibility_active: bool,
     accessibility_window_title: String,
     pending_surface_size: Option<PhysicalSize<u32>>,
@@ -127,6 +184,7 @@ struct AmeApplication<A> {
     modifiers: KeyModifiers,
     selecting_text: bool,
     text_drag_origin: Option<(f64, f64)>,
+    block_text_selection: bool,
     last_text_click: Option<TextClickState>,
     space_pan_active: bool,
     suppress_scroll_stop_click: bool,
@@ -141,6 +199,8 @@ struct AmeApplication<A> {
     state_context: StateContext,
     view_state: ViewStateStore,
     last_view_tree: Option<Arc<crate::view::ViewTree>>,
+    view_dependencies_complete: bool,
+    tracked_view_state_ids: std::collections::HashSet<crate::state::StateId>,
     last_node_count: usize,
     last_layout_scale_bits: Option<u32>,
     last_resize_redraw: Option<Instant>,
@@ -151,6 +211,9 @@ struct AmeApplication<A> {
     frame_index: u64,
     last_presented_frame: Option<Instant>,
     last_frame_metrics: Option<FrameMetrics>,
+    task_manager: Option<crate::task::TaskManager>,
+    profile_pointer_dispatch: bool,
+    pointer_dispatch_profile: PointerDispatchProfile,
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     native_menu: Option<muda::Menu>,
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -169,6 +232,36 @@ struct ActiveTouch {
     scroll_candidate: bool,
     scrolling: bool,
     scroll_claimed: bool,
+}
+
+#[derive(Default)]
+struct PointerDispatchProfile {
+    samples: u16,
+    total_ms: f64,
+    max_ms: f64,
+    over_budget: u16,
+}
+
+impl PointerDispatchProfile {
+    fn record(&mut self, elapsed_ms: f64) {
+        self.samples += 1;
+        self.total_ms += elapsed_ms;
+        self.max_ms = self.max_ms.max(elapsed_ms);
+        if elapsed_ms > 0.1 {
+            self.over_budget += 1;
+        }
+        if self.samples == 120 {
+            // Aggregate high-frequency pointer events instead of printing in
+            // the hot path, which would distort the latency being measured.
+            eprintln!(
+                "ame-ui pointer dispatch: avg={:.3}ms max={:.3}ms over_0.1ms={}/120",
+                self.total_ms / f64::from(self.samples),
+                self.max_ms,
+                self.over_budget,
+            );
+            *self = Self::default();
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -344,13 +437,21 @@ impl<A: App> AmeApplication<A> {
         let mut widgets = WidgetRenderer::new();
         widgets.set_scroll_physics(app.scroll_physics());
         widgets.set_max_content_width(app.content_max_width());
+        for font in app.font_data() {
+            if let Err(error) = widgets.load_font_data(font) {
+                eprintln!("Ame UI ignored an app font that could not be registered: {error}");
+            }
+        }
         widgets.set_font_family(app.font_family());
+        widgets.set_font_profile(app.font_profile());
+        widgets.set_full_bleed(app.full_bleed_layout());
         Self {
             context: RenderContext::new(),
             window: None,
             surface: None,
             accesskit_adapter: None,
             event_loop_proxy: None,
+            app_event_sender_ready: false,
             accessibility_active: false,
             accessibility_window_title: String::new(),
             pending_surface_size: None,
@@ -364,6 +465,7 @@ impl<A: App> AmeApplication<A> {
             modifiers: KeyModifiers::default(),
             selecting_text: false,
             text_drag_origin: None,
+            block_text_selection: false,
             last_text_click: None,
             space_pan_active: false,
             suppress_scroll_stop_click: false,
@@ -378,6 +480,8 @@ impl<A: App> AmeApplication<A> {
             state_context,
             view_state,
             last_view_tree: None,
+            view_dependencies_complete: false,
+            tracked_view_state_ids: std::collections::HashSet::new(),
             last_node_count: 0,
             last_layout_scale_bits: None,
             last_resize_redraw: None,
@@ -388,6 +492,9 @@ impl<A: App> AmeApplication<A> {
             frame_index: 0,
             last_presented_frame: None,
             last_frame_metrics: None,
+            task_manager: None,
+            profile_pointer_dispatch: std::env::var_os("AME_UI_PROFILE_INPUT").is_some(),
+            pointer_dispatch_profile: PointerDispatchProfile::default(),
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             native_menu: None,
             #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -651,10 +758,19 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             self.canvas_redraw_due,
             tooltip_tick,
             animation_tick,
+            self.task_manager
+                .as_ref()
+                .and_then(|tasks| tasks.next_deadline()),
         ]
         .into_iter()
         .flatten()
         .min();
+        if let Some(tasks) = &self.task_manager
+            && tasks.expire_due(now)
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
+        }
         if let Some(deadline) = deadline {
             if now >= deadline {
                 if self.resize_redraw_due.is_some_and(|resize| resize <= now) {
@@ -688,6 +804,24 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             eprintln!("Ame UI could not start: {error}");
             event_loop.exit();
         } else {
+            if !self.app_event_sender_ready
+                && let Some(proxy) = self.event_loop_proxy.clone()
+            {
+                self.app
+                    .on_event_loop_ready(crate::app::AppEventSender::new(move |message| {
+                        proxy.send_event(RuntimeEvent::AppMessage(message)).is_ok()
+                    }));
+                self.app_event_sender_ready = true;
+            }
+            if self.task_manager.is_none()
+                && let Some(proxy) = self.event_loop_proxy.clone()
+            {
+                let tasks = crate::task::TaskManager::new(move |task_id| {
+                    let _ = proxy.send_event(RuntimeEvent::TaskUpdated(task_id));
+                });
+                self.task_manager = Some(tasks.clone());
+                self.app.on_task_manager_ready(tasks);
+            }
             self.app.on_event(&AmeEvent::AppResumed);
         }
     }
@@ -718,9 +852,31 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: RuntimeEvent) {
         self.canvas_only_redraw = false;
         match event {
+            RuntimeEvent::AppMessage(message) => {
+                self.app.on_event(&AmeEvent::AppMessage(message));
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
             RuntimeEvent::StateChanged => {
                 self.canvas_only_redraw = false;
-                self.state_context.clear_pending();
+                let (changed_states, requires_full_rebuild) =
+                    self.state_context.take_pending_changes();
+                let Some(_) = self.last_view_tree.as_deref() else {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                    return;
+                };
+                let relevant = requires_full_rebuild
+                    || !changed_states.is_empty()
+                        && (!self.view_dependencies_complete
+                            || changed_states
+                                .iter()
+                                .any(|state| self.tracked_view_state_ids.contains(state)));
+                if !relevant {
+                    return;
+                }
                 self.widgets.invalidate_paint_cache();
                 if let Some(window) = &self.window {
                     window.request_redraw();
@@ -729,6 +885,19 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             RuntimeEvent::AssetReady(key) => {
                 self.canvas_only_redraw = false;
                 self.widgets.invalidate_asset(&key);
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            RuntimeEvent::TaskUpdated(task_id) => {
+                // Let the app read the final status/progress snapshot before
+                // acknowledging the notification removes a finished task.
+                self.app.on_event(&AmeEvent::TaskUpdated {
+                    task_id: task_id.get(),
+                });
+                if let Some(tasks) = &self.task_manager {
+                    tasks.acknowledge(task_id);
+                }
                 if let Some(window) = &self.window {
                     window.request_redraw();
                 }
@@ -1030,6 +1199,10 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 AmeEvent::PointerMoved { x, y } => {
                     self.maybe_confine_text_selection(*x, *y);
                     let hover_changed = self.widgets.update_hover(*x, *y);
+                    if let Some((id, action_id, payload)) = self.widgets.update_rating_drag(*x, *y)
+                    {
+                        self.notify_named_action(id, action_id, payload);
+                    }
                     let inspector_changed = self.app.show_layout_inspector_overlay()
                         && self.widgets.update_inspector_pointer(*x as f32, *y as f32);
                     if (hover_changed || inspector_changed)
@@ -1059,7 +1232,11 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                         self.notify_split_pane_change(id, ratio);
                     }
                     if self.selecting_text {
-                        self.widgets.select_to_point(*x, *y);
+                        if self.block_text_selection {
+                            self.widgets.update_block_selection(*x, *y);
+                        } else {
+                            self.widgets.select_to_point(*x, *y);
+                        }
                     }
                 }
                 AmeEvent::PointerLeft => {
@@ -1384,6 +1561,23 @@ impl<A: App> AmeApplication<A> {
     }
 
     fn handle_ame_event(&mut self, event_loop: &ActiveEventLoop, event: &AmeEvent) {
+        let is_pointer = matches!(
+            event,
+            AmeEvent::PointerMoved { .. }
+                | AmeEvent::PointerDown { .. }
+                | AmeEvent::PointerUp { .. }
+        );
+        if !self.profile_pointer_dispatch || !is_pointer {
+            self.handle_ame_event_inner(event_loop, event);
+            return;
+        }
+        let started = Instant::now();
+        self.handle_ame_event_inner(event_loop, event);
+        self.pointer_dispatch_profile
+            .record(started.elapsed().as_secs_f64() * 1000.0);
+    }
+
+    fn handle_ame_event_inner(&mut self, event_loop: &ActiveEventLoop, event: &AmeEvent) {
         if !matches!(event, AmeEvent::RedrawRequested) {
             // Any intervening input/state event must rebuild the app view;
             // a pending canvas tick may not hide newly changed UI state.
@@ -1597,16 +1791,22 @@ impl<A: App> AmeApplication<A> {
                             }
                         };
                         if let Some(tree) = shared_tree {
+                            // Foreign ViewTrees do not carry proof that every
+                            // `State::get` read was captured by `track_view`.
+                            self.view_dependencies_complete = false;
                             shared_tree_storage = Some(tree);
                             let Some(tree) = shared_tree_storage.as_deref() else {
                                 return;
                             };
                             (Cow::Borrowed(tree), true, Some(ActionRegistry::default()))
                         } else {
-                            let build_result =
-                                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                                    self.app.view_with_state(&mut self.view_state).build()
-                                }));
+                            let (build_result, dependencies_complete) =
+                                crate::state::track_view_build(|| {
+                                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                        self.app.view_with_state(&mut self.view_state).build()
+                                    }))
+                                });
+                            self.view_dependencies_complete = dependencies_complete;
                             match build_result {
                                 Ok(Ok(view)) => (Cow::Owned(view.tree), false, Some(view.actions)),
                                 Ok(Err(error)) => {
@@ -1805,6 +2005,13 @@ impl<A: App> AmeApplication<A> {
                             &theme,
                         );
                     }
+                    if let Some(message) = self.app.development_error_overlay_message() {
+                        self.widgets.draw_development_error_overlay(
+                            &mut logical_scene,
+                            viewport,
+                            message,
+                        );
+                    }
                     scene.append(
                         &logical_scene,
                         Some(vello::kurbo::Affine::scale(scale_factor)),
@@ -1892,9 +2099,31 @@ impl<A: App> AmeApplication<A> {
                         window.request_redraw();
                     }
                     if let Some(tree) = shared_tree_storage {
+                        if !self
+                            .last_view_tree
+                            .as_ref()
+                            .is_some_and(|previous| Arc::ptr_eq(previous, &tree))
+                        {
+                            self.tracked_view_state_ids = tree.dependency_ids();
+                        }
                         self.last_view_tree = Some(tree);
                     } else if let Cow::Owned(tree) = tree_storage {
+                        self.tracked_view_state_ids = tree.dependency_ids();
                         self.last_view_tree = Some(Arc::new(tree));
+                    }
+                    if let Some((direction, modifiers, platform)) =
+                        self.widgets.take_pending_virtual_navigation()
+                    {
+                        if let Some((target, value)) = self
+                            .widgets
+                            .move_focused_selection(direction, modifiers, platform)
+                        {
+                            self.notify_selection_action(target, value);
+                        } else if self.widgets.move_focus_direction(0, direction)
+                            && let Some(window) = &self.window
+                        {
+                            window.request_redraw();
+                        }
                     }
                     if !canvas_only_frame {
                         self.last_node_count = node_count;
@@ -1908,8 +2137,11 @@ impl<A: App> AmeApplication<A> {
                 y,
             } => {
                 self.text_drag_origin = None;
-                if self.app.show_layout_inspector_overlay()
-                    && self.widgets.select_inspector_at(*x as f32, *y as f32)
+                self.widgets.end_rating_drag();
+                self.widgets.begin_rating_drag(*x, *y);
+                if self.widgets.toggle_password_reveal_at(*x, *y)
+                    || (self.app.show_layout_inspector_overlay()
+                        && self.widgets.select_inspector_at(*x as f32, *y as f32))
                 {
                     if let Some(window) = &self.window {
                         window.request_redraw();
@@ -1955,11 +2187,18 @@ impl<A: App> AmeApplication<A> {
                         self.selecting_text = self.widgets.has_text_focus();
                         if self.widgets.focused_text_editable() {
                             self.text_drag_origin = Some((*x, *y));
+                            self.block_text_selection = self.modifiers.alt
+                                && self.widgets.focused_text_area()
+                                && self.widgets.begin_block_selection(*x, *y);
                             let click_count = self.track_text_click(*x, *y);
-                            let selected = match click_count {
-                                2 => self.widgets.select_word_at(*x, *y),
-                                3 => self.widgets.select_line_at(*x, *y),
-                                _ => false,
+                            let selected = if self.block_text_selection {
+                                false
+                            } else {
+                                match click_count {
+                                    2 => self.widgets.select_word_at(*x, *y),
+                                    3 => self.widgets.select_line_at(*x, *y),
+                                    _ => false,
+                                }
                             };
                             if selected && let Some(window) = &self.window {
                                 window.request_redraw();
@@ -1984,7 +2223,9 @@ impl<A: App> AmeApplication<A> {
                 y,
             } => {
                 self.release_pointer_after_drag();
+                self.widgets.end_rating_drag();
                 self.text_drag_origin = None;
+                self.block_text_selection = false;
                 let (context_menu_consumed, context_action) =
                     self.widgets.activate_context_menu_at(*x, *y);
                 if context_menu_consumed {
@@ -2103,6 +2344,7 @@ impl<A: App> AmeApplication<A> {
                     || (self.selecting_text && self.native_pointer_confined)
                 {
                     self.text_drag_origin = None;
+                    self.block_text_selection = false;
                     self.selecting_text = false;
                     cancelled = true;
                 }
@@ -2189,6 +2431,20 @@ impl<A: App> AmeApplication<A> {
             }
             AmeEvent::Key {
                 key,
+                pressed: true,
+                modifiers,
+                ..
+            } if key.eq_ignore_ascii_case("r")
+                && modifiers.alt
+                && !self.ime_composing
+                && self.widgets.toggle_focused_password_reveal() =>
+            {
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
                 pressed: false,
                 ..
             } if key == "Named(Enter)" || key == "Named(Space)" => {
@@ -2266,6 +2522,40 @@ impl<A: App> AmeApplication<A> {
                             window.request_redraw();
                         }
                     }
+                } else if matches!(key.as_str(), "Named(ArrowLeft)" | "Named(ArrowRight)")
+                    && let Some((target, action_id, row_key)) =
+                        self.focused_tree_disclosure_action(key)
+                {
+                    // Tree rows are selectable too, so handle disclosure before generic selection arrows.
+                    self.app.on_event(&AmeEvent::ActionInvoked {
+                        target,
+                        action_id,
+                        value: Some(event::ActionValue::Text(row_key)),
+                    });
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if matches!(key.as_str(), "Named(ArrowUp)" | "Named(ArrowDown)")
+                    && let Some((target, value)) = self.widgets.move_focused_selection(
+                        if key == "Named(ArrowUp)" { -1 } else { 1 },
+                        *modifiers,
+                        crate::platform::DesktopPlatform::current(),
+                    )
+                {
+                    self.notify_selection_action(target, value);
+                } else if matches!(key.as_str(), "Named(ArrowUp)" | "Named(ArrowDown)")
+                    && self.widgets.scroll_focused_virtual_neighbor(
+                        if key == "Named(ArrowUp)" { -1 } else { 1 },
+                        *modifiers,
+                        crate::platform::DesktopPlatform::current(),
+                    )
+                {
+                    // Virtual lists only build a viewport-sized row window.
+                    // Reveal the adjacent row and replay this move after the
+                    // redraw has materialized its normal focus/action target.
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
                 } else if let Some((id, value)) = self.widgets.move_focused_select(direction as i32)
                 {
                     self.notify_select_change(id, value);
@@ -2282,6 +2572,27 @@ impl<A: App> AmeApplication<A> {
                     .adjust_focused_split_pane(direction, modifiers.shift)
                 {
                     self.notify_split_pane_change(id, ratio);
+                } else {
+                    let (dx, dy) = match key.as_str() {
+                        "Named(ArrowLeft)" => (-1, 0),
+                        "Named(ArrowRight)" => (1, 0),
+                        "Named(ArrowUp)" => (0, -1),
+                        "Named(ArrowDown)" => (0, 1),
+                        _ => (0, 0),
+                    };
+                    let moved = self.widgets.move_focus_direction(dx, dy);
+                    let scrolled = !moved
+                        && dy != 0
+                        && self.widgets.scroll_focused_virtual_neighbor(
+                            dy,
+                            *modifiers,
+                            crate::platform::DesktopPlatform::current(),
+                        );
+                    if (moved || scrolled)
+                        && let Some(window) = &self.window
+                    {
+                        window.request_redraw();
+                    }
                 }
             }
             AmeEvent::Key {
@@ -2322,6 +2633,60 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
+    fn focused_tree_disclosure_action(
+        &mut self,
+        key: &str,
+    ) -> Option<(crate::view::ViewId, String, String)> {
+        let focused = self.widgets.focused_button_bounds()?.0;
+        let tree = self.last_view_tree.as_ref()?;
+        let selected = tree.node(focused)?;
+        let crate::view::ViewKind::Button {
+            selection_group: Some(_),
+            selection_key: Some(row_key),
+            ..
+        } = &selected.kind
+        else {
+            return None;
+        };
+        let expected_label = match key {
+            "Named(ArrowRight)" => "›",
+            "Named(ArrowLeft)" => "⌄",
+            _ => return None,
+        };
+        let (contains_focus, disclosure) =
+            find_tree_disclosure_for_focus(&tree.root, focused, row_key, expected_label);
+        if !contains_focus {
+            return None;
+        }
+        let (target, action_id) = disclosure?;
+        Some((target, action_id, row_key.clone()))
+    }
+
+    fn notify_selection_action(&mut self, target: crate::view::ViewId, value: event::ActionValue) {
+        let action_id = self
+            .last_view_tree
+            .as_ref()
+            .and_then(|tree| tree.node(target))
+            .and_then(|node| match &node.kind {
+                crate::view::ViewKind::Button {
+                    action_id: Some(action_id),
+                    ..
+                } => Some(action_id.clone()),
+                crate::view::ViewKind::SelectionItem { action_id, .. } => Some(action_id.clone()),
+                _ => None,
+            });
+        if let Some(action_id) = action_id {
+            self.app.on_event(&AmeEvent::ActionInvoked {
+                target,
+                action_id,
+                value: Some(value),
+            });
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+        }
+    }
+
     fn handle_clipboard_event(&mut self, event: &AmeEvent) -> bool {
         if self.ime_composing {
             return false;
@@ -2340,6 +2705,20 @@ impl<A: App> AmeApplication<A> {
 
     fn handle_accessibility_action(&mut self, request: accesskit::ActionRequest) {
         use accesskit::{Action, ActionData};
+        if request.target.0 & (1_u64 << 63) != 0 {
+            let Some(raw_id) = (request.target.0 & !(1_u64 << 63)).checked_sub(1) else {
+                return;
+            };
+            if request.action == Action::Click
+                && self
+                    .widgets
+                    .toggle_password_reveal_for(crate::view::ViewId(raw_id))
+                && let Some(window) = &self.window
+            {
+                window.request_redraw();
+            }
+            return;
+        }
         let Some(raw_id) = request.target.0.checked_sub(1) else {
             return;
         };
@@ -2423,6 +2802,13 @@ impl<A: App> AmeApplication<A> {
         };
         if !self.widgets.has_text_focus() {
             return false;
+        }
+        if matches!(command, ClipboardCommand::Copy | ClipboardCommand::Cut)
+            && self.widgets.focused_field_is_password()
+        {
+            // Password values stay out of the system clipboard even when a
+            // selection exists; paste remains available for password managers.
+            return true;
         }
         match command {
             ClipboardCommand::Copy | ClipboardCommand::Cut => {

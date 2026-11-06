@@ -1,6 +1,6 @@
 use std::{env, fs, path::PathBuf, process::ExitCode};
 
-use ame_ui::lang::compile_file;
+use ame_ui::{event::HOST_PROTOCOL_VERSION, lang::compile_file, view::ViewTree};
 
 fn main() -> ExitCode {
     match run() {
@@ -15,6 +15,16 @@ fn main() -> ExitCode {
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1);
     let command = args.next().ok_or_else(usage)?;
+    if matches!(command.as_str(), "--version" | "-V") && args.next().is_none() {
+        println!(
+            "amec {} (Ame edition {}; ViewTree v{}; host protocol v{})",
+            env!("CARGO_PKG_VERSION"),
+            ame_ui::lang::AmeEdition::CURRENT.label(),
+            ViewTree::CURRENT_VERSION,
+            HOST_PROTOCOL_VERSION,
+        );
+        return Ok(());
+    }
     if command == "new" {
         return new_project(args.collect());
     }
@@ -26,11 +36,51 @@ fn run() -> Result<(), String> {
             _ => Err(usage()),
         };
     }
+    if command == "codegen" {
+        // `codegen` takes flags and the source file in either order.
+        let mut target: Option<String> = None;
+        let mut source_path: Option<String> = None;
+        let mut remaining: Vec<_> = args.collect();
+        remaining.push(path);
+        for item in remaining {
+            match item.as_str() {
+                "--target" => {}
+                "typescript" | "python" if target.is_none() => target = Some(item),
+                other if other.ends_with(".ame") && source_path.is_none() => {
+                    source_path = Some(other.to_owned())
+                }
+                other => return Err(format!("unexpected codegen argument `{other}`")),
+            }
+        }
+        let Some(source_path) = source_path else {
+            return Err(usage());
+        };
+        let Some(target) = target else {
+            return Err("codegen requires --target typescript or --target python".to_owned());
+        };
+        let runtime = compile_file(&source_path).map_err(|error| error.to_string())?;
+        let declarations = match target.as_str() {
+            "typescript" => runtime.typescript_declarations(),
+            "python" => runtime.python_declarations(),
+            other => {
+                return Err(format!(
+                    "unknown codegen target `{other}`; use typescript or python"
+                ));
+            }
+        };
+        println!("{declarations}");
+        return Ok(());
+    }
     let source = fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
     let mut runtime = compile_file(&path).map_err(|error| error.to_string())?;
     match command.as_str() {
         "check" if args.next().is_none() => {
-            println!("{}: ok ({})", runtime.app_name, runtime.window.title);
+            println!(
+                "{}: ok ({}, Ame edition {})",
+                runtime.app_name,
+                runtime.window.title,
+                runtime.language_edition().label(),
+            );
             Ok(())
         }
         "tree" => {
@@ -138,6 +188,10 @@ fn new_project(arguments: Vec<String>) -> Result<(), String> {
         .map_err(|error| error.to_string())?;
 
     let files = [
+        (
+            "ame.toml",
+            include_str!("../../examples/android_native_activity/ame.toml"),
+        ),
         (
             "README.md",
             include_str!("../../examples/android_native_activity/README.md"),
@@ -259,7 +313,7 @@ fn valid_project_name(name: &str) -> bool {
 }
 
 fn usage() -> String {
-    "usage: amec new NAME --android [--output DIR] | amec fmt FILE.ame [--check] | amec check FILE.ame | amec tree FILE.ame [--action NAME ...] | amec preview FILE.ame [--watch] [--metrics] [--inspect] | amec run FILE.ame"
+    "usage: amec --version | amec new NAME --android [--output DIR] | amec fmt FILE.ame [--check] | amec check FILE.ame | amec tree FILE.ame [--action NAME ...] | amec codegen FILE.ame --target typescript|python | amec preview FILE.ame [--watch] [--metrics] [--inspect] | amec run FILE.ame"
         .to_owned()
 }
 

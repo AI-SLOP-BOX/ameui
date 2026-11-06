@@ -9,6 +9,10 @@ use crate::state::StateId;
 pub(super) const MAX_VIEW_TREE_DEPTH: usize = 256;
 pub(super) const MAX_VIEW_TREE_NODES: usize = 100_000;
 
+fn is_false(value: &bool) -> bool {
+    !value
+}
+
 /// Column specification for a virtualized table view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TableColumn {
@@ -33,6 +37,10 @@ impl TableColumn {
         self
     }
 }
+
+// The builder consumes this private sentinel and serializes a normal height
+// plus `auto_height`, keeping the special overlay behavior explicit on the wire.
+pub(crate) const OVERLAY_AUTO_SCROLL_HEIGHT: u32 = u32::MAX;
 
 /// A small declarative view description that can be converted into a shared tree.
 pub enum View {
@@ -106,10 +114,25 @@ pub enum View {
         animation: Option<AnimationSpec>,
         child: Box<View>,
     },
+    /// Scales a subtree around its layout center without changing its layout slot.
+    Scale {
+        factor: f32,
+        animation: Option<AnimationSpec>,
+        child: Box<View>,
+    },
     Grid {
         columns: u32,
         spacing: u32,
         children: Vec<View>,
+    },
+    /// Selects compact, regular, or wide children from this view's measured
+    /// width. Children are retained in the tree so resize changes preserve identity.
+    Responsive {
+        breakpoint: u32,
+        regular_breakpoint: Option<u32>,
+        compact: Option<Box<View>>,
+        regular: Option<Box<View>>,
+        wide: Box<View>,
     },
     GridSpan {
         column: Option<u32>,
@@ -136,6 +159,29 @@ pub enum View {
         dismiss_action_id: Option<String>,
     },
     Card(Vec<View>),
+    CardStyled {
+        children: Vec<View>,
+        padding: Option<u32>,
+        spacing: Option<u32>,
+        /// Optional `#RRGGBB` override for this card's hover fill.
+        hover_color: Option<String>,
+        /// Optional `#RRGGBB` override for the card's hover outline.
+        hover_border_color: Option<String>,
+        /// Per-surface hover transition duration; defaults to the shared hover preset.
+        hover_duration_ms: Option<u32>,
+        /// Per-surface hover transition easing; defaults to ease-out.
+        hover_easing: Option<Easing>,
+        /// Hover shadow elevation in logical pixels; zero disables the shadow.
+        hover_elevation: Option<f32>,
+        /// Multiplier for the card hover fill, border, and shadow (0.0 to 1.0).
+        hover_strength: Option<f32>,
+        /// Optional whole-surface scale at full hover (0.8 to 1.2).
+        hover_scale: Option<f32>,
+        background_color: Option<String>,
+        border_color: Option<String>,
+        radius: Option<f32>,
+        border: Option<bool>,
+    },
     Spacer,
     ScrollView {
         height: u32,
@@ -147,9 +193,27 @@ pub enum View {
         width: u32,
         children: Vec<View>,
     },
+    /// Horizontal viewport with an identity used by a `SyncScroll` group.
+    HorizontalScrollViewSynced {
+        width: u32,
+        id: String,
+        children: Vec<View>,
+    },
+    /// Synchronizes the named scroll view identities inside this subtree.
+    SyncScroll {
+        views: Vec<String>,
+        proportional: bool,
+        child: Box<View>,
+    },
     Frame {
         width: Option<u32>,
         height: Option<u32>,
+        child: Box<View>,
+    },
+    RelativeFrame {
+        height: f32,
+        min_height: Option<u32>,
+        max_height: Option<u32>,
         child: Box<View>,
     },
     Grow {
@@ -233,6 +297,150 @@ pub enum View {
 }
 
 impl View {
+    /// Creates a horizontal viewport with a stable identity for synchronized scrolling.
+    pub fn horizontal_scroll_view_synced(
+        width: u32,
+        id: impl Into<String>,
+        children: impl IntoIterator<Item = View>,
+    ) -> Self {
+        Self::HorizontalScrollViewSynced {
+            width,
+            id: id.into(),
+            children: children.into_iter().collect(),
+        }
+    }
+
+    /// Synchronizes scroll offsets for matching identified viewports below this view.
+    pub fn sync_scroll(
+        views: impl IntoIterator<Item = impl Into<String>>,
+        proportional: bool,
+        child: View,
+    ) -> Self {
+        Self::SyncScroll {
+            views: views.into_iter().map(Into::into).collect(),
+            proportional,
+            child: Box::new(child),
+        }
+    }
+
+    /// Creates a card with optional layout and hover-feedback overrides.
+    /// The hover color accepts `#RRGGBB`; strength scales the fill, border,
+    /// and shadow together so the feedback remains visually balanced.
+    pub fn card_styled(
+        children: impl IntoIterator<Item = View>,
+        padding: Option<u32>,
+        spacing: Option<u32>,
+        hover_color: Option<String>,
+        hover_strength: Option<f32>,
+    ) -> Self {
+        Self::card_hover_styled(
+            children,
+            padding,
+            spacing,
+            hover_color,
+            hover_strength,
+            None,
+        )
+    }
+
+    /// Creates a card with layout, hover color, intensity, and scale overrides.
+    /// Hover scale is limited to a subtle 0.8–1.2 range and leaves layout bounds
+    /// untouched while the complete painted subtree animates around its center.
+    pub fn card_hover_styled(
+        children: impl IntoIterator<Item = View>,
+        padding: Option<u32>,
+        spacing: Option<u32>,
+        hover_color: Option<String>,
+        hover_strength: Option<f32>,
+        hover_scale: Option<f32>,
+    ) -> Self {
+        Self::CardStyled {
+            children: children.into_iter().collect(),
+            padding,
+            spacing,
+            hover_color,
+            hover_border_color: None,
+            hover_duration_ms: None,
+            hover_easing: None,
+            hover_elevation: None,
+            hover_strength,
+            hover_scale,
+            background_color: None,
+            border_color: None,
+            radius: None,
+            border: None,
+        }
+    }
+
+    /// Creates a card with an explicit hover outline color. The outline fades
+    /// with the existing hover transition; keyboard focus keeps its theme ring.
+    pub fn card_hover_border_styled(
+        children: impl IntoIterator<Item = View>,
+        hover_color: Option<String>,
+        hover_border_color: Option<String>,
+    ) -> Self {
+        Self::CardStyled {
+            children: children.into_iter().collect(),
+            padding: None,
+            spacing: None,
+            hover_color,
+            hover_border_color,
+            hover_duration_ms: None,
+            hover_easing: None,
+            hover_elevation: None,
+            hover_strength: None,
+            hover_scale: None,
+            background_color: None,
+            border_color: None,
+            radius: None,
+            border: None,
+        }
+    }
+
+    /// Creates a card whose complete contents gently scale while hovered.
+    /// The scale is applied visually around the card center and does not
+    /// change the space reserved by layout.
+    pub fn card_hover_scaled(children: impl IntoIterator<Item = View>, hover_scale: f32) -> Self {
+        Self::card_hover_styled(children, None, None, None, None, Some(hover_scale))
+    }
+
+    /// Creates a themed surface with the same hover and focus treatment as a card.
+    /// Surface is a semantic alias so applications can name panels by their role
+    /// without creating a second rendering path.
+    pub fn surface(
+        children: impl IntoIterator<Item = View>,
+        hover_color: Option<String>,
+        hover_strength: Option<f32>,
+    ) -> Self {
+        Self::card_styled(children, None, None, hover_color, hover_strength)
+    }
+
+    /// Creates a surface with explicit colors and corner radius. Colors use `#RRGGBB`.
+    pub fn surface_styled(
+        children: impl IntoIterator<Item = View>,
+        background_color: Option<String>,
+        border_color: Option<String>,
+        radius: Option<f32>,
+        border: Option<bool>,
+    ) -> Self {
+        Self::CardStyled {
+            children: children.into_iter().collect(),
+            padding: None,
+            spacing: None,
+            hover_color: None,
+            hover_border_color: None,
+            hover_duration_ms: None,
+            hover_easing: None,
+            hover_elevation: None,
+            hover_strength: None,
+            hover_scale: None,
+            background_color,
+            border_color,
+            radius,
+            border,
+        }
+    }
+
     /// Reserves a layout-backed custom drawing surface for the host app.
     /// The host receives its bounds through `App::draw_canvas` while the
     /// ordinary `.ame` or Rust tree retains ownership of layout and stacking.
@@ -380,11 +588,29 @@ impl View {
             }
         }
     }
-    /// Places a modal-style foreground over a full-size base view.
+    /// Places a modal-style foreground over a full-size base view. The
+    /// foreground is wrapped in an auto-height scroll region capped at 88% of
+    /// the viewport, with equal grow spacers so short dialogs center while
+    /// long dialogs stay scrollable from the top.
     pub fn overlay(base: impl Into<View>, foreground: impl Into<View>) -> Self {
         Self::Overlay {
             base: Box::new(base.into()),
-            foreground: Box::new(View::Center(vec![foreground.into()])),
+            foreground: Box::new(View::Center(vec![View::ScrollView {
+                height: OVERLAY_AUTO_SCROLL_HEIGHT,
+                follow_bottom: false,
+                scroll_to: None,
+                children: vec![
+                    View::Grow {
+                        weight: 1,
+                        child: Box::new(View::Spacer),
+                    },
+                    foreground.into(),
+                    View::Grow {
+                        weight: 1,
+                        child: Box::new(View::Spacer),
+                    },
+                ],
+            }])),
             dismiss_action_id: None,
         }
     }
@@ -397,7 +623,22 @@ impl View {
     ) -> Self {
         Self::Overlay {
             base: Box::new(base.into()),
-            foreground: Box::new(View::Center(vec![foreground.into()])),
+            foreground: Box::new(View::Center(vec![View::ScrollView {
+                height: OVERLAY_AUTO_SCROLL_HEIGHT,
+                follow_bottom: false,
+                scroll_to: None,
+                children: vec![
+                    View::Grow {
+                        weight: 1,
+                        child: Box::new(View::Spacer),
+                    },
+                    foreground.into(),
+                    View::Grow {
+                        weight: 1,
+                        child: Box::new(View::Spacer),
+                    },
+                ],
+            }])),
             dismiss_action_id: Some(action_id.into()),
         }
     }
@@ -430,6 +671,24 @@ impl View {
     /// target changes instead of switching opacity immediately.
     pub fn opacity(self, opacity: f32) -> OpacityView {
         OpacityView::new(opacity, self)
+    }
+
+    /// Scales this subtree around its center while leaving sibling layout unchanged.
+    pub fn scale(self, factor: f32) -> Self {
+        Self::Scale {
+            factor,
+            animation: None,
+            child: Box::new(self),
+        }
+    }
+
+    /// Animates a center anchored scale while preserving the layout slot and hit target.
+    pub fn animated_scale(self, factor: f32, duration_ms: u32, easing: Easing) -> Self {
+        Self::Scale {
+            factor,
+            animation: Some(AnimationSpec::new(duration_ms, easing)),
+            child: Box::new(self),
+        }
     }
 
     /// Wraps this view with an animated opacity transition.
@@ -548,6 +807,8 @@ pub enum TextSpanStyle {
     Semibold,
     Strong,
     Emphasis,
+    Underline,
+    EmphasisUnderline,
     Code,
     Link,
 }
@@ -559,8 +820,20 @@ pub struct TextSpan {
     pub text: String,
     #[serde(default)]
     pub style: TextSpanStyle,
+    /// Optional semantic role for themed size and color on this text run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<TextRole>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
+    /// Extra logical pixels between adjacent glyphs in this span.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_spacing: Option<i16>,
+    /// Optional registered or system font family for this span.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_family: Option<String>,
+    /// Visual glyph height relative to the surrounding text in thousandths.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_scale_per_mille: Option<u16>,
 }
 
 /// How an image is scaled inside its fixed logical-pixel frame.
@@ -597,11 +870,55 @@ impl EdgeInsets {
 }
 
 impl View {
+    /// Layers keyed children in paint order. The first child defines the
+    /// stack's size; each child keeps its stable key so node-scoped state
+    /// survives reorders and page swaps.
+    pub fn keyed_zstack(children: impl IntoIterator<Item = (StableKey, View)>) -> Self {
+        Self::ZStack(
+            children
+                .into_iter()
+                .map(|(key, view)| View::ForEach(vec![(key, view)]))
+                .collect(),
+        )
+    }
+
+    /// Fades a page in or out while keeping its layout slot. Set `active` on
+    /// the new page; inactive pages do not receive pointer input because the
+    /// opacity animation collapses their painted content.
+    pub fn navigation_page(
+        self,
+        active: bool,
+        _inactive_offset: i32,
+        duration_ms: u32,
+        easing: Easing,
+    ) -> Self {
+        View::Opacity {
+            opacity: if active { 1.0 } else { 0.0 },
+            animation: Some(AnimationSpec::new(duration_ms, easing)),
+            child: Box::new(self),
+        }
+    }
+
     /// Constrains this view to a fixed width and/or height, in logical pixels.
     pub fn frame(self, width: Option<u32>, height: Option<u32>) -> Self {
         Self::Frame {
             width,
             height,
+            child: Box::new(self),
+        }
+    }
+
+    /// Sizes this view to a fraction of its parent's content height, with optional pixel bounds.
+    pub fn relative_height(
+        self,
+        height: f32,
+        min_height: Option<u32>,
+        max_height: Option<u32>,
+    ) -> Self {
+        Self::RelativeFrame {
+            height,
+            min_height,
+            max_height,
             child: Box::new(self),
         }
     }
@@ -760,7 +1077,215 @@ impl View {
         let body_height = height.saturating_sub(row_height.max(32));
         let virtual_body = Self::virtual_list(body_height, row_height, 2, row_views);
 
-        View::VStack(vec![header_row, virtual_body])
+        Self::accessible(
+            View::VStack(vec![header_row, virtual_body]),
+            AccessibilityRole::Group,
+            "Table",
+        )
+    }
+
+    /// Creates a horizontally scrollable virtualized table with its header
+    /// synchronized to the body. Every column must declare a width.
+    pub fn table_with_horizontal_scroll(
+        id: impl Into<String>,
+        viewport_width: u32,
+        height: u32,
+        row_height: u32,
+        columns: Vec<TableColumn>,
+        rows: impl IntoIterator<Item = (StableKey, Vec<View>)>,
+    ) -> Result<Self, String> {
+        Self::table_with_pinned_columns(
+            id.into(),
+            viewport_width,
+            0,
+            height,
+            row_height,
+            columns,
+            rows,
+        )
+    }
+
+    /// Creates a horizontally scrollable table with the first `frozen_columns`
+    /// fixed in place and the remaining columns synchronized across header and rows.
+    pub fn table_with_frozen_columns(
+        id: impl Into<String>,
+        viewport_width: u32,
+        frozen_columns: usize,
+        height: u32,
+        row_height: u32,
+        columns: Vec<TableColumn>,
+        rows: impl IntoIterator<Item = (StableKey, Vec<View>)>,
+    ) -> Result<Self, String> {
+        if frozen_columns == 0 || frozen_columns >= columns.len() {
+            return Err("frozen_columns must leave at least one scrollable column".to_owned());
+        }
+        Self::table_with_pinned_columns(
+            id.into(),
+            viewport_width,
+            frozen_columns,
+            height,
+            row_height,
+            columns,
+            rows,
+        )
+    }
+
+    fn table_with_pinned_columns(
+        id: String,
+        viewport_width: u32,
+        frozen_columns: usize,
+        height: u32,
+        row_height: u32,
+        columns: Vec<TableColumn>,
+        rows: impl IntoIterator<Item = (StableKey, Vec<View>)>,
+    ) -> Result<Self, String> {
+        if id.trim().is_empty() || id.len() > 96 {
+            return Err("table scroll ID must contain 1–96 bytes".to_owned());
+        }
+        if viewport_width == 0 || viewport_width > 32_768 {
+            return Err("table viewport width must be between 1 and 32768".to_owned());
+        }
+        if row_height == 0 || height <= row_height {
+            return Err("table height must exceed a positive row height".to_owned());
+        }
+        if columns.is_empty()
+            || columns.len() > 64
+            || columns
+                .iter()
+                .any(|column| column.width.is_none_or(|width| width == 0))
+        {
+            return Err(
+                "horizontally scrollable tables require 1–64 columns with positive explicit widths"
+                    .to_owned(),
+            );
+        }
+        let content_width = columns
+            .iter()
+            .filter_map(|column| column.width)
+            .try_fold(0_u32, u32::checked_add)
+            .ok_or_else(|| "table content width overflowed".to_owned())?;
+        if content_width > 32_768 {
+            return Err("table content width must not exceed 32768".to_owned());
+        }
+        let frozen_width = columns
+            .iter()
+            .take(frozen_columns)
+            .filter_map(|column| column.width)
+            .fold(0_u32, u32::saturating_add);
+        if frozen_columns > 0 && frozen_width >= viewport_width {
+            return Err("frozen columns must leave visible width for scrolling columns".to_owned());
+        }
+
+        let rows = rows.into_iter().collect::<Vec<_>>();
+        if let Some((index, (_, cells))) = rows
+            .iter()
+            .enumerate()
+            .find(|(_, (_, cells))| cells.len() != columns.len())
+        {
+            // Reject malformed rows before splitting pinned and scrolling cells;
+            // silently accepting them shifts every following cell under the wrong header.
+            return Err(format!(
+                "table row {index} has {} cells, expected {}",
+                cells.len(),
+                columns.len()
+            ));
+        }
+
+        let mut header_cells = columns
+            .iter()
+            .map(|column| View::Caption(column.title.clone()).frame(column.width, None))
+            .collect::<Vec<_>>();
+        let mut sync_ids = Vec::new();
+        let header = if frozen_columns > 0 {
+            let scrolling = header_cells.split_off(frozen_columns);
+            let header_scroll_id = format!("{id}.header");
+            sync_ids.push(header_scroll_id.clone());
+            View::HStack(vec![
+                View::HStack(header_cells),
+                View::horizontal_scroll_view_synced(
+                    viewport_width - frozen_width,
+                    header_scroll_id,
+                    vec![View::HStack(scrolling).frame(Some(content_width - frozen_width), None)],
+                ),
+            ])
+        } else {
+            View::horizontal_scroll_view_synced(
+                viewport_width,
+                format!("{id}.header"),
+                vec![View::HStack(header_cells).frame(Some(content_width), None)],
+            )
+        }
+        .frame(Some(viewport_width), Some(row_height));
+
+        let row_views = rows.into_iter().enumerate().map(|(index, (key, cells))| {
+            let mut row_cells = cells
+                .into_iter()
+                .enumerate()
+                .map(|(column_index, cell)| {
+                    if let Some(column) = columns.get(column_index) {
+                        cell.frame(column.width, None)
+                    } else {
+                        cell
+                    }
+                })
+                .collect::<Vec<_>>();
+            let row = if frozen_columns > 0 {
+                let scrolling = if row_cells.len() >= frozen_columns {
+                    row_cells.split_off(frozen_columns)
+                } else {
+                    Vec::new()
+                };
+                let row_scroll_id = format!("{id}.row.{index}");
+                sync_ids.push(row_scroll_id.clone());
+                View::HStack(vec![
+                    View::HStack(row_cells),
+                    View::horizontal_scroll_view_synced(
+                        viewport_width - frozen_width,
+                        row_scroll_id,
+                        vec![
+                            View::HStack(scrolling).frame(Some(content_width - frozen_width), None),
+                        ],
+                    ),
+                ])
+            } else {
+                View::horizontal_scroll_view_synced(
+                    viewport_width,
+                    format!("{id}.row.{index}"),
+                    vec![View::HStack(row_cells).frame(Some(content_width), None)],
+                )
+            };
+            (key, row.frame(Some(viewport_width), Some(row_height)))
+        });
+        let body = Self::virtual_list(height.saturating_sub(row_height), row_height, 2, row_views);
+
+        if frozen_columns > 0 {
+            if sync_ids.len() >= 2 {
+                Ok(View::sync_scroll(
+                    sync_ids,
+                    false,
+                    View::VStack(vec![header, body]),
+                ))
+            } else {
+                // An empty table has a header viewport but no row viewport to
+                // synchronize with; a one-member SyncScroll group is invalid.
+                Ok(View::VStack(vec![header, body]))
+            }
+        } else {
+            let header_id = format!("{id}.header");
+            let body_id = format!("{id}.body");
+            // Keep the viewport identity on the body, while its child width
+            // represents the full table so offset and thumb geometry agree.
+            let body = View::horizontal_scroll_view_synced(
+                viewport_width,
+                body_id.clone(),
+                vec![body.frame(Some(content_width), None)],
+            );
+            Ok(View::sync_scroll(
+                [header_id, body_id],
+                false,
+                View::VStack(vec![header, body]),
+            ))
+        }
     }
 
     /// Convenience builder for static rows in a table.
@@ -818,19 +1343,18 @@ impl View {
 
     /// Sets the logical-pixel font size of text.
     pub fn font_size(self, size: u32) -> Self {
-        let (text, role, weight) = match self {
-            Self::Text(text) => (text, TextRole::Body, TextWeight::Regular),
-            Self::Title(text) => (text, TextRole::Title, TextWeight::Regular),
-            Self::Caption(text) => (text, TextRole::Caption, TextWeight::Regular),
-            Self::TextSized { text, role, .. } => (text, role, TextWeight::Regular),
-            Self::TextWeighted { text, role, weight, .. } => (text, role, weight),
+        let (text, role) = match self {
+            Self::Text(text) => (text, TextRole::Body),
+            Self::Title(text) => (text, TextRole::Title),
+            Self::Caption(text) => (text, TextRole::Caption),
+            Self::TextSized { text, role, .. } => (text, role),
+            Self::TextWeighted { text, role, .. } => (text, role),
             other => return other,
         };
-        Self::TextWeighted {
+        Self::TextSized {
             text,
             size: size.clamp(1, 512),
             role,
-            weight,
         }
     }
 
@@ -841,10 +1365,17 @@ impl View {
             Self::Title(text) => (text, 28, TextRole::Title),
             Self::Caption(text) => (text, 13, TextRole::Caption),
             Self::TextSized { text, size, role }
-            | Self::TextWeighted { text, size, role, .. } => (text, size, role),
+            | Self::TextWeighted {
+                text, size, role, ..
+            } => (text, size, role),
             other => return other,
         };
-        Self::TextWeighted { text, size, role, weight }
+        Self::TextWeighted {
+            text,
+            size,
+            role,
+            weight,
+        }
     }
 
     /// Selects a theme-backed contrast tier without changing text size or weight.
@@ -873,10 +1404,17 @@ impl View {
             Self::Title(text) => (text, 28, TextWeight::Regular),
             Self::Caption(text) => (text, 13, TextWeight::Regular),
             Self::TextSized { text, size, .. } => (text, size, TextWeight::Regular),
-            Self::TextWeighted { text, size, weight, .. } => (text, size, weight),
+            Self::TextWeighted {
+                text, size, weight, ..
+            } => (text, size, weight),
             other => return other,
         };
-        Self::TextWeighted { text, size, role, weight }
+        Self::TextWeighted {
+            text,
+            size,
+            role,
+            weight,
+        }
     }
 }
 
@@ -1053,6 +1591,22 @@ pub fn Icon(name: &str, size: u32) -> Result<View, String> {
     })
 }
 
+/// Creates a built-in SVG icon with a per-instance monochrome color override.
+/// Color must be an RGB hex value such as `"#57A6FF"`.
+#[allow(non_snake_case)]
+pub fn IconWithColor(name: &str, size: u32, color: &str) -> Result<View, String> {
+    if !(8..=256).contains(&size) {
+        return Err("icon size must be between 8 and 256".to_owned());
+    }
+    let source = crate::icons::svg_with_color(name, size, color)?;
+    Ok(View::Svg {
+        source,
+        width: size,
+        height: size,
+        fit: ImageFit::Contain,
+    })
+}
+
 /// Displays SVG markup with an explicit aspect-ratio fitting mode.
 #[allow(non_snake_case)]
 pub fn SvgWithFit(source: impl Into<String>, width: u32, height: u32, fit: ImageFit) -> View {
@@ -1134,7 +1688,11 @@ pub fn Rating(value: u8, max: u8, action_id: impl Into<String>) -> View {
                 .action_value(rating.to_string())
                 .tooltip(description.clone());
             View::accessible(
-                View::Button(if selected { button.primary() } else { button.secondary() }),
+                View::Button(if selected {
+                    button.primary()
+                } else {
+                    button.secondary()
+                }),
                 AccessibilityRole::Button,
                 description,
             )
@@ -1324,15 +1882,21 @@ where
 /// A Rust button declaration. Its callback stays outside the shared UI tree.
 pub struct ButtonView {
     label: String,
+    icon_name: Option<String>,
+    content: Option<Box<View>>,
     tone: ButtonTone,
     size: ButtonSize,
     tooltip: Option<String>,
     disabled: bool,
+    loading: bool,
     action_id: Option<String>,
     action_value: Option<String>,
     selection_group: Option<String>,
     selection_key: Option<String>,
     selected: bool,
+    sort_field_binding: Option<String>,
+    sort_descending_binding: Option<String>,
+    swatch_color: Option<String>,
     on_press: Option<Box<dyn FnMut(PressEvent)>>,
 }
 
@@ -1457,15 +2021,21 @@ impl ButtonView {
     pub fn new(label: impl Into<String>) -> Self {
         Self {
             label: label.into(),
+            icon_name: None,
+            content: None,
             tone: ButtonTone::Primary,
             size: ButtonSize::Regular,
             tooltip: None,
             disabled: false,
+            loading: false,
             action_id: None,
             action_value: None,
             selection_group: None,
             selection_key: None,
             selected: false,
+            sort_field_binding: None,
+            sort_descending_binding: None,
+            swatch_color: None,
             on_press: None,
         }
     }
@@ -1495,6 +2065,22 @@ impl ButtonView {
         self
     }
 
+    /// Shows a built-in Ame icon beside the label. Passing the icon name as
+    /// the label renders an icon-only button whose accessible name is the
+    /// icon identity. Unknown names fail tree validation.
+    pub fn icon(mut self, name: impl Into<String>) -> Self {
+        self.icon_name = Some(name.into());
+        self
+    }
+
+    /// Replaces the visible label with an arbitrary presentational view while
+    /// keeping `label` as the button's accessible name. The child should not
+    /// contain independent interactive controls; the button owns the hit target.
+    pub fn content(mut self, content: impl Into<View>) -> Self {
+        self.content = Some(Box::new(content.into()));
+        self
+    }
+
     /// Shows a delayed hover tooltip for this button.
     pub fn tooltip(mut self, text: impl Into<String>) -> Self {
         self.tooltip = Some(text.into());
@@ -1504,6 +2090,13 @@ impl ButtonView {
     /// Prevents pointer and keyboard activation while keeping the button visible.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Keeps the button's measured size while showing a spinner and blocking
+    /// activation until the owner clears the in-flight state.
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
         self
     }
 
@@ -1521,6 +2114,25 @@ impl ButtonView {
     /// Attaches a portable string payload to the named button action.
     pub fn action_value(mut self, value: impl Into<String>) -> Self {
         self.action_value = Some(value.into());
+        self
+    }
+
+    /// Updates the active table sort bindings when this column action fires.
+    /// The optional direction binding toggles when the same column is chosen again.
+    pub fn table_sort_binding(
+        mut self,
+        field_binding: impl Into<String>,
+        descending_binding: Option<String>,
+    ) -> Self {
+        self.sort_field_binding = Some(field_binding.into());
+        self.sort_descending_binding = descending_binding;
+        self
+    }
+
+    /// Turns this action button into a circular palette swatch.
+    pub fn color_swatch(mut self, color: impl Into<String>, selected: bool) -> Self {
+        self.swatch_color = Some(color.into());
+        self.selected = selected;
         self
     }
 
@@ -1603,6 +2215,8 @@ pub struct TextFieldView {
     value: String,
     placeholder: String,
     invalid: bool,
+    password: bool,
+    allow_reveal: bool,
     change_action_id: Option<String>,
     submit_action_id: Option<String>,
     on_change: Option<Box<dyn FnMut(String)>>,
@@ -1615,6 +2229,8 @@ impl TextFieldView {
             value: value.into(),
             placeholder: placeholder.into(),
             invalid: false,
+            password: false,
+            allow_reveal: false,
             change_action_id: None,
             submit_action_id: None,
             on_change: None,
@@ -1625,6 +2241,18 @@ impl TextFieldView {
     /// Marks the field value as invalid, using the theme's error color.
     pub fn invalid(mut self, invalid: bool) -> Self {
         self.invalid = invalid;
+        self
+    }
+
+    /// Masks the field's displayed value while keeping its controlled value intact.
+    pub fn password(mut self, password: bool) -> Self {
+        self.password = password;
+        self
+    }
+
+    /// Adds a trailing reveal control while keeping the initial value masked.
+    pub fn allow_reveal(mut self, allow: bool) -> Self {
+        self.allow_reveal = allow;
         self
     }
 
@@ -1743,6 +2371,7 @@ pub struct SelectView {
     pub(crate) selected: String,
     pub(crate) options: Vec<SelectOption>,
     pub(crate) disabled: bool,
+    pub(crate) searchable: bool,
     pub(crate) action_id: Option<String>,
     pub(crate) on_change: Option<Box<dyn FnMut(String)>>,
 }
@@ -1888,6 +2517,7 @@ impl SelectView {
             selected: selected.into(),
             options: options.into_iter().collect(),
             disabled: false,
+            searchable: false,
             action_id: None,
             on_change: None,
         }
@@ -1895,6 +2525,11 @@ impl SelectView {
 
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+    /// Shows a text filter in the expanded menu for long option lists.
+    pub fn searchable(mut self, searchable: bool) -> Self {
+        self.searchable = searchable;
         self
     }
     pub fn action_id(mut self, id: impl Into<String>) -> Self {
@@ -2201,9 +2836,23 @@ pub enum ViewKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         animation: Option<AnimationSpec>,
     },
+    Scale {
+        factor: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animation: Option<AnimationSpec>,
+    },
     Grid {
         columns: u32,
         spacing: u32,
+    },
+    Responsive {
+        breakpoint: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        regular_breakpoint: Option<u32>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        has_compact: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        has_regular: bool,
     },
     GridSpan {
         column: Option<u32>,
@@ -2224,23 +2873,69 @@ pub enum ViewKind {
         dismiss_action_id: Option<String>,
     },
     Card,
+    CardStyled {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        padding: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spacing: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_border_color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_duration_ms: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_easing: Option<Easing>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_elevation: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_strength: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_scale: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        background_color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        border_color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        radius: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        border: Option<bool>,
+    },
     Spacer,
     ScrollView {
         height: u32,
+        #[serde(default, skip_serializing_if = "is_false")]
+        auto_height: bool,
         #[serde(default)]
         follow_bottom: bool,
         #[serde(default)]
         scroll_to: Option<i64>,
     },
+    SyncScroll {
+        views: Vec<String>,
+        proportional: bool,
+    },
     HorizontalScrollView {
         width: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
     },
     Frame {
         width: Option<u32>,
         height: Option<u32>,
     },
+    RelativeFrame {
+        height: f32,
+        min_height: Option<u32>,
+        max_height: Option<u32>,
+    },
     Grow {
         weight: u32,
+    },
+    TableColumnTrack {
+        index: u32,
+        width: Option<u32>,
+        header: bool,
     },
     Aligned {
         alignment: CrossAlignment,
@@ -2296,6 +2991,9 @@ pub enum ViewKind {
         options: Vec<SelectOption>,
         #[serde(default)]
         disabled: bool,
+        // Omit false so existing non-searchable Select trees retain their wire shape.
+        #[serde(default, skip_serializing_if = "is_false")]
+        searchable: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action_id: Option<String>,
     },
@@ -2320,12 +3018,19 @@ pub enum ViewKind {
     },
     Button {
         label: String,
+        /// Optional built-in Ame icon rendered beside (or instead of) the label.
+        /// When the label equals the icon name the button is icon-only and the
+        /// label doubles as the accessible name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        icon_name: Option<String>,
         tone: ButtonTone,
         size: ButtonSize,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tooltip: Option<String>,
         #[serde(default)]
         disabled: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        loading: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2336,6 +3041,12 @@ pub enum ViewKind {
         selection_key: Option<String>,
         #[serde(default)]
         selected: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sort_field_binding: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sort_descending_binding: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        swatch_color: Option<String>,
     },
     SelectionItem {
         group: String,
@@ -2357,6 +3068,10 @@ pub enum ViewKind {
         value: String,
         placeholder: String,
         invalid: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        password: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        allow_reveal: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         change_action_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2380,11 +3095,46 @@ pub struct ViewTree {
     pub root: ViewNode,
 }
 
+impl ViewTree {
+    /// Collects the state IDs read by tracked declarative nodes. The window
+    /// runtime retains this reverse index so event-time relevance checks do
+    /// not walk the view tree.
+    pub(crate) fn dependency_ids(&self) -> HashSet<StateId> {
+        let mut dependencies = HashSet::new();
+        let mut pending = vec![&self.root];
+        while let Some(node) = pending.pop() {
+            dependencies.extend(node.dependencies.iter().copied());
+            pending.extend(node.children.iter());
+        }
+        dependencies
+    }
+}
+
+pub(crate) fn responsive_selected_child_index(
+    breakpoint: u32,
+    regular_breakpoint: Option<u32>,
+    has_compact: bool,
+    has_regular: bool,
+    child_count: usize,
+    width: f32,
+) -> usize {
+    let compact_index = 0;
+    let regular_index = usize::from(has_compact);
+    let wide_index = child_count.saturating_sub(1);
+    if has_compact && width < breakpoint as f32 {
+        compact_index
+    } else if has_regular && regular_breakpoint.is_some_and(|threshold| width < threshold as f32) {
+        regular_index
+    } else {
+        wide_index
+    }
+}
+
 mod multi_split;
 #[path = "view/tree.rs"]
 mod tree;
 
-pub use multi_split::{MultiSplitPaneError, multi_split_pane};
+pub use multi_split::{MultiSplitPaneError, multi_split_pane, multi_split_pane_with_action};
 
 /// A conservative snapshot diff. Event callbacks are runtime-local and deliberately
 /// excluded; the new snapshot's action registry must still replace the old one.

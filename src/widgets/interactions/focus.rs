@@ -32,6 +32,12 @@ impl WidgetRenderer {
                     .map(|b| [b.x, b.y, b.width, b.height])
             })
             .or_else(|| {
+                self.table_cell_bounds
+                    .iter()
+                    .find(|b| &b.identity == identity)
+                    .map(|b| [b.x, b.y, b.width, b.height])
+            })
+            .or_else(|| {
                 self.slider_bounds
                     .iter()
                     .find(|b| &b.identity == identity)
@@ -129,6 +135,7 @@ impl WidgetRenderer {
         self.context_menu_bounds.clear();
         self.open_context_menu = None;
         self.selection_bounds.clear();
+        self.table_cell_bounds.clear();
         self.card_bounds.clear();
         self.split_pane_bounds.clear();
         self.table_column_resize_bounds.clear();

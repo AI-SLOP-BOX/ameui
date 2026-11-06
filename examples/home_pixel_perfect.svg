@@ -1,11 +1,13 @@
 <svg viewBox='0 0 1024 625' width='1024' height='625' xmlns='http://www.w3.org/2000/svg' style='background:#18191d;'>
+  <rect x='0' y='0' width='1024' height='625' fill='#18191d'/>
+  <rect x='0' y='48' width='214' height='577' fill='#1b1c21'/>
   <!-- Top Header Bar -->
   <rect x='0' y='0' width='1024' height='48' fill='#1b1c21'/>
   <line x1='0' y1='48.5' x2='1024' y2='48.5' stroke='#363941' stroke-width='1'/>
 
   <!-- Mo Badge at (26, 6) -->
   <rect x='26' y='6' width='38' height='38' rx='6' fill='#1b1e24' stroke='#eb9339' stroke-width='1.5'/>
-  <text x='45' y='31' font-family='sans-serif' font-size='16' font-weight='bold' fill='#eb9339' text-anchor='middle'>Mo</text>
+  <text x='45' y='27' font-family='sans-serif' font-size='16' font-weight='bold' fill='#eb9339' text-anchor='middle'>Mo</text>
 
   <!-- Top Right Icons -->
   <circle cx='943' cy='24' r='6' stroke='#8f96a4' stroke-width='1.8' fill='none'/>

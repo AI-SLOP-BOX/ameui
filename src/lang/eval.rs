@@ -2,6 +2,8 @@
 
 use super::*;
 
+const MAX_RUNTIME_STRING_BYTES: usize = 1_048_576;
+
 /// Category for failures produced while evaluating or checking an expression.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExpressionErrorKind {
@@ -114,6 +116,12 @@ pub(super) fn evaluate(
                 (Value::String(mut left), Value::String(right))
                     if matches!(op, ArithmeticOp::Add) =>
                 {
+                    if left.len().saturating_add(right.len()) > MAX_RUNTIME_STRING_BYTES {
+                        return Err(ExpressionError::new(
+                            ExpressionErrorKind::Numeric,
+                            "string expression exceeds the 1 MiB safety limit",
+                        ));
+                    }
                     left.push_str(&right);
                     Ok(Value::String(left))
                 }
@@ -342,20 +350,19 @@ pub(super) fn check_expression(
             )
         }),
         Expr::Modifier(_) => Ok(AmeType::Bool),
-        Expr::Optionalize(value) => match check_expression(value, types)? {
-            AmeType::Int | AmeType::Float | AmeType::Bool | AmeType::String => {
-                Ok(AmeType::Optional(match check_expression(value, types)? {
-                    AmeType::Int => ScalarType::Int,
-                    AmeType::Float => ScalarType::Float,
-                    AmeType::Bool => ScalarType::Bool,
-                    _ => ScalarType::String,
-                }))
+        Expr::Optionalize(value) => {
+            let value_type = check_expression(value, types)?;
+            match value_type {
+                AmeType::Int => Ok(AmeType::Optional(ScalarType::Int)),
+                AmeType::Float => Ok(AmeType::Optional(ScalarType::Float)),
+                AmeType::Bool => Ok(AmeType::Optional(ScalarType::Bool)),
+                AmeType::String => Ok(AmeType::Optional(ScalarType::String)),
+                _ => Err(ExpressionError::new(
+                    ExpressionErrorKind::TypeMismatch,
+                    "only scalar values can be converted to Optional",
+                )),
             }
-            _ => Err(ExpressionError::new(
-                ExpressionErrorKind::TypeMismatch,
-                "only scalar values can be converted to Optional",
-            )),
-        },
+        }
         Expr::Arithmetic { op, left, right } => {
             let left_type = check_expression(left, types)?;
             let right_type = check_expression(right, types)?;
@@ -371,13 +378,17 @@ pub(super) fn check_expression(
                 ))
             }
         }
-        Expr::Negate(value) => match check_expression(value, types)? {
-            AmeType::Int | AmeType::Float => check_expression(value, types),
-            _ => Err(ExpressionError::new(
-                ExpressionErrorKind::TypeMismatch,
-                "unary `-` requires an Int or Float",
-            )),
-        },
+        Expr::Negate(value) => {
+            let value_type = check_expression(value, types)?;
+            if matches!(value_type, AmeType::Int | AmeType::Float) {
+                Ok(value_type)
+            } else {
+                Err(ExpressionError::new(
+                    ExpressionErrorKind::TypeMismatch,
+                    "unary `-` requires an Int or Float",
+                ))
+            }
+        }
         Expr::Compare { op, left, right } => {
             let left_type = check_expression(left, types)?;
             let right_type = check_expression(right, types)?;
@@ -624,15 +635,10 @@ fn render_template_depth(
     depth: usize,
 ) -> Result<String, ExpressionError> {
     const MAX_TRANSLATION_EXPANSION_DEPTH: usize = 16;
-    const MAX_RENDERED_TEMPLATE_BYTES: usize = 1_048_576;
     let mut output = String::new();
     let mut remainder = template;
     while let Some(start) = remainder.find('{') {
-        append_bounded_template(
-            &mut output,
-            &remainder[..start],
-            MAX_RENDERED_TEMPLATE_BYTES,
-        )?;
+        append_bounded_template(&mut output, &remainder[..start], MAX_RUNTIME_STRING_BYTES)?;
         remainder = &remainder[start + 1..];
         let end = remainder.find('}').ok_or_else(|| {
             ExpressionError::new(
@@ -664,7 +670,7 @@ fn render_template_depth(
                 ));
             }
             let value = render_template_depth(&value, states, depth + 1)?;
-            append_bounded_template(&mut output, &value, MAX_RENDERED_TEMPLATE_BYTES)?;
+            append_bounded_template(&mut output, &value, MAX_RUNTIME_STRING_BYTES)?;
             remainder = &remainder[end + 1..];
             continue;
         }
@@ -675,7 +681,7 @@ fn render_template_depth(
             )
         })?;
         let formatted = format_template_value(value, format)?;
-        append_bounded_template(&mut output, &formatted, MAX_RENDERED_TEMPLATE_BYTES)?;
+        append_bounded_template(&mut output, &formatted, MAX_RUNTIME_STRING_BYTES)?;
         remainder = &remainder[end + 1..];
     }
     if remainder.contains('}') {
@@ -684,7 +690,7 @@ fn render_template_depth(
             "template has an unmatched `}`",
         ));
     }
-    append_bounded_template(&mut output, remainder, MAX_RENDERED_TEMPLATE_BYTES)?;
+    append_bounded_template(&mut output, remainder, MAX_RUNTIME_STRING_BYTES)?;
     Ok(output)
 }
 

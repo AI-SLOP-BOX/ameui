@@ -21,6 +21,9 @@ app TableExample {
     { id: 4, name: "Camera", kind: "Camera", enabled: true, selected: false },
     { id: 5, name: "Glow", kind: "Effect", enabled: true, selected: false }
   ];
+  bind search_text: String = "";
+  bind order_field: String = "";
+  bind order_descending: Bool = false;
   action sort_layers;
   action select_layer;
 
@@ -29,7 +32,7 @@ app TableExample {
       VStack(spacing: 12) {
         Title("Layer inventory")
         Caption("Fixed header, virtualized rows, and host-controlled multi-selection")
-        Table(layers, key: id, height: 460, row_height: 38, overscan: 4, sort_action: sort_layers, selected: selected, select_action: select_layer) {
+        Table(layers, key: id, height: 460, row_height: 38, overscan: 4, sort_action: sort_layers, sort_field: order_field, sort_descending: order_descending, filter: search_text, selected: selected, select_action: select_layer) {
           Column(name, "Name")
           Column(kind, "Type")
           Column(enabled, "Enabled")

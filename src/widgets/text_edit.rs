@@ -8,41 +8,63 @@ enum TextSelectionUnit {
 
 impl WidgetRenderer {
     pub(super) fn ensure_focus_visible(&mut self, identity: &crate::view::NodePath) -> bool {
-        let target = self
+        let mut target = self
             .text_field_bounds
             .iter()
             .find(|bounds| &bounds.identity == identity)
-            .map(|bounds| (bounds.x, bounds.y, bounds.height, bounds.clips.clone()))
-            .or_else(|| {
-                self.button_bounds
-                    .iter()
-                    .find(|bounds| &bounds.identity == identity)
-                    .map(|bounds| (bounds.x, bounds.y, bounds.height, bounds.clips.clone()))
-            })
-            .or_else(|| {
-                self.select_bounds
-                    .iter()
-                    .find(|bounds| &bounds.identity == identity)
-                    .map(|bounds| (bounds.x, bounds.y, bounds.height, bounds.clips.clone()))
-            })
-            .or_else(|| {
-                self.slider_bounds
-                    .iter()
-                    .find(|bounds| &bounds.identity == identity)
-                    .map(|bounds| (bounds.x, bounds.y, bounds.height, bounds.clips.clone()))
-            })
-            .or_else(|| {
-                self.split_pane_bounds
-                    .iter()
-                    .find(|bounds| &bounds.identity == identity)
-                    .map(|bounds| (bounds.x, bounds.y, bounds.height, bounds.clips.clone()))
-            })
-            .or_else(|| {
-                self.drag_source_bounds
-                    .iter()
-                    .find(|bounds| &bounds.identity == identity)
-                    .map(|bounds| (bounds.x, bounds.y, bounds.height, bounds.clips.clone()))
-            });
+            .map(|bounds| (bounds.x, bounds.y, bounds.height, bounds.clips.clone()));
+        if target.is_none()
+            && let Some(index) = self
+                .button_hit_index
+                .index_of(&self.button_bounds, identity)
+        {
+            target = self
+                .button_bounds
+                .get(index)
+                .map(|bounds| (bounds.x, bounds.y, bounds.height, bounds.clips.clone()));
+        }
+        target = target.or_else(|| {
+            self.drag_source_bounds
+                .iter()
+                .find(|bounds| &bounds.identity == identity)
+                .map(|bounds| (bounds.x, bounds.y, bounds.height, bounds.clips.clone()))
+        });
+        if target.is_none()
+            && let Some(index) = self.select_identity_index.index_of(
+                self.select_bounds.len(),
+                |index| self.select_bounds[index].identity.clone(),
+                identity,
+            )
+        {
+            target = self
+                .select_bounds
+                .get(index)
+                .map(|bounds| (bounds.x, bounds.y, bounds.height, bounds.clips.clone()));
+        }
+        if target.is_none()
+            && let Some(index) = self.slider_identity_index.index_of(
+                self.slider_bounds.len(),
+                |index| self.slider_bounds[index].identity.clone(),
+                identity,
+            )
+        {
+            target = self
+                .slider_bounds
+                .get(index)
+                .map(|bounds| (bounds.x, bounds.y, bounds.height, bounds.clips.clone()));
+        }
+        if target.is_none()
+            && let Some(index) = self.split_pane_identity_index.index_of(
+                self.split_pane_bounds.len(),
+                |index| self.split_pane_bounds[index].identity.clone(),
+                identity,
+            )
+        {
+            target = self
+                .split_pane_bounds
+                .get(index)
+                .map(|bounds| (bounds.x, bounds.y, bounds.height, bounds.clips.clone()));
+        }
         let Some((x, mut y, height, clips)) = target else {
             return false;
         };
@@ -51,15 +73,36 @@ impl WidgetRenderer {
         // Process nested scroll regions from the inside out. The clip stack
         // records ancestry, so an unrelated overlapping scroll view is ignored.
         for clip in clips.iter().rev() {
-            let Some(scroll) = self.scroll_bounds.iter().rev().find(|scroll| {
-                scroll.x == clip.x
-                    && scroll.y == clip.y
-                    && scroll.width == clip.width
-                    && scroll.height == clip.height
-                    && !scroll.horizontal
-                    && x >= scroll.x
-                    && x < scroll.x + scroll.width
-            }) else {
+            // A clip rectangle identifies the matching scroll viewport. Query
+            // its spatial cell first, then preserve reverse paint order for
+            // coincident nested/overlapping regions.
+            let center_x = f64::from(clip.x + clip.width * 0.5);
+            let center_y = f64::from(clip.y + clip.height * 0.5);
+            let scroll_index = self
+                .scroll_hit_index
+                .candidates(
+                    self.scroll_bounds.len(),
+                    |index| {
+                        let bounds = &self.scroll_bounds[index];
+                        [bounds.x, bounds.y, bounds.width, bounds.height]
+                    },
+                    center_x,
+                    center_y,
+                )
+                .into_iter()
+                .rev()
+                .find(|index| {
+                    self.scroll_bounds.get(*index).is_some_and(|scroll| {
+                        scroll.x == clip.x
+                            && scroll.y == clip.y
+                            && scroll.width == clip.width
+                            && scroll.height == clip.height
+                            && !scroll.horizontal
+                            && x >= scroll.x
+                            && x < scroll.x + scroll.width
+                    })
+                });
+            let Some(scroll) = scroll_index.and_then(|index| self.scroll_bounds.get(index)) else {
                 continue;
             };
             let top = scroll.y;
@@ -89,17 +132,22 @@ impl WidgetRenderer {
         changed
     }
 
-    pub fn focused_button_id(&self) -> Option<ViewId> {
+    /// Resolve the focused control ID through the lazily built frame index.
+    /// The mutable borrow allows the first query after layout to build it.
+    pub fn focused_button_id(&mut self) -> Option<ViewId> {
         let identity = self.focused_button.as_ref()?;
-        self.button_bounds
-            .iter()
-            .find(|button| &button.identity == identity)
-            .map(|button| button.id)
+        let index = self
+            .button_hit_index
+            .index_of(&self.button_bounds, identity);
+        index
+            .and_then(|index| self.button_bounds.get(index).map(|button| button.id))
             .or_else(|| {
-                self.select_bounds
-                    .iter()
-                    .find(|select| &select.identity == identity)
-                    .map(|select| select.id)
+                let index = self.select_identity_index.index_of(
+                    self.select_bounds.len(),
+                    |index| self.select_bounds[index].identity.clone(),
+                    identity,
+                )?;
+                self.select_bounds.get(index).map(|select| select.id)
             })
     }
 
@@ -117,12 +165,71 @@ impl WidgetRenderer {
         let cursor = self.cursor_index_at(&field, x, y);
         let before = field.editor.get();
         field.editor.update(|editor| {
+            editor.block_selection = None;
+            editor.block_selection_anchor = None;
             editor.cursor = cursor;
             editor.preferred_x = None;
             editor.last_insert = None;
             editor.last_insert_cursor = None;
         });
         before.cursor != field.editor.get().cursor
+    }
+
+    pub fn begin_block_selection(&mut self, x: f64, y: f64) -> bool {
+        let Some(field) = self.focused_field().cloned() else {
+            return false;
+        };
+        if !field.editable || !field.multiline || field.password {
+            return false;
+        }
+        let cursor = self.cursor_index_at(&field, x, y);
+        field.editor.update(|editor| {
+            editor.anchor = cursor;
+            editor.cursor = cursor;
+            editor.block_selection_anchor = Some((x, y));
+            editor.block_selection = Some(std::iter::once(cursor..cursor).collect());
+        });
+        self.invalidate_paint_cache();
+        true
+    }
+
+    pub fn update_block_selection(&mut self, x: f64, y: f64) -> bool {
+        let Some(field) = self.focused_field().cloned() else {
+            return false;
+        };
+        let editor = field.editor.get();
+        let Some((anchor_x, anchor_y)) = editor.block_selection_anchor else {
+            return false;
+        };
+        let cursor = self.cursor_index_at(&field, x, y);
+        let row_height = f64::from((field.font_size * 1.35).max(1.0));
+        let vertical_scroll = f64::from(field.editor.get().vertical_scroll);
+        let content_top = f64::from(field.y + 12.0) - vertical_scroll;
+        let max_row = ((vertical_scroll + f64::from(field.height - 24.0).max(1.0)) / row_height)
+            .ceil()
+            .clamp(0.0, i32::MAX as f64) as i32;
+        let row_for = |point_y: f64| {
+            ((point_y - content_top) / row_height)
+                .floor()
+                .clamp(0.0, f64::from(max_row)) as i32
+        };
+        let first_row = row_for(anchor_y).min(row_for(y));
+        let last_row = row_for(anchor_y).max(row_for(y));
+        let left_x = anchor_x.min(x);
+        let right_x = anchor_x.max(x);
+        let mut ranges = Vec::with_capacity((last_row - first_row + 1) as usize);
+        for row in first_row..=last_row {
+            let row_y = content_top + (f64::from(row) + 0.5) * row_height;
+            let start = self.cursor_index_at(&field, left_x, row_y);
+            let end = self.cursor_index_at(&field, right_x, row_y);
+            ranges.push(start.min(end)..start.max(end));
+        }
+        field.editor.update(|editor| {
+            editor.cursor = cursor;
+            editor.block_selection = Some(ranges);
+        });
+        self.invalidate_paint_cache();
+        true
     }
 
     pub fn select_word_at(&mut self, x: f64, y: f64) -> bool {
@@ -146,6 +253,8 @@ impl WidgetRenderer {
             TextSelectionUnit::Line => line_selection_range(&field.value, cursor),
         };
         field.editor.update(|editor| {
+            editor.block_selection = None;
+            editor.block_selection_anchor = None;
             editor.anchor = range.start;
             editor.cursor = range.end;
             editor.preferred_x = None;
@@ -245,36 +354,12 @@ impl WidgetRenderer {
     ) -> f32 {
         let scale = self.scale_factor;
         let scaled_font_size = (font_size * scale).round().max(1.0);
-        let key = (text.to_owned(), scaled_font_size as u32);
-        self.touch_text_buffer(&key);
-        let font_family = self.font_family.clone();
-        let Self {
-            font_system,
-            text_buffers,
-            ..
-        } = self;
-        let buffer = text_buffers.entry(key).or_insert_with(|| {
-            let mut buffer = Buffer::new(
-                font_system,
-                Metrics::new(scaled_font_size, scaled_font_size * 1.35),
-            );
-            buffer.set_text(
-                text,
-                &ui_font_attrs_with(font_family.as_deref()),
-                Shaping::Advanced,
-                None,
-            );
-            buffer
-        });
-        buffer.set_size(Some((width * scale).max(1.0)), Some(1_000_000.0));
-        buffer.set_wrap(Wrap::WordOrGlyph);
-        buffer.set_scroll(Scroll::default());
-        buffer.shape_until_scroll(font_system, false);
-        let height = buffer
-            .layout_runs()
-            .map(|run| run.line_top + run.line_height)
-            .fold(scaled_font_size * 1.35, f32::max);
-        height / scale
+        // Content height is needed for scrolling, not painting. Keep it in the
+        // bounded text-measurement cache instead of retaining a second Buffer
+        // with a million-pixel viewport and walking every run on every frame.
+        self.measure_text_wrapped(text, scaled_font_size, (width * scale).max(1.0))
+            .1
+            / scale
     }
 
     pub(super) fn text_area_cursor_position(
@@ -500,8 +585,66 @@ impl WidgetRenderer {
         self.focused_text_field.is_some()
     }
 
-    pub fn focused_text_editable(&self) -> bool {
+    /// Whether the focused text control accepts edits; the first lookup builds
+    /// the frame's identity index, so this query takes a mutable renderer.
+    pub fn focused_text_editable(&mut self) -> bool {
         self.focused_field().is_some_and(|field| field.editable)
+    }
+
+    pub fn toggle_password_reveal_at(&mut self, x: f64, y: f64) -> bool {
+        let Some(field) = self.text_field_bounds.iter().find(|field| {
+            field.allow_reveal
+                && x >= f64::from(field.x + field.width - 38.0)
+                && x <= f64::from(field.x + field.width)
+                && y >= f64::from(field.y)
+                && y <= f64::from(field.y + field.height)
+                && field.clips.iter().all(|clip| {
+                    x >= f64::from(clip.x)
+                        && x <= f64::from(clip.x + clip.width)
+                        && y >= f64::from(clip.y)
+                        && y <= f64::from(clip.y + clip.height)
+                })
+        }) else {
+            return false;
+        };
+        let editor = field.editor.clone();
+        editor.update(|state| state.password_revealed = !state.password_revealed);
+        self.invalidate_paint_cache();
+        true
+    }
+
+    pub fn toggle_password_reveal_for(&mut self, id: ViewId) -> bool {
+        let Some(field) = self
+            .text_field_bounds
+            .iter()
+            .find(|field| field.id == id && field.allow_reveal)
+        else {
+            return false;
+        };
+        field
+            .editor
+            .update(|state| state.password_revealed = !state.password_revealed);
+        self.invalidate_paint_cache();
+        true
+    }
+
+    pub fn focused_field_is_password(&mut self) -> bool {
+        self.focused_field().is_some_and(|field| field.password)
+    }
+
+    pub fn toggle_focused_password_reveal(&mut self) -> bool {
+        let Some(field) = self
+            .focused_field()
+            .filter(|field| field.allow_reveal)
+            .cloned()
+        else {
+            return false;
+        };
+        field
+            .editor
+            .update(|state| state.password_revealed = !state.password_revealed);
+        self.invalidate_paint_cache();
+        true
     }
 
     pub fn caret_visible(&self) -> bool {
@@ -520,15 +663,18 @@ impl WidgetRenderer {
         self.invalidate_paint_cache();
     }
 
-    pub fn focused_text_field_id(&self) -> Option<ViewId> {
+    /// Returns the focused field ID through the lazily built identity index.
+    pub fn focused_text_field_id(&mut self) -> Option<ViewId> {
         self.focused_field().map(|field| field.id)
     }
 
-    pub fn focused_text_area(&self) -> bool {
+    /// Whether the focused field is multiline, using the same identity lookup.
+    pub fn focused_text_area(&mut self) -> bool {
         self.focused_field().is_some_and(|field| field.multiline)
     }
 
-    pub fn focused_text_value(&self) -> Option<String> {
+    /// Reads the focused value through the per-frame identity index.
+    pub fn focused_text_value(&mut self) -> Option<String> {
         self.focused_field().map(|field| field.value.clone())
     }
 
@@ -539,16 +685,27 @@ impl WidgetRenderer {
 
     /// Returns whether a touch starting here can be claimed by a scroll viewport.
     pub fn touch_scrollable_at(&mut self, x: f64, y: f64) -> bool {
-        if self.scroll_bounds.iter().rev().any(|bounds| {
-            bounds.max_offset > 0.0
-                && x >= f64::from(bounds.x)
-                && y >= f64::from(bounds.y)
-                && x < f64::from(bounds.x + bounds.width)
-                && y < f64::from(bounds.y + bounds.height)
-                && bounds
-                    .clips
-                    .iter()
-                    .all(|clip| super::contains_clip(clip, x, y))
+        let scroll_candidates = self.scroll_hit_index.candidates(
+            self.scroll_bounds.len(),
+            |index| {
+                let bounds = &self.scroll_bounds[index];
+                [bounds.x, bounds.y, bounds.width, bounds.height]
+            },
+            x,
+            y,
+        );
+        if scroll_candidates.into_iter().rev().any(|index| {
+            self.scroll_bounds.get(index).is_some_and(|bounds| {
+                bounds.max_offset > 0.0
+                    && x >= f64::from(bounds.x)
+                    && y >= f64::from(bounds.y)
+                    && x < f64::from(bounds.x + bounds.width)
+                    && y < f64::from(bounds.y + bounds.height)
+                    && bounds
+                        .clips
+                        .iter()
+                        .all(|clip| super::contains_clip(clip, x, y))
+            })
         }) {
             return true;
         }
@@ -556,9 +713,19 @@ impl WidgetRenderer {
         // Copy only the topmost matching multiline field so the text measurement
         // can use the mutable cache after the bounds list borrow has ended.
         let field = self
-            .text_field_bounds
-            .iter()
+            .text_field_hit_index
+            .candidates(
+                self.text_field_bounds.len(),
+                |index| {
+                    let field = &self.text_field_bounds[index];
+                    [field.x, field.y, field.width, field.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
+            .filter_map(|index| self.text_field_bounds.get(index))
             .find(|field| {
                 field.multiline
                     && x >= f64::from(field.x)
@@ -572,8 +739,11 @@ impl WidgetRenderer {
             })
             .cloned();
         field.is_some_and(|field| {
-            self.text_area_content_height(&field.value, (field.width - 24.0).max(1.0), field.font_size)
-                > (field.height - 24.0).max(1.0)
+            self.text_area_content_height(
+                &field.value,
+                (field.width - 24.0).max(1.0),
+                field.font_size,
+            ) > (field.height - 24.0).max(1.0)
         })
     }
 
@@ -627,9 +797,19 @@ impl WidgetRenderer {
         let delta_y = delta_y * f64::from(self.scroll_physics.delta_scale);
         let delta_x = delta_x * f64::from(self.scroll_physics.delta_scale);
         let text_area = self
-            .text_field_bounds
-            .iter()
+            .text_field_hit_index
+            .candidates(
+                self.text_field_bounds.len(),
+                |index| {
+                    let field = &self.text_field_bounds[index];
+                    [field.x, field.y, field.width, field.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
             .rev()
+            .filter_map(|index| self.text_field_bounds.get(index))
             .find(|field| {
                 field.multiline
                     && x >= f64::from(field.x)
@@ -656,12 +836,26 @@ impl WidgetRenderer {
         let mut consumed = false;
         // Try nested scroll regions from the inside out. When an inner region
         // reaches an edge, pass only the unconsumed delta to its parent.
-        for bounds in self.scroll_bounds.iter().rev().filter(|bounds| {
-            x >= f64::from(bounds.x)
-                && y >= f64::from(bounds.y)
-                && x < f64::from(bounds.x + bounds.width)
-                && y < f64::from(bounds.y + bounds.height)
-        }) {
+        let scroll_candidates = self.scroll_hit_index.candidates(
+            self.scroll_bounds.len(),
+            |index| {
+                let bounds = &self.scroll_bounds[index];
+                [bounds.x, bounds.y, bounds.width, bounds.height]
+            },
+            x,
+            y,
+        );
+        for bounds in scroll_candidates
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.scroll_bounds.get(index))
+            .filter(|bounds| {
+                x >= f64::from(bounds.x)
+                    && y >= f64::from(bounds.y)
+                    && x < f64::from(bounds.x + bounds.width)
+                    && y < f64::from(bounds.y + bounds.height)
+            })
+        {
             let scroll_delta = if bounds.horizontal {
                 &mut remaining_x
             } else {
@@ -765,7 +959,7 @@ impl WidgetRenderer {
 
     /// Reports whether a held pointer drag is close enough to a scroll edge to
     /// keep the native event loop ticking while the pointer stays still.
-    pub fn has_drag_autoscroll_candidate(&self) -> bool {
+    pub fn has_drag_autoscroll_candidate(&mut self) -> bool {
         let Some(drag) = self
             .pending_pointer_drag
             .as_ref()
@@ -773,10 +967,20 @@ impl WidgetRenderer {
         else {
             return false;
         };
-        self.scroll_bounds
-            .iter()
-            .rev()
-            .any(|bounds| scroll_edge_speed(bounds, drag.current_x, drag.current_y).is_some())
+        let candidates = self.scroll_hit_index.candidates(
+            self.scroll_bounds.len(),
+            |index| {
+                let bounds = &self.scroll_bounds[index];
+                [bounds.x, bounds.y, bounds.width, bounds.height]
+            },
+            drag.current_x,
+            drag.current_y,
+        );
+        candidates.into_iter().rev().any(|index| {
+            self.scroll_bounds.get(index).is_some_and(|bounds| {
+                scroll_edge_speed(bounds, drag.current_x, drag.current_y).is_some()
+            })
+        })
     }
 
     /// Advances edge scrolling for an active pointer drag. The rate scales
@@ -799,7 +1003,20 @@ impl WidgetRenderer {
         if elapsed <= 0.0 {
             return false;
         }
-        for bounds in self.scroll_bounds.iter().rev() {
+        let candidates = self.scroll_hit_index.candidates(
+            self.scroll_bounds.len(),
+            |index| {
+                let bounds = &self.scroll_bounds[index];
+                [bounds.x, bounds.y, bounds.width, bounds.height]
+            },
+            x,
+            y,
+        );
+        for bounds in candidates
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.scroll_bounds.get(index))
+        {
             let Some(speed) = scroll_edge_speed(bounds, x, y) else {
                 continue;
             };
@@ -919,12 +1136,26 @@ impl WidgetRenderer {
     /// must not activate the content underneath it.
     pub fn stop_scroll_animation_at(&mut self, x: f64, y: f64) -> bool {
         let mut stopped = false;
-        for bounds in self.scroll_bounds.iter().rev().filter(|bounds| {
-            x >= f64::from(bounds.x)
-                && y >= f64::from(bounds.y)
-                && x < f64::from(bounds.x + bounds.width)
-                && y < f64::from(bounds.y + bounds.height)
-        }) {
+        let candidates = self.scroll_hit_index.candidates(
+            self.scroll_bounds.len(),
+            |index| {
+                let bounds = &self.scroll_bounds[index];
+                [bounds.x, bounds.y, bounds.width, bounds.height]
+            },
+            x,
+            y,
+        );
+        for bounds in candidates
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.scroll_bounds.get(index))
+            .filter(|bounds| {
+                x >= f64::from(bounds.x)
+                    && y >= f64::from(bounds.y)
+                    && x < f64::from(bounds.x + bounds.width)
+                    && y < f64::from(bounds.y + bounds.height)
+            })
+        {
             let motion = bounds.motion.get();
             let moving = (motion.velocity.is_finite()
                 && motion.velocity.abs() >= self.scroll_physics.stop_velocity)
@@ -959,12 +1190,17 @@ impl WidgetRenderer {
         };
         let multiline_position = field
             .multiline
-            .then(|| self.text_area_cursor_position(&display, field.width - 24.0, caret, field.font_size))
+            .then(|| {
+                self.text_area_cursor_position(&display, field.width - 24.0, caret, field.font_size)
+            })
             .flatten();
         let x = field.x
             + 12.0
             + multiline_position.map_or_else(
-                || self.measure_text(&display[line_start..caret], field.font_size).0,
+                || {
+                    self.measure_text(&display[line_start..caret], field.font_size)
+                        .0
+                },
                 |position| position.0,
             )
             - if field.multiline {
@@ -975,7 +1211,8 @@ impl WidgetRenderer {
         let y = field.y
             + 12.0
             + if field.multiline {
-                multiline_position.map_or(line as f32 * field.font_size * 1.35, |position| position.1)
+                multiline_position
+                    .map_or(line as f32 * field.font_size * 1.35, |position| position.1)
                     - field.editor.get().vertical_scroll
             } else {
                 0.0
@@ -990,6 +1227,41 @@ impl WidgetRenderer {
         }
         let path = field.identity.clone();
         let mut next_value = field.value.clone();
+        if let Some(ranges) = field.editor.get().block_selection {
+            let text = text.replace("\r\n", "\n").replace('\r', "\n");
+            let ranges = ranges
+                .into_iter()
+                .filter(|range| range.start <= range.end && range.end <= next_value.len())
+                .collect::<Vec<_>>();
+            if !ranges.is_empty() {
+                let cursor = ranges[0].start + text.len();
+                field.editor.update(|editor| {
+                    push_text_history(
+                        &mut editor.undo,
+                        TextEditSnapshot {
+                            value: next_value.clone(),
+                            cursor: editor.cursor,
+                            anchor: editor.anchor,
+                        },
+                    );
+                    for range in ranges.iter().rev() {
+                        next_value.replace_range(range.clone(), &text);
+                    }
+                    editor.cursor = cursor.min(next_value.len());
+                    editor.anchor = editor.cursor;
+                    editor.block_selection = None;
+                    editor.block_selection_anchor = None;
+                    editor.preedit.clear();
+                    editor.preedit_cursor = None;
+                    editor.preferred_x = None;
+                    editor.redo.clear();
+                    editor.last_insert = None;
+                    editor.last_insert_cursor = None;
+                });
+                self.update_cached_value(&path, &next_value);
+                return Some((field.id, next_value));
+            }
+        }
         let normalized = if field.multiline {
             text.replace("\r\n", "\n").replace('\r', "\n")
         } else {
@@ -1030,6 +1302,8 @@ impl WidgetRenderer {
             }
             editor.cursor = start + text.len();
             editor.anchor = editor.cursor;
+            editor.block_selection = None;
+            editor.block_selection_anchor = None;
             editor.preferred_x = None;
             editor.preedit.clear();
             editor.preedit_cursor = None;
@@ -1040,8 +1314,17 @@ impl WidgetRenderer {
         Some((field.id, next_value))
     }
 
-    pub fn selected_text(&self) -> Option<String> {
+    /// Reads selected text from the focused editor without rescanning fields.
+    pub fn selected_text(&mut self) -> Option<String> {
         let field = self.focused_field()?;
+        if let Some(ranges) = field.editor.get().block_selection {
+            let rows = ranges
+                .iter()
+                .filter(|range| range.start < range.end)
+                .map(|range| field.value[range.clone()].to_owned())
+                .collect::<Vec<_>>();
+            return (!rows.is_empty()).then(|| rows.join("\n"));
+        }
         let (start, end) = selection_range(&field.editor.get(), &field.value);
         (start != end).then(|| field.value[start..end].to_owned())
     }
@@ -1055,6 +1338,36 @@ impl WidgetRenderer {
         let mut next_value = field.value.clone();
         let mut deleted = false;
         field.editor.update(|editor| {
+            if let Some(ranges) = editor.block_selection.take() {
+                editor.block_selection_anchor = None;
+                let ranges = ranges
+                    .into_iter()
+                    .filter(|range| range.start < range.end)
+                    .collect::<Vec<_>>();
+                if ranges.is_empty() {
+                    return;
+                }
+                push_text_history(
+                    &mut editor.undo,
+                    TextEditSnapshot {
+                        value: next_value.clone(),
+                        cursor: editor.cursor,
+                        anchor: editor.anchor,
+                    },
+                );
+                for range in ranges.iter().rev() {
+                    next_value.replace_range(range.clone(), "");
+                }
+                let cursor = ranges[0].start;
+                editor.cursor = cursor;
+                editor.anchor = cursor;
+                editor.block_selection_anchor = None;
+                editor.redo.clear();
+                editor.last_insert = None;
+                editor.last_insert_cursor = None;
+                deleted = true;
+                return;
+            }
             let (start, end) = selection_range(editor, &next_value);
             if start == end {
                 return;
@@ -1350,11 +1663,12 @@ impl WidgetRenderer {
     }
 
     pub(super) fn update_cached_value(&mut self, path: &crate::view::NodePath, value: &str) {
-        if let Some(field) = self
-            .text_field_bounds
-            .iter_mut()
-            .find(|field| &field.identity == path)
-        {
+        let index = self.text_field_identity_index.index_of(
+            self.text_field_bounds.len(),
+            |index| self.text_field_bounds[index].identity.clone(),
+            path,
+        );
+        if let Some(field) = index.and_then(|index| self.text_field_bounds.get_mut(index)) {
             field.value = value.to_owned();
             field
                 .editor
@@ -1362,11 +1676,16 @@ impl WidgetRenderer {
         }
     }
 
-    pub(super) fn focused_field(&self) -> Option<&TextFieldBounds> {
-        let path = self.focused_text_field.as_ref()?;
-        self.text_field_bounds
-            .iter()
-            .find(|field| &field.identity == path)
+    pub(super) fn focused_field(&mut self) -> Option<&TextFieldBounds> {
+        // This lookup is used for each key/text/IME event; build the map once
+        // per bounds frame instead of scanning all text fields per event.
+        let path = self.focused_text_field.as_ref()?.clone();
+        let index = self.text_field_identity_index.index_of(
+            self.text_field_bounds.len(),
+            |index| self.text_field_bounds[index].identity.clone(),
+            &path,
+        )?;
+        self.text_field_bounds.get(index)
     }
 }
 

@@ -23,6 +23,11 @@ int32_t ame_runtime_set_theme(AmeRuntime *runtime, int32_t theme, char **error_o
  * NULL after freeing its current value. */
 /* Compile NUL-terminated UTF-8 source. On failure, *error_out is an owned message. */
 AmeRuntime *ame_runtime_new(const char *source, char **error_out);
+/* Language edition identifiers for ame_runtime_new_with_edition. */
+#define AME_EDITION_LEGACY 0u
+#define AME_EDITION_2026 2026u
+/* Compile using an explicit language edition; invalid identifiers return NULL. */
+AmeRuntime *ame_runtime_new_with_edition(const char *source, uint32_t edition, char **error_out);
 /* Dispatch a declared action. Host actions are queued for ame_runtime_next_action.
  * Returns 1 on success, 0 on failure; error_out receives an owned diagnostic. */
 int32_t ame_runtime_invoke(AmeRuntime *runtime, const char *action, char **error_out);

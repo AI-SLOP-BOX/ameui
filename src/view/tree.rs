@@ -1,7 +1,7 @@
 use super::*;
 
 impl ViewTree {
-    pub const CURRENT_VERSION: u32 = 51;
+    pub const CURRENT_VERSION: u32 = 65;
 
     pub fn validate_version(&self) -> Result<(), UnsupportedViewTreeVersion> {
         if self.version == Self::CURRENT_VERSION {
@@ -90,6 +90,8 @@ impl ViewTree {
             ids: HashSet<ViewId>,
             paths: HashSet<NodePath>,
             selection_keys: HashMap<String, HashSet<String>>,
+            scroll_ids: HashSet<String>,
+            sync_groups: Vec<Vec<String>>,
             node_count: usize,
         }
 
@@ -122,6 +124,29 @@ impl ViewTree {
                 | ViewKind::SelectionItem { group, key, .. } => Some((group, key)),
                 _ => None,
             };
+            let scroll_id = match &node.kind {
+                ViewKind::HorizontalScrollView { id, .. } => id.as_deref(),
+                ViewKind::VirtualList { source_id, .. } => source_id.as_deref(),
+                _ => None,
+            };
+            if let Some(scroll_id) = scroll_id
+                && (scroll_id.trim().is_empty()
+                    || scroll_id.chars().count() > 128
+                    || !state.scroll_ids.insert(scroll_id.to_owned()))
+            {
+                return Err(
+                    "scroll viewport IDs must be unique and contain 1–128 characters".to_owned(),
+                );
+            }
+            if let ViewKind::SyncScroll { views, .. } = &node.kind {
+                let unique = views.iter().collect::<HashSet<_>>();
+                if views.len() < 2 || unique.len() != views.len() {
+                    return Err(
+                        "SyncScroll must name at least two distinct viewport IDs".to_owned()
+                    );
+                }
+                state.sync_groups.push(views.clone());
+            }
             if let Some((group, key)) = selection_identity
                 && !state
                     .selection_keys
@@ -185,6 +210,82 @@ impl ViewTree {
             }
 
             match &node.kind {
+                ViewKind::CardStyled {
+                    padding, spacing, ..
+                } if padding.is_some_and(|value| value > 256)
+                    || spacing.is_some_and(|value| value > 256) =>
+                {
+                    return Err(
+                        "styled Card padding and spacing must be between 0 and 256".to_owned()
+                    );
+                }
+                ViewKind::CardStyled {
+                    hover_color,
+                    hover_border_color,
+                    hover_strength,
+                    ..
+                } if [hover_color.as_deref(), hover_border_color.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .any(|value| {
+                        let Some(hex) = value.strip_prefix('#') else {
+                            return true;
+                        };
+                        hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+                    })
+                    || hover_strength.is_some_and(|value| {
+                        !value.is_finite() || !(0.0..=1.0).contains(&value)
+                    }) =>
+                {
+                    return Err("Card hover color or strength is invalid".to_owned());
+                }
+                ViewKind::CardStyled { hover_scale, .. }
+                    if hover_scale.is_some_and(|value| {
+                        !value.is_finite() || !(0.8..=1.2).contains(&value)
+                    }) =>
+                {
+                    return Err("Card hover scale must be between 0.8 and 1.2".to_owned());
+                }
+                ViewKind::CardStyled {
+                    hover_duration_ms, ..
+                } if hover_duration_ms.is_some_and(|value| !(1..=10_000).contains(&value)) => {
+                    return Err("Card hover duration must be between 1 and 10000 ms".to_owned());
+                }
+                ViewKind::CardStyled {
+                    hover_elevation, ..
+                } if hover_elevation
+                    .is_some_and(|value| !value.is_finite() || !(0.0..=64.0).contains(&value)) =>
+                {
+                    return Err("Card hover elevation must be between 0 and 64".to_owned());
+                }
+                ViewKind::Button {
+                    sort_field_binding,
+                    sort_descending_binding,
+                    ..
+                } if sort_field_binding
+                    .as_ref()
+                    .is_some_and(|binding| binding.is_empty() || binding.len() > 128)
+                    || sort_descending_binding
+                        .as_ref()
+                        .is_some_and(|binding| binding.is_empty() || binding.len() > 128)
+                    || (sort_descending_binding.is_some() && sort_field_binding.is_none()) =>
+                {
+                    return Err("Table sort button bindings are invalid".to_owned());
+                }
+                ViewKind::Button {
+                    swatch_color: Some(color),
+                    action_id,
+                    action_value,
+                    ..
+                } if color.strip_prefix('#').is_none_or(|hex| {
+                    hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+                }) || action_id.is_none()
+                    || action_value.as_ref() != Some(color) =>
+                {
+                    return Err(
+                        "ColorSwatches button color or binding action is invalid".to_owned()
+                    );
+                }
                 ViewKind::Canvas { canvas_id }
                     if canvas_id.trim().is_empty() || canvas_id.chars().count() > 128 =>
                 {
@@ -223,6 +324,18 @@ impl ViewTree {
                 } if !(1..=16).contains(columns) || *spacing > 256 => {
                     return Err("grid columns must be 1–16 and spacing at most 256".to_owned());
                 }
+                ViewKind::RelativeFrame {
+                    height,
+                    min_height,
+                    max_height,
+                } if !height.is_finite()
+                    || !(0.0..=4.0).contains(height)
+                    || min_height.is_some_and(|value| !(1..=32_768).contains(&value))
+                    || max_height.is_some_and(|value| !(1..=32_768).contains(&value))
+                    || matches!((min_height, max_height), (Some(min), Some(max)) if min > max) =>
+                {
+                    return Err("relative frame height must be a finite fraction from 0 to 4 with ordered 1–32768 pixel bounds".to_owned());
+                }
                 ViewKind::GridSpan {
                     column,
                     row,
@@ -246,6 +359,11 @@ impl ViewTree {
                     if !opacity.is_finite() || !(0.0..=1.0).contains(opacity) =>
                 {
                     return Err("opacity must be finite and between 0 and 1".to_owned());
+                }
+                ViewKind::Scale { factor, .. }
+                    if !factor.is_finite() || !(0.01..=100.0).contains(factor) =>
+                {
+                    return Err("scale factor must be finite and between 0.01 and 100".to_owned());
                 }
                 ViewKind::Positioned {
                     top,
@@ -295,7 +413,7 @@ impl ViewTree {
                         "scroll view height or command is outside the supported range".to_owned(),
                     );
                 }
-                ViewKind::HorizontalScrollView { width } if *width == 0 || *width > 32768 => {
+                ViewKind::HorizontalScrollView { width, .. } if *width == 0 || *width > 32768 => {
                     return Err(
                         "horizontal scroll view width must be between 1 and 32768".to_owned()
                     );
@@ -448,6 +566,15 @@ impl ViewTree {
                     return Err("button action values require an action ID".to_owned());
                 }
                 ViewKind::Button {
+                    icon_name: Some(name),
+                    ..
+                } if name.is_empty()
+                    || name.len() > 64
+                    || !crate::icons::names().any(|known| known == name) =>
+                {
+                    return Err(format!("button icon `{name}` is not a built-in Ame icon"));
+                }
+                ViewKind::Button {
                     tooltip: Some(text),
                     ..
                 } if text.trim().is_empty() || text.chars().count() > 512 => {
@@ -458,6 +585,7 @@ impl ViewTree {
                     selection_group,
                     selection_key,
                     selected,
+                    swatch_color,
                     ..
                 } if selection_group.is_some() != selection_key.is_some()
                     || selection_group
@@ -467,7 +595,8 @@ impl ViewTree {
                         .as_ref()
                         .is_some_and(|key| key.is_empty() || key.chars().count() > 1024)
                     || (selection_group.is_some() && action_id.is_none())
-                    || (*selected && selection_group.is_none()) =>
+                    // A color swatch derives selection from its color binding instead of a button group.
+                    || (*selected && selection_group.is_none() && swatch_color.is_none()) =>
                 {
                     return Err(
                         "selectable buttons require an action and valid group/key metadata"
@@ -526,11 +655,13 @@ impl ViewTree {
                 | ViewKind::ZStack
                 | ViewKind::SplitPane { .. }
                 | ViewKind::Grid { .. }
+                | ViewKind::Responsive { .. }
                 | ViewKind::GridSpan { .. }
                 | ViewKind::VirtualList { .. }
                 | ViewKind::Center
                 | ViewKind::Overlay { .. }
                 | ViewKind::Card
+                | ViewKind::CardStyled { .. }
                 | ViewKind::ScrollView { .. }
                 | ViewKind::HorizontalScrollView { .. } => (
                     true,
@@ -545,14 +676,20 @@ impl ViewTree {
                         None
                     },
                 ),
+                ViewKind::SyncScroll { .. } => (true, Some(1)),
                 ViewKind::Frame { .. }
+                | ViewKind::RelativeFrame { .. }
                 | ViewKind::Positioned { .. }
                 | ViewKind::Aligned { .. }
                 | ViewKind::MaxWidth { .. }
                 | ViewKind::Grow { .. }
                 | ViewKind::LayoutLimits { .. }
                 | ViewKind::Padding { .. }
-                | ViewKind::Opacity { .. } => (true, Some(1)),
+                | ViewKind::Opacity { .. }
+                | ViewKind::Scale { .. } => (true, Some(1)),
+                // The button remains the sole interaction owner; its optional
+                // child supplies layout and pixels, not a second hit target.
+                ViewKind::Button { .. } => (true, Some(1)),
                 ViewKind::DragSource { .. }
                 | ViewKind::DropTarget { .. }
                 | ViewKind::ContextMenu { .. }
@@ -570,18 +707,35 @@ impl ViewTree {
             if matches!(node.kind, ViewKind::SplitPane { .. }) && node.children.len() != 2 {
                 return Err("split pane must contain exactly two children".to_owned());
             }
+            if let ViewKind::Responsive {
+                breakpoint,
+                regular_breakpoint,
+                has_compact,
+                has_regular,
+            } = node.kind
+                && (!(1..=32_768).contains(&breakpoint)
+                    || regular_breakpoint
+                        .is_some_and(|value| value <= breakpoint || value > 32_768)
+                    || regular_breakpoint.is_some() != has_regular
+                    || node.children.len()
+                        != 1 + usize::from(has_compact) + usize::from(has_regular))
+            {
+                return Err("responsive branches or breakpoints are inconsistent".to_owned());
+            }
             if matches!(node.kind, ViewKind::ZStack) && node.children.is_empty() {
                 return Err("ZStack must contain at least one child".to_owned());
             }
             if matches!(
                 node.kind,
                 ViewKind::Frame { .. }
+                    | ViewKind::RelativeFrame { .. }
                     | ViewKind::Positioned { .. }
                     | ViewKind::Aligned { .. }
                     | ViewKind::MaxWidth { .. }
                     | ViewKind::LayoutLimits { .. }
                     | ViewKind::Padding { .. }
                     | ViewKind::Opacity { .. }
+                    | ViewKind::Scale { .. }
                     | ViewKind::DragSource { .. }
                     | ViewKind::DropTarget { .. }
                     | ViewKind::ContextMenu { .. }
@@ -672,18 +826,30 @@ impl ViewTree {
         if !self.root.identity.segments.is_empty() {
             return Err("root node identity must be empty".to_owned());
         }
+        let mut state = ValidationState {
+            ids: HashSet::new(),
+            paths: HashSet::new(),
+            selection_keys: HashMap::new(),
+            scroll_ids: HashSet::new(),
+            sync_groups: Vec::new(),
+            node_count: 0,
+        };
         walk(
             &self.root,
             check_structure.then(NodePath::default),
             check_structure,
             0,
-            &mut ValidationState {
-                ids: HashSet::new(),
-                paths: HashSet::new(),
-                selection_keys: HashMap::new(),
-                node_count: 0,
-            },
-        )
+            &mut state,
+        )?;
+        if state
+            .sync_groups
+            .iter()
+            .flatten()
+            .any(|id| !state.scroll_ids.contains(id))
+        {
+            return Err("SyncScroll references a missing scroll viewport ID".to_owned());
+        }
+        Ok(())
     }
 
     pub fn node_paths(&self) -> impl Iterator<Item = &NodePath> {

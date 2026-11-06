@@ -9,28 +9,7 @@ app LocalizedSettings {
   bind locale: String = "en";
   bind name: String = "Ame";
   bind search: String = "";
-
-  translations(locale: locale, fallback: "en") {
-    locale "en" {
-      title: "Language settings";
-      language: "Language";
-      english: "English";
-      japanese: "Japanese";
-      french: "French";
-      greeting: "Hello, {name}";
-      search_placeholder: "Search settings…";
-      save: "Save changes";
-    }
-    locale "ja" {
-      title: "言語設定";
-      language: "表示言語";
-      english: "英語";
-      japanese: "日本語";
-      greeting: "こんにちは、{name}さん";
-      search_placeholder: "設定を検索…";
-      save: "変更を保存";
-    }
-  }
+  import "strings.ame";
 
   action locale_changed;
   action search_changed;

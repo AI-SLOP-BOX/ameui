@@ -1,9 +1,138 @@
 use super::*;
 
+pub(super) fn collect_table_focus_paths(
+    node: &ViewNode,
+    inside_table: bool,
+    virtual_lists: &mut HashSet<crate::view::NodePath>,
+    cells: &mut HashSet<crate::view::NodePath>,
+) {
+    let inside_table = inside_table
+        || node
+            .accessibility
+            .as_ref()
+            .is_some_and(|properties| properties.name.as_deref() == Some("Table"));
+    if inside_table && matches!(node.kind, ViewKind::VirtualList { .. }) {
+        virtual_lists.insert(node.identity.clone());
+        for row in &node.children {
+            collect_table_text_cells(row, cells);
+        }
+    }
+    for child in &node.children {
+        collect_table_focus_paths(child, inside_table, virtual_lists, cells);
+    }
+}
+
+fn paint_table_cell_focus_ring(
+    scene: &mut Scene,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    color: Color,
+) {
+    let ring = RoundedRect::new(
+        f64::from(x - 1.0),
+        f64::from(y - 1.0),
+        f64::from(x + width + 1.0),
+        f64::from(y + height + 1.0),
+        3.0,
+    );
+    scene.stroke(
+        &vello::kurbo::Stroke::new(2.0),
+        Affine::IDENTITY,
+        color,
+        None,
+        &ring,
+    );
+}
+
+fn collect_table_text_cells(node: &ViewNode, cells: &mut HashSet<crate::view::NodePath>) {
+    if matches!(
+        node.kind,
+        ViewKind::Text(_)
+            | ViewKind::TextSized { .. }
+            | ViewKind::TextWeighted { .. }
+            | ViewKind::Title(_)
+            | ViewKind::Caption(_)
+    ) {
+        cells.insert(node.identity.clone());
+    }
+    for child in &node.children {
+        collect_table_text_cells(child, cells);
+    }
+}
+
+fn card_hover_color(value: Option<&str>) -> Option<Color> {
+    let hex = value?.strip_prefix('#')?;
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(Color::from_rgb8(
+        u8::from_str_radix(&hex[0..2], 16).ok()?,
+        u8::from_str_radix(&hex[2..4], 16).ok()?,
+        u8::from_str_radix(&hex[4..6], 16).ok()?,
+    ))
+}
+
+fn markdown_font_size(spans: &[TextSpan], theme: &Theme) -> f32 {
+    match spans.iter().find_map(|span| span.role) {
+        Some(TextRole::Title) => theme.title_font_size,
+        Some(TextRole::Caption) => theme.caption_font_size,
+        Some(TextRole::Body | TextRole::Low | TextRole::Accent) | None => theme.body_font_size,
+    }
+}
+
+fn compact_control_height(font_size: f32) -> f32 {
+    // Keep text controls dense at the default 16px body size while allowing
+    // larger theme typography enough room for its full line box.
+    (font_size * 1.35 + 4.0).max(22.0)
+}
+
 fn text_weight(kind: &ViewKind) -> TextWeight {
     match kind {
         ViewKind::TextWeighted { weight, .. } => *weight,
         _ => TextWeight::Regular,
+    }
+}
+
+fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
+    match &node.kind {
+        ViewKind::Grow { weight } => *weight as f32,
+        ViewKind::VStack
+        | ViewKind::Stack {
+            axis: StackAxis::Vertical,
+            ..
+        }
+        | ViewKind::AlignedStack {
+            axis: StackAxis::Vertical,
+            ..
+        }
+        | ViewKind::Card
+        | ViewKind::CardStyled { .. }
+        | ViewKind::DragSource { .. }
+        | ViewKind::DropTarget { .. }
+        | ViewKind::ContextMenu { .. }
+        | ViewKind::SelectionItem { .. }
+        | ViewKind::ForEach
+        | ViewKind::Conditional { .. } => node.children.iter().map(vertical_flex_grow_weight).sum(),
+        // Responsive branches are alternatives, not simultaneous children.
+        // Reserve the largest branch weight so changing width does not leave
+        // a selected branch's Grow without the height it was declared to use.
+        ViewKind::Responsive { .. } => node
+            .children
+            .iter()
+            .map(vertical_flex_grow_weight)
+            .fold(0.0, f32::max),
+        ViewKind::Center => 1.0,
+        // These wrappers have no fixed height of their own. Passing the
+        // weight through lets an inner Grow receive the ancestor's free space.
+        ViewKind::Padding { .. }
+        | ViewKind::LayoutLimits { .. }
+        | ViewKind::Opacity { .. }
+        | ViewKind::Frame { height: None, .. } => {
+            node.children.first().map_or(0.0, vertical_flex_grow_weight)
+        }
+        _ => 0.0,
     }
 }
 
@@ -17,6 +146,61 @@ fn cosmic_weight(weight: TextWeight) -> Weight {
 }
 
 impl WidgetRenderer {
+    pub(super) fn finalize_responsive_branches(
+        &mut self,
+        node: &ViewNode,
+        layout: &mut LayoutTree,
+    ) -> Result<bool, String> {
+        let mut changed = false;
+        if let ViewKind::Responsive {
+            breakpoint,
+            regular_breakpoint,
+            has_compact,
+            has_regular,
+        } = node.kind
+        {
+            let responsive_layout = *self
+                .layout_nodes
+                .get(&node.id)
+                .ok_or_else(|| "missing Responsive layout node".to_owned())?;
+            let width = layout.layout(responsive_layout)?.size.width;
+            let selected = crate::view::responsive_selected_child_index(
+                breakpoint,
+                regular_breakpoint,
+                has_compact,
+                has_regular,
+                node.children.len(),
+                width,
+            );
+            for (index, child) in node.children.iter().enumerate() {
+                let child_layout = *self
+                    .layout_nodes
+                    .get(&child.id)
+                    .ok_or_else(|| "missing Responsive branch layout node".to_owned())?;
+                let display = if index == selected {
+                    taffy::style::Display::Flex
+                } else {
+                    taffy::style::Display::None
+                };
+                changed |= layout.set_display(child_layout, display)?;
+            }
+            if let Some(child) = node.children.get(selected)
+                && let Some(child_layout) = self.layout_nodes.get(&child.id).copied()
+            {
+                let branch_height = layout.layout(child_layout)?.size.height;
+                if branch_height.is_finite() && branch_height > 0.0 {
+                    // Inactive branches stay retained for stable identity; only
+                    // the visible branch should determine the row's height.
+                    changed |= layout.set_fixed_height(responsive_layout, branch_height)?;
+                }
+            }
+        }
+        for child in &node.children {
+            changed |= self.finalize_responsive_branches(child, layout)?;
+        }
+        Ok(changed)
+    }
+
     pub(super) fn draw_pointer_drag_ghost(&mut self, scene: &mut Scene, viewport: Viewport) {
         let Some((source_width, source_height, current_x, current_y, payload)) = self
             .pending_pointer_drag
@@ -189,6 +373,20 @@ impl WidgetRenderer {
                     .iter()
                     .map(|child| self.create_layout_node_in_parent(layout, child, false))
                     .collect::<Result<Vec<_>, _>>()?;
+                if let (Some(foreground), Some(content)) = (
+                    node.children.get(1),
+                    node.children
+                        .get(1)
+                        .and_then(|center| center.children.first()),
+                ) && matches!(foreground.kind, ViewKind::Center)
+                    && let Some(content_layout) = self.layout_nodes.get(&content.id)
+                {
+                    // Overlay constructors insert an auto-sized scroll viewport here.
+                    // It stays compact for short dialogs and becomes scrollable at the cap.
+                    layout.constrain_to_parent_fraction(*content_layout, 0.92, 0.88)?;
+                }
+                // The overlay viewport and Center wrapper fill the window;
+                // the dialog nested inside Center keeps its intrinsic size.
                 for child in &children {
                     layout.set_absolute_fill(*child)?;
                 }
@@ -208,7 +406,11 @@ impl WidgetRenderer {
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
             }
-            ViewKind::ScrollView { height, .. } => {
+            ViewKind::ScrollView {
+                height,
+                auto_height,
+                ..
+            } => {
                 let children = node
                     .children
                     .iter()
@@ -217,12 +419,22 @@ impl WidgetRenderer {
                 let style = FlexStyle {
                     flex_direction: taffy::FlexDirection::Column,
                     align_items: taffy::AlignItems::STRETCH,
+                    justify_content: taffy::JustifyContent::FLEX_START,
                     size: LayoutSize {
                         // A vertical scroll region occupies its parent's width;
                         // leaving this intrinsic makes long descendants widen
                         // the scroll content and get clipped instead of wrap.
                         width: taffy::style::Dimension::percent(1.0),
-                        height: length((*height).max(1) as f32),
+                        height: if *auto_height {
+                            taffy::style::Dimension::auto()
+                        } else if *height == crate::view::OVERLAY_AUTO_SCROLL_HEIGHT {
+                            // Modal overlay scroll regions request the whole
+                            // parent and are then clamped to 88% by the
+                            // overlay layout pass.
+                            taffy::style::Dimension::percent(1.0)
+                        } else {
+                            length((*height).max(1) as f32)
+                        },
                     },
                     min_size: LayoutSize {
                         width: length(0.0),
@@ -237,7 +449,29 @@ impl WidgetRenderer {
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
             }
-            ViewKind::HorizontalScrollView { width } => {
+            ViewKind::SyncScroll { .. } => {
+                let children = node
+                    .children
+                    .iter()
+                    .map(|child| {
+                        self.create_layout_node_in_parent(layout, child, parent_is_horizontal)
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                let style = FlexStyle {
+                    flex_direction: taffy::FlexDirection::Column,
+                    size: LayoutSize {
+                        width: taffy::style::Dimension::percent(1.0),
+                        height: taffy::style::Dimension::percent(1.0),
+                    },
+                    min_size: LayoutSize {
+                        width: length(0.0),
+                        height: length(0.0),
+                    },
+                    ..Default::default()
+                };
+                self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
+            }
+            ViewKind::HorizontalScrollView { width, .. } => {
                 let children = node
                     .children
                     .iter()
@@ -302,6 +536,78 @@ impl WidgetRenderer {
                     },
                     align_items: taffy::AlignItems::STRETCH,
                     justify_content: taffy::JustifyContent::FLEX_START,
+                    flex_shrink: 0.0,
+                    flex_grow: if !parent_is_horizontal && height.is_none() {
+                        node.children.first().map_or(0.0, vertical_flex_grow_weight)
+                    } else {
+                        0.0
+                    },
+                    ..Default::default()
+                };
+                self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
+            }
+            ViewKind::TableColumnTrack { width, .. } => {
+                let width = width.map(|value| value as f32);
+                let children = node
+                    .children
+                    .iter()
+                    .map(|child| self.create_layout_node_in_parent(layout, child, false))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if let Some(child) = children.first() {
+                    layout.fill_frame_child(*child, true, false)?;
+                }
+                let style = FlexStyle {
+                    flex_direction: taffy::FlexDirection::Column,
+                    flex_basis: if width.is_none() {
+                        length(0.0)
+                    } else {
+                        length(width.unwrap_or(0.0))
+                    },
+                    min_size: LayoutSize {
+                        width: width.map_or_else(|| length(0.0), length),
+                        height: length(0.0),
+                    },
+                    align_items: taffy::AlignItems::STRETCH,
+                    ..Default::default()
+                };
+                self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
+            }
+            ViewKind::RelativeFrame {
+                height,
+                min_height,
+                max_height,
+            } => {
+                let children = node
+                    .children
+                    .iter()
+                    .map(|child| self.create_layout_node_in_parent(layout, child, false))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if let Some(child) = children.first() {
+                    layout.fill_frame_child(*child, false, true)?;
+                }
+                // Taffy resolves the fraction from a definite parent height;
+                // min/max then clamp the computed logical-pixel size.
+                let style = FlexStyle {
+                    flex_direction: taffy::FlexDirection::Column,
+                    size: LayoutSize {
+                        width: taffy::style::Dimension::auto(),
+                        height: taffy::style::Dimension::percent(*height),
+                    },
+                    min_size: LayoutSize {
+                        width: length(0.0),
+                        height: min_height
+                            .map_or_else(taffy::style::LengthPercentageAuto::auto, |value| {
+                                taffy::style::LengthPercentageAuto::length(value as f32)
+                            }),
+                    },
+                    max_size: LayoutSize {
+                        width: taffy::style::LengthPercentageAuto::auto(),
+                        height: max_height
+                            .map_or_else(taffy::style::LengthPercentageAuto::auto, |value| {
+                                taffy::style::LengthPercentageAuto::length(value as f32)
+                            }),
+                    },
+                    align_items: taffy::AlignItems::STRETCH,
                     flex_shrink: 0.0,
                     ..Default::default()
                 };
@@ -416,6 +722,11 @@ impl WidgetRenderer {
                     flex_direction: taffy::FlexDirection::Column,
                     align_items: taffy::AlignItems::STRETCH,
                     flex_shrink: 0.0,
+                    flex_grow: if parent_is_horizontal {
+                        0.0
+                    } else {
+                        node.children.first().map_or(0.0, vertical_flex_grow_weight)
+                    },
                     ..Default::default()
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
@@ -440,6 +751,11 @@ impl WidgetRenderer {
                         height: taffy::style::LengthPercentageAuto::auto(),
                     },
                     flex_shrink: 0.0,
+                    flex_grow: if parent_is_horizontal {
+                        0.0
+                    } else {
+                        node.children.first().map_or(0.0, vertical_flex_grow_weight)
+                    },
                     ..Default::default()
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
@@ -475,7 +791,7 @@ impl WidgetRenderer {
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
             }
-            ViewKind::Opacity { .. } => {
+            ViewKind::Opacity { .. } | ViewKind::Scale { .. } => {
                 let children = node
                     .children
                     .iter()
@@ -487,6 +803,11 @@ impl WidgetRenderer {
                     min_size: LayoutSize {
                         width: length(0.0),
                         height: length(0.0),
+                    },
+                    flex_grow: if parent_is_horizontal {
+                        0.0
+                    } else {
+                        node.children.first().map_or(0.0, vertical_flex_grow_weight)
                     },
                     ..Default::default()
                 };
@@ -517,6 +838,53 @@ impl WidgetRenderer {
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
             }
+            ViewKind::Responsive { .. } => {
+                if node.children.is_empty() {
+                    return Err("Responsive requires a wide branch".to_owned());
+                }
+                let children = node
+                    .children
+                    .iter()
+                    .map(|child| self.create_layout_node_in_parent(layout, child, false))
+                    .collect::<Result<Vec<_>, _>>()?;
+                for (index, child_layout) in children.iter().enumerate() {
+                    layout.set_display(
+                        *child_layout,
+                        if index + 1 == children.len() {
+                            taffy::style::Display::Flex
+                        } else {
+                            taffy::style::Display::None
+                        },
+                    )?;
+                }
+                let style = FlexStyle {
+                    flex_direction: taffy::FlexDirection::Column,
+                    align_items: taffy::AlignItems::STRETCH,
+                    justify_content: taffy::JustifyContent::FLEX_START,
+                    size: LayoutSize {
+                        width: if parent_is_horizontal {
+                            taffy::style::Dimension::auto()
+                        } else {
+                            taffy::style::Dimension::percent(1.0)
+                        },
+                        height: taffy::style::Dimension::auto(),
+                    },
+                    min_size: LayoutSize {
+                        width: length(0.0),
+                        height: length(0.0),
+                    },
+                    // A responsive child must see the width the parent offers,
+                    // not just the intrinsic width of its widest branch.
+                    flex_grow: if parent_is_horizontal {
+                        1.0
+                    } else {
+                        vertical_flex_grow_weight(node)
+                    },
+                    flex_shrink: 1.0,
+                    ..Default::default()
+                };
+                self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
+            }
             ViewKind::VStack
             | ViewKind::HStack
             | ViewKind::Stack { .. }
@@ -525,6 +893,7 @@ impl WidgetRenderer {
             | ViewKind::Grid { .. }
             | ViewKind::Center
             | ViewKind::Card
+            | ViewKind::CardStyled { .. }
             | ViewKind::DragSource { .. }
             | ViewKind::DropTarget { .. }
             | ViewKind::ContextMenu { .. }
@@ -538,8 +907,7 @@ impl WidgetRenderer {
                         ViewKind::Stack {
                             axis: StackAxis::Horizontal,
                             ..
-                        }
-                        | ViewKind::AlignedStack {
+                        } | ViewKind::AlignedStack {
                             axis: StackAxis::Horizontal,
                             ..
                         }
@@ -568,10 +936,20 @@ impl WidgetRenderer {
                     layout.fill_frame_child(*child, true, true)?;
                 }
                 let centered = matches!(&node.kind, ViewKind::Center);
-                let card = matches!(&node.kind, ViewKind::Card);
+                let card = matches!(&node.kind, ViewKind::Card | ViewKind::CardStyled { .. });
+                let vertical_grow_weight = if !parent_is_horizontal && !horizontal {
+                    node.children.iter().map(vertical_flex_grow_weight).sum()
+                } else {
+                    0.0
+                };
+                let card_spacing = match &node.kind {
+                    ViewKind::CardStyled { spacing, .. } => spacing.unwrap_or(8) as f32,
+                    _ => 8.0,
+                };
                 let stack_spacing = match &node.kind {
-                    ViewKind::Stack { spacing, .. }
-                    | ViewKind::AlignedStack { spacing, .. } => *spacing as f32,
+                    ViewKind::Stack { spacing, .. } | ViewKind::AlignedStack { spacing, .. } => {
+                        *spacing as f32
+                    }
                     ViewKind::Grid { spacing, .. } => *spacing as f32,
                     ViewKind::Wrap { item_spacing, .. } => *item_spacing as f32,
                     _ if horizontal => 10.0,
@@ -602,7 +980,10 @@ impl WidgetRenderer {
                         height: taffy::style::Dimension::auto(),
                     },
                     align_items: match &node.kind {
-                        ViewKind::AlignedStack { align_items: alignment, .. } => match alignment {
+                        ViewKind::AlignedStack {
+                            align_items: alignment,
+                            ..
+                        } => match alignment {
                             crate::view::CrossAlignment::Start => taffy::AlignItems::FLEX_START,
                             crate::view::CrossAlignment::Center => taffy::AlignItems::CENTER,
                             crate::view::CrossAlignment::End => taffy::AlignItems::FLEX_END,
@@ -636,7 +1017,7 @@ impl WidgetRenderer {
                         } else if horizontal || centered {
                             0.0
                         } else if card {
-                            12.0
+                            card_spacing
                         } else {
                             stack_spacing
                         }),
@@ -651,8 +1032,20 @@ impl WidgetRenderer {
                     },
                     flex_shrink: if is_wrap { 1.0 } else { 0.0 },
                     padding: if card {
-                        let panel_padding_x = self.theme.panel_padding_x as f32;
-                        let panel_padding_y = self.theme.panel_padding_y as f32;
+                        let panel_padding_x = match &node.kind {
+                            ViewKind::CardStyled {
+                                padding: Some(padding),
+                                ..
+                            } => *padding as f32,
+                            _ => self.theme.panel_padding_x as f32,
+                        };
+                        let panel_padding_y = match &node.kind {
+                            ViewKind::CardStyled {
+                                padding: Some(padding),
+                                ..
+                            } => *padding as f32,
+                            _ => self.theme.panel_padding_y as f32,
+                        };
                         taffy::geometry::Rect {
                             left: taffy::style::LengthPercentage::length(panel_padding_x),
                             right: taffy::style::LengthPercentage::length(panel_padding_x),
@@ -667,10 +1060,13 @@ impl WidgetRenderer {
                             bottom: taffy::style::LengthPercentage::length(0.0),
                         }
                     },
+                    // A vertical stack that contains Grow must itself receive
+                    // its share of a vertical parent's free space; otherwise
+                    // the inner Grow sees only the stack's intrinsic height.
                     flex_grow: if centered || conditional_overlay {
                         1.0
                     } else {
-                        0.0
+                        vertical_grow_weight
                     },
                     grid_template_columns: grid_columns
                         .map(|columns| vec![taffy::prelude::fr(1.0); columns])
@@ -701,7 +1097,18 @@ impl WidgetRenderer {
                 let (width, height) = if matches!(node.kind, ViewKind::SelectableText(_)) {
                     self.measure_text(text, font_size)
                 } else {
-                    self.measure_text_wrapped_weighted(text, font_size, self.text_wrap_width, text_weight(&node.kind))
+                    self.measure_text_wrapped_weighted(
+                        text,
+                        font_size,
+                        self.text_wrap_width,
+                        text_weight(&node.kind),
+                    )
+                };
+                let flex_shrink = if parent_is_horizontal { 0.0 } else { 1.0 };
+                let min_width = if parent_is_horizontal {
+                    length(width)
+                } else {
+                    length(0.0)
                 };
                 self.upsert_layout_node(
                     layout,
@@ -711,11 +1118,15 @@ impl WidgetRenderer {
                             width: length(width),
                             height: length(height),
                         },
+                        min_size: LayoutSize {
+                            width: min_width,
+                            height: length(height),
+                        },
                         max_size: LayoutSize {
                             width: taffy::style::LengthPercentageAuto::percent(1.0),
                             height: taffy::style::LengthPercentageAuto::auto(),
                         },
-                        flex_shrink: 1.0,
+                        flex_shrink,
                         ..Default::default()
                     },
                     &[],
@@ -724,7 +1135,24 @@ impl WidgetRenderer {
             }
             ViewKind::Markdown { spans } => {
                 let text = markdown_plain_text(spans);
-                let (width, height) = self.measure_text_wrapped(&text, self.theme.body_font_size, self.text_wrap_width);
+                let spacing = spans
+                    .iter()
+                    .find_map(|span| span.letter_spacing)
+                    .map(f32::from);
+                let font_family = spans.iter().find_map(|span| span.font_family.as_deref());
+                let (width, height) = self.measure_text_spaced(
+                    &text,
+                    markdown_font_size(spans, &self.theme),
+                    spacing.unwrap_or(0.0),
+                    font_family,
+                    Some(self.text_wrap_width),
+                );
+                let flex_shrink = if parent_is_horizontal { 0.0 } else { 1.0 };
+                let min_width = if parent_is_horizontal {
+                    length(width)
+                } else {
+                    length(0.0)
+                };
                 self.upsert_layout_node(
                     layout,
                     node,
@@ -733,11 +1161,15 @@ impl WidgetRenderer {
                             width: length(width),
                             height: length(height),
                         },
+                        min_size: LayoutSize {
+                            width: min_width,
+                            height: length(height),
+                        },
                         max_size: LayoutSize {
                             width: taffy::style::LengthPercentageAuto::percent(1.0),
                             height: taffy::style::LengthPercentageAuto::auto(),
                         },
-                        flex_shrink: 1.0,
+                        flex_shrink,
                         ..Default::default()
                     },
                     &[],
@@ -803,11 +1235,11 @@ impl WidgetRenderer {
                 FlexStyle {
                     size: LayoutSize {
                         width: taffy::style::Dimension::auto(),
-                        height: length((self.theme.body_font_size * 1.35 + 12.0).max(36.0)),
+                        height: length(compact_control_height(self.theme.body_font_size)),
                     },
                     min_size: LayoutSize {
                         width: length(144.0),
-                        height: length((self.theme.body_font_size * 1.35 + 12.0).max(36.0)),
+                        height: length(compact_control_height(self.theme.body_font_size)),
                     },
                     flex_grow: 1.0,
                     flex_shrink: 1.0,
@@ -851,24 +1283,110 @@ impl WidgetRenderer {
                 &[],
                 parent_is_horizontal,
             ),
-            ViewKind::Button { label, size, .. } => {
+            ViewKind::Button {
+                swatch_color: Some(_),
+                ..
+            } => self.upsert_layout_node(
+                layout,
+                node,
+                FlexStyle {
+                    size: LayoutSize {
+                        width: length(32.0),
+                        height: length(32.0),
+                    },
+                    min_size: LayoutSize {
+                        width: length(32.0),
+                        height: length(32.0),
+                    },
+                    max_size: LayoutSize {
+                        width: taffy::style::LengthPercentageAuto::length(32.0),
+                        height: taffy::style::LengthPercentageAuto::length(32.0),
+                    },
+                    flex_shrink: 0.0,
+                    ..Default::default()
+                },
+                &[],
+                parent_is_horizontal,
+            ),
+            ViewKind::Button { label, size, .. } if !node.children.is_empty() => {
+                let (_, horizontal_padding, min_height, vertical_padding) = match size {
+                    ButtonSize::Small => (0.75, 20.0, 28.0, 8.0),
+                    ButtonSize::Regular => (0.875, 28.0, 36.0, 12.0),
+                    ButtonSize::Large => (1.0, 36.0, 44.0, 16.0),
+                };
+                let children = node
+                    .children
+                    .iter()
+                    .map(|child| self.create_layout_node_in_parent(layout, child, true))
+                    .collect::<Result<Vec<_>, _>>()?;
+                self.upsert_layout_node(
+                    layout,
+                    node,
+                    FlexStyle {
+                        flex_direction: taffy::FlexDirection::Row,
+                        size: LayoutSize {
+                            width: taffy::style::Dimension::auto(),
+                            height: taffy::style::Dimension::auto(),
+                        },
+                        min_size: LayoutSize {
+                            width: length(0.0),
+                            height: length(min_height),
+                        },
+                        align_items: taffy::AlignItems::CENTER,
+                        justify_content: taffy::JustifyContent::CENTER,
+                        padding: taffy::geometry::Rect {
+                            left: taffy::style::LengthPercentage::length(horizontal_padding / 2.0),
+                            right: taffy::style::LengthPercentage::length(horizontal_padding / 2.0),
+                            top: taffy::style::LengthPercentage::length(vertical_padding / 2.0),
+                            bottom: taffy::style::LengthPercentage::length(vertical_padding / 2.0),
+                        },
+                        flex_shrink: 0.0,
+                        ..Default::default()
+                    },
+                    &children,
+                    parent_is_horizontal,
+                )
+            }
+            ViewKind::Button {
+                label,
+                size,
+                icon_name,
+                ..
+            } => {
                 // These size ratios preserve the built-in scale at the default
                 // 16px body token while letting custom themes scale button text.
-                let (font_scale, horizontal_padding, min_height, vertical_padding):
-                    (f32, f32, f32, f32) = match size {
+                let (font_scale, horizontal_padding, min_height, vertical_padding): (
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                ) = match size {
                     ButtonSize::Small => (0.75, 20.0, 28.0, 8.0),
                     ButtonSize::Regular => (0.875, 28.0, 36.0, 12.0),
                     ButtonSize::Large => (1.0, 36.0, 44.0, 16.0),
                 };
                 let font_size = self.theme.body_font_size * font_scale;
                 let height = min_height.max(font_size * 1.35 + vertical_padding);
-                let (text_width, _) = self.measure_text(label, font_size);
+                let has_visible_label =
+                    !label.is_empty() && icon_name.as_deref() != Some(label.as_str());
+                let icon_size = (height * 0.58).clamp(15.0, 24.0);
+                let icon_gap = 8.0;
+                let width = if icon_name.is_some() && !has_visible_label {
+                    // Icon-only buttons square off around the glyph.
+                    (icon_size + horizontal_padding * 0.75).max(height)
+                } else if icon_name.is_some() {
+                    let (text_width, _) = self.measure_text(label, font_size);
+                    icon_size + icon_gap + text_width + horizontal_padding
+                } else {
+                    let (text_width, _) = self.measure_text(label, font_size);
+                    text_width + horizontal_padding
+                };
                 self.upsert_layout_node(
                     layout,
                     node,
                     FlexStyle {
                         size: LayoutSize {
-                            width: length(text_width + horizontal_padding),
+                            width: length(width),
                             height: length(height),
                         },
                         flex_shrink: 0.0,
@@ -887,7 +1405,7 @@ impl WidgetRenderer {
                     FlexStyle {
                         size: LayoutSize {
                             width: length(text_width + 42.0),
-                            height: length((font_size * 1.35 + 8.0).max(32.0)),
+                            height: length(compact_control_height(font_size)),
                         },
                         flex_shrink: 0.0,
                         ..Default::default()
@@ -897,28 +1415,28 @@ impl WidgetRenderer {
                 )
             }
             ViewKind::TextField { .. } => {
-                // Keep the editable line box plus its insets intact when an app
-                // selects a larger body size in its theme block.
-                let min_height = (self.theme.body_font_size * 1.35 + 24.0).max(44.0);
+                // Share Select and Checkbox's compact line-box height so a
+                // settings row does not grow just because it contains an input.
+                let min_height = compact_control_height(self.theme.body_font_size);
                 self.upsert_layout_node(
-                layout,
-                node,
-                FlexStyle {
-                    size: LayoutSize {
-                        width: taffy::style::Dimension::auto(),
-                        height: length(min_height),
+                    layout,
+                    node,
+                    FlexStyle {
+                        size: LayoutSize {
+                            width: taffy::style::Dimension::auto(),
+                            height: length(min_height),
+                        },
+                        min_size: LayoutSize {
+                            width: length(0.0),
+                            height: length(min_height),
+                        },
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        ..Default::default()
                     },
-                    min_size: LayoutSize {
-                        width: length(0.0),
-                        height: length(min_height),
-                    },
-                    flex_grow: 1.0,
-                    flex_shrink: 1.0,
-                    ..Default::default()
-                },
-                &[],
-                parent_is_horizontal,
-            )
+                    &[],
+                    parent_is_horizontal,
+                )
             }
             ViewKind::TextArea { height, .. } => self.upsert_layout_node(
                 layout,
@@ -1131,7 +1649,12 @@ impl WidgetRenderer {
             let (width, height) = if matches!(node.kind, ViewKind::SelectableText(_)) {
                 self.measure_text(text, font_size)
             } else {
-                self.measure_text_wrapped_weighted(text, font_size, self.text_wrap_width, text_weight(&node.kind))
+                self.measure_text_wrapped_weighted(
+                    text,
+                    font_size,
+                    self.text_wrap_width,
+                    text_weight(&node.kind),
+                )
             };
             let layout_node = *self
                 .layout_nodes
@@ -1156,7 +1679,18 @@ impl WidgetRenderer {
         }
         if let ViewKind::Markdown { spans } = &node.kind {
             let text = markdown_plain_text(spans);
-            let (width, height) = self.measure_text_wrapped(&text, self.theme.body_font_size, self.text_wrap_width);
+            let spacing = spans
+                .iter()
+                .find_map(|span| span.letter_spacing)
+                .map(f32::from);
+            let font_family = spans.iter().find_map(|span| span.font_family.as_deref());
+            let (width, height) = self.measure_text_spaced(
+                &text,
+                markdown_font_size(spans, &self.theme),
+                spacing.unwrap_or(0.0),
+                font_family,
+                Some(self.text_wrap_width),
+            );
             let layout_node = *self
                 .layout_nodes
                 .get(&node.id)
@@ -1228,7 +1762,8 @@ impl WidgetRenderer {
             if !matches!(node.kind, ViewKind::SelectableText(_))
                 && available_width + 0.5 < intrinsic_width
             {
-                let (width, height) = self.measure_text_wrapped_weighted(text, font_size, available_width, weight);
+                let (width, height) =
+                    self.measure_text_wrapped_weighted(text, font_size, available_width, weight);
                 layout.upsert(
                     Some(layout_node),
                     FlexStyle {
@@ -1255,9 +1790,28 @@ impl WidgetRenderer {
                 .get(&node.id)
                 .ok_or_else(|| format!("missing text layout node for {:?}", node.id))?;
             let available_width = layout.layout(layout_node)?.size.width.max(1.0);
-            let intrinsic_width = self.measure_text(&text, self.theme.body_font_size).0;
+            let spacing = spans
+                .iter()
+                .find_map(|span| span.letter_spacing)
+                .map(f32::from);
+            let font_family = spans.iter().find_map(|span| span.font_family.as_deref());
+            let intrinsic_width = self
+                .measure_text_spaced(
+                    &text,
+                    markdown_font_size(spans, &self.theme),
+                    spacing.unwrap_or(0.0),
+                    font_family,
+                    None,
+                )
+                .0;
             if available_width + 0.5 < intrinsic_width {
-                let (width, height) = self.measure_text_wrapped(&text, self.theme.body_font_size, available_width);
+                let (width, height) = self.measure_text_spaced(
+                    &text,
+                    markdown_font_size(spans, &self.theme),
+                    spacing.unwrap_or(0.0),
+                    font_family,
+                    Some(available_width),
+                );
                 layout.upsert(
                     Some(layout_node),
                     FlexStyle {
@@ -1295,7 +1849,105 @@ impl WidgetRenderer {
     }
 
     pub(super) fn measure_text(&mut self, text: &str, font_size: f32) -> (f32, f32) {
+        if self.font_profile.is_some() {
+            return self.measure_text_spaced(text, font_size, 0.0, None, None);
+        }
         self.measure_text_weighted(text, font_size, TextWeight::Regular)
+    }
+
+    fn measure_text_spaced(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        letter_spacing: f32,
+        family_override: Option<&str>,
+        max_width: Option<f32>,
+    ) -> (f32, f32) {
+        if family_override.is_none()
+            && let Some(profile) = self.font_profile.as_ref()
+        {
+            let source = [TextSpan {
+                text: text.to_owned(),
+                style: TextSpanStyle::Plain,
+                role: None,
+                target: None,
+                letter_spacing: (letter_spacing != 0.0).then_some(letter_spacing.round() as i16),
+                font_family: None,
+                font_scale_per_mille: None,
+            }];
+            let spans = font_profile_spans(&source, profile);
+            let font_family = self.font_family.clone();
+            let mut buffer = Buffer::new(
+                &mut self.font_system,
+                Metrics::new(font_size, font_size * 1.35),
+            );
+            let runs = spans
+                .iter()
+                .map(|span| {
+                    let mut attrs =
+                        ui_font_attrs_with(span.font_family.as_deref().or(font_family.as_deref()))
+                            .letter_spacing(span.letter_spacing.unwrap_or(0) as f32);
+                    if let Some(height) = span.font_scale_per_mille {
+                        attrs = attrs.metrics(Metrics::new(
+                            font_size * f32::from(height) / 1000.0,
+                            font_size * 1.35,
+                        ));
+                    }
+                    (span.text.as_str(), attrs)
+                })
+                .collect::<Vec<_>>();
+            let default_attrs = ui_font_attrs_with(font_family.as_deref());
+            buffer.set_rich_text(runs, &default_attrs, Shaping::Advanced, None);
+            buffer.set_size(max_width.map(|width| width.max(1.0)), None);
+            buffer.set_wrap(if max_width.is_some() {
+                Wrap::WordOrGlyph
+            } else {
+                Wrap::None
+            });
+            let mut borrowed = buffer.borrow_with(&mut self.font_system);
+            let width = borrowed
+                .layout_runs()
+                .map(|run| run.line_w)
+                .fold(0.0_f32, f32::max);
+            let height = borrowed
+                .layout_runs()
+                .map(|run| run.line_height)
+                .sum::<f32>()
+                .max(font_size * 1.35);
+            return (width.max(1.0), height);
+        }
+        if letter_spacing == 0.0 && family_override.is_none() {
+            return match max_width {
+                Some(width) => self.measure_text_wrapped(text, font_size, width),
+                None => self.measure_text(text, font_size),
+            };
+        }
+        let font_family = family_override
+            .map(str::to_owned)
+            .or_else(|| self.font_family.clone());
+        let attrs = ui_font_attrs_with(font_family.as_deref()).letter_spacing(letter_spacing);
+        let mut buffer = Buffer::new(
+            &mut self.font_system,
+            Metrics::new(font_size, font_size * 1.35),
+        );
+        buffer.set_size(max_width.map(|width| width.max(1.0)), None);
+        buffer.set_wrap(if max_width.is_some() {
+            Wrap::WordOrGlyph
+        } else {
+            Wrap::None
+        });
+        buffer.set_text(text, &attrs, Shaping::Advanced, None);
+        let mut borrowed = buffer.borrow_with(&mut self.font_system);
+        let width = borrowed
+            .layout_runs()
+            .map(|run| run.line_w)
+            .fold(0.0_f32, f32::max);
+        let height = borrowed
+            .layout_runs()
+            .map(|run| run.line_height)
+            .sum::<f32>()
+            .max(font_size * 1.35);
+        (width.max(1.0), height)
     }
 
     fn measure_text_weighted(
@@ -1379,7 +2031,8 @@ impl WidgetRenderer {
         max_width: f32,
         weight: TextWeight,
     ) -> (f32, f32) {
-        let (intrinsic_width, intrinsic_height) = self.measure_text_weighted(text, font_size, weight);
+        let (intrinsic_width, intrinsic_height) =
+            self.measure_text_weighted(text, font_size, weight);
         let width = intrinsic_width.min(max_width.max(1.0));
         if intrinsic_width <= width {
             return (width, intrinsic_height);
@@ -1424,6 +2077,43 @@ impl WidgetRenderer {
         parent_y: f32,
         canvas_painter: &mut dyn FnMut(&str, &mut Scene, crate::app::CanvasBounds),
     ) -> Result<(), String> {
+        if let ViewKind::Responsive {
+            breakpoint,
+            regular_breakpoint,
+            has_compact,
+            has_regular,
+        } = node.kind
+        {
+            let layout_node = *self
+                .layout_nodes
+                .get(&node.id)
+                .ok_or_else(|| "missing computed layout node for Responsive".to_owned())?;
+            let bounds = layout.layout(layout_node)?;
+            let selected = crate::view::responsive_selected_child_index(
+                breakpoint,
+                regular_breakpoint,
+                has_compact,
+                has_regular,
+                node.children.len(),
+                bounds.size.width,
+            );
+            let child = node
+                .children
+                .get(selected)
+                .ok_or_else(|| "Responsive selected a missing branch".to_owned())?;
+            return self.paint_node(
+                scene,
+                layout,
+                child,
+                states,
+                theme,
+                assets,
+                state_context,
+                parent_x + bounds.location.x,
+                parent_y + bounds.location.y,
+                canvas_painter,
+            );
+        }
         if let ViewKind::Opacity { opacity, animation } = &node.kind {
             let child = node
                 .children
@@ -1465,6 +2155,85 @@ impl WidgetRenderer {
             scene.pop_layer();
             return result;
         }
+        if let ViewKind::Scale { factor, animation } = &node.kind {
+            let child = node
+                .children
+                .first()
+                .ok_or_else(|| "scale view is missing its child".to_owned())?;
+            let layout_node = *self
+                .layout_nodes
+                .get(&node.id)
+                .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
+            let bounds = layout.layout(layout_node)?;
+            let x = parent_x + bounds.location.x;
+            let y = parent_y + bounds.location.y;
+            let sampled_factor = self.sample_scale(&node.identity, *factor, *animation);
+
+            // Paint the subtree in isolation so one affine transform covers every
+            // primitive (including text and custom canvas output) consistently.
+            let mut child_scene = Scene::new();
+            self.paint_node(
+                &mut child_scene,
+                layout,
+                child,
+                states,
+                theme,
+                assets,
+                state_context,
+                x,
+                y,
+                canvas_painter,
+            )?;
+            let center = (
+                f64::from(x + bounds.size.width * 0.5),
+                f64::from(y + bounds.size.height * 0.5),
+            );
+            let transform = Affine::translate(center)
+                * Affine::scale(f64::from(sampled_factor))
+                * Affine::translate((-center.0, -center.1));
+            scene.append(&child_scene, Some(transform));
+            return Ok(());
+        }
+        if let ViewKind::CardStyled {
+            hover_scale: Some(hover_scale),
+            ..
+        } = &node.kind
+        {
+            let layout_node = *self
+                .layout_nodes
+                .get(&node.id)
+                .ok_or_else(|| "missing computed layout node for hover-scaled Card".to_owned())?;
+            let bounds = layout.layout(layout_node)?;
+            let x = parent_x + bounds.location.x;
+            let y = parent_y + bounds.location.y;
+            let progress = self.sample_card_hover(&node.identity);
+            let sampled_scale = 1.0 + (*hover_scale - 1.0) * progress;
+
+            // Keep the card's layout and pointer bounds stable; only the painted
+            // subtree follows the hover tween, matching the standalone Scale API.
+            let mut card_scene = Scene::new();
+            self.paint_node_uncached(
+                &mut card_scene,
+                layout,
+                node,
+                states,
+                theme,
+                assets,
+                state_context,
+                parent_x,
+                parent_y,
+                canvas_painter,
+            )?;
+            let center = (
+                f64::from(x + bounds.size.width * 0.5),
+                f64::from(y + bounds.size.height * 0.5),
+            );
+            let transform = Affine::translate(center)
+                * Affine::scale(f64::from(sampled_scale))
+                * Affine::translate((-center.0, -center.1));
+            scene.append(&card_scene, Some(transform));
+            return Ok(());
+        }
         if self.inspector_enabled
             || self.accessibility_enabled
             || !self.cacheable_scene_paths.contains(&node.identity)
@@ -1493,6 +2262,12 @@ impl WidgetRenderer {
             .is_some_and(|entry| {
                 entry.node == *node
                     && entry.parent_origin == (parent_x.to_bits(), parent_y.to_bits())
+                    // Cached scenes contain absolute paint coordinates. A
+                    // resize can move a centered child without changing its
+                    // parent origin or size, so its local layout position is
+                    // part of the cache identity too (notably for SVG leaves).
+                    && entry.layout_location
+                        == (bounds.location.x.to_bits(), bounds.location.y.to_bits())
                     && entry.size == (bounds.size.width.to_bits(), bounds.size.height.to_bits())
                     && entry.theme == *theme
                     && entry.scale_bits == self.scale_factor.to_bits()
@@ -1538,6 +2313,7 @@ impl WidgetRenderer {
             NodeSceneCacheEntry {
                 node: node.clone(),
                 parent_origin: (parent_x.to_bits(), parent_y.to_bits()),
+                layout_location: (bounds.location.x.to_bits(), bounds.location.y.to_bits()),
                 size: (bounds.size.width.to_bits(), bounds.size.height.to_bits()),
                 theme: *theme,
                 scale_bits: self.scale_factor.to_bits(),
@@ -1634,6 +2410,7 @@ impl WidgetRenderer {
             });
         }
         match &node.kind {
+            ViewKind::SyncScroll { .. } => {}
             ViewKind::Canvas { canvas_id } => {
                 let (clip_x, clip_y, clip_width, clip_height) = self.active_clips.iter().fold(
                     (x, y, bounds.size.width, bounds.size.height),
@@ -1662,6 +2439,8 @@ impl WidgetRenderer {
                         clip_height,
                         scale_factor: self.scale_factor,
                     };
+                    let index = self.canvas_bounds.len();
+                    self.canvas_by_id.insert(canvas_id.clone(), index);
                     self.canvas_bounds.push((canvas_id.clone(), canvas_bounds));
                     let clip_rect = Rect::new(
                         f64::from(clip_x),
@@ -1678,6 +2457,40 @@ impl WidgetRenderer {
                 let [base, foreground] = node.children.as_slice() else {
                     return Err("overlay requires exactly a base and foreground child".to_owned());
                 };
+                if dismiss_action_id.is_some() {
+                    self.painted_modal_paths.push(node.identity.clone());
+                    if !self
+                        .modal_focus_returns
+                        .iter()
+                        .any(|(identity, _)| identity == &node.identity)
+                    {
+                        let focused_target = self
+                            .focused_text_field
+                            .as_ref()
+                            .map(|identity| (identity, 0_u8))
+                            .or_else(|| self.focused_button.as_ref().map(|identity| (identity, 1)))
+                            .or_else(|| self.focused_slider.as_ref().map(|identity| (identity, 2)))
+                            .or_else(|| {
+                                self.focused_split_pane
+                                    .as_ref()
+                                    .map(|identity| (identity, 3))
+                            })
+                            .or_else(|| {
+                                self.focused_drag_source
+                                    .as_ref()
+                                    .map(|identity| (identity, 4))
+                            })
+                            .map(|(identity, kind)| crate::widgets::ModalFocusTarget {
+                                identity: identity.clone(),
+                                is_text_field: kind == 0,
+                                is_slider: kind == 2,
+                                is_split_pane: kind == 3,
+                                is_drag_source: kind == 4,
+                            });
+                        self.modal_focus_returns
+                            .push((node.identity.clone(), focused_target));
+                    }
+                }
                 self.paint_node(
                     scene,
                     layout,
@@ -1699,7 +2512,9 @@ impl WidgetRenderer {
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
-                    Color::from_rgba8(0, 0, 0, 128),
+                    // Keep the modal scrim at the documented 55% dim level so
+                    // foreground contrast stays consistent across dialogs.
+                    Color::from_rgba8(0, 0, 0, 140),
                     None,
                     &scrim,
                 );
@@ -1707,6 +2522,8 @@ impl WidgetRenderer {
                 // order, so clicks and keyboard navigation cannot pass behind it.
                 if !self.preserve_interaction_metadata {
                     self.canvas_bounds.clear();
+                    self.canvas_by_id.clear();
+                    self.canvas_hit_index.invalidate();
                     self.button_bounds.clear();
                     self.slider_bounds.clear();
                     self.select_bounds.clear();
@@ -1718,14 +2535,78 @@ impl WidgetRenderer {
                     self.scroll_bounds.clear();
                     self.overlay_dismiss_bounds.clear();
                     if dismiss_action_id.is_some() {
-                        let content = foreground.children.first().ok_or_else(|| {
+                        // The centered foreground wraps the dialog in an auto
+                        // scroll region so long content stays scrollable; the
+                        // dismiss target must be the dialog itself, not the
+                        // full-width scroll row.
+                        let mut content = foreground.children.first().ok_or_else(|| {
                             "overlay foreground is missing its centered content".to_owned()
                         })?;
+                        // Walk past the scroll region and the centering grow
+                        // spacers to the dialog itself.
+                        loop {
+                            let next = match &content.kind {
+                                crate::view::ViewKind::ScrollView { .. }
+                                | crate::view::ViewKind::HorizontalScrollView { .. } => content
+                                    .children
+                                    .iter()
+                                    .find(|child| {
+                                        !matches!(
+                                            child.kind,
+                                            crate::view::ViewKind::Grow { .. }
+                                                | crate::view::ViewKind::Spacer
+                                        )
+                                    })
+                                    .or_else(|| content.children.first()),
+                                crate::view::ViewKind::Grow { .. }
+                                | crate::view::ViewKind::Aligned { .. } => {
+                                    content.children.iter().find(|child| {
+                                        !matches!(child.kind, crate::view::ViewKind::Spacer)
+                                    })
+                                }
+                                _ => None,
+                            };
+                            let Some(next) = next else {
+                                break;
+                            };
+                            content = next;
+                        }
                         let content_node =
                             *self.layout_nodes.get(&content.id).ok_or_else(|| {
                                 format!("missing overlay content layout node for {:?}", content.id)
                             })?;
                         let content_bounds = layout.layout(content_node)?;
+                        // Layout locations are parent-relative; the descent
+                        // above crosses nested wrappers, so accumulate the
+                        // ancestor offsets to reach absolute dialog bounds.
+                        fn descend_offset(
+                            renderer: &WidgetRenderer,
+                            node: &crate::view::ViewNode,
+                            layout: &crate::layout::LayoutTree,
+                            target: crate::view::ViewId,
+                            offset: (f32, f32),
+                        ) -> Option<(f32, f32)> {
+                            let node_id = *renderer.layout_nodes.get(&node.id)?;
+                            let bounds = layout.layout(node_id).ok()?;
+                            let next = (offset.0 + bounds.location.x, offset.1 + bounds.location.y);
+                            if node.id == target {
+                                return Some(next);
+                            }
+                            for child in &node.children {
+                                if let Some(found) =
+                                    descend_offset(renderer, child, layout, target, next)
+                                {
+                                    return Some(found);
+                                }
+                            }
+                            None
+                        }
+                        let (offset_x, offset_y) =
+                            descend_offset(self, foreground, layout, content.id, (0.0, 0.0))
+                                .ok_or_else(|| {
+                                    "overlay content node is missing from the foreground tree"
+                                        .to_owned()
+                                })?;
                         self.overlay_dismiss_bounds.push(OverlayDismissBounds {
                             id: node.id,
                             identity: node.identity.clone(),
@@ -1733,8 +2614,8 @@ impl WidgetRenderer {
                             y,
                             width: bounds.size.width,
                             height: bounds.size.height,
-                            content_x: x + content_bounds.location.x,
-                            content_y: y + content_bounds.location.y,
+                            content_x: x + offset_x,
+                            content_y: y + offset_y,
                             content_width: content_bounds.size.width,
                             content_height: content_bounds.size.height,
                         });
@@ -2165,16 +3046,20 @@ impl WidgetRenderer {
             | ViewKind::Positioned { .. }
             | ViewKind::Grid { .. }
             | ViewKind::GridSpan { .. }
+            | ViewKind::Responsive { .. }
             | ViewKind::Center
             | ViewKind::Card
+            | ViewKind::CardStyled { .. }
             | ViewKind::Spacer
             | ViewKind::Frame { .. }
+            | ViewKind::RelativeFrame { .. }
             | ViewKind::Grow { .. }
             | ViewKind::Aligned { .. }
             | ViewKind::MaxWidth { .. }
             | ViewKind::LayoutLimits { .. }
             | ViewKind::Padding { .. }
             | ViewKind::Opacity { .. }
+            | ViewKind::Scale { .. }
             | ViewKind::DragSource { .. }
             | ViewKind::DropTarget { .. }
             | ViewKind::ContextMenu { .. }
@@ -2243,6 +3128,7 @@ impl WidgetRenderer {
                         } => {
                             self.selection_bounds.push(super::SelectionBounds {
                                 id: node.id,
+                                identity: node.identity.clone(),
                                 group: group.clone(),
                                 key: key.clone(),
                                 x,
@@ -2283,29 +3169,176 @@ impl WidgetRenderer {
                         _ => {}
                     }
                 }
-                if matches!(&node.kind, ViewKind::Card) {
-                    let border = RoundedRect::new(
+                if matches!(&node.kind, ViewKind::Card | ViewKind::CardStyled { .. }) {
+                    self.card_bounds.push(CardBounds {
+                        identity: node.identity.clone(),
+                        hover_duration_ms: match &node.kind {
+                            ViewKind::CardStyled {
+                                hover_duration_ms, ..
+                            } => hover_duration_ms.unwrap_or(140),
+                            _ => 140,
+                        },
+                        hover_easing: match &node.kind {
+                            ViewKind::CardStyled { hover_easing, .. } => {
+                                hover_easing.unwrap_or(crate::view::Easing::EaseOut)
+                            }
+                            _ => crate::view::Easing::EaseOut,
+                        },
+                        x,
+                        y,
+                        width: bounds.size.width,
+                        height: bounds.size.height,
+                        clips: self.active_clips.clone(),
+                    });
+                    // Paint the hover cue between the surface and children so
+                    // it cannot tint text, icons, or other card content.
+                    let (
+                        hover_color_override,
+                        hover_border_color_override,
+                        hover_strength,
+                        background,
+                        border_color,
+                        radius,
+                        border_enabled,
+                        hover_elevation,
+                    ) = match &node.kind {
+                        ViewKind::CardStyled {
+                            hover_color,
+                            hover_border_color,
+                            hover_elevation,
+                            hover_strength,
+                            background_color,
+                            border_color,
+                            radius,
+                            border,
+                            ..
+                        } => (
+                            card_hover_color(hover_color.as_deref()),
+                            card_hover_color(hover_border_color.as_deref()),
+                            hover_strength.unwrap_or(1.0).clamp(0.0, 1.0),
+                            card_hover_color(background_color.as_deref()).unwrap_or(theme.surface),
+                            card_hover_color(border_color.as_deref())
+                                .unwrap_or(theme.surface_border),
+                            radius.unwrap_or(theme.panel_radius as f32) as f64,
+                            border.unwrap_or(true),
+                            hover_elevation.unwrap_or(3.0).clamp(0.0, 64.0),
+                        ),
+                        _ => (
+                            None,
+                            None,
+                            1.0,
+                            theme.surface,
+                            theme.surface_border,
+                            theme.panel_radius,
+                            true,
+                            3.0,
+                        ),
+                    };
+                    // Apply one multiplier to all three hover cues so a softer
+                    // setting does not leave a disproportionately strong rim.
+                    let hover_alpha = self.sample_card_hover(&node.identity) * hover_strength;
+                    // Cards are layout containers, not tab stops. Reflect focus
+                    // from an interactive descendant on the containing surface.
+                    let focused_within = [
+                        self.focused_text_field.as_ref(),
+                        self.focused_button.as_ref(),
+                        self.focused_slider.as_ref(),
+                        self.focused_split_pane.as_ref(),
+                        self.focused_drag_source.as_ref(),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .any(|focused| {
+                        focused.segments.len() > node.identity.segments.len()
+                            && focused.segments.starts_with(&node.identity.segments)
+                    });
+                    let feedback_alpha = if focused_within { 1.0 } else { hover_alpha };
+                    // Surface overrides only the base paint; Card and Surface share layout and hover behavior.
+                    let inset: f32 = if border_enabled { 1.0 } else { 0.0 };
+                    let border_shape = RoundedRect::new(
                         f64::from(x),
                         f64::from(y),
                         f64::from(x + bounds.size.width),
                         f64::from(y + bounds.size.height),
-                        theme.panel_radius + 1.0,
+                        radius + 1.0,
                     );
                     let card = RoundedRect::new(
-                        f64::from(x + 1.0),
-                        f64::from(y + 1.0),
-                        f64::from(x + bounds.size.width - 1.0),
-                        f64::from(y + bounds.size.height - 1.0),
-                        theme.panel_radius,
+                        f64::from(x + inset),
+                        f64::from(y + inset),
+                        f64::from(x + bounds.size.width - inset),
+                        f64::from(y + bounds.size.height - inset),
+                        (radius - f64::from(inset)).max(0.0),
                     );
-                    scene.fill(
-                        Fill::NonZero,
-                        Affine::IDENTITY,
-                        theme.surface_border,
-                        None,
-                        &border,
-                    );
-                    scene.fill(Fill::NonZero, Affine::IDENTITY, theme.surface, None, &card);
+                    if border_enabled {
+                        scene.fill(
+                            Fill::NonZero,
+                            Affine::IDENTITY,
+                            border_color,
+                            None,
+                            &border_shape,
+                        );
+                    }
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, background, None, &card);
+                    if feedback_alpha > 0.0 && hover_elevation > 0.0 {
+                        // Keep the old 3px shadow as the omitted-value default;
+                        // scale offset, opacity, and blur together for explicit elevations.
+                        let shadow_offset = f64::from(hover_elevation * 0.5);
+                        let shadow_alpha =
+                            (36.0 * (hover_elevation / 3.0).min(2.0) * feedback_alpha).round()
+                                as u8;
+                        let shadow = Rect::new(
+                            f64::from(x),
+                            f64::from(y) + shadow_offset,
+                            f64::from(x + bounds.size.width),
+                            f64::from(y + bounds.size.height) + shadow_offset,
+                        );
+                        scene.draw_blurred_rounded_rect(
+                            Affine::IDENTITY,
+                            shadow,
+                            Color::from_rgba8(0, 0, 0, shadow_alpha),
+                            theme.panel_radius,
+                            f64::from(hover_elevation),
+                        );
+                        let selection = if focused_within {
+                            theme.focus_ring
+                        } else {
+                            hover_color_override.unwrap_or(theme.selection)
+                        }
+                        .to_rgba8();
+                        scene.fill(
+                            Fill::NonZero,
+                            Affine::IDENTITY,
+                            Color::from_rgba8(
+                                selection.r,
+                                selection.g,
+                                selection.b,
+                                (f32::from(selection.a) * feedback_alpha * 0.35).round() as u8,
+                            ),
+                            None,
+                            &card,
+                        );
+                        let outline = if focused_within {
+                            theme.focus_ring
+                        } else {
+                            hover_border_color_override.unwrap_or(theme.accent)
+                        }
+                        .to_rgba8();
+                        scene.stroke(
+                            &vello::kurbo::Stroke::new(if focused_within { 2.0 } else { 1.25 }),
+                            Affine::IDENTITY,
+                            Color::from_rgba8(
+                                outline.r,
+                                outline.g,
+                                outline.b,
+                                (f32::from(outline.a)
+                                    * if focused_within { 1.0 } else { 150.0 / 255.0 }
+                                    * feedback_alpha)
+                                    .round() as u8,
+                            ),
+                            None,
+                            &border_shape,
+                        );
+                    }
                 }
                 for child in &node.children {
                     self.paint_node(
@@ -2435,7 +3468,7 @@ impl WidgetRenderer {
                 y,
                 bounds.size.width,
                 bounds.size.height,
-                theme.body_font_size,
+                markdown_font_size(spans, theme),
                 theme,
             ),
             ViewKind::Text(text)
@@ -2468,6 +3501,11 @@ impl WidgetRenderer {
                     _ => (theme.body_font_size, theme.text),
                 };
                 let selectable = matches!(node.kind, ViewKind::SelectableText(_));
+                let table_cell = self.table_cell_paths.contains(&node.identity)
+                    && self
+                        .active_scroll_paths
+                        .iter()
+                        .any(|path| self.table_virtual_list_paths.contains(path));
                 if selectable && !self.preserve_interaction_metadata {
                     let editor = states
                         .state_for(&node.identity, TextEditorState::default())
@@ -2476,9 +3514,7 @@ impl WidgetRenderer {
                     let editor_value = editor.get();
                     let (start, end) = selection_range(&editor_value, text);
                     if self.focused_text_field.as_ref() == Some(&node.identity) && start < end {
-                        let left = self
-                            .measure_text(&text[..start], theme.body_font_size)
-                            .0;
+                        let left = self.measure_text(&text[..start], theme.body_font_size).0;
                         let selected = self
                             .measure_text(&text[start..end], theme.body_font_size)
                             .0
@@ -2505,6 +3541,8 @@ impl WidgetRenderer {
                         value: text.clone(),
                         multiline: false,
                         editable: false,
+                        password: false,
+                        allow_reveal: false,
                         font_size: theme.body_font_size,
                         editor,
                         x: x - 11.0,
@@ -2522,6 +3560,23 @@ impl WidgetRenderer {
                         is_drag_source: false,
                     });
                 }
+                if table_cell && !self.preserve_interaction_metadata {
+                    self.table_cell_bounds.push(TableCellBounds {
+                        identity: node.identity.clone(),
+                        x,
+                        y,
+                        width: bounds.size.width,
+                        height: bounds.size.height,
+                    });
+                    self.focus_order.push(FocusTarget {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        is_text_field: false,
+                        is_slider: false,
+                        is_split_pane: false,
+                        is_drag_source: false,
+                    });
+                }
                 if let ViewKind::TextWeighted { weight, .. } = &node.kind {
                     let style = match *weight {
                         TextWeight::Regular => TextSpanStyle::Plain,
@@ -2531,7 +3586,15 @@ impl WidgetRenderer {
                     };
                     self.draw_styled_text_with_scroll(
                         scene,
-                        &[TextSpan { text: text.clone(), style, target: None }],
+                        &[TextSpan {
+                            text: text.clone(),
+                            style,
+                            role: None,
+                            target: None,
+                            letter_spacing: None,
+                            font_family: None,
+                            font_scale_per_mille: None,
+                        }],
                         x + 1.0,
                         y,
                         bounds.size.width,
@@ -2541,6 +3604,9 @@ impl WidgetRenderer {
                         Wrap::WordOrGlyph,
                         Scroll::default(),
                         None,
+                        Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+                            bounds.size.height * self.scale_factor,
+                        ))),
                     );
                 } else {
                     self.draw_text(
@@ -2552,7 +3618,21 @@ impl WidgetRenderer {
                         bounds.size.height,
                         font_size,
                         color,
-                        if selectable { Wrap::None } else { Wrap::WordOrGlyph },
+                        if selectable || bounds.size.width <= font_size * 4.0 {
+                            Wrap::None
+                        } else {
+                            Wrap::WordOrGlyph
+                        },
+                    );
+                }
+                if table_cell && self.focused_button.as_ref() == Some(&node.identity) {
+                    paint_table_cell_focus_ring(
+                        scene,
+                        x,
+                        y,
+                        bounds.size.width,
+                        bounds.size.height,
+                        theme.focus_ring,
                     );
                 }
             }
@@ -2830,9 +3910,19 @@ impl WidgetRenderer {
                 let scale = self.scale_factor;
                 let pixel_width = ((*width as f32 * scale).ceil() as u32).max(1);
                 let pixel_height = ((*height as f32 * scale).ceil() as u32).max(1);
-                let image = self
-                    .image_decoder
-                    .decode(source, pixel_width, pixel_height, *fit)?;
+                let animated = self.image_decoder.decode_animated_frame(
+                    source,
+                    pixel_width,
+                    pixel_height,
+                    *fit,
+                )?;
+                let image = if let Some(image) = animated {
+                    self.active_animated_images = true;
+                    image
+                } else {
+                    self.image_decoder
+                        .decode(source, pixel_width, pixel_height, *fit)?
+                };
                 let transform = Affine::translate((f64::from(x), f64::from(y)))
                     * Affine::scale(1.0 / f64::from(scale));
                 scene.draw_image(&ImageBrush::new(image), transform);
@@ -2928,13 +4018,17 @@ impl WidgetRenderer {
             }
             ViewKind::Button {
                 label,
+                icon_name,
                 tone,
                 size,
                 tooltip,
                 disabled,
                 selection_group,
                 selection_key,
+                action_id,
+                action_value,
                 selected,
+                swatch_color,
                 ..
             } => {
                 let (font_size, corner_radius) = match size {
@@ -2957,22 +4051,39 @@ impl WidgetRenderer {
                 );
                 let focused = !disabled && self.focused_button.as_ref() == Some(&node.identity);
                 if focused {
-                    let ring = RoundedRect::new(
-                        f64::from(x - 3.0),
-                        f64::from(y - 3.0),
-                        f64::from(x + bounds.size.width + 3.0),
-                        f64::from(y + bounds.size.height + 3.0),
-                        corner_radius + 2.0,
-                    );
-                    scene.fill(
-                        Fill::NonZero,
-                        Affine::IDENTITY,
-                        theme.focus_ring,
-                        None,
-                        &ring,
-                    );
+                    if swatch_color.is_some() {
+                        let ring = vello::kurbo::Circle::new(
+                            (
+                                f64::from(x + bounds.size.width * 0.5),
+                                f64::from(y + bounds.size.height * 0.5),
+                            ),
+                            f64::from(bounds.size.width * 0.5 + 3.0),
+                        );
+                        scene.stroke(
+                            &vello::kurbo::Stroke::new(2.0),
+                            Affine::IDENTITY,
+                            theme.focus_ring,
+                            None,
+                            &ring,
+                        );
+                    } else {
+                        let ring = RoundedRect::new(
+                            f64::from(x - 3.0),
+                            f64::from(y - 3.0),
+                            f64::from(x + bounds.size.width + 3.0),
+                            f64::from(y + bounds.size.height + 3.0),
+                            corner_radius + 2.0,
+                        );
+                        scene.fill(
+                            Fill::NonZero,
+                            Affine::IDENTITY,
+                            theme.focus_ring,
+                            None,
+                            &ring,
+                        );
+                    }
                 }
-                let fill = if *disabled {
+                let mut fill = if *disabled {
                     theme.disabled_button
                 } else if pressed.get() {
                     match tone {
@@ -2999,7 +4110,69 @@ impl WidgetRenderer {
                         }
                     }
                 };
-                scene.fill(Fill::NonZero, Affine::IDENTITY, fill, None, &rect);
+                let rating_preview = tooltip
+                    .as_deref()
+                    .and_then(parse_rating_tooltip)
+                    .and_then(|(rating, _)| {
+                        let mut group = node.identity.clone();
+                        group.segments.pop();
+                        self.hovered_rating_values
+                            .get(&group)
+                            .map(|hovered| rating <= *hovered)
+                    })
+                    .unwrap_or(false);
+                if rating_preview && !disabled {
+                    fill = theme.accent_hover;
+                }
+                if let Some(swatch_color) = swatch_color.as_deref() {
+                    let Some(color) = card_hover_color(Some(swatch_color)) else {
+                        return Err("invalid ColorSwatches color in view tree".to_owned());
+                    };
+                    let center = (
+                        f64::from(x + bounds.size.width * 0.5),
+                        f64::from(y + bounds.size.height * 0.5),
+                    );
+                    let dot = vello::kurbo::Circle::new(center, 10.0);
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, color, None, &dot);
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.0),
+                        Affine::IDENTITY,
+                        theme.surface_border,
+                        None,
+                        &dot,
+                    );
+                    if *selected {
+                        // Keep selection distinguishable from the swatch hue,
+                        // including colors that are already close to the accent.
+                        let outer = vello::kurbo::Circle::new(center, 14.0);
+                        let inner = vello::kurbo::Circle::new(center, 12.0);
+                        scene.stroke(
+                            &vello::kurbo::Stroke::new(2.0),
+                            Affine::IDENTITY,
+                            theme.surface,
+                            None,
+                            &outer,
+                        );
+                        scene.stroke(
+                            &vello::kurbo::Stroke::new(2.0),
+                            Affine::IDENTITY,
+                            theme.accent,
+                            None,
+                            &inner,
+                        );
+                    } else if hovered.get() && !disabled {
+                        let hover_ring = vello::kurbo::Circle::new(center, 14.0);
+                        scene.stroke(
+                            &vello::kurbo::Stroke::new(2.0),
+                            Affine::IDENTITY,
+                            theme.accent_hover,
+                            None,
+                            &hover_ring,
+                        );
+                    }
+                } else {
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, fill, None, &rect);
+                }
                 if !self.preserve_interaction_metadata {
                     self.button_bounds.push(ButtonBounds {
                         id: node.id,
@@ -3010,6 +4183,8 @@ impl WidgetRenderer {
                         tooltip: tooltip.clone(),
                         selection_group: selection_group.clone(),
                         selection_key: selection_key.clone(),
+                        action_id: action_id.clone(),
+                        action_value: action_value.clone(),
                         x,
                         y,
                         width: bounds.size.width,
@@ -3027,7 +4202,11 @@ impl WidgetRenderer {
                         is_drag_source: false,
                     });
                 }
-                let (text_width, text_height) = self.measure_text(label, font_size);
+                let preview_label = if rating_preview { "★" } else { label };
+                let has_visible_label = !label.is_empty()
+                    && icon_name.as_deref() != Some(label.as_str())
+                    && !rating_preview;
+                let (text_width, text_height) = self.measure_text(preview_label, font_size);
                 let label_color = if *disabled {
                     theme.disabled_text
                 } else {
@@ -3037,17 +4216,88 @@ impl WidgetRenderer {
                         ButtonTone::Destructive => theme.destructive_text,
                     }
                 };
-                self.draw_text(
-                    scene,
-                    label,
-                    x + (bounds.size.width - text_width) / 2.0,
-                    y + (bounds.size.height - text_height) / 2.0,
-                    text_width + 2.0,
-                    text_height + 2.0,
-                    font_size,
-                    label_color,
-                    Wrap::None,
-                );
+                if node.children.is_empty() && swatch_color.is_none() {
+                    if let Some(icon_name) = icon_name.as_deref().filter(|_| !rating_preview) {
+                        // Icon-only buttons use the glyph as the whole content;
+                        // icon+label buttons center both as one row.
+                        let button_width = bounds.size.width;
+                        let icon_size = ((bounds.size.height * 0.58).clamp(15.0, 24.0)
+                            * self.scale_factor)
+                            .ceil() as u32;
+                        let icon_image = crate::icons::svg_tinted(
+                            icon_name,
+                            icon_size.max(1),
+                            label_color.to_rgba8().to_u8_array(),
+                        )
+                        .and_then(|source| {
+                            self.svg_rasterizer
+                                .rasterize(
+                                    &source,
+                                    icon_size.max(1),
+                                    icon_size.max(1),
+                                    crate::view::ImageFit::Contain,
+                                )
+                                .ok()
+                        });
+                        let gap = 8.0;
+                        let content_width = icon_size as f32
+                            + if has_visible_label {
+                                gap + text_width
+                            } else {
+                                0.0
+                            };
+                        let content_x = x + (button_width - content_width) * 0.5;
+                        if let Some(image) = icon_image {
+                            let transform = Affine::translate((
+                                f64::from(content_x),
+                                f64::from(y + (bounds.size.height - icon_size as f32) * 0.5),
+                            )) * Affine::scale(1.0 / f64::from(self.scale_factor));
+                            scene.draw_image(&ImageBrush::new(image), transform);
+                        }
+                        if has_visible_label {
+                            self.draw_text(
+                                scene,
+                                preview_label,
+                                content_x + icon_size as f32 + gap,
+                                y + (bounds.size.height - text_height) / 2.0,
+                                text_width + 2.0,
+                                text_height + 2.0,
+                                font_size,
+                                label_color,
+                                Wrap::None,
+                            );
+                        }
+                    } else {
+                        self.draw_text(
+                            scene,
+                            preview_label,
+                            x + (bounds.size.width - text_width) / 2.0,
+                            y + (bounds.size.height - text_height) / 2.0,
+                            text_width + 2.0,
+                            text_height + 2.0,
+                            font_size,
+                            label_color,
+                            Wrap::None,
+                        );
+                    }
+                } else {
+                    // The button owns the background and hit target; the child
+                    // view supplies only the visual content inside its padding.
+                    for child in &node.children {
+                        self.paint_node(
+                            scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas_painter,
+                        )?;
+                    }
+                }
                 if tooltip.is_some()
                     && self.visible_tooltip.as_ref() == Some(&node.identity)
                     && let Some(tooltip_text) = tooltip
@@ -3219,6 +4469,8 @@ impl WidgetRenderer {
                         tooltip: None,
                         selection_group: None,
                         selection_key: None,
+                        action_id: None,
+                        action_value: None,
                         x,
                         y,
                         width: bounds.size.width,
@@ -3261,6 +4513,7 @@ impl WidgetRenderer {
                 value, placeholder, ..
             } => {
                 let multiline = matches!(&node.kind, ViewKind::TextArea { .. });
+                let password = matches!(&node.kind, ViewKind::TextField { password: true, .. });
                 let invalid = matches!(&node.kind, ViewKind::TextField { invalid: true, .. });
                 let editor = states
                     .state_for(&node.identity, TextEditorState::default())
@@ -3316,8 +4569,18 @@ impl WidgetRenderer {
                     &field_rect,
                 );
                 let mut editor_value = editor.get();
-                let (display_value, caret) = compose_preedit(value, &editor_value);
-                let caret_index = clamp_boundary(&display_value, caret);
+                let (raw_display_value, raw_caret) = compose_preedit(value, &editor_value);
+                let visible_secret = password && editor_value.password_revealed;
+                let masked = password && !visible_secret;
+                let (display_value, caret_index) = if masked {
+                    let prefix =
+                        &raw_display_value[..clamp_boundary(&raw_display_value, raw_caret)];
+                    let masked = crate::widgets::mask_password_value(&raw_display_value);
+                    (masked, "•".repeat(prefix.graphemes(true).count()).len())
+                } else {
+                    let caret = clamp_boundary(&raw_display_value, raw_caret);
+                    (raw_display_value, caret)
+                };
                 let (caret_line, caret_line_start) = line_at_byte(&display_value, caret_index);
                 let editor_font_size = theme.body_font_size;
                 let editor_line_height = editor_font_size * 1.35;
@@ -3334,8 +4597,11 @@ impl WidgetRenderer {
                     .flatten();
                 let caret_x = caret_layout.map_or_else(
                     || {
-                        self.measure_text(&display_value[caret_line_start..caret_index], editor_font_size)
-                            .0
+                        self.measure_text(
+                            &display_value[caret_line_start..caret_index],
+                            editor_font_size,
+                        )
+                        .0
                     },
                     |position| position.0,
                 );
@@ -3354,13 +4620,14 @@ impl WidgetRenderer {
                 let mut vertical_scroll =
                     editor_value.vertical_scroll.clamp(0.0, max_vertical_scroll);
                 if multiline && focused {
-                    let caret_top = caret_layout.map_or(caret_line as f32 * editor_line_height, |p| p.1);
+                    let caret_top =
+                        caret_layout.map_or(caret_line as f32 * editor_line_height, |p| p.1);
                     let viewport_height = (bounds.size.height - 24.0).max(1.0);
                     if caret_top < vertical_scroll {
                         vertical_scroll = caret_top.max(0.0);
                     } else if caret_top + editor_line_height > vertical_scroll + viewport_height {
-                        vertical_scroll =
-                            (caret_top + editor_line_height - viewport_height).clamp(0.0, max_vertical_scroll);
+                        vertical_scroll = (caret_top + editor_line_height - viewport_height)
+                            .clamp(0.0, max_vertical_scroll);
                     }
                 }
                 if vertical_scroll != editor_value.vertical_scroll {
@@ -3383,12 +4650,12 @@ impl WidgetRenderer {
                     editor.update(|state| state.horizontal_scroll = horizontal_scroll);
                     editor_value = editor.get();
                 }
-                let shown = if display_value.is_empty() {
+                let shown = if value.is_empty() && editor_value.preedit.is_empty() {
                     placeholder.as_str()
                 } else {
                     display_value.as_str()
                 };
-                let text_color = if display_value.is_empty() {
+                let text_color = if value.is_empty() && editor_value.preedit.is_empty() {
                     theme.placeholder_text
                 } else {
                     theme.text
@@ -3404,37 +4671,56 @@ impl WidgetRenderer {
                 // Keep the single-line caret, selection and composition underline
                 // centered on the same theme-sized line box as the rendered text.
                 let single_line_top = y + (bounds.size.height - editor_line_height) * 0.5;
-                if focused && selection_start != selection_end {
+                if focused
+                    && (selection_start != selection_end || editor_value.block_selection.is_some())
+                {
                     if multiline {
-                        for (start_x, line_top, span_width, line_height) in self
-                            .text_area_selection_spans(
-                                value,
-                                content_width,
-                                selection_start,
-                                selection_end,
-                                editor_font_size,
-                            )
-                        {
-                            let rect = Rect::new(
-                                f64::from(x + 12.0 + start_x),
-                                f64::from(y + 12.0 + line_top - vertical_scroll),
-                                f64::from(x + 12.0 + start_x + span_width),
-                                f64::from(y + 12.0 + line_top + line_height - vertical_scroll),
-                            );
-                            scene.fill(
-                                Fill::NonZero,
-                                Affine::IDENTITY,
-                                theme.selection,
-                                None,
-                                &rect,
-                            );
+                        let ranges = editor_value.block_selection.clone().unwrap_or_else(|| {
+                            std::iter::once(selection_start..selection_end).collect()
+                        });
+                        for range in ranges.into_iter().filter(|range| range.start < range.end) {
+                            for (start_x, line_top, span_width, line_height) in self
+                                .text_area_selection_spans(
+                                    value,
+                                    content_width,
+                                    range.start,
+                                    range.end,
+                                    editor_font_size,
+                                )
+                            {
+                                let rect = Rect::new(
+                                    f64::from(x + 12.0 + start_x),
+                                    f64::from(y + 12.0 + line_top - vertical_scroll),
+                                    f64::from(x + 12.0 + start_x + span_width),
+                                    f64::from(y + 12.0 + line_top + line_height - vertical_scroll),
+                                );
+                                scene.fill(
+                                    Fill::NonZero,
+                                    Affine::IDENTITY,
+                                    theme.selection,
+                                    None,
+                                    &rect,
+                                );
+                            }
                         }
                     } else {
-                        let start_x =
-                            x + 12.0 + self.measure_text(&value[..selection_start], editor_font_size).0
-                                - horizontal_scroll;
-                        let end_x = x + 12.0 + self.measure_text(&value[..selection_end], editor_font_size).0
-                            - horizontal_scroll;
+                        let visual_selection = if password {
+                            let left = "•".repeat(value[..selection_start].graphemes(true).count());
+                            let right = "•".repeat(value[..selection_end].graphemes(true).count());
+                            (
+                                self.measure_text(&left, editor_font_size).0,
+                                self.measure_text(&right, editor_font_size).0,
+                            )
+                        } else {
+                            (
+                                self.measure_text(&value[..selection_start], editor_font_size)
+                                    .0,
+                                self.measure_text(&value[..selection_end], editor_font_size)
+                                    .0,
+                            )
+                        };
+                        let start_x = x + 12.0 + visual_selection.0 - horizontal_scroll;
+                        let end_x = x + 12.0 + visual_selection.1 - horizontal_scroll;
                         let selection_rect = Rect::new(
                             f64::from(start_x),
                             f64::from(y + (bounds.size.height - editor_line_height) * 0.5),
@@ -3469,10 +4755,50 @@ impl WidgetRenderer {
                         shown,
                         x + 12.0 - horizontal_scroll,
                         single_line_top,
-                        bounds.size.width - 24.0,
+                        bounds.size.width
+                            - 24.0
+                            - if password
+                                && matches!(
+                                    &node.kind,
+                                    ViewKind::TextField {
+                                        allow_reveal: true,
+                                        ..
+                                    }
+                                )
+                            {
+                                30.0
+                            } else {
+                                0.0
+                            },
                         (bounds.size.height - 24.0).max(editor_line_height),
                         editor_font_size,
                         text_color,
+                        Wrap::None,
+                    );
+                }
+                if password
+                    && matches!(
+                        &node.kind,
+                        ViewKind::TextField {
+                            allow_reveal: true,
+                            ..
+                        }
+                    )
+                {
+                    // Draw a compact, font-independent reveal affordance in the reserved trailing slot.
+                    self.draw_text(
+                        scene,
+                        if editor_value.password_revealed {
+                            "◉"
+                        } else {
+                            "◎"
+                        },
+                        x + bounds.size.width - 29.0,
+                        single_line_top,
+                        20.0,
+                        editor_line_height,
+                        editor_font_size,
+                        theme.text,
                         Wrap::None,
                     );
                 }
@@ -3493,15 +4819,20 @@ impl WidgetRenderer {
                         + 12.0
                         + preedit_layout.map_or_else(
                             || {
-                                self.measure_text(&value[line_start..composition_start], editor_font_size)
-                                    .0
+                                self.measure_text(
+                                    &value[line_start..composition_start],
+                                    editor_font_size,
+                                )
+                                .0
                             },
                             |position| position.0,
                         )
                         - horizontal_scroll;
-                    let end_x = start_x + self.measure_text(&editor_value.preedit, editor_font_size).0;
+                    let end_x =
+                        start_x + self.measure_text(&editor_value.preedit, editor_font_size).0;
                     let line_y = y + if multiline {
-                        12.0 + preedit_layout.map_or(composition_line as f32 * editor_line_height, |p| p.1)
+                        12.0 + preedit_layout
+                            .map_or(composition_line as f32 * editor_line_height, |p| p.1)
                             - vertical_scroll
                     } else {
                         single_line_top
@@ -3550,6 +4881,15 @@ impl WidgetRenderer {
                         value: value.clone(),
                         multiline,
                         editable: true,
+                        password,
+                        allow_reveal: password
+                            && matches!(
+                                &node.kind,
+                                ViewKind::TextField {
+                                    allow_reveal: true,
+                                    ..
+                                }
+                            ),
                         font_size: editor_font_size,
                         editor,
                         x,
@@ -3568,6 +4908,7 @@ impl WidgetRenderer {
                     });
                 }
             }
+            ViewKind::TableColumnTrack { .. } => {}
         }
         Ok(())
     }
@@ -3643,9 +4984,20 @@ impl WidgetRenderer {
         color: Color,
         wrap: Wrap,
     ) {
-        self.draw_text_with_scroll(
+        let spans = [TextSpan {
+            text: text.to_owned(),
+            style: TextSpanStyle::Plain,
+            role: None,
+            target: None,
+            letter_spacing: None,
+            font_family: None,
+            font_scale_per_mille: None,
+        }];
+        // Ordinary labels should signal hidden overflow instead of silently
+        // ending mid-word; scrollable editors use the separate non-ellipsized path.
+        self.draw_styled_text_with_scroll(
             scene,
-            text,
+            &spans,
             x,
             y,
             width,
@@ -3654,6 +5006,10 @@ impl WidgetRenderer {
             color,
             wrap,
             Scroll::default(),
+            None,
+            Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+                height * self.scale_factor,
+            ))),
         );
     }
 
@@ -3898,10 +5254,14 @@ impl WidgetRenderer {
         let spans = [TextSpan {
             text: text.to_owned(),
             style: TextSpanStyle::Plain,
+            role: None,
             target: None,
+            letter_spacing: None,
+            font_family: None,
+            font_scale_per_mille: None,
         }];
         self.draw_styled_text_with_scroll(
-            scene, &spans, x, y, width, height, font_size, color, wrap, scroll, None,
+            scene, &spans, x, y, width, height, font_size, color, wrap, scroll, None, None,
         );
     }
 
@@ -3929,6 +5289,9 @@ impl WidgetRenderer {
             Wrap::WordOrGlyph,
             Scroll::default(),
             Some(theme),
+            Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+                height * self.scale_factor,
+            ))),
         );
     }
 
@@ -3946,7 +5309,13 @@ impl WidgetRenderer {
         wrap: Wrap,
         scroll: Scroll,
         theme: Option<&Theme>,
+        ellipsize: Option<Ellipsize>,
     ) {
+        let profiled_spans = self
+            .font_profile
+            .as_ref()
+            .map(|profile| font_profile_spans(spans, profile));
+        let spans = profiled_spans.as_deref().unwrap_or(spans);
         let mut signature = markdown_cache_signature(spans);
         if let Some(font) = self.font_family.as_deref() {
             signature.push_str("|font:");
@@ -3966,6 +5335,11 @@ impl WidgetRenderer {
                 secondary.b,
                 secondary.a,
             ));
+        }
+        if let Some(ellipsize) = ellipsize {
+            // Text raster cache entries must distinguish clipping from each
+            // ellipsis mode; otherwise a prior plain draw can hide the mode change.
+            signature.push_str(&format!("|ellipsize:{ellipsize:?}"));
         }
         let scale_factor = self.scale_factor;
         // Text is rasterized into a physical-pixel image before being placed
@@ -4015,44 +5389,97 @@ impl WidgetRenderer {
             text_buffers,
             ..
         } = self;
+        fn attrs_for_span<'a>(
+            span: &'a TextSpan,
+            fallback_family: Option<&'a str>,
+            theme: Option<&Theme>,
+            scale_factor: f32,
+            font_size: f32,
+        ) -> Attrs<'a> {
+            let mut attrs = ui_font_attrs_with(span.font_family.as_deref().or(fallback_family))
+                .letter_spacing(span.letter_spacing.unwrap_or(0) as f32 * scale_factor);
+            let role_font_size = span.role.map(|role| match role {
+                TextRole::Title => {
+                    theme.map_or(font_size, |theme| theme.title_font_size * scale_factor)
+                }
+                TextRole::Caption => {
+                    theme.map_or(font_size, |theme| theme.caption_font_size * scale_factor)
+                }
+                TextRole::Body | TextRole::Low | TextRole::Accent => font_size,
+            });
+            let run_font_size = role_font_size.unwrap_or(font_size)
+                * f32::from(span.font_scale_per_mille.unwrap_or(1000))
+                / 1000.0;
+            if span.role.is_some() || span.font_scale_per_mille.is_some() {
+                // Scale glyphs per script while retaining the shared line box,
+                // so mixed Latin/CJK runs stay baseline-aligned.
+                attrs = attrs.metrics(Metrics::new(
+                    run_font_size,
+                    role_font_size.unwrap_or(font_size) * 1.35,
+                ));
+            }
+            if let (Some(role), Some(theme)) = (span.role, theme) {
+                let color = match role {
+                    TextRole::Body | TextRole::Title => theme.text,
+                    TextRole::Caption => theme.secondary_text,
+                    TextRole::Low => theme.placeholder_text,
+                    TextRole::Accent => theme.accent,
+                }
+                .to_rgba8();
+                attrs = attrs.color(TextColor::rgba(color.r, color.g, color.b, color.a));
+            }
+            match span.style {
+                TextSpanStyle::Plain => {}
+                TextSpanStyle::Medium => attrs = attrs.weight(Weight::MEDIUM),
+                TextSpanStyle::Semibold => attrs = attrs.weight(Weight::SEMIBOLD),
+                TextSpanStyle::Strong => attrs = attrs.weight(Weight::BOLD),
+                TextSpanStyle::Emphasis => attrs = attrs.style(TextStyle::Italic),
+                TextSpanStyle::Underline => attrs = attrs.underline(UnderlineStyle::Single),
+                TextSpanStyle::EmphasisUnderline => {
+                    attrs = attrs
+                        .style(TextStyle::Italic)
+                        .underline(UnderlineStyle::Single)
+                }
+                TextSpanStyle::Code => attrs = attrs.family(Family::Monospace),
+                TextSpanStyle::Link => {
+                    if let Some(theme) = theme {
+                        let color = theme.accent.to_rgba8();
+                        attrs = attrs
+                            .color(TextColor::rgba(color.r, color.g, color.b, color.a))
+                            .underline(UnderlineStyle::Single);
+                    } else {
+                        attrs = attrs.underline(UnderlineStyle::Single);
+                    }
+                }
+            }
+            if span.style == TextSpanStyle::Code
+                && let Some(theme) = theme
+            {
+                let color = theme.secondary_text.to_rgba8();
+                attrs = attrs.color(TextColor::rgba(color.r, color.g, color.b, color.a));
+            }
+            attrs
+        }
         let buffer = text_buffers.entry(key).or_insert_with(|| {
             let mut buffer = Buffer::new(
                 font_system,
                 Metrics::new(scaled_font_size, scaled_font_size * 1.35),
             );
             let default_attrs = ui_font_attrs_with(font_family.as_deref());
-            let attrs_for = |span: &TextSpan| {
-                let mut attrs = ui_font_attrs_with(font_family.as_deref());
-                match span.style {
-                    TextSpanStyle::Plain => {}
-                    TextSpanStyle::Medium => attrs = attrs.weight(Weight::MEDIUM),
-                    TextSpanStyle::Semibold => attrs = attrs.weight(Weight::SEMIBOLD),
-                    TextSpanStyle::Strong => attrs = attrs.weight(Weight::BOLD),
-                    TextSpanStyle::Emphasis => attrs = attrs.style(TextStyle::Italic),
-                    TextSpanStyle::Code => attrs = attrs.family(Family::Monospace),
-                    TextSpanStyle::Link => {
-                        if let Some(theme) = theme {
-                            let color = theme.accent.to_rgba8();
-                            attrs = attrs
-                                .color(TextColor::rgba(color.r, color.g, color.b, color.a))
-                                .underline(UnderlineStyle::Single);
-                        } else {
-                            attrs = attrs.underline(UnderlineStyle::Single);
-                        }
-                    }
-                }
-                if span.style != TextSpanStyle::Link
-                    && span.style == TextSpanStyle::Code
-                    && let Some(theme) = theme
-                {
-                    let color = theme.secondary_text.to_rgba8();
-                    attrs = attrs.color(TextColor::rgba(color.r, color.g, color.b, color.a));
-                }
-                attrs
-            };
             let rich_spans = spans
                 .iter()
-                .map(|span| (span.text.as_str(), attrs_for(span)))
+                .map(|span| {
+                    (
+                        span.text.as_str(),
+                        attrs_for_span(
+                            span,
+                            font_family.as_deref(),
+                            theme,
+                            scale_factor,
+                            scaled_font_size,
+                        ),
+                    )
+                })
                 .collect::<Vec<_>>();
             buffer.set_rich_text(rich_spans, &default_attrs, Shaping::Advanced, None);
             buffer
@@ -4062,6 +5489,7 @@ impl WidgetRenderer {
             Some((height * scale_factor).max(scaled_font_size)),
         );
         buffer.set_wrap(wrap);
+        buffer.set_ellipsize(ellipsize.unwrap_or(Ellipsize::None));
         buffer.set_scroll(scroll);
         let mut pixels = vec![0; (raster_width * raster_height * 4) as usize];
         buffer.draw(

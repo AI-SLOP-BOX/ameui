@@ -120,8 +120,13 @@ impl ViewTree {
                     }
                 }
                 ViewKind::SyncScroll { views, .. } => {
-                    if !(2..=128).contains(&views.len()) {
-                        return Err("scroll sync requires 2–128 view IDs".to_owned());
+                    // Virtualized tables can contain one synchronized viewport per row;
+                    // cap membership by the enclosing tree budget, not an unrelated UI count.
+                    if !(2..=super::super::MAX_VIEW_TREE_NODES).contains(&views.len()) {
+                        return Err(format!(
+                            "scroll sync requires 2–{} view IDs",
+                            super::super::MAX_VIEW_TREE_NODES
+                        ));
                     }
                     let mut unique = HashSet::new();
                     for id in views {
@@ -824,6 +829,7 @@ impl ViewTree {
                     selection_group,
                     selection_key,
                     selected,
+                    swatch_color,
                     ..
                 } if selection_group.is_some() != selection_key.is_some()
                     || selection_group
@@ -833,7 +839,7 @@ impl ViewTree {
                         .as_ref()
                         .is_some_and(|key| key.is_empty() || key.chars().count() > 1024)
                     || (selection_group.is_some() && action_id.is_none())
-                    || (*selected && selection_group.is_none()) =>
+                    || (*selected && selection_group.is_none() && swatch_color.is_none()) =>
                 {
                     return Err(
                         "selectable buttons require an action and valid group/key metadata"

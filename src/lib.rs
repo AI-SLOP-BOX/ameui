@@ -5,25 +5,29 @@ pub mod asset;
 pub mod clipboard;
 pub mod core;
 pub mod event;
+pub mod font;
 pub mod icons;
 pub mod image;
 pub mod lang;
 pub mod layout;
+pub mod navigation;
 pub mod platform;
 pub mod state;
 pub mod svg;
+pub mod task;
 pub mod testing;
 pub mod theme;
 pub mod view;
 pub mod widgets;
 
 pub use app::{
-    CacheMetrics, CanvasBounds, CanvasContext, CanvasPointerEvent, CanvasPointerKind,
-    CanvasPointerPhase, CanvasTexture, FrameMetrics, NativeMenu, NativeMenuItem, SystemTrayConfig,
-    TrayMenuItem,
+    AppEventSender, CacheMetrics, CanvasBounds, CanvasContext, CanvasPointerEvent,
+    CanvasPointerKind, CanvasPointerPhase, CanvasTexture, FrameMetrics, NativeMenu, NativeMenuItem,
+    SystemTrayConfig, TrayMenuItem,
 };
 pub use clipboard::{Clipboard, ClipboardImage};
 pub use event::{KeyModifiers, Shortcut};
+pub use font::{FontFaceSpec, FontProfile, FontRegistrationError, FontRegistry, FontScript};
 pub use platform::{
     FileDialogFilter, MessageDialogButtons, MessageDialogLevel, NativeFileDialog,
     NativeMessageDialog,

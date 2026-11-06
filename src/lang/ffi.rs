@@ -17,7 +17,7 @@ use std::{
     sync::{Mutex, MutexGuard},
 };
 
-use super::{AmeRuntime, Value, compile};
+use super::{AmeEdition, AmeRuntime, Value, compile_with_edition};
 
 pub struct FfiRuntime(Mutex<AmeRuntime>);
 
@@ -148,8 +148,32 @@ pub unsafe extern "C" fn ame_runtime_new(
     source: *const c_char,
     error_out: *mut *mut c_char,
 ) -> *mut FfiRuntime {
+    // SAFETY: forward the original legacy-default behavior to the versioned
+    // constructor using the documented legacy edition identifier.
+    unsafe { ame_runtime_new_with_edition(source, 0, error_out) }
+}
+
+/// Compile source text using an explicit language edition. Edition `0` selects
+/// legacy syntax; edition `2026` selects the 2026 dialect. Returns null for an
+/// invalid edition, invalid source, or caught panic.
+///
+/// # Safety
+/// `source` must point to a readable NUL-terminated UTF-8 string. `error_out`
+/// must be null or point to writable storage initialized to null or an
+/// Ame-owned string. Ame releases its previous string when reusing the slot.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ame_runtime_new_with_edition(
+    source: *const c_char,
+    edition: u32,
+    error_out: *mut *mut c_char,
+) -> *mut FfiRuntime {
     clear_error(error_out);
     let result = catch_unwind(AssertUnwindSafe(|| {
+        let edition = match edition {
+            0 => AmeEdition::Legacy,
+            2026 => AmeEdition::Edition2026,
+            _ => return Err(format!("unsupported Ame language edition `{edition}`")),
+        };
         if source.is_null() {
             return Err("source must not be null".to_owned());
         }
@@ -157,7 +181,7 @@ pub unsafe extern "C" fn ame_runtime_new(
         let source = unsafe { CStr::from_ptr(source) }
             .to_str()
             .map_err(|e| e.to_string())?;
-        compile("<embedded>", source).map_err(|e| e.to_string())
+        compile_with_edition("<embedded>", source, edition).map_err(|e| e.to_string())
     }));
     match result {
         Ok(Ok(runtime)) => Box::into_raw(Box::new(FfiRuntime(Mutex::new(runtime)))),
@@ -605,8 +629,8 @@ unsafe fn set_binding_from_ffi(
             .to_str()
             .map_err(|error| error.to_string())?;
         // SAFETY: caller provides a live mutable runtime handle.
-        let mut runtime = unsafe { lock_runtime(runtime) }
-            .ok_or_else(|| "runtime is unavailable".to_owned())?;
+        let mut runtime =
+            unsafe { lock_runtime(runtime) }.ok_or_else(|| "runtime is unavailable".to_owned())?;
         runtime
             .set_binding(name, value)
             .map_err(|error| error.to_string())

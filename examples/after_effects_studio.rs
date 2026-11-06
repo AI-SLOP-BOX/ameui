@@ -412,6 +412,9 @@ impl App for AfterEffectsStudio {
 
     fn theme(&self) -> Theme {
         Theme {
+            body_font_size: 14.0,
+            title_font_size: 22.0,
+            caption_font_size: 11.0,
             panel_radius: 0.0,
             panel_padding_x: 8.0,
             panel_padding_y: 3.0,
