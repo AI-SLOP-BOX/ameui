@@ -2224,6 +2224,24 @@ impl WidgetRenderer {
             let transform = Affine::translate(center)
                 * Affine::scale(f64::from(sampled_factor))
                 * Affine::translate((-center.0, -center.1));
+            // Keep the presentation transform available to recording paths so
+            // headless reports can distinguish layout slots from visual bounds.
+            let previous_transform = self.paint_transform;
+            self.paint_transform = previous_transform * transform;
+            let painted = self.paint_node(
+                &mut child_scene,
+                layout,
+                child,
+                states,
+                theme,
+                assets,
+                state_context,
+                x,
+                y,
+                canvas_painter,
+            );
+            self.paint_transform = previous_transform;
+            painted?;
             scene.append(&child_scene, Some(transform));
             return Ok(());
         }
@@ -2406,6 +2424,37 @@ impl WidgetRenderer {
             );
             let clip_width = (clip_right - clip_left).max(0.0);
             let clip_height = (clip_bottom - clip_top).max(0.0);
+            // Axis-aligned painted bounds: transform the layout corners with
+            // the current presentation transform, then take the bounding box.
+            let corners = [
+                (f64::from(x), f64::from(y)),
+                (f64::from(x + bounds.size.width), f64::from(y)),
+                (f64::from(x), f64::from(y + bounds.size.height)),
+                (
+                    f64::from(x + bounds.size.width),
+                    f64::from(y + bounds.size.height),
+                ),
+            ];
+            let transformed = corners.map(|(corner_x, corner_y)| {
+                let mapped = self.paint_transform * vello::kurbo::Point::new(corner_x, corner_y);
+                (mapped.x as f32, mapped.y as f32)
+            });
+            let paint_left = transformed
+                .iter()
+                .map(|point| point.0)
+                .fold(f32::INFINITY, f32::min);
+            let paint_top = transformed
+                .iter()
+                .map(|point| point.1)
+                .fold(f32::INFINITY, f32::min);
+            let paint_right = transformed
+                .iter()
+                .map(|point| point.0)
+                .fold(f32::NEG_INFINITY, f32::max);
+            let paint_bottom = transformed
+                .iter()
+                .map(|point| point.1)
+                .fold(f32::NEG_INFINITY, f32::max);
             self.inspector_nodes.push(super::InspectorNodeBounds {
                 id: node.id,
                 identity: node.identity.clone(),
@@ -2431,6 +2480,10 @@ impl WidgetRenderer {
                 y,
                 width: bounds.size.width,
                 height: bounds.size.height,
+                paint_x: paint_left,
+                paint_y: paint_top,
+                paint_width: paint_right - paint_left,
+                paint_height: paint_bottom - paint_top,
                 clip_x: clip_left,
                 clip_y: clip_top,
                 clip_width,

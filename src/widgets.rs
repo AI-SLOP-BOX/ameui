@@ -533,6 +533,12 @@ struct InspectorNodeBounds {
     y: f32,
     width: f32,
     height: f32,
+    /// Axis-aligned painted bounds after presentation transforms such as
+    /// scale; equal to the layout box when no ancestor transform applies.
+    paint_x: f32,
+    paint_y: f32,
+    paint_width: f32,
+    paint_height: f32,
     clip_x: f32,
     clip_y: f32,
     clip_width: f32,
@@ -954,6 +960,9 @@ pub struct WidgetRenderer {
     accessibility_enabled: bool,
     inspector_nodes: Vec<InspectorNodeBounds>,
     inspector_pointer: Option<(f32, f32)>,
+    /// Presentation transform currently applied to painted output. Recording
+    /// paths multiply node corners with this to capture visual bounds.
+    paint_transform: Affine,
     /// Last known logical pointer position for pointer-reactive effects such
     /// as pointer lighting; `None` whenever the pointer leaves the window.
     pointer_position: Option<(f64, f64)>,
@@ -1125,6 +1134,7 @@ impl Default for WidgetRenderer {
             accessibility_enabled: false,
             inspector_nodes: Vec::new(),
             inspector_pointer: None,
+            paint_transform: Affine::IDENTITY,
             pointer_position: None,
             inspector_hovered: None,
             inspector_selected: None,
@@ -1216,6 +1226,56 @@ impl WidgetRenderer {
 
     fn animation_now(&self) -> Instant {
         self.animation_time_override.unwrap_or_else(Instant::now)
+    }
+
+    /// Deterministic progress of an active retained-widget animation for the
+    /// given identity, used by headless measurement reports.
+    pub(crate) fn animation_progress(
+        &self,
+        identity: &crate::view::NodePath,
+        now: Instant,
+    ) -> Option<crate::testing::AnimationProgress> {
+        fn describe(
+            property: &'static str,
+            tween: &SplitPaneTween,
+            now: Instant,
+        ) -> Option<crate::testing::AnimationProgress> {
+            if tween.from == tween.target {
+                return None;
+            }
+            let elapsed = now.saturating_duration_since(tween.started);
+            if elapsed >= tween.duration {
+                return None;
+            }
+            let time_fraction = elapsed.as_secs_f32() / tween.duration.as_secs_f32();
+            Some(crate::testing::AnimationProgress {
+                property,
+                elapsed_ms: u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
+                duration_ms: u64::try_from(tween.duration.as_millis()).unwrap_or(u64::MAX),
+                time_fraction,
+                eased_fraction: tween.sample(now),
+                easing: tween.easing,
+            })
+        }
+
+        self.split_pane_tweens
+            .get(identity)
+            .and_then(|tween| describe("split_pane", tween, now))
+            .or_else(|| {
+                self.opacity_tweens
+                    .get(identity)
+                    .and_then(|tween| describe("opacity", tween, now))
+            })
+            .or_else(|| {
+                self.scale_tweens
+                    .get(identity)
+                    .and_then(|tween| describe("scale", tween, now))
+            })
+            .or_else(|| {
+                self.card_hover_tweens
+                    .get(identity)
+                    .and_then(|tween| describe("hover", tween, now))
+            })
     }
 
     fn retarget_card_hover(&mut self, identity: &crate::view::NodePath, target: f32) {
@@ -1663,6 +1723,26 @@ impl WidgetRenderer {
                     node.id,
                     [node.x, node.y, node.width, node.height],
                     [node.clip_x, node.clip_y, node.clip_width, node.clip_height],
+                )
+            })
+            .collect()
+    }
+
+    /// Axis-aligned painted bounds after presentation transforms, recorded
+    /// while accessibility capture was enabled.
+    #[doc(hidden)]
+    pub fn measured_visual_bounds(&self) -> Vec<(ViewId, [f32; 4])> {
+        self.inspector_nodes
+            .iter()
+            .map(|node| {
+                (
+                    node.id,
+                    [
+                        node.paint_x,
+                        node.paint_y,
+                        node.paint_width,
+                        node.paint_height,
+                    ],
                 )
             })
             .collect()
@@ -2904,6 +2984,7 @@ impl WidgetRenderer {
         }
         self.active_clips.clear();
         self.active_scroll_paths.clear();
+        self.paint_transform = Affine::IDENTITY;
         if self.inspector_enabled || self.accessibility_enabled {
             self.inspector_nodes.clear();
             self.inspector_hit_index.invalidate();

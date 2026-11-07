@@ -736,6 +736,7 @@ impl<A: App> UiTestHarness<A> {
     /// Scroll-view content is excluded because extending beyond its viewport
     /// is the intended behavior there.
     pub fn layout_overflows(&self) -> Vec<LayoutOverflow> {
+        #[allow(clippy::too_many_arguments)]
         fn visit<A: App>(
             harness: &UiTestHarness<A>,
             parent: &crate::view::ViewNode,
@@ -800,5 +801,205 @@ impl<A: App> UiTestHarness<A> {
         draw_result?;
         restore_result?;
         Ok(clips)
+    }
+}
+
+/// Runtime sizing decisions made by a parent-width adaptive grid.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct AdaptiveGridMeasurement {
+    pub available_width: f32,
+    pub columns: usize,
+    pub item_width: f32,
+    pub used_width: f32,
+    pub trailing_space: f32,
+    pub exceeds_available_width: bool,
+}
+
+/// Deterministic progress for an active retained-widget animation.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct AnimationProgress {
+    /// Animated property, such as `opacity` or `scale`.
+    pub property: &'static str,
+    /// Elapsed time from the tween's current start, in milliseconds.
+    pub elapsed_ms: u64,
+    /// Declared tween duration, in milliseconds.
+    pub duration_ms: u64,
+    /// Fraction of elapsed time, from 0 to 1.
+    pub time_fraction: f32,
+    /// Fraction after applying the easing function.
+    pub eased_fraction: f32,
+    pub easing: crate::view::Easing,
+}
+
+/// Layout and clipping information for the current headless view.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct HeadlessMeasurementReport {
+    pub viewport: [u32; 2],
+    pub scale_factor: f32,
+    pub nodes: Vec<HeadlessNodeMeasurement>,
+    pub overflows: Vec<LayoutOverflow>,
+    pub paint_clips: Vec<PaintClip>,
+}
+
+/// A single measured node in a headless report.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct HeadlessNodeMeasurement {
+    pub id: ViewId,
+    pub identity: crate::view::NodePath,
+    pub kind: String,
+    /// Inspector label for a painted node, useful for locating text or controls.
+    pub label: Option<String>,
+    /// Explicit accessible name, kept separate from the visible label because
+    /// controls such as navigation rows may repeat that name in child text.
+    pub accessibility_name: Option<String>,
+    pub geometry: Option<LayoutMetrics>,
+    /// Axis-aligned painted bounds after presentation transforms such as
+    /// scale, before clipping.
+    pub visual_bounds: Option<[f32; 4]>,
+    /// Declared transition timing for a layout or presentation wrapper.
+    pub animation: Option<crate::view::AnimationSpec>,
+    /// Current eased transition state for this node's own tween.
+    pub animation_progress: Option<AnimationProgress>,
+    /// Resolved parent-width metrics for adaptive grid nodes. Always `None`
+    /// until the adaptive grid widget reaches the shared runtime tree.
+    pub adaptive_grid: Option<AdaptiveGridMeasurement>,
+}
+
+impl<A: App> UiTestHarness<A> {
+    /// Produce machine-readable geometry and clipping diagnostics without a
+    /// native window or GPU. Bounds are logical viewport coordinates.
+    pub fn measurement_report(&mut self) -> Result<HeadlessMeasurementReport, UiTestError> {
+        self.renderer.set_accessibility_enabled(true);
+        let draw_result = self.draw_current();
+        let painted = self
+            .renderer
+            .measured_paint_nodes()
+            .into_iter()
+            .map(|(id, bounds, label)| (id, (bounds, label)))
+            .collect::<std::collections::HashMap<_, _>>();
+        let visual_bounds = self
+            .renderer
+            .measured_visual_bounds()
+            .into_iter()
+            .collect::<std::collections::HashMap<_, _>>();
+        self.renderer.set_accessibility_enabled(false);
+        let restore_result = self.draw_current();
+        draw_result?;
+        restore_result?;
+
+        let animation_now = Instant::now();
+        #[allow(clippy::too_many_arguments)]
+        fn visit<A: App>(
+            harness: &UiTestHarness<A>,
+            node: &crate::view::ViewNode,
+            inherited_animation: Option<crate::view::AnimationSpec>,
+            inherited_progress: Option<AnimationProgress>,
+            parent_bounds: Option<[f32; 4]>,
+            alignment_reference_bounds: Option<[f32; 4]>,
+            painted: &std::collections::HashMap<ViewId, ([f32; 4], String)>,
+            visual_bounds: &std::collections::HashMap<ViewId, [f32; 4]>,
+            animation_now: Instant,
+            output: &mut Vec<HeadlessNodeMeasurement>,
+        ) {
+            let kind = serde_json::to_value(&node.kind)
+                .ok()
+                .and_then(|value| {
+                    value
+                        .get("type")
+                        .and_then(|value| value.as_str())
+                        .map(str::to_owned)
+                })
+                .unwrap_or_else(|| "unknown".to_owned());
+            let animation = match &node.kind {
+                crate::view::ViewKind::Scale { animation, .. }
+                | crate::view::ViewKind::Opacity { animation, .. }
+                | crate::view::ViewKind::SplitPane { animation, .. } => *animation,
+                _ => None,
+            };
+            let animation_progress = harness
+                .renderer
+                .animation_progress(&node.identity, animation_now)
+                .or(inherited_progress);
+            let geometry = painted.get(&node.id).map(|(bounds, _)| {
+                let bounds = *bounds;
+                let center = [bounds[0] + bounds[2] * 0.5, bounds[1] + bounds[3] * 0.5];
+                LayoutMetrics {
+                    bounds,
+                    center,
+                    parent_bounds,
+                    parent_center_delta: parent_bounds.map(|parent| {
+                        [
+                            center[0] - (parent[0] + parent[2] * 0.5),
+                            center[1] - (parent[1] + parent[3] * 0.5),
+                        ]
+                    }),
+                    alignment_reference_bounds,
+                    alignment_center_delta: alignment_reference_bounds.map(|reference| {
+                        [
+                            center[0] - (reference[0] + reference[2] * 0.5),
+                            center[1] - (reference[1] + reference[3] * 0.5),
+                        ]
+                    }),
+                }
+            });
+            let next_bounds = geometry.map(|metrics| metrics.bounds);
+            let next_alignment_reference = if is_alignment_container(&node.kind) {
+                next_bounds.or(alignment_reference_bounds)
+            } else {
+                alignment_reference_bounds
+            };
+            output.push(HeadlessNodeMeasurement {
+                id: node.id,
+                identity: node.identity.clone(),
+                kind,
+                label: painted.get(&node.id).map(|(_, label)| label.clone()),
+                accessibility_name: node
+                    .accessibility
+                    .as_ref()
+                    .and_then(|properties| properties.name.clone()),
+                geometry,
+                visual_bounds: visual_bounds.get(&node.id).copied(),
+                animation: animation.or(inherited_animation),
+                animation_progress,
+                adaptive_grid: None,
+            });
+            for child in &node.children {
+                visit(
+                    harness,
+                    child,
+                    animation.or(inherited_animation),
+                    animation_progress,
+                    next_bounds,
+                    next_alignment_reference,
+                    painted,
+                    visual_bounds,
+                    animation_now,
+                    output,
+                );
+            }
+        }
+
+        let mut nodes = Vec::new();
+        visit(
+            self,
+            &self.tree.root,
+            None,
+            None,
+            None,
+            None,
+            &painted,
+            &visual_bounds,
+            animation_now,
+            &mut nodes,
+        );
+        let overflows = self.layout_overflows();
+        let paint_clips = self.paint_clips()?;
+        Ok(HeadlessMeasurementReport {
+            viewport: [self.viewport.width, self.viewport.height],
+            scale_factor: 1.0,
+            nodes,
+            overflows,
+            paint_clips,
+        })
     }
 }

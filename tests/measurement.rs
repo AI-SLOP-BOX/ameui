@@ -249,3 +249,73 @@ fn offset_moves_paint_and_hit_bounds_without_reflowing_following_siblings() {
     assert!(harness.click_button(moved).unwrap());
     assert!(clicked.get());
 }
+
+struct ScaledVisualApp;
+
+impl App for ScaledVisualApp {
+    fn view(&mut self) -> View {
+        View::Text("Scale probe".into())
+            .frame(Some(160), Some(48))
+            .scale(1.25)
+    }
+}
+
+#[test]
+fn measurement_report_distinguishes_layout_bounds_from_transformed_visual_bounds() {
+    let mut harness = UiTestHarness::new(
+        ScaledVisualApp,
+        Viewport {
+            width: 360,
+            height: 220,
+        },
+    )
+    .unwrap();
+    let report = harness.measurement_report().unwrap();
+    let text = report
+        .nodes
+        .iter()
+        .find(|node| node.label.as_deref() == Some("Scale probe"))
+        .expect("text node should appear in the measurement report");
+    let layout = text
+        .geometry
+        .expect("text should have layout bounds")
+        .bounds;
+    let visual = text
+        .visual_bounds
+        .expect("text should have transformed paint bounds");
+    assert!(
+        visual[2] > layout[2] * 1.2,
+        "layout={layout:?} visual={visual:?}"
+    );
+    assert!(
+        visual[3] > layout[3] * 1.2,
+        "layout={layout:?} visual={visual:?}"
+    );
+    // The scale keeps the subtree centered on the wrapper's box.
+    let scale = harness
+        .layout_metrics(
+            find_kind(&harness.tree().root, |kind| {
+                matches!(kind, ViewKind::Scale { .. })
+            })
+            .unwrap(),
+        )
+        .unwrap()
+        .bounds;
+    let scale_center_x = scale[0] + scale[2] * 0.5;
+    let scale_center_y = scale[1] + scale[3] * 0.5;
+    let expected_visual = [
+        scale_center_x + (layout[0] - scale_center_x) * 1.25,
+        scale_center_y + (layout[1] - scale_center_y) * 1.25,
+        layout[2] * 1.25,
+        layout[3] * 1.25,
+    ];
+    assert!(
+        (visual[0] - expected_visual[0]).abs() < 0.5,
+        "expected={expected_visual:?} actual={visual:?}"
+    );
+    assert!(
+        (visual[1] - expected_visual[1]).abs() < 0.5,
+        "expected={expected_visual:?} actual={visual:?}"
+    );
+    assert!(report.overflows.is_empty(), "{report:?}");
+}
