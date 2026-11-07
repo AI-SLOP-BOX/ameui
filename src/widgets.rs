@@ -393,11 +393,102 @@ struct ModalFocusTarget {
     is_drag_source: bool,
 }
 
+/// The calendar month a date picker currently displays. Node-scoped state:
+/// navigation does not touch the bound date until a day is chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DisplayedMonth {
+    pub year: i32,
+    pub month: u32,
+}
+
+impl DisplayedMonth {
+    pub fn new(year: i32, month: u32) -> Self {
+        Self { year, month }
+    }
+
+    /// Moves one month in `direction` (+1 next, -1 previous) with year wraps.
+    pub fn shifted(self, direction: i32) -> Self {
+        let total = self.year * 12 + self.month as i32 - 1 + direction;
+        Self {
+            year: total.div_euclid(12),
+            month: (total.rem_euclid(12) + 1) as u32,
+        }
+    }
+
+    /// English month name, e.g. `January`.
+    pub fn month_name(&self) -> &'static str {
+        const NAMES: [&str; 12] = [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ];
+        NAMES[(self.month as usize).min(11)]
+    }
+
+    /// Weekday index (0=Monday … 6=Sunday) of this month's first day.
+    pub fn first_weekday_index(&self) -> u32 {
+        // Zeller-ish: Sakamoto's algorithm, Monday-based.
+        let t = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
+        let mut year = self.year;
+        if self.month < 3 {
+            year -= 1;
+        }
+        let weekday_sunday_zero =
+            (year + year / 4 - year / 100 + year / 400 + t[(self.month - 1) as usize])
+                .rem_euclid(7);
+        // Convert Sunday-first to Monday-first.
+        ((weekday_sunday_zero + 6) % 7) as u32
+    }
+}
+
+/// Outcome of a pointer-down on a date picker.
+pub enum DatePickOutcome {
+    Missed,
+    /// Local repaint only (for example, a click on the header label).
+    Repaint,
+    /// Shift the displayed month by `direction` months.
+    Navigate {
+        identity: crate::view::NodePath,
+        direction: i32,
+    },
+    /// A day was chosen; the payload is the full `YYYY-MM-DD` date.
+    Picked {
+        id: ViewId,
+        date: String,
+    },
+}
+
 /// Which part of a color picker the pointer is dragging.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum ColorPickerRegion {
     SaturationValue,
     Hue,
+}
+
+/// Interaction geometry for a date picker: header nav buttons and the day
+/// grid in logical coordinates.
+#[derive(Clone)]
+struct DatePickerBounds {
+    id: ViewId,
+    identity: crate::view::NodePath,
+    displayed: State<DisplayedMonth>,
+    origin_x: f32,
+    header_y: f32,
+    header_height: f32,
+    grid_y: f32,
+    cell: f32,
+    first_weekday: u32,
+    days: u32,
+    clips: Vec<ClipBounds>,
 }
 
 /// Interaction geometry for a color picker: the saturation/value field and
@@ -1037,6 +1128,7 @@ pub struct WidgetRenderer {
     canvas_by_id: HashMap<String, usize>,
     slider_hit_index: RectHitIndex,
     slider_identity_index: IdentityIndex,
+    date_picker_hit_index: RectHitIndex,
     color_picker_hit_index: RectHitIndex,
     color_picker_identity_index: IdentityIndex,
     select_hit_index: RectHitIndex,
@@ -1061,6 +1153,7 @@ pub struct WidgetRenderer {
     painted_modal_paths: Vec<crate::view::NodePath>,
     slider_bounds: Vec<SliderBounds>,
     color_picker_bounds: Vec<ColorPickerBounds>,
+    date_picker_bounds: Vec<DatePickerBounds>,
     select_bounds: Vec<SelectBounds>,
     context_menu_bounds: Vec<ContextMenuBounds>,
     canvas_bounds: Vec<(String, crate::app::CanvasBounds)>,
@@ -1225,6 +1318,7 @@ impl Default for WidgetRenderer {
             canvas_by_id: HashMap::new(),
             slider_hit_index: RectHitIndex::default(),
             slider_identity_index: IdentityIndex::default(),
+            date_picker_hit_index: RectHitIndex::default(),
             color_picker_hit_index: RectHitIndex::default(),
             color_picker_identity_index: IdentityIndex::default(),
             select_hit_index: RectHitIndex::default(),
@@ -1247,6 +1341,7 @@ impl Default for WidgetRenderer {
             painted_modal_paths: Vec::new(),
             slider_bounds: Vec::new(),
             color_picker_bounds: Vec::new(),
+            date_picker_bounds: Vec::new(),
             select_bounds: Vec::new(),
             context_menu_bounds: Vec::new(),
             canvas_bounds: Vec::new(),
@@ -3201,6 +3296,7 @@ impl WidgetRenderer {
             self.slider_hit_index.invalidate();
             self.color_picker_hit_index.invalidate();
             self.color_picker_identity_index.invalidate();
+            self.date_picker_hit_index.invalidate();
             self.slider_identity_index.invalidate();
             self.select_hit_index.invalidate();
             self.select_identity_index.invalidate();
@@ -4774,6 +4870,93 @@ impl WidgetRenderer {
 
     /// Updates the captured slider even after the pointer leaves its bounds.
     /// Begins a color picker drag at the hovered region (field or hue bar).
+    /// Handles a pointer-down on a date picker: nav buttons shift the
+    /// displayed month (local repaint only); a day cell reports the picked
+    /// date as `(id, "YYYY-MM-DD")`.
+    /// Shifts a date picker's displayed month (node-scoped navigation state).
+    pub fn shift_displayed_month(&mut self, identity: &crate::view::NodePath, direction: i32) {
+        if let Some(bounds) = self
+            .date_picker_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)
+            .cloned()
+        {
+            bounds
+                .displayed
+                .update(|displayed| *displayed = displayed.shifted(direction));
+        }
+    }
+
+    pub fn click_date_picker(&mut self, x: f64, y: f64) -> DatePickOutcome {
+        let target_index = self
+            .date_picker_hit_index
+            .candidates(
+                self.date_picker_bounds.len(),
+                |index| {
+                    let bounds = &self.date_picker_bounds[index];
+                    [
+                        bounds.origin_x,
+                        bounds.header_y,
+                        7.0 * bounds.cell,
+                        24.0 + 6.0 * 30.0,
+                    ]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .find(|index| {
+                self.date_picker_bounds.get(*index).is_some_and(|bounds| {
+                    x >= f64::from(bounds.origin_x)
+                        && y >= f64::from(bounds.header_y)
+                        && x < f64::from(bounds.origin_x + 7.0 * bounds.cell)
+                        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+                })
+            });
+        let Some(target_index) = target_index else {
+            return DatePickOutcome::Missed;
+        };
+        let Some(bounds) = self.date_picker_bounds.get(target_index).cloned() else {
+            return DatePickOutcome::Missed;
+        };
+        let in_header = y < f64::from(bounds.header_y + bounds.header_height);
+        if in_header {
+            let direction = if x < f64::from(bounds.origin_x + 24.0) {
+                -1
+            } else if x >= f64::from(bounds.origin_x + 7.0 * bounds.cell - 24.0) {
+                1
+            } else {
+                return DatePickOutcome::Repaint;
+            };
+            return DatePickOutcome::Navigate {
+                identity: bounds.identity.clone(),
+                direction,
+            };
+        }
+        if y < f64::from(bounds.grid_y + 22.0) {
+            return DatePickOutcome::Repaint;
+        }
+        let column = ((x - f64::from(bounds.origin_x)) / f64::from(bounds.cell)).floor();
+        let row = ((y - f64::from(bounds.grid_y + 22.0)) / 30.0).floor();
+        if column < 0.0 || column >= 7.0 || row < 0.0 || row >= 6.0 {
+            return DatePickOutcome::Repaint;
+        }
+        let slot = row as u32 * 7 + column as u32;
+        if slot < bounds.first_weekday {
+            return DatePickOutcome::Repaint;
+        }
+        let day = slot - bounds.first_weekday + 1;
+        if day > bounds.days {
+            return DatePickOutcome::Repaint;
+        }
+        let displayed = bounds.displayed.get();
+        DatePickOutcome::Picked {
+            id: bounds.id,
+            date: crate::view::iso_date(displayed.year, displayed.month, day),
+        }
+    }
+
     pub fn begin_color_picker_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, String)> {
         let target_index = self
             .color_picker_hit_index
@@ -5683,6 +5866,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
         ViewKind::TextSized { .. } | ViewKind::TextWeighted { .. } => "Text",
         ViewKind::ProgressBar { .. } => "ProgressBar",
         ViewKind::Slider { .. } => "Slider",
+        ViewKind::DatePicker { .. } => "DatePicker",
         ViewKind::ColorPicker { .. } => "ColorPicker",
         ViewKind::Select { .. } => "Select",
         ViewKind::Svg { .. } => "Svg",

@@ -1062,14 +1062,35 @@ impl<A: App> AmeApplication<A> {
                     } else {
                         false
                     };
+                    let (date_picker_handled, date_picker_repaint) = if !scroll_thumb_drag_started
+                        && !slider_drag_started
+                        && !split_drag_started
+                    {
+                        match self.runtime.widgets.click_date_picker(*x, *y) {
+                            DatePickOutcome::Picked { id, date } => {
+                                self.notify_date_change(id, date);
+                                (true, true)
+                            }
+                            DatePickOutcome::Navigate { identity, direction } => {
+                                self.runtime.widgets.shift_displayed_month(&identity, direction);
+                                (true, true)
+                            }
+                            DatePickOutcome::Repaint => (true, true),
+                            DatePickOutcome::Missed => (false, false),
+                        }
+                    } else {
+                        (false, false)
+                    };
                     let table_column_drag_started = !scroll_thumb_drag_started
                         && !slider_drag_started
                         && !split_drag_started
+                        && !date_picker_handled
                         && self.runtime.widgets.begin_table_column_drag(*x, *y);
                     let pointer_drag_armed = if !scroll_thumb_drag_started
                         && !slider_drag_started
                         && !split_drag_started
                         && !table_column_drag_started
+                        && !date_picker_handled
                     {
                         self.runtime.widgets.begin_pointer_drag(*x, *y)
                     } else {
@@ -1086,6 +1107,11 @@ impl<A: App> AmeApplication<A> {
                     if scroll_thumb_drag_started {
                         self.runtime.selecting_text = false;
                     } else if split_drag_started {
+                    if date_picker_repaint
+                        && let Some(window) = &self.runtime.window
+                    {
+                        window.request_redraw();
+                    }
                         self.runtime.widgets.set_focus_at(*x, *y);
                         self.runtime.selecting_text = false;
                     } else {

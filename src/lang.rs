@@ -1165,6 +1165,10 @@ enum Widget {
         binding: String,
         action: Option<String>,
     },
+    DatePicker {
+        binding: String,
+        action: Option<String>,
+    },
     ValueSlider {
         binding: String,
         min: f64,

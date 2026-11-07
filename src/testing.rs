@@ -238,6 +238,13 @@ impl<A: App> UiTestHarness<A> {
         self.draw_current()
     }
 
+    /// Clicks a date-picker day cell (or a nav button) at logical coordinates
+    /// and dispatches the resulting change through the standard pipeline.
+    pub fn click_at(&mut self, x: f64, y: f64) -> Result<bool, UiTestError> {
+        let clicked = self.click(x, y)?;
+        Ok(clicked.is_some())
+    }
+
     /// Drags inside a color picker's field or hue bar to the given point and
     /// dispatches the change through the same pipeline as the window runtime.
     pub fn drag_color_picker_to(
@@ -270,6 +277,18 @@ impl<A: App> UiTestHarness<A> {
             self.rebuild()?;
         }
         Ok(changed)
+    }
+
+    fn notify_date_change(&mut self, id: ViewId, date: String) {
+        self.actions.invoke_date_change(id, date.clone());
+        if let Some(action) = crate::event::action_invoked(
+            &self.tree,
+            id,
+            crate::event::ActionKind::DateChange,
+            Some(crate::event::ActionValue::Text(date)),
+        ) {
+            self.app.on_event(&action);
+        }
     }
 
     fn notify_color_change(&mut self, id: ViewId, color: String) {
@@ -659,6 +678,31 @@ impl<A: App> UiTestHarness<A> {
     /// can inspect the resulting state and tree.
     pub fn click(&mut self, x: f64, y: f64) -> Result<Option<ViewId>, UiTestError> {
         self.renderer.set_focus_at(x, y);
+        // Date pickers own the pointer-down first, mirroring the window
+        // runtime: navigation shifts the displayed month locally and a day
+        // click dispatches the change before button logic runs.
+        match self.renderer.click_date_picker(x, y) {
+            crate::widgets::DatePickOutcome::Picked { id, date } => {
+                self.notify_date_change(id, date);
+                self.rebuild()?;
+                return Ok(Some(id));
+            }
+            crate::widgets::DatePickOutcome::Navigate {
+                identity,
+                direction,
+            } => {
+                self.renderer.shift_displayed_month(&identity, direction);
+                self.renderer.invalidate_paint_cache();
+                self.draw_current()?;
+                return Ok(None);
+            }
+            crate::widgets::DatePickOutcome::Repaint => {
+                self.renderer.invalidate_paint_cache();
+                self.draw_current()?;
+                return Ok(None);
+            }
+            crate::widgets::DatePickOutcome::Missed => {}
+        }
         let Some(pressed) = self.renderer.begin_button_press(x, y) else {
             return Ok(None);
         };

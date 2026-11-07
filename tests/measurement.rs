@@ -657,3 +657,52 @@ app Palette {
     );
     let _ = harness.last_frame_stages();
 }
+
+#[test]
+fn date_picker_navigation_and_day_selection() {
+    let source = r#"
+app Planner {
+  window { title: "Planner" size: 420, 420 min_size: 320, 240 }
+  bind due_date: String = "2026-11-07";
+  view {
+    DatePicker(due_date)
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("planner.ame", source).unwrap()),
+        Viewport {
+            width: 420,
+            height: 420,
+        },
+    )
+    .unwrap();
+    let picker = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::DatePicker { .. })
+    })
+    .expect("date picker should exist");
+    let bounds = harness.layout_metrics(picker).unwrap().bounds;
+    let origin_x = f64::from(bounds[0] + 4.0);
+    let header_y = f64::from(bounds[1] + 4.0);
+
+    // The header shows November 2026 (the bound date's month).
+    harness.click_at(origin_x + 8.0, header_y + 13.0).unwrap();
+    // Clicking "prev" moves to October; clicking a day in October picks a
+    // real calendar date even though the bound date was in November.
+    let grid_y = header_y + 28.0;
+    harness.click_at(origin_x + 8.0, grid_y + 52.0).unwrap();
+    let picked = harness
+        .app()
+        .0
+        .state("due_date")
+        .cloned()
+        .unwrap_or(ame_ui::lang::Value::String(String::new()));
+    let date = match &picked {
+        ame_ui::lang::Value::String(date) => date.clone(),
+        other => panic!("due_date should stay a String, got {other:?}"),
+    };
+    assert!(
+        date.starts_with("2026-10-"),
+        "after navigating to October the picked day must land in October: {date}"
+    );
+}

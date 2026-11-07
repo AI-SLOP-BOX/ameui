@@ -313,6 +313,7 @@ pub enum View {
     ProgressBar(u8),
     Slider(SliderView),
     ColorPicker(ColorPickerView),
+    DatePicker(DatePickerView),
     Select(SelectView),
     Svg {
         source: String,
@@ -1787,6 +1788,11 @@ pub fn ColorPicker(color: impl Into<String>) -> ColorPickerView {
 }
 
 #[allow(non_snake_case)]
+pub fn DatePicker(date: impl Into<String>) -> DatePickerView {
+    DatePickerView::new(date)
+}
+
+#[allow(non_snake_case)]
 pub fn Slider(value: f32, range: std::ops::RangeInclusive<f32>) -> SliderView {
     SliderView::new(value, *range.start(), *range.end())
 }
@@ -2135,6 +2141,73 @@ pub struct ButtonView {
     sort_descending_binding: Option<String>,
     swatch_color: Option<String>,
     on_press: Option<Box<dyn FnMut(PressEvent)>>,
+}
+
+/// A month calendar bound to an ISO `YYYY-MM-DD` String state.
+pub struct DatePickerView {
+    date: String,
+    action_id: Option<String>,
+    on_change: Option<Box<dyn FnMut(String)>>,
+}
+
+impl DatePickerView {
+    pub fn new(date: impl Into<String>) -> Self {
+        Self {
+            date: date.into(),
+            action_id: None,
+            on_change: None,
+        }
+    }
+
+    /// Names the change action in the language-neutral tree.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    /// Receives each selected `YYYY-MM-DD` value.
+    pub fn on_change(mut self, action: impl FnMut(String) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+}
+
+/// Parses `YYYY-MM-DD` into `(year, month 1-12, day 1-31)` with real
+/// calendar validation (month lengths, leap years).
+pub fn parse_iso_date(date: &str) -> Option<(i32, u32, u32)> {
+    let mut parts = date.split('-');
+    let year: i32 = parts.next()?.parse().ok()?;
+    let month: u32 = parts.next()?.parse().ok()?;
+    let day: u32 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() || !(1..=12).contains(&month) || year.abs() > 999_999 {
+        return None;
+    }
+    let days_in_month = days_in_month(year, month);
+    if !(1..=days_in_month).contains(&day) {
+        return None;
+    }
+    Some((year, month, day))
+}
+
+/// Number of days in `month` (1-12) of `year`, honoring leap years.
+pub fn days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if is_leap_year(year) => 29,
+        2 => 28,
+        _ => 0,
+    }
+}
+
+/// Gregorian leap-year rule.
+pub fn is_leap_year(year: i32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+/// Formats `(year, month, day)` as `YYYY-MM-DD` (zero-padded).
+pub fn iso_date(year: i32, month: u32, day: u32) -> String {
+    format!("{year:04}-{month:02}-{day:02}")
 }
 
 /// A hue/saturation/value color picker bound to a `#RRGGBB` String state.
@@ -2931,6 +3004,7 @@ pub struct ActionRegistry {
     checkbox_changes: HashMap<ViewId, Box<dyn FnMut(bool)>>,
     slider_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
     color_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
+    date_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     select_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     split_pane_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
 }
@@ -2974,6 +3048,15 @@ impl ActionRegistry {
 
     pub fn invoke_slider_change(&mut self, id: ViewId, value: f32) -> bool {
         if let Some(action) = self.slider_changes.get_mut(&id) {
+            action(value);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn invoke_date_change(&mut self, id: ViewId, value: String) -> bool {
+        if let Some(action) = self.date_changes.get_mut(&id) {
             action(value);
             true
         } else {
@@ -3310,6 +3393,11 @@ pub enum ViewKind {
     },
     ColorPicker {
         color: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    DatePicker {
+        date: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action_id: Option<String>,
     },

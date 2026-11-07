@@ -749,6 +749,20 @@ pub(super) fn lower_widget(
                 _ => return Err(format!("progress binding `{name}` must be an Int")),
             },
         }),
+        Widget::DatePicker { binding, action } => {
+            let Some(Value::String(date)) = states.get(binding) else {
+                return Err(format!("DatePicker binding `{binding}` must be String"));
+            };
+            if crate::view::parse_iso_date(date).is_none() {
+                return Err(format!(
+                    "DatePicker binding `{binding}` must use a valid YYYY-MM-DD date"
+                ));
+            }
+            let action = action
+                .clone()
+                .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
+            View::DatePicker(crate::view::DatePickerView::new(date.clone()).action_id(action))
+        }
         Widget::ColorPicker { binding, action } => {
             let Some(Value::String(color)) = states.get(binding) else {
                 return Err(format!("ColorPicker binding `{binding}` must be String"));
@@ -3178,6 +3192,18 @@ pub(super) fn validate_widget(
             validate_control_value_path(name, AmeType::Int, "ProgressBar", state_types, bindings)?
         }
         Widget::ProgressBar(ProgressBarValue::Literal(_)) => {}
+        Widget::DatePicker { binding, .. } => match state_types.get(binding) {
+            Some(AmeType::String) => {}
+            Some(other) => {
+                return Err(format!(
+                    "DatePicker binding `{binding}` must be String, got {other:?}"
+                ));
+            }
+            None if bindings.contains(binding) => {}
+            None => {
+                return Err(format!("unknown DatePicker binding `{binding}`"));
+            }
+        },
         Widget::ColorPicker { binding, .. } => match state_types.get(binding) {
             Some(AmeType::String) => {}
             Some(other) => {

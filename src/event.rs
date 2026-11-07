@@ -146,6 +146,7 @@ pub enum ActionKind {
     SplitPaneChange,
     OverlayDismiss,
     ColorChange,
+    DateChange,
 }
 
 /// JSON value carried by a named host action. Scalar actions map directly to
@@ -354,6 +355,7 @@ pub fn action_invoked(
         ActionKind::SplitPaneChange => tree.split_pane_action_id(target),
         ActionKind::OverlayDismiss => tree.overlay_dismiss_action_id(target),
         ActionKind::ColorChange => tree.color_action_id(target),
+        ActionKind::DateChange => tree.date_action_id(target),
     }?;
     Some(AmeEvent::ActionInvoked {
         target,

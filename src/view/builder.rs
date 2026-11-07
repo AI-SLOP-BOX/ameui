@@ -893,6 +893,24 @@ pub(super) fn build_node(
             Vec::new(),
         ),
         View::ProgressBar(value) => (ViewKind::ProgressBar { value }, Vec::new()),
+        View::DatePicker(mut picker) => {
+            let date = picker.date;
+            if crate::view::parse_iso_date(&date).is_none() {
+                return Err(ViewBuildError::InvalidTree(
+                    "date picker state must use a valid YYYY-MM-DD date".to_owned(),
+                ));
+            }
+            if let Some(action) = picker.on_change.take() {
+                actions.date_changes.insert(id, action);
+            }
+            (
+                ViewKind::DatePicker {
+                    date,
+                    action_id: picker.action_id.take(),
+                },
+                Vec::new(),
+            )
+        }
         View::ColorPicker(mut picker) => {
             let color = picker.color;
             if !crate::view::is_valid_hex_color(&color) {

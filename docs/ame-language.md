@@ -183,6 +183,7 @@ easing-name     = "linear" | "ease_in" | "ease_out" | "ease_in_out"
 grid          = "Grid" "(" "columns" ":" integer "," "spacing" ":" integer ")"
 grid-span     = "GridSpan" "(" ["column" ":" integer ","] ["row" ":" integer ","] "columns" ":" integer "," "rows" ":" integer ")" "{" widget "}"
 color-picker  = "ColorPicker" "(" identifier ["," "action" ":" identifier] ")"
+date-picker   = "DatePicker" "(" identifier ["," "action" ":" identifier] ")"
 adaptive-grid = "AdaptiveGrid" "(" "min_item_width" ":" integer ","
                 "max_columns" ":" integer "," "spacing" ":" expression
                 ["," "max_item_width" ":" integer] ")" "{" widget* "}"
@@ -962,6 +963,11 @@ can opt into key bindings through `App::on_shortcut`.
   fractional columns, row auto-sizing, and row-major placement. Column count is
   limited to 1–16 and spacing to 0–256 logical pixels. It is available from
   `.ame`, Rust `View::grid`, the `view!` macro, and the Python tree builder.
+- `DatePicker(due_date)` binds an ISO `YYYY-MM-DD` String state to a month
+  calendar. The ◀/▶ header buttons page the displayed month without touching
+  the bound date; clicking a day delivers a real calendar date (leap years and
+  month lengths validated) through the implicit binding update, or a declared
+  `action:` for host-driven flows.
 - `ColorPicker(accent)` binds a `#RRGGBB` String state to a hue/saturation/value
   picker. Pointer drags update the binding continuously; add
   `action: changed` to route changes to a declared host action instead of the
