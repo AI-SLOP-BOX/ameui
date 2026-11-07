@@ -189,6 +189,9 @@ pub enum View {
         total_count: usize,
         start_index: usize,
         source_id: Option<String>,
+        /// When present, the visible window lays out as a wrapping grid
+        /// instead of fixed-height rows.
+        grid: Option<AdaptiveGridSpec>,
         children: Vec<(StableKey, View)>,
     },
     Center(Vec<View>),
@@ -1226,6 +1229,7 @@ impl View {
             total_count: children.len(),
             start_index: 0,
             source_id: None,
+            grid: None,
             children,
         }
     }
@@ -1248,6 +1252,33 @@ impl View {
             total_count,
             start_index,
             source_id: Some(source_id.into()),
+            grid: None,
+            children: children.into_iter().collect(),
+        }
+    }
+
+    /// Builds a windowed virtual list whose window lays out as a wrapping
+    /// adaptive grid. `row_height` estimates one grid ITEM's height for the
+    /// scroll extent; columns resolve from the measured container width.
+    #[allow(clippy::too_many_arguments)]
+    pub fn virtual_list_grid_windowed(
+        height: u32,
+        row_height: u32,
+        overscan: u32,
+        total_count: usize,
+        start_index: usize,
+        source_id: impl Into<String>,
+        grid: AdaptiveGridSpec,
+        children: impl IntoIterator<Item = (StableKey, View)>,
+    ) -> Self {
+        Self::VirtualList {
+            height,
+            row_height,
+            overscan,
+            total_count,
+            start_index,
+            source_id: Some(source_id.into()),
+            grid: Some(grid),
             children: children.into_iter().collect(),
         }
     }
@@ -3270,6 +3301,8 @@ pub enum ViewKind {
         total_count: usize,
         start_index: usize,
         source_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        grid: Option<AdaptiveGridSpec>,
     },
     Center,
     Overlay {

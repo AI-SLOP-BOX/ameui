@@ -1360,6 +1360,17 @@ impl<A: App> UiTestHarness<A> {
                             spec.spacing,
                             node.children.len(),
                         ),
+                        crate::view::ViewKind::VirtualList {
+                            grid: Some(spec),
+                            total_count,
+                            ..
+                        } => (
+                            spec.min_item_width,
+                            spec.max_item_width,
+                            spec.max_columns,
+                            spec.spacing,
+                            *total_count,
+                        ),
                         _ => return None,
                     };
                 crate::layout::AdaptiveGridMetrics::resolve(

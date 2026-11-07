@@ -371,7 +371,7 @@ impl Value {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ScalarType {
+pub(super) enum ScalarType {
     Int,
     Float,
     Bool,
@@ -379,7 +379,7 @@ enum ScalarType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AmeType {
+pub(super) enum AmeType {
     Int,
     Float,
     Bool,
@@ -606,8 +606,8 @@ fn is_null_literal(expression: &Expr) -> bool {
     )
 }
 
-#[derive(Debug, Clone)]
-enum Expr {
+#[derive(Debug, Clone, PartialEq)]
+pub(super) enum Expr {
     Literal(Value),
     EnumCase {
         enum_id: u32,
@@ -691,8 +691,8 @@ fn expression_within_limits(expression: &Expr) -> bool {
     true
 }
 
-#[derive(Debug, Clone, Copy)]
-enum ModifierKey {
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum ModifierKey {
     Shift,
     Control,
     Alt,
@@ -828,13 +828,13 @@ fn expanded_expression_size(
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LogicalOp {
+pub(super) enum LogicalOp {
     And,
     Or,
 }
 
-#[derive(Debug, Clone, Copy)]
-enum ArithmeticOp {
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum ArithmeticOp {
     Add,
     Subtract,
     Multiply,
@@ -843,7 +843,7 @@ enum ArithmeticOp {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum CompareOp {
+pub(super) enum CompareOp {
     Equal,
     NotEqual,
     Less,
@@ -874,6 +874,14 @@ enum ActionStatement {
 struct ComponentParameter {
     name: String,
     ty: AmeType,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct AdaptiveGridOptions {
+    pub(super) min_item_width: u32,
+    pub(super) max_item_width: Option<u32>,
+    pub(super) max_columns: u32,
+    pub(super) spacing: Expr,
 }
 
 #[derive(Debug, Clone)]
@@ -1432,6 +1440,7 @@ enum Widget {
         height: u32,
         row_height: u32,
         overscan: u32,
+        adaptive_grid: Option<AdaptiveGridOptions>,
         body: Box<Widget>,
     },
 }

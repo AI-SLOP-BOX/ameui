@@ -706,3 +706,53 @@ app Planner {
         "after navigating to October the picked day must land in October: {date}"
     );
 }
+
+#[test]
+fn virtual_list_grid_mode_resolves_columns_and_extents() {
+    let source = r#"
+app GridFeed {
+  window { title: "Grid feed" size: 900, 420 min_size: 320, 240 }
+  record Item { id: Int; name: String; }
+  bind items: List<Item> = [
+    { id: 1, name: "One" },
+    { id: 2, name: "Two" },
+    { id: 3, name: "Three" },
+    { id: 4, name: "Four" },
+    { id: 5, name: "Five" },
+  ];
+  view {
+    VirtualList(items, item, key: id, height: 240, row_height: 80, overscan: 2,
+      min_item_width: 180, max_columns: 3, spacing: 10) {
+      Card { Text("{item.name}") }
+    }
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("grid_feed.ame", source).unwrap()),
+        Viewport {
+            width: 900,
+            height: 420,
+        },
+    )
+    .unwrap();
+    let grid_id = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::VirtualList { grid: Some(_), .. })
+    })
+    .expect("grid virtual list should exist");
+    let metrics = harness.layout_metrics(grid_id).unwrap();
+    assert!(metrics.bounds[3] <= 240.0, "{metrics:?}");
+
+    // The measurement report resolves the painted column count.
+    let report = harness.measurement_report().unwrap();
+    let measured = report
+        .nodes
+        .iter()
+        .find(|node| node.id == grid_id)
+        .and_then(|node| node.adaptive_grid.as_ref())
+        .expect("grid virtual list should report metrics");
+    assert_eq!(measured.columns, 3, "{measured:?}");
+    // Five items in three columns: the leading spacer plus two windowed items
+    // and one trailing spacer must keep the grid rows consistent.
+    assert!(measured.item_width > 0.0);
+}

@@ -2330,6 +2330,7 @@ pub(super) fn lower_widget(
             height,
             row_height,
             overscan,
+            adaptive_grid,
             body,
         } => {
             let Some(Value::List(items)) = states.get(collection) else {
@@ -2338,9 +2339,52 @@ pub(super) fn lower_widget(
                 ));
             };
             let total_count = items.len();
-            let initial_count = ((*height as usize).div_ceil(*row_height as usize))
+            let grid_spec = adaptive_grid
+                .as_ref()
+                .map(|options| -> Result<crate::view::AdaptiveGridSpec, String> {
+                    let spacing = match evaluate(&options.spacing, states)? {
+                        Value::Int(value) => value as u32,
+                        Value::Float(value)
+                            if value.is_finite() && (0.0..=256.0).contains(&value) =>
+                        {
+                            value as u32
+                        }
+                        _ => {
+                            return Err(
+                                "VirtualList grid spacing must be a number 0-256".to_owned()
+                            );
+                        }
+                    };
+                    let spec = crate::view::AdaptiveGridSpec {
+                        min_item_width: options.min_item_width,
+                        max_item_width: options.max_item_width,
+                        max_columns: options.max_columns,
+                        spacing,
+                    };
+                    if !spec.is_valid() {
+                        return Err(
+                            "VirtualList grid parameters are outside the supported ranges"
+                                .to_owned(),
+                        );
+                    }
+                    Ok(spec)
+                })
+                .transpose()?;
+            let estimated_columns = grid_spec.as_ref().map_or(1, |spec| {
+                crate::layout::AdaptiveGridMetrics::resolve(
+                    1200.0,
+                    spec.min_item_width,
+                    spec.max_item_width,
+                    spec.max_columns,
+                    spec.spacing,
+                    1,
+                )
+                .map_or(1, |metrics| metrics.columns)
+            });
+            let initial_count = (((*height as usize).div_ceil(*row_height as usize))
                 .saturating_add(*overscan as usize)
                 .max(1)
+                * estimated_columns)
                 .min(total_count);
             let requested = states
                 .virtual_list_range(collection)
@@ -2377,13 +2421,14 @@ pub(super) fn lower_widget(
                     lower_widget(body, &row_states, components, component_stack)?,
                 ));
             }
-            View::virtual_list_windowed(
+            View::virtual_list_grid_windowed(
                 *height,
                 *row_height,
                 *overscan,
                 total_count,
                 start_index,
                 collection.clone(),
+                grid_spec.unwrap_or_default(),
                 rows,
             )
         }

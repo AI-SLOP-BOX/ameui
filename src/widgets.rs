@@ -3651,12 +3651,28 @@ impl WidgetRenderer {
                 total_count,
                 start_index,
                 source_id,
+                grid,
+                ..
             } = &node.kind
             {
                 let motion = states
                     .state_for(&node.identity, ScrollMotion::default())
                     .map_err(|error| error.to_string())?;
-                let content_height = *total_count as f32 * *row_height as f32;
+                // Grid virtualization wraps items into resolved columns, so the
+                // scroll extent is rows-of-grid × estimated item height.
+                let columns = grid.as_ref().map_or(1, |spec| {
+                    crate::layout::AdaptiveGridMetrics::resolve(
+                        1200.0,
+                        spec.min_item_width,
+                        spec.max_item_width,
+                        spec.max_columns,
+                        spec.spacing,
+                        1,
+                    )
+                    .map_or(1, |metrics| metrics.columns)
+                });
+                let content_height =
+                    (*total_count as f32 / columns.max(1) as f32).ceil() * *row_height as f32;
                 let max_offset = (content_height - *height as f32).max(0.0);
                 let offset = finite_scroll_offset(motion.get().offset, max_offset);
                 let row_height = *row_height as f32;

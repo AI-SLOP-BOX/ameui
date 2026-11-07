@@ -784,6 +784,13 @@ can opt into key bindings through `App::on_shortcut`.
   and sort still inspect the full collection. `VirtualList` remains the simpler
   fixed-row form when no filtering or sorting is needed. Variable-height
   virtualization is not supported yet.
+  Both `VirtualList` and grid-mode `ForEach` can lay their windows out as
+  wrapping adaptive grids: append
+  `min_item_width: 180, max_columns: 3, spacing: 10, [max_item_width: 260]`
+  to the call. The window count multiplies by the resolved columns, items lay
+  out in a taffy grid instead of fixed-height rows, and the scroll extent is
+  rows-of-grid × estimated item height. The measurement report resolves the
+  painted columns for tests.
 - `If(flag) { ... } else { ... }` accepts a Bool expression. Comparisons can
   compare two `Int`, `Float`, or `String` values; `Bool` supports `==` and `!=`.
   Arithmetic expressions can be grouped and compared, for example

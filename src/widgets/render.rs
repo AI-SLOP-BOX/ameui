@@ -171,6 +171,23 @@ impl WidgetRenderer {
             .map_or(1, |metrics| metrics.columns);
             changed |= layout.set_grid_columns(grid_layout, columns)?;
         }
+        if let ViewKind::VirtualList {
+            grid: Some(spec), ..
+        } = &node.kind
+            && let Some(content_layout) = self.virtual_content_nodes.get(&node.identity).copied()
+        {
+            let width = layout.layout(content_layout)?.size.width;
+            let columns = crate::layout::AdaptiveGridMetrics::resolve(
+                width,
+                spec.min_item_width,
+                spec.max_item_width,
+                spec.max_columns,
+                spec.spacing,
+                1,
+            )
+            .map_or(1, |metrics| metrics.columns);
+            changed |= layout.set_grid_columns(content_layout, columns)?;
+        }
         if let ViewKind::Responsive {
             breakpoint,
             regular_breakpoint,
@@ -547,12 +564,16 @@ impl WidgetRenderer {
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
             }
             ViewKind::VirtualList {
-                height, row_height, ..
+                height,
+                row_height,
+                grid,
+                ..
             } => self.create_virtual_list_layout(
                 layout,
                 node,
                 *height,
                 *row_height,
+                grid.as_ref(),
                 parent_is_horizontal,
             ),
             ViewKind::Frame {
@@ -1605,6 +1626,7 @@ impl WidgetRenderer {
         node: &ViewNode,
         height: u32,
         row_height: u32,
+        grid: Option<&crate::view::AdaptiveGridSpec>,
         parent_is_horizontal: bool,
     ) -> Result<taffy::NodeId, String> {
         let range = self
@@ -1623,7 +1645,20 @@ impl WidgetRenderer {
         };
         let global_start = start_index.saturating_add(range.start).min(total_count);
         let global_end = start_index.saturating_add(range.end).min(total_count);
-        let content_height = total_count as f32 * row_height_f;
+        // Grid virtualization wraps the window into resolved columns; the
+        // scroll extent is rows-of-grid × estimated item height.
+        let columns = grid.map_or(1, |spec| {
+            crate::layout::AdaptiveGridMetrics::resolve(
+                1200.0,
+                spec.min_item_width,
+                spec.max_item_width,
+                spec.max_columns,
+                spec.spacing,
+                1,
+            )
+            .map_or(1, |metrics| metrics.columns)
+        });
+        let content_height = (total_count as f32 / columns.max(1) as f32).ceil() * row_height_f;
 
         let leading_style = FlexStyle {
             size: LayoutSize {
@@ -1645,7 +1680,9 @@ impl WidgetRenderer {
         content_children.push(leading);
         for child in &node.children[range.clone()] {
             let child_layout = self.create_layout_node_in_parent(layout, child, false)?;
-            layout.set_fixed_height(child_layout, row_height_f)?;
+            if grid.is_none() {
+                layout.set_fixed_height(child_layout, row_height_f)?;
+            }
             content_children.push(child_layout);
         }
 
@@ -1667,19 +1704,47 @@ impl WidgetRenderer {
             .insert(node.identity.clone(), trailing);
         content_children.push(trailing);
 
-        let content_style = FlexStyle {
-            flex_direction: taffy::FlexDirection::Column,
-            align_items: taffy::AlignItems::STRETCH,
-            size: LayoutSize {
-                width: taffy::style::Dimension::percent(1.0),
-                height: length(content_height),
-            },
-            min_size: LayoutSize {
-                width: length(0.0),
-                height: taffy::style::LengthPercentageAuto::length(content_height),
-            },
-            flex_shrink: 0.0,
-            ..Default::default()
+        let content_style = if grid.is_some() {
+            FlexStyle {
+                display: taffy::Display::Grid,
+                grid_template_columns: vec![taffy::prelude::fr(1.0); columns],
+                grid_auto_flow: taffy::style::GridAutoFlow::Row,
+                grid_auto_rows: vec![taffy::prelude::auto()],
+                gap: taffy::geometry::Size {
+                    width: taffy::style::LengthPercentage::length(
+                        grid.map_or(0.0, |spec| spec.spacing as f32),
+                    ),
+                    height: taffy::style::LengthPercentage::length(
+                        grid.map_or(0.0, |spec| spec.spacing as f32),
+                    ),
+                },
+                align_items: taffy::AlignItems::STRETCH,
+                size: LayoutSize {
+                    width: taffy::style::Dimension::percent(1.0),
+                    height: length(content_height),
+                },
+                min_size: LayoutSize {
+                    width: length(0.0),
+                    height: taffy::style::LengthPercentageAuto::length(content_height),
+                },
+                flex_shrink: 0.0,
+                ..Default::default()
+            }
+        } else {
+            FlexStyle {
+                flex_direction: taffy::FlexDirection::Column,
+                align_items: taffy::AlignItems::STRETCH,
+                size: LayoutSize {
+                    width: taffy::style::Dimension::percent(1.0),
+                    height: length(content_height),
+                },
+                min_size: LayoutSize {
+                    width: length(0.0),
+                    height: taffy::style::LengthPercentageAuto::length(content_height),
+                },
+                flex_shrink: 0.0,
+                ..Default::default()
+            }
         };
         let content = layout.upsert(
             self.virtual_content_nodes.get(&node.identity).copied(),

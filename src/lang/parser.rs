@@ -6385,6 +6385,65 @@ impl Parser {
                 self.expect_keyword("overscan")?;
                 self.expect_symbol(':')?;
                 let overscan = self.take_u32("virtual list overscan")?;
+                let mut adaptive_grid = None;
+                while self.at_symbol(',') {
+                    self.advance();
+                    let option = self.take_ident(
+                        "virtual list option (min_item_width, max_columns, max_item_width)",
+                    )?;
+                    self.expect_symbol(':')?;
+                    match option.as_str() {
+                        "min_item_width" => {
+                            let min_item_width = self.take_u32("minimum item width")?;
+                            adaptive_grid
+                                .get_or_insert(AdaptiveGridOptions {
+                                    min_item_width,
+                                    max_item_width: None,
+                                    max_columns: 8,
+                                    spacing: Expr::Literal(Value::Int(12)),
+                                })
+                                .min_item_width = min_item_width;
+                        }
+                        "max_columns" => {
+                            let max_columns = self.take_u32("maximum grid columns")?;
+                            adaptive_grid
+                                .get_or_insert(AdaptiveGridOptions {
+                                    min_item_width: 160,
+                                    max_item_width: None,
+                                    max_columns,
+                                    spacing: Expr::Literal(Value::Int(12)),
+                                })
+                                .max_columns = max_columns;
+                        }
+                        "max_item_width" => {
+                            let max_item_width = self.take_u32("maximum item width")?;
+                            adaptive_grid
+                                .get_or_insert(AdaptiveGridOptions {
+                                    min_item_width: 160,
+                                    max_item_width: None,
+                                    max_columns: 8,
+                                    spacing: Expr::Literal(Value::Int(12)),
+                                })
+                                .max_item_width = Some(max_item_width);
+                        }
+                        "spacing" => {
+                            let spacing = self.parse_expression()?;
+                            adaptive_grid
+                                .get_or_insert(AdaptiveGridOptions {
+                                    min_item_width: 160,
+                                    max_item_width: None,
+                                    max_columns: 8,
+                                    spacing: Expr::Literal(Value::Int(12)),
+                                })
+                                .spacing = spacing;
+                        }
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown virtual list option `{other}`; expected min_item_width, max_columns, max_item_width, or spacing"
+                            )));
+                        }
+                    }
+                }
                 self.expect_symbol(')')?;
                 let body = self.parse_widget_block()?;
                 Ok(Widget::VirtualList {
@@ -6394,6 +6453,7 @@ impl Parser {
                     height,
                     row_height,
                     overscan,
+                    adaptive_grid,
                     body: Box::new(body),
                 })
             }
