@@ -156,6 +156,9 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".dialog" "(" expression "," "action" ":" identifier ")" "{" widget* "}"
                 | ".tooltip" "(" string ")"  // Button only; delayed hover hint
                 | ".animate" "(" "duration_ms:" integer "," "easing:" ("linear" | "ease_in" | "ease_out" | "ease_in_out") ")" // SplitPane, opacity, and scale wrappers
+                | ".material" "(" identifier ")"      // wraps the current widget in a declared material
+                | ".pointer_lighting" "(" ["true" | "false"] ")" // pointer-following highlight
+                | ".offset" "(" expression "," expression ")" // shifts paint and hit bounds; siblings keep their slots
 padding-axes  = ["horizontal:" integer] ["," "vertical:" integer]
                 | ["vertical:" integer] ["," "horizontal:" integer]
 padding-block = "Padding" "(" (integer | padding-axes) ")" "{" widget "}"
@@ -984,6 +987,23 @@ can opt into key bindings through `App::on_shortcut`.
   `Icon("check", 16, color: "#57A6FF")`. This recolors every colored path in
   that built-in icon to one monochrome tint; without it, the standard palette
   remains. This option does not recolor arbitrary `Svg` or `AssetImage` content.
+- `Button("Open", action: open, icon: "folder")` renders a built-in icon beside
+  the label; an icon-only button passes the icon name as the label
+  (`Button("folder", action: open, icon: "folder")`). The icon is tinted to the
+  button's text color, scales with the button density, and participates in the
+  measured width.
+- `material Name { kind: liquid_glass ... }` declares a visual treatment;
+  `.material(Name)` attaches it to a widget. Supported kinds are `liquid_glass`,
+  `bloom`, `neumorphic`, `mesh_gradient`, `iridescent`, and `gradient_border`,
+  each with its own numeric properties (`blur`, `refraction`, `intensity`,
+  `radius`, `elevation`, `light_angle`, `specular_border`, `iridescence`,
+  `roughness`, `border_width`). Values outside their supported ranges, or
+  combinations the renderer does not implement yet (backdrop blur sampling,
+  grain, custom kinds), fail compilation instead of rendering silently.
+- `.pointer_lighting(true)` adds a soft radial highlight that follows the
+  pointer while it is over the widget.
+- `.offset(x, y)` shifts a widget's painted and hit-test bounds by the given
+  logical pixels without reflowing its siblings; the flow slot is unchanged.
 - `NavigationItem("Home", width: sidebar_width, selected: page == "home", compact: narrow, group: "sidebar", key: "home", action: go_home) { AssetImage("app.nav.home", 1, 20, 20) }` builds a reusable, accessible navigation control. The application supplies its own icon view, so SVGs and registered assets stay app-owned. The standard row composes icon and label with a shared selection background and accent rail; compact mode keeps the icon hit target and exposes the label to assistive technology. Selection keeps the label in the regular text color. `width` accepts an integer or float expression; `selected` and optional `compact` must be Bool. Keys must be unique within a selection group.
 - `Text("Section label", size: 12)` overrides body text size in logical pixels
   while retaining the body text role and current theme colors. The allowed range

@@ -1060,6 +1060,11 @@ enum Widget {
         height: Option<u32>,
         child: Box<Widget>,
     },
+    Offset {
+        x: Expr,
+        y: Expr,
+        child: Box<Widget>,
+    },
     RelativeFrame {
         height: Expr,
         min_height: Option<u32>,

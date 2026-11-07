@@ -2064,6 +2064,23 @@ pub(super) fn lower_widget(
             *proportional,
             lower_widget(child, states, components, component_stack)?,
         ),
+        Widget::Offset { x, y, child } => {
+            let offset_x = match evaluate(x, states)? {
+                Value::Int(value) => value as i32,
+                Value::Float(value) => value as i32,
+                _ => return Err("Offset x must evaluate to a number".to_owned()),
+            };
+            let offset_y = match evaluate(y, states)? {
+                Value::Int(value) => value as i32,
+                Value::Float(value) => value as i32,
+                _ => return Err("Offset y must evaluate to a number".to_owned()),
+            };
+            View::Offset {
+                x: offset_x.clamp(-32_768, 32_768),
+                y: offset_y.clamp(-32_768, 32_768),
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
         Widget::Material { material, child } => {
             let Some(spec) = states.material(material) else {
                 return Err(format!("unknown material `{material}`"));
@@ -3621,7 +3638,9 @@ pub(super) fn validate_widget(
                 collection_types,
             )?;
         }
-        Widget::Material { child, .. } | Widget::PointerLighting { child, .. } => {
+        Widget::Material { child, .. }
+        | Widget::Offset { child, .. }
+        | Widget::PointerLighting { child, .. } => {
             validate_widget(
                 child,
                 state_types,

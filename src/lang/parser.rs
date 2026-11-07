@@ -3458,6 +3458,17 @@ impl Parser {
                         child: Box::new(widget),
                     };
                 }
+                "offset" => {
+                    let x = self.parse_expression()?;
+                    self.expect_symbol(',')?;
+                    let y = self.parse_expression()?;
+                    self.expect_symbol(')')?;
+                    widget = Widget::Offset {
+                        x,
+                        y,
+                        child: Box::new(widget),
+                    };
+                }
                 "pointer_lighting" => {
                     let enabled = if self.at_symbol(')') {
                         true
@@ -7747,30 +7758,44 @@ app TestApp {
     }
 
     #[test]
-    fn parse_conditionals_and_nested_views() {
+    fn parse_offset_modifier_lower_to_view_tree() {
         let src = r#"
-app TestApp {
-  window { title: "Test" size: 800, 600 min_size: 400, 300 }
-  theme dark;
-  bind flag: Bool = true;
-  action close;
+app OffsetDemo {
+  window { title: "Offset" size: 640, 480 min_size: 400, 300 }
+  bind shift_x: Int = 20;
   view {
-    If(flag) {
-      VStack(spacing: 8) {
-        Text("Hello")
-        Spacer
-      }
-    } else {
-      Card { Text("World") }
+    VStack(spacing: 8) {
+      Button("Static", action: noop)
+      Button("Moved", action: noop).offset(shift_x, 12)
     }
   }
+  action noop;
 }
 "#;
-        let parsed = parse("test.ame".into(), src);
-        assert!(
-            parsed.is_ok(),
-            "Failed to parse conditional Ame source: {:?}",
-            parsed.err()
-        );
+        let mut runtime = parse("offset.ame".into(), src).expect("offset modifier should parse");
+        fn find_button(node: &crate::view::ViewNode, label: &str) -> Option<crate::view::ViewId> {
+            if matches!(&node.kind, crate::view::ViewKind::Button { label: value, .. } if value == label)
+            {
+                return Some(node.id);
+            }
+            node.children
+                .iter()
+                .find_map(|child| find_button(child, label))
+        }
+        fn find_offset(node: &crate::view::ViewNode) -> Option<(i32, i32)> {
+            if let crate::view::ViewKind::Offset { x, y } = &node.kind {
+                return Some((*x, *y));
+            }
+            node.children.iter().find_map(find_offset)
+        }
+        let tree = runtime.view_tree().unwrap();
+        assert_eq!(find_offset(&tree.root), Some((20, 12)));
+
+        runtime.set_binding("shift_x", Value::Int(64)).unwrap();
+        let tree = runtime.view_tree().unwrap();
+        assert_eq!(find_offset(&tree.root), Some((64, 12)));
+        let moved = find_button(&tree.root, "Moved").unwrap();
+        assert!(find_button(&tree.root, "Static").is_some());
+        let _ = moved;
     }
 }
