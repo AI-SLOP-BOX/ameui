@@ -105,8 +105,18 @@ impl LayoutTree {
         fill_height: bool,
     ) -> Result<(), LayoutError> {
         let mut current = Some(node);
+        let mut fill_width = fill_width;
+        let mut fill_height = fill_height;
         while let Some(child) = current {
             let mut style = self.tree.style(child).map_err(LayoutError::from)?.clone();
+            // A descendant with an explicit size keeps it; the fill stops at
+            // that boundary instead of erasing nested `.frame(w, h)` calls.
+            if fill_width && !style.size.width.is_auto() {
+                fill_width = false;
+            }
+            if fill_height && !style.size.height.is_auto() {
+                fill_height = false;
+            }
             if fill_width {
                 style.size.width = taffy::style::Dimension::auto();
             }
@@ -120,6 +130,9 @@ impl LayoutTree {
 
             // Frame and component macros introduce single-child layout wrappers.
             // Carry the constraint through those wrappers to the actual component.
+            if !fill_width && !fill_height {
+                break;
+            }
             let children = self.tree.children(child).map_err(LayoutError::from)?;
             current = (children.len() == 1).then(|| children[0]);
         }

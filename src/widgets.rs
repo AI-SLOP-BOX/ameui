@@ -1616,6 +1616,27 @@ impl WidgetRenderer {
         }
     }
 
+    /// Returns a view node's local logical-pixel rectangle from the most
+    /// recent layout. Coordinates are relative to the node's parent.
+    #[doc(hidden)]
+    pub fn layout_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
+        let layout_node = *self.layout_nodes.get(&id)?;
+        let bounds = self.layout_tree.layout(layout_node).ok()?;
+        Some([
+            bounds.location.x,
+            bounds.location.y,
+            bounds.size.width,
+            bounds.size.height,
+        ])
+    }
+
+    /// Origin used when painting the root layout into the logical viewport.
+    #[doc(hidden)]
+    pub(crate) fn layout_origin(&self) -> Option<[f32; 2]> {
+        let shell = self.layout_tree.layout(self.layout_shell?).ok()?;
+        Some([shell.location.x, shell.location.y + 28.0])
+    }
+
     pub(crate) fn accessibility_node_center(&self, id: ViewId) -> Option<(f64, f64)> {
         self.inspector_nodes
             .iter()
@@ -1628,6 +1649,39 @@ impl WidgetRenderer {
                 };
                 (f64::from(x + width / 2.0), f64::from(y + height / 2.0))
             })
+    }
+
+    /// Clip diagnostics for every node recorded while accessibility capture
+    /// was enabled: `(node, layout bounds, visible bounds after clips)`.
+    #[doc(hidden)]
+    pub fn accessibility_clip_diagnostics(&self) -> Vec<(ViewId, [f32; 4], [f32; 4])> {
+        self.inspector_nodes
+            .iter()
+            .filter(|node| node.is_clipped)
+            .map(|node| {
+                (
+                    node.id,
+                    [node.x, node.y, node.width, node.height],
+                    [node.clip_x, node.clip_y, node.clip_width, node.clip_height],
+                )
+            })
+            .collect()
+    }
+
+    /// Painted bounds and accessibility labels recorded while accessibility
+    /// capture was enabled.
+    #[doc(hidden)]
+    pub fn measured_paint_nodes(&self) -> Vec<(ViewId, [f32; 4], String)> {
+        self.inspector_nodes
+            .iter()
+            .map(|node| {
+                (
+                    node.id,
+                    [node.x, node.y, node.width, node.height],
+                    node.label.clone(),
+                )
+            })
+            .collect()
     }
 
     pub(crate) fn cache_metrics(&self) -> crate::app::CacheMetrics {

@@ -565,3 +565,240 @@ impl std::fmt::Display for UiTestError {
 }
 
 impl std::error::Error for UiTestError {}
+
+/// A direct child whose computed box exceeds its parent's box.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct LayoutOverflow {
+    pub parent: ViewId,
+    pub node: ViewId,
+    pub horizontal: bool,
+    pub vertical: bool,
+    pub overflow_x: f32,
+    pub overflow_y: f32,
+}
+
+/// Absolute layout measurements for a node and its direct parent.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct LayoutMetrics {
+    /// Node rectangle in logical coordinates: `[x, y, width, height]`.
+    pub bounds: [f32; 4],
+    /// Center point in logical viewport coordinates: `[x, y]`.
+    pub center: [f32; 2],
+    /// Parent rectangle in logical viewport coordinates, absent for the root.
+    pub parent_bounds: Option<[f32; 4]>,
+    /// Node-center minus parent-center: `[dx, dy]`; zero means centered.
+    pub parent_center_delta: Option<[f32; 2]>,
+    /// Nearest enclosing layout container rectangle, ignoring presentation
+    /// wrappers such as opacity and padding.
+    pub alignment_reference_bounds: Option<[f32; 4]>,
+    /// Node-center minus the nearest layout container center: `[dx, dy]`.
+    pub alignment_center_delta: Option<[f32; 2]>,
+}
+
+impl LayoutMetrics {
+    fn finite_tolerance(tolerance: f32) -> f32 {
+        if tolerance.is_finite() {
+            tolerance.max(0.0)
+        } else {
+            0.0
+        }
+    }
+
+    /// Check horizontal centering within a logical-pixel tolerance.
+    pub fn is_centered_x(self, tolerance: f32) -> bool {
+        self.parent_center_delta
+            .is_some_and(|delta| delta[0].abs() <= Self::finite_tolerance(tolerance))
+    }
+
+    /// Check vertical centering within a logical-pixel tolerance.
+    pub fn is_centered_y(self, tolerance: f32) -> bool {
+        self.parent_center_delta
+            .is_some_and(|delta| delta[1].abs() <= Self::finite_tolerance(tolerance))
+    }
+
+    /// Check centering on both axes within a logical-pixel tolerance.
+    pub fn is_centered(self, tolerance: f32) -> bool {
+        self.is_centered_x(tolerance) && self.is_centered_y(tolerance)
+    }
+
+    /// Check centering against the nearest enclosing layout container rather
+    /// than a direct presentation wrapper.
+    pub fn is_centered_in_alignment_reference(self, tolerance: f32) -> bool {
+        self.alignment_center_delta.is_some_and(|delta| {
+            delta[0].abs() <= Self::finite_tolerance(tolerance)
+                && delta[1].abs() <= Self::finite_tolerance(tolerance)
+        })
+    }
+}
+
+/// A node whose painted rectangle is cut by an active clip layer.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct PaintClip {
+    pub node: ViewId,
+    /// Node rectangle in logical coordinates: `[x, y, width, height]`.
+    pub bounds: [f32; 4],
+    /// Visible rectangle after intersecting every active clip: `[x, y, w, h]`.
+    pub visible_bounds: [f32; 4],
+}
+
+fn is_alignment_container(kind: &crate::view::ViewKind) -> bool {
+    use crate::view::ViewKind;
+    matches!(
+        kind,
+        ViewKind::VStack
+            | ViewKind::HStack
+            | ViewKind::Stack { .. }
+            | ViewKind::AlignedStack { .. }
+            | ViewKind::ZStack
+            | ViewKind::Grid { .. }
+            | ViewKind::Center
+            | ViewKind::Card
+            | ViewKind::CardStyled { .. }
+            | ViewKind::Frame { .. }
+            | ViewKind::RelativeFrame { .. }
+            | ViewKind::MaxWidth { .. }
+            | ViewKind::LayoutLimits { .. }
+    )
+}
+
+impl<A: App> UiTestHarness<A> {
+    /// Measure a node in logical layout coordinates and report its direct
+    /// parent plus nearest enclosing layout container. This turns visual
+    /// balance checks into repeatable assertions without opening a native
+    /// window or inferring coordinates from screenshots.
+    pub fn layout_metrics(&self, id: ViewId) -> Option<LayoutMetrics> {
+        fn find<A: App>(
+            harness: &UiTestHarness<A>,
+            node: &crate::view::ViewNode,
+            parent_origin: [f32; 2],
+            parent_bounds: Option<[f32; 4]>,
+            alignment_reference_bounds: Option<[f32; 4]>,
+            target: ViewId,
+        ) -> Option<LayoutMetrics> {
+            let local = harness.renderer.layout_bounds(node.id)?;
+            let bounds = [
+                parent_origin[0] + local[0],
+                parent_origin[1] + local[1],
+                local[2],
+                local[3],
+            ];
+            if node.id == target {
+                let center = [bounds[0] + bounds[2] * 0.5, bounds[1] + bounds[3] * 0.5];
+                let parent_center_delta = parent_bounds.map(|parent| {
+                    [
+                        center[0] - (parent[0] + parent[2] * 0.5),
+                        center[1] - (parent[1] + parent[3] * 0.5),
+                    ]
+                });
+                let alignment_center_delta = alignment_reference_bounds.map(|reference| {
+                    [
+                        center[0] - (reference[0] + reference[2] * 0.5),
+                        center[1] - (reference[1] + reference[3] * 0.5),
+                    ]
+                });
+                return Some(LayoutMetrics {
+                    bounds,
+                    center,
+                    parent_bounds,
+                    parent_center_delta,
+                    alignment_reference_bounds,
+                    alignment_center_delta,
+                });
+            }
+            let child_alignment_reference = if is_alignment_container(&node.kind) {
+                Some(bounds)
+            } else {
+                alignment_reference_bounds
+            };
+            node.children.iter().find_map(|child| {
+                find(
+                    harness,
+                    child,
+                    [bounds[0], bounds[1]],
+                    Some(bounds),
+                    child_alignment_reference,
+                    target,
+                )
+            })
+        }
+
+        find(
+            self,
+            &self.tree.root,
+            self.renderer.layout_origin()?,
+            None,
+            None,
+            id,
+        )
+    }
+
+    /// Find direct-child geometry that exceeds its parent's computed box.
+    /// Scroll-view content is excluded because extending beyond its viewport
+    /// is the intended behavior there.
+    pub fn layout_overflows(&self) -> Vec<LayoutOverflow> {
+        fn visit<A: App>(
+            harness: &UiTestHarness<A>,
+            parent: &crate::view::ViewNode,
+            output: &mut Vec<LayoutOverflow>,
+        ) {
+            let parent_bounds = harness.renderer.layout_bounds(parent.id);
+            let scroll_parent = matches!(
+                parent.kind,
+                crate::view::ViewKind::ScrollView { .. }
+                    | crate::view::ViewKind::HorizontalScrollView { .. }
+            );
+            for child in &parent.children {
+                if !scroll_parent
+                    && let (Some(parent_bounds), Some(child_bounds)) =
+                        (parent_bounds, harness.renderer.layout_bounds(child.id))
+                {
+                    let overflow_x = (-child_bounds[0])
+                        .max(child_bounds[0] + child_bounds[2] - parent_bounds[2])
+                        .max(0.0);
+                    let overflow_y = (-child_bounds[1])
+                        .max(child_bounds[1] + child_bounds[3] - parent_bounds[3])
+                        .max(0.0);
+                    let horizontal = overflow_x > 1.0;
+                    let vertical = overflow_y > 1.0;
+                    if horizontal || vertical {
+                        output.push(LayoutOverflow {
+                            parent: parent.id,
+                            node: child.id,
+                            horizontal,
+                            vertical,
+                            overflow_x,
+                            overflow_y,
+                        });
+                    }
+                }
+                visit(harness, child, output);
+            }
+        }
+        let mut output = Vec::new();
+        visit(self, &self.tree.root, &mut output);
+        output
+    }
+
+    /// Report nodes whose layout rectangles are cut by an active paint clip.
+    /// This is separate from [`Self::layout_overflows`]: a node can fit its
+    /// parent and still be clipped by a scroll viewport or another clip layer.
+    pub fn paint_clips(&mut self) -> Result<Vec<PaintClip>, UiTestError> {
+        self.renderer.set_accessibility_enabled(true);
+        let draw_result = self.draw_current();
+        let clips = self
+            .renderer
+            .accessibility_clip_diagnostics()
+            .into_iter()
+            .map(|(node, bounds, visible_bounds)| PaintClip {
+                node,
+                bounds,
+                visible_bounds,
+            })
+            .collect();
+        self.renderer.set_accessibility_enabled(false);
+        let restore_result = self.draw_current();
+        draw_result?;
+        restore_result?;
+        Ok(clips)
+    }
+}
