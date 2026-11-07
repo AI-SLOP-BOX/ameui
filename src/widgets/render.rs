@@ -2136,6 +2136,33 @@ impl WidgetRenderer {
         parent_y: f32,
         canvas_painter: &mut dyn FnMut(&str, &mut Scene, crate::app::CanvasBounds),
     ) -> Result<(), String> {
+        // Viewport culling: a subtree whose layout box sits entirely outside
+        // the visible viewport (plus a margin for shadows and glow) paints
+        // nothing and cannot be interacted with, so skip the whole walk. Long
+        // scroll contents keep their frame cost proportional to the visible
+        // rows, not the document size. Diagnostics passes need every node, so
+        // culling is disabled while recording metadata.
+        if !self.preserve_interaction_metadata
+            && !self.accessibility_enabled
+            && !self.inspector_enabled
+            && !matches!(node.kind, ViewKind::Canvas { .. })
+            && let Some(viewport) = self.last_painted_viewport
+        {
+            const CULL_MARGIN: f32 = 64.0;
+            if let Some(layout_node) = self.layout_nodes.get(&node.id)
+                && let Ok(box_bounds) = layout.layout(*layout_node)
+            {
+                let x = parent_x + box_bounds.location.x;
+                let y = parent_y + box_bounds.location.y;
+                let outside = x > viewport.width as f32 + CULL_MARGIN
+                    || y > viewport.height as f32 + CULL_MARGIN
+                    || x + box_bounds.size.width < -CULL_MARGIN
+                    || y + box_bounds.size.height < -CULL_MARGIN;
+                if outside {
+                    return Ok(());
+                }
+            }
+        }
         if let ViewKind::Responsive {
             breakpoint,
             regular_breakpoint,

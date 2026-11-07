@@ -674,11 +674,22 @@ impl<A: App> UiTestHarness<A> {
             .try_shared_view_tree_arc()
             .map_err(UiTestError::Layout)?
         {
+            let started = std::time::Instant::now();
             tree.validate()
                 .map_err(|error| UiTestError::Layout(error.to_string()))?;
+            let validate_ms = started.elapsed().as_secs_f64() * 1000.0;
+            let started = std::time::Instant::now();
             self.tree = (*tree).clone();
-            self.actions = ActionRegistry::default();
-            return self.draw_current();
+            let clone_ms = started.elapsed().as_secs_f64() * 1000.0;
+            let started = std::time::Instant::now();
+            let result = self.draw_current();
+            let draw_ms = started.elapsed().as_secs_f64() * 1000.0;
+            if std::env::var_os("AME_BENCH_STAGES").is_some() {
+                eprintln!(
+                    "stages: validate={validate_ms:.2} clone={clone_ms:.2} draw={draw_ms:.2}"
+                );
+            }
+            return result;
         }
         let built = self
             .app

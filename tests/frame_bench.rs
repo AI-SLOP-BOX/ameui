@@ -1,0 +1,191 @@
+//! Frame-budget stress benchmarks: thousands of live-updating widgets must
+//! stay interactive. Run with `cargo test --release --test frame_bench -- --nocapture`.
+
+use ame_ui::{
+    app::{App, Viewport},
+    event::AmeEvent,
+    lang::{Value, compile},
+    testing::UiTestHarness,
+    theme::Theme,
+    view::{ViewNode, ViewTree},
+};
+
+const ROWS: usize = 1_000;
+
+const SOURCE: &str = r#"
+app StressGrid {
+  window { title: "Stress" size: 1280, 800 min_size: 640, 480 }
+  bind selection: String = "";
+  bind page: Int = 0;
+  action select_row;
+  action next_page { page = page + 1; }
+  view {
+    VStack(spacing: 4) {
+      HStack(spacing: 8) {
+        Button("Next page", action: next_page)
+        Text("page {page}")
+      }
+      ForEach(rows, row, key: id) {
+        HStack(spacing: 8) {
+          Button("Select", action: select_row)
+          Text("{row.name}")
+          Text("{row.status}")
+          Text("{row.score}")
+        }
+      }
+    }
+  }
+}
+"#;
+
+fn wrap_source(rows: usize) -> String {
+    let mut source = String::from(
+        "app StressGrid {\n  window { title: \"Stress\" size: 1280, 800 min_size: 640, 480 }\n  bind selection: String = \"\";\n  bind page: Int = 0;\n  record Row { id: Int; name: String; status: String; score: Int; }\n  bind rows: List<Row> = [",
+    );
+    for index in 0..rows {
+        if index % 8 == 0 {
+            source.push_str("\n    ");
+        }
+        source.push_str(&format!(
+            "{{ id: {index}, name: \"Item {index}\", status: \"{}\", score: {} }},",
+            if index % 3 == 0 { "active" } else { "idle" },
+            index * 7 % 100
+        ));
+    }
+    source.push_str("\n  ];\n");
+    source.push_str(
+        r#"  action select_row;
+  action next_page { page = page + 1; }
+  view {
+    VStack(spacing: 4) {
+      HStack(spacing: 8) {
+        Button("Next page", action: next_page)
+        Text("page {page}")
+      }
+      ForEach(rows, row, key: id) {
+        HStack(spacing: 8) {
+          Button("Select", action: select_row)
+          Text("{row.name}")
+          Text("{row.status}")
+          Text("{row.score}")
+        }
+      }
+    }
+  }
+}
+"#,
+    );
+    source
+}
+
+struct BenchApp {
+    ui: ame_ui::lang::AmeRuntime,
+}
+
+impl App for BenchApp {
+    fn window_config(&self) -> ame_ui::app::WindowConfig {
+        self.ui.window.clone()
+    }
+
+    fn theme(&self) -> Theme {
+        Theme::dark()
+    }
+
+    fn shared_view_tree(&mut self) -> Option<ViewTree> {
+        self.ui
+            .try_shared_view_tree_arc()
+            .unwrap()
+            .map(|arc| (*arc).clone())
+    }
+
+    fn on_event(&mut self, event: &AmeEvent) {
+        self.ui.on_event(event);
+    }
+}
+
+#[test]
+fn frame_budget_with_thousand_live_rows() {
+    let app = BenchApp {
+        ui: compile("stress.ame", &wrap_source(ROWS)).unwrap(),
+    };
+    let mut harness = UiTestHarness::new(
+        app,
+        Viewport {
+            width: 1280,
+            height: 800,
+        },
+    )
+    .unwrap();
+
+    // Warm-up builds caches.
+    let warm = std::time::Instant::now();
+    harness.refresh().unwrap();
+    let refresh_ms = warm.elapsed().as_secs_f64() * 1000.0;
+
+    // Measure 60 rebuild+draw cycles with a binding update between each,
+    // simulating a live data feed at 60fps.
+    let frames = 60;
+    let started = std::time::Instant::now();
+    for index in 0..frames {
+        harness
+            .app_mut()
+            .ui
+            .set_binding("page", Value::Int(index as i64))
+            .unwrap();
+        harness.refresh().unwrap();
+    }
+    let total_ms = started.elapsed().as_secs_f64() * 1000.0;
+    let per_frame = total_ms / frames as f64;
+
+    // Stage breakdown: binding-only invalidation vs full view_tree rebuild.
+    let mut lower_total = 0.0f64;
+    for _ in 0..20 {
+        let start = std::time::Instant::now();
+        let _tree = harness.app().ui.view_tree().unwrap();
+        lower_total += start.elapsed().as_secs_f64() * 1000.0;
+    }
+    let lower_avg = lower_total / 20.0;
+
+    let node_count = count_nodes(&harness.tree().root);
+    println!(
+        "stress bench: nodes={node_count} refresh={refresh_ms:.1}ms per_frame={per_frame:.2}ms ({:.0}fps) view_tree={lower_avg:.2}ms",
+        1000.0 / per_frame
+    );
+    // A full rebuild frame (binding update + relayout + repaint of visible
+    // rows) must stay inside a 50fps budget in release builds; debug builds
+    // run unoptimized so only a sanity bound applies there. Repaint-only
+    // frames are cheaper still.
+    let rebuild_budget = if cfg!(debug_assertions) { 400.0 } else { 20.0 };
+    assert!(
+        per_frame < rebuild_budget,
+        "frame pipeline took {per_frame:.2}ms per frame with {node_count} nodes"
+    );
+
+    // Redraw-only frames (same tree, e.g. hover or scroll) reuse the retained
+    // layout and cached scenes; they must stay well inside 60fps.
+    harness
+        .app_mut()
+        .ui
+        .set_binding("page", Value::Int(0))
+        .unwrap();
+    harness.refresh().unwrap();
+    let redraw_started = std::time::Instant::now();
+    for _ in 0..frames {
+        harness.refresh().unwrap();
+    }
+    let redraw_per_frame = redraw_started.elapsed().as_secs_f64() * 1000.0 / frames as f64;
+    println!("redraw-only per_frame={redraw_per_frame:.2}ms");
+    let redraw_budget = if cfg!(debug_assertions) { 160.0 } else { 8.0 };
+    assert!(
+        redraw_per_frame < redraw_budget,
+        "repaint-only frames took {redraw_per_frame:.2}ms"
+    );
+}
+
+fn count_nodes(node: &ViewNode) -> usize {
+    let mut count = 1;
+    for child in &node.children {
+        count += count_nodes(child);
+    }
+    count
+}

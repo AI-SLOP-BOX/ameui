@@ -6866,6 +6866,11 @@ impl Parser {
                         break;
                     }
                     self.advance();
+                    // A trailing comma before the closing bracket is accepted,
+                    // matching JSON5 and every mainstream systems language.
+                    if self.at_symbol(']') {
+                        break;
+                    }
                 }
             }
             self.expect_symbol(']')?;
@@ -6888,6 +6893,9 @@ impl Parser {
                         break;
                     }
                     self.advance();
+                    if self.at_symbol('}') {
+                        break;
+                    }
                 }
             }
             self.expect_symbol('}')?;
