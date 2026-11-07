@@ -153,3 +153,52 @@ fn compiler_never_panics_on_mutated_sources() {
 }
 
 use ame_ui::lang::Value;
+
+#[test]
+fn svg_rasterizer_never_panics_on_mutated_markup() {
+    let started = Instant::now();
+    let mut seeds: Vec<Vec<u8>> = vec![
+        b"<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'><rect width='10' height='10'/></svg>".to_vec(),
+        b"<svg viewBox='0 0 24 24'><path d='M0 0L24 24'/><circle cx='12' cy='12' r='4' fill='#fff'/></svg>".to_vec(),
+        b"<svg><g transform='scale(2)'><defs><linearGradient id='g'/></defs><use href='#g'/></g></svg>".to_vec(),
+    ];
+    let examples = std::fs::read_dir("examples")
+        .map(|entries| {
+            entries
+                .filter_map(|entry| entry.ok())
+                .map(|entry| entry.path())
+                .filter(|path| path.extension().is_some_and(|extension| extension == "svg"))
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    for path in examples {
+        // Large example SVGs dominate parse time; keep bounded seeds.
+        if let Ok(mut source) = std::fs::read(&path) {
+            source.truncate(2_048);
+            seeds.push(source);
+        }
+    }
+    let mut rng = Rng(0xAB1D_5EED_0002);
+    let mut rasterized = 0u64;
+    // One shared rasterizer mirrors production; per-input construction would
+    // rescan system fonts and dominate the budget.
+    let mut rasterizer = ame_ui::svg::SvgRasterizer::default();
+    while started.elapsed().as_millis() < 2_000 {
+        let seed = &seeds[rng.below(seeds.len())];
+        let candidate = mutate(&mut rng, seed);
+        let Ok(source) = std::str::from_utf8(&candidate) else {
+            continue;
+        };
+        rasterized += 1;
+        let source = source.to_owned();
+        let probe = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = rasterizer.rasterize(&source, 32, 32, ame_ui::view::ImageFit::Contain);
+        }));
+        assert!(probe.is_ok(), "the SVG rasterizer panicked on:\n{source}");
+    }
+    assert!(
+        rasterized > 100,
+        "the SVG sweep should exercise a meaningful budget, ran {rasterized}"
+    );
+    println!("svg sweep: {rasterized} inputs, 0 panics");
+}
