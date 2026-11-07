@@ -666,6 +666,20 @@ impl<A: App> UiTestHarness<A> {
     }
 
     fn rebuild(&mut self) -> Result<(), UiTestError> {
+        // Language-driven apps own their whole tree through the shared-view
+        // contract; prefer it so headless measurement matches the native
+        // window runtime exactly.
+        if let Some(tree) = self
+            .app
+            .try_shared_view_tree_arc()
+            .map_err(UiTestError::Layout)?
+        {
+            tree.validate()
+                .map_err(|error| UiTestError::Layout(error.to_string()))?;
+            self.tree = (*tree).clone();
+            self.actions = ActionRegistry::default();
+            return self.draw_current();
+        }
         let built = self
             .app
             .view_with_state(&mut self.state)
