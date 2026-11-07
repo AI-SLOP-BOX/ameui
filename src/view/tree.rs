@@ -378,6 +378,11 @@ impl ViewTree {
                 {
                     return Err("Positioned requires at least one edge offset, each at most 32768 logical pixels".to_owned());
                 }
+                ViewKind::Offset { x, y }
+                    if !(-32_768..=32_768).contains(x) || !(-32_768..=32_768).contains(y) =>
+                {
+                    return Err("Offset shifts must stay within ±32768 logical pixels".to_owned());
+                }
                 ViewKind::SplitPane {
                     animation: Some(animation),
                     ..
@@ -686,7 +691,10 @@ impl ViewTree {
                 | ViewKind::LayoutLimits { .. }
                 | ViewKind::Padding { .. }
                 | ViewKind::Opacity { .. }
-                | ViewKind::Scale { .. } => (true, Some(1)),
+                | ViewKind::Offset { .. }
+                | ViewKind::Scale { .. }
+                | ViewKind::Material { .. }
+                | ViewKind::PointerLighting { .. } => (true, Some(1)),
                 // The button remains the sole interaction owner; its optional
                 // child supplies layout and pixels, not a second hit target.
                 ViewKind::Button { .. } => (true, Some(1)),

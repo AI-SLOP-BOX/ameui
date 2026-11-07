@@ -4,7 +4,7 @@
 use ame_ui::{
     app::{App, Viewport},
     testing::UiTestHarness,
-    view::{View, ViewKind},
+    view::{Button, View, ViewKind},
 };
 
 struct AlignmentApp;
@@ -183,4 +183,69 @@ fn paint_clips_report_nodes_hidden_behind_a_scroll_viewport() {
                 || clip.visible_bounds[3] < clip.bounds[3]),
         "rows beyond the 60px scroll viewport must be clipped: {clips:?}"
     );
+}
+
+struct OffsetApp(std::rc::Rc<std::cell::Cell<bool>>, i32, i32);
+
+impl App for OffsetApp {
+    fn view(&mut self) -> View {
+        let clicked = std::rc::Rc::clone(&self.0);
+        View::Stack {
+            axis: ame_ui::view::StackAxis::Vertical,
+            spacing: 8,
+            children: vec![
+                View::Button(Button("Before".to_owned())).frame(Some(60), Some(28)),
+                View::Button(Button("Moved".to_owned()).on_press(move |_| clicked.set(true)))
+                    .frame(Some(60), Some(28))
+                    .offset(self.1, self.2),
+                View::Button(Button("After".to_owned())).frame(Some(60), Some(28)),
+            ],
+        }
+        .frame(Some(240), Some(140))
+    }
+}
+
+#[test]
+fn offset_moves_paint_and_hit_bounds_without_reflowing_following_siblings() {
+    let clicked = std::rc::Rc::new(std::cell::Cell::new(false));
+    let baseline = UiTestHarness::new(
+        OffsetApp(std::rc::Rc::clone(&clicked), 0, 0),
+        Viewport {
+            width: 280,
+            height: 180,
+        },
+    )
+    .unwrap();
+    let mut harness = UiTestHarness::new(
+        OffsetApp(std::rc::Rc::clone(&clicked), 20, 12),
+        Viewport {
+            width: 280,
+            height: 180,
+        },
+    )
+    .unwrap();
+    let moved = harness.find_button("Moved").unwrap();
+    let after = harness.find_button("After").unwrap();
+    let moved_bounds = harness.button_bounds(moved).unwrap();
+    let after_bounds = harness.button_bounds(after).unwrap();
+    let baseline_moved = baseline
+        .button_bounds(baseline.find_button("Moved").unwrap())
+        .unwrap();
+    let baseline_after = baseline
+        .button_bounds(baseline.find_button("After").unwrap())
+        .unwrap();
+    assert!(
+        (moved_bounds[0] - baseline_moved[0] - 20.0).abs() < 0.1,
+        "{baseline_moved:?} -> {moved_bounds:?}"
+    );
+    assert!(
+        (moved_bounds[1] - baseline_moved[1] - 12.0).abs() < 0.1,
+        "{baseline_moved:?} -> {moved_bounds:?}"
+    );
+    assert!(
+        (after_bounds[1] - baseline_after[1]).abs() < 0.1,
+        "{baseline_after:?} -> {after_bounds:?}"
+    );
+    assert!(harness.click_button(moved).unwrap());
+    assert!(clicked.get());
 }

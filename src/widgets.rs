@@ -4987,6 +4987,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
     use crate::view::ViewKind;
     match kind {
         ViewKind::Canvas { .. } => "Canvas",
+        ViewKind::Offset { .. } => "Offset",
         ViewKind::Material { .. } => "Material",
         ViewKind::PointerLighting { .. } => "PointerLighting",
         ViewKind::DragSource { .. } => "DragSource",

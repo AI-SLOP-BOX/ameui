@@ -93,6 +93,14 @@ pub enum View {
     },
     /// Layers children in paint order. The first child defines the stack's size.
     ZStack(Vec<View>),
+    /// Shifts this view in logical pixels without moving its siblings. The
+    /// layout slot is unchanged for flow purposes; paint and hit testing
+    /// follow the shift.
+    Offset {
+        x: i32,
+        y: i32,
+        child: Box<View>,
+    },
     /// Positions a child against the nearest ZStack using logical-pixel insets.
     Positioned {
         top: Option<u32>,
@@ -884,6 +892,17 @@ impl EdgeInsets {
 }
 
 impl View {
+    /// Shifts this view in logical pixels without moving its siblings. The
+    /// layout slot is unchanged for flow purposes; paint and hit testing
+    /// follow the shift.
+    pub fn offset(self, x: i32, y: i32) -> Self {
+        View::Offset {
+            x: x.clamp(-32_768, 32_768),
+            y: y.clamp(-32_768, 32_768),
+            child: Box::new(self),
+        }
+    }
+
     /// Applies a declarative material treatment to this subtree.
     pub fn material(self, spec: MaterialSpec) -> Self {
         View::Material {
@@ -2852,6 +2871,10 @@ pub enum ViewKind {
         right: Option<u32>,
         bottom: Option<u32>,
         left: Option<u32>,
+    },
+    Offset {
+        x: i32,
+        y: i32,
     },
     SplitPane {
         axis: StackAxis,

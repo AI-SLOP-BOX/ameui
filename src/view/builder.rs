@@ -351,6 +351,15 @@ pub(super) fn build_node(
                 )?],
             )
         }
+        View::Offset { x, y, child } => (
+            ViewKind::Offset { x, y },
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
         View::Material { spec, child } => {
             if !spec.is_valid() {
                 return Err(ViewBuildError::InvalidTree(
