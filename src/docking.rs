@@ -17,7 +17,6 @@ use crate::{
     view::{StackAxis, View},
 };
 
-#[cfg(feature = "docking-groups")]
 mod group;
 mod view;
 
@@ -112,6 +111,11 @@ impl DockWorkspace {
         self.layout.clone()
     }
 
+    /// Reads the current layout without cloning it.
+    pub fn with_layout<R>(&self, read: impl FnOnce(&DockLayout) -> R) -> R {
+        self.layout.with(read)
+    }
+
     /// Builds the active panel views and wires all layout interactions back
     /// into this workspace's shared state.
     pub fn to_view(&self, panels: HashMap<String, DockPanel>) -> Result<View, DockError> {
@@ -120,7 +124,7 @@ impl DockWorkspace {
         let last_error = std::sync::Arc::clone(&self.last_error);
         layout.to_view(panels, move |action| {
             let mut action = Some(action);
-            state.update_if_changed(|layout| {
+            state.update(|layout| {
                 let Some(action) = action.take() else {
                     return false;
                 };
@@ -451,6 +455,39 @@ impl DockLayout {
             &mut HashSet::new(),
             &mut HashSet::new(),
         )
+    }
+
+    /// Collects every panel ID referenced by this layout, in tree order.
+    pub fn panel_ids(&self) -> Vec<String> {
+        let mut ids = HashSet::new();
+        fn collect(node: &DockNode, ids: &mut HashSet<String>) {
+            match node {
+                DockNode::Tabs { panels, .. } => ids.extend(panels.iter().cloned()),
+                DockNode::Split { first, second, .. } => {
+                    collect(first, ids);
+                    collect(second, ids);
+                }
+            }
+        }
+        collect(&self.root, &mut ids);
+        let mut ordered = Vec::new();
+        fn visit(node: &DockNode, ordered: &mut Vec<String>, seen: &mut HashSet<String>) {
+            match node {
+                DockNode::Tabs { panels, .. } => {
+                    for panel in panels {
+                        if seen.insert(panel.clone()) {
+                            ordered.push(panel.clone());
+                        }
+                    }
+                }
+                DockNode::Split { first, second, .. } => {
+                    visit(first, ordered, seen);
+                    visit(second, ordered, seen);
+                }
+            }
+        }
+        visit(&self.root, &mut ordered, &mut ids);
+        ordered
     }
 
     pub fn to_json(&self) -> Result<String, DockError> {

@@ -426,7 +426,7 @@ impl DockWorkspaceGroup {
     ) -> Result<R, DockError> {
         let mut operation = Some(operation);
         let mut outcome = None;
-        self.layouts.update_if_changed(|layouts| {
+        self.layouts.update(|layouts| {
             let previous = layouts.clone();
             match operation.take().expect("shared layout update runs once")(layouts) {
                 Ok((value, changed)) => {

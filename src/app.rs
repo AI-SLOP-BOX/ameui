@@ -9,6 +9,11 @@ use crate::view::{View, ViewTree};
 
 pub use crate::state::{State, StateContext, StateStoreError, ViewStateStore};
 
+#[path = "app/window_manager.rs"]
+pub(crate) mod window_manager;
+
+pub use window_manager::{WindowCommand, WindowManager};
+
 /// Thread-safe sender for messages delivered to an app on Ame's native event
 /// loop. Use it when a background operation must return data to app state.
 #[derive(Clone)]
@@ -623,6 +628,17 @@ pub trait App {
     /// a text control still has focus. The capture must consume those keys.
     fn captures_keyboard_input(&self) -> bool {
         false
+    }
+
+    /// Handle an active managed internal drag that was released without
+    /// hitting any drop target. Coordinates are physical desktop pixels. Apps
+    /// can use this for actions such as detaching a dock tab into a new window.
+    fn on_internal_drop_released_outside(
+        &mut self,
+        _payload: &str,
+        _desktop_x: i32,
+        _desktop_y: i32,
+    ) {
     }
 
     /// Receives the app's background task manager once the native event loop

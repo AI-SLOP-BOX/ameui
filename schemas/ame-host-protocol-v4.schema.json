@@ -167,10 +167,15 @@
                       "type": "string"
                     },
                     "position": {
+                      "description": "Docking workspaces extend the original vertical zones with four-way edge positions; older hosts still emit only the first three.",
                       "enum": [
                         "before",
                         "inside",
-                        "after"
+                        "after",
+                        "left",
+                        "right",
+                        "top",
+                        "bottom"
                       ]
                     }
                   }

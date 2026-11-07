@@ -186,6 +186,14 @@ pub enum DropPosition {
     Before,
     Inside,
     After,
+    /// Docks to the left edge of the target region (docking workspaces).
+    Left,
+    /// Docks to the right edge of the target region (docking workspaces).
+    Right,
+    /// Docks to the top edge of the target region (docking workspaces).
+    Top,
+    /// Docks to the bottom edge of the target region (docking workspaces).
+    Bottom,
 }
 
 /// Version of the JSON Lines host/action protocol, independent of tree schema versions.

@@ -4,6 +4,7 @@ pub mod app;
 pub mod asset;
 pub mod clipboard;
 pub mod core;
+pub mod docking;
 pub mod event;
 pub mod font;
 pub mod icons;

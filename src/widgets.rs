@@ -498,7 +498,13 @@ struct DragSourceBounds {
     clips: Vec<ClipBounds>,
 }
 
-#[derive(Clone)]
+/// `(was_drag, accepted drop, released payload even when rejected)`.
+type DragRelease = (
+    bool,
+    Option<(ViewId, String, String, crate::event::DropPosition)>,
+    Option<String>,
+);
+
 struct DropTargetBounds {
     id: ViewId,
     identity: crate::view::NodePath,
@@ -884,6 +890,14 @@ struct SplitPaneTween {
 
 type OpacityTween = SplitPaneTween;
 
+/// Wall-clock cost of the last frame's pipeline stages.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FrameStages {
+    pub nodes_ms: f64,
+    pub layout_ms: f64,
+    pub paint_ms: f64,
+}
+
 /// Animated width/height targets for `Frame` views; `None` keeps that axis
 /// content-sized.
 struct FrameTween {
@@ -1054,6 +1068,8 @@ pub struct WidgetRenderer {
     /// Presentation transform currently applied to painted output. Recording
     /// paths multiply node corners with this to capture visual bounds.
     paint_transform: Affine,
+    /// Wall-clock cost of the last full frame's stages, for benchmarks.
+    last_frame_stages: FrameStages,
     /// Last known logical pointer position for pointer-reactive effects such
     /// as pointer lighting; `None` whenever the pointer leaves the window.
     pointer_position: Option<(f64, f64)>,
@@ -1232,6 +1248,7 @@ impl Default for WidgetRenderer {
             inspector_nodes: Vec::new(),
             inspector_pointer: None,
             paint_transform: Affine::IDENTITY,
+            last_frame_stages: FrameStages::default(),
             pointer_position: None,
             inspector_hovered: None,
             inspector_selected: None,
@@ -3358,6 +3375,11 @@ impl WidgetRenderer {
         self.last_painted_theme = Some(*theme);
         self.preserve_interaction_metadata = false;
         self.asset_only_invalidation = false;
+        self.last_frame_stages = FrameStages {
+            nodes_ms: profile_nodes.duration_since(profile_start).as_secs_f64() * 1000.0,
+            layout_ms: profile_layout.duration_since(profile_nodes).as_secs_f64() * 1000.0,
+            paint_ms: profile_paint.duration_since(profile_layout).as_secs_f64() * 1000.0,
+        };
         if profile {
             if let Some(done) = prologue_done {
                 eprintln!(
@@ -3374,9 +3396,9 @@ impl WidgetRenderer {
             eprintln!(
                 "ame-ui frame {:?} nodes={:.2}ms layout={:.2}ms paint={:.2}ms",
                 viewport,
-                profile_nodes.duration_since(profile_start).as_secs_f64() * 1000.0,
-                profile_layout.duration_since(profile_nodes).as_secs_f64() * 1000.0,
-                profile_paint.duration_since(profile_layout).as_secs_f64() * 1000.0,
+                self.last_frame_stages.nodes_ms,
+                self.last_frame_stages.layout_ms,
+                self.last_frame_stages.paint_ms,
             );
         }
         // A modal disappearing removes its interaction tree before focus
@@ -4970,16 +4992,22 @@ impl WidgetRenderer {
         &mut self,
         x: f64,
         y: f64,
-    ) -> (
-        bool,
-        Option<(ViewId, String, String, crate::event::DropPosition)>,
-    ) {
+    ) -> DragRelease {
+        let (was_drag, drop_action, released_payload) = self.end_pointer_drag_inner(x, y);
+        (was_drag, drop_action, released_payload)
+    }
+
+    fn end_pointer_drag_inner(
+        &mut self,
+        x: f64,
+        y: f64,
+    ) -> DragRelease {
         let Some(pending) = self.pending_pointer_drag.take() else {
-            return (false, None);
+            return (false, None, None);
         };
         self.last_drag_autoscroll_tick = None;
         if !pending.active {
-            return (false, None);
+            return (false, None, Some(pending.payload));
         }
         let target_index = self
             .drop_target_hit_index
@@ -5004,16 +5032,23 @@ impl WidgetRenderer {
                 .get(index)
                 .filter(|target| drop_target_accepts_internal(&target.accepts, &pending.payload))
         });
+        let payload = pending.payload;
         (
             true,
             target.map(|target| {
                 (
                     target.id,
                     target.action_id.clone(),
-                    pending.payload,
-                    drop_position(target, y),
+                    payload.clone(),
+                    drop_position_for_rect(
+                        target.preview,
+                        [target.x, target.y, target.width, target.height],
+                        x,
+                        y,
+                    ),
                 )
             }),
+            Some(payload),
         )
     }
 
@@ -6101,6 +6136,38 @@ fn drop_target_accepts_file(accepts: &[crate::view::DropAccept], path: &str) -> 
     category.is_some_and(|category| accepts.contains(&category))
 }
 
+fn visible_interaction_center(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    clips: &[ClipBounds],
+) -> Option<(f64, f64)> {
+    let mut left = f64::from(x);
+    let mut top = f64::from(y);
+    let mut right = f64::from(x + width);
+    let mut bottom = f64::from(y + height);
+    if ![left, top, right, bottom].into_iter().all(f64::is_finite) {
+        return None;
+    }
+    for clip in clips {
+        left = left.max(f64::from(clip.x));
+        top = top.max(f64::from(clip.y));
+        right = right.min(f64::from(clip.x + clip.width));
+        bottom = bottom.min(f64::from(clip.y + clip.height));
+    }
+    (right > left && bottom > top)
+        .then_some((left + (right - left) * 0.5, top + (bottom - top) * 0.5))
+}
+
+fn contains_selection(bounds: &SelectionBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
 fn contains_card(bounds: &CardBounds, x: f64, y: f64) -> bool {
     x >= f64::from(bounds.x)
         && y >= f64::from(bounds.y)
@@ -6130,14 +6197,6 @@ fn is_rating_button(bounds: &ButtonBounds) -> bool {
 }
 
 fn contains_select(bounds: &SelectBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
-}
-
-fn contains_selection(bounds: &SelectionBounds, x: f64, y: f64) -> bool {
     x >= f64::from(bounds.x)
         && y >= f64::from(bounds.y)
         && x < f64::from(bounds.x + bounds.width)
@@ -6192,14 +6251,51 @@ fn clipped_bounds_visible(x: f32, y: f32, width: f32, height: f32, clips: &[Clip
         })
 }
 
-fn drop_position(bounds: &DropTargetBounds, y: f64) -> crate::event::DropPosition {
-    // Three vertical zones work naturally for rows and remain predictable for
-    // tall cards: the center means “inside”, while the edges mean insertion.
-    let height = f64::from(bounds.height);
+/// Dock-aware drop positioning: `Dock` previews split the target into four
+/// edge zones plus a center tab zone; other previews keep the vertical
+/// before/inside/after rows.
+fn drop_position_for_rect(
+    preview: crate::view::DropPreview,
+    bounds: [f32; 4],
+    x: f64,
+    y: f64,
+) -> crate::event::DropPosition {
+    let [left, top, width, height] = bounds;
+    if preview == crate::view::DropPreview::Dock {
+        let width = f64::from(width);
+        let height = f64::from(height);
+        if !width.is_finite() || width <= 0.0 || !height.is_finite() || height <= 0.0 {
+            return crate::event::DropPosition::Inside;
+        }
+        let fraction_x = ((x - f64::from(left)) / width).clamp(0.0, 1.0);
+        let fraction_y = ((y - f64::from(top)) / height).clamp(0.0, 1.0);
+        let edge_x = fraction_x.min(1.0 - fraction_x);
+        let edge_y = fraction_y.min(1.0 - fraction_y);
+        if edge_x <= 0.24 && edge_x <= edge_y {
+            return if fraction_x < 0.5 {
+                crate::event::DropPosition::Left
+            } else {
+                crate::event::DropPosition::Right
+            };
+        }
+        if edge_y <= 0.24 {
+            return if fraction_y < 0.5 {
+                crate::event::DropPosition::Top
+            } else {
+                crate::event::DropPosition::Bottom
+            };
+        }
+        return crate::event::DropPosition::Inside;
+    }
+    drop_position_from_y(top, height, y)
+}
+
+fn drop_position_from_y(top: f32, height: f32, y: f64) -> crate::event::DropPosition {
+    let height = f64::from(height);
     if !height.is_finite() || height <= 0.0 {
         return crate::event::DropPosition::Inside;
     }
-    let fraction = ((y - f64::from(bounds.y)) / height).clamp(0.0, 1.0);
+    let fraction = ((y - f64::from(top)) / height).clamp(0.0, 1.0);
     if fraction < 0.25 {
         crate::event::DropPosition::Before
     } else if fraction > 0.75 {
@@ -6207,6 +6303,12 @@ fn drop_position(bounds: &DropTargetBounds, y: f64) -> crate::event::DropPositio
     } else {
         crate::event::DropPosition::Inside
     }
+}
+
+fn drop_position(bounds: &DropTargetBounds, y: f64) -> crate::event::DropPosition {
+    // Three vertical zones work naturally for rows and remain predictable for
+    // tall cards: the center means “inside”, while the edges mean insertion.
+    drop_position_from_y(bounds.y, bounds.height, y)
 }
 
 fn contains_overlay(bounds: &OverlayDismissBounds, x: f64, y: f64) -> bool {
@@ -6451,3 +6553,48 @@ fn visible_text_scroll(
 #[cfg(test)]
 #[path = "widgets/tests.rs"]
 mod tests;
+
+impl WidgetRenderer {
+    /// Stage timings recorded during the most recent full frame.
+    pub fn last_frame_stages(&self) -> FrameStages {
+        self.last_frame_stages
+    }
+
+    pub fn interactive_center(&mut self, id: ViewId) -> Option<(f64, f64)> {
+        let center = if let Some(bounds) = self.selection_bounds.iter().find(|b| b.id == id) {
+            visible_interaction_center(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.height,
+                &bounds.clips,
+            )
+        } else {
+            let bounds = self
+                .button_bounds
+                .iter()
+                .find(|bounds| bounds.id == id && !bounds.disabled)?;
+            visible_interaction_center(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.height,
+                &bounds.clips,
+            )
+        }?;
+
+        let topmost_selection = self
+            .selection_bounds
+            .iter()
+            .rev()
+            .find(|bounds| contains_selection(bounds, center.0, center.1))
+            .map(|bounds| bounds.id);
+        if topmost_selection == Some(id) {
+            return Some(center);
+        }
+        if topmost_selection.is_none() && self.button_at(center.0, center.1) == Some(id) {
+            return Some(center);
+        }
+        None
+    }
+}

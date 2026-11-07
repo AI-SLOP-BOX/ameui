@@ -3640,6 +3640,7 @@ impl WidgetRenderer {
                         clips: self.active_clips.clone(),
                         scroll_identity: self.active_scroll_paths.last().cloned(),
                     };
+                    let preview_rect = [x, y, bounds.size.width, bounds.size.height];
                     let pointer_position = self
                         .pending_pointer_drag
                         .as_ref()
@@ -3652,7 +3653,14 @@ impl WidgetRenderer {
                                     drag.current_y,
                                 )
                         })
-                        .map(|drag| super::drop_position(&target_bounds, drag.current_y));
+                        .map(|drag| {
+                            super::drop_position_for_rect(
+                                *preview,
+                                preview_rect,
+                                drag.current_x,
+                                drag.current_y,
+                            )
+                        });
                     let file_position = self
                         .external_file_drag
                         .as_ref()
@@ -3661,7 +3669,9 @@ impl WidgetRenderer {
                                 && drop_target_accepts_file(accepts, &drag.path)
                                 && contains_drop_target(&target_bounds, drag.x, drag.y)
                         })
-                        .map(|drag| super::drop_position(&target_bounds, drag.y));
+                        .map(|drag| {
+                            super::drop_position_for_rect(*preview, preview_rect, drag.x, drag.y)
+                        });
                     let position = self
                         .keyboard_drop_position(&node.identity)
                         .or(pointer_position)
@@ -6079,10 +6089,6 @@ impl WidgetRenderer {
 }
 
 /// Paints the active-drop highlight for a compatible drag position.
-///
-/// `DropPreview::Dock` currently maps onto the shared tree's vertical drop
-/// zones (top band, bottom band, center) until the host protocol grows
-/// four-way dock positions.
 pub(super) fn paint_drop_preview(
     scene: &mut Scene,
     preview: crate::view::DropPreview,
@@ -6159,8 +6165,14 @@ pub(super) fn paint_drop_preview(
             let inset_x = width * 0.24;
             let inset_y = height * 0.24;
             let (left, top, right, bottom) = match position {
-                crate::event::DropPosition::Before => (x, y, x + width, y + inset_y),
-                crate::event::DropPosition::After => {
+                crate::event::DropPosition::Left => (x, y, x + inset_x, y + height),
+                crate::event::DropPosition::Right => {
+                    (x + width - inset_x, y, x + width, y + height)
+                }
+                crate::event::DropPosition::Top | crate::event::DropPosition::Before => {
+                    (x, y, x + width, y + inset_y)
+                }
+                crate::event::DropPosition::Bottom | crate::event::DropPosition::After => {
                     (x, y + height - inset_y, x + width, y + height)
                 }
                 crate::event::DropPosition::Inside => (
@@ -6248,6 +6260,10 @@ pub(super) fn paint_drop_preview(
                     &target,
                 );
             }
+            crate::event::DropPosition::Left
+            | crate::event::DropPosition::Right
+            | crate::event::DropPosition::Top
+            | crate::event::DropPosition::Bottom => {}
         },
     }
 }

@@ -105,6 +105,18 @@ impl<A: App> UiTestHarness<A> {
         &self.tree
     }
 
+    /// A node's local logical-pixel rectangle from the most recent layout.
+    pub fn layout_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
+        self.renderer.layout_bounds(id)
+    }
+
+    /// Wall-clock stage timings (node walk, taffy layout, paint) of the most
+    /// recent frame, for benchmark assertions that are robust to scheduler
+    /// gaps between harness calls.
+    pub fn last_frame_stages(&self) -> crate::widgets::FrameStages {
+        self.renderer.last_frame_stages()
+    }
+
     /// The shared-view Arc behind the current tree, when the app supplies one.
     #[doc(hidden)]
     pub fn tree_arc(&self) -> Option<Arc<ViewTree>> {
@@ -277,7 +289,8 @@ impl<A: App> UiTestHarness<A> {
             y: target_y,
         });
         self.renderer.update_pointer_drag(target_x, target_y);
-        let (was_drag, drop_action) = self.renderer.end_pointer_drag(target_x, target_y);
+        let (was_drag, drop_action, _released_payload) =
+            self.renderer.end_pointer_drag(target_x, target_y);
         let accepted = if was_drag {
             if let Some((target, action_id, payload, position)) = drop_action {
                 self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
@@ -444,6 +457,51 @@ impl<A: App> UiTestHarness<A> {
             self.draw_current()?;
         }
         Ok(changed)
+    }
+
+    /// Chooses a `Select` option by its stable option ID, mirroring the
+    /// interaction path of the native dropdown.
+    pub fn choose_select_option(
+        &mut self,
+        id: ViewId,
+        option_id: &str,
+    ) -> Result<bool, UiTestError> {
+        let Some(node) = self.tree.node(id) else {
+            return Ok(false);
+        };
+        let crate::view::ViewKind::Select {
+            options, disabled, ..
+        } = &node.kind
+        else {
+            return Ok(false);
+        };
+        if *disabled || self.layout_bounds(id).is_none() {
+            return Ok(false);
+        }
+        let Some(option) = options.iter().find(|option| option.id == option_id) else {
+            return Ok(false);
+        };
+        let value = option.id.clone();
+        self.renderer.invalidate_paint_cache();
+        self.actions.invoke_select_change(id, value.clone());
+        if let Some(action) = crate::event::action_invoked(
+            &self.tree,
+            id,
+            crate::event::ActionKind::SelectChange,
+            Some(crate::event::ActionValue::Text(value)),
+        ) {
+            self.app.on_event(&action);
+        }
+        self.rebuild()?;
+        Ok(true)
+    }
+
+    /// Click the center of any pointer-activatable target in the current tree.
+    pub fn click_interactive(&mut self, id: ViewId) -> Result<bool, UiTestError> {
+        let Some((x, y)) = self.renderer.interactive_center(id) else {
+            return Ok(false);
+        };
+        Ok(self.click(x, y)? == Some(id))
     }
 
     /// Send a synthetic scroll gesture at a logical pointer position.

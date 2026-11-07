@@ -2254,11 +2254,25 @@ impl<A: App> AmeApplication<A> {
                     self.selecting_text = false;
                     self.widgets.end_slider_drag();
                     self.widgets.end_split_pane_drag();
-                    let (was_drag, drop_action) = self.widgets.end_pointer_drag(*x, *y);
+                    let (was_drag, drop_action, dragged_payload) =
+                        self.widgets.end_pointer_drag(*x, *y);
                     if was_drag {
                         self.widgets.cancel_button_press();
                         if let Some((id, action, payload, position)) = drop_action {
                             self.notify_drop_action(id, action, payload, position);
+                        } else if let Some(payload) = dragged_payload {
+                            // A managed internal drag released outside every
+                            // target: apps may detach it into a floating
+                            // window or discard it.
+                            let scale = self
+                                .window
+                                .as_ref()
+                                .map_or(1.0, |window| window.scale_factor());
+                            let physical_x = (*x * scale).round() as i32;
+                            let physical_y = (*y * scale).round() as i32;
+                            self.app.on_internal_drop_released_outside(
+                                &payload, physical_x, physical_y,
+                            );
                         }
                     } else {
                         let menu_hit = self.widgets.select_menu_contains(*x, *y);

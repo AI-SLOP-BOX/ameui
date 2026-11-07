@@ -419,19 +419,49 @@ where
         }
     }
 
-    pub fn update(&self, update: impl FnOnce(&mut T)) {
+    /// Runs `update` only when the stored value differs from `replacement`;
+    /// a no-op keeps dependent views untouched.
+    pub fn update_if_changed(&self, replacement: T, update: impl FnOnce(&mut T)) {
         let changed = {
             let mut current = self.value.lock().unwrap_or_else(|poison| {
                 eprintln!("ame-ui: recovered poisoned state lock");
                 poison.into_inner()
             });
-            let previous = current.clone();
-            update(&mut current);
-            *current != previous
+            if *current == replacement {
+                false
+            } else {
+                update(&mut current);
+                true
+            }
         };
         if changed {
             self.invalidator.notify(self.id, self.dependency_tracked);
         }
+    }
+
+    /// Reads the current value through a shared reference without cloning.
+    pub fn with<R>(&self, read: impl FnOnce(&T) -> R) -> R {
+        let current = self.value.lock().unwrap_or_else(|poison| {
+            eprintln!("ame-ui: recovered poisoned state lock");
+            poison.into_inner()
+        });
+        read(&current)
+    }
+
+    pub fn update<R>(&self, update: impl FnOnce(&mut T) -> R) -> R {
+        let (changed, outcome) = {
+            let mut current = self.value.lock().unwrap_or_else(|poison| {
+                eprintln!("ame-ui: recovered poisoned state lock");
+                poison.into_inner()
+            });
+            let previous = current.clone();
+            let outcome = update(&mut current);
+            (*current != previous, outcome)
+        };
+        if changed {
+            self.invalidator.notify(self.id, self.dependency_tracked);
+        }
+        outcome
     }
 }
 
