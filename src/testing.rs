@@ -999,6 +999,25 @@ impl LayoutMetrics {
     }
 }
 
+/// Physical-pixel glyph diagnostics for one plain text node.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct TextRasterMeasurement {
+    pub node: ViewId,
+    pub raster_size: [u32; 2],
+    pub ink_pixels: u64,
+    pub clipped_pixels: u64,
+    /// Maximum raster overflow past the text image edges, ordered left, top,
+    /// right, bottom. `None` means no glyph ink was clipped.
+    pub clipped_bounds_px: Option<[u32; 4]>,
+    /// Alpha-weighted visible glyph center in physical pixels.
+    pub ink_centroid_px: Option<[f32; 2]>,
+    /// Glyph center minus raster center; zero means visually centered.
+    pub ink_center_delta_px: Option<[f32; 2]>,
+    /// Visible glyph center minus its direct parent's center, in logical
+    /// pixels. Includes intrinsic alignment and parent padding/placement.
+    pub parent_center_delta_px: Option<[f32; 2]>,
+}
+
 /// A node whose painted rectangle is cut by an active clip layer.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
 pub struct PaintClip {
@@ -1007,6 +1026,15 @@ pub struct PaintClip {
     pub bounds: [f32; 4],
     /// Visible rectangle after intersecting every active clip: `[x, y, w, h]`.
     pub visible_bounds: [f32; 4],
+}
+
+fn find_view_node(node: &crate::view::ViewNode, id: ViewId) -> Option<&crate::view::ViewNode> {
+    if node.id == id {
+        return Some(node);
+    }
+    node.children
+        .iter()
+        .find_map(|child| find_view_node(child, id))
 }
 
 fn is_alignment_container(kind: &crate::view::ViewKind) -> bool {
@@ -1247,6 +1275,8 @@ pub struct HeadlessMeasurementReport {
     pub nodes: Vec<HeadlessNodeMeasurement>,
     pub overflows: Vec<LayoutOverflow>,
     pub paint_clips: Vec<PaintClip>,
+    /// Glyph ink measured against each supported text node's raster bounds.
+    pub text_rasters: Vec<TextRasterMeasurement>,
 }
 
 /// A single measured node in a headless report.
@@ -1442,12 +1472,59 @@ impl<A: App> UiTestHarness<A> {
         );
         let overflows = self.layout_overflows();
         let paint_clips = self.paint_clips()?;
+        let scale = self.scale_factor;
+        let mut text_rasters = Vec::new();
+        for node in &nodes {
+            let Some(geometry) = node.geometry else {
+                continue;
+            };
+            let Some((painted_bounds, _)) = painted.get(&node.id) else {
+                continue;
+            };
+            let tree_node = find_view_node(&self.tree.root, node.id);
+            let Some(tree_node) = tree_node else {
+                continue;
+            };
+            let Some(diagnostic) = self
+                .renderer
+                .diagnose_text_raster(tree_node, *painted_bounds)
+            else {
+                continue;
+            };
+            let parent_center_delta_px = geometry.parent_bounds.map(|parent| {
+                let logical_center = [
+                    geometry.bounds[0]
+                        + diagnostic
+                            .ink_centroid_px
+                            .map_or(geometry.bounds[2] * 0.5, |center| center[0] / scale),
+                    geometry.bounds[1]
+                        + diagnostic
+                            .ink_centroid_px
+                            .map_or(geometry.bounds[3] * 0.5, |center| center[1] / scale),
+                ];
+                [
+                    logical_center[0] - (parent[0] + parent[2] * 0.5),
+                    logical_center[1] - (parent[1] + parent[3] * 0.5),
+                ]
+            });
+            text_rasters.push(TextRasterMeasurement {
+                node: node.id,
+                raster_size: diagnostic.raster_size,
+                ink_pixels: diagnostic.ink_pixels,
+                clipped_pixels: diagnostic.clipped_pixels,
+                clipped_bounds_px: diagnostic.clipped_bounds_px,
+                ink_centroid_px: diagnostic.ink_centroid_px,
+                ink_center_delta_px: diagnostic.ink_center_delta_px,
+                parent_center_delta_px,
+            });
+        }
         Ok(HeadlessMeasurementReport {
             viewport: [self.viewport.width, self.viewport.height],
-            scale_factor: 1.0,
+            scale_factor: self.scale_factor,
             nodes,
             overflows,
             paint_clips,
+            text_rasters,
         })
     }
 }

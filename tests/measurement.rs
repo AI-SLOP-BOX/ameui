@@ -756,3 +756,43 @@ app GridFeed {
     // and one trailing spacer must keep the grid rows consistent.
     assert!(measured.item_width > 0.0);
 }
+
+#[test]
+fn text_raster_diagnostics_report_ink_centering_and_clipping() {
+    let source = r#"
+app InkProbe {
+  window { title: "Ink" size: 420, 360 min_size: 320, 240 }
+  view {
+    VStack(spacing: 8) {
+      Title("Centered heading")
+      Text("short")
+    }
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("ink.ame", source).unwrap()),
+        Viewport {
+            width: 420,
+            height: 360,
+        },
+    )
+    .unwrap();
+    let report = harness.measurement_report().unwrap();
+    let heading = report
+        .text_rasters
+        .iter()
+        .find(|raster| raster.ink_pixels > 0)
+        .expect("the title should produce glyph ink");
+    assert!(
+        heading.clipped_pixels == 0,
+        "an unconstrained title must not clip: {heading:?}"
+    );
+    assert!(
+        heading
+            .ink_center_delta_px
+            .is_some_and(|delta| delta[1].abs() < 40.0),
+        "the heading's ink should sit near its raster center: {heading:?}"
+    );
+    assert!(heading.raster_size[0] > 0);
+}
