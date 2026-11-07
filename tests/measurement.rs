@@ -4,6 +4,7 @@
 use ame_ui::{
     app::{App, Viewport},
     testing::UiTestHarness,
+    theme::Theme,
     view::{Button, View, ViewKind},
 };
 
@@ -360,4 +361,77 @@ fn theme_density_scales_control_geometry_but_keeps_typography_size() {
     );
     // Buttons stay centered in the fixed viewport across densities.
     assert_eq!(compact[0], standard[0]);
+}
+
+struct TwoButtonsApp;
+
+impl App for TwoButtonsApp {
+    fn view(&mut self) -> View {
+        View::VStack(vec![
+            View::Button(Button("Left".to_owned())),
+            View::Button(Button("Right".to_owned())),
+        ])
+        .align(ame_ui::view::CrossAlignment::Center)
+    }
+}
+
+#[test]
+fn visual_mass_metrics_measure_rendered_pixel_centers() {
+    let mut harness = UiTestHarness::new(
+        TwoButtonsApp,
+        Viewport {
+            width: 300,
+            height: 200,
+        },
+    )
+    .unwrap();
+    let left = harness.find_button("Left").unwrap();
+    let right = harness.find_button("Right").unwrap();
+    let Ok(report) = harness.visual_mass_metrics_many(&[left, right]) else {
+        // No wgpu adapter in this environment (headless CI); the geometry
+        // suite above already covers layout assertions.
+        return;
+    };
+    assert_eq!(report.len(), 2);
+    let [left_metrics, right_metrics] = [&report[0], &report[1]];
+    assert!(
+        right_metrics.bounds_px[1] > left_metrics.bounds_px[1],
+        "the Right button paints below the Left button"
+    );
+    // Accent-filled buttons contrast with the background, so each contributes
+    // visible pixels.
+    assert!(left_metrics.contributing_pixels > 0, "{left_metrics:?}");
+    assert!(
+        (left_metrics.center_delta_px.unwrap()[0]).abs() <= 1.0,
+        "horizontally centered buttons keep their pixel center on axis: {left_metrics:?}"
+    );
+}
+
+#[test]
+fn snapshot_capture_matches_background_for_an_empty_view() {
+    struct EmptyApp;
+    impl App for EmptyApp {
+        fn view(&mut self) -> View {
+            View::Spacer
+        }
+    }
+    let mut harness = UiTestHarness::new(
+        EmptyApp,
+        Viewport {
+            width: 64,
+            height: 64,
+        },
+    )
+    .unwrap();
+    let Ok(snapshot) = harness.capture_snapshot() else {
+        return; // no GPU adapter in this environment
+    };
+    assert_eq!(snapshot.width(), 64);
+    assert_eq!(snapshot.height(), 64);
+    let background = Theme::light().background.to_rgba8().to_u8_array();
+    let corner = snapshot.get_pixel(0, 0).0;
+    assert!(
+        (0..3).all(|channel| corner[channel].abs_diff(background[channel]) <= 2),
+        "an empty view paints the theme background, got {corner:?}"
+    );
 }

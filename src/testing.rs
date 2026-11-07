@@ -20,6 +20,8 @@ use crate::{
 pub struct UiTestHarness<A: App> {
     app: A,
     viewport: Viewport,
+    /// Device pixel ratio used for snapshots and physical-pixel metrics.
+    scale_factor: f32,
     renderer: WidgetRenderer,
     state_context: StateContext,
     state: ViewStateStore,
@@ -31,7 +33,16 @@ pub struct UiTestHarness<A: App> {
 impl<A: App> UiTestHarness<A> {
     /// Build and lay out an app at a logical viewport size without creating a
     /// native window or GPU surface.
-    pub fn new(mut app: A, viewport: Viewport) -> Result<Self, UiTestError> {
+    pub fn new(app: A, viewport: Viewport) -> Result<Self, UiTestError> {
+        Self::new_with_scale_factor(app, viewport, 1.0)
+    }
+
+    /// Build the harness with an explicit device pixel ratio for HiDPI tests.
+    pub fn new_with_scale_factor(
+        mut app: A,
+        viewport: Viewport,
+        scale_factor: f32,
+    ) -> Result<Self, UiTestError> {
         let animation_time = Instant::now();
         let state_context = StateContext::default();
         let mut state = state_context.view_state_store();
@@ -49,6 +60,7 @@ impl<A: App> UiTestHarness<A> {
         let mut harness = Self {
             app,
             viewport,
+            scale_factor: scale_factor.max(0.1),
             renderer,
             state_context,
             state,
@@ -691,6 +703,8 @@ impl<A: App> UiTestHarness<A> {
 pub enum UiTestError {
     Build(ViewBuildError),
     Layout(String),
+    /// GPU setup, rendering, or readback failed while capturing a snapshot.
+    Render(String),
 }
 
 impl std::fmt::Display for UiTestError {
@@ -698,6 +712,7 @@ impl std::fmt::Display for UiTestError {
         match self {
             Self::Build(error) => write!(formatter, "view build failed: {error}"),
             Self::Layout(error) => write!(formatter, "headless layout failed: {error}"),
+            Self::Render(error) => write!(formatter, "headless render failed: {error}"),
         }
     }
 }
@@ -1139,5 +1154,328 @@ impl<A: App> UiTestHarness<A> {
             overflows,
             paint_clips,
         })
+    }
+}
+
+/// Pixel-level comparison result for two same-sized UI snapshots.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SnapshotDiff {
+    /// Number of pixels whose largest RGBA-channel delta exceeds the threshold.
+    pub changed_pixels: u64,
+    pub total_pixels: u64,
+    /// Changed-pixel fraction in `[0, 1]`.
+    pub changed_ratio: f64,
+    /// Bounding rectangle of changed pixels as `[x, y, width, height]`.
+    pub bounds: Option<[u32; 4]>,
+    /// Heat-map image showing per-pixel maximum channel difference.
+    pub image: image::RgbaImage,
+}
+
+#[path = "testing/snapshot.rs"]
+mod snapshot;
+use snapshot::read_snapshot_texture;
+pub use snapshot::{compare_snapshots, save_snapshot_png};
+
+/// Contrast-weighted pixel center of a node and its painted descendants.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct VisualMassMeasurement {
+    pub node: ViewId,
+    /// Untransformed layout bounds in physical pixels: `[x, y, width, height]`.
+    pub bounds_px: [i32; 4],
+    /// Contrast-weighted center in physical viewport coordinates.
+    pub centroid_px: Option<[f32; 2]>,
+    /// Pixel center minus the node bounds center; zero means visually centered.
+    pub center_delta_px: Option<[f32; 2]>,
+    /// Nearest layout container bounds in physical pixels, when available.
+    pub alignment_reference_bounds_px: Option<[i32; 4]>,
+    /// Pixel center minus the nearest layout container center.
+    pub alignment_center_delta_px: Option<[f32; 2]>,
+    /// Sum of pixel contrast weights relative to the app's window background.
+    pub contrast_mass: f64,
+    /// Number of pixels that differ visibly from the window background.
+    pub contributing_pixels: u64,
+}
+
+fn contrast_weighted_centroid(
+    image: &image::RgbaImage,
+    bounds: [i64; 4],
+    background: [u8; 4],
+) -> (Option<[f32; 2]>, f64, u64) {
+    let left = bounds[0].clamp(0, i64::from(image.width()));
+    let top = bounds[1].clamp(0, i64::from(image.height()));
+    let right = bounds[2].clamp(left, i64::from(image.width()));
+    let bottom = bounds[3].clamp(top, i64::from(image.height()));
+    let mut total_weight = 0.0f64;
+    let mut weighted_x = 0.0f64;
+    let mut weighted_y = 0.0f64;
+    let mut contributing_pixels = 0u64;
+    for y in top..bottom {
+        for x in left..right {
+            let pixel = image.get_pixel(x as u32, y as u32).0;
+            let contrast = pixel[..3]
+                .iter()
+                .zip(&background[..3])
+                .map(|(channel, base)| channel.abs_diff(*base) as u32)
+                .max()
+                .unwrap_or(0);
+            if contrast == 0 {
+                continue;
+            }
+            let weight = f64::from(contrast);
+            total_weight += weight;
+            weighted_x += weight * f64::from(u32::try_from(x).unwrap_or(0));
+            weighted_y += weight * f64::from(u32::try_from(y).unwrap_or(0));
+            contributing_pixels += 1;
+        }
+    }
+    if total_weight <= 0.0 {
+        return (None, 0.0, contributing_pixels);
+    }
+    (
+        Some([
+            (weighted_x / total_weight) as f32,
+            (weighted_y / total_weight) as f32,
+        ]),
+        total_weight,
+        contributing_pixels,
+    )
+}
+
+impl<A: App> UiTestHarness<A> {
+    /// Render the current view offscreen and return its physical-pixel RGBA
+    /// snapshot. Requires a wgpu adapter; used by visual regression suites.
+    pub fn capture_snapshot(&mut self) -> Result<image::RgbaImage, UiTestError> {
+        self.capture_snapshot_with_assets(&AssetStore::default())
+    }
+
+    /// Capture a view using a caller-provided asset store (for app fixtures
+    /// that include images, SVGs, or custom fonts).
+    pub fn capture_snapshot_with_assets(
+        &mut self,
+        assets: &AssetStore,
+    ) -> Result<image::RgbaImage, UiTestError> {
+        use crate::core::engine::Engine;
+        use vello::util::RenderContext;
+
+        let width = (self.viewport.width as f32 * self.scale_factor).ceil() as u32;
+        let height = (self.viewport.height as f32 * self.scale_factor).ceil() as u32;
+        if width == 0 || height == 0 {
+            return Err(UiTestError::Render(
+                "snapshot dimensions must be positive".into(),
+            ));
+        }
+        let mut scene = vello::Scene::new();
+        self.renderer
+            .draw_with_assets(
+                &mut scene,
+                &self.tree,
+                self.viewport,
+                &mut self.state,
+                &self.app.theme(),
+                self.scale_factor,
+                false,
+                assets,
+                &self.state_context,
+            )
+            .map_err(UiTestError::Layout)?;
+        // The native window runtime records widgets in logical coordinates,
+        // then scales the complete scene to physical pixels before Vello
+        // renders it. Keep headless screenshots on the same path so geometry
+        // probes and pixel analysis agree at HiDPI scale factors.
+        let mut physical_scene = vello::Scene::new();
+        physical_scene.append(
+            &scene,
+            Some(vello::kurbo::Affine::scale(f64::from(self.scale_factor))),
+        );
+
+        let mut context = RenderContext::new();
+        let device_id = pollster::block_on(context.device(None))
+            .ok_or_else(|| UiTestError::Render("no wgpu adapter found".into()))?;
+        let device = &context.devices[device_id].device;
+        let queue = &context.devices[device_id].queue;
+        let mut engine =
+            Engine::new(device).map_err(|error| UiTestError::Render(error.to_string()))?;
+        let texture = device.create_texture(&vello::wgpu::TextureDescriptor {
+            label: Some("Ame UI visual regression snapshot"),
+            size: vello::wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: vello::wgpu::TextureDimension::D2,
+            format: vello::wgpu::TextureFormat::Rgba8Unorm,
+            usage: vello::wgpu::TextureUsages::STORAGE_BINDING
+                | vello::wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&vello::wgpu::TextureViewDescriptor::default());
+        engine
+            .render_to_texture(
+                device,
+                queue,
+                &physical_scene,
+                &view,
+                width,
+                height,
+                self.app.theme().background,
+            )
+            .map_err(|error| UiTestError::Render(error.to_string()))?;
+        read_snapshot_texture(device, queue, &texture, width, height)
+    }
+
+    /// Measure the contrast-weighted pixel center of a node and its painted
+    /// descendants using the production renderer's offscreen snapshot.
+    pub fn visual_mass_metrics(
+        &mut self,
+        id: ViewId,
+    ) -> Result<VisualMassMeasurement, UiTestError> {
+        self.visual_mass_metrics_many(&[id])?
+            .into_iter()
+            .next()
+            .ok_or_else(|| UiTestError::Layout("visual-mass target was empty".into()))
+    }
+
+    /// Measure several nodes from one offscreen render.
+    pub fn visual_mass_metrics_many(
+        &mut self,
+        ids: &[ViewId],
+    ) -> Result<Vec<VisualMassMeasurement>, UiTestError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        const MAX_SNAPSHOT_PIXELS: u64 = 16_777_216;
+        let width = (self.viewport.width as f32 * self.scale_factor).ceil() as u64;
+        let height = (self.viewport.height as f32 * self.scale_factor).ceil() as u64;
+        if width.saturating_mul(height) > MAX_SNAPSHOT_PIXELS {
+            return Err(UiTestError::Render(
+                "visual-mass snapshot exceeds the 16-megapixel analysis budget".into(),
+            ));
+        }
+        let snapshot = self.capture_snapshot()?;
+        let report = self.measurement_report()?;
+        let background = self.app.theme().background.to_rgba8();
+        let visual_bounds_by_id = report
+            .nodes
+            .iter()
+            .filter_map(|node| node.visual_bounds.map(|bounds| (node.id, bounds)))
+            .collect::<std::collections::HashMap<_, _>>();
+        ids.iter()
+            .map(|id| {
+                let node = report
+                    .nodes
+                    .iter()
+                    .find(|node| node.id == *id)
+                    .ok_or_else(|| {
+                        UiTestError::Layout(format!("view node {id:?} was not measured"))
+                    })?;
+                let bounds = node
+                    .geometry
+                    .ok_or_else(|| {
+                        UiTestError::Layout(format!("view node {id:?} has no painted bounds"))
+                    })?
+                    .bounds;
+                let node_left = (bounds[0] * self.scale_factor).floor() as i64;
+                let node_top = (bounds[1] * self.scale_factor).floor() as i64;
+                let node_right = ((bounds[0] + bounds[2]) * self.scale_factor).ceil() as i64;
+                let node_bottom = ((bounds[1] + bounds[3]) * self.scale_factor).ceil() as i64;
+                fn find_subtree(
+                    node: &crate::view::ViewNode,
+                    id: ViewId,
+                ) -> Option<&crate::view::ViewNode> {
+                    if node.id == id {
+                        return Some(node);
+                    }
+                    node.children
+                        .iter()
+                        .find_map(|child| find_subtree(child, id))
+                }
+                fn union_visual_bounds(
+                    node: &crate::view::ViewNode,
+                    bounds_by_id: &std::collections::HashMap<ViewId, [f32; 4]>,
+                    union: &mut Option<[f32; 4]>,
+                ) {
+                    if let Some(bounds) = bounds_by_id.get(&node.id).copied() {
+                        *union = Some(match *union {
+                            Some(current) => {
+                                let left = current[0].min(bounds[0]);
+                                let top = current[1].min(bounds[1]);
+                                let right = (current[0] + current[2]).max(bounds[0] + bounds[2]);
+                                let bottom = (current[1] + current[3]).max(bounds[1] + bounds[3]);
+                                [left, top, right - left, bottom - top]
+                            }
+                            None => bounds,
+                        });
+                    }
+                    for child in &node.children {
+                        union_visual_bounds(child, bounds_by_id, union);
+                    }
+                }
+                let mut analysis_bounds = None;
+                if let Some(subtree) = find_subtree(&self.tree.root, *id) {
+                    union_visual_bounds(subtree, &visual_bounds_by_id, &mut analysis_bounds);
+                }
+                let analysis_bounds = analysis_bounds.unwrap_or(bounds);
+                let left = (analysis_bounds[0] * self.scale_factor).floor() as i64;
+                let top = (analysis_bounds[1] * self.scale_factor).floor() as i64;
+                let right =
+                    ((analysis_bounds[0] + analysis_bounds[2]) * self.scale_factor).ceil() as i64;
+                let bottom =
+                    ((analysis_bounds[1] + analysis_bounds[3]) * self.scale_factor).ceil() as i64;
+                let (centroid_px, contrast_mass, contributing_pixels) = contrast_weighted_centroid(
+                    &snapshot,
+                    [left, top, right, bottom],
+                    background.to_u8_array(),
+                );
+                let center_delta_px = centroid_px.map(|center| {
+                    [
+                        center[0] - (node_left + node_right) as f32 * 0.5,
+                        center[1] - (node_top + node_bottom) as f32 * 0.5,
+                    ]
+                });
+                let alignment_reference_bounds_px = node
+                    .geometry
+                    .and_then(|metrics| metrics.alignment_reference_bounds)
+                    .map(|reference| {
+                        let reference_left = (reference[0] * self.scale_factor).floor() as i32;
+                        let reference_top = (reference[1] * self.scale_factor).floor() as i32;
+                        let reference_right =
+                            ((reference[0] + reference[2]) * self.scale_factor).ceil() as i32;
+                        let reference_bottom =
+                            ((reference[1] + reference[3]) * self.scale_factor).ceil() as i32;
+                        [
+                            reference_left,
+                            reference_top,
+                            reference_right - reference_left,
+                            reference_bottom - reference_top,
+                        ]
+                    });
+                let alignment_center_delta_px =
+                    centroid_px
+                        .zip(alignment_reference_bounds_px)
+                        .map(|(center, reference)| {
+                            [
+                                center[0] - (reference[0] + reference[2]) as f32 * 0.5,
+                                center[1] - (reference[1] + reference[3]) as f32 * 0.5,
+                            ]
+                        });
+                Ok(VisualMassMeasurement {
+                    node: *id,
+                    bounds_px: [
+                        node_left as i32,
+                        node_top as i32,
+                        (node_right - node_left) as i32,
+                        (node_bottom - node_top) as i32,
+                    ],
+                    centroid_px,
+                    center_delta_px,
+                    alignment_reference_bounds_px,
+                    alignment_center_delta_px,
+                    contrast_mass,
+                    contributing_pixels,
+                })
+            })
+            .collect()
     }
 }

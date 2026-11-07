@@ -1,4 +1,5 @@
 use super::*;
+use std::path::Path;
 
 /// Compare two rendered UI snapshots. A channel threshold suppresses harmless
 /// antialiasing noise; `max_changed_ratio` is applied by [`SnapshotDiff::matches`].
