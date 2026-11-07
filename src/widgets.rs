@@ -1088,8 +1088,10 @@ pub struct WidgetRenderer {
     slider_drag_origin: Option<(crate::view::NodePath, f32)>,
     keyboard_pressed_button: Option<crate::view::NodePath>,
     layout_nodes: HashMap<ViewId, taffy::NodeId>,
-    retained_layout_nodes: HashMap<crate::view::NodePath, taffy::NodeId>,
-    active_layout_paths: HashSet<crate::view::NodePath>,
+    retained_layout_nodes: HashMap<crate::view::NodePath, (taffy::NodeId, u64)>,
+    /// Bumped once per full create walk so stale retained nodes can be
+    /// pruned without a second per-node HashSet insert.
+    layout_walk_generation: u64,
     virtual_ranges: HashMap<crate::view::NodePath, std::ops::Range<usize>>,
     last_virtual_ranges: HashMap<crate::view::NodePath, std::ops::Range<usize>>,
     requested_virtual_ranges: HashMap<String, std::ops::Range<usize>>,
@@ -1263,7 +1265,7 @@ impl Default for WidgetRenderer {
             keyboard_pressed_button: None,
             layout_nodes: HashMap::new(),
             retained_layout_nodes: HashMap::new(),
-            active_layout_paths: HashSet::new(),
+            layout_walk_generation: 0,
             virtual_ranges: HashMap::new(),
             last_virtual_ranges: HashMap::new(),
             requested_virtual_ranges: HashMap::new(),
@@ -3019,7 +3021,6 @@ impl WidgetRenderer {
             self.layout_tree = LayoutTree::new();
             self.layout_nodes.clear();
             self.retained_layout_nodes.clear();
-            self.active_layout_paths.clear();
             self.virtual_content_nodes.clear();
             self.virtual_leading_nodes.clear();
             self.virtual_trailing_nodes.clear();
@@ -3194,7 +3195,7 @@ impl WidgetRenderer {
             }
             None
         } else {
-            self.active_layout_paths.clear();
+            self.layout_walk_generation += 1;
             Some(self.create_layout_node(&mut layout, &tree.root)?)
         };
         let content = content
@@ -3289,14 +3290,15 @@ impl WidgetRenderer {
         );
         let profile_paint = Instant::now();
         if !reuse_layout {
+            let generation = self.layout_walk_generation;
             let removed_paths: Vec<_> = self
                 .retained_layout_nodes
-                .keys()
-                .filter(|path| !self.active_layout_paths.contains(*path))
-                .cloned()
+                .iter()
+                .filter(|(_, (_, stamp))| *stamp != generation)
+                .map(|(path, _)| path.clone())
                 .collect();
             for path in removed_paths {
-                if let Some(node) = self.retained_layout_nodes.remove(&path) {
+                if let Some((node, _)) = self.retained_layout_nodes.remove(&path) {
                     layout.remove(node)?;
                 }
             }

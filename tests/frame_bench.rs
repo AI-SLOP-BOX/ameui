@@ -197,3 +197,61 @@ fn retained_tree_clone_cost_is_bounded() {
     let budget = if cfg!(debug_assertions) { 12.0 } else { 3.0 };
     assert!(per_clone < budget, "tree clone took {per_clone:.2}ms");
 }
+
+#[test]
+fn real_studio_app_stays_inside_the_frame_budget() {
+    // The Photoshop-style studio is the densest shipped example: a full
+    // creative-tool chrome that real users interact with at 60fps.
+    let path = std::path::Path::new("examples/photoshop_studio.ame");
+    let Ok(source) = std::fs::read_to_string(path) else {
+        return;
+    };
+    let app = BenchApp {
+        ui: compile("photoshop_studio.ame", &source).unwrap(),
+    };
+    let mut harness = UiTestHarness::new(
+        app,
+        Viewport {
+            width: 980,
+            height: 680,
+        },
+    )
+    .unwrap();
+    harness.refresh().unwrap();
+    let node_count = count_nodes(&harness.tree().root);
+
+    // Toggle the densest binding groups the way a user clicking through
+    // tools and panels would: tool selection flips three tool-pill
+    // conditionals and rewrites three captions every frame.
+    let frames = 60;
+    let started = std::time::Instant::now();
+    for frame in 0..frames {
+        let tool = if frame % 2 == 0 { "Move" } else { "Brush" };
+        harness
+            .app_mut()
+            .ui
+            .set_binding("selected_tool", Value::String(tool.into()))
+            .unwrap();
+        harness
+            .app_mut()
+            .ui
+            .set_binding("tool_move_active", Value::Bool(frame % 2 == 0))
+            .unwrap();
+        harness
+            .app_mut()
+            .ui
+            .set_binding("tool_brush_active", Value::Bool(frame % 2 == 1))
+            .unwrap();
+        harness.refresh().unwrap();
+    }
+    let per_frame = started.elapsed().as_secs_f64() * 1000.0 / frames as f64;
+    println!(
+        "studio bench: nodes={node_count} per_frame={per_frame:.2}ms ({:.0}fps)",
+        1000.0 / per_frame
+    );
+    let budget = if cfg!(debug_assertions) { 400.0 } else { 20.0 };
+    assert!(
+        per_frame < budget,
+        "the studio app took {per_frame:.2}ms per frame with {node_count} nodes"
+    );
+}

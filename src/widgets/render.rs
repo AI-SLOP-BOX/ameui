@@ -1654,11 +1654,14 @@ impl WidgetRenderer {
             }
         }
         let identity = node.identity.clone();
-        let existing = self.retained_layout_nodes.get(&identity).copied();
+        let existing = self
+            .retained_layout_nodes
+            .get(&identity)
+            .map(|(node, _)| *node);
         let layout_node = layout.upsert(existing, style, children)?;
+        let generation = self.layout_walk_generation;
         self.retained_layout_nodes
-            .insert(identity.clone(), layout_node);
-        self.active_layout_paths.insert(identity);
+            .insert(identity.clone(), (layout_node, generation));
         Ok(layout_node)
     }
 
@@ -1666,7 +1669,7 @@ impl WidgetRenderer {
         let layout_node = self
             .retained_layout_nodes
             .get(&node.identity)
-            .copied()
+            .map(|(node, _)| *node)
             .ok_or_else(|| format!("missing retained layout node for {:?}", node.identity))?;
         self.layout_nodes.insert(node.id, layout_node);
         if matches!(node.kind, ViewKind::VirtualList { .. }) {
