@@ -954,6 +954,9 @@ pub struct WidgetRenderer {
     accessibility_enabled: bool,
     inspector_nodes: Vec<InspectorNodeBounds>,
     inspector_pointer: Option<(f32, f32)>,
+    /// Last known logical pointer position for pointer-reactive effects such
+    /// as pointer lighting; `None` whenever the pointer leaves the window.
+    pointer_position: Option<(f64, f64)>,
     inspector_hovered: Option<crate::view::NodePath>,
     inspector_selected: Option<crate::view::NodePath>,
     inspector_scroll: usize,
@@ -1122,6 +1125,7 @@ impl Default for WidgetRenderer {
             accessibility_enabled: false,
             inspector_nodes: Vec::new(),
             inspector_pointer: None,
+            pointer_position: None,
             inspector_hovered: None,
             inspector_selected: None,
             inspector_scroll: 0,
@@ -3805,6 +3809,10 @@ impl WidgetRenderer {
     /// Updates persistent hover state using a structural node identity.
     pub fn update_hover(&mut self, x: f64, y: f64) -> bool {
         let mut changed = false;
+        if self.pointer_position != Some((x, y)) {
+            self.pointer_position = Some((x, y));
+            changed = true;
+        }
         let next_card = self
             .card_bounds
             .iter()
@@ -4139,6 +4147,7 @@ impl WidgetRenderer {
     }
 
     pub fn clear_hover(&mut self) -> bool {
+        self.pointer_position = None;
         let mut changed = self.cancel_button_press();
         if let Some(previous) = self.hovered_card.take() {
             self.retarget_card_hover(&previous, 0.0);
@@ -4924,6 +4933,8 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
     use crate::view::ViewKind;
     match kind {
         ViewKind::Canvas { .. } => "Canvas",
+        ViewKind::Material { .. } => "Material",
+        ViewKind::PointerLighting { .. } => "PointerLighting",
         ViewKind::DragSource { .. } => "DragSource",
         ViewKind::DropTarget { .. } => "DropTarget",
         ViewKind::ContextMenu { .. } => "ContextMenu",

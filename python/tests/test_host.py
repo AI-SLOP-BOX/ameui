@@ -61,7 +61,7 @@ for _ in range(4):
             events,
             [
                 {"type": "ready", "protocol_version": 9, "tree_version": 65},
-                {"type": "tree_seen", "version": 46},
+                {"type": "tree_seen", "version": 65},
                 {"type": "theme_seen", "theme": "dark"},
                 {"type": "binding_seen", "name": "query", "value": "東京"},
                 {"type": "binding_seen", "name": "subtitle", "value": None},

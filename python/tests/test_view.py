@@ -55,16 +55,12 @@ def flatten(node):
 class ViewBuilderTests(unittest.TestCase):
     def test_shared_tree_and_action_fixtures(self):
         fixture_root = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
-        tree_cases = json.loads((fixture_root / "view-tree-v30.json").read_text())[
+        tree_cases = json.loads((fixture_root / "view-tree-v65.json").read_text())[
             "cases"
         ]
         for case in tree_cases:
             with self.subTest(case=case["name"]):
                 input_tree = case["input"]
-                # Historical fixtures were written against older schema
-                # versions; re-stamp them so only the node contract is tested.
-                if case["name"] != "unsupported_version":
-                    input_tree["version"] = TREE_VERSION
                 if case["valid"]:
                     self.assertEqual(json.loads(dump_tree(input_tree)), input_tree)
                 else:

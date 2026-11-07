@@ -1970,3 +1970,147 @@ fn overlay_modal_foreground_centers_inside_viewport_and_clears_title_bar() {
     renderer.begin_overlay_dismiss(50.0, 50.0);
     assert_eq!(renderer.end_overlay_dismiss(50.0, 50.0), Some(dismiss.id));
 }
+
+#[test]
+fn positive_material_elevation_records_a_gpu_blurred_shadow() {
+    let mut scene = Scene::new();
+    let spec = crate::view::MaterialSpec {
+        elevation: 16.0,
+        ..Default::default()
+    };
+    let mut renderer = WidgetRenderer::new();
+    renderer.paint_material_backdrop(&mut scene, &spec, 10.0, 20.0, 120.0, 64.0);
+
+    assert!(
+        scene
+            .encoding()
+            .draw_tags
+            .contains(&vello::low_level::vello_encoding::DrawTag::BLUR_RECT),
+        "elevation must record a GPU-blurred shadow"
+    );
+}
+
+#[test]
+fn bloom_material_records_a_colored_blurred_glow() {
+    let mut scene = Scene::new();
+    let spec = crate::view::MaterialSpec {
+        kind: crate::view::MaterialKind::Bloom,
+        ..Default::default()
+    };
+    let mut renderer = WidgetRenderer::new();
+    renderer.paint_material_backdrop(&mut scene, &spec, 10.0, 20.0, 120.0, 64.0);
+
+    assert_eq!(
+        scene
+            .encoding()
+            .draw_tags
+            .iter()
+            .filter(|tag| **tag == vello::low_level::vello_encoding::DrawTag::BLUR_RECT)
+            .count(),
+        1,
+        "Bloom must add exactly one blurred glow behind its panel"
+    );
+}
+
+#[test]
+fn zero_or_invalid_material_elevation_records_no_shadow() {
+    for elevation in [0.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut scene = Scene::new();
+        let spec = crate::view::MaterialSpec {
+            elevation,
+            ..Default::default()
+        };
+        let mut renderer = WidgetRenderer::new();
+        renderer.paint_material_backdrop(&mut scene, &spec, 10.0, 20.0, 120.0, 64.0);
+
+        assert!(
+            !scene
+                .encoding()
+                .draw_tags
+                .contains(&vello::low_level::vello_encoding::DrawTag::BLUR_RECT),
+            "elevation {elevation} must not record a blurred shadow"
+        );
+    }
+}
+
+#[test]
+fn neumorphic_material_records_opposing_light_and_shadow_layers() {
+    let mut scene = Scene::new();
+    let spec = crate::view::MaterialSpec {
+        kind: crate::view::MaterialKind::Neumorphic,
+        elevation: 16.0,
+        light_angle: 45.0,
+        ..Default::default()
+    };
+    let mut renderer = WidgetRenderer::new();
+    renderer.paint_material_backdrop(&mut scene, &spec, 10.0, 20.0, 120.0, 64.0);
+
+    assert_eq!(
+        scene
+            .encoding()
+            .draw_tags
+            .iter()
+            .filter(|tag| **tag == vello::low_level::vello_encoding::DrawTag::BLUR_RECT)
+            .count(),
+        2,
+        "Neumorphic elevation must draw both a light and a dark shadow"
+    );
+}
+
+#[test]
+fn material_intensity_zero_is_transparent_and_default_is_full_strength() {
+    let full = crate::view::MaterialSpec {
+        tint: Some([1.0, 0.0, 0.0, 0.8]),
+        ..Default::default()
+    };
+    let mut full_scene = Scene::new();
+    let renderer = WidgetRenderer::new();
+    renderer.paint_material_overlay(&mut full_scene, &full, 10.0, 20.0, 120.0, 64.0);
+
+    let transparent = crate::view::MaterialSpec {
+        tint: full.tint,
+        intensity: 0.0,
+        ..Default::default()
+    };
+    let mut transparent_scene = Scene::new();
+    renderer.paint_material_overlay(
+        &mut transparent_scene,
+        &transparent,
+        10.0,
+        20.0,
+        120.0,
+        64.0,
+    );
+
+    assert_ne!(
+        full_scene.encoding().draw_data,
+        transparent_scene.encoding().draw_data,
+        "explicit zero intensity must not fall back to full opacity"
+    );
+}
+
+#[test]
+fn iridescence_changes_the_material_highlight_colors() {
+    let neutral = crate::view::MaterialSpec {
+        specular_border: 70.0,
+        iridescence: 0.0,
+        ..Default::default()
+    };
+    let mut neutral_scene = Scene::new();
+    let renderer = WidgetRenderer::new();
+    renderer.paint_material_overlay(&mut neutral_scene, &neutral, 10.0, 20.0, 120.0, 64.0);
+
+    let iridescent = crate::view::MaterialSpec {
+        specular_border: 70.0,
+        iridescence: 1.0,
+        ..Default::default()
+    };
+    let mut iridescent_scene = Scene::new();
+    renderer.paint_material_overlay(&mut iridescent_scene, &iridescent, 10.0, 20.0, 120.0, 64.0);
+
+    assert_ne!(
+        neutral_scene.encoding().resources.color_stops,
+        iridescent_scene.encoding().resources.color_stops,
+        "iridescence must shift the specular highlight hues"
+    );
+}

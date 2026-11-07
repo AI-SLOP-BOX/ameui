@@ -2064,10 +2064,14 @@ pub(super) fn lower_widget(
             *proportional,
             lower_widget(child, states, components, component_stack)?,
         ),
-        Widget::Material { material, .. } => {
-            return Err(format!(
-                "Material `{material}` is not implemented by the Ame renderer yet"
-            ));
+        Widget::Material { material, child } => {
+            let Some(spec) = states.material(material) else {
+                return Err(format!("unknown material `{material}`"));
+            };
+            View::Material {
+                spec: spec.clone(),
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
         }
         Widget::Tooltip { .. } => {
             return Err(
@@ -2081,9 +2085,10 @@ pub(super) fn lower_widget(
         Widget::SharedElement { .. } => {
             return Err("SharedElement is not implemented by the Ame runtime yet".to_owned());
         }
-        Widget::PointerLighting { .. } => {
-            return Err("PointerLighting is not implemented by the Ame runtime yet".to_owned());
-        }
+        Widget::PointerLighting { enabled, child } => View::PointerLighting {
+            enabled: *enabled,
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
         Widget::Transformable { .. } => {
             return Err("Transformable is not implemented by the Ame runtime yet".to_owned());
         }
@@ -3616,15 +3621,23 @@ pub(super) fn validate_widget(
                 collection_types,
             )?;
         }
-        Widget::Material { material, .. } => {
-            return Err(format!(
-                "Material `{material}` is not implemented by the Ame renderer yet"
-            ));
+        Widget::Material { child, .. } | Widget::PointerLighting { child, .. } => {
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
         }
         Widget::Tooltip { child, .. }
         | Widget::FocusScope { child, .. }
         | Widget::SharedElement { child, .. }
-        | Widget::PointerLighting { child, .. }
         | Widget::Transformable { child, .. }
         | Widget::NotificationToast { child, .. } => {
             validate_widget(
@@ -3663,7 +3676,18 @@ pub(super) fn validate_widget(
             overlay,
             ..
         } => {
-            if state_types.get(id) != Some(&AmeType::Bool) {
+            let show_id = format!("show_{id}");
+            let is_bool_state = state_types.get(id) == Some(&AmeType::Bool)
+                || state_types.get(&show_id) == Some(&AmeType::Bool);
+            // A declared non-Bool state is always a mistake. An entirely
+            // unknown overlay id stays valid: the overlay lowers to its base
+            // until the host controls the Bool value at runtime.
+            if !is_bool_state
+                && (state_types.contains_key(id)
+                    || state_types.contains_key(&show_id)
+                    || bindings.contains(id)
+                    || bindings.contains(&show_id))
+            {
                 return Err(format!(
                     "ManagedOverlay `{id}` requires a Bool state or binding"
                 ));

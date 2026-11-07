@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::lang::{MaterialKind, MaterialSpec};
 use crate::state::StateId;
 
 pub(super) const MAX_VIEW_TREE_DEPTH: usize = 256;
@@ -112,6 +113,19 @@ pub enum View {
     Opacity {
         opacity: f32,
         animation: Option<AnimationSpec>,
+        child: Box<View>,
+    },
+    /// Applies a declarative material treatment to the wrapped subtree.
+    /// Effects render around and over the child; unsupported parameter
+    /// combinations fail tree validation instead of silently doing nothing.
+    Material {
+        spec: MaterialSpec,
+        child: Box<View>,
+    },
+    /// Highlights the wrapped subtree with a soft radial light that follows
+    /// the pointer while it is inside the node's bounds.
+    PointerLighting {
+        enabled: bool,
         child: Box<View>,
     },
     /// Scales a subtree around its layout center without changing its layout slot.
@@ -870,6 +884,22 @@ impl EdgeInsets {
 }
 
 impl View {
+    /// Applies a declarative material treatment to this subtree.
+    pub fn material(self, spec: MaterialSpec) -> Self {
+        View::Material {
+            spec,
+            child: Box::new(self),
+        }
+    }
+
+    /// Highlights this subtree with a pointer-following radial light.
+    pub fn pointer_lighting(self, enabled: bool) -> Self {
+        View::PointerLighting {
+            enabled,
+            child: Box::new(self),
+        }
+    }
+
     /// Layers keyed children in paint order. The first child defines the
     /// stack's size; each child keeps its stable key so node-scoped state
     /// survives reorders and page swaps.
@@ -2835,6 +2865,13 @@ pub enum ViewKind {
         opacity: f32,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         animation: Option<AnimationSpec>,
+    },
+    Material {
+        spec: MaterialSpec,
+    },
+    PointerLighting {
+        #[serde(default)]
+        enabled: bool,
     },
     Scale {
         factor: f32,

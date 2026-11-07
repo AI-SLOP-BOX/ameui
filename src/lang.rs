@@ -40,6 +40,7 @@ use crate::{
     },
 };
 use notify::{RecursiveMode, Watcher};
+use serde::{Deserialize, Serialize};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthChar;
 
@@ -1508,7 +1509,8 @@ pub struct AccessibilityAdaptation {
     pub reduced_motion: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
 pub enum MaterialKind {
     #[default]
     LiquidGlass,
@@ -1522,7 +1524,8 @@ pub enum MaterialKind {
     Custom(String),
 }
 
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 pub struct MaterialSpec {
     pub kind: MaterialKind,
     pub blur: f32,
@@ -1537,6 +1540,82 @@ pub struct MaterialSpec {
     pub roughness: f32,
     pub grain_density: f32,
     pub border_width: f32,
+}
+
+impl Default for MaterialSpec {
+    fn default() -> Self {
+        Self {
+            kind: MaterialKind::LiquidGlass,
+            blur: 0.0,
+            refraction: 0.0,
+            tint: None,
+            specular_border: 0.0,
+            iridescence: 0.0,
+            intensity: 1.0,
+            radius: 16.0,
+            elevation: 0.0,
+            light_angle: 0.0,
+            roughness: 0.0,
+            grain_density: 0.0,
+            border_width: 0.0,
+        }
+    }
+}
+
+impl MaterialSpec {
+    pub fn is_valid(&self) -> bool {
+        let finite = [
+            self.blur,
+            self.refraction,
+            self.specular_border,
+            self.iridescence,
+            self.intensity,
+            self.radius,
+            self.elevation,
+            self.light_angle,
+            self.roughness,
+            self.grain_density,
+            self.border_width,
+        ]
+        .into_iter()
+        .all(f32::is_finite);
+        finite
+            && (0.0..=128.0).contains(&self.blur)
+            && (0.0..=1.0).contains(&self.refraction)
+            && (0.0..=100.0).contains(&self.specular_border)
+            && (0.0..=1.0).contains(&self.iridescence)
+            && (0.0..=1.0).contains(&self.intensity)
+            && (0.0..=128.0).contains(&self.radius)
+            && (0.0..=256.0).contains(&self.elevation)
+            && (0.0..=360.0).contains(&self.light_angle)
+            && (0.0..=1.0).contains(&self.roughness)
+            && (0.0..=1.0).contains(&self.grain_density)
+            && (0.0..=16.0).contains(&self.border_width)
+            && self.tint.is_none_or(|rgba| {
+                rgba.into_iter()
+                    .all(|value| value.is_finite() && (0.0..=1.0).contains(&value))
+            })
+    }
+
+    /// Returns whether every configured material effect is implemented by the
+    /// current renderer. Values may be structurally valid while still being
+    /// unsupported; rejecting those values prevents silent visual no-ops.
+    pub fn is_render_supported(&self) -> bool {
+        self.blur == 0.0
+            && self.refraction == 0.0
+            && self.grain_density == 0.0
+            && match self.kind {
+                MaterialKind::LiquidGlass => true,
+                MaterialKind::Iridescent => self.specular_border > 0.0 && self.iridescence > 0.0,
+                MaterialKind::GradientBorder => {
+                    self.border_width > 0.0 || self.specular_border > 0.0
+                }
+                MaterialKind::Neumorphic => self.elevation > 0.0,
+                MaterialKind::Bloom => true,
+                MaterialKind::MeshGradient => true,
+                MaterialKind::LiquidShape | MaterialKind::Grain | MaterialKind::Custom(_) => false,
+            }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -2476,6 +2555,7 @@ impl AmeRuntime {
             translations: &self.translations,
             translation_locale_binding: self.translation_locale_binding.as_deref(),
             translation_fallback_locale: self.translation_fallback_locale.as_deref(),
+            materials: &self.materials,
             virtual_list_ranges: &self.virtual_list_ranges,
             binding_generations: &self.binding_generations,
             validated_virtual_list_generations: &self.validated_virtual_list_generations,
@@ -3574,6 +3654,9 @@ struct ForEachSelectionSpec<'a> {
 
 trait StateLookup {
     fn get(&self, name: &str) -> Option<&Value>;
+    fn material(&self, _name: &str) -> Option<&MaterialSpec> {
+        None
+    }
     fn slot_binding(&self) -> Option<(&Widget, &dyn StateLookup)> {
         None
     }
@@ -3654,6 +3737,7 @@ struct RuntimeLookup<'a> {
     translations: &'a HashMap<String, HashMap<String, String>>,
     translation_locale_binding: Option<&'a str>,
     translation_fallback_locale: Option<&'a str>,
+    materials: &'a HashMap<String, MaterialSpec>,
     virtual_list_ranges: &'a HashMap<String, Range<usize>>,
     binding_generations: &'a HashMap<String, u64>,
     validated_virtual_list_generations: &'a HashMap<(String, String), u64>,
@@ -3668,6 +3752,9 @@ impl StateLookup for RuntimeLookup<'_> {
     fn get(&self, name: &str) -> Option<&Value> {
         self.reads.borrow_mut().insert(name.to_owned());
         map_value_path(self.states, name)
+    }
+    fn material(&self, name: &str) -> Option<&MaterialSpec> {
+        self.materials.get(name)
     }
     fn localized(&self, key: &str) -> Option<String> {
         let locale_binding = self.translation_locale_binding?;

@@ -716,9 +716,14 @@ def validate_tree(tree: Any) -> None:
                 raise ValueError("button action_value requires action_id")
             action_fields(value, {"action_id"})
         elif kind == "checkbox":
-            value = optional_fields(value, {"label", "checked", "disabled", "indeterminate"}, {"action_id"}, "checkbox value")
-            if not isinstance(value["label"], str) or type(value["checked"]) is not bool or type(value["disabled"]) is not bool or type(value["indeterminate"]) is not bool:
+            # `disabled` and `indeterminate` carry serde defaults in the Rust
+            # contract, so the adapter accepts trees that omit them.
+            value = optional_fields(value, {"label", "checked"}, {"disabled", "indeterminate", "action_id"}, "checkbox value")
+            if not isinstance(value["label"], str) or type(value["checked"]) is not bool:
                 raise ValueError("checkbox value is invalid")
+            for flag in ("disabled", "indeterminate"):
+                if flag in value and type(value[flag]) is not bool:
+                    raise ValueError("checkbox value is invalid")
             action_fields(value, {"action_id"})
         elif kind in {"text_field", "text_area"}:
             required = {"value", "placeholder"} | ({"height"} if kind == "text_area" else set())

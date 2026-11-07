@@ -351,6 +351,36 @@ pub(super) fn build_node(
                 )?],
             )
         }
+        View::Material { spec, child } => {
+            if !spec.is_valid() {
+                return Err(ViewBuildError::InvalidTree(
+                    "material parameters are outside the supported ranges".to_owned(),
+                ));
+            }
+            if !spec.is_render_supported() {
+                return Err(ViewBuildError::InvalidTree(
+                    "material requests effects the renderer does not implement yet".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Material { spec },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
+        View::PointerLighting { enabled, child } => (
+            ViewKind::PointerLighting { enabled },
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
         View::Scale {
             factor,
             animation,
