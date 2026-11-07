@@ -81,6 +81,7 @@ struct Token {
     kind: TokenKind,
     line: usize,
     column: usize,
+    utf16_column: usize,
 }
 
 struct Lexer<'a> {
@@ -90,6 +91,7 @@ struct Lexer<'a> {
     offset: usize,
     line: usize,
     column: usize,
+    utf16_column: usize,
 }
 
 impl<'a> Lexer<'a> {
@@ -101,6 +103,7 @@ impl<'a> Lexer<'a> {
             offset: 0,
             line: 1,
             column: 1,
+            utf16_column: 1,
         }
     }
 
@@ -118,7 +121,7 @@ impl<'a> Lexer<'a> {
                 }
                 continue;
             }
-            let (line, column) = (self.line, self.column);
+            let (line, column, utf16_column) = (self.line, self.column, self.utf16_column);
             let kind = if byte == b'"' {
                 TokenKind::String(self.string_literal(line, column)?)
             } else if byte.is_ascii_digit() {
@@ -209,12 +212,18 @@ impl<'a> Lexer<'a> {
                     format!("unexpected character `{unexpected}`"),
                 ));
             };
-            tokens.push(Token { kind, line, column });
+            tokens.push(Token {
+                kind,
+                line,
+                column,
+                utf16_column,
+            });
         }
         tokens.push(Token {
             kind: TokenKind::Eof,
             line: self.line,
             column: self.column,
+            utf16_column: self.utf16_column,
         });
         let _ = self.source;
         Ok(tokens)
@@ -303,8 +312,10 @@ impl<'a> Lexer<'a> {
         if byte == b'\n' {
             self.line += 1;
             self.column = 1;
+            self.utf16_column = 1;
         } else {
             self.column += 1;
+            self.utf16_column += 1;
         }
     }
 
@@ -313,8 +324,10 @@ impl<'a> Lexer<'a> {
         if ch == '\n' {
             self.line += 1;
             self.column = 1;
+            self.utf16_column = 1;
         } else {
             self.column += 1;
+            self.utf16_column += if (ch as u32) > 0xFFFF { 2 } else { 1 };
         }
     }
 
@@ -363,6 +376,7 @@ struct Parser {
     source_name: String,
     tokens: Vec<Token>,
     cursor: usize,
+    symbol_occurrences: Vec<super::SymbolOccurrence>,
     edition: super::AmeEdition,
     inline_actions: HashMap<String, Vec<ActionStatement>>,
     inline_action_lines: HashMap<String, (usize, usize)>,
@@ -463,6 +477,32 @@ impl Parser {
         Ok(AmeType::Optional(scalar))
     }
 
+    /// Records a declaration or reference for the language server. The range
+    /// uses zero-based UTF-16 positions per the LSP.
+    fn record_symbol(
+        &mut self,
+        name: &str,
+        kind: super::SymbolKind,
+        token: &Token,
+        declaration: bool,
+    ) {
+        if name.is_empty() {
+            return;
+        }
+        self.symbol_occurrences.push(super::SymbolOccurrence {
+            name: name.to_owned(),
+            kind,
+            range: super::SymbolRange {
+                start_line: token.line.saturating_sub(1) as u32,
+                start_character: token.utf16_column.saturating_sub(1) as u32,
+                end_line: token.line.saturating_sub(1) as u32,
+                end_character: token.utf16_column.saturating_sub(1) as u32
+                    + name.encode_utf16().count() as u32,
+            },
+            declaration,
+        });
+    }
+
     fn has_later_function(&self, name: &str) -> bool {
         self.tokens[self.cursor..].windows(2).any(|pair| {
             matches!(&pair[0].kind, TokenKind::Ident(keyword) if keyword == "fn")
@@ -475,6 +515,7 @@ impl Parser {
             source_name,
             tokens,
             cursor: 0,
+            symbol_occurrences: Vec::new(),
             edition: super::AmeEdition::Legacy,
             inline_actions: HashMap::new(),
             inline_action_lines: HashMap::new(),
@@ -503,7 +544,9 @@ impl Parser {
     fn parse(mut self, edition: super::AmeEdition) -> Result<AmeRuntime, Diagnostic> {
         self.edition = edition;
         self.expect_keyword("app")?;
+        let symbol_token = self.current().clone();
         let app_name = self.take_ident("application name")?;
+        self.record_symbol(&app_name, super::SymbolKind::App, &symbol_token, true);
         self.expect_symbol('{')?;
         let mut window = None;
         let mut theme = crate::theme::Theme::light();
@@ -571,7 +614,8 @@ impl Parser {
                     font_profile = Some(self.parse_font_profile()?);
                 }
                 "state" => {
-                    let (name, ty, value, item_type) = self.parse_state()?;
+                    let (name, ty, value, item_type) =
+                        self.parse_state(super::SymbolKind::State)?;
                     if states.contains_key(&name) {
                         return Err(self.error_at(
                             line,
@@ -596,7 +640,8 @@ impl Parser {
                     insert_record_path_types(&name, ty, &self.record_fields, &mut state_types);
                 }
                 "const" => {
-                    let (name, ty, value, item_type) = self.parse_state()?;
+                    let (name, ty, value, item_type) =
+                        self.parse_state(super::SymbolKind::Constant)?;
                     if item_type.is_some() || ty == AmeType::ListRecord {
                         return Err(self.error_at(
                             line,
@@ -617,7 +662,8 @@ impl Parser {
                     states.insert(name, value);
                 }
                 "bind" => {
-                    let (name, ty, value, item_type) = self.parse_state()?;
+                    let (name, ty, value, item_type) =
+                        self.parse_state(super::SymbolKind::Binding)?;
                     if name.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
                         return Err(self.error_at(
                             line,
@@ -665,7 +711,9 @@ impl Parser {
                     }
                 }
                 "record" => {
+                    let symbol_token = self.current().clone();
                     let name = self.take_ident("record type name")?;
+                    self.record_symbol(&name, super::SymbolKind::Record, &symbol_token, true);
                     if records.contains_key(&name)
                         || self.enum_ids.contains_key(&name)
                         || self.record_ids.contains_key(&name)
@@ -690,7 +738,9 @@ impl Parser {
                     records.insert(record_schema_key(id), fields);
                 }
                 "enum" => {
+                    let symbol_token = self.current().clone();
                     let name = self.take_ident("enum name")?;
+                    self.record_symbol(&name, super::SymbolKind::Enum, &symbol_token, true);
                     if self.enum_ids.contains_key(&name)
                         || records.contains_key(&name)
                         || matches!(name.as_str(), "Int" | "Float" | "Bool" | "String" | "List")
@@ -722,7 +772,9 @@ impl Parser {
                     view = Some(root);
                 }
                 "component" => {
+                    let symbol_token = self.current().clone();
                     let name = self.take_ident("component name")?;
+                    self.record_symbol(&name, super::SymbolKind::Component, &symbol_token, true);
                     if components.contains_key(&name) || self.functions.contains_key(&name) {
                         return Err(self.error_at(
                             line,
@@ -733,7 +785,9 @@ impl Parser {
                     components.insert(name, self.parse_component()?);
                 }
                 "fn" => {
+                    let symbol_token = self.current().clone();
                     let name = self.take_ident("function name")?;
+                    self.record_symbol(&name, super::SymbolKind::Function, &symbol_token, true);
                     if self.functions.contains_key(&name)
                         || components.contains_key(&name)
                         || name == "Length"
@@ -751,7 +805,9 @@ impl Parser {
                     self.functions.insert(name, function);
                 }
                 "command" | "action" => {
+                    let symbol_token = self.current().clone();
                     let name = self.take_ident("action name")?;
+                    self.record_symbol(&name, super::SymbolKind::Action, &symbol_token, true);
                     if name.starts_with("__ame_inline_")
                         || name.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX)
                     {
@@ -1601,6 +1657,7 @@ impl Parser {
             virtual_list_source_indices,
             frame_metrics_output: false,
             layout_inspector_output: false,
+            symbols: std::mem::take(&mut self.symbol_occurrences),
             task_manager: None,
             task_status_bindings: HashMap::new(),
             task_result_bindings: HashMap::new(),
@@ -2114,8 +2171,13 @@ impl Parser {
         Ok(NativeMenu::new(title, items))
     }
 
-    fn parse_state(&mut self) -> Result<(String, AmeType, Value, Option<String>), Diagnostic> {
+    fn parse_state(
+        &mut self,
+        symbol_kind: super::SymbolKind,
+    ) -> Result<(String, AmeType, Value, Option<String>), Diagnostic> {
+        let symbol_token = self.current().clone();
         let name = self.take_ident("state name")?;
+        self.record_symbol(&name, symbol_kind, &symbol_token, true);
         let (declared_type, item_type) = if self.at_symbol(':') {
             self.advance();
             let type_name = self.take_ident("state type")?;
@@ -3647,6 +3709,7 @@ impl Parser {
 
     fn parse_widget_primary(&mut self) -> Result<Widget, Diagnostic> {
         let (line, column) = self.location();
+        let symbol_token = self.current().clone();
         let kind = self.take_ident("widget")?;
         match kind.as_str() {
             "Canvas" => {
@@ -6550,6 +6613,7 @@ impl Parser {
                 } else {
                     None
                 };
+                self.record_symbol(&kind, super::SymbolKind::Component, &symbol_token, false);
                 Ok(Widget::ComponentCall {
                     name: kind,
                     arguments,

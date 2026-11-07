@@ -54,6 +54,39 @@ pub(in crate::lang) mod runtime;
 
 pub use manifest::AmeEdition;
 
+/// A symbol category the language server can resolve without textual guesses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SymbolKind {
+    App,
+    Component,
+    State,
+    Binding,
+    Constant,
+    Action,
+    Function,
+    Record,
+    Enum,
+}
+
+/// UTF-16 source range for one resolved declaration or reference. Lines and
+/// characters are zero-based, matching the Language Server Protocol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SymbolRange {
+    pub start_line: u32,
+    pub start_character: u32,
+    pub end_line: u32,
+    pub end_character: u32,
+}
+
+/// A parser-resolved symbol occurrence with a stable kind/name identity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SymbolOccurrence {
+    pub name: String,
+    pub kind: SymbolKind,
+    pub range: SymbolRange,
+    pub declaration: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     pub source: String,
@@ -1848,6 +1881,7 @@ pub struct AmeRuntime {
     frame_metrics_output: bool,
     layout_inspector_output: bool,
     task_manager: Option<crate::task::TaskManager>,
+    symbols: Vec<SymbolOccurrence>,
     task_status_bindings: HashMap<u64, runtime::tasks::TaskStatusBindings>,
     task_result_bindings: HashMap<u64, runtime::tasks::TaskResultBinding>,
     source: String,
@@ -2217,6 +2251,11 @@ impl AmeRuntime {
         }
         self.invalidate_view_tree_for_bindings(&[name.to_owned()]);
         Ok(())
+    }
+
+    /// Parser-resolved symbol occurrences for the language server.
+    pub fn symbols(&self) -> &[SymbolOccurrence] {
+        &self.symbols
     }
 
     /// Take the next named event emitted by a host action declaration.
@@ -4536,6 +4575,63 @@ pub fn compile_with_sources_and_edition(
     })
 }
 
+/// Re-indents `.ame` source by brace depth. String literals and line
+/// comments are respected so quoted braces never affect indentation.
+pub fn format_source(source: &str) -> String {
+    let mut depth = 0usize;
+    let mut output = String::with_capacity(source.len());
+    for line in source.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            if !output.is_empty() && !output.ends_with("\n\n") {
+                output.push('\n');
+            }
+            continue;
+        }
+        let (opens, closes) = brace_counts(trimmed);
+        let leading_closes = trimmed
+            .chars()
+            .take_while(|character| *character == '}')
+            .count();
+        let line_depth = depth.saturating_sub(leading_closes);
+        output.push_str(&"  ".repeat(line_depth.min(128)));
+        output.push_str(trimmed);
+        output.push('\n');
+        depth = depth.saturating_add(opens).saturating_sub(closes).min(128);
+    }
+    output
+}
+
+fn brace_counts(line: &str) -> (usize, usize) {
+    let mut opens = 0;
+    let mut closes = 0;
+    let mut quoted = false;
+    let mut escaped = false;
+    let mut characters = line.chars().peekable();
+    while let Some(character) = characters.next() {
+        if quoted {
+            if escaped {
+                escaped = false;
+            } else if character == '\\' {
+                escaped = true;
+            } else if character == '"' {
+                quoted = false;
+            }
+            continue;
+        }
+        if character == '/' && characters.peek() == Some(&'/') {
+            break;
+        }
+        match character {
+            '"' => quoted = true,
+            '{' => opens += 1,
+            '}' => closes += 1,
+            _ => {}
+        }
+    }
+    (opens, closes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5607,5 +5703,64 @@ app TestApp {
             "Expected error on declaration line 8 of active_flag"
         );
         assert!(err.message.contains("expects Bool, got String"));
+    }
+
+    #[test]
+    fn parser_records_symbols_for_the_language_server() {
+        use crate::lang::{SymbolKind, SymbolOccurrence};
+
+        let source = r#"
+app SymbolProbe {
+  window { title: "Probe" size: 640, 480 min_size: 320, 240 }
+  state count: Int = 0;
+  bind label: String = "ready";
+  record Row { id: Int; }
+  enum Mood { Happy, Sad }
+  action increment;
+  fn double(x: Int): Int { x * 2 }
+  component Badge(text: String) {
+    Text("{text}")
+  }
+  view {
+    VStack(spacing: 8) {
+      Badge(text: "one")
+      Badge(text: "two")
+    }
+  }
+}
+"#;
+        let runtime = compile("symbols.ame", source).expect("probe compiles");
+        let symbols = runtime.symbols();
+
+        let declarations = |kind: SymbolKind| -> Vec<&str> {
+            symbols
+                .iter()
+                .filter(|symbol| symbol.kind == kind && symbol.declaration)
+                .map(|symbol| symbol.name.as_str())
+                .collect()
+        };
+        assert!(declarations(SymbolKind::Component).contains(&"Badge"));
+        assert!(declarations(SymbolKind::Record).contains(&"Row"));
+        assert!(declarations(SymbolKind::Enum).contains(&"Mood"));
+        assert!(declarations(SymbolKind::Action).contains(&"increment"));
+        assert!(declarations(SymbolKind::Function).contains(&"double"));
+        assert!(declarations(SymbolKind::State).contains(&"count"));
+        assert!(declarations(SymbolKind::Binding).contains(&"label"));
+
+        let usages: Vec<&SymbolOccurrence> = symbols
+            .iter()
+            .filter(|symbol| symbol.kind == SymbolKind::Component && !symbol.declaration)
+            .collect();
+        assert_eq!(usages.len(), 2, "both Badge call sites are recorded");
+        eprintln!("usages: {usages:?}");
+        for usage in &usages {
+            let line = usage.range.start_line as usize;
+            let start_character = usage.range.start_character as usize;
+            let end_character = usage.range.end_character as usize;
+            let source_line = source.lines().nth(line).expect("range inside source");
+            let utf16: Vec<u16> = source_line.encode_utf16().collect();
+            let spelled: String = String::from_utf16_lossy(&utf16[start_character..end_character]);
+            assert_eq!(spelled, "Badge", "usage range must spell the symbol name");
+        }
     }
 }

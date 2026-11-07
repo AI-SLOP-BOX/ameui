@@ -3,8 +3,15 @@ use std::{
     io::{self, BufRead, BufReader, BufWriter, Write},
 };
 
-use ame_ui::lang::{Diagnostic, compile};
+#[path = "amec-lsp/refactor.rs"]
+mod refactor;
+
+use ame_ui::lang::{Diagnostic, SymbolKind, compile};
 use serde_json::{Value, json};
+
+struct Document {
+    text: String,
+}
 
 fn main() {
     if let Err(error) = serve() {
@@ -17,7 +24,7 @@ fn serve() -> io::Result<()> {
     let stdout = io::stdout();
     let mut input = BufReader::new(stdin.lock());
     let mut output = BufWriter::new(stdout.lock());
-    let mut documents = HashMap::<String, String>::new();
+    let mut documents = HashMap::<String, Document>::new();
 
     while let Some(message) = read_message(&mut input)? {
         let method = message.get("method").and_then(Value::as_str).unwrap_or("");
@@ -36,7 +43,10 @@ fn serve() -> io::Result<()> {
                                     "textDocumentSync": 1,
                                     "completionProvider": { "triggerCharacters": ["."] },
                                     "hoverProvider": true,
-                                    "definitionProvider": true
+                                    "definitionProvider": true,
+                                    "documentSymbolProvider": true,
+                                    "renameProvider": { "prepareProvider": true },
+                                    "documentFormattingProvider": true
                                 },
                                 "serverInfo": { "name": "amec-lsp", "version": env!("CARGO_PKG_VERSION") }
                             }
@@ -58,7 +68,7 @@ fn serve() -> io::Result<()> {
                 if let Some(document) = params.get("textDocument") {
                     let uri = string_field(document, "uri");
                     let text = string_field(document, "text");
-                    documents.insert(uri.clone(), text.clone());
+                    documents.insert(uri.clone(), Document { text: text.clone() });
                     publish_diagnostics(&mut output, &uri, &text)?;
                 }
             }
@@ -73,7 +83,7 @@ fn serve() -> io::Result<()> {
                         .and_then(Value::as_str)
                     {
                         let text = text.to_owned();
-                        documents.insert(uri.clone(), text.clone());
+                        documents.insert(uri.clone(), Document { text: text.clone() });
                         publish_diagnostics(&mut output, &uri, &text)?;
                     }
                 }
@@ -132,6 +142,115 @@ fn serve() -> io::Result<()> {
                     write_message(
                         &mut output,
                         json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+                    )?;
+                }
+            }
+            "textDocument/documentSymbol" => {
+                if let Some(id) = id {
+                    let symbols = params
+                        .get("textDocument")
+                        .and_then(|document| document.get("uri"))
+                        .and_then(Value::as_str)
+                        .and_then(|uri| {
+                            documents
+                                .get(uri)
+                                .and_then(|document| compile(uri.to_owned(), &document.text).ok())
+                        })
+                        .map(|runtime| {
+                            let items: Vec<Value> = runtime
+                                .symbols()
+                                .iter()
+                                .filter(|symbol| symbol.declaration)
+                                .map(|symbol| {
+                                    json!({
+                                        "name": symbol.name,
+                                        "kind": match symbol.kind {
+                                            SymbolKind::App => 19,        // Namespace-ish root
+                                            SymbolKind::Component => 2,   // Class-like module item
+                                            SymbolKind::State => 13,      // Variable
+                                            SymbolKind::Binding => 13,
+                                            SymbolKind::Constant => 14,
+                                            SymbolKind::Action => 12,     // Function-ish
+                                            SymbolKind::Function => 12,
+                                            SymbolKind::Record => 23,     // Struct
+                                            SymbolKind::Enum => 10,
+                                        },
+                                        "range": refactor::lsp_range(symbol.range),
+                                        "selectionRange": refactor::lsp_range(symbol.range),
+                                    })
+                                })
+                                .collect();
+                            json!({ "jsonrpc": "2.0", "id": id, "result": items })
+                        })
+                        .unwrap_or_else(|| json!({ "jsonrpc": "2.0", "id": id, "result": [] }));
+                    write_message(&mut output, symbols)?;
+                }
+            }
+            "textDocument/prepareRename" => {
+                if let Some(id) = id {
+                    let result = refactor::refactor_target(&params, &documents)
+                        .map(|(_uri, symbol, _)| {
+                            json!({ "range": refactor::lsp_range(symbol.range), "placeholder": symbol.name })
+                        });
+                    write_message(
+                        &mut output,
+                        json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+                    )?;
+                }
+            }
+            "textDocument/rename" => {
+                if let Some(id) = id {
+                    let new_name = params.get("newName").and_then(Value::as_str).unwrap_or("");
+                    let result = if refactor::valid_identifier(new_name) {
+                        refactor::refactor_target(&params, &documents).map(
+                            |(uri, _symbol, occurrences)| {
+                                let edits: Vec<Value> = occurrences
+                                    .iter()
+                                    .map(|occurrence| {
+                                        json!({
+                                            "range": refactor::lsp_range(occurrence.range),
+                                            "newText": new_name,
+                                        })
+                                    })
+                                    .collect();
+                                json!({ uri: edits })
+                            },
+                        )
+                    } else {
+                        None
+                    };
+                    write_message(
+                        &mut output,
+                        json!({
+                            "jsonrpc": "2.0",
+                            "id": id,
+                            "result": result.map(|changes| json!({ "changes": changes })),
+                        }),
+                    )?;
+                }
+            }
+            "textDocument/formatting" => {
+                if let Some(id) = id {
+                    let edits = params
+                        .get("textDocument")
+                        .and_then(|document| document.get("uri"))
+                        .and_then(Value::as_str)
+                        .and_then(|uri| documents.get(uri))
+                        .map(|document| {
+                            let formatted = ame_ui::lang::format_source(&document.text);
+                            let original_lines = document.text.lines().count();
+                            let formatted_lines = formatted.lines().count();
+                            json!([{
+                                "range": {
+                                    "start": { "line": 0, "character": 0 },
+                                    "end": { "line": original_lines.max(formatted_lines), "character": 0 },
+                                },
+                                "newText": formatted,
+                            }])
+                        });
+                    write_message(
+                        &mut output,
+                        json!({ "jsonrpc": "2.0", "id": id, "result": edits }),
                     )?;
                 }
             }
@@ -246,12 +365,12 @@ fn string_field(value: &Value, key: &str) -> String {
 
 fn document_position<'a>(
     params: &Value,
-    documents: &'a HashMap<String, String>,
+    documents: &'a HashMap<String, Document>,
 ) -> Option<(&'a str, usize, usize)> {
     let uri = params.get("textDocument")?.get("uri")?.as_str()?;
     let position = params.get("position")?;
     Some((
-        documents.get(uri)?.as_str(),
+        &documents.get(uri)?.text,
         position.get("line")?.as_u64()? as usize,
         position.get("character")?.as_u64()? as usize,
     ))

@@ -319,7 +319,7 @@ fn usage() -> String {
 
 fn format_file(path: &str, check_only: bool) -> Result<(), String> {
     let source = fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    let formatted = format_source(&source);
+    let formatted = ame_ui::lang::format_source(&source);
     if check_only {
         if formatted == source {
             println!("{path}: formatted");
@@ -335,59 +335,4 @@ fn format_file(path: &str, check_only: bool) -> Result<(), String> {
         println!("{path}: formatted");
         Ok(())
     }
-}
-
-fn format_source(source: &str) -> String {
-    let mut depth = 0usize;
-    let mut output = String::with_capacity(source.len());
-    for line in source.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            if !output.is_empty() && !output.ends_with("\n\n") {
-                output.push('\n');
-            }
-            continue;
-        }
-        let (opens, closes) = brace_counts(trimmed);
-        let leading_closes = trimmed
-            .chars()
-            .take_while(|character| *character == '}')
-            .count();
-        let line_depth = depth.saturating_sub(leading_closes);
-        output.push_str(&"  ".repeat(line_depth.min(128)));
-        output.push_str(trimmed);
-        output.push('\n');
-        depth = depth.saturating_add(opens).saturating_sub(closes).min(128);
-    }
-    output
-}
-
-fn brace_counts(line: &str) -> (usize, usize) {
-    let mut opens = 0;
-    let mut closes = 0;
-    let mut quoted = false;
-    let mut escaped = false;
-    let mut characters = line.chars().peekable();
-    while let Some(character) = characters.next() {
-        if quoted {
-            if escaped {
-                escaped = false;
-            } else if character == '\\' {
-                escaped = true;
-            } else if character == '"' {
-                quoted = false;
-            }
-            continue;
-        }
-        if character == '/' && characters.peek() == Some(&'/') {
-            break;
-        }
-        match character {
-            '"' => quoted = true,
-            '{' => opens += 1,
-            '}' => closes += 1,
-            _ => {}
-        }
-    }
-    (opens, closes)
 }
