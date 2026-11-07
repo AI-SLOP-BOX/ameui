@@ -182,6 +182,9 @@ easing-name     = "linear" | "ease_in" | "ease_out" | "ease_in_out"
                 | "ease_in_out_cubic" | "ease_out_cubic" | "ease_out_back"
 grid          = "Grid" "(" "columns" ":" integer "," "spacing" ":" integer ")"
 grid-span     = "GridSpan" "(" ["column" ":" integer ","] ["row" ":" integer ","] "columns" ":" integer "," "rows" ":" integer ")" "{" widget "}"
+adaptive-grid = "AdaptiveGrid" "(" "min_item_width" ":" integer ","
+                "max_columns" ":" integer "," "spacing" ":" expression
+                ["," "max_item_width" ":" integer] ")" "{" widget* "}"
                 "{" widget* "}"
 card          = "Card" "{" widget* "}"
 overlay       = "Overlay" ["(" "action:" identifier ")"] "{" widget widget "}"  // base then foreground
@@ -958,6 +961,12 @@ can opt into key bindings through `App::on_shortcut`.
   fractional columns, row auto-sizing, and row-major placement. Column count is
   limited to 1–16 and spacing to 0–256 logical pixels. It is available from
   `.ame`, Rust `View::grid`, the `view!` macro, and the Python tree builder.
+- `AdaptiveGrid(min_item_width: 120, max_columns: 4, spacing: 12, max_item_width: 160)`
+  resolves its column count from the measured container width during layout:
+  wide windows show more, narrower columns, while items never shrink below
+  `min_item_width` or grow past the optional `max_item_width`. Children keep
+  stable identities across reflow. Use the headless measurement report
+  (`adaptive_grid`) to assert the resolved columns and item width in tests.
 - `GridSpan(columns: 2, rows: 1) { ... }` spans tracks and keeps automatic
   row-major placement. Add `column: 2, row: 3` before the span fields to place
   the item at explicit 1-based grid lines. Column positions/spans are limited
