@@ -1447,7 +1447,6 @@ impl WidgetRenderer {
     }
 
     pub(crate) fn has_active_animations(&self) -> bool {
-        let now = self.animation_now();
         self.active_animated_images
             || self
                 .split_pane_tweens
@@ -1455,12 +1454,11 @@ impl WidgetRenderer {
                 .chain(self.opacity_tweens.values())
                 .chain(self.scale_tweens.values())
                 .chain(self.card_hover_tweens.values())
-                .any(|tween| {
-                    tween.from != tween.target && now.duration_since(tween.started) < tween.duration
-                })
-            || self.frame_tweens.values().any(|tween| {
-                tween.from != tween.target && now.duration_since(tween.started) < tween.duration
-            })
+                .any(|tween| tween.from != tween.target)
+            || self
+                .frame_tweens
+                .values()
+                .any(|tween| tween.from != tween.target)
     }
 
     fn sample_opacity(
