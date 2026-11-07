@@ -4259,6 +4259,9 @@ impl WidgetRenderer {
                         ButtonTone::Primary => theme.accent_pressed,
                         ButtonTone::Secondary => theme.secondary_button_pressed,
                         ButtonTone::Destructive => theme.destructive_button_pressed,
+                        ButtonTone::Ghost | ButtonTone::Overlay => {
+                            vello::peniko::Color::from_rgba8(0, 0, 0, 112)
+                        }
                     }
                 } else {
                     if selection_group.is_some() {
@@ -4276,6 +4279,12 @@ impl WidgetRenderer {
                             (ButtonTone::Secondary, true) => theme.secondary_button_hover,
                             (ButtonTone::Destructive, false) => theme.destructive_button,
                             (ButtonTone::Destructive, true) => theme.destructive_button_hover,
+                            (ButtonTone::Ghost, false) | (ButtonTone::Overlay, false) => {
+                                vello::peniko::Color::from_rgba8(0, 0, 0, 0)
+                            }
+                            (ButtonTone::Ghost, true) | (ButtonTone::Overlay, true) => {
+                                vello::peniko::Color::from_rgba8(0, 0, 0, 76)
+                            }
                         }
                     }
                 };
@@ -4383,6 +4392,7 @@ impl WidgetRenderer {
                         ButtonTone::Primary => theme.accent_text,
                         ButtonTone::Secondary => theme.secondary_button_text,
                         ButtonTone::Destructive => theme.destructive_text,
+                        ButtonTone::Ghost | ButtonTone::Overlay => theme.text,
                     }
                 };
                 if node.children.is_empty() && swatch_color.is_none() {

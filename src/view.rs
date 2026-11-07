@@ -496,6 +496,17 @@ impl View {
         }
     }
 
+    /// Alias for [`Self::drop_target_for`] used by docking and workspace
+    /// layouts that carry explicit accept categories.
+    pub fn drop_target_with_options(
+        action_id: impl Into<String>,
+        accepts: Vec<DropAccept>,
+        preview: DropPreview,
+        child: View,
+    ) -> Self {
+        Self::drop_target_for(action_id, accepts, preview, child)
+    }
+
     /// Makes a view a drop target. Its action receives the active drag payload.
     pub fn drop_target(action_id: impl Into<String>, child: View) -> Self {
         Self::DropTarget {
@@ -2131,6 +2142,10 @@ pub enum ButtonTone {
     Primary,
     Secondary,
     Destructive,
+    /// Transparent surface with restrained hover and pressed overlays.
+    Ghost,
+    /// Reveals icon or label on hover/focus over artwork without covering it.
+    Overlay,
 }
 
 /// A compact, standard, or prominent button density.
@@ -2178,6 +2193,18 @@ impl ButtonView {
 
     pub fn destructive(mut self) -> Self {
         self.tone = ButtonTone::Destructive;
+        self
+    }
+
+    /// Uses a transparent surface with a restrained hover and pressed overlay.
+    pub fn ghost(mut self) -> Self {
+        self.tone = ButtonTone::Ghost;
+        self
+    }
+
+    /// Reveals an icon or label on hover/focus over artwork without covering it.
+    pub fn overlay(mut self) -> Self {
+        self.tone = ButtonTone::Overlay;
         self
     }
 

@@ -1196,6 +1196,8 @@ pub(super) fn lower_widget(
                 ButtonTone::Primary => button.primary(),
                 ButtonTone::Secondary => button.secondary(),
                 ButtonTone::Destructive => button.destructive(),
+                ButtonTone::Ghost => button.ghost(),
+                ButtonTone::Overlay => button.overlay(),
             };
             let button = match size {
                 ButtonSize::Small => button.small(),

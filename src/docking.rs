@@ -17,6 +17,7 @@ use crate::{
     view::{StackAxis, View},
 };
 
+#[cfg(feature = "docking-groups")]
 mod group;
 mod view;
 

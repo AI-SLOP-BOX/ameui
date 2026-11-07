@@ -16,6 +16,30 @@ use crate::{
     widgets::WidgetRenderer,
 };
 
+/// Tiny host for rendering a reusable `View` outside its production app.
+/// Component galleries can provide fixtures through this factory and reuse
+/// [`UiTestHarness`] for layout inspection, interaction, and snapshots.
+pub struct ViewPreviewApp<F> {
+    make_view: F,
+}
+
+impl<F: FnMut() -> crate::view::View> App for ViewPreviewApp<F> {
+    fn view(&mut self) -> crate::view::View {
+        (self.make_view)()
+    }
+}
+
+impl<F: FnMut() -> crate::view::View> UiTestHarness<ViewPreviewApp<F>> {
+    /// Create a standalone preview harness for one reusable component or view.
+    pub fn from_view_factory(
+        make_view: F,
+        viewport: Viewport,
+        scale_factor: f32,
+    ) -> Result<Self, UiTestError> {
+        Self::new_with_scale_factor(ViewPreviewApp { make_view }, viewport, scale_factor)
+    }
+}
+
 /// A rendered, windowless view that can receive synthetic pointer presses.
 pub struct UiTestHarness<A: App> {
     app: A,

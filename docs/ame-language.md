@@ -967,7 +967,9 @@ can opt into key bindings through `App::on_shortcut`.
 - `Button("Save", action: save, tone: primary, size: regular)` selects a
   semantic button role and density from the Ame theme. `secondary` suits
   navigation and low-emphasis actions; `destructive` uses the palette's
-  destructive colors. `small`, `regular`, and `large` affect text size, padding,
+  destructive colors; `ghost` renders a transparent surface that gains a
+  restrained overlay on hover or press; `overlay` reveals icon or label over
+  artwork without covering it at rest. `small`, `regular`, and `large` affect text size, padding,
   height, and corner radius together. The compiler rejects unknown, repeated,
   or unsupported button options at their source location. These values lower
   into the existing shared tree style fields, so every host gets the same

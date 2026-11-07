@@ -5039,6 +5039,8 @@ impl Parser {
                             ("tone", "primary") => tone = ButtonTone::Primary,
                             ("tone", "secondary") => tone = ButtonTone::Secondary,
                             ("tone", "destructive") => tone = ButtonTone::Destructive,
+                            ("tone", "ghost") => tone = ButtonTone::Ghost,
+                            ("tone", "overlay") => tone = ButtonTone::Overlay,
                             ("size", "small") => size = ButtonSize::Small,
                             ("size", "regular") => size = ButtonSize::Regular,
                             ("size", "large") => size = ButtonSize::Large,
@@ -5046,7 +5048,7 @@ impl Parser {
                                 return Err(self.error_at(
                                     option_line,
                                     option_column,
-                                    "button tone must be `primary`, `secondary`, or `destructive`",
+                                    "button tone must be `primary`, `secondary`, `destructive`, `ghost`, or `overlay`",
                                 ));
                             }
                             ("size", _) => {
@@ -7797,7 +7799,7 @@ app TestApp {
         let err = parse("test.ame".into(), invalid_tone_src).unwrap_err();
         assert!(
             err.message
-                .contains("button tone must be `primary`, `secondary`, or `destructive`"),
+                .contains("button tone must be `primary`, `secondary`, `destructive`, `ghost`, or `overlay`"),
             "Expected tone diagnostic, got: {}",
             err.message
         );
