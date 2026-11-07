@@ -706,9 +706,14 @@ pub(super) fn build_node(
         View::Frame {
             width,
             height,
+            animation,
             child,
         } => (
-            ViewKind::Frame { width, height },
+            ViewKind::Frame {
+                width,
+                height,
+                animation,
+            },
             vec![build_node(
                 *child,
                 next_id,

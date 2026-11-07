@@ -81,6 +81,7 @@ fn scroll_range_includes_deep_descendant_overflow() {
         children: vec![View::Frame {
             width: None,
             height: Some(420),
+            animation: None,
             child: Box::new(View::Text("deep content".to_owned())),
         }],
     }
@@ -167,6 +168,7 @@ fn root_scroll_view_uses_compact_window_height_for_its_scroll_range() {
         children: vec![View::Frame {
             width: None,
             height: Some(1000),
+            animation: None,
             child: Box::new(View::Spacer),
         }],
     }
@@ -203,6 +205,7 @@ fn layout_limits_bound_a_child_frame() {
     let tree = View::Frame {
         width: Some(320),
         height: Some(120),
+        animation: None,
         child: Box::new(View::Spacer),
     }
     .layout_limits(Some(96), Some(180), Some(48), Some(80))
@@ -597,6 +600,7 @@ fn scroll_wheel_moves_content_and_hit_testing_tracks_the_new_position() {
             View::Frame {
                 width: None,
                 height: Some(300),
+                animation: None,
                 child: Box::new(View::Spacer),
             },
             View::Button(crate::view::ButtonView::new("Bottom")),
@@ -822,6 +826,7 @@ fn nested_card_caption_uses_its_constrained_wrapped_height() {
     let tree = View::Frame {
         width: Some(280),
         height: None,
+        animation: None,
         child: Box::new(View::Card(vec![View::Stack {
             axis: crate::view::StackAxis::Vertical,
             spacing: 4,

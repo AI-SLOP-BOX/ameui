@@ -884,6 +884,53 @@ struct SplitPaneTween {
 
 type OpacityTween = SplitPaneTween;
 
+/// Animated width/height targets for `Frame` views; `None` keeps that axis
+/// content-sized.
+struct FrameTween {
+    target: [Option<f32>; 2],
+    from: [Option<f32>; 2],
+    started: Instant,
+    duration: std::time::Duration,
+    easing: crate::view::Easing,
+}
+
+impl FrameTween {
+    fn sample(&self, now: Instant) -> [Option<f32>; 2] {
+        let progress = (now.duration_since(self.started).as_secs_f32()
+            / self.duration.as_secs_f32())
+        .clamp(0.0, 1.0);
+        let eased = match self.easing {
+            crate::view::Easing::Linear => progress,
+            crate::view::Easing::EaseIn => progress * progress,
+            crate::view::Easing::EaseOut => 1.0 - (1.0 - progress) * (1.0 - progress),
+            crate::view::Easing::EaseInOut => {
+                if progress < 0.5 {
+                    2.0 * progress * progress
+                } else {
+                    1.0 - (-2.0 * progress + 2.0).powi(2) / 2.0
+                }
+            }
+            crate::view::Easing::EaseInOutCubic => {
+                if progress < 0.5 {
+                    4.0 * progress.powi(3)
+                } else {
+                    1.0 - (-2.0 * progress + 2.0).powi(3) / 2.0
+                }
+            }
+            crate::view::Easing::EaseOutCubic => 1.0 - (1.0 - progress).powi(3),
+            crate::view::Easing::EaseOutBack => {
+                let overshoot = 1.70158;
+                1.0 + (overshoot + 1.0) * (progress - 1.0).powi(3)
+                    + overshoot * (progress - 1.0).powi(2)
+            }
+        };
+        std::array::from_fn(|index| match (self.from[index], self.target[index]) {
+            (Some(from), Some(target)) => Some(from + (target - from) * eased),
+            (_, target) => target,
+        })
+    }
+}
+
 impl SplitPaneTween {
     fn sample(&self, now: Instant) -> f32 {
         let progress = (now.duration_since(self.started).as_secs_f32()
@@ -986,6 +1033,7 @@ pub struct WidgetRenderer {
     split_pane_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
     opacity_tweens: HashMap<crate::view::NodePath, OpacityTween>,
     scale_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
+    frame_tweens: HashMap<crate::view::NodePath, FrameTween>,
     drag_source_bounds: Vec<DragSourceBounds>,
     drop_target_bounds: Vec<DropTargetBounds>,
     pending_pointer_drag: Option<PendingPointerDrag>,
@@ -1163,6 +1211,7 @@ impl Default for WidgetRenderer {
             split_pane_tweens: HashMap::new(),
             opacity_tweens: HashMap::new(),
             scale_tweens: HashMap::new(),
+            frame_tweens: HashMap::new(),
             drag_source_bounds: Vec::new(),
             drop_target_bounds: Vec::new(),
             pending_pointer_drag: None,
@@ -1318,6 +1367,30 @@ impl WidgetRenderer {
                     .and_then(|tween| describe("scale", tween, now))
             })
             .or_else(|| {
+                self.frame_tweens.get(identity).and_then(|tween| {
+                    if tween.from == tween.target {
+                        return None;
+                    }
+                    let elapsed = now.saturating_duration_since(tween.started);
+                    if elapsed >= tween.duration {
+                        return None;
+                    }
+                    let time_fraction = elapsed.as_secs_f32() / tween.duration.as_secs_f32();
+                    Some(crate::testing::AnimationProgress {
+                        property: "size",
+                        elapsed_ms: u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
+                        duration_ms: u64::try_from(tween.duration.as_millis()).unwrap_or(u64::MAX),
+                        time_fraction,
+                        eased_fraction: crate::testing::AnimationProgress::default_eased(
+                            tween.easing,
+                            time_fraction,
+                        )
+                        .eased_fraction,
+                        easing: tween.easing,
+                    })
+                })
+            })
+            .or_else(|| {
                 self.card_hover_tweens
                     .get(identity)
                     .and_then(|tween| describe("hover", tween, now))
@@ -1385,6 +1458,9 @@ impl WidgetRenderer {
                 .any(|tween| {
                     tween.from != tween.target && now.duration_since(tween.started) < tween.duration
                 })
+            || self.frame_tweens.values().any(|tween| {
+                tween.from != tween.target && now.duration_since(tween.started) < tween.duration
+            })
     }
 
     fn sample_opacity(
@@ -1434,6 +1510,64 @@ impl WidgetRenderer {
         };
         if now.duration_since(tween.started) >= tween.duration {
             self.opacity_tweens.remove(identity);
+            target
+        } else {
+            tween.sample(now)
+        }
+    }
+
+    /// Samples animated `Frame` width/height toward the declared targets.
+    fn sample_frame(
+        &mut self,
+        identity: &crate::view::NodePath,
+        target: [Option<f32>; 2],
+        animation: Option<crate::view::AnimationSpec>,
+    ) -> [Option<f32>; 2] {
+        let Some(animation) = animation else {
+            self.frame_tweens.remove(identity);
+            return target;
+        };
+        let now = self.animation_now();
+        if self
+            .frame_tweens
+            .get(identity)
+            .is_some_and(|tween| tween.target != target)
+        {
+            let from = self
+                .frame_tweens
+                .get(identity)
+                .map_or(target, |tween| tween.sample(now));
+            self.frame_tweens.insert(
+                identity.clone(),
+                FrameTween {
+                    target,
+                    from,
+                    started: now,
+                    duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
+                    easing: animation.easing,
+                },
+            );
+        } else if !self.frame_tweens.contains_key(identity) {
+            self.frame_tweens.insert(
+                identity.clone(),
+                FrameTween {
+                    target,
+                    from: target,
+                    started: now,
+                    duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
+                    easing: animation.easing,
+                },
+            );
+        }
+        let Some(tween) = self.frame_tweens.get(identity) else {
+            return target;
+        };
+        if now.duration_since(tween.started) >= tween.duration {
+            if tween.from != tween.target
+                && let Some(tween) = self.frame_tweens.get_mut(identity)
+            {
+                tween.from = tween.target;
+            }
             target
         } else {
             tween.sample(now)
@@ -5697,7 +5831,7 @@ fn inspector_layout_summary(kind: &crate::view::ViewKind) -> Option<String> {
         } => Some(format!(
             "grid cell  ·  col {column:?} row {row:?} span {columns}×{rows}"
         )),
-        ViewKind::Frame { width, height } => Some(format!(
+        ViewKind::Frame { width, height, .. } => Some(format!(
             "frame  ·  width {}  height {}",
             width.map_or_else(|| "auto".to_owned(), |value| value.to_string()),
             height.map_or_else(|| "auto".to_owned(), |value| value.to_string())

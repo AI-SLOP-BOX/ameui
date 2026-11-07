@@ -122,6 +122,7 @@ impl App for OverflowApp {
         View::VStack(vec![View::Frame {
             width: Some(240),
             height: Some(20),
+            animation: None,
             child: Box::new(View::Spacer),
         }])
         .frame(Some(100), Some(100))

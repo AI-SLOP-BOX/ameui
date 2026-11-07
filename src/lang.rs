@@ -1058,6 +1058,7 @@ enum Widget {
     Frame {
         width: Option<u32>,
         height: Option<u32>,
+        animation: Option<AnimationSpec>,
         child: Box<Widget>,
     },
     Offset {

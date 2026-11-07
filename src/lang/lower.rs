@@ -480,12 +480,14 @@ pub(super) fn lower_widget(
         Widget::Frame {
             width,
             height,
+            animation,
             child,
-        } => View::frame(
-            lower_widget(child, states, components, component_stack)?,
-            *width,
-            *height,
-        ),
+        } => View::Frame {
+            width: *width,
+            height: *height,
+            animation: *animation,
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
         Widget::RelativeFrame {
             height,
             min_height,
@@ -1639,6 +1641,7 @@ pub(super) fn lower_widget(
                     View::Frame {
                         width: Some(28),
                         height: Some(28),
+                        animation: None,
                         child: Box::new(View::Text(String::new())),
                     }
                 };
@@ -1663,6 +1666,7 @@ pub(super) fn lower_widget(
                     View::Frame {
                         width: None,
                         height: Some(*row_height),
+                        animation: None,
                         child: Box::new(View::Padding {
                             insets: EdgeInsets {
                                 left: depth as u32 * 16,
@@ -1858,6 +1862,7 @@ pub(super) fn lower_widget(
                             View::Frame {
                                 width: column.width,
                                 height: None,
+                                animation: None,
                                 child: Box::new(cell),
                             }
                         } else {
@@ -1899,6 +1904,7 @@ pub(super) fn lower_widget(
                         }
                     }),
                     height: Some(*row_height),
+                    animation: None,
                     child: Box::new(cells),
                 };
                 let row = if let Some(action) = select_action {
@@ -1939,6 +1945,7 @@ pub(super) fn lower_widget(
                         View::Frame {
                             width: column.width,
                             height: None,
+                            animation: None,
                             child: Box::new(cell),
                         }
                     } else {
@@ -1978,6 +1985,7 @@ pub(super) fn lower_widget(
                     }
                 }),
                 height: Some(*row_height),
+                animation: None,
                 child: Box::new(header_cells),
             };
             let list = View::virtual_list_windowed(
@@ -2476,6 +2484,7 @@ pub(super) fn validate_widget(
             width,
             height,
             child,
+            ..
         } => {
             if [width, height]
                 .into_iter()

@@ -242,6 +242,7 @@ pub enum View {
     Frame {
         width: Option<u32>,
         height: Option<u32>,
+        animation: Option<AnimationSpec>,
         child: Box<View>,
     },
     RelativeFrame {
@@ -585,6 +586,7 @@ impl View {
         let icon = View::Frame {
             width: Some(20),
             height: Some(20),
+            animation: None,
             child: Box::new(icon.into()),
         };
         let label_role = if selected {
@@ -614,6 +616,7 @@ impl View {
         let row = View::Frame {
             width: Some(width),
             height: Some(44),
+            animation: None,
             child: Box::new(content),
         };
         Self::selection_item(row, group, key, action_id, selected)
@@ -1041,6 +1044,24 @@ impl View {
         Self::Frame {
             width,
             height,
+            animation: None,
+            child: Box::new(self),
+        }
+    }
+
+    /// Constrains this view and animates size changes toward the target while
+    /// keeping the laid-out slot stable for siblings.
+    pub fn animated_frame(
+        self,
+        width: Option<u32>,
+        height: Option<u32>,
+        duration_ms: u32,
+        easing: Easing,
+    ) -> Self {
+        Self::Frame {
+            width,
+            height,
+            animation: Some(AnimationSpec::new(duration_ms, easing)),
             child: Box::new(self),
         }
     }
@@ -3101,6 +3122,8 @@ pub enum ViewKind {
     Frame {
         width: Option<u32>,
         height: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animation: Option<AnimationSpec>,
     },
     RelativeFrame {
         height: f32,
@@ -3533,6 +3556,7 @@ macro_rules! view {
         $crate::state::track_view(|| $crate::view::View::Frame {
             width: $width,
             height: $height,
+animation: None,
             child: Box::new($crate::view::View::frame_content($crate::view!(@children [] ; $($children)*))),
         })
     };
@@ -4005,6 +4029,7 @@ macro_rules! view {
         $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Frame {
             width: $width,
             height: $height,
+animation: None,
             child: Box::new($crate::view::View::VStack($crate::view!(@children [] ; $($nested)*))),
         }),] ; $($rest)*)
     };

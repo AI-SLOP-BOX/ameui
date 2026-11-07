@@ -105,6 +105,7 @@ impl App for NotesApp {
                 View::Frame {
                     width: Some(280),
                     height: None,
+                    animation: None,
                     child: Box::new(build_library(
                         notes.clone(),
                         query.clone(),
@@ -121,6 +122,7 @@ impl App for NotesApp {
                 View::Frame {
                     width: Some(640),
                     height: None,
+                    animation: None,
                     child: Box::new(build_editor(
                         selected_note,
                         self.notes.clone(),

@@ -184,6 +184,7 @@ fn workspace_view() -> View {
     let scene_panel = View::Frame {
         width: Some(250),
         height: None,
+        animation: None,
         child: Box::new(View::Card(
             (0..10)
                 .map(|index| {
@@ -199,6 +200,7 @@ fn workspace_view() -> View {
     let inspector = View::Frame {
         width: Some(280),
         height: None,
+        animation: None,
         child: Box::new(View::Card(
             (0..16)
                 .map(|index| {
@@ -214,6 +216,7 @@ fn workspace_view() -> View {
     let timeline = View::Frame {
         width: None,
         height: Some(280),
+        animation: None,
         child: Box::new(View::Card(
             (0..18)
                 .map(|index| {

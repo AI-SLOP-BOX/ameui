@@ -248,6 +248,7 @@ fn overflowing_scrollbar_thumb_is_visible_in_the_rendered_snapshot() {
                 children: vec![View::Frame {
                     width: None,
                     height: Some(640),
+animation: None,
                     child: Box::new(View::Spacer),
                 }],
             }

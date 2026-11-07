@@ -540,7 +540,12 @@ impl WidgetRenderer {
                 *row_height,
                 parent_is_horizontal,
             ),
-            ViewKind::Frame { width, height } => {
+            ViewKind::Frame {
+                width,
+                height,
+                animation,
+                ..
+            } => {
                 let children = node
                     .children
                     .iter()
@@ -551,6 +556,22 @@ impl WidgetRenderer {
                 {
                     layout.fill_frame_child(*child, width.is_some(), height.is_some())?;
                 }
+                // Animated frames tween their declared size toward the target
+                // while siblings keep the slot the target would occupy.
+                let (width, height) = {
+                    let sampled = self.sample_frame(
+                        &node.identity,
+                        [
+                            width.map(|value| value as f32),
+                            height.map(|value| value as f32),
+                        ],
+                        *animation,
+                    );
+                    (
+                        sampled[0].map(|value| value.round().max(0.0) as u32),
+                        sampled[1].map(|value| value.round().max(0.0) as u32),
+                    )
+                };
                 let style = FlexStyle {
                     flex_direction: taffy::FlexDirection::Column,
                     min_size: LayoutSize {
