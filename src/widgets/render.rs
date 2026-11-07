@@ -132,6 +132,7 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         | ViewKind::Offset { .. }
         | ViewKind::Material { .. }
         | ViewKind::PointerLighting { .. }
+        | ViewKind::HoverAction { .. }
         | ViewKind::Frame { height: None, .. } => {
             node.children.first().map_or(0.0, vertical_flex_grow_weight)
         }
@@ -824,7 +825,8 @@ impl WidgetRenderer {
             ViewKind::Opacity { .. }
             | ViewKind::Scale { .. }
             | ViewKind::Material { .. }
-            | ViewKind::PointerLighting { .. } => {
+            | ViewKind::PointerLighting { .. }
+            | ViewKind::HoverAction { .. } => {
                 let children = node
                     .children
                     .iter()
@@ -2496,7 +2498,6 @@ impl WidgetRenderer {
             });
         }
         match &node.kind {
-            ViewKind::SyncScroll { .. } => {}
             ViewKind::Canvas { canvas_id } => {
                 let (clip_x, clip_y, clip_width, clip_height) = self.active_clips.iter().fold(
                     (x, y, bounds.size.width, bounds.size.height),
@@ -3228,6 +3229,8 @@ impl WidgetRenderer {
             | ViewKind::Opacity { .. }
             | ViewKind::Offset { .. }
             | ViewKind::Scale { .. }
+            | ViewKind::HoverAction { .. }
+            | ViewKind::SyncScroll { .. }
             | ViewKind::DragSource { .. }
             | ViewKind::DropTarget { .. }
             | ViewKind::ContextMenu { .. }
@@ -3281,6 +3284,26 @@ impl WidgetRenderer {
                                 id: node.id,
                                 identity: node.identity.clone(),
                                 items: items.clone(),
+                                x,
+                                y,
+                                width: bounds.size.width,
+                                height: bounds.size.height,
+                                clips: self.active_clips.clone(),
+                            });
+                        }
+                        ViewKind::HoverAction {
+                            enter_action_id,
+                            exit_action_id,
+                            exit_delay_ms,
+                            hover_group_id,
+                        } => {
+                            self.hover_action_bounds.push(HoverActionBounds {
+                                id: node.id,
+                                identity: node.identity.clone(),
+                                enter_action_id: enter_action_id.clone(),
+                                exit_action_id: exit_action_id.clone(),
+                                exit_delay_ms: *exit_delay_ms,
+                                hover_group_id: hover_group_id.clone(),
                                 x,
                                 y,
                                 width: bounds.size.width,

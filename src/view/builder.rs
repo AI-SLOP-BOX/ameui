@@ -4,6 +4,7 @@ fn rebase_embedded_node(
     node: &mut ViewNode,
     next_id: &mut u64,
     parent_path: &NodePath,
+    skip: usize,
 ) -> Result<(), ViewBuildError> {
     if *next_id >= super::MAX_VIEW_TREE_NODES as u64 {
         return Err(ViewBuildError::InvalidTree(format!(
@@ -11,12 +12,12 @@ fn rebase_embedded_node(
             super::MAX_VIEW_TREE_NODES
         )));
     }
-    if parent_path
-        .segments
-        .len()
-        .saturating_add(node.identity.segments.len())
-        > super::MAX_VIEW_TREE_DEPTH
-    {
+    // Embedded frontends stamp absolute identities from their own root; the
+    // rebased path extends the host parent with only the segments past the
+    // parent's original prefix instead of re-appending the absolute path.
+    let relative: Vec<NodePathSegment> =
+        node.identity.segments.iter().skip(skip).cloned().collect();
+    if parent_path.segments.len().saturating_add(relative.len()) > super::MAX_VIEW_TREE_DEPTH {
         return Err(ViewBuildError::InvalidTree(format!(
             "embedded view tree exceeds the {}-level nesting limit",
             super::MAX_VIEW_TREE_DEPTH
@@ -27,13 +28,12 @@ fn rebase_embedded_node(
         .checked_add(1)
         .ok_or_else(|| ViewBuildError::InvalidTree("node ID space exhausted".to_owned()))?;
     node.id = ViewId(id);
+    let original_len = node.identity.segments.len();
     let mut identity = parent_path.clone();
-    identity
-        .segments
-        .extend(node.identity.segments.iter().cloned());
+    identity.segments.extend(relative);
     node.identity = identity;
     for child in &mut node.children {
-        rebase_embedded_node(child, next_id, &node.identity)?;
+        rebase_embedded_node(child, next_id, &node.identity, original_len)?;
     }
     Ok(())
 }
@@ -80,7 +80,7 @@ pub(super) fn build_node(
                     "embedded tree root identity must be empty".to_owned(),
                 ));
             }
-            rebase_embedded_node(&mut tree.root, next_id, identity)?;
+            rebase_embedded_node(&mut tree.root, next_id, identity, 0)?;
             return Ok(tree.root);
         }
         view => view,
@@ -353,6 +353,26 @@ pub(super) fn build_node(
         }
         View::Offset { x, y, child } => (
             ViewKind::Offset { x, y },
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
+        View::HoverAction {
+            enter_action_id,
+            exit_action_id,
+            exit_delay_ms,
+            hover_group_id,
+            child,
+        } => (
+            ViewKind::HoverAction {
+                enter_action_id,
+                exit_action_id,
+                exit_delay_ms,
+                hover_group_id,
+            },
             vec![build_node(
                 *child,
                 next_id,

@@ -97,8 +97,22 @@ impl<A: App> UiTestHarness<A> {
         self.animation_time = now;
         self.renderer.set_animation_time_override(Some(now));
         let tooltip_appeared = self.renderer.activate_tooltip_if_due(now);
+        let hover_exit = self.renderer.activate_hover_exits_if_due(now);
+        let hover_actions = self.renderer.take_hover_actions();
         self.draw_current()?;
-        Ok(was_animating || tooltip_appeared || self.renderer.has_active_animations())
+        for (target, action_id) in hover_actions {
+            self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                target,
+                action_id,
+                value: None,
+            });
+        }
+        Ok(
+            was_animating
+                || tooltip_appeared
+                || hover_exit
+                || self.renderer.has_active_animations(),
+        )
     }
 
     /// Ask the app whether a native close request should end the event loop.
@@ -197,8 +211,16 @@ impl<A: App> UiTestHarness<A> {
         let hit_test_started = Instant::now();
         let changed = self.renderer.update_hover(x, y);
         let hit_test_ms = hit_test_started.elapsed().as_secs_f64() * 1000.0;
+        let hover_actions = self.renderer.take_hover_actions();
         if changed {
             self.draw_current()?;
+        }
+        for (target, action_id) in hover_actions {
+            self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                target,
+                action_id,
+                value: None,
+            });
         }
         Ok((changed, hit_test_ms))
     }

@@ -694,7 +694,8 @@ impl ViewTree {
                 | ViewKind::Offset { .. }
                 | ViewKind::Scale { .. }
                 | ViewKind::Material { .. }
-                | ViewKind::PointerLighting { .. } => (true, Some(1)),
+                | ViewKind::PointerLighting { .. }
+                | ViewKind::HoverAction { .. } => (true, Some(1)),
                 // The button remains the sole interaction owner; its optional
                 // child supplies layout and pixels, not a second hit target.
                 ViewKind::Button { .. } => (true, Some(1)),

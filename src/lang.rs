@@ -1065,6 +1065,13 @@ enum Widget {
         y: Expr,
         child: Box<Widget>,
     },
+    HoverAction {
+        enter_action: Option<String>,
+        exit_action: Option<String>,
+        exit_delay_ms: u32,
+        hover_group: Option<String>,
+        child: Box<Widget>,
+    },
     RelativeFrame {
         height: Expr,
         min_height: Option<u32>,

@@ -2081,6 +2081,24 @@ pub(super) fn lower_widget(
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
+        Widget::HoverAction {
+            enter_action,
+            exit_action,
+            exit_delay_ms,
+            hover_group,
+            child,
+        } => {
+            let child_view = lower_widget(child, states, components, component_stack)?;
+            if enter_action.is_none() && exit_action.is_none() {
+                return Err("HoverAction requires an `enter` or `exit` action".to_owned());
+            }
+            child_view.on_hover(
+                enter_action.clone(),
+                exit_action.clone(),
+                *exit_delay_ms,
+                hover_group.clone(),
+            )
+        }
         Widget::Material { material, child } => {
             let Some(spec) = states.material(material) else {
                 return Err(format!("unknown material `{material}`"));
@@ -3624,6 +3642,42 @@ pub(super) fn validate_widget(
                 return Err(
                     "SyncScroll requires at least two distinct valid viewport IDs".to_owned(),
                 );
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::HoverAction {
+            enter_action,
+            exit_action,
+            hover_group,
+            child,
+            ..
+        } => {
+            if enter_action.is_none() && exit_action.is_none() {
+                return Err("HoverAction requires an `enter` or `exit` action".to_owned());
+            }
+            for (role, action) in [("enter", enter_action), ("exit", exit_action)] {
+                if let Some(action) = action
+                    && !actions.contains_key(action)
+                    && !host_actions.contains(action)
+                {
+                    return Err(format!("unknown HoverAction {role} action `{action}`"));
+                }
+            }
+            if let Some(group) = hover_group
+                && (group.is_empty() || group.len() > 128)
+            {
+                return Err("HoverAction group must be 1–128 characters".to_owned());
             }
             validate_widget(
                 child,

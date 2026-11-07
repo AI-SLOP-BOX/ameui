@@ -136,6 +136,16 @@ pub enum View {
         enabled: bool,
         child: Box<View>,
     },
+    /// Fires named actions when the pointer enters or exits the subtree.
+    /// A shared `hover_group_id` keeps the whole group "entered" while any
+    /// member is hovered, and `exit_delay_ms` delays the exit action.
+    HoverAction {
+        enter_action_id: Option<String>,
+        exit_action_id: Option<String>,
+        exit_delay_ms: u32,
+        hover_group_id: Option<String>,
+        child: Box<View>,
+    },
     /// Scales a subtree around its layout center without changing its layout slot.
     Scale {
         factor: f32,
@@ -915,6 +925,23 @@ impl View {
     pub fn pointer_lighting(self, enabled: bool) -> Self {
         View::PointerLighting {
             enabled,
+            child: Box::new(self),
+        }
+    }
+
+    /// Fires named actions when the pointer enters or exits this subtree.
+    pub fn on_hover(
+        self,
+        enter_action: Option<String>,
+        exit_action: Option<String>,
+        exit_delay_ms: u32,
+        hover_group_id: Option<String>,
+    ) -> Self {
+        View::HoverAction {
+            enter_action_id: enter_action.filter(|id| !id.is_empty()),
+            exit_action_id: exit_action.filter(|id| !id.is_empty()),
+            exit_delay_ms: exit_delay_ms.min(60_000),
+            hover_group_id: hover_group_id.filter(|id| !id.is_empty()),
             child: Box::new(self),
         }
     }
@@ -2895,6 +2922,16 @@ pub enum ViewKind {
     PointerLighting {
         #[serde(default)]
         enabled: bool,
+    },
+    HoverAction {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        enter_action_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exit_action_id: Option<String>,
+        #[serde(default)]
+        exit_delay_ms: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_group_id: Option<String>,
     },
     Scale {
         factor: f32,

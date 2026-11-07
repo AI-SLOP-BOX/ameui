@@ -751,6 +751,12 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             .widgets
             .has_active_animations()
             .then_some(now + Duration::from_millis(16));
+        if self.widgets.activate_hover_exits_if_due(now) {
+            self.notify_hover_actions();
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+        }
         let deadline = [
             self.resize_redraw_due,
             drag_tick,
@@ -758,6 +764,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             self.canvas_redraw_due,
             tooltip_tick,
             animation_tick,
+            self.widgets.hover_exit_deadline(),
             self.task_manager
                 .as_ref()
                 .and_then(|tasks| tasks.next_deadline()),
@@ -1199,6 +1206,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 AmeEvent::PointerMoved { x, y } => {
                     self.maybe_confine_text_selection(*x, *y);
                     let hover_changed = self.widgets.update_hover(*x, *y);
+                    self.notify_hover_actions();
                     if let Some((id, action_id, payload)) = self.widgets.update_rating_drag(*x, *y)
                     {
                         self.notify_named_action(id, action_id, payload);
@@ -1241,6 +1249,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 }
                 AmeEvent::PointerLeft => {
                     self.widgets.clear_hover();
+                    self.widgets.clear_hover_immediately();
+                    self.notify_hover_actions();
                     let inspector_changed = self.widgets.clear_inspector_pointer();
                     self.widgets.cancel_pointer_drag();
                     if inspector_changed && let Some(window) = &self.window {
@@ -2918,6 +2928,17 @@ impl<A: App> AmeApplication<A> {
         }
         if let Some(window) = &self.window {
             window.request_redraw();
+        }
+    }
+
+    /// Dispatches queued hover enter/exit actions to the app.
+    fn notify_hover_actions(&mut self) {
+        for (target, action_id) in self.widgets.take_hover_actions() {
+            self.app.on_event(&AmeEvent::ActionInvoked {
+                target,
+                action_id,
+                value: None,
+            });
         }
     }
 

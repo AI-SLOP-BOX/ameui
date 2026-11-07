@@ -113,6 +113,31 @@ struct CardBounds {
     clips: Vec<ClipBounds>,
 }
 
+/// A subtree whose pointer enter/exit drives named actions.
+struct HoverActionBounds {
+    id: ViewId,
+    identity: crate::view::NodePath,
+    enter_action_id: Option<String>,
+    exit_action_id: Option<String>,
+    exit_delay_ms: u32,
+    hover_group_id: Option<String>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    clips: Vec<ClipBounds>,
+}
+
+/// Runtime state for one currently hovered hover-action target.
+#[derive(Clone)]
+struct ActiveHoverAction {
+    id: ViewId,
+    exit_action_id: Option<String>,
+    exit_delay: std::time::Duration,
+    hover_group_id: Option<String>,
+    exit_deadline: Option<Instant>,
+}
+
 /// Uniform-grid candidate index for pointer interactions. It narrows repeated
 /// hover/press checks to buttons intersecting the pointer's 128px cell while
 /// preserving the original tree order for overlapping targets.
@@ -917,6 +942,9 @@ pub struct WidgetRenderer {
     selection_hit_index: RectHitIndex,
     hovered_button_identities: HashSet<crate::view::NodePath>,
     hovered_card: Option<crate::view::NodePath>,
+    hover_action_bounds: Vec<HoverActionBounds>,
+    active_hover_actions: HashMap<crate::view::NodePath, ActiveHoverAction>,
+    pending_hover_actions: Vec<(ViewId, String)>,
     card_hover_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
     hovered_rating_values: HashMap<crate::view::NodePath, u8>,
     rating_drag_group: Option<crate::view::NodePath>,
@@ -1093,6 +1121,9 @@ impl Default for WidgetRenderer {
             selection_hit_index: RectHitIndex::default(),
             hovered_button_identities: HashSet::new(),
             hovered_card: None,
+            hover_action_bounds: Vec::new(),
+            active_hover_actions: HashMap::new(),
+            pending_hover_actions: Vec::new(),
             card_hover_tweens: HashMap::new(),
             hovered_rating_values: HashMap::new(),
             rating_drag_group: None,
@@ -2951,6 +2982,7 @@ impl WidgetRenderer {
         if !asset_only_frame {
             self.painted_modal_paths.clear();
             self.button_bounds.clear();
+            self.hover_action_bounds.clear();
             self.card_bounds.clear();
             self.button_hit_index.invalidate();
             self.text_field_hit_index.invalidate();
@@ -3150,6 +3182,15 @@ impl WidgetRenderer {
         {
             self.hovered_card = None;
         }
+        // Hover-action targets that disappeared from the painted tree keep
+        // their exit deadline so a delayed exit action still fires once.
+        let painted_hover_actions = self
+            .hover_action_bounds
+            .iter()
+            .map(|bounds| bounds.identity.clone())
+            .collect::<HashSet<_>>();
+        self.active_hover_actions
+            .retain(|identity, _| painted_hover_actions.contains(identity));
         scene.append(&widget_scene, None);
         self.draw_pointer_drag_ghost(scene, viewport);
         self.cached_scene = widget_scene;
@@ -3941,12 +3982,187 @@ impl WidgetRenderer {
         true
     }
 
+    /// Earliest pending delayed hover exit, if any.
+    pub fn hover_exit_deadline(&self) -> Option<Instant> {
+        self.active_hover_actions
+            .values()
+            .filter_map(|active| active.exit_deadline)
+            .min()
+    }
+
+    /// Takes queued hover enter/exit actions as `(target, action_id)` pairs.
+    pub fn take_hover_actions(&mut self) -> Vec<(ViewId, String)> {
+        std::mem::take(&mut self.pending_hover_actions)
+    }
+
+    /// Fires exit actions whose delay elapsed. Returns whether any state
+    /// changed so the host can redraw and dispatch the queued actions.
+    pub fn activate_hover_exits_if_due(&mut self, now: Instant) -> bool {
+        let mut due = self
+            .active_hover_actions
+            .iter()
+            .filter_map(|(identity, active)| {
+                active
+                    .exit_deadline
+                    .is_some_and(|deadline| deadline <= now)
+                    .then_some((identity.clone(), active.id.0))
+            })
+            .collect::<Vec<_>>();
+        due.sort_by_key(|(_, id)| std::cmp::Reverse(*id));
+        let mut changed = false;
+        let mut exited_groups = std::collections::HashSet::new();
+        for (identity, _) in due {
+            let Some(active) = self.active_hover_actions.get(&identity).cloned() else {
+                continue;
+            };
+            if active.hover_group_id.as_ref().is_some_and(|group| {
+                self.active_hover_actions.values().any(|member| {
+                    member.hover_group_id.as_ref() == Some(group) && member.exit_deadline.is_none()
+                })
+            }) {
+                continue;
+            }
+            let first_group_exit = active
+                .hover_group_id
+                .as_ref()
+                .is_none_or(|group| exited_groups.insert(group.clone()));
+            if let Some(group) = &active.hover_group_id {
+                self.active_hover_actions
+                    .retain(|_, member| member.hover_group_id.as_ref() != Some(group));
+            } else {
+                self.active_hover_actions.remove(&identity);
+            }
+            if first_group_exit && let Some(action_id) = active.exit_action_id {
+                self.pending_hover_actions.push((active.id, action_id));
+            }
+            changed = true;
+        }
+        if changed {
+            self.invalidate_paint_cache();
+        }
+        changed
+    }
+
+    /// Ends every hover-driven state as if the pointer left the window,
+    /// firing delayed exits immediately.
+    pub fn clear_hover_immediately(&mut self) {
+        let now = self.animation_now();
+        for active in self.active_hover_actions.values_mut() {
+            active.exit_deadline = Some(now);
+        }
+        self.hovered_card = None;
+        self.hovered_rating_values.clear();
+        self.visible_tooltip = None;
+        self.pointer_position = None;
+    }
+
     /// Updates persistent hover state using a structural node identity.
     pub fn update_hover(&mut self, x: f64, y: f64) -> bool {
         let mut changed = false;
         if self.pointer_position != Some((x, y)) {
             self.pointer_position = Some((x, y));
             changed = true;
+        }
+        // Hover-action targets: enter fires immediately, exit honors its
+        // optional delay and stays open while any group member is hovered.
+        let hovered_actions = self
+            .hover_action_bounds
+            .iter()
+            .filter(|bounds| contains_hover_action(bounds, x, y))
+            .map(|bounds| {
+                (
+                    bounds.identity.clone(),
+                    (
+                        bounds.id,
+                        bounds.exit_action_id.clone(),
+                        bounds.exit_delay_ms,
+                        bounds.hover_group_id.clone(),
+                    ),
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        let hovered_groups = hovered_actions
+            .values()
+            .filter_map(|(_, _, _, group)| group.clone())
+            .collect::<std::collections::HashSet<_>>();
+        let exited = self
+            .active_hover_actions
+            .keys()
+            .filter(|identity| !hovered_actions.contains_key(*identity))
+            .cloned()
+            .collect::<Vec<_>>();
+        let mut exited = exited;
+        exited.sort_by_key(|identity| {
+            std::cmp::Reverse(
+                self.active_hover_actions
+                    .get(identity)
+                    .map_or(0, |active| active.id.0),
+            )
+        });
+        let now = self.animation_now();
+        let mut exited_groups = std::collections::HashSet::new();
+        for identity in exited {
+            let Some(active) = self.active_hover_actions.get_mut(&identity) else {
+                continue;
+            };
+            let group_is_hovered = active
+                .hover_group_id
+                .as_ref()
+                .is_some_and(|group| hovered_groups.contains(group));
+            if group_is_hovered {
+                active.exit_deadline = None;
+            } else if active.exit_delay.is_zero() {
+                if let Some(active) = self.active_hover_actions.remove(&identity) {
+                    let first_group_exit = active
+                        .hover_group_id
+                        .as_ref()
+                        .is_none_or(|group| exited_groups.insert(group.clone()));
+                    if first_group_exit && let Some(action_id) = active.exit_action_id {
+                        self.pending_hover_actions.push((active.id, action_id));
+                    }
+                }
+            } else if active.exit_deadline.is_none() {
+                active.exit_deadline = Some(now + active.exit_delay);
+            }
+            changed = true;
+        }
+        for identity in hovered_actions.keys() {
+            // Re-entering the same hover target before its delayed exit is due
+            // cancels that queued exit instead of firing a stale action.
+            if let Some(active) = self.active_hover_actions.get_mut(identity)
+                && active.exit_deadline.take().is_some()
+            {
+                changed = true;
+            }
+        }
+        for bounds in &self.hover_action_bounds {
+            if contains_hover_action(bounds, x, y)
+                && !self.active_hover_actions.contains_key(&bounds.identity)
+            {
+                let group_already_active = bounds.hover_group_id.as_ref().is_some_and(|group| {
+                    self.active_hover_actions.values().any(|active| {
+                        active.hover_group_id.as_ref() == Some(group)
+                            && active.exit_deadline.is_none()
+                    })
+                });
+                if !group_already_active && let Some(action_id) = &bounds.enter_action_id {
+                    self.pending_hover_actions
+                        .push((bounds.id, action_id.clone()));
+                }
+                self.active_hover_actions.insert(
+                    bounds.identity.clone(),
+                    ActiveHoverAction {
+                        id: bounds.id,
+                        exit_action_id: bounds.exit_action_id.clone(),
+                        exit_delay: std::time::Duration::from_millis(u64::from(
+                            bounds.exit_delay_ms,
+                        )),
+                        hover_group_id: bounds.hover_group_id.clone(),
+                        exit_deadline: None,
+                    },
+                );
+                changed = true;
+            }
         }
         let next_card = self
             .card_bounds
@@ -5069,6 +5285,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
     match kind {
         ViewKind::Canvas { .. } => "Canvas",
         ViewKind::Offset { .. } => "Offset",
+        ViewKind::HoverAction { .. } => "HoverAction",
         ViewKind::Material { .. } => "Material",
         ViewKind::PointerLighting { .. } => "PointerLighting",
         ViewKind::DragSource { .. } => "DragSource",
@@ -5674,6 +5891,14 @@ fn contains(bounds: &ButtonBounds, x: f64, y: f64) -> bool {
 }
 
 fn contains_card(bounds: &CardBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
+fn contains_hover_action(bounds: &HoverActionBounds, x: f64, y: f64) -> bool {
     x >= f64::from(bounds.x)
         && y >= f64::from(bounds.y)
         && x < f64::from(bounds.x + bounds.width)

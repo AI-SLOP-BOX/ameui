@@ -3469,6 +3469,49 @@ impl Parser {
                         child: Box::new(widget),
                     };
                 }
+                "on_hover" => {
+                    let mut enter_action = None;
+                    let mut exit_action = None;
+                    let mut exit_delay_ms = 0;
+                    let mut hover_group = None;
+                    let mut seen = HashSet::new();
+                    while !self.at_symbol(')') {
+                        let (line, column) = self.location();
+                        let option = self.take_ident("hover option")?;
+                        self.expect_symbol(':')?;
+                        if !seen.insert(option.clone()) {
+                            return Err(self.error_at(
+                                line,
+                                column,
+                                format!("hover option `{option}` is repeated"),
+                            ));
+                        }
+                        match option.as_str() {
+                            "enter" => enter_action = Some(self.take_ident("enter action")?),
+                            "exit" => exit_action = Some(self.take_ident("exit action")?),
+                            "exit_delay_ms" => exit_delay_ms = self.take_u32("exit_delay_ms")?,
+                            "group" => hover_group = Some(self.take_ident("hover group")?),
+                            _ => {
+                                return Err(self.error_at(
+                                    line,
+                                    column,
+                                    "hover options are `enter`, `exit`, `exit_delay_ms`, and `group`".to_owned(),
+                                ));
+                            }
+                        }
+                        if self.at_symbol(',') {
+                            self.advance();
+                        }
+                    }
+                    self.expect_symbol(')')?;
+                    widget = Widget::HoverAction {
+                        enter_action,
+                        exit_action,
+                        exit_delay_ms,
+                        hover_group,
+                        child: Box::new(widget),
+                    };
+                }
                 "pointer_lighting" => {
                     let enabled = if self.at_symbol(')') {
                         true
