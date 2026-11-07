@@ -5958,6 +5958,7 @@ impl Parser {
                 }
                 let (mut filter, mut sort_by, mut sort_descending) = (None, None, false);
                 let (mut height, mut row_height, mut overscan) = (None, None, None);
+                let mut adaptive_grid: Option<AdaptiveGridOptions> = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let (option_line, option_column) = self.location();
@@ -5980,6 +5981,64 @@ impl Parser {
                                     ));
                                 }
                             };
+                        }
+                        "min_item_width" | "max_columns" | "max_item_width" | "spacing" => {
+                            if height.is_none() {
+                                return Err(self.error_at(
+                                    option_line,
+                                    option_column,
+                                    "grid options require `height`, `row_height`, and `overscan` first",
+                                ));
+                            }
+                            match option.as_str() {
+                                "min_item_width" => {
+                                    let min_item_width =
+                                        self.take_u32("minimum grid item width")?;
+                                    adaptive_grid
+                                        .get_or_insert(AdaptiveGridOptions {
+                                            min_item_width,
+                                            max_item_width: None,
+                                            max_columns: 8,
+                                            spacing: Expr::Literal(Value::Int(12)),
+                                        })
+                                        .min_item_width = min_item_width;
+                                }
+                                "max_columns" => {
+                                    let max_columns = self.take_u32("maximum grid columns")?;
+                                    adaptive_grid
+                                        .get_or_insert(AdaptiveGridOptions {
+                                            min_item_width: 160,
+                                            max_item_width: None,
+                                            max_columns,
+                                            spacing: Expr::Literal(Value::Int(12)),
+                                        })
+                                        .max_columns = max_columns;
+                                }
+                                "max_item_width" => {
+                                    let max_item_width =
+                                        self.take_u32("maximum grid item width")?;
+                                    adaptive_grid
+                                        .get_or_insert(AdaptiveGridOptions {
+                                            min_item_width: 160,
+                                            max_item_width: None,
+                                            max_columns: 8,
+                                            spacing: Expr::Literal(Value::Int(12)),
+                                        })
+                                        .max_item_width = Some(max_item_width);
+                                }
+                                "spacing" => {
+                                    let spacing = self.parse_expression()?;
+                                    adaptive_grid
+                                        .get_or_insert(AdaptiveGridOptions {
+                                            min_item_width: 160,
+                                            max_item_width: None,
+                                            max_columns: 8,
+                                            spacing: Expr::Literal(Value::Int(12)),
+                                        })
+                                        .spacing = spacing;
+                                }
+                                _ => {}
+                            }
                         }
                         "height" | "row_height" | "overscan" => {
                             let target = match option.as_str() {
@@ -6048,6 +6107,7 @@ impl Parser {
                     height,
                     row_height,
                     overscan,
+                    adaptive_grid,
                     source_id,
                     body: Box::new(body),
                 })

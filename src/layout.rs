@@ -210,10 +210,25 @@ impl LayoutTree {
         self.tree.set_style(node, style).map_err(Into::into)
     }
 
-    /// Replaces the node's column tracks with `count` equal fractions and
-    /// marks the grid dirty when the count changed.
-    pub fn set_grid_columns(&mut self, node: NodeId, count: usize) -> Result<bool, LayoutError> {
-        let tracks = vec![taffy::prelude::fr(1.0); count];
+    /// Replaces the node's column tracks and marks the grid dirty when they
+    /// changed. Each track is `minmax(min_item_width, max)`; without a
+    /// maximum the track grows to an equal fraction of the free width, and
+    /// capped tracks leave the documented trailing space.
+    pub fn set_grid_columns(
+        &mut self,
+        node: NodeId,
+        count: usize,
+        min_item_width: f32,
+        max_item_width: Option<f32>,
+    ) -> Result<bool, LayoutError> {
+        let track = match max_item_width {
+            Some(maximum) => taffy::prelude::minmax(
+                taffy::prelude::length(min_item_width),
+                taffy::prelude::length(maximum),
+            ),
+            None => taffy::prelude::fr(1.0),
+        };
+        let tracks = vec![track; count];
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
         if style.grid_template_columns == tracks {
             return Ok(false);

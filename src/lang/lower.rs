@@ -1531,6 +1531,7 @@ pub(super) fn lower_widget(
             height,
             row_height,
             overscan,
+            adaptive_grid,
             source_id,
             body,
         } => {
@@ -1558,22 +1559,65 @@ pub(super) fn lower_widget(
             let total_count = selected_indices.len();
             let window = match (height, row_height, overscan) {
                 (Some(height), Some(row_height), Some(overscan)) => {
-                    let initial_count = ((*height as usize).div_ceil(*row_height as usize))
+                    let grid_spec = adaptive_grid
+                        .as_ref()
+                        .map(|options| -> Result<crate::view::AdaptiveGridSpec, String> {
+                            let spacing = match evaluate(&options.spacing, states)? {
+                                Value::Int(value) => value as u32,
+                                Value::Float(value)
+                                    if value.is_finite() && (0.0..=256.0).contains(&value) =>
+                                {
+                                    value as u32
+                                }
+                                _ => {
+                                    return Err(
+                                        "ForEach grid spacing must be a number 0-256".to_owned()
+                                    );
+                                }
+                            };
+                            let spec = crate::view::AdaptiveGridSpec {
+                                min_item_width: options.min_item_width,
+                                max_item_width: options.max_item_width,
+                                max_columns: options.max_columns,
+                                spacing,
+                            };
+                            if !spec.is_valid() {
+                                return Err(
+                                    "ForEach grid parameters are outside the supported ranges"
+                                        .to_owned(),
+                                );
+                            }
+                            Ok(spec)
+                        })
+                        .transpose()?;
+                    let estimated_columns = grid_spec.as_ref().map_or(1, |spec| {
+                        crate::layout::AdaptiveGridMetrics::resolve(
+                            1200.0,
+                            spec.min_item_width,
+                            spec.max_item_width,
+                            spec.max_columns,
+                            spec.spacing,
+                            1,
+                        )
+                        .map_or(1, |metrics| metrics.columns)
+                    });
+                    let initial_count = (((*height as usize).div_ceil(*row_height as usize))
                         .saturating_add(*overscan as usize)
                         .max(1)
+                        * estimated_columns)
                         .min(total_count);
                     let requested = states
                         .virtual_list_range(source_id)
                         .unwrap_or(0..initial_count);
                     let start = requested.start.min(total_count);
                     let end = requested.end.max(start).min(total_count);
-                    Some((*height, *row_height, *overscan, start, end))
+                    Some((*height, *row_height, *overscan, start, end, grid_spec))
                 }
                 (None, None, None) => None,
                 _ => return Err("ForEach window configuration is incomplete".to_owned()),
             };
             let (start, end) = window
-                .map(|(_, _, _, start, end)| (start, end))
+                .map(|(_, _, _, start, end, _)| (start, end))
                 .unwrap_or((0, total_count));
             let mut rows = Vec::with_capacity(end - start);
             for index in &selected_indices[start..end] {
@@ -1595,14 +1639,15 @@ pub(super) fn lower_widget(
                     lower_widget(body, &row_states, components, component_stack)?,
                 ));
             }
-            if let Some((height, row_height, overscan, start, _)) = window {
-                View::virtual_list_windowed(
+            if let Some((height, row_height, overscan, start, _, grid_spec)) = window {
+                View::virtual_list_grid_windowed(
                     height,
                     row_height,
                     overscan,
                     total_count,
                     start,
                     source_id.clone(),
+                    grid_spec.unwrap_or_default(),
                     rows,
                 )
             } else {

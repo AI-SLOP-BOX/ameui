@@ -1293,6 +1293,7 @@ enum Widget {
         height: Option<u32>,
         row_height: Option<u32>,
         overscan: Option<u32>,
+        adaptive_grid: Option<AdaptiveGridOptions>,
         source_id: String,
         body: Box<Widget>,
     },

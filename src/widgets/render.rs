@@ -169,7 +169,12 @@ impl WidgetRenderer {
                 node.children.len(),
             )
             .map_or(1, |metrics| metrics.columns);
-            changed |= layout.set_grid_columns(grid_layout, columns)?;
+            changed |= layout.set_grid_columns(
+                grid_layout,
+                columns,
+                spec.min_item_width as f32,
+                spec.max_item_width.map(|value| value as f32),
+            )?;
         }
         if let ViewKind::VirtualList {
             grid: Some(spec), ..
@@ -186,7 +191,12 @@ impl WidgetRenderer {
                 1,
             )
             .map_or(1, |metrics| metrics.columns);
-            changed |= layout.set_grid_columns(content_layout, columns)?;
+            changed |= layout.set_grid_columns(
+                content_layout,
+                columns,
+                spec.min_item_width as f32,
+                spec.max_item_width.map(|value| value as f32),
+            )?;
         }
         if let ViewKind::Responsive {
             breakpoint,
@@ -983,9 +993,16 @@ impl WidgetRenderer {
                     .iter()
                     .map(|child| self.create_layout_node_in_parent(layout, child, false))
                     .collect::<Result<Vec<_>, _>>()?;
+                let track = match spec.max_item_width {
+                    Some(maximum) => taffy::prelude::minmax(
+                        taffy::prelude::length(spec.min_item_width as f32),
+                        taffy::prelude::length(maximum as f32),
+                    ),
+                    None => taffy::prelude::fr(1.0),
+                };
                 let style = FlexStyle {
                     display: taffy::Display::Grid,
-                    grid_template_columns: vec![taffy::prelude::fr(1.0); spec.max_columns as usize],
+                    grid_template_columns: vec![track; spec.max_columns as usize],
                     grid_auto_flow: taffy::style::GridAutoFlow::Row,
                     grid_auto_rows: vec![taffy::prelude::auto()],
                     size: LayoutSize {
@@ -1705,9 +1722,16 @@ impl WidgetRenderer {
         content_children.push(trailing);
 
         let content_style = if grid.is_some() {
+            let track = match grid.and_then(|spec| spec.max_item_width) {
+                Some(maximum) => taffy::prelude::minmax(
+                    taffy::prelude::length(grid.map_or(0.0, |spec| spec.min_item_width as f32)),
+                    taffy::prelude::length(maximum as f32),
+                ),
+                None => taffy::prelude::fr(1.0),
+            };
             FlexStyle {
                 display: taffy::Display::Grid,
-                grid_template_columns: vec![taffy::prelude::fr(1.0); columns],
+                grid_template_columns: vec![track; columns],
                 grid_auto_flow: taffy::style::GridAutoFlow::Row,
                 grid_auto_rows: vec![taffy::prelude::auto()],
                 gap: taffy::geometry::Size {

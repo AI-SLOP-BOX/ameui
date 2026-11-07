@@ -3676,6 +3676,39 @@ impl WidgetRenderer {
                 let max_offset = (content_height - *height as f32).max(0.0);
                 let offset = finite_scroll_offset(motion.get().offset, max_offset);
                 let row_height = *row_height as f32;
+                if grid.is_some() {
+                    // One scroll row holds `columns` items: convert grid rows
+                    // to item indices before slicing the window.
+                    let first_row = (offset / row_height).floor() as usize;
+                    let end_row = ((offset + *height as f32) / row_height).ceil() as usize;
+                    let first_item = first_row.saturating_mul(columns.max(1));
+                    let end_item = end_row.saturating_mul(columns.max(1)).max(first_item + 1);
+                    let global_start = first_item
+                        .saturating_sub(*overscan as usize)
+                        .min(*total_count);
+                    let global_end = end_item
+                        .saturating_add(*overscan as usize)
+                        .min(*total_count)
+                        .max(global_start);
+                    if let Some(source_id) = source_id {
+                        requested.insert(source_id.clone(), global_start..global_end);
+                    }
+                    let local_start = global_start
+                        .saturating_sub(*start_index)
+                        .min(node.children.len());
+                    let local_end = global_end
+                        .saturating_sub(*start_index)
+                        .min(node.children.len());
+                    ranges.insert(node.identity.clone(), local_start.min(local_end)..local_end);
+                    let visible = ranges
+                        .get(&node.identity)
+                        .cloned()
+                        .unwrap_or(0..node.children.len().min(1));
+                    for child in &node.children[visible] {
+                        collect(child, states, ranges, requested)?;
+                    }
+                    return Ok(());
+                }
                 let first = (offset / row_height).floor() as usize;
                 let end = ((offset + *height as f32) / row_height).ceil() as usize;
                 let global_start = first.saturating_sub(*overscan as usize).min(*total_count);
