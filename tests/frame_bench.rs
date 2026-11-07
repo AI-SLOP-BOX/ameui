@@ -12,32 +12,6 @@ use ame_ui::{
 
 const ROWS: usize = 1_000;
 
-const SOURCE: &str = r#"
-app StressGrid {
-  window { title: "Stress" size: 1280, 800 min_size: 640, 480 }
-  bind selection: String = "";
-  bind page: Int = 0;
-  action select_row;
-  action next_page { page = page + 1; }
-  view {
-    VStack(spacing: 4) {
-      HStack(spacing: 8) {
-        Button("Next page", action: next_page)
-        Text("page {page}")
-      }
-      ForEach(rows, row, key: id) {
-        HStack(spacing: 8) {
-          Button("Select", action: select_row)
-          Text("{row.name}")
-          Text("{row.status}")
-          Text("{row.score}")
-        }
-      }
-    }
-  }
-}
-"#;
-
 fn wrap_source(rows: usize) -> String {
     let mut source = String::from(
         "app StressGrid {\n  window { title: \"Stress\" size: 1280, 800 min_size: 640, 480 }\n  bind selection: String = \"\";\n  bind page: Int = 0;\n  record Row { id: Int; name: String; status: String; score: Int; }\n  bind rows: List<Row> = [",
