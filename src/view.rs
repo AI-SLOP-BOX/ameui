@@ -60,6 +60,8 @@ pub enum View {
     },
     DropTarget {
         action_id: String,
+        accepts: Vec<DropAccept>,
+        preview: DropPreview,
         child: Box<View>,
     },
     ContextMenu {
@@ -498,6 +500,25 @@ impl View {
     pub fn drop_target(action_id: impl Into<String>, child: View) -> Self {
         Self::DropTarget {
             action_id: action_id.into(),
+            accepts: Vec::new(),
+            preview: DropPreview::default(),
+            child: Box::new(child),
+        }
+    }
+
+    /// Makes a drop target that only accepts the listed payload categories and
+    /// shows `preview` while a compatible drag hovers over it. An empty
+    /// `accepts` list accepts everything.
+    pub fn drop_target_for(
+        action_id: impl Into<String>,
+        accepts: impl IntoIterator<Item = DropAccept>,
+        preview: DropPreview,
+        child: View,
+    ) -> Self {
+        Self::DropTarget {
+            action_id: action_id.into(),
+            accepts: accepts.into_iter().collect(),
+            preview,
             child: Box::new(child),
         }
     }
@@ -763,6 +784,32 @@ pub enum StackAxis {
 pub struct AnimationSpec {
     pub duration_ms: u32,
     pub easing: Easing,
+}
+/// Payload categories that a drop target can accept.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DropAccept {
+    File,
+    Image,
+    Audio,
+    Video,
+    Text,
+    Internal,
+    /// An internal drag whose payload uses Ame's `ame.dock.panel.` namespace.
+    DockPanel,
+}
+
+/// Visual treatment while a compatible drag is over a drop target.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DropPreview {
+    #[default]
+    InsertionMarker,
+    Dock,
+    Outline,
+    Highlight,
+    Ghost,
+    None,
 }
 
 impl AnimationSpec {
@@ -2873,6 +2920,10 @@ pub enum ViewKind {
     },
     DropTarget {
         action_id: String,
+        #[serde(default)]
+        accepts: Vec<DropAccept>,
+        #[serde(default)]
+        preview: DropPreview,
     },
     ContextMenu {
         items: Vec<ContextMenuItem>,

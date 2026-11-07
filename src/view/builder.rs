@@ -123,14 +123,23 @@ pub(super) fn build_node(
                 )?],
             )
         }
-        View::DropTarget { action_id, child } => {
+        View::DropTarget {
+            action_id,
+            accepts,
+            preview,
+            child,
+        } => {
             if action_id.is_empty() {
                 return Err(ViewBuildError::InvalidTree(
                     "drop target action ID must not be empty".to_owned(),
                 ));
             }
             (
-                ViewKind::DropTarget { action_id },
+                ViewKind::DropTarget {
+                    action_id,
+                    accepts,
+                    preview,
+                },
                 vec![build_node(
                     *child,
                     next_id,

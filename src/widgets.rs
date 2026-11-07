@@ -503,6 +503,8 @@ struct DropTargetBounds {
     id: ViewId,
     identity: crate::view::NodePath,
     action_id: String,
+    accepts: Vec<crate::view::DropAccept>,
+    preview: crate::view::DropPreview,
     x: f32,
     y: f32,
     width: f32,
@@ -4746,6 +4748,7 @@ impl WidgetRenderer {
         &mut self,
         x: f64,
         y: f64,
+        path: &str,
     ) -> Option<(ViewId, String, crate::event::DropPosition)> {
         let target_index = self
             .drop_target_hit_index
@@ -4761,9 +4764,10 @@ impl WidgetRenderer {
             .into_iter()
             .rev()
             .find(|index| {
-                self.drop_target_bounds
-                    .get(*index)
-                    .is_some_and(|target| contains_drop_target(target, x, y))
+                self.drop_target_bounds.get(*index).is_some_and(|target| {
+                    drop_target_accepts_file(&target.accepts, path)
+                        && contains_drop_target(target, x, y)
+                })
             })?;
         let target = self.drop_target_bounds.get(target_index)?;
         Some((
@@ -4828,7 +4832,11 @@ impl WidgetRenderer {
                     .get(*index)
                     .is_some_and(|bounds| contains_drop_target(bounds, x, y))
             });
-        let target = target_index.and_then(|index| self.drop_target_bounds.get(index));
+        let target = target_index.and_then(|index| {
+            self.drop_target_bounds
+                .get(index)
+                .filter(|target| drop_target_accepts_internal(&target.accepts, &pending.payload))
+        });
         (
             true,
             target.map(|target| {
@@ -5888,6 +5896,42 @@ fn contains(bounds: &ButtonBounds, x: f64, y: f64) -> bool {
         && x < f64::from(bounds.x + bounds.width)
         && y < f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
+fn drop_target_accepts_internal(accepts: &[crate::view::DropAccept], payload: &str) -> bool {
+    use crate::view::DropAccept;
+    accepts.is_empty()
+        || accepts.contains(&DropAccept::Internal)
+        || (accepts.contains(&DropAccept::DockPanel)
+            && payload
+                .strip_prefix("ame.dock.panel.")
+                .is_some_and(|panel| !panel.is_empty()))
+}
+
+fn drop_target_accepts_file(accepts: &[crate::view::DropAccept], path: &str) -> bool {
+    use crate::view::DropAccept;
+    if accepts.is_empty() || accepts.contains(&DropAccept::File) {
+        return true;
+    }
+    let extension = std::path::Path::new(path)
+        .extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let category = match extension.as_str() {
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tif" | "tiff" | "svg" | "heic"
+        | "avif" | "ico" | "icns" => Some(DropAccept::Image),
+        "mp3" | "m4a" | "aac" | "wav" | "flac" | "ogg" | "oga" | "opus" | "aiff" | "mid"
+        | "midi" => Some(DropAccept::Audio),
+        "mp4" | "m4v" | "mov" | "mkv" | "webm" | "avi" | "wmv" | "mpeg" | "mpg" | "3gp" => {
+            Some(DropAccept::Video)
+        }
+        "txt" | "md" | "markdown" | "csv" | "tsv" | "json" | "xml" | "yaml" | "yml" | "toml"
+        | "ini" | "log" | "ame" | "rs" | "py" | "js" | "ts" | "jsx" | "tsx" | "css" | "html"
+        | "htm" | "sh" | "c" | "h" | "cpp" => Some(DropAccept::Text),
+        _ => None,
+    };
+    category.is_some_and(|category| accepts.contains(&category))
 }
 
 fn contains_card(bounds: &CardBounds, x: f64, y: f64) -> bool {

@@ -3269,11 +3269,17 @@ impl WidgetRenderer {
                                 });
                             }
                         }
-                        ViewKind::DropTarget { action_id } => {
+                        ViewKind::DropTarget {
+                            action_id,
+                            accepts,
+                            preview,
+                        } => {
                             self.drop_target_bounds.push(super::DropTargetBounds {
                                 id: node.id,
                                 identity: node.identity.clone(),
                                 action_id: action_id.clone(),
+                                accepts: accepts.clone(),
+                                preview: *preview,
                                 x,
                                 y,
                                 width: bounds.size.width,
@@ -3566,11 +3572,16 @@ impl WidgetRenderer {
                         &source_focus,
                     );
                 }
-                if matches!(node.kind, ViewKind::DropTarget { .. }) {
+                if let ViewKind::DropTarget {
+                    accepts, preview, ..
+                } = &node.kind
+                {
                     let target_bounds = super::DropTargetBounds {
                         id: node.id,
                         identity: node.identity.clone(),
                         action_id: String::new(),
+                        accepts: accepts.clone(),
+                        preview: *preview,
                         x,
                         y,
                         width: bounds.size.width,
@@ -3583,6 +3594,7 @@ impl WidgetRenderer {
                         .as_ref()
                         .filter(|drag| {
                             drag.active
+                                && drop_target_accepts_internal(accepts, &drag.payload)
                                 && contains_drop_target(
                                     &target_bounds,
                                     drag.current_x,
@@ -3595,6 +3607,7 @@ impl WidgetRenderer {
                         .as_ref()
                         .filter(|drag| {
                             !drag.path.is_empty()
+                                && drop_target_accepts_file(accepts, &drag.path)
                                 && contains_drop_target(&target_bounds, drag.x, drag.y)
                         })
                         .map(|drag| super::drop_position(&target_bounds, drag.y));
@@ -3606,55 +3619,17 @@ impl WidgetRenderer {
                         && bounds.size.height >= 2.0
                         && let Some(position) = position
                     {
-                        match position {
-                            crate::event::DropPosition::Before => {
-                                let marker_y = f64::from(y + 2.0);
-                                let marker = vello::kurbo::Line::new(
-                                    (f64::from(x + 7.0), marker_y),
-                                    (f64::from(x + bounds.size.width - 7.0), marker_y),
-                                );
-                                scene.stroke(
-                                    &vello::kurbo::Stroke::new(3.0),
-                                    Affine::IDENTITY,
-                                    theme.accent,
-                                    None,
-                                    &marker,
-                                );
-                            }
-                            crate::event::DropPosition::After => {
-                                let marker_y = f64::from(y + bounds.size.height - 2.0);
-                                let marker = vello::kurbo::Line::new(
-                                    (f64::from(x + 7.0), marker_y),
-                                    (f64::from(x + bounds.size.width - 7.0), marker_y),
-                                );
-                                scene.stroke(
-                                    &vello::kurbo::Stroke::new(3.0),
-                                    Affine::IDENTITY,
-                                    theme.accent,
-                                    None,
-                                    &marker,
-                                );
-                            }
-                            crate::event::DropPosition::Inside => {
-                                let target = RoundedRect::new(
-                                    f64::from(x + 1.0),
-                                    f64::from(y + 1.0),
-                                    f64::from(x + bounds.size.width - 1.0),
-                                    f64::from(y + bounds.size.height - 1.0),
-                                    theme.control_radius,
-                                );
-                                scene.stroke(
-                                    &vello::kurbo::Stroke::new(2.0),
-                                    Affine::IDENTITY,
-                                    theme.accent,
-                                    None,
-                                    &target,
-                                );
-                            }
-                        }
+                        paint_drop_preview(
+                            scene,
+                            target_bounds.preview,
+                            position,
+                            [x, y, bounds.size.width, bounds.size.height],
+                            theme,
+                        );
                     }
                 }
             }
+
             ViewKind::Markdown { spans } => self.draw_markdown(
                 scene,
                 spans,
@@ -6039,5 +6014,179 @@ impl WidgetRenderer {
                 &panel,
             );
         }
+    }
+}
+
+/// Paints the active-drop highlight for a compatible drag position.
+///
+/// `DropPreview::Dock` currently maps onto the shared tree's vertical drop
+/// zones (top band, bottom band, center) until the host protocol grows
+/// four-way dock positions.
+pub(super) fn paint_drop_preview(
+    scene: &mut Scene,
+    preview: crate::view::DropPreview,
+    position: crate::event::DropPosition,
+    bounds: [f32; 4],
+    theme: &Theme,
+) {
+    let [x, y, width, height] = bounds;
+    match preview {
+        crate::view::DropPreview::None => {}
+        crate::view::DropPreview::Outline => {
+            let target = RoundedRect::new(
+                f64::from(x + 1.0),
+                f64::from(y + 1.0),
+                f64::from(x + width - 1.0),
+                f64::from(y + height - 1.0),
+                theme.control_radius,
+            );
+            scene.stroke(
+                &vello::kurbo::Stroke::new(2.0),
+                Affine::IDENTITY,
+                theme.accent,
+                None,
+                &target,
+            );
+        }
+        crate::view::DropPreview::Highlight => {
+            let target = RoundedRect::new(
+                f64::from(x + 1.0),
+                f64::from(y + 1.0),
+                f64::from(x + width - 1.0),
+                f64::from(y + height - 1.0),
+                theme.control_radius,
+            );
+            scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                theme.accent.with_alpha(0.14),
+                None,
+                &target,
+            );
+            scene.stroke(
+                &vello::kurbo::Stroke::new(1.5),
+                Affine::IDENTITY,
+                theme.accent,
+                None,
+                &target,
+            );
+        }
+        crate::view::DropPreview::Ghost => {
+            let target = RoundedRect::new(
+                f64::from(x + 1.0),
+                f64::from(y + 1.0),
+                f64::from(x + width - 1.0),
+                f64::from(y + height - 1.0),
+                theme.control_radius,
+            );
+            scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                theme.accent.with_alpha(0.08),
+                None,
+                &target,
+            );
+            scene.stroke(
+                &vello::kurbo::Stroke::new(1.0),
+                Affine::IDENTITY,
+                theme.accent.with_alpha(0.65),
+                None,
+                &target,
+            );
+        }
+        crate::view::DropPreview::Dock => {
+            let inset_x = width * 0.24;
+            let inset_y = height * 0.24;
+            let (left, top, right, bottom) = match position {
+                crate::event::DropPosition::Before => (x, y, x + width, y + inset_y),
+                crate::event::DropPosition::After => {
+                    (x, y + height - inset_y, x + width, y + height)
+                }
+                crate::event::DropPosition::Inside => (
+                    x + inset_x,
+                    y + inset_y,
+                    x + width - inset_x,
+                    y + height - inset_y,
+                ),
+            };
+            // Dock zones can be narrow near a target's edge. Scale the inset
+            // to the zone itself so small panes never produce inverted
+            // rounded bounds.
+            let zone_width = (right - left).max(0.0);
+            let zone_height = (bottom - top).max(0.0);
+            let zone_inset_x = zone_width.min(2.0) * 0.25;
+            let zone_inset_y = zone_height.min(2.0) * 0.25;
+            let radius = theme.control_radius.min(f64::from(
+                ((zone_width - zone_inset_x * 2.0).min(zone_height - zone_inset_y * 2.0) * 0.5)
+                    .max(0.0),
+            ));
+            let target = RoundedRect::new(
+                f64::from(left + zone_inset_x),
+                f64::from(top + zone_inset_y),
+                f64::from(right - zone_inset_x),
+                f64::from(bottom - zone_inset_y),
+                radius,
+            );
+            scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                theme.accent.with_alpha(0.18),
+                None,
+                &target,
+            );
+            scene.stroke(
+                &vello::kurbo::Stroke::new(1.5),
+                Affine::IDENTITY,
+                theme.accent,
+                None,
+                &target,
+            );
+        }
+        crate::view::DropPreview::InsertionMarker => match position {
+            crate::event::DropPosition::Before => {
+                let marker_y = f64::from(y + 2.0);
+                let marker = vello::kurbo::Line::new(
+                    (f64::from(x + 7.0), marker_y),
+                    (f64::from(x + width - 7.0), marker_y),
+                );
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(3.0),
+                    Affine::IDENTITY,
+                    theme.accent,
+                    None,
+                    &marker,
+                );
+            }
+            crate::event::DropPosition::After => {
+                let marker_y = f64::from(y + height - 2.0);
+                let marker = vello::kurbo::Line::new(
+                    (f64::from(x + 7.0), marker_y),
+                    (f64::from(x + width - 7.0), marker_y),
+                );
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(3.0),
+                    Affine::IDENTITY,
+                    theme.accent,
+                    None,
+                    &marker,
+                );
+            }
+            crate::event::DropPosition::Inside => {
+                let target = RoundedRect::new(
+                    f64::from(x + 1.0),
+                    f64::from(y + 1.0),
+                    f64::from(x + width - 1.0),
+                    f64::from(y + height - 1.0),
+                    theme.control_radius,
+                );
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(2.0),
+                    Affine::IDENTITY,
+                    theme.accent,
+                    None,
+                    &target,
+                );
+            }
+        },
     }
 }

@@ -145,6 +145,81 @@ impl<A: App> UiTestHarness<A> {
         self.draw_current()
     }
 
+    /// Drags a `DragSource` view onto a logical drop point and dispatches the
+    /// same typed `Drop` action the window runtime produces. Returns whether
+    /// a drop target accepted the drag.
+    pub fn drag_and_drop(
+        &mut self,
+        source: ViewId,
+        target_x: f64,
+        target_y: f64,
+    ) -> Result<bool, UiTestError> {
+        if !target_x.is_finite() || !target_y.is_finite() {
+            return Err(UiTestError::Layout(
+                "drop coordinates must be finite".into(),
+            ));
+        }
+        let Some(source_bounds) = self.layout_metrics(source).map(|metrics| metrics.bounds) else {
+            return Ok(false);
+        };
+        let source_x = f64::from(source_bounds[0] + source_bounds[2] * 0.5);
+        let source_y = f64::from(source_bounds[1] + source_bounds[3] * 0.5);
+        if !self.renderer.begin_pointer_drag(source_x, source_y) {
+            return Ok(false);
+        }
+        self.app.on_event(&crate::event::AmeEvent::PointerDown {
+            button: crate::event::PointerButton::Primary,
+            x: source_x,
+            y: source_y,
+        });
+
+        // Move past the native 5 px drag threshold before heading to the drop
+        // point, matching the state transition used by the window event loop.
+        let threshold_x = source_x + 6.0;
+        self.renderer.update_hover(threshold_x, source_y);
+        self.app.on_event(&crate::event::AmeEvent::PointerMoved {
+            x: threshold_x,
+            y: source_y,
+        });
+        let source_action = self.renderer.update_pointer_drag(threshold_x, source_y);
+        if let Some((target, action_id, payload)) = source_action {
+            self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                target,
+                action_id,
+                value: Some(crate::event::ActionValue::Text(payload)),
+            });
+        }
+
+        self.renderer.update_hover(target_x, target_y);
+        self.app.on_event(&crate::event::AmeEvent::PointerMoved {
+            x: target_x,
+            y: target_y,
+        });
+        self.renderer.update_pointer_drag(target_x, target_y);
+        let (was_drag, drop_action) = self.renderer.end_pointer_drag(target_x, target_y);
+        let accepted = if was_drag {
+            if let Some((target, action_id, payload, position)) = drop_action {
+                self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                    target,
+                    action_id,
+                    value: Some(crate::event::ActionValue::Drop { payload, position }),
+                });
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        self.app.on_event(&crate::event::AmeEvent::PointerUp {
+            button: crate::event::PointerButton::Primary,
+            x: target_x,
+            y: target_y,
+        });
+        self.rebuild()?;
+        Ok(accepted)
+    }
+
     /// Move keyboard focus forward or backward in widget tree order.
     pub fn tab(&mut self, reverse: bool) -> bool {
         self.renderer.move_focus(reverse)

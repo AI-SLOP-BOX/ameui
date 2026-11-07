@@ -2039,10 +2039,53 @@ pub(super) fn lower_widget(
                 lower_widget(child, states, components, component_stack)?,
             )
         }
-        Widget::DropTarget { action, child, .. } => View::drop_target(
-            action.clone(),
-            lower_widget(child, states, components, component_stack)?,
-        ),
+        Widget::DropTarget {
+            action,
+            accepts,
+            preview,
+            child,
+        } => {
+            let mut accepted = Vec::new();
+            for name in accepts {
+                let category = match name.as_str() {
+                    "file" | "File" => crate::view::DropAccept::File,
+                    "image" | "Image" => crate::view::DropAccept::Image,
+                    "audio" | "Audio" => crate::view::DropAccept::Audio,
+                    "video" | "Video" => crate::view::DropAccept::Video,
+                    "text" | "Text" => crate::view::DropAccept::Text,
+                    "internal" | "Internal" => crate::view::DropAccept::Internal,
+                    "dock_panel" | "DockPanel" => crate::view::DropAccept::DockPanel,
+                    other => {
+                        return Err(format!(
+                            "unknown DropTarget accept category `{other}`; expected file, image, audio, video, text, internal, or dock_panel"
+                        ));
+                    }
+                };
+                if !accepted.contains(&category) {
+                    accepted.push(category);
+                }
+            }
+            let preview_style = match preview.as_deref() {
+                None | Some("") => crate::view::DropPreview::default(),
+                Some("insertion_marker") => crate::view::DropPreview::InsertionMarker,
+                Some("dock") => crate::view::DropPreview::Dock,
+                Some("outline") => crate::view::DropPreview::Outline,
+                Some("highlight") => crate::view::DropPreview::Highlight,
+                Some("ghost") => crate::view::DropPreview::Ghost,
+                Some("none") => crate::view::DropPreview::None,
+                Some(other) => {
+                    return Err(format!(
+                        "unknown DropTarget preview `{other}`; expected insertion_marker, dock, outline, highlight, ghost, or none"
+                    ));
+                }
+            };
+            View::drop_target_for(
+                action.clone(),
+                accepted,
+                preview_style,
+                lower_widget(child, states, components, component_stack)?,
+            )
+        }
         Widget::ContextMenu { items, child } => View::context_menu(
             lower_widget(child, states, components, component_stack)?,
             items
@@ -3585,7 +3628,44 @@ pub(super) fn validate_widget(
                 collection_types,
             )?;
         }
-        Widget::DropTarget { action, child, .. } => {
+        Widget::DropTarget {
+            action,
+            accepts,
+            preview,
+            child,
+            ..
+        } => {
+            const DROP_CATEGORIES: [&str; 7] = [
+                "file",
+                "image",
+                "audio",
+                "video",
+                "text",
+                "internal",
+                "dock_panel",
+            ];
+            for name in accepts {
+                if !DROP_CATEGORIES.contains(&name.to_ascii_lowercase().as_str()) {
+                    return Err(format!(
+                        "unknown DropTarget accept category `{name}`; expected file, image, audio, video, text, internal, or dock_panel"
+                    ));
+                }
+            }
+            if let Some(preview) = preview
+                && ![
+                    "insertion_marker",
+                    "dock",
+                    "outline",
+                    "highlight",
+                    "ghost",
+                    "none",
+                ]
+                .contains(&preview.as_str())
+            {
+                return Err(format!(
+                    "unknown DropTarget preview `{preview}`; expected insertion_marker, dock, outline, highlight, ghost, or none"
+                ));
+            }
             if !host_actions.contains(action) {
                 return Err(format!(
                     "DropTarget requires a declared host action `{action}`"

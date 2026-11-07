@@ -1734,7 +1734,7 @@ impl<A: App> AmeApplication<A> {
             AmeEvent::FileDropped { path, x, y } => {
                 let target = (*x)
                     .zip(*y)
-                    .and_then(|(x, y)| self.widgets.external_drop_target_at(x, y));
+                    .and_then(|(x, y)| self.widgets.external_drop_target_at(x, y, path));
                 self.widgets.clear_external_file_drag();
                 if let Some((target, action, position)) = target {
                     self.notify_drop_action(target, action, path.clone(), position);

@@ -299,7 +299,7 @@ impl ViewTree {
                             .to_owned(),
                     );
                 }
-                ViewKind::DropTarget { action_id } if action_id.is_empty() => {
+                ViewKind::DropTarget { action_id, .. } if action_id.is_empty() => {
                     return Err("drop target action ID must not be empty".to_owned());
                 }
                 ViewKind::ContextMenu { items }
