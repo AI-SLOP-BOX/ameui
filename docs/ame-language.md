@@ -182,6 +182,7 @@ easing-name     = "linear" | "ease_in" | "ease_out" | "ease_in_out"
                 | "ease_in_out_cubic" | "ease_out_cubic" | "ease_out_back"
 grid          = "Grid" "(" "columns" ":" integer "," "spacing" ":" integer ")"
 grid-span     = "GridSpan" "(" ["column" ":" integer ","] ["row" ":" integer ","] "columns" ":" integer "," "rows" ":" integer ")" "{" widget "}"
+color-picker  = "ColorPicker" "(" identifier ["," "action" ":" identifier] ")"
 adaptive-grid = "AdaptiveGrid" "(" "min_item_width" ":" integer ","
                 "max_columns" ":" integer "," "spacing" ":" expression
                 ["," "max_item_width" ":" integer] ")" "{" widget* "}"
@@ -961,6 +962,10 @@ can opt into key bindings through `App::on_shortcut`.
   fractional columns, row auto-sizing, and row-major placement. Column count is
   limited to 1–16 and spacing to 0–256 logical pixels. It is available from
   `.ame`, Rust `View::grid`, the `view!` macro, and the Python tree builder.
+- `ColorPicker(accent)` binds a `#RRGGBB` String state to a hue/saturation/value
+  picker. Pointer drags update the binding continuously; add
+  `action: changed` to route changes to a declared host action instead of the
+  implicit binding update.
 - `AdaptiveGrid(min_item_width: 120, max_columns: 4, spacing: 12, max_item_width: 160)`
   resolves its column count from the measured container width during layout:
   wide windows show more, narrower columns, while items never shrink below
