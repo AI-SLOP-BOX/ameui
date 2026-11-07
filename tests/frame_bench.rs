@@ -163,3 +163,37 @@ fn count_nodes(node: &ViewNode) -> usize {
     }
     count
 }
+
+#[test]
+fn retained_tree_clone_cost_is_bounded() {
+    let app = BenchApp {
+        ui: compile("stress.ame", &wrap_source(ROWS)).unwrap(),
+    };
+    let mut harness = UiTestHarness::new(
+        app,
+        Viewport {
+            width: 1280,
+            height: 800,
+        },
+    )
+    .unwrap();
+    harness.refresh().unwrap();
+    let tree = harness
+        .tree_arc()
+        .expect("bench app supplies a shared tree");
+    // The renderer retains a full copy of the painted tree every frame for
+    // changed-subtree detection; the clone must stay cheap enough that a
+    // 1,000-row document does not dominate the frame budget.
+    let started = std::time::Instant::now();
+    let clones = 50;
+    for _ in 0..clones {
+        let _retained = (*tree).clone();
+    }
+    let per_clone = started.elapsed().as_secs_f64() * 1000.0 / clones as f64;
+    println!(
+        "tree clone: {per_clone:.2}ms for {} nodes",
+        count_nodes(&tree.root)
+    );
+    let budget = if cfg!(debug_assertions) { 12.0 } else { 3.0 };
+    assert!(per_clone < budget, "tree clone took {per_clone:.2}ms");
+}

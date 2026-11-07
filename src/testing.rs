@@ -105,6 +105,12 @@ impl<A: App> UiTestHarness<A> {
         &self.tree
     }
 
+    /// The shared-view Arc behind the current tree, when the app supplies one.
+    #[doc(hidden)]
+    pub fn tree_arc(&self) -> Option<Arc<ViewTree>> {
+        self.shared_tree.clone()
+    }
+
     /// Find the first built-in button with this visible label.
     pub fn find_button(&self, label: &str) -> Option<ViewId> {
         fn find(node: &crate::view::ViewNode, label: &str) -> Option<ViewId> {
@@ -690,6 +696,7 @@ impl<A: App> UiTestHarness<A> {
             }
             let validate_ms = started.elapsed().as_secs_f64() * 1000.0;
             let started = std::time::Instant::now();
+            self.shared_tree = Some(Arc::clone(&tree));
             self.tree = (*tree).clone();
             let clone_ms = started.elapsed().as_secs_f64() * 1000.0;
             let started = std::time::Instant::now();
