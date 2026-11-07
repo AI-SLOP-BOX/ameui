@@ -265,7 +265,7 @@
                 },
                 "hover_easing": {
                   "type": "string",
-                  "enum": ["linear", "ease_in", "ease_out", "ease_in_out"],
+                  "enum": ["linear", "ease_in", "ease_out", "ease_in_out", "ease_in_out_cubic", "ease_out_cubic", "ease_out_back"],
                   "description": "Optional hover transition easing."
                 },
                 "hover_elevation": {
@@ -1305,7 +1305,10 @@
                         "linear",
                         "ease_in",
                         "ease_out",
-                        "ease_in_out"
+                        "ease_in_out",
+                        "ease_in_out_cubic",
+                        "ease_out_cubic",
+                        "ease_out_back"
                       ]
                     }
                   }
@@ -2108,7 +2111,10 @@
                         "linear",
                         "ease_in",
                         "ease_out",
-                        "ease_in_out"
+                        "ease_in_out",
+                        "ease_in_out_cubic",
+                        "ease_out_cubic",
+                        "ease_out_back"
                       ]
                     }
                   }
@@ -2157,7 +2163,10 @@
                         "linear",
                         "ease_in",
                         "ease_out",
-                        "ease_in_out"
+                        "ease_in_out",
+                        "ease_in_out_cubic",
+                        "ease_out_cubic",
+                        "ease_out_back"
                       ]
                     }
                   }

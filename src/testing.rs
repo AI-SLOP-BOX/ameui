@@ -115,6 +115,41 @@ impl<A: App> UiTestHarness<A> {
         )
     }
 
+    /// Advances the harness animation clock deterministically, then rebuilds
+    /// so tween-driven bounds and eased fractions reflect the new instant.
+    /// Returns whether anything is still animating afterward.
+    pub fn advance_animation_time(&mut self, elapsed: Duration) -> Result<(), UiTestError> {
+        let Some(now) = self.animation_time.checked_add(elapsed) else {
+            return Err(UiTestError::Layout("animation clock overflow".into()));
+        };
+        self.animation_time = now;
+        self.renderer.set_animation_time_override(Some(now));
+        let hover_exit = self.renderer.activate_hover_exits_if_due(now);
+        let hover_actions = self.renderer.take_hover_actions();
+        self.draw_current()?;
+        for (target, action_id) in hover_actions {
+            self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                target,
+                action_id,
+                value: None,
+            });
+        }
+        let _ = hover_exit;
+        Ok(())
+    }
+
+    /// Resets the animation clock to a deterministic zero instant.
+    pub fn reset_animation_clock(&mut self) {
+        self.animation_time = Instant::now();
+        self.renderer
+            .set_animation_time_override(Some(self.animation_time));
+    }
+
+    /// Rebuilds and repaints the current app view without any interaction.
+    pub fn refresh(&mut self) -> Result<(), UiTestError> {
+        self.rebuild()
+    }
+
     /// Ask the app whether a native close request should end the event loop.
     /// This follows the same callback order as the desktop runtime and lets
     /// tests exercise unsaved-changes confirmation without opening a window.
@@ -311,6 +346,12 @@ impl<A: App> UiTestHarness<A> {
             self.draw_current()?;
         }
         Ok(changed)
+    }
+
+    /// Alias for [`Self::pointer_left`] used by interaction suites that read
+    /// like a pointer session: move, hover, leave.
+    pub fn pointer_leave(&mut self) -> Result<bool, UiTestError> {
+        self.pointer_left()
     }
 
     /// Drag across a focused text control to create a text selection.

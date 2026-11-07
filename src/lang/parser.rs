@@ -2888,11 +2888,14 @@ impl Parser {
                     "ease_in" => Easing::EaseIn,
                     "ease_out" => Easing::EaseOut,
                     "ease_in_out" => Easing::EaseInOut,
+                    "ease_in_out_cubic" => Easing::EaseInOutCubic,
+                    "ease_out_cubic" => Easing::EaseOutCubic,
+                    "ease_out_back" => Easing::EaseOutBack,
                     _ => {
                         return Err(self.error_at(
                             easing_line,
                             easing_column,
-                            "easing must be linear, ease_in, ease_out, or ease_in_out",
+                            "easing must be linear, ease_in, ease_out, ease_in_out, ease_in_out_cubic, ease_out_cubic, or ease_out_back",
                         ));
                     }
                 };
@@ -4112,11 +4115,14 @@ impl Parser {
                                     "ease_in" => Easing::EaseIn,
                                     "ease_out" => Easing::EaseOut,
                                     "ease_in_out" => Easing::EaseInOut,
+                                    "ease_in_out_cubic" => Easing::EaseInOutCubic,
+                                    "ease_out_cubic" => Easing::EaseOutCubic,
+                                    "ease_out_back" => Easing::EaseOutBack,
                                     _ => {
                                         return Err(self.error_at(
                                             line,
                                             column,
-                                            "hover_easing must be linear, ease_in, ease_out, or ease_in_out",
+                                            "hover_easing must be linear, ease_in, ease_out, ease_in_out, ease_in_out_cubic, ease_out_cubic, or ease_out_back",
                                         ));
                                     }
                                 };

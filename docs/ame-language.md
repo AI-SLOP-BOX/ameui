@@ -177,7 +177,9 @@ split-pane    = "SplitPane" "(" ("Horizontal" | "Vertical") "," identifier
 multi-split   = "MultiSplit" "(" ("Horizontal" | "Vertical") ","
                 "action" ":" identifier "," "ratios" ":" "[" identifier {"," identifier} "]" ")"
                 "{" widget widget+ "}"
-animation-options = "duration_ms:" integer "," "easing:" ("linear" | "ease_in" | "ease_out" | "ease_in_out")
+animation-options = "duration_ms:" integer "," "easing:" easing-name
+easing-name     = "linear" | "ease_in" | "ease_out" | "ease_in_out"
+                | "ease_in_out_cubic" | "ease_out_cubic" | "ease_out_back"
 grid          = "Grid" "(" "columns" ":" integer "," "spacing" ":" integer ")"
 grid-span     = "GridSpan" "(" ["column" ":" integer ","] ["row" ":" integer ","] "columns" ":" integer "," "rows" ":" integer ")" "{" widget "}"
                 "{" widget* "}"

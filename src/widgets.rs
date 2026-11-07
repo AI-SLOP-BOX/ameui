@@ -900,6 +900,19 @@ impl SplitPaneTween {
                     1.0 - (-2.0 * progress + 2.0).powi(2) / 2.0
                 }
             }
+            crate::view::Easing::EaseInOutCubic => {
+                if progress < 0.5 {
+                    4.0 * progress.powi(3)
+                } else {
+                    1.0 - (-2.0 * progress + 2.0).powi(3) / 2.0
+                }
+            }
+            crate::view::Easing::EaseOutCubic => 1.0 - (1.0 - progress).powi(3),
+            crate::view::Easing::EaseOutBack => {
+                let overshoot = 1.70158;
+                1.0 + (overshoot + 1.0) * (progress - 1.0).powi(3)
+                    + overshoot * (progress - 1.0).powi(2)
+            }
         };
         self.from + (self.target - self.from) * eased
     }

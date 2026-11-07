@@ -828,6 +828,9 @@ pub enum Easing {
     EaseIn,
     EaseOut,
     EaseInOut,
+    EaseInOutCubic,
+    EaseOutCubic,
+    EaseOutBack,
 }
 
 /// Alignment of a view on its parent's cross axis (horizontal in a vertical
