@@ -45,7 +45,10 @@ impl DockDemo {
         DockPanel::new(id, content)
     }
 
-    fn panels(&self, layout: &ame_ui::docking::DockLayout) -> std::collections::HashMap<String, DockPanel> {
+    fn panels(
+        &self,
+        layout: &ame_ui::docking::DockLayout,
+    ) -> std::collections::HashMap<String, DockPanel> {
         layout
             .panel_ids()
             .into_iter()
@@ -76,10 +79,9 @@ impl App for DockDemo {
         let dock_view = self.workspace.to_view(panels).expect("dock view");
         match error {
             None => dock_view,
-            Some(error) => View::VStack(vec![
-                View::Text(format!("Dock error: {error}")),
-                dock_view,
-            ]),
+            Some(error) => {
+                View::VStack(vec![View::Text(format!("Dock error: {error}")), dock_view])
+            }
         }
     }
 

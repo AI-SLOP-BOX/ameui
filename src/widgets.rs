@@ -4988,20 +4988,12 @@ impl WidgetRenderer {
     }
 
     /// Ends a drag and returns the hovered target's action and source payload.
-    pub fn end_pointer_drag(
-        &mut self,
-        x: f64,
-        y: f64,
-    ) -> DragRelease {
+    pub fn end_pointer_drag(&mut self, x: f64, y: f64) -> DragRelease {
         let (was_drag, drop_action, released_payload) = self.end_pointer_drag_inner(x, y);
         (was_drag, drop_action, released_payload)
     }
 
-    fn end_pointer_drag_inner(
-        &mut self,
-        x: f64,
-        y: f64,
-    ) -> DragRelease {
+    fn end_pointer_drag_inner(&mut self, x: f64, y: f64) -> DragRelease {
         let Some(pending) = self.pending_pointer_drag.take() else {
             return (false, None, None);
         };
