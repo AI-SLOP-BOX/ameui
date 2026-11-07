@@ -159,6 +159,8 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".material" "(" identifier ")"      // wraps the current widget in a declared material
                 | ".pointer_lighting" "(" ["true" | "false"] ")" // pointer-following highlight
                 | ".offset" "(" expression "," expression ")" // shifts paint and hit bounds; siblings keep their slots
+                | ".on_hover" "(" ["enter:" identifier ","] ["exit:" identifier ","]
+                  ["exit_delay_ms:" integer ","] ["group:" identifier] ")" // pointer enter/exit actions
 padding-axes  = ["horizontal:" integer] ["," "vertical:" integer]
                 | ["vertical:" integer] ["," "horizontal:" integer]
 padding-block = "Padding" "(" (integer | padding-axes) ")" "{" widget "}"
@@ -1004,6 +1006,13 @@ can opt into key bindings through `App::on_shortcut`.
   pointer while it is over the widget.
 - `.offset(x, y)` shifts a widget's painted and hit-test bounds by the given
   logical pixels without reflowing its siblings; the flow slot is unchanged.
+- `.on_hover(enter: show, exit: hide, exit_delay_ms: 420, group: "panel")`
+  fires named actions when the pointer enters or leaves the widget. The exit
+  action honors its millisecond delay and is cancelled when the pointer
+  returns first. A shared `group` keeps the whole group "entered" while any
+  member is hovered, so a panel revealed by one card does not hide while the
+  pointer crosses a sibling. Actions must be declared in the app; updates
+  arrive through the same `AmeEvent::ActionInvoked` path as clicks.
 - `NavigationItem("Home", width: sidebar_width, selected: page == "home", compact: narrow, group: "sidebar", key: "home", action: go_home) { AssetImage("app.nav.home", 1, 20, 20) }` builds a reusable, accessible navigation control. The application supplies its own icon view, so SVGs and registered assets stay app-owned. The standard row composes icon and label with a shared selection background and accent rail; compact mode keeps the icon hit target and exposes the label to assistive technology. Selection keeps the label in the regular text color. `width` accepts an integer or float expression; `selected` and optional `compact` must be Bool. Keys must be unique within a selection group.
 - `Text("Section label", size: 12)` overrides body text size in logical pixels
   while retaining the body text role and current theme colors. The allowed range
