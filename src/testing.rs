@@ -238,6 +238,52 @@ impl<A: App> UiTestHarness<A> {
         self.draw_current()
     }
 
+    /// Drags inside a color picker's field or hue bar to the given point and
+    /// dispatches the change through the same pipeline as the window runtime.
+    pub fn drag_color_picker_to(
+        &mut self,
+        id: ViewId,
+        x: f64,
+        y: f64,
+    ) -> Result<bool, UiTestError> {
+        let Some(bounds) = self.renderer.color_picker_bounds(id) else {
+            return Ok(false);
+        };
+        let mut changed = false;
+        if let Some((target, color)) = self.renderer.begin_color_picker_drag(
+            f64::from(bounds[0] + bounds[2] * 0.5),
+            f64::from(bounds[1] + 8.0),
+        ) {
+            self.notify_color_change(target, color);
+            changed = true;
+        }
+        if let Some((target, color)) = self.renderer.update_color_picker_drag(x, y) {
+            self.notify_color_change(target, color);
+            changed = true;
+        }
+        let (final_changed, final_id, final_color) = self.renderer.end_color_picker_drag(x, y);
+        if final_changed {
+            self.notify_color_change(final_id, final_color);
+            changed = true;
+        }
+        if changed {
+            self.rebuild()?;
+        }
+        Ok(changed)
+    }
+
+    fn notify_color_change(&mut self, id: ViewId, color: String) {
+        self.actions.invoke_color_change(id, color.clone());
+        if let Some(action) = crate::event::action_invoked(
+            &self.tree,
+            id,
+            crate::event::ActionKind::ColorChange,
+            Some(crate::event::ActionValue::Text(color)),
+        ) {
+            self.app.on_event(&action);
+        }
+    }
+
     /// Drags a `DragSource` view onto a logical drop point and dispatches the
     /// same typed `Drop` action the window runtime produces. Returns whether
     /// a drop target accepted the drag.

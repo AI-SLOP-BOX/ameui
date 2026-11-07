@@ -4478,6 +4478,20 @@ impl Parser {
                 self.expect_symbol(')')?;
                 Ok(Widget::ProgressBar(value))
             }
+            "ColorPicker" => {
+                self.expect_symbol('(')?;
+                let binding = self.take_control_binding("color picker binding")?;
+                let action = if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("action")?;
+                    self.expect_symbol(':')?;
+                    Some(self.take_ident("color change action")?)
+                } else {
+                    None
+                };
+                self.expect_symbol(')')?;
+                Ok(Widget::ColorPicker { binding, action })
+            }
             "Slider" => {
                 self.expect_symbol('(')?;
                 let binding = self.take_control_binding("Float binding")?;

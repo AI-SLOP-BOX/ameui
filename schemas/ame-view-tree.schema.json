@@ -265,7 +265,15 @@
                 },
                 "hover_easing": {
                   "type": "string",
-                  "enum": ["linear", "ease_in", "ease_out", "ease_in_out", "ease_in_out_cubic", "ease_out_cubic", "ease_out_back"],
+                  "enum": [
+                    "linear",
+                    "ease_in",
+                    "ease_out",
+                    "ease_in_out",
+                    "ease_in_out_cubic",
+                    "ease_out_cubic",
+                    "ease_out_back"
+                  ],
                   "description": "Optional hover transition easing."
                 },
                 "hover_elevation": {
@@ -602,6 +610,40 @@
             }
           },
           "description": "Controlled floating-point slider with optional action dispatch."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "color_picker"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "color"
+              ],
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "A hue/saturation/value picker bound to a #RRGGBB String state; drags deliver typed color-change actions."
         },
         {
           "type": "object",

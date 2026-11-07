@@ -1236,6 +1236,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     if let Some((id, value)) = self.widgets.update_slider_drag(*x, *y) {
                         self.notify_slider_change(id, value);
                     }
+                    if let Some((id, color)) = self.widgets.update_color_picker_drag(*x, *y) {
+                        self.notify_color_change(id, color);
+                    }
                     if let Some((id, ratio)) = self.widgets.update_split_pane_drag(*x, *y) {
                         self.notify_split_pane_change(id, ratio);
                     }
@@ -2254,6 +2257,12 @@ impl<A: App> AmeApplication<A> {
                     self.selecting_text = false;
                     self.widgets.end_slider_drag();
                     self.widgets.end_split_pane_drag();
+                    if self.widgets.active_color_picker().is_some() {
+                        let (changed, id, color) = self.widgets.end_color_picker_drag(*x, *y);
+                        if changed {
+                            self.notify_color_change(id, color);
+                        }
+                    }
                     let (was_drag, drop_action, dragged_payload) =
                         self.widgets.end_pointer_drag(*x, *y);
                     if was_drag {
@@ -2903,6 +2912,20 @@ impl<A: App> AmeApplication<A> {
                 self.widgets
                     .focused_text_value()
                     .map(event::ActionValue::Text),
+            )
+        }) {
+            self.app.on_event(&action);
+        }
+    }
+
+    fn notify_color_change(&mut self, id: crate::view::ViewId, color: String) {
+        self.actions.invoke_color_change(id, color.clone());
+        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+            event::action_invoked(
+                tree,
+                id,
+                event::ActionKind::ColorChange,
+                Some(event::ActionValue::Text(color)),
             )
         }) {
             self.app.on_event(&action);

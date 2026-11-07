@@ -1161,6 +1161,10 @@ enum Widget {
         max: f64,
         action: String,
     },
+    ColorPicker {
+        binding: String,
+        action: Option<String>,
+    },
     ValueSlider {
         binding: String,
         min: f64,

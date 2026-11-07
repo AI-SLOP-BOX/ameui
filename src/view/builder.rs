@@ -893,6 +893,24 @@ pub(super) fn build_node(
             Vec::new(),
         ),
         View::ProgressBar(value) => (ViewKind::ProgressBar { value }, Vec::new()),
+        View::ColorPicker(mut picker) => {
+            let color = picker.color;
+            if !crate::view::is_valid_hex_color(&color) {
+                return Err(ViewBuildError::InvalidTree(
+                    "color picker state must use #RRGGBB".to_owned(),
+                ));
+            }
+            if let Some(action) = picker.on_change.take() {
+                actions.color_changes.insert(id, action);
+            }
+            (
+                ViewKind::ColorPicker {
+                    color,
+                    action_id: picker.action_id.take(),
+                },
+                Vec::new(),
+            )
+        }
         View::Slider(mut slider) => {
             if !slider.min.is_finite()
                 || !slider.max.is_finite()

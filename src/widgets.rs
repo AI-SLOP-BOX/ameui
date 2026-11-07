@@ -393,6 +393,30 @@ struct ModalFocusTarget {
     is_drag_source: bool,
 }
 
+/// Which part of a color picker the pointer is dragging.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum ColorPickerRegion {
+    SaturationValue,
+    Hue,
+}
+
+/// Interaction geometry for a color picker: the saturation/value field and
+/// the hue bar in logical coordinates.
+#[derive(Clone)]
+struct ColorPickerBounds {
+    id: ViewId,
+    identity: crate::view::NodePath,
+    color: String,
+    area_x: f32,
+    area_y: f32,
+    area_width: f32,
+    area_height: f32,
+    hue_x: f32,
+    hue_y: f32,
+    hue_width: f32,
+    clips: Vec<ClipBounds>,
+}
+
 #[derive(Clone)]
 struct SliderBounds {
     id: ViewId,
@@ -1013,6 +1037,8 @@ pub struct WidgetRenderer {
     canvas_by_id: HashMap<String, usize>,
     slider_hit_index: RectHitIndex,
     slider_identity_index: IdentityIndex,
+    color_picker_hit_index: RectHitIndex,
+    color_picker_identity_index: IdentityIndex,
     select_hit_index: RectHitIndex,
     select_identity_index: IdentityIndex,
     selection_hit_index: RectHitIndex,
@@ -1034,6 +1060,7 @@ pub struct WidgetRenderer {
     modal_focus_returns: Vec<(crate::view::NodePath, Option<ModalFocusTarget>)>,
     painted_modal_paths: Vec<crate::view::NodePath>,
     slider_bounds: Vec<SliderBounds>,
+    color_picker_bounds: Vec<ColorPickerBounds>,
     select_bounds: Vec<SelectBounds>,
     context_menu_bounds: Vec<ContextMenuBounds>,
     canvas_bounds: Vec<(String, crate::app::CanvasBounds)>,
@@ -1102,6 +1129,7 @@ pub struct WidgetRenderer {
     pressed_button: Option<crate::view::NodePath>,
     active_slider: Option<crate::view::NodePath>,
     slider_drag_origin: Option<(crate::view::NodePath, f32)>,
+    active_color_picker: Option<(crate::view::NodePath, ColorPickerRegion)>,
     keyboard_pressed_button: Option<crate::view::NodePath>,
     layout_nodes: HashMap<ViewId, taffy::NodeId>,
     retained_layout_nodes: HashMap<crate::view::NodePath, (taffy::NodeId, u64)>,
@@ -1197,6 +1225,8 @@ impl Default for WidgetRenderer {
             canvas_by_id: HashMap::new(),
             slider_hit_index: RectHitIndex::default(),
             slider_identity_index: IdentityIndex::default(),
+            color_picker_hit_index: RectHitIndex::default(),
+            color_picker_identity_index: IdentityIndex::default(),
             select_hit_index: RectHitIndex::default(),
             select_identity_index: IdentityIndex::default(),
             selection_hit_index: RectHitIndex::default(),
@@ -1216,6 +1246,7 @@ impl Default for WidgetRenderer {
             modal_focus_returns: Vec::new(),
             painted_modal_paths: Vec::new(),
             slider_bounds: Vec::new(),
+            color_picker_bounds: Vec::new(),
             select_bounds: Vec::new(),
             context_menu_bounds: Vec::new(),
             canvas_bounds: Vec::new(),
@@ -1279,6 +1310,7 @@ impl Default for WidgetRenderer {
             pressed_button: None,
             active_slider: None,
             slider_drag_origin: None,
+            active_color_picker: None,
             keyboard_pressed_button: None,
             layout_nodes: HashMap::new(),
             retained_layout_nodes: HashMap::new(),
@@ -3167,6 +3199,8 @@ impl WidgetRenderer {
             self.drop_target_identity_index.invalidate();
             self.text_field_identity_index.invalidate();
             self.slider_hit_index.invalidate();
+            self.color_picker_hit_index.invalidate();
+            self.color_picker_identity_index.invalidate();
             self.slider_identity_index.invalidate();
             self.select_hit_index.invalidate();
             self.select_identity_index.invalidate();
@@ -4739,6 +4773,108 @@ impl WidgetRenderer {
     }
 
     /// Updates the captured slider even after the pointer leaves its bounds.
+    /// Begins a color picker drag at the hovered region (field or hue bar).
+    pub fn begin_color_picker_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, String)> {
+        let target_index = self
+            .color_picker_hit_index
+            .candidates(
+                self.color_picker_bounds.len(),
+                |index| {
+                    let bounds = &self.color_picker_bounds[index];
+                    [
+                        bounds.area_x,
+                        bounds.area_y,
+                        bounds.area_width,
+                        bounds.area_height,
+                    ]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .find(|index| {
+                self.color_picker_bounds.get(*index).is_some_and(|bounds| {
+                    x >= f64::from(bounds.area_x)
+                        && y >= f64::from(bounds.area_y)
+                        && x < f64::from(bounds.area_x + bounds.area_width)
+                        && y < f64::from(bounds.hue_y + 20.0)
+                        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+                })
+            })?;
+        let bounds = self.color_picker_bounds.get(target_index)?.clone();
+        let region = if y < f64::from(bounds.hue_y) {
+            ColorPickerRegion::SaturationValue
+        } else {
+            ColorPickerRegion::Hue
+        };
+        self.active_color_picker = Some((bounds.identity.clone(), region));
+        self.color_picker_value_at(&bounds, region, x, y)
+    }
+
+    /// Updates the captured color picker drag; keeps tracking after the
+    /// pointer leaves the bounds, like sliders do.
+    pub fn update_color_picker_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, String)> {
+        let (identity, region) = self.active_color_picker.as_ref()?.clone();
+        let index = self.color_picker_identity_index.index_of(
+            self.color_picker_bounds.len(),
+            |index| self.color_picker_bounds[index].identity.clone(),
+            &identity,
+        )?;
+        let bounds = self.color_picker_bounds.get(index)?.clone();
+        self.color_picker_value_at(&bounds, region, x, y)
+    }
+
+    pub fn active_color_picker(&mut self) -> Option<(ViewId, String)> {
+        let (identity, _region) = self.active_color_picker.as_ref()?;
+        let index = self.color_picker_identity_index.last_index_of(
+            self.color_picker_bounds.len(),
+            |index| self.color_picker_bounds[index].identity.clone(),
+            identity,
+        )?;
+        let bounds = self.color_picker_bounds.get(index)?;
+        Some((bounds.id, bounds.color.clone()))
+    }
+
+    /// Ends the drag, returning the final `(id, color)` when it changed.
+    pub fn end_color_picker_drag(&mut self, x: f64, y: f64) -> (bool, ViewId, String) {
+        let (changed, id, color) = match self.update_color_picker_drag(x, y) {
+            Some((id, color)) => (true, id, color),
+            None => match self.active_color_picker() {
+                Some((id, color)) => (false, id, color),
+                None => (false, ViewId(u64::MAX), String::new()),
+            },
+        };
+        self.active_color_picker = None;
+        (changed, id, color)
+    }
+
+    fn color_picker_value_at(
+        &self,
+        bounds: &ColorPickerBounds,
+        region: ColorPickerRegion,
+        x: f64,
+        y: f64,
+    ) -> Option<(ViewId, String)> {
+        let mut rgb = crate::view::hex_to_rgb(&bounds.color)?;
+        let (hue, saturation, value) = render::rgb_to_hsv(rgb);
+        match region {
+            ColorPickerRegion::SaturationValue => {
+                let saturation =
+                    ((x as f32 - bounds.area_x) / bounds.area_width.max(1.0)).clamp(0.0, 1.0);
+                let picked_value = 1.0
+                    - ((y as f32 - bounds.area_y) / bounds.area_height.max(1.0)).clamp(0.0, 1.0);
+                rgb = render::hsv_to_rgb(hue, saturation, picked_value);
+            }
+            ColorPickerRegion::Hue => {
+                let hue =
+                    ((x as f32 - bounds.hue_x) / bounds.hue_width.max(1.0)).clamp(0.0, 1.0) * 360.0;
+                rgb = render::hsv_to_rgb(hue, saturation, value);
+            }
+        }
+        Some((bounds.id, crate::view::rgb_to_hex(rgb)))
+    }
+
     pub fn update_slider_drag(&mut self, x: f64, _y: f64) -> Option<(ViewId, f32)> {
         let identity = self.active_slider.as_ref()?;
         let index = self.slider_identity_index.index_of(
@@ -5450,6 +5586,21 @@ impl WidgetRenderer {
     }
 
     /// Returns a slider's logical-pixel rectangle from the latest layout.
+    /// A color picker's bounds in logical coordinates: `[x, y, width, height]`.
+    pub fn color_picker_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
+        self.color_picker_bounds
+            .iter()
+            .find(|bounds| bounds.id == id)
+            .map(|bounds| {
+                [
+                    bounds.area_x,
+                    bounds.area_y,
+                    bounds.area_width,
+                    bounds.area_height,
+                ]
+            })
+    }
+
     pub fn slider_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
         self.slider_bounds
             .iter()
@@ -5532,6 +5683,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
         ViewKind::TextSized { .. } | ViewKind::TextWeighted { .. } => "Text",
         ViewKind::ProgressBar { .. } => "ProgressBar",
         ViewKind::Slider { .. } => "Slider",
+        ViewKind::ColorPicker { .. } => "ColorPicker",
         ViewKind::Select { .. } => "Select",
         ViewKind::Svg { .. } => "Svg",
         ViewKind::Image { .. } => "Image",
@@ -5633,6 +5785,7 @@ fn append_accessibility_nodes(
             ViewKind::TextField { .. } => Role::TextInput,
             ViewKind::TextArea { .. } => Role::MultilineTextInput,
             ViewKind::Slider { .. } => Role::Slider,
+            ViewKind::ColorPicker { .. } => Role::Slider,
             ViewKind::Select { .. } => Role::ComboBox,
             ViewKind::ProgressBar { .. } => Role::ProgressIndicator,
             ViewKind::Svg { .. } | ViewKind::Image { .. } | ViewKind::AssetImage { .. } => {
@@ -5788,6 +5941,12 @@ fn append_accessibility_nodes(
             node.set_value(value.clone());
             node.add_action(Action::Focus);
             node.add_action(Action::SetValue);
+        }
+        ViewKind::ColorPicker { color, action_id } => {
+            node.set_value(color.as_str());
+            if action_id.is_some() {
+                node.add_action(Action::Focus);
+            }
         }
         ViewKind::Slider {
             value,

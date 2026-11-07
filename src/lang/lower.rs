@@ -749,6 +749,18 @@ pub(super) fn lower_widget(
                 _ => return Err(format!("progress binding `{name}` must be an Int")),
             },
         }),
+        Widget::ColorPicker { binding, action } => {
+            let Some(Value::String(color)) = states.get(binding) else {
+                return Err(format!("ColorPicker binding `{binding}` must be String"));
+            };
+            if !crate::view::is_valid_hex_color(color) {
+                return Err(format!("ColorPicker binding `{binding}` must use #RRGGBB"));
+            }
+            let action = action
+                .clone()
+                .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
+            View::ColorPicker(crate::view::ColorPickerView::new(color.clone()).action_id(action))
+        }
         Widget::Slider {
             binding,
             min,
@@ -3166,6 +3178,18 @@ pub(super) fn validate_widget(
             validate_control_value_path(name, AmeType::Int, "ProgressBar", state_types, bindings)?
         }
         Widget::ProgressBar(ProgressBarValue::Literal(_)) => {}
+        Widget::ColorPicker { binding, .. } => match state_types.get(binding) {
+            Some(AmeType::String) => {}
+            Some(other) => {
+                return Err(format!(
+                    "ColorPicker binding `{binding}` must be String, got {other:?}"
+                ));
+            }
+            None if bindings.contains(binding) => {}
+            None => {
+                return Err(format!("unknown ColorPicker binding `{binding}`"));
+            }
+        },
         Widget::Slider {
             binding,
             min,

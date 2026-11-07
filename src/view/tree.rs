@@ -926,6 +926,14 @@ impl ViewTree {
     }
 
     /// Returns the language-neutral slider change action on a node.
+    /// Returns the language-neutral color-change action on a node.
+    pub fn color_action_id(&self, target: ViewId) -> Option<&str> {
+        match &self.node(target)?.kind {
+            ViewKind::ColorPicker { action_id, .. } => action_id.as_deref(),
+            _ => None,
+        }
+    }
+
     pub fn slider_action_id(&self, target: ViewId) -> Option<&str> {
         match &self.node(target)?.kind {
             ViewKind::Slider { action_id, .. } => action_id.as_deref(),

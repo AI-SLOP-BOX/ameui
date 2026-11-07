@@ -1304,6 +1304,26 @@ impl WidgetRenderer {
                 &[],
                 parent_is_horizontal,
             ),
+            ViewKind::ColorPicker { .. } => {
+                // Fixed presentation: a 196x148 saturation/value field, a 12px
+                // hue bar, and 8px gutters, plus 4px border padding.
+                let width = 204.0;
+                let height = 4.0 + 148.0 + 8.0 + 12.0;
+                self.upsert_layout_node(
+                    layout,
+                    node,
+                    FlexStyle {
+                        size: LayoutSize {
+                            width: length(width),
+                            height: length(height),
+                        },
+                        flex_shrink: 0.0,
+                        ..Default::default()
+                    },
+                    &[],
+                    parent_is_horizontal,
+                )
+            }
             ViewKind::Slider { .. } => self.upsert_layout_node(
                 layout,
                 node,
@@ -3935,6 +3955,149 @@ impl WidgetRenderer {
                     scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &fill);
                 }
             }
+            ViewKind::ColorPicker {
+                color,
+                action_id: _,
+            } => {
+                let Some(rgb) = crate::view::hex_to_rgb(color) else {
+                    return Err("color picker state must use #RRGGBB".to_owned());
+                };
+                let (hue, saturation, value_channel) = rgb_to_hsv(rgb);
+                let area_x = x + 4.0;
+                let area_y = y + 4.0;
+                let area_width = (bounds.size.width - 8.0).max(1.0);
+                let area_height = 148.0_f32.min(bounds.size.height - 24.0).max(1.0);
+                let hue_y = area_y + area_height + 8.0;
+                let hue_height = 12.0;
+                let hue_width = (bounds.size.width - 8.0).max(1.0);
+
+                // Saturation/value field: hue base, white overlay left-to-right,
+                // black overlay top-to-bottom.
+                let hue_color = hsv_to_rgb(hue, 1.0, 1.0);
+                let base =
+                    vello::peniko::Color::from_rgb8(hue_color[0], hue_color[1], hue_color[2]);
+                let field = RoundedRect::new(
+                    f64::from(area_x),
+                    f64::from(area_y),
+                    f64::from(area_x + area_width),
+                    f64::from(area_y + area_height),
+                    4.0,
+                );
+                scene.fill(Fill::NonZero, Affine::IDENTITY, base, None, &field);
+                let white = vello::peniko::Gradient::new_linear(
+                    (f64::from(area_x), f64::from(area_y)),
+                    (f64::from(area_x + area_width), f64::from(area_y)),
+                )
+                .with_stops([
+                    (0.0, vello::peniko::Color::from_rgba8(255, 255, 255, 255)),
+                    (1.0, vello::peniko::Color::from_rgba8(255, 255, 255, 0)),
+                ]);
+                scene.fill(Fill::NonZero, Affine::IDENTITY, &white, None, &field);
+                let black = vello::peniko::Gradient::new_linear(
+                    (f64::from(area_x), f64::from(area_y)),
+                    (f64::from(area_x), f64::from(area_y + area_height)),
+                )
+                .with_stops([
+                    (0.0, vello::peniko::Color::from_rgba8(0, 0, 0, 0)),
+                    (1.0, vello::peniko::Color::from_rgba8(0, 0, 0, 255)),
+                ]);
+                scene.fill(Fill::NonZero, Affine::IDENTITY, &black, None, &field);
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.0),
+                    Affine::IDENTITY,
+                    theme.surface_border,
+                    None,
+                    &field,
+                );
+                // SV cursor.
+                let cursor_x = area_x + saturation * area_width;
+                let cursor_y = area_y + (1.0 - value_channel) * area_height;
+                let cursor =
+                    vello::kurbo::Circle::new((f64::from(cursor_x), f64::from(cursor_y)), 5.0);
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(2.0),
+                    Affine::IDENTITY,
+                    vello::peniko::Color::from_rgba8(255, 255, 255, 235),
+                    None,
+                    &cursor,
+                );
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.0),
+                    Affine::IDENTITY,
+                    vello::peniko::Color::from_rgba8(0, 0, 0, 160),
+                    None,
+                    &cursor,
+                );
+                // Hue rainbow bar.
+                let hue_bar = RoundedRect::new(
+                    f64::from(area_x),
+                    f64::from(hue_y),
+                    f64::from(area_x + hue_width),
+                    f64::from(hue_y + hue_height),
+                    4.0,
+                );
+                let rainbow = vello::peniko::Gradient::new_linear(
+                    (f64::from(area_x), f64::from(hue_y)),
+                    (f64::from(area_x + hue_width), f64::from(hue_y)),
+                )
+                .with_stops([
+                    (0.0, vello::peniko::Color::from_rgb8(255, 0, 0)),
+                    (1.0 / 6.0, vello::peniko::Color::from_rgb8(255, 255, 0)),
+                    (2.0 / 6.0, vello::peniko::Color::from_rgb8(0, 255, 0)),
+                    (3.0 / 6.0, vello::peniko::Color::from_rgb8(0, 255, 255)),
+                    (4.0 / 6.0, vello::peniko::Color::from_rgb8(0, 0, 255)),
+                    (5.0 / 6.0, vello::peniko::Color::from_rgb8(255, 0, 255)),
+                    (1.0, vello::peniko::Color::from_rgb8(255, 0, 0)),
+                ]);
+                scene.fill(Fill::NonZero, Affine::IDENTITY, &rainbow, None, &hue_bar);
+                let hue_x = area_x + (hue / 360.0) * hue_width;
+                let hue_cursor = vello::kurbo::RoundedRect::new(
+                    f64::from(hue_x - 2.5),
+                    f64::from(hue_y - 2.0),
+                    f64::from(hue_x + 2.5),
+                    f64::from(hue_y + hue_height + 2.0),
+                    2.0,
+                );
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(2.0),
+                    Affine::IDENTITY,
+                    vello::peniko::Color::from_rgba8(255, 255, 255, 235),
+                    None,
+                    &hue_cursor,
+                );
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.0),
+                    Affine::IDENTITY,
+                    vello::peniko::Color::from_rgba8(0, 0, 0, 160),
+                    None,
+                    &hue_cursor,
+                );
+                if !self.preserve_interaction_metadata {
+                    self.color_picker_bounds.push(ColorPickerBounds {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        color: color.clone(),
+                        area_x,
+                        area_y,
+                        area_width,
+                        area_height,
+                        hue_x: area_x,
+                        hue_y,
+                        hue_width,
+                        clips: self.active_clips.clone(),
+                    });
+                }
+                if !self.preserve_interaction_metadata {
+                    self.focus_order.push(FocusTarget {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        is_text_field: false,
+                        is_slider: false,
+                        is_split_pane: false,
+                        is_drag_source: false,
+                    });
+                }
+            }
             ViewKind::Slider {
                 value,
                 min,
@@ -6305,4 +6468,46 @@ pub(super) fn paint_drop_preview(
             | crate::event::DropPosition::Bottom => {}
         },
     }
+}
+
+/// Converts 8-bit RGB into hue (0–360), saturation and value (0–1).
+pub(super) fn rgb_to_hsv(rgb: [u8; 3]) -> (f32, f32, f32) {
+    let r = f32::from(rgb[0]) / 255.0;
+    let g = f32::from(rgb[1]) / 255.0;
+    let b = f32::from(rgb[2]) / 255.0;
+    let max = r.max(g).max(b);
+    let min = r.min(g).min(b);
+    let delta = max - min;
+    let saturation = if max <= 0.0 { 0.0 } else { delta / max };
+    let hue = if delta <= 0.0 {
+        0.0
+    } else if (max - r).abs() <= f32::EPSILON {
+        60.0 * (((g - b) / delta).rem_euclid(6.0))
+    } else if (max - g).abs() <= f32::EPSILON {
+        60.0 * (((b - r) / delta) + 2.0)
+    } else {
+        60.0 * (((r - g) / delta) + 4.0)
+    };
+    (hue, saturation, max)
+}
+
+/// Converts hue (0–360), saturation and value (0–1) into 8-bit RGB.
+pub(super) fn hsv_to_rgb(hue: f32, saturation: f32, value: f32) -> [u8; 3] {
+    let chroma = value * saturation;
+    let hue_sector = (hue / 60.0).rem_euclid(6.0);
+    let secondary = chroma * (1.0 - (hue_sector.rem_euclid(2.0) - 1.0).abs());
+    let (r, g, b) = match hue_sector as u32 {
+        0 => (chroma, secondary, 0.0),
+        1 => (secondary, chroma, 0.0),
+        2 => (0.0, chroma, secondary),
+        3 => (0.0, secondary, chroma),
+        4 => (secondary, 0.0, chroma),
+        _ => (chroma, 0.0, secondary),
+    };
+    let channel = |channel: f32| {
+        ((channel + value - chroma) * 255.0)
+            .round()
+            .clamp(0.0, 255.0) as u8
+    };
+    [channel(r), channel(g), channel(b)]
 }

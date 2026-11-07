@@ -3,6 +3,7 @@
 
 use ame_ui::{
     app::{App, Viewport},
+    lang::compile,
     testing::UiTestHarness,
     theme::Theme,
     view::{Button, View, ViewKind},
@@ -583,7 +584,7 @@ app AdaptiveGallery {
     let _ = AdaptiveGridSpec::default();
 }
 
-struct Preview(ame_ui::lang::AmeRuntime);
+struct Preview(pub ame_ui::lang::AmeRuntime);
 
 impl App for Preview {
     fn window_config(&self) -> ame_ui::app::WindowConfig {
@@ -597,4 +598,62 @@ impl App for Preview {
     fn view(&mut self) -> View {
         self.0.embedded_view().expect("preview app should compile")
     }
+
+    fn on_event(&mut self, event: &ame_ui::event::AmeEvent) {
+        self.0.on_event(event);
+    }
+}
+
+#[test]
+fn color_picker_drags_update_the_bound_color() {
+    let source = r##"
+app Palette {
+  window { title: "Palette" size: 420, 360 min_size: 320, 240 }
+  bind accent: String = "#3355FF";
+  view {
+    ColorPicker(accent)
+  }
+}
+"##;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("palette.ame", source).unwrap()),
+        Viewport {
+            width: 420,
+            height: 360,
+        },
+    )
+    .unwrap();
+    let picker = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::ColorPicker { .. })
+    })
+    .expect("color picker should exist");
+    let bounds = harness.layout_metrics(picker).unwrap().bounds;
+    let x = f64::from(bounds[0] + bounds[2] * 0.9);
+    let y = f64::from(bounds[1] + 10.0);
+    // Drag inside the saturation/value field near the top-right: saturated,
+    // bright color under the hue base.
+    assert!(
+        harness.drag_color_picker_to(picker, x, y).unwrap(),
+        "the drag should reach the picker"
+    );
+    let picked = harness
+        .app()
+        .0
+        .state("accent")
+        .cloned()
+        .unwrap_or(ame_ui::lang::Value::String(String::new()));
+    let color = match &picked {
+        ame_ui::lang::Value::String(color) => color.clone(),
+        other => panic!("accent should stay a String, got {other:?}"),
+    };
+    assert!(
+        ame_ui::view::is_valid_hex_color(&color),
+        "picked value {color} must stay #RRGGBB"
+    );
+    assert_ne!(
+        color.to_ascii_uppercase(),
+        "#3355FF",
+        "the drag must change the color"
+    );
+    let _ = harness.last_frame_stages();
 }

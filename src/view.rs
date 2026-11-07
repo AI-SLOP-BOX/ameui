@@ -312,6 +312,7 @@ pub enum View {
     Caption(String),
     ProgressBar(u8),
     Slider(SliderView),
+    ColorPicker(ColorPickerView),
     Select(SelectView),
     Svg {
         source: String,
@@ -830,6 +831,30 @@ impl AdaptiveGridSpec {
             && (1..=32).contains(&self.max_columns)
             && self.spacing <= 256
     }
+}
+
+/// Validates a `#RRGGBB` color string used by color-driven widgets.
+pub fn is_valid_hex_color(color: &str) -> bool {
+    let hex = color.strip_prefix('#').unwrap_or(color);
+    hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Parses `#RRGGBB` (or `RRGGBB`) into `[r, g, b]` bytes.
+pub fn hex_to_rgb(color: &str) -> Option<[u8; 3]> {
+    let hex = color.strip_prefix('#').unwrap_or(color);
+    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some([
+        u8::from_str_radix(&hex[0..2], 16).ok()?,
+        u8::from_str_radix(&hex[2..4], 16).ok()?,
+        u8::from_str_radix(&hex[4..6], 16).ok()?,
+    ])
+}
+
+/// Formats `[r, g, b]` bytes as `#RRGGBB`.
+pub fn rgb_to_hex(rgb: [u8; 3]) -> String {
+    format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2])
 }
 
 /// Timing for animating a controlled layout value when its target changes.
@@ -1757,6 +1782,11 @@ pub fn ProgressBar(percent: u8) -> View {
 
 /// A controlled floating-point slider. Values and bounds are normalized at build time.
 #[allow(non_snake_case)]
+pub fn ColorPicker(color: impl Into<String>) -> ColorPickerView {
+    ColorPickerView::new(color)
+}
+
+#[allow(non_snake_case)]
 pub fn Slider(value: f32, range: std::ops::RangeInclusive<f32>) -> SliderView {
     SliderView::new(value, *range.start(), *range.end())
 }
@@ -2105,6 +2135,35 @@ pub struct ButtonView {
     sort_descending_binding: Option<String>,
     swatch_color: Option<String>,
     on_press: Option<Box<dyn FnMut(PressEvent)>>,
+}
+
+/// A hue/saturation/value color picker bound to a `#RRGGBB` String state.
+pub struct ColorPickerView {
+    color: String,
+    action_id: Option<String>,
+    on_change: Option<Box<dyn FnMut(String)>>,
+}
+
+impl ColorPickerView {
+    pub fn new(color: impl Into<String>) -> Self {
+        Self {
+            color: color.into(),
+            action_id: None,
+            on_change: None,
+        }
+    }
+
+    /// Names the change action in the language-neutral tree.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    /// Receives each picked `#RRGGBB` value while the pointer drags.
+    pub fn on_change(mut self, action: impl FnMut(String) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
 }
 
 /// A page in a controlled tab view. Only the selected page is placed in the
@@ -2871,6 +2930,7 @@ pub struct ActionRegistry {
     text_submissions: HashMap<ViewId, Box<dyn FnMut()>>,
     checkbox_changes: HashMap<ViewId, Box<dyn FnMut(bool)>>,
     slider_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
+    color_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     select_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     split_pane_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
 }
@@ -2914,6 +2974,15 @@ impl ActionRegistry {
 
     pub fn invoke_slider_change(&mut self, id: ViewId, value: f32) -> bool {
         if let Some(action) = self.slider_changes.get_mut(&id) {
+            action(value);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn invoke_color_change(&mut self, id: ViewId, value: String) -> bool {
+        if let Some(action) = self.color_changes.get_mut(&id) {
             action(value);
             true
         } else {
@@ -3236,6 +3305,11 @@ pub enum ViewKind {
         max: f32,
         #[serde(default)]
         disabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    ColorPicker {
+        color: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action_id: Option<String>,
     },
