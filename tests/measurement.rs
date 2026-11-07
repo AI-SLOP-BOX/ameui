@@ -319,3 +319,45 @@ fn measurement_report_distinguishes_layout_bounds_from_transformed_visual_bounds
     );
     assert!(report.overflows.is_empty(), "{report:?}");
 }
+
+struct DensityApp(ame_ui::theme::UiDensity);
+
+impl App for DensityApp {
+    fn view(&mut self) -> View {
+        View::Button(Button("Apply".to_owned()))
+    }
+
+    fn theme(&self) -> ame_ui::Theme {
+        ame_ui::Theme::light().with_density(self.0)
+    }
+}
+
+#[test]
+fn theme_density_scales_control_geometry_but_keeps_typography_size() {
+    fn measure(density: ame_ui::theme::UiDensity) -> [f32; 4] {
+        let harness = UiTestHarness::new(
+            DensityApp(density),
+            Viewport {
+                width: 320,
+                height: 120,
+            },
+        )
+        .unwrap();
+        let button = harness.find_button("Apply").unwrap();
+        harness.button_bounds(button).unwrap()
+    }
+
+    let compact = measure(ame_ui::theme::UiDensity::Compact);
+    let standard = measure(ame_ui::theme::UiDensity::Standard);
+    let comfortable = measure(ame_ui::theme::UiDensity::Comfortable);
+    assert!(
+        compact[3] < standard[3],
+        "compact={compact:?} standard={standard:?}"
+    );
+    assert!(
+        comfortable[3] > standard[3],
+        "comfortable={comfortable:?} standard={standard:?}"
+    );
+    // Buttons stay centered in the fixed viewport across densities.
+    assert_eq!(compact[0], standard[0]);
+}

@@ -1800,6 +1800,7 @@ impl Parser {
         enum Override {
             Number(String, f64),
             Color(String, String),
+            Density(crate::theme::UiDensity),
         }
 
         self.expect_symbol('{')?;
@@ -1838,6 +1839,19 @@ impl Parser {
                 | "caption_font_size" => {
                     overrides.push(Override::Number(field, self.take_f64("theme number")?));
                 }
+                "density" => {
+                    let density = match self.take_ident("theme density")?.as_str() {
+                        "compact" => crate::theme::UiDensity::Compact,
+                        "standard" => crate::theme::UiDensity::Standard,
+                        "comfortable" => crate::theme::UiDensity::Comfortable,
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown theme density `{other}`; expected compact, standard, or comfortable"
+                            )));
+                        }
+                    };
+                    overrides.push(Override::Density(density));
+                }
                 "background" | "surface" | "surface_border" | "text" | "secondary_text"
                 | "placeholder_text" | "input_background" | "input_border" | "accent" => {
                     overrides.push(Override::Color(
@@ -1864,6 +1878,7 @@ impl Parser {
         };
         for override_value in overrides {
             match override_value {
+                Override::Density(density) => theme = theme.with_density(density),
                 Override::Number(field, value) => {
                     let (minimum, maximum) = match field.as_str() {
                         "panel_radius" | "control_radius" | "input_radius" => (0.0, 32.0),

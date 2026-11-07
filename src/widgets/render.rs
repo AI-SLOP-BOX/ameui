@@ -1344,10 +1344,11 @@ impl WidgetRenderer {
                 parent_is_horizontal,
             ),
             ViewKind::Button { label, size, .. } if !node.children.is_empty() => {
+                let density = self.theme.density.scale() as f32;
                 let (_, horizontal_padding, min_height, vertical_padding) = match size {
-                    ButtonSize::Small => (0.75, 20.0, 28.0, 8.0),
-                    ButtonSize::Regular => (0.875, 28.0, 36.0, 12.0),
-                    ButtonSize::Large => (1.0, 36.0, 44.0, 16.0),
+                    ButtonSize::Small => (0.75, 20.0 * density, 28.0 * density, 8.0 * density),
+                    ButtonSize::Regular => (0.875, 28.0 * density, 36.0 * density, 12.0 * density),
+                    ButtonSize::Large => (1.0, 36.0 * density, 44.0 * density, 16.0 * density),
                 };
                 let children = node
                     .children
@@ -1390,15 +1391,17 @@ impl WidgetRenderer {
             } => {
                 // These size ratios preserve the built-in scale at the default
                 // 16px body token while letting custom themes scale button text.
+                // Density scales control dimensions; typography stays put.
+                let density = self.theme.density.scale() as f32;
                 let (font_scale, horizontal_padding, min_height, vertical_padding): (
                     f32,
                     f32,
                     f32,
                     f32,
                 ) = match size {
-                    ButtonSize::Small => (0.75, 20.0, 28.0, 8.0),
-                    ButtonSize::Regular => (0.875, 28.0, 36.0, 12.0),
-                    ButtonSize::Large => (1.0, 36.0, 44.0, 16.0),
+                    ButtonSize::Small => (0.75, 20.0 * density, 28.0 * density, 8.0 * density),
+                    ButtonSize::Regular => (0.875, 28.0 * density, 36.0 * density, 12.0 * density),
+                    ButtonSize::Large => (1.0, 36.0 * density, 44.0 * density, 16.0 * density),
                 };
                 let font_size = self.theme.body_font_size * font_scale;
                 let height = min_height.max(font_size * 1.35 + vertical_padding);

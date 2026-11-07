@@ -412,6 +412,7 @@ impl App for AfterEffectsStudio {
 
     fn theme(&self) -> Theme {
         Theme {
+            density: ame_ui::theme::UiDensity::Standard,
             body_font_size: 14.0,
             title_font_size: 22.0,
             caption_font_size: 11.0,

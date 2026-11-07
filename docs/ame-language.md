@@ -904,7 +904,8 @@ can opt into key bindings through `App::on_shortcut`.
     accent: "#E98245";
   }
   ```
-  Supported tokens include panel/control/input radii, panel padding, body/title/caption
+  `density: compact|standard|comfortable` scales control heights, insets, and
+  radii together without touching typography. Supported tokens include panel/control/input radii, panel padding, body/title/caption
   font sizes, semantic surface/text/border colors, and accent. The font scale applies to
   Text, Title, Caption, buttons, text inputs, Select and checkbox labels, menus, and drag previews.
   Body and caption sizes accept 8–32px; title size accepts 8–72px;

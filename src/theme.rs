@@ -2,10 +2,32 @@
 
 use vello::peniko::Color;
 
+/// Overall control and layout density. Text sizes remain unchanged so density
+/// adjustments do not silently make content harder to read.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum UiDensity {
+    Compact,
+    #[default]
+    Standard,
+    Comfortable,
+}
+
+impl UiDensity {
+    pub const fn scale(self) -> f64 {
+        match self {
+            Self::Compact => 0.85,
+            Self::Standard => 1.0,
+            Self::Comfortable => 1.2,
+        }
+    }
+}
+
 /// Semantic colors for Ame's built-in widgets. Apps may return a customized
 /// palette from [`crate::app::App::theme`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Theme {
+    /// Density applied to built-in control dimensions and spacing.
+    pub density: UiDensity,
     /// Corner radii are theme tokens so dense desktop apps can use compact panels.
     pub panel_radius: f64,
     /// Horizontal inset inside cards and dock panels.
@@ -45,9 +67,24 @@ pub struct Theme {
 }
 
 impl Theme {
+    /// Applies a shared density scale to control insets and corner radii.
+    /// Reapplying adjusts from the current density rather than compounding
+    /// the scale. Typography is intentionally unchanged.
+    pub fn with_density(mut self, density: UiDensity) -> Self {
+        let factor = density.scale() / self.density.scale();
+        self.panel_padding_x *= factor;
+        self.panel_padding_y *= factor;
+        self.panel_radius *= factor;
+        self.control_radius *= factor;
+        self.input_radius *= factor;
+        self.density = density;
+        self
+    }
+
     /// Calm, light palette for productivity apps and the Ame starter app.
     pub const fn light() -> Self {
         Self {
+            density: UiDensity::Standard,
             panel_radius: 12.0,
             panel_padding_x: 24.0,
             panel_padding_y: 18.0,
@@ -88,6 +125,7 @@ impl Theme {
     /// A restrained dark palette with the same semantic contrast hierarchy.
     pub const fn dark() -> Self {
         Self {
+            density: UiDensity::Standard,
             panel_radius: 6.0,
             panel_padding_x: 20.0,
             panel_padding_y: 16.0,

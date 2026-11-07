@@ -100,6 +100,7 @@ impl App for AmeCodexApp {
 
     fn theme(&self) -> Theme {
         Theme {
+            density: ame_ui::theme::UiDensity::Standard,
             panel_radius: 16.0,
             panel_padding_x: 16.0,
             panel_padding_y: 12.0,
