@@ -3103,6 +3103,9 @@ impl WidgetRenderer {
         if !tree_unchanged {
             self.retain_text_caches_for_tree(tree);
         }
+        let profile = std::env::var_os("AME_UI_PROFILE").is_some();
+        let mut prologue_done: Option<Instant> = None;
+        let profile_start = Instant::now();
         self.table_virtual_list_paths.clear();
         self.table_cell_paths.clear();
         render::collect_table_focus_paths(
@@ -3121,11 +3124,13 @@ impl WidgetRenderer {
             .retain(|path, _| self.cacheable_scene_paths.contains(path));
         self.node_scene_recency
             .retain(|path, _| self.cacheable_scene_paths.contains(path));
+        if profile {
+            prologue_done = Some(Instant::now());
+        }
         self.preserve_interaction_metadata = asset_only_frame;
         self.requested_assets
             .retain(|key| active_assets.contains(key));
-        let profile = std::env::var_os("AME_UI_PROFILE").is_some();
-        let profile_start = Instant::now();
+        let mut tail_started: Option<Instant> = None;
         if !asset_only_frame {
             self.painted_modal_paths.clear();
             self.button_bounds.clear();
@@ -3338,6 +3343,9 @@ impl WidgetRenderer {
             .collect::<HashSet<_>>();
         self.active_hover_actions
             .retain(|identity, _| painted_hover_actions.contains(identity));
+        if profile {
+            tail_started = Some(Instant::now());
+        }
         scene.append(&widget_scene, None);
         self.draw_pointer_drag_ghost(scene, viewport);
         self.cached_scene = widget_scene;
@@ -3349,6 +3357,18 @@ impl WidgetRenderer {
         self.preserve_interaction_metadata = false;
         self.asset_only_invalidation = false;
         if profile {
+            if let Some(done) = prologue_done {
+                eprintln!(
+                    "stage prologue(pre-walks): {:.2}ms",
+                    done.duration_since(profile_start).as_secs_f64() * 1000.0
+                );
+            }
+            if let Some(started) = tail_started {
+                eprintln!(
+                    "stage tail(hit-index/scene-commit): {:.2}ms",
+                    profile_paint.duration_since(started).as_secs_f64() * 1000.0
+                );
+            }
             eprintln!(
                 "ame-ui frame {:?} nodes={:.2}ms layout={:.2}ms paint={:.2}ms",
                 viewport,

@@ -6,6 +6,7 @@
 //! and action registry used by the window runtime. Pointer movement can also
 //! drive hover visuals without opening a native window.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use crate::{
@@ -46,6 +47,8 @@ pub struct UiTestHarness<A: App> {
     viewport: Viewport,
     /// Device pixel ratio used for snapshots and physical-pixel metrics.
     scale_factor: f32,
+    /// The Arc behind `tree`, kept to skip revalidation of unchanged trees.
+    shared_tree: Option<Arc<ViewTree>>,
     renderer: WidgetRenderer,
     state_context: StateContext,
     state: ViewStateStore,
@@ -85,6 +88,7 @@ impl<A: App> UiTestHarness<A> {
             app,
             viewport,
             scale_factor: scale_factor.max(0.1),
+            shared_tree: None,
             renderer,
             state_context,
             state,
@@ -674,9 +678,16 @@ impl<A: App> UiTestHarness<A> {
             .try_shared_view_tree_arc()
             .map_err(UiTestError::Layout)?
         {
+            // Unchanged Arcs are already validated; skip the O(nodes) walk.
+            let unchanged = self
+                .shared_tree
+                .as_ref()
+                .is_some_and(|previous| Arc::ptr_eq(previous, &tree));
             let started = std::time::Instant::now();
-            tree.validate()
-                .map_err(|error| UiTestError::Layout(error.to_string()))?;
+            if !unchanged {
+                tree.validate()
+                    .map_err(|error| UiTestError::Layout(error.to_string()))?;
+            }
             let validate_ms = started.elapsed().as_secs_f64() * 1000.0;
             let started = std::time::Instant::now();
             self.tree = (*tree).clone();
