@@ -156,6 +156,21 @@ impl WidgetRenderer {
         layout: &mut LayoutTree,
     ) -> Result<bool, String> {
         let mut changed = false;
+        if let ViewKind::AdaptiveGrid { spec } = &node.kind
+            && let Some(grid_layout) = self.layout_nodes.get(&node.id).copied()
+        {
+            let width = layout.layout(grid_layout)?.size.width;
+            let columns = crate::layout::AdaptiveGridMetrics::resolve(
+                width,
+                spec.min_item_width,
+                spec.max_item_width,
+                spec.max_columns,
+                spec.spacing,
+                node.children.len(),
+            )
+            .map_or(1, |metrics| metrics.columns);
+            changed |= layout.set_grid_columns(grid_layout, columns)?;
+        }
         if let ViewKind::Responsive {
             breakpoint,
             regular_breakpoint,
@@ -937,6 +952,29 @@ impl WidgetRenderer {
                         vertical_flex_grow_weight(node)
                     },
                     flex_shrink: 1.0,
+                    ..Default::default()
+                };
+                self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
+            }
+            ViewKind::AdaptiveGrid { spec } => {
+                let children = node
+                    .children
+                    .iter()
+                    .map(|child| self.create_layout_node_in_parent(layout, child, false))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let style = FlexStyle {
+                    display: taffy::Display::Grid,
+                    grid_template_columns: vec![taffy::prelude::fr(1.0); spec.max_columns as usize],
+                    grid_auto_flow: taffy::style::GridAutoFlow::Row,
+                    grid_auto_rows: vec![taffy::prelude::auto()],
+                    size: LayoutSize {
+                        width: taffy::style::Dimension::percent(1.0),
+                        height: taffy::style::Dimension::auto(),
+                    },
+                    gap: taffy::geometry::Size {
+                        width: taffy::style::LengthPercentage::length(spec.spacing as f32),
+                        height: taffy::style::LengthPercentage::length(spec.spacing as f32),
+                    },
                     ..Default::default()
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
@@ -3285,6 +3323,7 @@ impl WidgetRenderer {
             | ViewKind::Scale { .. }
             | ViewKind::HoverAction { .. }
             | ViewKind::SyncScroll { .. }
+            | ViewKind::AdaptiveGrid { .. }
             | ViewKind::DragSource { .. }
             | ViewKind::DropTarget { .. }
             | ViewKind::ContextMenu { .. }

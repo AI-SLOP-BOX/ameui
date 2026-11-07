@@ -969,6 +969,13 @@ enum Widget {
         spacing: u32,
         children: Vec<Widget>,
     },
+    AdaptiveGrid {
+        min_item_width: u32,
+        max_item_width: Option<u32>,
+        max_columns: u32,
+        spacing: Expr,
+        children: Vec<Widget>,
+    },
     SettingsRow {
         label: String,
         label_width: u32,

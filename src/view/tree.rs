@@ -1,7 +1,7 @@
 use super::*;
 
 impl ViewTree {
-    pub const CURRENT_VERSION: u32 = 65;
+    pub const CURRENT_VERSION: u32 = 66;
 
     pub fn validate_version(&self) -> Result<(), UnsupportedViewTreeVersion> {
         if self.version == Self::CURRENT_VERSION {
@@ -703,7 +703,7 @@ impl ViewTree {
                 | ViewKind::DropTarget { .. }
                 | ViewKind::ContextMenu { .. }
                 | ViewKind::SelectionItem { .. } => (true, Some(1)),
-                ViewKind::ForEach => (true, None),
+                ViewKind::ForEach | ViewKind::AdaptiveGrid { .. } => (true, None),
                 ViewKind::Conditional { .. } => (true, Some(1)),
                 _ => (false, Some(0)),
             };

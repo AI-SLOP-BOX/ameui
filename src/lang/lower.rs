@@ -293,6 +293,37 @@ pub(super) fn lower_widget(
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
+        Widget::AdaptiveGrid {
+            min_item_width,
+            max_item_width,
+            max_columns,
+            spacing,
+            children,
+        } => {
+            let spacing = match evaluate(spacing, states)? {
+                Value::Int(value) => value as u32,
+                Value::Float(value) if value.is_finite() && (0.0..=256.0).contains(&value) => {
+                    value as u32
+                }
+                _ => return Err("AdaptiveGrid spacing must be a number 0-256".to_owned()),
+            };
+            let spec = crate::view::AdaptiveGridSpec {
+                min_item_width: *min_item_width,
+                max_item_width: *max_item_width,
+                max_columns: *max_columns,
+                spacing,
+            };
+            if !spec.is_valid() {
+                return Err("AdaptiveGrid parameters are outside the supported ranges".to_owned());
+            }
+            View::adaptive_grid(
+                spec,
+                children
+                    .iter()
+                    .map(|child| lower_widget(child, states, components, component_stack))
+                    .collect::<Result<Vec<_>, _>>()?,
+            )
+        }
         Widget::Grid {
             columns,
             spacing,
@@ -2973,6 +3004,37 @@ pub(super) fn validate_widget(
         Widget::SettingsCard { title, children } => {
             if title.trim().is_empty() || title.chars().count() > 256 {
                 return Err("SettingsCard title must contain 1–256 characters".to_owned());
+            }
+            for child in children {
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+        }
+        Widget::AdaptiveGrid {
+            min_item_width,
+            max_item_width,
+            max_columns,
+            children,
+            ..
+        } => {
+            let max_width_ok = max_item_width
+                .as_ref()
+                .is_none_or(|width| *width >= *min_item_width && *width <= 8192);
+            if !(1..=8192).contains(min_item_width)
+                || !max_width_ok
+                || !(1..=32).contains(max_columns)
+            {
+                return Err("AdaptiveGrid parameters are outside the supported ranges".to_owned());
             }
             for child in children {
                 validate_widget(

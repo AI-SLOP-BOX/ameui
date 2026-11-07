@@ -516,3 +516,85 @@ fn animated_frame_keeps_measurement_and_hit_bounds_in_sync() {
         .unwrap();
     assert_eq!(frame_and_button(&harness), (200.0, 80.0));
 }
+
+#[test]
+fn adaptive_grid_resolves_columns_from_the_container_width() {
+    use ame_ui::{lang::compile, view::AdaptiveGridSpec};
+
+    let source = r#"
+app AdaptiveGallery {
+  window { title: "Gallery" size: 900, 420 min_size: 320, 240 }
+  view {
+    AdaptiveGrid(min_item_width: 120, max_columns: 4, spacing: 12, max_item_width: 160) {
+      Card { Text("One") }
+      Card { Text("Two") }
+      Card { Text("Three") }
+      Card { Text("Four") }
+      Card { Text("Five") }
+    }
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("adaptive.ame", source).unwrap()),
+        Viewport {
+            width: 900,
+            height: 420,
+        },
+    )
+    .unwrap();
+    let grid_id = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::AdaptiveGrid { .. })
+    })
+    .expect("adaptive grid should exist");
+    // The report itself resolves the grid from the painted width.
+    let report = harness.measurement_report().unwrap();
+    let measured = report
+        .nodes
+        .iter()
+        .find(|node| node.id == grid_id)
+        .and_then(|node| node.adaptive_grid.as_ref())
+        .expect("adaptive grid should report resolved metrics");
+    assert_eq!(measured.columns, 4, "{measured:?}");
+    assert!(measured.item_width <= 160.0, "{measured:?}");
+
+    let width = harness.layout_metrics(grid_id).unwrap().bounds[2];
+    let metrics = ame_ui::layout::AdaptiveGridMetrics::resolve(width, 120, Some(160), 4, 12, 5)
+        .expect("valid spec");
+    // 900px wide shell minus chrome: four 120px-minimum columns fit; the
+    // optional 160px cap limits the resolved item width.
+    assert_eq!(metrics.columns, 4, "resolved metrics: {metrics:?}");
+
+    // Narrow the viewport: only two columns fit 2x120 + spacing.
+    harness
+        .resize(Viewport {
+            width: 320,
+            height: 420,
+        })
+        .unwrap();
+    let grid_id = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::AdaptiveGrid { .. })
+    })
+    .unwrap();
+    let width = harness.layout_metrics(grid_id).unwrap().bounds[2];
+    let metrics = ame_ui::layout::AdaptiveGridMetrics::resolve(width, 120, Some(160), 4, 12, 5)
+        .expect("valid spec");
+    assert_eq!(metrics.columns, 2, "narrow metrics: {metrics:?}");
+    let _ = AdaptiveGridSpec::default();
+}
+
+struct Preview(ame_ui::lang::AmeRuntime);
+
+impl App for Preview {
+    fn window_config(&self) -> ame_ui::app::WindowConfig {
+        self.0.window.clone()
+    }
+
+    fn theme(&self) -> Theme {
+        Theme::dark()
+    }
+
+    fn view(&mut self) -> View {
+        self.0.embedded_view().expect("preview app should compile")
+    }
+}

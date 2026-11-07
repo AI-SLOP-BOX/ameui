@@ -1260,6 +1260,35 @@ impl<A: App> UiTestHarness<A> {
                     }),
                 }
             });
+            let adaptive_grid = geometry.and_then(|geometry| {
+                let (min_item_width, max_item_width, max_columns, spacing, item_count) =
+                    match &node.kind {
+                        crate::view::ViewKind::AdaptiveGrid { spec } => (
+                            spec.min_item_width,
+                            spec.max_item_width,
+                            spec.max_columns,
+                            spec.spacing,
+                            node.children.len(),
+                        ),
+                        _ => return None,
+                    };
+                crate::layout::AdaptiveGridMetrics::resolve(
+                    geometry.bounds[2],
+                    min_item_width,
+                    max_item_width,
+                    max_columns,
+                    spacing,
+                    item_count,
+                )
+                .map(|metrics| AdaptiveGridMeasurement {
+                    available_width: geometry.bounds[2],
+                    columns: metrics.columns,
+                    item_width: metrics.item_width,
+                    used_width: metrics.used_width,
+                    trailing_space: metrics.trailing_space,
+                    exceeds_available_width: metrics.exceeds_available_width,
+                })
+            });
             let next_bounds = geometry.map(|metrics| metrics.bounds);
             let next_alignment_reference = if is_alignment_container(&node.kind) {
                 next_bounds.or(alignment_reference_bounds)
@@ -1279,7 +1308,7 @@ impl<A: App> UiTestHarness<A> {
                 visual_bounds: visual_bounds.get(&node.id).copied(),
                 animation: animation.or(inherited_animation),
                 animation_progress,
-                adaptive_grid: None,
+                adaptive_grid,
             });
             for child in &node.children {
                 visit(

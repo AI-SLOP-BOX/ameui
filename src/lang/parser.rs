@@ -3980,6 +3980,38 @@ impl Parser {
                     children,
                 })
             }
+            "AdaptiveGrid" => {
+                self.expect_symbol('(')?;
+                self.expect_keyword("min_item_width")?;
+                self.expect_symbol(':')?;
+                let min_item_width = self.take_u32("minimum adaptive-grid item width")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("max_columns")?;
+                self.expect_symbol(':')?;
+                let max_columns = self.take_u32("maximum adaptive-grid column count")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("spacing")?;
+                self.expect_symbol(':')?;
+                let spacing = self.take_u32("adaptive-grid spacing")?;
+                let max_item_width = if self.at_symbol(',') {
+                    self.expect_symbol(',')?;
+                    self.expect_keyword("max_item_width")?;
+                    self.expect_symbol(':')?;
+                    Some(self.take_u32("maximum adaptive-grid item width")?)
+                } else {
+                    None
+                };
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let children = self.parse_widget_block_children_after_open()?;
+                Ok(Widget::AdaptiveGrid {
+                    min_item_width,
+                    max_item_width,
+                    max_columns,
+                    spacing: Expr::Literal(Value::Int(spacing as i64)),
+                    children,
+                })
+            }
             "GridSpan" => {
                 self.expect_symbol('(')?;
                 let mut column = None;

@@ -5488,6 +5488,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
         ViewKind::Canvas { .. } => "Canvas",
         ViewKind::Offset { .. } => "Offset",
         ViewKind::HoverAction { .. } => "HoverAction",
+        ViewKind::AdaptiveGrid { .. } => "AdaptiveGrid",
         ViewKind::Material { .. } => "Material",
         ViewKind::PointerLighting { .. } => "PointerLighting",
         ViewKind::DragSource { .. } => "DragSource",

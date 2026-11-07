@@ -159,6 +159,13 @@ pub enum View {
         spacing: u32,
         children: Vec<View>,
     },
+    /// A grid whose column count adapts to the measured container width while
+    /// honoring the declared item bounds. Children keep stable identities so
+    /// reflow preserves node-scoped state.
+    AdaptiveGrid {
+        spec: AdaptiveGridSpec,
+        children: Vec<View>,
+    },
     /// Selects compact, regular, or wide children from this view's measured
     /// width. Children are retained in the tree so resize changes preserve identity.
     Responsive {
@@ -792,6 +799,39 @@ pub enum StackAxis {
     Horizontal,
 }
 
+/// Parent-width adaptive grid parameters. Column count resolves from the
+/// measured container width so wide windows show more, narrower items.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AdaptiveGridSpec {
+    pub min_item_width: u32,
+    pub max_item_width: Option<u32>,
+    pub max_columns: u32,
+    pub spacing: u32,
+}
+
+impl Default for AdaptiveGridSpec {
+    fn default() -> Self {
+        Self {
+            min_item_width: 160,
+            max_item_width: None,
+            max_columns: 8,
+            spacing: 12,
+        }
+    }
+}
+
+impl AdaptiveGridSpec {
+    pub fn is_valid(&self) -> bool {
+        (1..=8192).contains(&self.min_item_width)
+            && self
+                .max_item_width
+                .is_none_or(|width| width >= self.min_item_width && width <= 8192)
+            && (1..=32).contains(&self.max_columns)
+            && self.spacing <= 256
+    }
+}
+
 /// Timing for animating a controlled layout value when its target changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1106,6 +1146,15 @@ impl View {
     }
 
     /// Places children in equally sized grid columns with automatically sized rows.
+    /// Creates a parent-width adaptive grid. Columns resolve from the
+    /// measured width, bounded by `spec.max_columns`.
+    pub fn adaptive_grid(spec: AdaptiveGridSpec, children: impl IntoIterator<Item = View>) -> Self {
+        Self::AdaptiveGrid {
+            spec,
+            children: children.into_iter().collect(),
+        }
+    }
+
     pub fn grid(columns: u32, spacing: u32, children: impl IntoIterator<Item = View>) -> Self {
         Self::Grid {
             columns,
@@ -3043,6 +3092,9 @@ pub enum ViewKind {
     Grid {
         columns: u32,
         spacing: u32,
+    },
+    AdaptiveGrid {
+        spec: AdaptiveGridSpec,
     },
     Responsive {
         breakpoint: u32,

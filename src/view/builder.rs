@@ -439,6 +439,23 @@ pub(super) fn build_node(
                 )?],
             )
         }
+        View::AdaptiveGrid { spec, children } => {
+            if !spec.is_valid() {
+                return Err(ViewBuildError::InvalidTree(
+                    "adaptive grid parameters are outside the supported ranges".to_owned(),
+                ));
+            }
+            (
+                ViewKind::AdaptiveGrid { spec },
+                children
+                    .into_iter()
+                    .enumerate()
+                    .map(|(slot, child)| {
+                        build_node(child, next_id, actions, &identity.child_slot(slot as u32))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+            )
+        }
         View::Grid {
             columns,
             spacing,

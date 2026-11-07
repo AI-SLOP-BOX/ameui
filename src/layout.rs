@@ -210,6 +210,21 @@ impl LayoutTree {
         self.tree.set_style(node, style).map_err(Into::into)
     }
 
+    /// Replaces the node's column tracks with `count` equal fractions and
+    /// marks the grid dirty when the count changed.
+    pub fn set_grid_columns(&mut self, node: NodeId, count: usize) -> Result<bool, LayoutError> {
+        let tracks = vec![taffy::prelude::fr(1.0); count];
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        if style.grid_template_columns == tracks {
+            return Ok(false);
+        }
+        style.grid_template_columns = tracks;
+        self.tree
+            .set_style(node, style)
+            .map_err(LayoutError::from)?;
+        Ok(true)
+    }
+
     /// Pins a node to a measured height without allowing flex shrink.
     pub fn set_fixed_height(&mut self, node: NodeId, height: f32) -> Result<bool, LayoutError> {
         let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
@@ -281,3 +296,69 @@ pub use taffy::NodeId as LayoutNode;
 pub use taffy::geometry::Size as LayoutSize;
 /// Re-export Taffy's style vocabulary for constructing layout nodes.
 pub use taffy::{AlignItems, FlexDirection, JustifyContent, Style as FlexStyle, prelude::length};
+
+/// Runtime sizing decisions made by a parent-width adaptive grid.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AdaptiveGridMetrics {
+    /// Number of columns that satisfy the minimum item width.
+    pub columns: usize,
+    /// Width assigned to each item after applying the optional maximum.
+    pub item_width: f32,
+    /// Width occupied by the tracks and inter-item spacing.
+    pub used_width: f32,
+    /// Unused width after the final track, useful for intentional alignment.
+    pub trailing_space: f32,
+    /// True when even one minimum-width item cannot fit in the parent.
+    pub exceeds_available_width: bool,
+}
+
+impl AdaptiveGridMetrics {
+    /// Resolves columns and item widths from a measured parent width.
+    ///
+    /// Non-finite available widths fall back to one minimum-width column.
+    /// Invalid item bounds, column limits, or spacing return `None`.
+    pub fn resolve(
+        available_width: f32,
+        min_item_width: u32,
+        max_item_width: Option<u32>,
+        max_columns: u32,
+        spacing: u32,
+        item_count: usize,
+    ) -> Option<Self> {
+        if !(1..=8192).contains(&min_item_width)
+            || max_item_width.is_some_and(|width| width < min_item_width || width > 8192)
+            || !(1..=32).contains(&max_columns)
+            || spacing > 256
+        {
+            return None;
+        }
+
+        let min_width = f64::from(min_item_width);
+        let gap = f64::from(spacing);
+        let width = if available_width.is_finite() {
+            f64::from(available_width.max(0.0))
+        } else {
+            min_width
+        };
+        let fitting_columns = ((width + gap) / (min_width + gap).max(1.0))
+            .floor()
+            .max(1.0) as usize;
+        let columns = fitting_columns
+            .min(max_columns as usize)
+            .min(item_count.max(1));
+        let width_per_item =
+            ((width - gap * columns.saturating_sub(1) as f64) / columns as f64).max(min_width);
+        let item_width = max_item_width.map_or(width_per_item, |maximum| {
+            width_per_item.min(f64::from(maximum))
+        });
+        let used_width = item_width * columns as f64 + gap * columns.saturating_sub(1) as f64;
+
+        Some(Self {
+            columns,
+            item_width: item_width as f32,
+            used_width: used_width as f32,
+            trailing_space: (width - used_width).max(0.0) as f32,
+            exceeds_available_width: used_width > width,
+        })
+    }
+}
