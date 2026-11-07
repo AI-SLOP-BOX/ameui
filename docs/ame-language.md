@@ -1084,6 +1084,18 @@ cargo run --bin amec -- check examples/ame_keyed_catalog.ame
 cargo run --example rust_ame_hybrid
 ```
 
+`amec-lsp` speaks the Language Server Protocol over stdio: publish-on-type
+diagnostics, widget catalogue completion, hover, go-to-definition, the
+document symbol outline, component rename (declaration plus every call
+site), and whole-document formatting. Point any LSP client at
+`target/debug/amec-lsp` with `.ame` files to get editor integration:
+
+```sh
+cargo build --bin amec-lsp
+# example VS Code settings.json entry
+{ "ame.ame.server.path": "/abs/path/to/target/debug/amec-lsp" }
+```
+
 `amec new NAME --android` creates an Android Studio NativeActivity project.
 Use `--output DIR` to choose another destination. The Rust crate uses the Ame
 UI source checkout from which `amec` was built, so change its path dependency
