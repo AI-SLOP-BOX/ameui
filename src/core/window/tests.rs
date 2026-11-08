@@ -669,6 +669,7 @@ fn canvas_gesture_is_delivered_in_slot_local_logical_coordinates() {
 struct RecordingCanvasKeyboardApp {
     keys: Vec<crate::app::CanvasKeyEvent>,
     focus: Vec<bool>,
+    ime: Vec<crate::app::CanvasImeEvent>,
 }
 
 impl App for RecordingCanvasKeyboardApp {
@@ -688,6 +689,15 @@ impl App for RecordingCanvasKeyboardApp {
         self.keys.push(event);
         true
     }
+
+    fn on_canvas_ime_event(&mut self, _canvas_id: &str, event: crate::app::CanvasImeEvent) -> bool {
+        self.ime.push(event);
+        true
+    }
+
+    fn canvas_ime_cursor_area(&self, _canvas_id: &str) -> Option<(f64, f64, f64, f64)> {
+        Some((10.0, 20.0, 2.0, 16.0))
+    }
 }
 
 #[test]
@@ -697,6 +707,7 @@ fn canvas_pointer_focus_routes_keys_and_clears_when_clicking_outside() {
         RecordingCanvasKeyboardApp {
             keys: Vec::new(),
             focus: Vec::new(),
+            ime: Vec::new(),
         },
         state_context.clone(),
         state_context.view_state_store(),
@@ -741,6 +752,24 @@ fn canvas_pointer_focus_routes_keys_and_clears_when_clicking_outside() {
     }));
     assert_eq!(app.app.keys.len(), 1);
     assert_eq!(app.app.focus, [true]);
+
+    // IME preedit and commit route to the focused canvas slot.
+    assert!(app.dispatch_canvas_ime(&AmeEvent::ImePreedit {
+        text: "kana".to_owned(),
+        cursor_range: Some((0, 4)),
+    }));
+    assert!(app.dispatch_canvas_ime(&AmeEvent::ImeCommit("仮名".to_owned())));
+    assert_eq!(
+        app.app.ime,
+        vec![
+            crate::app::CanvasImeEvent::Preedit {
+                text: "kana".to_owned(),
+                cursor_range: Some((0, 4)),
+            },
+            crate::app::CanvasImeEvent::Commit("仮名".to_owned()),
+        ]
+    );
+
     assert!(app.dispatch_canvas_pointer(&AmeEvent::PointerUp {
         button: crate::event::PointerButton::Primary,
         x,

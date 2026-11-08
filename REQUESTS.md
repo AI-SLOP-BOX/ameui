@@ -172,15 +172,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - 🔶 固定高さ/アスペクト比 Canvas: 対応なし（未充足。`grow` で代替中）
 - ✅ バックグラウンドタスク汎用（充足）: `TaskManager` の task snapshot に `progress: Option<f32>`（`src/task.rs:61`）があり、`on_task_manager_ready` でホストに渡る。進捗/完了の公開形を確認済み
 
-## 2026-11-08 追加その5：Hirari slice27〜45 の採用で分かった残り
+## 2026-11-08 追加その5：Hirari slice27〜45 の採用で分かった残り（充足）
 
-> landed を採用して分かった新たな不整合・不足。受付は AmeUI 側で同日対応が進んでいる。
+> landed を採用して分かった新たな不整合・不足。全 5 項目を AmeUI 側で充足完了。
 
-- **カーソル型の再公開:** `canvas_cursor` は `winit::window::CursorIcon` を返すため、ホストがカーソルを返すだけで winit 依存を追加しなければならない（Hirari slice43 で実際に `winit` 依存を追加した）。ame_ui がカーソル型（または単純 enum）を再公開すると、ホストの依存が増えない。
-- **`draw_text` の省略（ellipsis）内蔵:** 最大幅を指定すると末尾 `…` で省略するオプションがなく、ホストが実測ループで自前実装している（Hirari `elide_text`）。DAW のクリップ名表示等で一般的に要る。
-- **`measure_text` の family パラメータ:** `draw_text` には `family` があるのに `measure_text` にはない。カスタムフォント指定時に実測幅と実描画が食い違う。
-- **テキスト縦方向の配置指定:** `draw_text` は行ボックス左上のみで、垂直中央/ベースライン指定がない。ホストが y オフセットを手計算している（Hirari のクリップ名・音名）。縦中央寄せ等の配置オプションがほしい。
-- **Canvas 内テキスト編集（IME 到達）:** `draw_text` は描画専用で、Canvas 上で直接テキスト編集（IME 合成・キャレット）をホストが行えない。フォーカス中 Canvas への IME 合成配信＋キャレット描画補助がほしい（DAW の歌詞オーバーレイ編集等）。
+- ✅ **カーソル型の再公開:** `winit::window::CursorIcon` を `ame_ui::CursorIcon` として再公開。ホストが `winit` に直接依存することなくカーソルを返せるように解決。
+- ✅ **`draw_text` の省略（ellipsis）内蔵:** `CanvasContext::elide_text` / `draw_text_in_rect` を追加。最大幅に合わせて末尾 `…` で省略。
+- ✅ **`measure_text` の family パラメータ:** `CanvasContext::measure_text(text, font_size, bounds, family: Option<&str>)` でカスタムフォント指定時も実描画と完全に一致した計測に対応。
+- ✅ **テキスト縦方向の配置指定:** `CanvasContext::draw_text_in_rect` および `CanvasTextVAlign` (Top, Center, Bottom) を追加。行ボックスの垂直中央/下揃えに対応。
+- ✅ **Canvas 内テキスト編集（IME 到達）:** `App::on_canvas_ime_event`（Preedit/Commit）、`App::canvas_ime_cursor_area`（変換候補枠アンカー）、`CanvasContext::draw_caret` & `CanvasCaret` によるキャレット描画補助を実装。フォーカス中の Canvas に対する IME 合成と編集を可能に。
 
 ## 2026-11-08 追加その4：Hirari slice16〜26 で踏んだ残り
 

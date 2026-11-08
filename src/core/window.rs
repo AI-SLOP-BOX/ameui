@@ -1736,6 +1736,46 @@ impl<A: App> AmeApplication<A> {
         consumed
     }
 
+    /// Delivers IME composition or committed text to a canvas slot that holds
+    /// pointer focus. Returning `true` consumes the event.
+    fn dispatch_canvas_ime(&mut self, event: &AmeEvent) -> bool {
+        let (ime_event, cancel_preedit) = match event {
+            AmeEvent::ImePreedit { text, cursor_range } => (
+                crate::app::CanvasImeEvent::Preedit {
+                    text: text.clone(),
+                    cursor_range: *cursor_range,
+                },
+                false,
+            ),
+            AmeEvent::ImeCommit(text) => (
+                crate::app::CanvasImeEvent::Commit(text.clone()),
+                text.is_empty(),
+            ),
+            _ => return false,
+        };
+        let Some(canvas_id) = self.canvas_pointer_focus.clone() else {
+            return false;
+        };
+        if self.widgets.canvas_bounds(&canvas_id).is_none() {
+            self.release_canvas_focus();
+            return false;
+        }
+        if self.widgets.focused_text_editable() {
+            return false;
+        }
+        let consumed = self.app.on_canvas_ime_event(&canvas_id, ime_event);
+        if consumed {
+            if cancel_preedit {
+                self.ime_composing = false;
+            }
+            if let Some(window) = self.window.clone() {
+                self.sync_ime_cursor_area(&window);
+                window.request_redraw();
+            }
+        }
+        consumed
+    }
+
     fn track_text_click(&mut self, x: f64, y: f64) -> u8 {
         let Some(field_id) = self.widgets.focused_text_field_id() else {
             self.last_text_click = None;
@@ -1803,6 +1843,9 @@ impl<A: App> AmeApplication<A> {
     fn release_canvas_focus(&mut self) {
         if let Some(previous) = self.canvas_pointer_focus.take() {
             self.app.on_canvas_focus_changed(&previous, false);
+            if let Some(window) = &self.window {
+                self.sync_ime_cursor_area(&window.clone());
+            }
         }
     }
 
@@ -2328,15 +2371,35 @@ impl<A: App> AmeApplication<A> {
                         });
                     }
                     if let Some(window) = &self.window {
-                        let focused = self.widgets.focused_text_editable();
+                        let text_focused = self.widgets.focused_text_editable();
+                        let canvas_focused = !text_focused
+                            && self.canvas_pointer_focus.as_ref().is_some_and(|canvas_id| {
+                                self.widgets.canvas_bounds(canvas_id).is_some()
+                                    && self.app.canvas_ime_cursor_area(canvas_id).is_some()
+                            });
+                        let focused = text_focused || canvas_focused;
                         window.set_ime_allowed(focused);
                         if focused {
                             window.set_ime_purpose(winit::window::ImePurpose::Normal);
-                            if let Some((x, y)) = self.widgets.ime_cursor_location() {
-                                let scale = valid_scale_factor(window.scale_factor());
+                            let scale = valid_scale_factor(window.scale_factor());
+                            if text_focused {
+                                if let Some((x, y)) = self.widgets.ime_cursor_location() {
+                                    window.set_ime_cursor_area(
+                                        PhysicalPosition::new(x * scale, y * scale),
+                                        PhysicalSize::new(scale.max(1.0), 24.0 * scale),
+                                    );
+                                }
+                            } else if canvas_focused
+                                && let Some(canvas_id) = &self.canvas_pointer_focus
+                                && let Some(bounds) = self.widgets.canvas_bounds(canvas_id)
+                                && let Some((lx, ly, lw, lh)) =
+                                    self.app.canvas_ime_cursor_area(canvas_id)
+                            {
+                                let window_x = (f64::from(bounds.x) + lx) * scale;
+                                let window_y = (f64::from(bounds.y) + ly) * scale;
                                 window.set_ime_cursor_area(
-                                    PhysicalPosition::new(x * scale, y * scale),
-                                    PhysicalSize::new(scale.max(1.0), 24.0 * scale),
+                                    PhysicalPosition::new(window_x, window_y),
+                                    PhysicalSize::new((lw * scale).max(1.0), (lh * scale).max(1.0)),
                                 );
                             }
                         }
@@ -2776,6 +2839,9 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             AmeEvent::ImeCommit(text) => {
+                if self.dispatch_canvas_ime(event) {
+                    return;
+                }
                 if text.is_empty() {
                     self.widgets.cancel_preedit();
                     if let Some(window) = self.window.clone() {
@@ -2790,6 +2856,9 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             AmeEvent::ImePreedit { text, cursor_range } => {
+                if self.dispatch_canvas_ime(event) {
+                    return;
+                }
                 if self.widgets.update_preedit(text.clone(), *cursor_range)
                     && let Some(window) = self.window.clone()
                 {
@@ -3758,18 +3827,44 @@ impl<A: App> AmeApplication<A> {
         should_activate
     }
 
+    fn canvas_ime_active(&self) -> bool {
+        let Some(canvas_id) = &self.canvas_pointer_focus else {
+            return false;
+        };
+        if self.widgets.canvas_bounds(canvas_id).is_none() {
+            return false;
+        }
+        self.app.canvas_ime_cursor_area(canvas_id).is_some()
+    }
+
     fn sync_ime_cursor_area(&mut self, window: &Window) {
-        let focused = self.widgets.focused_text_editable();
+        let text_focused = self.widgets.focused_text_editable();
+        let canvas_focused = !text_focused && self.canvas_ime_active();
+        let focused = text_focused || canvas_focused;
         window.set_ime_allowed(focused);
-        if focused {
-            window.set_ime_purpose(winit::window::ImePurpose::Normal);
+        if !focused {
+            return;
+        }
+        window.set_ime_purpose(winit::window::ImePurpose::Normal);
+        let scale = valid_scale_factor(window.scale_factor());
+        if text_focused {
             if let Some((x, y)) = self.widgets.ime_cursor_location() {
-                let scale = valid_scale_factor(window.scale_factor());
                 window.set_ime_cursor_area(
                     PhysicalPosition::new(x * scale, y * scale),
                     PhysicalSize::new(scale.max(1.0), 24.0 * scale),
                 );
             }
+        } else if canvas_focused
+            && let Some(canvas_id) = &self.canvas_pointer_focus
+            && let Some(bounds) = self.widgets.canvas_bounds(canvas_id)
+            && let Some((lx, ly, lw, lh)) = self.app.canvas_ime_cursor_area(canvas_id)
+        {
+            let window_x = (f64::from(bounds.x) + lx) * scale;
+            let window_y = (f64::from(bounds.y) + ly) * scale;
+            window.set_ime_cursor_area(
+                PhysicalPosition::new(window_x, window_y),
+                PhysicalSize::new((lw * scale).max(1.0), (lh * scale).max(1.0)),
+            );
         }
     }
 }

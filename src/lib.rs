@@ -24,9 +24,10 @@ pub mod view;
 pub mod widgets;
 
 pub use app::{
-    AppEventSender, CacheMetrics, CanvasBounds, CanvasContext, CanvasPointerEvent,
-    CanvasPointerKind, CanvasPointerPhase, CanvasTexture, FrameMetrics, NativeMenu, NativeMenuItem,
-    SystemTrayConfig, TrayMenuItem,
+    AppEventSender, CacheMetrics, CanvasBounds, CanvasCaret, CanvasContext, CanvasGestureEvent,
+    CanvasGestureKind, CanvasImeEvent, CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent,
+    CanvasPointerKind, CanvasPointerPhase, CanvasScrollEvent, CanvasTextVAlign, CanvasTexture,
+    FrameMetrics, NativeMenu, NativeMenuItem, SystemTrayConfig, TrayMenuItem,
 };
 pub use clipboard::{Clipboard, ClipboardImage};
 pub use event::{KeyModifiers, Shortcut};
@@ -39,3 +40,6 @@ pub use theme::Theme;
 pub use view::{
     AnimationSpec, Easing, OpacityView, TableColumn, TextContrast, TextRole, TextWeight, View,
 };
+/// Cursor types for `App::canvas_cursor`, re-exported so hosts do not need a
+/// direct winit dependency just to name a cursor.
+pub use winit::window::CursorIcon;

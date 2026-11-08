@@ -94,6 +94,19 @@ impl CanvasTexture {
     }
 }
 
+/// Vertical placement of a text line box inside a host canvas rectangle,
+/// used by `CanvasContext::draw_text_in_rect`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CanvasTextVAlign {
+    /// The line box's top edge sits at the rectangle's top (draw_text behavior).
+    #[default]
+    Top,
+    /// The line box is centered in the rectangle.
+    Center,
+    /// The line box's bottom edge sits at the rectangle's bottom.
+    Bottom,
+}
+
 /// GPU access available while an application records a Canvas slot.
 /// Textures must be created from this context's device to share the renderer.
 pub struct CanvasContext<'a> {
@@ -136,11 +149,39 @@ impl<'a> CanvasContext<'a> {
 
     /// Measures a single-line text run in logical pixels at this canvas slot's
     /// scale factor. Returns `(width, height)` where height covers the full
-    /// line box (about 1.35× the font size, matching built-in text).
-    pub fn measure_text(&self, text: &str, font_size: f32, bounds: &CanvasBounds) -> (f32, f32) {
+    /// line box (about 1.35× the font size, matching built-in text). Pass the
+    /// same `family` as `draw_text` so measurement matches the painted glyphs.
+    pub fn measure_text(
+        &self,
+        text: &str,
+        font_size: f32,
+        bounds: &CanvasBounds,
+        family: Option<&str>,
+    ) -> (f32, f32) {
         let scale = f64::from(bounds.scale_factor).max(0.1) as f32;
-        let (width_px, height_px) = measure_canvas_text(text, (font_size * scale).max(1.0));
+        let (width_px, height_px) = measure_canvas_text(text, (font_size * scale).max(1.0), family);
         (width_px as f32 / scale, height_px as f32 / scale)
+    }
+
+    /// Elides `text` with a trailing `…` so it fits `max_width` logical
+    /// pixels at `font_size`, measured with the same font `draw_text` uses.
+    /// Returns the text unchanged when it fits, an empty string for
+    /// non-positive widths, and at least `…` when nothing else fits.
+    pub fn elide_text(
+        &self,
+        text: &str,
+        max_width: f32,
+        font_size: f32,
+        bounds: &CanvasBounds,
+        family: Option<&str>,
+    ) -> String {
+        let scale = f64::from(bounds.scale_factor).max(0.1) as f32;
+        elide_canvas_text(
+            text,
+            max_width * scale,
+            (font_size * scale).max(1.0),
+            family,
+        )
     }
 
     /// Draws a single-line text run into a Canvas scene at logical canvas
@@ -178,6 +219,69 @@ impl<'a> CanvasContext<'a> {
         let transform =
             vello::kurbo::Affine::translate((x, y)) * vello::kurbo::Affine::scale(1.0 / scale);
         scene.draw_image(&vello::peniko::ImageBrush::new(image), transform);
+    }
+
+    /// Draws a single-line text run inside a logical rectangle: the text is
+    /// elided with `…` to fit `width`, and the line box is aligned vertically
+    /// within `height` per `valign`. This is the clip-name/label primitive —
+    /// hosts no longer need to hand-compute ellipses or baseline offsets.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_text_in_rect(
+        &self,
+        scene: &mut vello::Scene,
+        bounds: &CanvasBounds,
+        text: &str,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        font_size: f32,
+        color: vello::peniko::Color,
+        family: Option<&str>,
+        valign: CanvasTextVAlign,
+    ) {
+        let elided = self.elide_text(text, width as f32, font_size, bounds, family);
+        if elided.is_empty() {
+            return;
+        }
+        let line_height = f64::from(self.measure_text(&elided, font_size, bounds, family).1);
+        let offset_y = match valign {
+            CanvasTextVAlign::Top => 0.0,
+            CanvasTextVAlign::Center => (height - line_height) / 2.0,
+            CanvasTextVAlign::Bottom => height - line_height,
+        };
+        self.draw_text(
+            scene,
+            bounds,
+            &elided,
+            x,
+            y + offset_y,
+            font_size,
+            color,
+            family,
+        );
+    }
+
+    /// Draws a text caret line inside a Canvas scene at logical coordinates.
+    pub fn draw_caret(
+        &self,
+        scene: &mut vello::Scene,
+        caret: CanvasCaret,
+        color: vello::peniko::Color,
+    ) {
+        let rect = vello::kurbo::Rect::new(
+            caret.x,
+            caret.y,
+            caret.x + caret.width.max(1.0),
+            caret.y + caret.height.max(1.0),
+        );
+        scene.fill(
+            vello::peniko::Fill::NonZero,
+            vello::kurbo::Affine::IDENTITY,
+            color,
+            None,
+            &rect,
+        );
     }
 
     /// The same device used by Ame and Vello for this window.
@@ -401,6 +505,10 @@ pub(crate) fn rasterize_canvas_text(
     let mut buffer = Buffer::new(font_system, Metrics::new(font_size_px, line_height));
     buffer.set_size(Some(16_384.0), Some(line_height));
     buffer.set_text(text, &canvas_font_attrs(family), Shaping::Advanced, None);
+    // cosmic-text 0.19 no longer shapes in `set_text`; the borrowed-buffer
+    // helpers shape lazily, but the plain `Buffer::layout_runs` used here
+    // returns nothing until shaping is requested explicitly.
+    buffer.shape_until_scroll(font_system, false);
     let shaped_width = buffer
         .layout_runs()
         .map(|run| run.line_w)
@@ -445,7 +553,12 @@ pub(crate) fn rasterize_canvas_text(
 
 /// Measures one unwrapped text line without rasterizing it. Returns
 /// `(width_px, height_px)` in physical pixels for the given physical size.
-pub(crate) fn measure_canvas_text(text: &str, font_size_px: f32) -> (u32, u32) {
+/// `family` must match the rasterize call so measurement fits the glyphs.
+pub(crate) fn measure_canvas_text(
+    text: &str,
+    font_size_px: f32,
+    family: Option<&str>,
+) -> (u32, u32) {
     if text.is_empty() || !font_size_px.is_finite() || font_size_px <= 0.0 {
         return (0, 0);
     }
@@ -458,7 +571,8 @@ pub(crate) fn measure_canvas_text(text: &str, font_size_px: f32) -> (u32, u32) {
         Metrics::new(font_size_px, line_height),
     );
     buffer.set_size(Some(16_384.0), Some(line_height));
-    buffer.set_text(text, &canvas_font_attrs(None), Shaping::Advanced, None);
+    buffer.set_text(text, &canvas_font_attrs(family), Shaping::Advanced, None);
+    buffer.shape_until_scroll(&mut shared.font_system, false);
     let shaped_width = buffer
         .layout_runs()
         .map(|run| run.line_w)
@@ -470,6 +584,41 @@ pub(crate) fn measure_canvas_text(text: &str, font_size_px: f32) -> (u32, u32) {
         shaped_width.ceil().max(1.0) as u32,
         line_height.ceil().max(1.0) as u32,
     )
+}
+
+/// Elides `text` with a trailing `…` to fit `max_width_px` physical pixels,
+/// using the same shaping as `rasterize_canvas_text`. Binary-searches char
+/// boundaries for the longest fitting prefix; returns the text unchanged
+/// when it fits and at least `…` when even the ellipsis alone is too wide.
+pub(crate) fn elide_canvas_text(
+    text: &str,
+    max_width_px: f32,
+    font_size_px: f32,
+    family: Option<&str>,
+) -> String {
+    if text.is_empty() || !max_width_px.is_finite() || max_width_px <= 0.0 {
+        return String::new();
+    }
+    if f64::from(measure_canvas_text(text, font_size_px, family).0) <= f64::from(max_width_px) {
+        return text.to_owned();
+    }
+    let fits = |count: usize| -> bool {
+        let prefix: String = text.chars().take(count).collect();
+        let trial = format!("{prefix}…");
+        f64::from(measure_canvas_text(&trial, font_size_px, family).0) <= f64::from(max_width_px)
+    };
+    let total = text.chars().count();
+    let (mut lo, mut hi) = (0usize, total);
+    while lo < hi {
+        let mid = (lo + hi).div_ceil(2);
+        if fits(mid) {
+            lo = mid;
+        } else {
+            hi = mid - 1;
+        }
+    }
+    let prefix: String = text.chars().take(lo).collect();
+    format!("{prefix}…")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -587,6 +736,38 @@ pub struct CanvasKeyEvent {
     pub pressed: bool,
     pub repeat: bool,
     pub modifiers: crate::event::KeyModifiers,
+}
+
+/// An IME composition or commit event routed to a focused canvas slot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CanvasImeEvent {
+    /// In-progress composition update (preedit text and character range).
+    Preedit {
+        text: String,
+        cursor_range: Option<(usize, usize)>,
+    },
+    /// Text committed by the IME (or cleared on commit of empty text).
+    Commit(String),
+}
+
+/// Caret geometry and styling helper for in-canvas text editors.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CanvasCaret {
+    pub x: f64,
+    pub y: f64,
+    pub height: f64,
+    pub width: f64,
+}
+
+impl Default for CanvasCaret {
+    fn default() -> Self {
+        Self {
+            x: 0.0,
+            y: 0.0,
+            height: 16.0,
+            width: 1.5,
+        }
+    }
 }
 
 /// Timing and complexity data for a successfully presented frame.
@@ -1067,6 +1248,20 @@ pub trait App {
         false
     }
 
+    /// Receive IME preedit composition and committed text while a canvas
+    /// holds pointer focus. Returning `true` consumes the event.
+    fn on_canvas_ime_event(&mut self, _canvas_id: &str, _event: CanvasImeEvent) -> bool {
+        false
+    }
+
+    /// Declares the active text cursor / caret area for IME candidate window
+    /// positioning while a canvas holds pointer focus. Returning `Some((x, y, width, height))`
+    /// in slot-local logical coordinates enables system IME input and anchors the
+    /// candidate popup; returning `None` keeps standard canvas input without IME.
+    fn canvas_ime_cursor_area(&self, _canvas_id: &str) -> Option<(f64, f64, f64, f64)> {
+        None
+    }
+
     /// Declares the cursor icon to show while the pointer hovers a canvas
     /// slot (for example resize edges inside a timeline). Coordinates are
     /// window-logical pixels, matching the positions delivered through
@@ -1171,3 +1366,67 @@ pub fn run_with<A: App + 'static>(
 
 /// Vector geometry and colors available to app implementations.
 pub use vello::{kurbo, peniko};
+
+#[cfg(test)]
+mod canvas_text_tests {
+    use super::{elide_canvas_text, measure_canvas_text, rasterize_canvas_text};
+
+    #[test]
+    fn measure_matches_rasterize_for_the_same_family() {
+        let text = "Clip name 01";
+        let size = 22.0;
+        let measured = measure_canvas_text(text, size, None);
+        let (width, height, _) =
+            rasterize_canvas_text(text, size, [255, 255, 255, 255], None).expect("rasterizes");
+        assert_eq!(measured, (width, height));
+        // Naming the default family explicitly must measure identically to
+        // None, and the raster must agree with the measurement.
+        let family = crate::widgets::DEFAULT_UI_FONT_FAMILY;
+        assert_eq!(measure_canvas_text(text, size, Some(family)), measured);
+        let (family_width, family_height, _) =
+            rasterize_canvas_text(text, size, [255, 255, 255, 255], Some(family))
+                .expect("rasterizes with the explicit family");
+        assert_eq!((family_width, family_height), measured);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn measure_honors_a_different_family() {
+        // Menlo ships with macOS; its digits are wider than the UI font's.
+        let text = "0000000000";
+        let default = measure_canvas_text(text, 24.0, None).0;
+        let menlo = measure_canvas_text(text, 24.0, Some("Menlo")).0;
+        assert_ne!(default, menlo, "the family parameter must reach shaping");
+    }
+
+    #[test]
+    fn ellipsis_keeps_the_longest_fitting_prefix() {
+        let text = "A very long clip name that will not fit";
+        let size = 20.0;
+        let full = measure_canvas_text(text, size, None).0;
+        let max = full / 2;
+        let elided = elide_canvas_text(text, max as f32, size, None);
+        assert!(elided.ends_with('…'), "elided text ends with the ellipsis");
+        assert!(elided.chars().count() < text.chars().count());
+        let width = measure_canvas_text(&elided, size, None).0;
+        assert!(width <= max, "elided width {width} exceeds {max}");
+        // One more character would overflow: the kept prefix is maximal.
+        let kept = elided.chars().count() - 1;
+        let longer: String = text.chars().take(kept + 1).collect();
+        let trial = format!("{longer}…");
+        assert!(
+            measure_canvas_text(&trial, size, None).0 > max,
+            "a longer prefix must not fit"
+        );
+    }
+
+    #[test]
+    fn ellipsis_edge_cases() {
+        assert_eq!(elide_canvas_text("", 100.0, 20.0, None), "");
+        assert_eq!(elide_canvas_text("abc", 0.0, 20.0, None), "");
+        assert_eq!(elide_canvas_text("abc", -5.0, 20.0, None), "");
+        assert_eq!(elide_canvas_text("ab", 10_000.0, 20.0, None), "ab");
+        // Even the ellipsis alone is too wide: keep it as the minimum marker.
+        assert_eq!(elide_canvas_text("abcdef", 1.0, 20.0, None), "…");
+    }
+}
