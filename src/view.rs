@@ -2304,6 +2304,139 @@ pub fn MenuBar(menus: impl IntoIterator<Item = MenuBarMenu>) -> View {
     View::accessible(View::HStack(buttons), AccessibilityRole::Group, "MenuBar")
 }
 
+/// A node in a hierarchical tree view (REQ-263).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TreeNode {
+    pub id: String,
+    pub label: String,
+    pub children: Vec<TreeNode>,
+    pub icon: Option<String>,
+}
+
+impl TreeNode {
+    pub fn leaf(id: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            children: Vec::new(),
+            icon: None,
+        }
+    }
+
+    pub fn branch(
+        id: impl Into<String>,
+        label: impl Into<String>,
+        children: impl IntoIterator<Item = TreeNode>,
+    ) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            children: children.into_iter().collect(),
+            icon: None,
+        }
+    }
+
+    pub fn icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+}
+
+/// Flattened row representation of a tree node for virtualized display.
+struct FlattenedTreeRow {
+    id: String,
+    label: String,
+    depth: usize,
+    has_children: bool,
+    expanded: bool,
+    icon: Option<String>,
+}
+
+fn flatten_tree_nodes(
+    nodes: &[TreeNode],
+    expanded_ids: &HashSet<String>,
+    depth: usize,
+    output: &mut Vec<FlattenedTreeRow>,
+) {
+    for node in nodes {
+        let has_children = !node.children.is_empty();
+        let expanded = has_children && expanded_ids.contains(&node.id);
+        output.push(FlattenedTreeRow {
+            id: node.id.clone(),
+            label: node.label.clone(),
+            depth,
+            has_children,
+            expanded,
+            icon: node.icon.clone(),
+        });
+        if expanded {
+            flatten_tree_nodes(&node.children, expanded_ids, depth + 1, output);
+        }
+    }
+}
+
+/// Builds a virtualized hierarchical tree view (REQ-263).
+///
+/// Hierarchical tree structures (file explorer, layer tree, scene graph)
+/// are flattened into a bounded-memory `virtual_list` with indentation,
+/// toggle disclosure controls, node selection, and expand actions.
+#[allow(non_snake_case)]
+pub fn TreeView(
+    nodes: impl IntoIterator<Item = TreeNode>,
+    expanded_ids: impl IntoIterator<Item = impl Into<String>>,
+    height: u32,
+    row_height: u32,
+    toggle_action_id: impl Into<String>,
+    select_action_id: impl Into<String>,
+) -> View {
+    let nodes: Vec<TreeNode> = nodes.into_iter().collect();
+    let expanded_set: HashSet<String> = expanded_ids.into_iter().map(Into::into).collect();
+    let toggle_action = toggle_action_id.into();
+    let select_action = select_action_id.into();
+
+    let mut flattened = Vec::new();
+    flatten_tree_nodes(&nodes, &expanded_set, 0, &mut flattened);
+
+    let rows = flattened.into_iter().map(|item| {
+        let key = StableKey::String(item.id.clone());
+        let indent_width = (item.depth as u32) * 16;
+
+        let mut row_items = Vec::new();
+        if indent_width > 0 {
+            row_items.push(View::Spacer.frame(Some(indent_width), None));
+        }
+
+        if item.has_children {
+            let disclosure_symbol = if item.expanded { "⌄" } else { "›" };
+            row_items.push(View::Button(
+                ButtonView::new(disclosure_symbol)
+                    .small()
+                    .secondary()
+                    .action_id(&toggle_action)
+                    .action_value(item.id.clone()),
+            ));
+        } else {
+            row_items.push(View::Caption("  ".to_string()));
+        }
+
+        if let Some(icon) = item.icon {
+            row_items.push(View::Caption(icon));
+        }
+
+        let select_button = ButtonView::new(item.label)
+            .small()
+            .secondary()
+            .action_id(&select_action)
+            .action_value(item.id);
+        row_items.push(View::Button(select_button));
+
+        (key, View::HStack(row_items))
+    });
+
+    let virtual_body = View::virtual_list(height, row_height, 2, rows);
+    View::accessible(virtual_body, AccessibilityRole::Group, "TreeView")
+}
+
 /// Displays a controlled, keyboard-focusable checkbox with a change callback.
 #[allow(non_snake_case)]
 pub fn Checkbox(label: impl Into<String>, checked: bool) -> CheckboxView {

@@ -599,6 +599,30 @@ fn menu_bar_builds_and_conforms_to_schema() {
 }
 
 #[test]
+fn tree_view_builds_and_conforms_to_schema() {
+    let tree = crate::view::TreeView(
+        vec![
+            crate::view::TreeNode::branch(
+                "src",
+                "src",
+                vec![
+                    crate::view::TreeNode::leaf("main.rs", "main.rs").icon("📄"),
+                    crate::view::TreeNode::leaf("lib.rs", "lib.rs").icon("📄"),
+                ],
+            ),
+            crate::view::TreeNode::leaf("Cargo.toml", "Cargo.toml").icon("⚙️"),
+        ],
+        vec!["src"],
+        400,
+        28,
+        "tree.toggle",
+        "tree.select",
+    );
+    let built = tree.build().expect("tree view builds valid view tree");
+    validate_schema(&built.tree);
+}
+
+#[test]
 fn opacity_declarative_and_macro_builds() {
     let view_fade = View::Text("Hello".to_string()).fade_in(300, Easing::EaseInOut);
     let built = View::from(view_fade).build().expect("fade_in builds");

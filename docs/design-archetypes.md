@@ -121,3 +121,4 @@ AmeUI provides high-level composables in `src/view.rs` that embody these archety
 - **`amec export-assets`**: CLI command to extract and synchronize all SVG and raster graphics to local `assets/` directories (REQ-339).
 
 When writing `.ame` DSL or Rust view trees, compose these standard primitives rather than hardcoding manual coordinate offsets or raw SVG drawings.
+

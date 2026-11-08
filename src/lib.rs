@@ -40,7 +40,7 @@ pub use theme::Theme;
 pub use view::{
     AnimationSpec, AppHeroLauncher, Breadcrumb, BreadcrumbItem, Easing, HeroAction, HeroLink,
     MenuBar, MenuBarItem, MenuBarMenu, OpacityView, TableColumn, TextContrast, TextRole,
-    TextWeight, View,
+    TextWeight, TreeNode, TreeView, View,
 };
 /// Cursor types for `App::canvas_cursor`, re-exported so hosts do not need a
 /// direct winit dependency just to name a cursor.
