@@ -1010,7 +1010,11 @@ can opt into key bindings through `App::on_shortcut`.
   collide), a scrubbable playhead, and node-scoped pan/zoom. Dragging the
   ruler scrubs the playhead through the implicit binding update or a
   declared `action:`; dragging the track area pans; plain wheel pans and
-  Ctrl/⌘+wheel zooms around the cursor. Add `markers: list` to draw ruler
+  Ctrl/⌘+wheel zooms around the cursor; `zoom:` seeds the initial pixels
+  per second. A timeline is focusable (Tab or click): Left/Right step the
+  playhead by one ruler subdivision (Shift: a whole major tick), Home/End
+  jump to the start/end, and the view scrolls minimally to keep the
+  playhead visible. Add `markers: list` to draw ruler
   and track markers from a `List<Record>` binding whose records carry a
   numeric `time` field and a `String` `label`; add
   `loop_start: a, loop_end: b` and `selection_start: c, selection_end: d`

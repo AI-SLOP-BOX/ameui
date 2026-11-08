@@ -2267,6 +2267,14 @@ impl WidgetRenderer {
         self.measure_text_weighted(text, font_size, TextWeight::Regular)
     }
 
+    /// The ruler's reference label width and the minimum major-tick spacing
+    /// that keeps labels readable. Shared by the renderer and keyboard
+    /// stepping so both derive the same tick interval.
+    pub(super) fn timeline_ruler_metrics(&mut self) -> (f32, f64) {
+        let (label_width, _) = self.measure_text("00:00.0", self.theme.caption_font_size);
+        (label_width, (f64::from(label_width) + 24.0).max(64.0))
+    }
+
     fn measure_text_spaced(
         &mut self,
         text: &str,
@@ -3001,6 +3009,7 @@ impl WidgetRenderer {
                                 is_slider: kind == 2,
                                 is_split_pane: kind == 3,
                                 is_drag_source: kind == 4,
+                                is_timeline: false,
                             });
                         self.modal_focus_returns
                             .push((node.identity.clone(), focused_target));
@@ -3491,6 +3500,7 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: true,
                         is_drag_source: false,
+                        is_timeline: false,
                     });
                 }
                 for child in &node.children {
@@ -3692,6 +3702,7 @@ impl WidgetRenderer {
                                     is_slider: false,
                                     is_split_pane: false,
                                     is_drag_source: true,
+                                    is_timeline: false,
                                 });
                             }
                         }
@@ -4163,6 +4174,7 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: false,
                         is_drag_source: false,
+                        is_timeline: false,
                     });
                 }
                 if table_cell && !self.preserve_interaction_metadata {
@@ -4180,6 +4192,7 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: false,
                         is_drag_source: false,
+                        is_timeline: false,
                     });
                 }
                 if let ViewKind::TextWeighted { weight, .. } = &node.kind {
@@ -4445,6 +4458,7 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: false,
                         is_drag_source: false,
+                        is_timeline: false,
                     });
                 }
             }
@@ -4595,6 +4609,7 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: false,
                         is_drag_source: false,
+                        is_timeline: false,
                     });
                 }
             }
@@ -4889,6 +4904,7 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: false,
                         is_drag_source: false,
+                        is_timeline: false,
                     });
                 }
             }
@@ -5008,6 +5024,7 @@ impl WidgetRenderer {
                             is_slider: true,
                             is_split_pane: false,
                             is_drag_source: false,
+                            is_timeline: false,
                         });
                     }
                 }
@@ -5015,6 +5032,7 @@ impl WidgetRenderer {
             ViewKind::Timeline {
                 playhead,
                 duration,
+                zoom: declared_zoom,
                 height: declared_height,
                 ruler_height,
                 markers,
@@ -5026,7 +5044,13 @@ impl WidgetRenderer {
                 let width = bounds.size.width.max(120.0);
                 let total_height = (*declared_height as f32).min(bounds.size.height.max(32.0));
                 let ruler_h = (*ruler_height as f32).min(total_height);
-                let navigation = self.timeline_navigation(states, &node.identity, *duration, width);
+                let navigation = self.timeline_navigation(
+                    states,
+                    &node.identity,
+                    *duration,
+                    width,
+                    *declared_zoom,
+                );
                 let zoom = navigation.zoom;
                 let offset = navigation.offset;
                 let time_to_x =
@@ -5062,17 +5086,8 @@ impl WidgetRenderer {
                 // Adaptive tick spacing: the smallest step whose major label
                 // has room for its text plus margins.
                 let label_font = self.theme.caption_font_size;
-                let (label_width, _) = self.measure_text("00:00.0", label_font);
-                let min_major_px = (label_width + 24.0).max(64.0);
-                const TICK_STEPS: [f64; 15] = [
-                    0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 300.0,
-                    900.0, 1800.0,
-                ];
-                let step = TICK_STEPS
-                    .iter()
-                    .copied()
-                    .find(|step| *step * f64::from(zoom) >= f64::from(min_major_px))
-                    .unwrap_or(3600.0);
+                let (label_width, min_major_px) = self.timeline_ruler_metrics();
+                let step = timeline_major_tick_step(zoom, min_major_px);
                 let minor_step = step / 5.0;
                 let mut tick_time = (offset / minor_step).floor() * minor_step;
                 while tick_time <= offset + f64::from(width) / f64::from(zoom) {
@@ -5172,7 +5187,7 @@ impl WidgetRenderer {
                         ),
                     );
                     let (label_width, label_height) = self.measure_text(&marker.label, label_font);
-                    if label_width + 8.0 < min_major_px {
+                    if f64::from(label_width + 8.0) < min_major_px {
                         let flag = RoundedRect::new(
                             f64::from(marker_x + 2.0),
                             f64::from(y + 2.0),
@@ -5202,6 +5217,23 @@ impl WidgetRenderer {
                 }
 
                 // Playhead: a full-height line with a triangular ruler head.
+                let focused = self.focused_timeline.as_ref() == Some(&node.identity);
+                if focused {
+                    let focus = RoundedRect::new(
+                        f64::from(x + 1.0),
+                        f64::from(y + 1.0),
+                        f64::from(x + width - 1.0),
+                        f64::from(y + total_height - 1.0),
+                        4.0,
+                    );
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.5),
+                        Affine::IDENTITY,
+                        theme.focus_ring,
+                        None,
+                        &focus,
+                    );
+                }
                 let head_x = time_to_x(*playhead).clamp(x, x + width);
                 scene.stroke(
                     &vello::kurbo::Stroke::new(1.5),
@@ -5232,6 +5264,7 @@ impl WidgetRenderer {
                         identity: node.identity.clone(),
                         playhead: *playhead,
                         duration: *duration,
+                        zoom: *declared_zoom,
                         x,
                         y,
                         width,
@@ -5240,6 +5273,17 @@ impl WidgetRenderer {
                         disabled: *disabled,
                         clips: self.active_clips.clone(),
                     });
+                    if !disabled {
+                        self.focus_order.push(FocusTarget {
+                            id: node.id,
+                            identity: node.identity.clone(),
+                            is_text_field: false,
+                            is_slider: false,
+                            is_timeline: true,
+                            is_split_pane: false,
+                            is_drag_source: false,
+                        });
+                    }
                 }
             }
             ViewKind::Select {
@@ -5336,6 +5380,7 @@ impl WidgetRenderer {
                             is_slider: false,
                             is_split_pane: false,
                             is_drag_source: false,
+                            is_timeline: false,
                         });
                     }
                 }
@@ -5665,6 +5710,7 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: false,
                         is_drag_source: false,
+                        is_timeline: false,
                     });
                 }
                 let preview_label = if rating_preview { "★" } else { label };
@@ -5952,6 +5998,7 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: false,
                         is_drag_source: false,
+                        is_timeline: false,
                     });
                 }
                 let font_size = theme.body_font_size;
@@ -6371,6 +6418,7 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: false,
                         is_drag_source: false,
+                        is_timeline: false,
                     });
                 }
             }

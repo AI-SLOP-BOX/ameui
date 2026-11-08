@@ -2965,6 +2965,27 @@ impl<A: App> AmeApplication<A> {
             AmeEvent::Key {
                 key,
                 pressed: true,
+                repeat,
+                modifiers,
+                ..
+            } if !self.ime_composing
+                && !repeat
+                && !self.widgets.has_text_focus()
+                && matches!(key.as_str(), "Named(Home)" | "Named(End)") =>
+            {
+                if let Some((id, time)) = self
+                    .widgets
+                    .seek_focused_timeline(&mut self.view_state, key == "Named(Home)")
+                {
+                    self.notify_timeline_scrub(id, time);
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
                 modifiers,
                 ..
             } if !self.ime_composing
@@ -3036,6 +3057,15 @@ impl<A: App> AmeApplication<A> {
                     .adjust_focused_slider(direction, modifiers.shift)
                 {
                     self.notify_slider_change(id, value);
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if let Some((id, time)) = self.widgets.adjust_focused_timeline(
+                    &mut self.view_state,
+                    direction as f64,
+                    modifiers.shift,
+                ) {
+                    self.notify_timeline_scrub(id, time);
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }

@@ -2266,3 +2266,129 @@ fn canvas_geometry_changes_force_a_re_record_even_when_clean() {
         "the re-record must see the new slot geometry"
     );
 }
+
+#[test]
+fn timeline_keyboard_steps_follow_the_ruler_subdivision() {
+    let tree = View::Timeline(crate::view::TimelineView::new(10.0, 120.0, 96).zoom(120.0))
+        .frame(Some(480), Some(96))
+        .build()
+        .expect("timeline builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 600,
+                height: 200,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("timeline draws");
+
+    // Focus the timeline: it is the only focusable target in the tree.
+    renderer.move_focus(false);
+    let identity = renderer
+        .focused_timeline_identity()
+        .expect("tabbing must reach the timeline")
+        .clone();
+    let navigation = |states: &mut ViewStateStore| {
+        states
+            .state_for(&identity, crate::view::TimelineNavigation::default())
+            .expect("navigation state")
+            .get()
+    };
+
+    // At 120 px/s the ruler's major tick is 1s, so one keyboard step moves
+    // 1s / 5 = 0.2s. The playhead starts outside the 4s visible window, so
+    // the first step also scrolls it into view.
+    let (id, time) = renderer
+        .adjust_focused_timeline(&mut states, 1.0, false)
+        .expect("the focused timeline steps");
+    assert!((time - 10.2).abs() < 1e-6, "one step is 0.2s, got {time}");
+    let nav = navigation(&mut states);
+    assert!(
+        (nav.zoom - 120.0).abs() < 1e-6,
+        "declared zoom seeds the state"
+    );
+    assert!(
+        (nav.offset - 6.2).abs() < 1e-6,
+        "stepping past the right edge scrolls minimally, got {}",
+        nav.offset
+    );
+
+    // The coarse modifier moves a whole major tick instead of a subdivision.
+    let (_, coarse) = renderer
+        .adjust_focused_timeline(&mut states, 1.0, true)
+        .expect("coarse steps");
+    assert!(
+        (coarse - 11.2).abs() < 1e-6,
+        "a coarse step is 1s, got {coarse}"
+    );
+
+    // Stepping left inside the window leaves the offset alone.
+    let (_, back) = renderer
+        .adjust_focused_timeline(&mut states, -1.0, false)
+        .expect("left steps");
+    assert!((back - 11.0).abs() < 1e-6);
+    assert!((navigation(&mut states).offset - 7.2).abs() < 1e-6);
+
+    // Home jumps to zero and scrolls back; repeating it reports nothing.
+    let (home_id, start) = renderer
+        .seek_focused_timeline(&mut states, true)
+        .expect("home seeks");
+    assert_eq!(home_id, id);
+    assert!((start - 0.0).abs() < 1e-6);
+    assert!((navigation(&mut states).offset - 0.0).abs() < 1e-6);
+    assert!(renderer.seek_focused_timeline(&mut states, true).is_none());
+
+    // Repeated coarse steps accumulate exactly (1s is a binary-exact step)
+    // and clamp at the duration; stepping past the end reports nothing.
+    for _ in 0..120 {
+        renderer
+            .adjust_focused_timeline(&mut states, 1.0, true)
+            .expect("steps accumulate");
+    }
+    assert!(
+        renderer
+            .adjust_focused_timeline(&mut states, 1.0, true)
+            .is_none(),
+        "no step past the end"
+    );
+
+    // End from inside the duration jumps to the end and scrolls the window
+    // so the playhead stays visible at the right edge.
+    renderer
+        .adjust_focused_timeline(&mut states, -1.0, false)
+        .expect("step back inside");
+    let (_, end) = renderer
+        .seek_focused_timeline(&mut states, false)
+        .expect("end seeks");
+    assert!((end - 120.0).abs() < 1e-6);
+    assert!(
+        (navigation(&mut states).offset - 116.0).abs() < 1e-6,
+        "End scrolls to keep the playhead visible"
+    );
+
+    // Clicking elsewhere clears the keyboard focus; clicking the timeline
+    // focuses it again, and an unfocused timeline ignores arrow keys.
+    let bounds = renderer.timeline_bounds[0].clone();
+    assert!(renderer.set_focus_at(
+        f64::from(bounds.x + bounds.width + 10.0),
+        f64::from(bounds.y + 10.0)
+    ));
+    assert!(renderer.focused_timeline_identity().is_none());
+    assert!(
+        renderer
+            .adjust_focused_timeline(&mut states, 1.0, false)
+            .is_none(),
+        "an unfocused timeline ignores arrow keys"
+    );
+    assert!(renderer.set_focus_at(f64::from(bounds.x + 10.0), f64::from(bounds.y + 10.0)));
+    assert_eq!(renderer.focused_timeline_identity(), Some(&identity));
+}

@@ -380,6 +380,7 @@ struct FocusTarget {
     identity: crate::view::NodePath,
     is_text_field: bool,
     is_slider: bool,
+    is_timeline: bool,
     is_split_pane: bool,
     is_drag_source: bool,
 }
@@ -389,6 +390,7 @@ struct ModalFocusTarget {
     identity: crate::view::NodePath,
     is_text_field: bool,
     is_slider: bool,
+    is_timeline: bool,
     is_split_pane: bool,
     is_drag_source: bool,
 }
@@ -507,6 +509,7 @@ struct TimelineBounds {
     identity: crate::view::NodePath,
     playhead: f64,
     duration: f64,
+    zoom: f32,
     x: f32,
     y: f32,
     width: f32,
@@ -1295,6 +1298,7 @@ pub struct WidgetRenderer {
     caret_visible: bool,
     focused_button: Option<crate::view::NodePath>,
     focused_slider: Option<crate::view::NodePath>,
+    focused_timeline: Option<crate::view::NodePath>,
     focused_split_pane: Option<crate::view::NodePath>,
     focused_drag_source: Option<crate::view::NodePath>,
     pressed_button: Option<crate::view::NodePath>,
@@ -1489,6 +1493,7 @@ impl Default for WidgetRenderer {
             caret_visible: true,
             focused_button: None,
             focused_slider: None,
+            focused_timeline: None,
             focused_split_pane: None,
             focused_drag_source: None,
             pressed_button: None,
@@ -2237,6 +2242,7 @@ impl WidgetRenderer {
             .as_ref()
             .or(self.focused_button.as_ref())
             .or(self.focused_slider.as_ref())
+            .or(self.focused_timeline.as_ref())
             .or(self.focused_split_pane.as_ref())
             .or(self.focused_drag_source.as_ref());
         let focus = focused_identity
@@ -3229,14 +3235,19 @@ impl WidgetRenderer {
         identity: &crate::view::NodePath,
         duration: f64,
         width: f32,
+        declared_zoom: f32,
     ) -> crate::view::TimelineNavigation {
         let motion = states
             .state_for(identity, crate::view::TimelineNavigation::default())
             .map_err(|_| ())
             .unwrap_or_else(|_| unreachable!("state_for only fails on poisoned state"));
         let current = motion.get();
+        // A zero zoom marks an uninitialized state: seed it with the view's
+        // declared zoom so the first frame honors the declaration.
         let zoom = if current.zoom.is_finite() && current.zoom >= 0.1 {
             current.zoom
+        } else if declared_zoom.is_finite() && declared_zoom >= 0.1 {
+            declared_zoom
         } else {
             crate::view::DEFAULT_TIMELINE_ZOOM
         };
@@ -3278,8 +3289,13 @@ impl WidgetRenderer {
             let time = self.timeline_scrub_to(states, &target, x)?;
             Some((target.id, Some(time)))
         } else {
-            let navigation =
-                self.timeline_navigation(states, &target.identity, target.duration, target.width);
+            let navigation = self.timeline_navigation(
+                states,
+                &target.identity,
+                target.duration,
+                target.width,
+                target.zoom,
+            );
             self.active_timeline = Some((
                 target.identity.clone(),
                 TimelineDragMode::Pan {
@@ -3322,6 +3338,7 @@ impl WidgetRenderer {
                     &target.identity,
                     target.duration,
                     target.width,
+                    target.zoom,
                 );
                 let visible = f64::from(target.width) / f64::from(navigation.zoom);
                 let max_offset = (target.duration - visible).max(0.0);
@@ -3374,14 +3391,73 @@ impl WidgetRenderer {
         self.active_timeline = None;
     }
 
+    /// The focused timeline's identity path, for tests and focus checks.
+    pub fn focused_timeline_identity(&self) -> Option<&crate::view::NodePath> {
+        self.focused_timeline.as_ref()
+    }
+
+    /// Jumps the focused timeline's playhead to `0` (Home) or `duration` (End).
+    pub fn seek_focused_timeline(
+        &mut self,
+        states: &mut ViewStateStore,
+        to_start: bool,
+    ) -> Option<(ViewId, f64)> {
+        let identity = self.focused_timeline.as_ref()?.clone();
+        let index = self
+            .timeline_bounds
+            .iter()
+            .position(|bounds| bounds.identity == identity)?;
+        let (id, duration, width, playhead, bounds_zoom) = {
+            let bounds = self.timeline_bounds.get(index)?;
+            if bounds.disabled {
+                return None;
+            }
+            (
+                bounds.id,
+                bounds.duration,
+                bounds.width,
+                bounds.playhead,
+                bounds.zoom,
+            )
+        };
+        let target = if to_start { 0.0 } else { duration };
+        if target == playhead {
+            return None;
+        }
+        // Keep the playhead inside the visible window after the jump.
+        let navigation = self.timeline_navigation(states, &identity, duration, width, bounds_zoom);
+        let visible = f64::from(width) / f64::from(navigation.zoom);
+        let desired = if to_start { 0.0 } else { duration - visible };
+        let clamped_offset = desired.clamp(0.0, (duration - visible).max(0.0));
+        if let Ok(motion) = states
+            .state_for(&identity, crate::view::TimelineNavigation::default())
+            .map_err(|error| error.to_string())
+        {
+            motion.set(crate::view::TimelineNavigation {
+                zoom: navigation.zoom,
+                offset: clamped_offset,
+            });
+        }
+        if let Some(bounds) = self.timeline_bounds.get_mut(index) {
+            bounds.playhead = target;
+        }
+        self.invalidate_paint_cache();
+        Some((id, target))
+    }
+
     fn timeline_scrub_to(
         &mut self,
         states: &mut ViewStateStore,
         target: &TimelineBounds,
         x: f64,
     ) -> Option<f64> {
-        let navigation =
-            self.timeline_navigation(states, &target.identity, target.duration, target.width);
+        let navigation = self.timeline_navigation(
+            states,
+            &target.identity,
+            target.duration,
+            target.width,
+            target.zoom,
+        );
         let local = (x - f64::from(target.x)).max(0.0);
         let time = (navigation.offset + local / f64::from(navigation.zoom)).min(target.duration);
         if let Some(bounds) = self
@@ -3419,8 +3495,13 @@ impl WidgetRenderer {
         else {
             return false;
         };
-        let navigation =
-            self.timeline_navigation(states, &target.identity, target.duration, target.width);
+        let navigation = self.timeline_navigation(
+            states,
+            &target.identity,
+            target.duration,
+            target.width,
+            target.zoom,
+        );
         let visible = f64::from(target.width) / f64::from(navigation.zoom);
         let max_offset = (target.duration - visible).max(0.0);
         let next = if zoom_modifier {
@@ -3924,10 +4005,12 @@ impl WidgetRenderer {
                 self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
                 self.focused_button = (!target.is_text_field
                     && !target.is_slider
+                    && !target.is_timeline
                     && !target.is_split_pane
                     && !target.is_drag_source)
                     .then(|| target.identity.clone());
                 self.focused_slider = target.is_slider.then(|| target.identity.clone());
+                self.focused_timeline = target.is_timeline.then(|| target.identity.clone());
                 self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
                 self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
                 self.caret_visible = true;
@@ -3976,6 +4059,14 @@ impl WidgetRenderer {
                 .any(|slider| &slider.identity == path && !slider.disabled)
         }) {
             self.focused_slider = None;
+        }
+        if self.focused_timeline.as_ref().is_some_and(|path| {
+            !self
+                .timeline_bounds
+                .iter()
+                .any(|timeline| &timeline.identity == path && !timeline.disabled)
+        }) {
+            self.focused_timeline = None;
         }
         if self.focused_split_pane.as_ref().is_some_and(|path| {
             !self
@@ -4315,6 +4406,16 @@ impl WidgetRenderer {
             .filter_map(|index| self.slider_bounds.get(index))
             .find(|slider| !slider.disabled && contains_slider(slider, x, y))
             .map(|slider| slider.identity.clone());
+        let next_timeline = self
+            .timeline_bounds
+            .iter()
+            .rev()
+            .find(|bounds| {
+                !bounds.disabled
+                    && contains_timeline(bounds, x, y)
+                    && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+            })
+            .map(|bounds| bounds.identity.clone());
         let next_split_pane = self
             .split_pane_hit_index
             .candidates(
@@ -4350,6 +4451,7 @@ impl WidgetRenderer {
         let changed = self.focused_text_field != next
             || self.focused_button != next_button
             || self.focused_slider != next_slider
+            || self.focused_timeline != next_timeline
             || self.focused_split_pane != next_split_pane
             || self.focused_drag_source != next_drag_source;
         self.focused_text_field = next;
@@ -4358,6 +4460,7 @@ impl WidgetRenderer {
         }
         self.focused_button = next_button;
         self.focused_slider = next_slider;
+        self.focused_timeline = next_timeline;
         self.focused_split_pane = next_split_pane;
         self.focused_drag_source = next_drag_source;
         if let Some(field) = self
@@ -4393,6 +4496,7 @@ impl WidgetRenderer {
             .as_ref()
             .or(self.focused_button.as_ref())
             .or(self.focused_slider.as_ref())
+            .or(self.focused_timeline.as_ref())
             .or(self.focused_split_pane.as_ref())
             .or(self.focused_drag_source.as_ref());
         let index = current.and_then(|identity| {
@@ -4411,10 +4515,12 @@ impl WidgetRenderer {
         self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
         self.focused_button = (!target.is_text_field
             && !target.is_slider
+            && !target.is_timeline
             && !target.is_split_pane
             && !target.is_drag_source)
             .then(|| target.identity.clone());
         self.focused_slider = target.is_slider.then(|| target.identity.clone());
+        self.focused_timeline = target.is_timeline.then(|| target.identity.clone());
         self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
         self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
         if target.is_text_field
@@ -4492,6 +4598,7 @@ impl WidgetRenderer {
             .as_ref()
             .or(self.focused_button.as_ref())
             .or(self.focused_slider.as_ref())
+            .or(self.focused_timeline.as_ref())
             .or(self.focused_split_pane.as_ref())
             .or(self.focused_drag_source.as_ref())
             .cloned();
@@ -4531,10 +4638,12 @@ impl WidgetRenderer {
         self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
         self.focused_button = (!target.is_text_field
             && !target.is_slider
+            && !target.is_timeline
             && !target.is_split_pane
             && !target.is_drag_source)
             .then(|| target.identity.clone());
         self.focused_slider = target.is_slider.then(|| target.identity.clone());
+        self.focused_timeline = target.is_timeline.then(|| target.identity.clone());
         self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
         self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
         self.ensure_focus_visible(&target.identity);
@@ -4559,6 +4668,7 @@ impl WidgetRenderer {
             .as_ref()
             .or(self.focused_button.as_ref())
             .or(self.focused_slider.as_ref())
+            .or(self.focused_timeline.as_ref())
             .or(self.focused_split_pane.as_ref())
             .or(self.focused_drag_source.as_ref())?
             .clone();
@@ -4614,6 +4724,7 @@ impl WidgetRenderer {
         self.focused_text_field = None;
         self.focused_button = Some(identity.clone());
         self.focused_slider = None;
+        self.focused_timeline = None;
         self.focused_split_pane = None;
         self.focused_drag_source = None;
         self.ensure_focus_visible(&identity);
@@ -4639,6 +4750,7 @@ impl WidgetRenderer {
             .as_ref()
             .or(self.focused_button.as_ref())
             .or(self.focused_slider.as_ref())
+            .or(self.focused_timeline.as_ref())
             .or(self.focused_split_pane.as_ref())
             .or(self.focused_drag_source.as_ref())
             .cloned()
@@ -4754,10 +4866,12 @@ impl WidgetRenderer {
         self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
         self.focused_button = (!target.is_text_field
             && !target.is_slider
+            && !target.is_timeline
             && !target.is_split_pane
             && !target.is_drag_source)
             .then(|| target.identity.clone());
         self.focused_slider = target.is_slider.then(|| target.identity.clone());
+        self.focused_timeline = target.is_timeline.then(|| target.identity.clone());
         self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
         self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
         if target.is_text_field
@@ -6221,6 +6335,72 @@ impl WidgetRenderer {
         (drag.target_identity == *identity).then_some(drag.position)
     }
 
+    /// Steps the focused timeline's playhead by one ruler subdivision in the
+    /// given direction (a whole major tick when `coarse`) and clamps to
+    /// `0..=duration`. Returns the new time.
+    pub fn adjust_focused_timeline(
+        &mut self,
+        states: &mut ViewStateStore,
+        direction: f64,
+        coarse: bool,
+    ) -> Option<(ViewId, f64)> {
+        let identity = self.focused_timeline.as_ref()?.clone();
+        let index = self
+            .timeline_bounds
+            .iter()
+            .position(|bounds| bounds.identity == identity)?;
+        let (id, duration, width, playhead, bounds_zoom) = {
+            let bounds = self.timeline_bounds.get(index)?;
+            if bounds.disabled {
+                return None;
+            }
+            (
+                bounds.id,
+                bounds.duration,
+                bounds.width,
+                bounds.playhead,
+                bounds.zoom,
+            )
+        };
+        let navigation = self.timeline_navigation(states, &identity, duration, width, bounds_zoom);
+        // One keyboard step is one rendered ruler subdivision (major/5), or
+        // a whole major tick with the coarse modifier, matching the ruler.
+        let (_, min_major_px) = self.timeline_ruler_metrics();
+        let major = timeline_major_tick_step(navigation.zoom, min_major_px);
+        let step = if coarse { major } else { major / 5.0 };
+        let next = (playhead + direction.signum() * step).clamp(0.0, duration);
+        if next == playhead {
+            return None;
+        }
+        // Keep the playhead inside the visible window: scroll minimally when
+        // a step crosses an edge, leaving the offset alone otherwise.
+        let visible = f64::from(width) / f64::from(navigation.zoom);
+        let max_offset = (duration - visible).max(0.0);
+        let offset = if next < navigation.offset {
+            next
+        } else if next > navigation.offset + visible {
+            next - visible
+        } else {
+            navigation.offset
+        }
+        .clamp(0.0, max_offset);
+        if offset != navigation.offset
+            && let Ok(motion) = states
+                .state_for(&identity, crate::view::TimelineNavigation::default())
+                .map_err(|error| error.to_string())
+        {
+            motion.set(crate::view::TimelineNavigation {
+                zoom: navigation.zoom,
+                offset,
+            });
+        }
+        if let Some(bounds) = self.timeline_bounds.get_mut(index) {
+            bounds.playhead = next;
+        }
+        self.invalidate_paint_cache();
+        Some((id, next))
+    }
+
     pub fn adjust_focused_slider(&mut self, direction: f32, coarse: bool) -> Option<(ViewId, f32)> {
         let identity = self.focused_slider.as_ref()?;
         let index = self.slider_identity_index.index_of(
@@ -6407,6 +6587,20 @@ fn contains_timeline(bounds: &TimelineBounds, x: f64, y: f64) -> bool {
         && y >= f64::from(bounds.y)
         && x < f64::from(bounds.x + bounds.width)
         && y < f64::from(bounds.y + bounds.height)
+}
+
+/// The ruler's major tick interval: the smallest step whose label fits at
+/// the current zoom. Shared by the renderer and keyboard stepping so arrow
+/// keys move exactly one rendered subdivision.
+pub(crate) fn timeline_major_tick_step(zoom: f32, min_major_px: f64) -> f64 {
+    const TICK_STEPS: [f64; 15] = [
+        0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 300.0, 900.0, 1800.0,
+    ];
+    TICK_STEPS
+        .iter()
+        .copied()
+        .find(|step| *step * f64::from(zoom) >= min_major_px)
+        .unwrap_or(3600.0)
 }
 
 fn paint_asset_placeholder(
