@@ -188,6 +188,9 @@ accordion     = "Accordion" "(" string ["," "expanded" ":" expression] ")" "{" w
 stepper       = "Stepper" "(" identifier "," "step" ":" number "," "min" ":" number ","
                 "max" ":" number ["," "action" ":" identifier] ")"
 pagination    = "Pagination" "(" identifier "," identifier ["," "action" ":" identifier] ")"
+timeline      = "Timeline" "(" identifier "," "duration" ":" number
+                ["," "height" ":" integer] ["," "ruler_height" ":" integer]
+                ["," "zoom" ":" number] ["," "action" ":" identifier] ")"
 adaptive-grid = "AdaptiveGrid" "(" "min_item_width" ":" integer ","
                 "max_columns" ":" integer "," "spacing" ":" expression
                 ["," "max_item_width" ":" integer] ")" "{" widget* "}"
@@ -1002,6 +1005,14 @@ can opt into key bindings through `App::on_shortcut`.
   compact ◀ page/total ▶ pager. The arrows deliver `page-1`/`page+1` clamped
   to `1..=total` through the implicit binding update, or a declared `action:`
   for host-driven flows.
+- `Timeline(playhead, duration: 90, height: 96)` binds a Float state to a
+  time axis with adaptive ruler ticks (M:SS labels chosen so labels never
+  collide), a scrubbable playhead, and node-scoped pan/zoom. Dragging the
+  ruler scrubs the playhead through the implicit binding update or a
+  declared `action:`; dragging the track area pans; plain wheel pans and
+  Ctrl/⌘+wheel zooms around the cursor. Markers, loop regions, and
+  selection bands are currently Rust-only (`TimelineView::markers`,
+  `.loop_region(start, end)`, `.selection(start, end)`).
 - `Accordion("Details", expanded: false) { ... }` renders a collapsible
   section: clicking the header toggles the single body child. The open state
   is node-scoped, so sibling sections stay independent; `expanded:` seeds the

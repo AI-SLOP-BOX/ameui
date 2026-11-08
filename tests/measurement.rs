@@ -1272,3 +1272,152 @@ fn canvas_slots_honor_declared_fixed_heights() {
     assert_eq!(heights[0], ("waveform".to_owned(), 168.0));
     assert_eq!(heights[1], ("minimap".to_owned(), 48.0));
 }
+
+#[test]
+fn timeline_scrub_updates_the_bound_playhead() {
+    let source = r#"
+app Editor {
+  window { title: "Editor" size: 520, 300 min_size: 320, 240 }
+  bind playhead: Float = 0.0;
+  view {
+    Timeline(playhead, duration: 90, height: 96)
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("editor.ame", source).unwrap()),
+        Viewport {
+            width: 520,
+            height: 300,
+        },
+    )
+    .unwrap();
+    let timeline = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::Timeline { .. })
+    })
+    .expect("timeline should exist");
+    let bounds = harness.layout_metrics(timeline).unwrap().bounds;
+    let slot_x = f64::from(bounds[0]);
+    let ruler_y = f64::from(bounds[1] + 10.0);
+
+    fn playhead(harness: &UiTestHarness<Preview>) -> f64 {
+        match harness.app().0.state("playhead").cloned() {
+            Some(ame_ui::lang::Value::Float(value)) => value,
+            other => panic!("playhead should stay a Float, got {other:?}"),
+        }
+    }
+    assert_eq!(playhead(&harness), 0.0);
+
+    // With the default 60 px/s zoom and no pan offset, a click 60px into the
+    // ruler scrubs to 1.0s.
+    harness.click_at(slot_x + 60.0, ruler_y).unwrap();
+    assert!(
+        (playhead(&harness) - 1.0).abs() < 1e-6,
+        "the ruler click must scrub the playhead to 1.0s: {}",
+        playhead(&harness)
+    );
+}
+
+#[test]
+fn timeline_pan_then_scrub_accounts_for_the_offset() {
+    let source = r#"
+app Editor {
+  window { title: "Editor" size: 520, 300 min_size: 320, 240 }
+  bind playhead: Float = 0.0;
+  view {
+    Timeline(playhead, duration: 90, height: 96)
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("editor.ame", source).unwrap()),
+        Viewport {
+            width: 520,
+            height: 300,
+        },
+    )
+    .unwrap();
+    let timeline = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::Timeline { .. })
+    })
+    .expect("timeline should exist");
+    let bounds = harness.layout_metrics(timeline).unwrap().bounds;
+    let (slot_x, center_y) = (f64::from(bounds[0]), f64::from(bounds[1] + 60.0));
+
+    // Plain wheel pans the track: -60px moves the offset forward 1s at the
+    // default 60 px/s zoom.
+    assert!(
+        harness
+            .scroll_timeline_at(slot_x + 30.0, center_y, -60.0, 0.0, false)
+            .unwrap(),
+        "the timeline must consume plain wheel input for panning"
+    );
+
+    // A ruler click 60px in now lands at offset 1s + local 1s = 2s.
+    harness
+        .click_at(slot_x + 60.0, f64::from(bounds[1] + 10.0))
+        .unwrap();
+    let playhead = match harness.app().0.state("playhead").cloned() {
+        Some(ame_ui::lang::Value::Float(value)) => value,
+        other => panic!("playhead should stay a Float, got {other:?}"),
+    };
+    assert!(
+        (playhead - 2.0).abs() < 1e-6,
+        "the scrub must account for the pan offset: {playhead}"
+    );
+}
+
+#[test]
+fn timeline_modifier_wheel_zooms_around_the_cursor() {
+    let source = r#"
+app Editor {
+  window { title: "Editor" size: 520, 300 min_size: 320, 240 }
+  bind playhead: Float = 0.0;
+  view {
+    Timeline(playhead, duration: 90, height: 96)
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("editor.ame", source).unwrap()),
+        Viewport {
+            width: 520,
+            height: 300,
+        },
+    )
+    .unwrap();
+    let timeline = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::Timeline { .. })
+    })
+    .expect("timeline should exist");
+    let bounds = harness.layout_metrics(timeline).unwrap().bounds;
+
+    // Zoom in around the 60px mark: the time under the cursor must stay put,
+    // so the same pixel afterwards maps to the same time.
+    assert!(
+        harness
+            .scroll_timeline_at(
+                f64::from(bounds[0]) + 60.0,
+                f64::from(bounds[1]) + 60.0,
+                0.0,
+                -80.0,
+                true
+            )
+            .unwrap(),
+        "the timeline must consume modifier wheel input for zooming"
+    );
+
+    // After zooming in by ~20%, clicking at the same ruler pixel scrubs the
+    // same time as before the zoom (1.0s at the default 60px/s).
+    harness
+        .click_at(f64::from(bounds[0]) + 60.0, f64::from(bounds[1] + 10.0))
+        .unwrap();
+    let playhead = match harness.app().0.state("playhead").cloned() {
+        Some(ame_ui::lang::Value::Float(value)) => value,
+        other => panic!("playhead should stay a Float, got {other:?}"),
+    };
+    assert!(
+        (playhead - 1.0).abs() < 0.05,
+        "zoom must keep the anchored time under the cursor: {playhead}"
+    );
+}

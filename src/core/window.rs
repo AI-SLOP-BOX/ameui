@@ -1097,6 +1097,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 if let Some((id, value)) = self.widgets.end_slider_drag() {
                     self.notify_slider_release(id, value);
                 }
+                self.widgets.cancel_timeline_drag();
                 self.widgets.end_split_pane_drag();
                 self.widgets.cancel_pointer_drag();
                 self.selecting_text = false;
@@ -1301,6 +1302,12 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                             window.request_redraw();
                         }
                     }
+                    if let Some((id, Some(time))) =
+                        self.widgets
+                            .update_timeline_drag(&mut self.view_state, *x, *y)
+                    {
+                        self.notify_timeline_scrub(id, time);
+                    }
                     if let Some((id, value)) = self.widgets.update_slider_drag(*x, *y) {
                         self.notify_slider_change(id, value);
                     }
@@ -1347,6 +1354,8 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     if self.dispatch_canvas_scroll(&ame_event) {
                         // The canvas under the pointer consumed the wheel;
                         // underlying scroll containers must not also scroll.
+                    } else if self.dispatch_timeline_scroll(&ame_event) {
+                        // A timeline consumed the wheel (pan or modifier zoom).
                     } else if let Some((x, y)) = self.pointer_position {
                         let (x, y) = (x / scale_factor, y / scale_factor);
                         let inspector_scrolled = self.app.show_layout_inspector_overlay()
@@ -1572,6 +1581,40 @@ impl<A: App> AmeApplication<A> {
             }
         }
         self.widgets.cursor_icon_at(x, y)
+    }
+
+    /// Delivers wheel input to a timeline under the pointer before scroll
+    /// containers scroll: plain wheel pans, Ctrl/⌘+wheel zooms in place.
+    fn dispatch_timeline_scroll(&mut self, event: &AmeEvent) -> bool {
+        let AmeEvent::Scroll { delta_x, delta_y } = event else {
+            return false;
+        };
+        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.last_touch_position)
+        else {
+            return false;
+        };
+        let scale = self
+            .window
+            .as_ref()
+            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()));
+        let (x, y) = (pointer_x / scale, pointer_y / scale);
+        let zoom_modifier =
+            self.modifiers.control || self.modifiers.super_key || self.modifiers.alt;
+        if self.widgets.scroll_timeline_at(
+            &mut self.view_state,
+            x,
+            y,
+            *delta_x,
+            *delta_y,
+            zoom_modifier,
+        ) {
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+            true
+        } else {
+            false
+        }
     }
 
     /// Delivers scroll-wheel input to a canvas under the pointer before any
@@ -1818,6 +1861,7 @@ impl<A: App> AmeApplication<A> {
         if let Some((id, value)) = self.widgets.end_slider_drag() {
             self.notify_slider_release(id, value);
         }
+        self.widgets.cancel_timeline_drag();
         self.widgets.end_split_pane_drag();
         self.widgets.cancel_pointer_drag();
         if let Some(window) = &self.window {
@@ -1838,6 +1882,7 @@ impl<A: App> AmeApplication<A> {
         if let Some((id, value)) = self.widgets.end_slider_drag() {
             self.notify_slider_release(id, value);
         }
+        self.widgets.cancel_timeline_drag();
         self.widgets.end_split_pane_drag();
         self.widgets.cancel_pointer_drag();
         self.widgets.cancel_button_press();
@@ -2486,6 +2531,13 @@ impl<A: App> AmeApplication<A> {
                 } else {
                     self.widgets.begin_overlay_dismiss(*x, *y);
                     self.widgets.release_focused_button();
+                    let timeline_drag =
+                        self.widgets
+                            .begin_timeline_drag(&mut self.view_state, *x, *y);
+                    if let Some((id, Some(time))) = timeline_drag {
+                        self.notify_timeline_scrub(id, time);
+                    }
+                    let timeline_drag_started = timeline_drag.is_some();
                     let slider_drag_started =
                         if let Some((id, value)) = self.widgets.begin_slider_drag(*x, *y) {
                             self.notify_slider_change(id, value);
@@ -2562,6 +2614,7 @@ impl<A: App> AmeApplication<A> {
                     };
                     let interaction_started = accordion_toggled
                         || stepper_clicked.is_some()
+                        || timeline_drag_started
                         || slider_drag_started
                         || split_drag_started
                         || pointer_drag_armed;
@@ -2634,6 +2687,11 @@ impl<A: App> AmeApplication<A> {
                     }
                 } else {
                     self.selecting_text = false;
+                    if let Some((id, Some(time))) =
+                        self.widgets.end_timeline_drag(&mut self.view_state)
+                    {
+                        self.notify_timeline_scrub(id, time);
+                    }
                     if let Some((id, value)) = self.widgets.end_slider_drag() {
                         self.notify_slider_release(id, value);
                     }
@@ -3394,6 +3452,22 @@ impl<A: App> AmeApplication<A> {
         {
             self.actions.invoke_text_focus_change(id, true);
             self.last_focused_text = Some(identity);
+        }
+    }
+
+    /// Delivers a timeline scrub to the Rust callback and the language-neutral
+    /// action path; implicit binding actions update the Float playhead state.
+    fn notify_timeline_scrub(&mut self, id: crate::view::ViewId, time: f64) {
+        self.actions.invoke_timeline_scrub(id, time);
+        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+            event::action_invoked(
+                tree,
+                id,
+                event::ActionKind::TimelineScrub,
+                Some(event::ActionValue::Number(time)),
+            )
+        }) {
+            self.app.on_event(&action);
         }
     }
 

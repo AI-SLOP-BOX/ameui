@@ -809,6 +809,61 @@ pub(super) fn lower_widget(
                 crate::view::PaginationView::new(current, total.max(1)).action_id(action),
             )
         }
+        Widget::Timeline {
+            binding,
+            duration,
+            height,
+            ruler_height,
+            zoom,
+            action,
+        } => {
+            let Some(Value::Float(playhead)) = states.get(binding) else {
+                return Err(format!("Timeline binding `{binding}` must be Float"));
+            };
+            if !duration.is_finite() || *duration < 0.0 {
+                return Err(format!(
+                    "Timeline duration must be finite and >= 0, got {duration}"
+                ));
+            }
+            if let Some(height) = height
+                && (*height < 32 || *height > 4096)
+            {
+                return Err(format!(
+                    "Timeline height must be within 32..=4096, got {height}"
+                ));
+            }
+            if let Some(ruler_height) = ruler_height
+                && (*ruler_height < 16 || *ruler_height > 96)
+            {
+                return Err(format!(
+                    "Timeline ruler_height must be within 16..=96, got {ruler_height}"
+                ));
+            }
+            let zoom = match zoom {
+                Some(zoom) => {
+                    if !zoom.is_finite() || !(0.1..=20_000.0).contains(zoom) {
+                        return Err(format!(
+                            "Timeline zoom must be within 0.1..=20000 px/s, got {zoom}"
+                        ));
+                    }
+                    *zoom as f32
+                }
+                None => crate::view::DEFAULT_TIMELINE_ZOOM,
+            };
+            let action = action
+                .clone()
+                .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
+            View::Timeline(
+                crate::view::TimelineView::new(
+                    if playhead.is_finite() { *playhead } else { 0.0 },
+                    *duration,
+                    height.unwrap_or(96),
+                )
+                .ruler_height(ruler_height.unwrap_or(crate::view::DEFAULT_TIMELINE_RULER_HEIGHT))
+                .zoom(zoom)
+                .action_id(action),
+            )
+        }
         Widget::Stepper {
             binding,
             step,
@@ -3425,6 +3480,51 @@ pub(super) fn validate_widget(
                         return Err(format!("unknown Pagination {role} binding `{name}`"));
                     }
                 }
+            }
+        }
+        Widget::Timeline {
+            binding,
+            duration,
+            height,
+            ruler_height,
+            zoom,
+            ..
+        } => {
+            match state_types.get(binding) {
+                Some(AmeType::Float) => {}
+                Some(other) => {
+                    return Err(format!(
+                        "Timeline binding `{binding}` must be Float, got {other:?}"
+                    ));
+                }
+                None if bindings.contains(binding) => {}
+                None => return Err(format!("unknown Timeline binding `{binding}`")),
+            }
+            if !duration.is_finite() || *duration < 0.0 {
+                return Err(format!(
+                    "Timeline duration must be finite and >= 0, got {duration}"
+                ));
+            }
+            if let Some(height) = height
+                && (*height < 32 || *height > 4096)
+            {
+                return Err(format!(
+                    "Timeline height must be within 32..=4096, got {height}"
+                ));
+            }
+            if let Some(ruler_height) = ruler_height
+                && (*ruler_height < 16 || *ruler_height > 96)
+            {
+                return Err(format!(
+                    "Timeline ruler_height must be within 16..=96, got {ruler_height}"
+                ));
+            }
+            if let Some(zoom) = zoom
+                && (!zoom.is_finite() || !(0.1..=20_000.0).contains(zoom))
+            {
+                return Err(format!(
+                    "Timeline zoom must be within 0.1..=20000 px/s, got {zoom}"
+                ));
             }
         }
         Widget::Stepper {

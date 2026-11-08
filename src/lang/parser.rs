@@ -4628,6 +4628,66 @@ impl Parser {
                     action,
                 })
             }
+            "Timeline" => {
+                self.expect_symbol('(')?;
+                let binding = self.take_control_binding("timeline playhead binding")?;
+                let mut duration: Option<f64> = None;
+                let mut height: Option<u32> = None;
+                let mut ruler_height: Option<u32> = None;
+                let mut zoom: Option<f64> = None;
+                let mut action: Option<String> = None;
+                let mut seen: HashSet<&'static str> = HashSet::new();
+                while self.at_symbol(',') {
+                    self.advance();
+                    let (line, column) = self.location();
+                    let option = self.take_ident("timeline option")?;
+                    self.expect_symbol(':')?;
+                    let slot: &'static str = match option.as_str() {
+                        "duration" => "duration",
+                        "height" => "height",
+                        "ruler_height" => "ruler_height",
+                        "zoom" => "zoom",
+                        "action" => "action",
+                        other => {
+                            return Err(self.error_at(
+                                line,
+                                column,
+                                format!(
+                                    "unknown timeline option `{other}`; expected duration, height, ruler_height, zoom, or action"
+                                ),
+                            ));
+                        }
+                    };
+                    if !seen.insert(slot) {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            format!("timeline option `{option}` is repeated"),
+                        ));
+                    }
+                    match slot {
+                        "duration" => duration = Some(self.take_f64("timeline duration")?),
+                        "height" => height = Some(self.take_u32("timeline height")?),
+                        "ruler_height" => {
+                            ruler_height = Some(self.take_u32("timeline ruler height")?)
+                        }
+                        "zoom" => zoom = Some(self.take_f64("timeline zoom")?),
+                        _ => action = Some(self.take_ident("timeline scrub action")?),
+                    }
+                }
+                self.expect_symbol(')')?;
+                let Some(duration) = duration else {
+                    return Err(self.error_here("timeline requires `duration:`"));
+                };
+                Ok(Widget::Timeline {
+                    binding,
+                    duration,
+                    height,
+                    ruler_height,
+                    zoom,
+                    action,
+                })
+            }
             "ColorPicker" => {
                 self.expect_symbol('(')?;
                 let binding = self.take_control_binding("color picker binding")?;

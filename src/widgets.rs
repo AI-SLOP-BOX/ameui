@@ -492,6 +492,30 @@ struct DatePickerBounds {
 }
 
 /// Interaction geometry for pagination's ◀/▶ buttons.
+/// The active timeline drag: scrubbing the playhead in the ruler or panning
+/// the track area.
+#[derive(Clone)]
+enum TimelineDragMode {
+    Scrub,
+    Pan { start_x: f64, start_offset: f64 },
+}
+
+/// Interaction and layout geometry for a timeline slot.
+#[derive(Clone)]
+struct TimelineBounds {
+    id: ViewId,
+    identity: crate::view::NodePath,
+    playhead: f64,
+    duration: f64,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    ruler_height: f32,
+    disabled: bool,
+    clips: Vec<ClipBounds>,
+}
+
 struct PaginationBounds {
     id: ViewId,
     page: i64,
@@ -1196,6 +1220,8 @@ pub struct WidgetRenderer {
     color_picker_bounds: Vec<ColorPickerBounds>,
     accordion_expanded: HashMap<crate::view::NodePath, bool>,
     stepper_bounds: Vec<StepperBounds>,
+    timeline_bounds: Vec<TimelineBounds>,
+    active_timeline: Option<(crate::view::NodePath, TimelineDragMode)>,
     date_picker_bounds: Vec<DatePickerBounds>,
     accordion_bounds: Vec<AccordionBounds>,
     pagination_bounds: Vec<PaginationBounds>,
@@ -1397,6 +1423,8 @@ impl Default for WidgetRenderer {
             color_picker_bounds: Vec::new(),
             accordion_expanded: HashMap::new(),
             stepper_bounds: Vec::new(),
+            timeline_bounds: Vec::new(),
+            active_timeline: None,
             date_picker_bounds: Vec::new(),
             accordion_bounds: Vec::new(),
             pagination_bounds: Vec::new(),
@@ -3190,6 +3218,237 @@ impl WidgetRenderer {
             state_context,
             &mut no_canvas,
         )
+    }
+
+    /// Reads (initializing if needed) a timeline's node-scoped navigation
+    /// state, keeping the zoom inside its bounds and the pan offset inside
+    /// the scrollable extent.
+    pub(crate) fn timeline_navigation(
+        &mut self,
+        states: &mut ViewStateStore,
+        identity: &crate::view::NodePath,
+        duration: f64,
+        width: f32,
+    ) -> crate::view::TimelineNavigation {
+        let motion = states
+            .state_for(identity, crate::view::TimelineNavigation::default())
+            .map_err(|_| ())
+            .unwrap_or_else(|_| unreachable!("state_for only fails on poisoned state"));
+        let current = motion.get();
+        let zoom = if current.zoom.is_finite() && current.zoom >= 0.1 {
+            current.zoom
+        } else {
+            crate::view::DEFAULT_TIMELINE_ZOOM
+        };
+        let visible = f64::from(width) / f64::from(zoom);
+        let max_offset = (duration - visible).max(0.0);
+        let offset = if current.offset.is_finite() {
+            current.offset.clamp(0.0, max_offset)
+        } else {
+            0.0
+        };
+        let next = crate::view::TimelineNavigation { zoom, offset };
+        if next != current {
+            motion.set(next);
+        }
+        next
+    }
+
+    /// Starts a timeline drag at the pointer: the ruler scrubs the playhead
+    /// (returning the initial time) and the track area starts a pan (returning
+    /// `None` for the time).
+    pub fn begin_timeline_drag(
+        &mut self,
+        states: &mut ViewStateStore,
+        x: f64,
+        y: f64,
+    ) -> Option<(ViewId, Option<f64>)> {
+        let target = self
+            .timeline_bounds
+            .iter()
+            .rev()
+            .find(|bounds| {
+                !bounds.disabled
+                    && contains_timeline(bounds, x, y)
+                    && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+            })?
+            .clone();
+        if y < f64::from(target.y + target.ruler_height) {
+            self.active_timeline = Some((target.identity.clone(), TimelineDragMode::Scrub));
+            let time = self.timeline_scrub_to(states, &target, x)?;
+            Some((target.id, Some(time)))
+        } else {
+            let navigation =
+                self.timeline_navigation(states, &target.identity, target.duration, target.width);
+            self.active_timeline = Some((
+                target.identity.clone(),
+                TimelineDragMode::Pan {
+                    start_x: x,
+                    start_offset: navigation.offset,
+                },
+            ));
+            Some((target.id, None))
+        }
+    }
+
+    /// Continues the active timeline drag. Scrubbing reports the new playhead
+    /// time; panning updates the node-scoped offset and reports nothing.
+    pub fn update_timeline_drag(
+        &mut self,
+        states: &mut ViewStateStore,
+        x: f64,
+        _y: f64,
+    ) -> Option<(ViewId, Option<f64>)> {
+        let (identity, mode) = match self.active_timeline.as_ref() {
+            Some((identity, mode)) => (identity.clone(), mode.clone()),
+            None => return None,
+        };
+        let index = self
+            .timeline_bounds
+            .iter()
+            .position(|bounds| bounds.identity == identity)?;
+        let target = self.timeline_bounds[index].clone();
+        match mode {
+            TimelineDragMode::Scrub => {
+                let time = self.timeline_scrub_to(states, &target, x)?;
+                Some((target.id, Some(time)))
+            }
+            TimelineDragMode::Pan {
+                start_x,
+                start_offset,
+            } => {
+                let navigation = self.timeline_navigation(
+                    states,
+                    &target.identity,
+                    target.duration,
+                    target.width,
+                );
+                let visible = f64::from(target.width) / f64::from(navigation.zoom);
+                let max_offset = (target.duration - visible).max(0.0);
+                let next = (start_offset - (x - start_x) / f64::from(navigation.zoom))
+                    .clamp(0.0, max_offset);
+                if (next - navigation.offset).abs() > 1e-9 {
+                    if let Ok(motion) = states
+                        .state_for(&target.identity, crate::view::TimelineNavigation::default())
+                        .map_err(|error| error.to_string())
+                    {
+                        motion.set(crate::view::TimelineNavigation {
+                            zoom: navigation.zoom,
+                            offset: next,
+                        });
+                    }
+                    self.invalidate_paint_cache();
+                }
+                Some((target.id, None))
+            }
+        }
+    }
+
+    /// Ends the active timeline drag. A scrub delivers its final playhead
+    /// time; a pan delivers `None`.
+    pub fn end_timeline_drag(
+        &mut self,
+        _states: &mut ViewStateStore,
+    ) -> Option<(ViewId, Option<f64>)> {
+        let (identity, mode) = self.active_timeline.take()?;
+        match mode {
+            TimelineDragMode::Pan { .. } => return Some((self.timeline_id(identity)?, None)),
+            TimelineDragMode::Scrub => {}
+        }
+        let index = self
+            .timeline_bounds
+            .iter()
+            .position(|bounds| bounds.identity == identity)?;
+        let target = self.timeline_bounds[index].clone();
+        Some((target.id, Some(target.playhead)))
+    }
+
+    fn timeline_id(&self, identity: crate::view::NodePath) -> Option<ViewId> {
+        self.timeline_bounds
+            .iter()
+            .find(|bounds| bounds.identity == identity)
+            .map(|bounds| bounds.id)
+    }
+
+    pub fn cancel_timeline_drag(&mut self) {
+        self.active_timeline = None;
+    }
+
+    fn timeline_scrub_to(
+        &mut self,
+        states: &mut ViewStateStore,
+        target: &TimelineBounds,
+        x: f64,
+    ) -> Option<f64> {
+        let navigation =
+            self.timeline_navigation(states, &target.identity, target.duration, target.width);
+        let local = (x - f64::from(target.x)).max(0.0);
+        let time = (navigation.offset + local / f64::from(navigation.zoom)).min(target.duration);
+        if let Some(bounds) = self
+            .timeline_bounds
+            .iter_mut()
+            .find(|bounds| bounds.identity == target.identity)
+        {
+            bounds.playhead = time;
+        }
+        self.invalidate_paint_cache();
+        Some(time)
+    }
+
+    /// Handles a wheel event over a timeline: plain scrolling pans by the
+    /// delta, and a zoom modifier (Ctrl/⌘ wheel) zooms around the time under
+    /// the cursor. Returns whether the timeline consumed the wheel.
+    pub fn scroll_timeline_at(
+        &mut self,
+        states: &mut ViewStateStore,
+        x: f64,
+        y: f64,
+        delta_x: f64,
+        delta_y: f64,
+        zoom_modifier: bool,
+    ) -> bool {
+        let Some(target) = self
+            .timeline_bounds
+            .iter()
+            .rev()
+            .find(|bounds| {
+                contains_timeline(bounds, x, y)
+                    && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+            })
+            .cloned()
+        else {
+            return false;
+        };
+        let navigation =
+            self.timeline_navigation(states, &target.identity, target.duration, target.width);
+        let visible = f64::from(target.width) / f64::from(navigation.zoom);
+        let max_offset = (target.duration - visible).max(0.0);
+        let next = if zoom_modifier {
+            let anchor_local = (x - f64::from(target.x)).max(0.0);
+            let anchor_time = navigation.offset + anchor_local / f64::from(navigation.zoom);
+            let zoom = (navigation.zoom * ((1.0 - delta_y / 400.0) as f32)).clamp(0.1, 20_000.0);
+            let offset = (anchor_time - anchor_local / f64::from(zoom)).clamp(0.0, max_offset);
+            crate::view::TimelineNavigation { zoom, offset }
+        } else {
+            let delta = if delta_x != 0.0 { delta_x } else { delta_y };
+            let offset =
+                (navigation.offset - delta / f64::from(navigation.zoom)).clamp(0.0, max_offset);
+            crate::view::TimelineNavigation {
+                zoom: navigation.zoom,
+                offset,
+            }
+        };
+        if next == navigation {
+            return false;
+        }
+        if let Ok(motion) = states
+            .state_for(&target.identity, crate::view::TimelineNavigation::default())
+            .map_err(|error| error.to_string())
+        {
+            motion.set(next);
+        }
+        self.invalidate_paint_cache();
+        true
     }
 
     /// Number of canvas slots whose cached scene was replayed in the last
@@ -6143,6 +6402,13 @@ impl WidgetRenderer {
     }
 }
 
+fn contains_timeline(bounds: &TimelineBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
+}
+
 fn paint_asset_placeholder(
     scene: &mut Scene,
     x: f32,
@@ -6171,6 +6437,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
     use crate::view::ViewKind;
     match kind {
         ViewKind::Canvas { .. } => "Canvas",
+        ViewKind::Timeline { .. } => "Timeline",
         ViewKind::Offset { .. } => "Offset",
         ViewKind::HoverAction { .. } => "HoverAction",
         ViewKind::AdaptiveGrid { .. } => "AdaptiveGrid",

@@ -82,6 +82,20 @@ fn markdown_font_size(spans: &[TextSpan], theme: &Theme) -> f32 {
     }
 }
 
+/// Formats a ruler tick label: whole seconds and above as M:SS, sub-second
+/// steps as M:SS.d with the precision the step implies.
+fn format_tick_label(time: f64) -> String {
+    let total_seconds = time.max(0.0);
+    let minutes = (total_seconds / 60.0).floor();
+    let seconds = total_seconds - minutes * 60.0;
+    if seconds >= 59.95 {
+        // Carry rounding artifacts into the next minute.
+        let minutes = minutes + 1.0;
+        return format!("{minutes:.0}:00");
+    }
+    format!("{minutes:.0}:{seconds:04.1}")
+}
+
 fn compact_control_height(font_size: f32) -> f32 {
     // Keep text controls dense at the default 16px body size while allowing
     // larger theme typography enough room for its full line box.
@@ -1372,6 +1386,24 @@ impl WidgetRenderer {
                     },
                     flex_grow: 1.0,
                     flex_shrink: 1.0,
+                    ..Default::default()
+                },
+                &[],
+                parent_is_horizontal,
+            ),
+            ViewKind::Timeline { height, .. } => self.upsert_layout_node(
+                layout,
+                node,
+                FlexStyle {
+                    size: LayoutSize {
+                        width: taffy::style::Dimension::percent(1.0),
+                        height: length(*height as f32),
+                    },
+                    min_size: LayoutSize {
+                        width: length(120.0),
+                        height: length(*height as f32),
+                    },
+                    flex_shrink: 0.0,
                     ..Default::default()
                 },
                 &[],
@@ -4978,6 +5010,236 @@ impl WidgetRenderer {
                             is_drag_source: false,
                         });
                     }
+                }
+            }
+            ViewKind::Timeline {
+                playhead,
+                duration,
+                height: declared_height,
+                ruler_height,
+                markers,
+                loop_region,
+                selection,
+                disabled,
+                ..
+            } => {
+                let width = bounds.size.width.max(120.0);
+                let total_height = (*declared_height as f32).min(bounds.size.height.max(32.0));
+                let ruler_h = (*ruler_height as f32).min(total_height);
+                let navigation = self.timeline_navigation(states, &node.identity, *duration, width);
+                let zoom = navigation.zoom;
+                let offset = navigation.offset;
+                let time_to_x =
+                    |time: f64| -> f32 { x + ((time - offset) * f64::from(zoom)) as f32 };
+                let track_top = y + ruler_h;
+
+                // Ruler background and baseline.
+                let ruler_rect = RoundedRect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + width),
+                    f64::from(track_top),
+                    0.0,
+                );
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    theme.secondary_button,
+                    None,
+                    &ruler_rect,
+                );
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.0),
+                    Affine::IDENTITY,
+                    theme.surface_border,
+                    None,
+                    &vello::kurbo::Line::new(
+                        (f64::from(x), f64::from(track_top)),
+                        (f64::from(x + width), f64::from(track_top)),
+                    ),
+                );
+
+                // Adaptive tick spacing: the smallest step whose major label
+                // has room for its text plus margins.
+                let label_font = self.theme.caption_font_size;
+                let (label_width, _) = self.measure_text("00:00.0", label_font);
+                let min_major_px = (label_width + 24.0).max(64.0);
+                const TICK_STEPS: [f64; 15] = [
+                    0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 300.0,
+                    900.0, 1800.0,
+                ];
+                let step = TICK_STEPS
+                    .iter()
+                    .copied()
+                    .find(|step| *step * f64::from(zoom) >= f64::from(min_major_px))
+                    .unwrap_or(3600.0);
+                let minor_step = step / 5.0;
+                let mut tick_time = (offset / minor_step).floor() * minor_step;
+                while tick_time <= offset + f64::from(width) / f64::from(zoom) {
+                    if tick_time >= 0.0 && tick_time <= *duration {
+                        let tick_x = time_to_x(tick_time);
+                        let is_major = (tick_time / step - (tick_time / step).round()).abs() < 1e-9
+                            && (tick_time / step).round() * step == tick_time;
+                        let tick_top = if is_major { y + 4.0 } else { y + ruler_h - 6.0 };
+                        scene.stroke(
+                            &vello::kurbo::Stroke::new(1.0),
+                            Affine::IDENTITY,
+                            theme.surface_border,
+                            None,
+                            &vello::kurbo::Line::new(
+                                (f64::from(tick_x), f64::from(tick_top)),
+                                (f64::from(tick_x), f64::from(track_top)),
+                            ),
+                        );
+                        if is_major {
+                            let label = format_tick_label(tick_time);
+                            self.draw_text(
+                                scene,
+                                &label,
+                                tick_x + 3.0,
+                                y + 2.0,
+                                label_width + 8.0,
+                                ruler_h - 10.0,
+                                label_font,
+                                theme.secondary_text,
+                                Wrap::None,
+                            );
+                        }
+                    }
+                    tick_time += minor_step;
+                }
+
+                // Track background.
+                let track_rect = RoundedRect::new(
+                    f64::from(x),
+                    f64::from(track_top),
+                    f64::from(x + width),
+                    f64::from(y + total_height),
+                    0.0,
+                );
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    theme.background,
+                    None,
+                    &track_rect,
+                );
+
+                // Loop and selection bands span the full track height.
+                for (start, end, color) in [
+                    loop_region.map(|(start, end)| (start, end, theme.accent)),
+                    selection.map(|(start, end)| (start, end, theme.focus_ring)),
+                ]
+                .into_iter()
+                .flatten()
+                {
+                    let band_x = time_to_x(start);
+                    let band_right = time_to_x(end);
+                    let visible_left = band_x.max(x);
+                    let visible_right = band_right.min(x + width);
+                    if visible_right > visible_left {
+                        let band = RoundedRect::new(
+                            f64::from(visible_left),
+                            f64::from(track_top),
+                            f64::from(visible_right),
+                            f64::from(y + total_height),
+                            0.0,
+                        );
+                        scene.fill(
+                            vello::peniko::Fill::EvenOdd,
+                            Affine::IDENTITY,
+                            color.multiply_alpha(0.25),
+                            None,
+                            &band,
+                        );
+                    }
+                }
+
+                // Markers: a full-height line plus a flag label in the ruler.
+                for marker in markers {
+                    let marker_x = time_to_x(marker.time);
+                    if marker_x < x - 2.0 || marker_x > x + width + 2.0 {
+                        continue;
+                    }
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.5),
+                        Affine::IDENTITY,
+                        theme.accent,
+                        None,
+                        &vello::kurbo::Line::new(
+                            (f64::from(marker_x), f64::from(y)),
+                            (f64::from(marker_x), f64::from(y + total_height)),
+                        ),
+                    );
+                    let (label_width, label_height) = self.measure_text(&marker.label, label_font);
+                    if label_width + 8.0 < min_major_px {
+                        let flag = RoundedRect::new(
+                            f64::from(marker_x + 2.0),
+                            f64::from(y + 2.0),
+                            f64::from(marker_x + 6.0 + label_width),
+                            f64::from(y + 4.0 + label_height),
+                            2.0,
+                        );
+                        scene.fill(
+                            Fill::NonZero,
+                            Affine::IDENTITY,
+                            theme.accent.multiply_alpha(0.85),
+                            None,
+                            &flag,
+                        );
+                        self.draw_text(
+                            scene,
+                            &marker.label,
+                            marker_x + 4.0,
+                            y + 3.0,
+                            label_width + 4.0,
+                            label_height + 2.0,
+                            label_font,
+                            theme.background,
+                            Wrap::None,
+                        );
+                    }
+                }
+
+                // Playhead: a full-height line with a triangular ruler head.
+                let head_x = time_to_x(*playhead).clamp(x, x + width);
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.5),
+                    Affine::IDENTITY,
+                    if *disabled {
+                        theme.disabled_text
+                    } else {
+                        theme.accent
+                    },
+                    None,
+                    &vello::kurbo::Line::new(
+                        (f64::from(head_x), f64::from(y)),
+                        (f64::from(head_x), f64::from(y + total_height)),
+                    ),
+                );
+                if !*disabled {
+                    let mut head = vello::kurbo::BezPath::new();
+                    head.move_to((f64::from(head_x - 5.0), f64::from(y)));
+                    head.line_to((f64::from(head_x + 5.0), f64::from(y)));
+                    head.line_to((f64::from(head_x), f64::from(y + 8.0_f32.min(ruler_h))));
+                    head.close_path();
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &head);
+                }
+
+                if !self.preserve_interaction_metadata {
+                    self.timeline_bounds.push(TimelineBounds {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        playhead: *playhead,
+                        duration: *duration,
+                        x,
+                        y,
+                        width,
+                        height: total_height,
+                        ruler_height: ruler_h,
+                        disabled: *disabled,
+                        clips: self.active_clips.clone(),
+                    });
                 }
             }
             ViewKind::Select {

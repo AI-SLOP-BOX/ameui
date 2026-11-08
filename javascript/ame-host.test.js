@@ -15,14 +15,14 @@ test("host sends a tree, validates versions, and exchanges a theme update", asyn
       `let first = true;\n` +
       `input.on('line', line => {\n` +
       ` const record = JSON.parse(line);\n` +
-      ` if (first) { first = false; if (record.version !== 68) process.exit(4);\n` +
-      `  console.log(JSON.stringify({type:'ready',protocol_version:9,tree_version:68}));\n` +
+      ` if (first) { first = false; if (record.version !== 69) process.exit(4);\n` +
+      `  console.log(JSON.stringify({type:'ready',protocol_version:9,tree_version:69}));\n` +
       `  console.log(JSON.stringify({type:'headless_frame',theme:'light'})); return; }\n` +
 	      ` if (record.type === 'set_theme') console.log(JSON.stringify({type:'headless_frame',theme:record.theme}));\n` +
       `});\n`,
   );
   const host = await AmeHost.start([process.execPath, helper], {
-    version: 68,
+    version: 69,
     root: { id: 0, identity: { segments: [] }, kind: { type: "text", value: "JS host" }, children: [] },
   });
   try {
@@ -42,7 +42,7 @@ test("program host sends typed binding updates", async () => {
     helper,
     `import readline from 'node:readline';\n` +
       `const input = readline.createInterface({input: process.stdin});\n` +
-      `console.log(JSON.stringify({type:'ready',protocol_version:9,tree_version:68}));\n` +
+      `console.log(JSON.stringify({type:'ready',protocol_version:9,tree_version:69}));\n` +
       `console.log(JSON.stringify({type:'headless_frame'}));\n` +
       `input.on('line', line => { const r=JSON.parse(line);\n` +
       ` if(r.type==='set_binding') { console.log(JSON.stringify({type:'binding_updated',name:r.name,value:r.value}));\n` +

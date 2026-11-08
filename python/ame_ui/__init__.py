@@ -16,7 +16,7 @@ import binascii
 import math
 
 
-TREE_VERSION = 68
+TREE_VERSION = 69
 HOST_PROTOCOL_VERSION = 9
 
 
@@ -556,7 +556,7 @@ def validate_tree(tree: Any) -> None:
     leaves = {
         "spacer", "text", "title", "caption", "text_sized", "progress_bar", "slider",
         "svg", "image", "asset_image", "button", "checkbox", "text_field", "text_area",
-        "stepper", "pagination", "badge",
+        "stepper", "pagination", "badge", "timeline",
     }
 
     def require_mapping(value: Any, expected: set[str], label: str) -> dict[str, Any]:
@@ -769,6 +769,57 @@ def validate_tree(tree: Any) -> None:
                 raise ValueError("badge text must contain 1–128 characters")
             if "tone" in value and value["tone"] not in ("neutral", "primary", "destructive"):
                 raise ValueError("badge tone is invalid")
+        elif kind == "timeline":
+            value = optional_fields(
+                value,
+                {"playhead", "duration", "height"},
+                {
+                    "ruler_height",
+                    "zoom",
+                    "markers",
+                    "loop_region",
+                    "selection",
+                    "disabled",
+                    "action_id",
+                },
+                "timeline value",
+            )
+            for number in (value["playhead"], value["duration"]):
+                if isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number) or number < 0:
+                    raise ValueError("timeline playhead and duration must be non-negative finite numbers")
+            if value["duration"] < value["playhead"]:
+                raise ValueError("timeline playhead must stay within 0..=duration")
+            safe_dimension(value["height"], "timeline height", 32, 4096)
+            if "ruler_height" in value:
+                safe_dimension(value["ruler_height"], "timeline ruler height", 16, 96)
+            if "zoom" in value:
+                zoom = value["zoom"]
+                if isinstance(zoom, bool) or not isinstance(zoom, (int, float)) or not math.isfinite(zoom) or not 0.1 <= zoom <= 20000:
+                    raise ValueError("timeline zoom must be within 0.1..=20000 px/s")
+            if "markers" in value:
+                markers = value["markers"]
+                if not isinstance(markers, list) or len(markers) > 1024:
+                    raise ValueError("timeline markers must be a list of at most 1024 entries")
+                for marker in markers:
+                    if not isinstance(marker, dict) or set(marker) != {"time", "label"}:
+                        raise ValueError("each timeline marker must contain exactly time and label")
+                    if isinstance(marker["time"], bool) or not isinstance(marker["time"], (int, float)) or not math.isfinite(marker["time"]) or marker["time"] < 0:
+                        raise ValueError("timeline marker time must be a non-negative finite number")
+                    if not isinstance(marker["label"], str) or not 1 <= len(marker["label"]) <= 256:
+                        raise ValueError("timeline marker label must contain 1–256 characters")
+            for region in ("loop_region", "selection"):
+                if region in value:
+                    bounds = value[region]
+                    if not isinstance(bounds, list) or len(bounds) != 2:
+                        raise ValueError(f"timeline {region} must be a two-element array")
+                    for bound in bounds:
+                        if isinstance(bound, bool) or not isinstance(bound, (int, float)) or not math.isfinite(bound) or bound < 0:
+                            raise ValueError(f"timeline {region} bounds must be non-negative finite numbers")
+                    if bounds[1] > value["duration"]:
+                        raise ValueError(f"timeline {region} must stay within 0..=duration")
+            if "disabled" in value and type(value["disabled"]) is not bool:
+                raise ValueError("timeline disabled must be a boolean")
+            action_fields(value, {"action_id"})
 
     def lower(node: Any, expected_path: tuple[tuple[str, Any], ...]) -> None:
         if not isinstance(node, dict) or set(node) != {"id", "identity", "kind", "children"}:

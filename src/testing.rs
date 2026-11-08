@@ -664,6 +664,45 @@ impl<A: App> UiTestHarness<A> {
             .map(|path| format!("{path:?}"))
     }
 
+    /// Delivers a timeline scrub to the Rust callback and the language-neutral
+    /// action path; implicit binding actions update the Float playhead state.
+    fn notify_timeline_scrub(&mut self, id: ViewId, time: f64) {
+        self.actions.invoke_timeline_scrub(id, time);
+        if let Some(action) = crate::event::action_invoked(
+            &self.tree,
+            id,
+            crate::event::ActionKind::TimelineScrub,
+            Some(crate::event::ActionValue::Number(time)),
+        ) {
+            self.app.on_event(&action);
+        }
+    }
+
+    /// Pans or zooms a timeline under a logical pointer position, mirroring
+    /// the window runtime's wheel routing. `zoom_modifier` enables Ctrl/⌘
+    /// style zoom-around-cursor.
+    pub fn scroll_timeline_at(
+        &mut self,
+        x: f64,
+        y: f64,
+        delta_x: f64,
+        delta_y: f64,
+        zoom_modifier: bool,
+    ) -> Result<bool, UiTestError> {
+        let consumed = self.renderer.scroll_timeline_at(
+            &mut self.state,
+            x,
+            y,
+            delta_x,
+            delta_y,
+            zoom_modifier,
+        );
+        if consumed {
+            self.rebuild()?;
+        }
+        Ok(consumed)
+    }
+
     /// Fires text-field `on_focus_change` callbacks when the focused field
     /// changed since the previous interaction, mirroring the window runtime.
     fn notify_text_focus_transitions(&mut self) {
@@ -751,6 +790,17 @@ impl<A: App> UiTestHarness<A> {
 
     fn click_inner(&mut self, x: f64, y: f64) -> Result<Option<ViewId>, UiTestError> {
         self.renderer.set_focus_at(x, y);
+        // Timeline scrubbing owns the ruler first, mirroring the window
+        // runtime: a click in the ruler moves the playhead before button
+        // logic runs.
+        if let Some((id, Some(time))) = self.renderer.begin_timeline_drag(&mut self.state, x, y) {
+            self.notify_timeline_scrub(id, time);
+            if let Some((id, Some(final_time))) = self.renderer.end_timeline_drag(&mut self.state) {
+                self.notify_timeline_scrub(id, final_time);
+            }
+            self.rebuild()?;
+            return Ok(None);
+        }
         // Pagination owns the pointer-down first, mirroring the window
         // runtime: the ◀/▶ buttons dispatch the bound page update before
         // other interaction logic runs.

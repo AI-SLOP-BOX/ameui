@@ -14,6 +14,14 @@ fn is_false(value: &bool) -> bool {
     !value
 }
 
+fn is_default_ruler_height(value: &u32) -> bool {
+    *value == DEFAULT_TIMELINE_RULER_HEIGHT
+}
+
+fn is_default_timeline_zoom(value: &f32) -> bool {
+    *value == DEFAULT_TIMELINE_ZOOM
+}
+
 /// Column specification for a virtualized table view.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TableColumn {
@@ -324,6 +332,7 @@ pub enum View {
     Accordion(AccordionView),
     Pagination(PaginationView),
     Badge(BadgeView),
+    Timeline(TimelineView),
     Select(SelectView),
     Svg {
         source: String,
@@ -2351,6 +2360,137 @@ impl AccordionView {
     }
 }
 
+/// A named marker drawn on a timeline ruler and track area.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TimelineMarker {
+    /// Marker position in seconds from the timeline start.
+    pub time: f64,
+    /// Presentation label shown next to the marker flag.
+    pub label: String,
+}
+
+impl TimelineMarker {
+    pub fn new(time: f64, label: impl Into<String>) -> Self {
+        Self {
+            time,
+            label: label.into(),
+        }
+    }
+}
+
+/// Node-scoped timeline navigation state: zoom in logical pixels per second
+/// and the pan offset in seconds. Lives in the view-state store so it
+/// survives rebuilds without touching app bindings.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct TimelineNavigation {
+    pub zoom: f32,
+    pub offset: f64,
+}
+
+/// Wire representation of a timeline marker.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TimelineMarkerSpec {
+    pub time: f64,
+    pub label: String,
+}
+
+/// The default ruler strip height in logical pixels.
+pub const DEFAULT_TIMELINE_RULER_HEIGHT: u32 = 24;
+/// The default zoom in logical pixels per second.
+pub const DEFAULT_TIMELINE_ZOOM: f32 = 60.0;
+
+/// A time axis with ruler ticks, a scrubbable playhead, pan/zoom, markers,
+/// a loop region, and a selection range. The playhead is controlled: it is a
+/// Float state (or an `on_scrub` callback) and dragging the ruler updates it.
+/// Pan and zoom are node-scoped and survive rebuilds.
+pub struct TimelineView {
+    playhead: f64,
+    duration: f64,
+    height: u32,
+    ruler_height: u32,
+    zoom: f32,
+    markers: Vec<TimelineMarker>,
+    loop_region: Option<(f64, f64)>,
+    selection: Option<(f64, f64)>,
+    disabled: bool,
+    action_id: Option<String>,
+    on_scrub: Option<Box<dyn FnMut(f64)>>,
+}
+
+impl TimelineView {
+    /// Creates a timeline `height` logical pixels tall showing `duration`
+    /// seconds with a `playhead` position.
+    pub fn new(playhead: f64, duration: f64, height: u32) -> Self {
+        Self {
+            playhead,
+            duration,
+            height,
+            ruler_height: DEFAULT_TIMELINE_RULER_HEIGHT,
+            zoom: DEFAULT_TIMELINE_ZOOM,
+            markers: Vec::new(),
+            loop_region: None,
+            selection: None,
+            disabled: false,
+            action_id: None,
+            on_scrub: None,
+        }
+    }
+
+    /// Sets the ruler strip height (ticks and labels).
+    pub fn ruler_height(mut self, ruler_height: u32) -> Self {
+        self.ruler_height = ruler_height.clamp(16, 96);
+        self
+    }
+
+    /// Sets the initial zoom in logical pixels per second.
+    pub fn zoom(mut self, zoom: f32) -> Self {
+        self.zoom = zoom;
+        self
+    }
+
+    /// Declares ruler/track markers.
+    pub fn markers(mut self, markers: impl IntoIterator<Item = TimelineMarker>) -> Self {
+        self.markers = markers.into_iter().collect();
+        self
+    }
+
+    /// Declares the loop region as `(start, end)` in seconds.
+    pub fn loop_region(mut self, start: f64, end: f64) -> Self {
+        self.loop_region = Some((start.min(end), end.max(start)));
+        self
+    }
+
+    /// Declares the selected range as `(start, end)` in seconds.
+    pub fn selection(mut self, start: f64, end: f64) -> Self {
+        self.selection = Some((start.min(end), end.max(start)));
+        self
+    }
+
+    /// Prevents pointer scrubbing and panning while staying visible.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Names the scrub action in the language-neutral tree.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    /// Receives each scrubbed playhead time while the pointer drags.
+    pub fn on_scrub(mut self, action: impl FnMut(f64) + 'static) -> Self {
+        self.on_scrub = Some(Box::new(action));
+        self
+    }
+}
+
+impl From<TimelineView> for View {
+    fn from(timeline: TimelineView) -> Self {
+        Self::Timeline(timeline)
+    }
+}
+
 /// A compact status pill for counts, labels, and states.
 pub struct BadgeView {
     text: String,
@@ -3273,6 +3413,7 @@ pub struct ActionRegistry {
     checkbox_changes: HashMap<ViewId, Box<dyn FnMut(bool)>>,
     slider_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
     slider_releases: HashMap<ViewId, Box<dyn FnMut(f32)>>,
+    timeline_scrubs: HashMap<ViewId, Box<dyn FnMut(f64)>>,
     color_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     date_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     stepper_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
@@ -3321,6 +3462,16 @@ impl ActionRegistry {
     pub fn invoke_checkbox_change(&mut self, id: ViewId, checked: bool) -> bool {
         if let Some(action) = self.checkbox_changes.get_mut(&id) {
             action(checked);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs a timeline's scrub callback with the new playhead time.
+    pub fn invoke_timeline_scrub(&mut self, id: ViewId, time: f64) -> bool {
+        if let Some(action) = self.timeline_scrubs.get_mut(&id) {
+            action(time);
             true
         } else {
             false
@@ -3730,6 +3881,25 @@ pub enum ViewKind {
         text: String,
         #[serde(default)]
         tone: BadgeTone,
+    },
+    Timeline {
+        playhead: f64,
+        duration: f64,
+        height: u32,
+        #[serde(default, skip_serializing_if = "is_default_ruler_height")]
+        ruler_height: u32,
+        #[serde(default, skip_serializing_if = "is_default_timeline_zoom")]
+        zoom: f32,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        markers: Vec<TimelineMarkerSpec>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        loop_region: Option<(f64, f64)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selection: Option<(f64, f64)>,
+        #[serde(default)]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
     },
     Select {
         selected: String,

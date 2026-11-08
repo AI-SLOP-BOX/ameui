@@ -991,6 +991,72 @@ pub(super) fn build_node(
                 Vec::new(),
             )
         }
+        View::Timeline(mut timeline) => {
+            if !timeline.playhead.is_finite()
+                || !timeline.duration.is_finite()
+                || timeline.duration < 0.0
+            {
+                return Err(ViewBuildError::InvalidTree(
+                    "timeline playhead and duration must be finite with duration >= 0".to_owned(),
+                ));
+            }
+            if !timeline.zoom.is_finite() || timeline.zoom < 0.1 || timeline.zoom > 20_000.0 {
+                return Err(ViewBuildError::InvalidTree(
+                    "timeline zoom must be finite within 0.1..=20000 px/s".to_owned(),
+                ));
+            }
+            if timeline.height < 32 || timeline.height > 4096 {
+                return Err(ViewBuildError::InvalidTree(
+                    "timeline height must be within 32..=4096".to_owned(),
+                ));
+            }
+            if timeline.markers.len() > 1024
+                || timeline
+                    .markers
+                    .iter()
+                    .any(|marker| !marker.time.is_finite() || marker.label.trim().is_empty())
+            {
+                return Err(ViewBuildError::InvalidTree(
+                    "timeline markers must have finite times and non-empty labels".to_owned(),
+                ));
+            }
+            for (start, end) in [timeline.loop_region, timeline.selection]
+                .into_iter()
+                .flatten()
+            {
+                if !start.is_finite() || !end.is_finite() || start < 0.0 || end > timeline.duration
+                {
+                    return Err(ViewBuildError::InvalidTree(
+                        "timeline regions must be finite and inside 0..=duration".to_owned(),
+                    ));
+                }
+            }
+            if let Some(action) = timeline.on_scrub.take() {
+                actions.timeline_scrubs.insert(id, action);
+            }
+            (
+                ViewKind::Timeline {
+                    playhead: timeline.playhead.clamp(0.0, timeline.duration),
+                    duration: timeline.duration,
+                    height: timeline.height,
+                    ruler_height: timeline.ruler_height,
+                    zoom: timeline.zoom,
+                    markers: timeline
+                        .markers
+                        .into_iter()
+                        .map(|marker| TimelineMarkerSpec {
+                            time: marker.time,
+                            label: marker.label,
+                        })
+                        .collect(),
+                    loop_region: timeline.loop_region,
+                    selection: timeline.selection,
+                    disabled: timeline.disabled,
+                    action_id: timeline.action_id,
+                },
+                Vec::new(),
+            )
+        }
         View::ColorPicker(mut picker) => {
             let color = picker.color;
             if !crate::view::is_valid_hex_color(&color) {

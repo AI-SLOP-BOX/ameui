@@ -1,7 +1,7 @@
 use super::*;
 
 impl ViewTree {
-    pub const CURRENT_VERSION: u32 = 68;
+    pub const CURRENT_VERSION: u32 = 69;
 
     pub fn validate_version(&self) -> Result<(), UnsupportedViewTreeVersion> {
         if self.version == Self::CURRENT_VERSION {
@@ -931,6 +931,14 @@ impl ViewTree {
     pub fn stepper_action_id(&self, target: ViewId) -> Option<&str> {
         match &self.node(target)?.kind {
             ViewKind::Stepper { action_id, .. } => action_id.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// Returns the language-neutral timeline scrub action on a node.
+    pub fn timeline_action_id(&self, target: ViewId) -> Option<&str> {
+        match &self.node(target)?.kind {
+            ViewKind::Timeline { action_id, .. } => action_id.as_deref(),
             _ => None,
         }
     }

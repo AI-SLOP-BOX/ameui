@@ -1223,6 +1223,14 @@ enum Widget {
         total_pages: String,
         action: Option<String>,
     },
+    Timeline {
+        binding: String,
+        duration: f64,
+        height: Option<u32>,
+        ruler_height: Option<u32>,
+        zoom: Option<f64>,
+        action: Option<String>,
+    },
     DatePicker {
         binding: String,
         action: Option<String>,
