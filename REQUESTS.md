@@ -191,3 +191,19 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ **Canvas カーソルの位置依存:** `App::canvas_cursor` にスロットローカル座標 `x, y` を渡すよう拡張。トリムエッジ上のみリサイズカーソルを表示するなどの動的カーソルに対応。
 - ✅ **Space パンの opt-out:** ホストの `on_shortcut` が Space を消費（再生/一時停止など）した場合、フレームワーク側の space-pan が自動的に無効化されるよう連携。
 - ✅ **TextField の値同期の意味論:** `new(value)` による controlled 値の同期仕様（値同一時はキャレット・IME・undo温存、値変更時はテキスト置換）を明文化し、テストで固定。
+
+## 2026-11-08 追加その6：Hirari から、TimelineView の制御可能ナビゲーション
+
+> Hirari は ruler を自前 Canvas で描いているが、汎用 TimelineView（`cfc2dcf5` / `e5028300`）
+> は playhead のみ制御可能で、zoom / offset は node-scoped（ホストが設定できない）。
+> DAW では ruler の zoom/scroll と arrange Canvas の zoom/scroll を同一状態で共有する必要がある。
+
+- **TimelineView の zoom/offset 制御バインディング:** `on_scrub`（playhead）と対になる
+  `on_zoom` / `on_pan`（または Float state バインディング）を公開し、ホストが
+  zoom（px/sec）と offset（sec）を駆動・読み戻しできるようにする。現状の node-scoped
+  ナビゲーションだと、別 Canvas との同期（Hirari の arrange ルーラー）が組めない。
+- **TimelineView のマーカー/選択の編集イベント:** marker の追加・削除・ドラッグ、
+  loop region / selection のドラッグ操作をホストへ通知する経路がほしい（現状は表示のみ）。
+  DAW のマーカー編集、映像の入出点編集に共通で要る。
+- **TimelineView の拍/小節グリッド:** seconds 軸に加え、拍・小節の刻み（BPM/拍子指定）を
+  宣言できると、音楽シーケンサ系ホストがそのまま使える。DAW/VFX/汎用チャート共通。
