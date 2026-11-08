@@ -71,6 +71,50 @@ fn run() -> Result<(), String> {
         println!("{declarations}");
         return Ok(());
     }
+    if command == "export-assets" {
+        let mut output_dir = PathBuf::from("assets");
+        let mut source_path: Option<String> = None;
+        let mut remaining: Vec<_> = args.collect();
+        remaining.push(path);
+        let mut iter = remaining.into_iter();
+        while let Some(item) = iter.next() {
+            match item.as_str() {
+                "--output" | "-o" => {
+                    let dir = iter
+                        .next()
+                        .ok_or_else(|| "--output requires a directory path".to_owned())?;
+                    output_dir = PathBuf::from(dir);
+                }
+                other if other.ends_with(".ame") && source_path.is_none() => {
+                    source_path = Some(other.to_owned())
+                }
+                other => return Err(format!("unexpected export-assets argument `{other}`")),
+            }
+        }
+        let Some(source_path) = source_path else {
+            return Err(usage());
+        };
+        let runtime = compile_file(&source_path).map_err(|error| error.to_string())?;
+        let tree = runtime.view_tree().map_err(|error| error.to_string())?;
+        let assets = tree.extract_assets();
+        if assets.is_empty() {
+            println!("No SVG or image assets found in {source_path}");
+            return Ok(());
+        }
+        fs::create_dir_all(&output_dir)
+            .map_err(|error| format!("{}: {error}", output_dir.display()))?;
+        for (filename, bytes) in &assets {
+            let dest = output_dir.join(filename);
+            fs::write(&dest, bytes).map_err(|error| format!("{}: {error}", dest.display()))?;
+            println!("Exported {} ({} bytes)", dest.display(), bytes.len());
+        }
+        println!(
+            "Successfully exported {} asset(s) to {}",
+            assets.len(),
+            output_dir.display()
+        );
+        return Ok(());
+    }
     let source = fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
     let mut runtime = compile_file(&path).map_err(|error| error.to_string())?;
     match command.as_str() {
@@ -313,7 +357,7 @@ fn valid_project_name(name: &str) -> bool {
 }
 
 fn usage() -> String {
-    "usage: amec --version | amec new NAME --android [--output DIR] | amec fmt FILE.ame [--check] | amec check FILE.ame | amec tree FILE.ame [--action NAME ...] | amec codegen FILE.ame --target typescript|python | amec preview FILE.ame [--watch] [--metrics] [--inspect] | amec run FILE.ame"
+    "usage: amec --version | amec new NAME --android [--output DIR] | amec fmt FILE.ame [--check] | amec check FILE.ame | amec tree FILE.ame [--action NAME ...] | amec codegen FILE.ame --target typescript|python | amec export-assets FILE.ame [--output DIR] | amec preview FILE.ame [--watch] [--metrics] [--inspect] | amec run FILE.ame"
         .to_owned()
 }
 

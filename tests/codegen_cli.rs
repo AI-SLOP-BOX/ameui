@@ -34,3 +34,37 @@ fn amec_codegen_output_is_deterministic() {
     assert_eq!(generate("typescript"), generate("typescript"));
     assert_eq!(generate("python"), generate("python"));
 }
+
+#[test]
+fn amec_export_assets_extracts_svg_files() {
+    let temp_dir = std::env::temp_dir().join(format!("amec_export_test_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&temp_dir);
+
+    let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .args([
+            "export-assets",
+            "examples/test_modal.ame",
+            "--output",
+            temp_dir.to_str().unwrap(),
+        ])
+        .output()
+        .expect("amec export-assets runs");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("Successfully exported"));
+
+    let exported = std::fs::read_dir(&temp_dir)
+        .expect("temp dir exists")
+        .filter_map(|e| e.ok())
+        .collect::<Vec<_>>();
+    assert!(!exported.is_empty(), "expected exported files in temp dir");
+    let content = std::fs::read_to_string(exported[0].path()).expect("read exported file");
+    assert!(content.contains("<svg"), "exported file must be SVG");
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}

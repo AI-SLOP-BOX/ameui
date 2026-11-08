@@ -168,8 +168,8 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ OS ファイルドロップ: `AmeEvent::FileDragEntered` / `FileDropped`（パス付き）
 - ✅ 同期スクロール: `SyncScroll`（`view.rs`、グループ指定）
 - ✅ 仮想リスト+選択モデル: `6e91f79c`（既存 P0 項目）
-- 🔶 Canvas のアクセシビリティ出力: 対応なし（未充足）
-- 🔶 固定高さ/アスペクト比 Canvas: 対応なし（未充足。`grow` で代替中）
+- ✅ Canvas のアクセシビリティ出力: `App::canvas_accessibility_items`（`2b747e37`、ラベル/ロール/矩形をアクセシビリティツリーへ統合）
+- ✅ 固定高さ/アスペクト比 Canvas: `View::canvas().frame(w, h)`（`eb56286c`、宣言された固定高さを正しく遵守）
 - ✅ バックグラウンドタスク汎用（充足）: `TaskManager` の task snapshot に `progress: Option<f32>`（`src/task.rs:61`）があり、`on_task_manager_ready` でホストに渡る。進捗/完了の公開形を確認済み
 
 ## 2026-11-08 追加その5：Hirari slice27〜45 の採用で分かった残り（充足）
@@ -182,12 +182,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ **テキスト縦方向の配置指定:** `CanvasContext::draw_text_in_rect` および `CanvasTextVAlign` (Top, Center, Bottom) を追加。行ボックスの垂直中央/下揃えに対応。
 - ✅ **Canvas 内テキスト編集（IME 到達）:** `App::on_canvas_ime_event`（Preedit/Commit）、`App::canvas_ime_cursor_area`（変換候補枠アンカー）、`CanvasContext::draw_caret` & `CanvasCaret` によるキャレット描画補助を実装。フォーカス中の Canvas に対する IME 合成と編集を可能に。
 
-## 2026-11-08 追加その4：Hirari slice16〜26 で踏んだ残り
+## 2026-11-08 追加その4：Hirari slice16〜26 で踏んだ残り（充足）
 
-> 本体 Canvas API は landed したが、ホスト側の操作感で新たに不足が出た分。
+> 本体 Canvas API は landed したが、ホスト側の操作感で新たに不足が出た分。全 5 項目を AmeUI 側で充足完了（`f24d7626`）。
 
-- **スライダーのリリース/確定コールバック:** `SliderView` は `on_change` のみで、ドラッグ中に毎ティック発火する。Hirari のミキサー音量/パン/フェード/ゲインはこれで undo が連射される。ドラッグ終了時の確定回调（または「ドラッグ中プレビュー+確定」の二相 API）がほしい。
-- **TextField の focus/blur コールバック:** `on_change`/`on_submit`（Enter）のみ。歌詞/アーティキュレーション名編集は Enter 必須で、フォーカスを外したときの確定ができない。blur 時の回调がほしい。
-- **Canvas カーソルの位置依存:** `canvas_cursor(canvas_id)` はスロット単位で静的なため、トリムエッジ上だけ resize カーソル等、領域ごとに変えられない。ホバー位置を渡す形（`on_canvas_pointer_event` の位置と対になる宣言）がほしい。
-- **Space パンの opt-out:** Space をホストがショートカットで処理した場合（Hirari は Space=再生）でも、フレームワーク側 space-pan が有効になる。ホストが Space を消費したときは pan を無効化する経路がほしい。
-- **TextField の値同期の意味論:** 再構築時に渡す `new(value)` が内部テキストを置換するのか温存するのか、ホストから見て不明。選択変更でフィールド表示が付いていかない事態が起きるか確認できない。controlled 値として動く保証（＋必要なら明示の同期 API）がほしい。
+- ✅ **スライダーのリリース/確定コールバック:** `SliderView::on_release(f32)` を追加。ジェスチャー終了（ドラッグ終了/キャンセル/ウィンドウ外離脱/キーステップ）時に確定コールバックを呼び出し、ミキサー等の undo 連射を防止。
+- ✅ **TextField の focus/blur コールバック:** `TextFieldView::on_focus_change(bool)` を追加。フォーカス獲得・喪失時の双方を通知し、blur 時の確定処理に対応。
+- ✅ **Canvas カーソルの位置依存:** `App::canvas_cursor` にスロットローカル座標 `x, y` を渡すよう拡張。トリムエッジ上のみリサイズカーソルを表示するなどの動的カーソルに対応。
+- ✅ **Space パンの opt-out:** ホストの `on_shortcut` が Space を消費（再生/一時停止など）した場合、フレームワーク側の space-pan が自動的に無効化されるよう連携。
+- ✅ **TextField の値同期の意味論:** `new(value)` による controlled 値の同期仕様（値同一時はキャレット・IME・undo温存、値変更時はテキスト置換）を明文化し、テストで固定。

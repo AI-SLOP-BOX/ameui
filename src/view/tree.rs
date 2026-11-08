@@ -890,6 +890,54 @@ impl ViewTree {
         keys
     }
 
+    /// Extracts all inline SVG and image assets defined across this view tree.
+    /// Returns pairs of `(suggested_filename, content_bytes)`.
+    pub fn extract_assets(&self) -> Vec<(String, Vec<u8>)> {
+        let mut assets = Vec::new();
+        let mut pending = vec![&self.root];
+        let mut svg_index = 0usize;
+        let mut image_index = 0usize;
+        while let Some(node) = pending.pop() {
+            match &node.kind {
+                ViewKind::Svg { source, .. } => {
+                    svg_index += 1;
+                    let filename = format!("svg_asset_{svg_index:03}.svg");
+                    assets.push((filename, source.as_bytes().to_vec()));
+                }
+                ViewKind::Image { source, .. } if source.starts_with("data:image/") => {
+                    image_index += 1;
+                    if let Some((header, data)) = source.split_once(',') {
+                        let ext = if header.contains("image/png") {
+                            "png"
+                        } else if header.contains("image/jpeg") || header.contains("image/jpg") {
+                            "jpg"
+                        } else if header.contains("image/svg+xml") {
+                            "svg"
+                        } else if header.contains("image/webp") {
+                            "webp"
+                        } else {
+                            "bin"
+                        };
+                        let filename = format!("image_asset_{image_index:03}.{ext}");
+                        let bytes = if header.contains(";base64") {
+                            // Decode base64 if standard padding/chars or raw
+                            use base64::Engine;
+                            base64::engine::general_purpose::STANDARD
+                                .decode(data.trim())
+                                .unwrap_or_else(|_| data.as_bytes().to_vec())
+                        } else {
+                            data.as_bytes().to_vec()
+                        };
+                        assets.push((filename, bytes));
+                    }
+                }
+                _ => {}
+            }
+            pending.extend(node.children.iter().rev());
+        }
+        assets
+    }
+
     /// Finds a node by its event-routing ID in this snapshot.
     pub fn node(&self, id: ViewId) -> Option<&ViewNode> {
         let mut pending = vec![&self.root];
