@@ -540,6 +540,65 @@ fn table_builds_and_conforms_to_schema() {
 }
 
 #[test]
+fn breadcrumb_builds_and_navigates() {
+    let breadcrumb = crate::view::Breadcrumb(
+        vec![
+            crate::view::BreadcrumbItem::new("Home", "/"),
+            crate::view::BreadcrumbItem::new("Settings", "/settings"),
+            crate::view::BreadcrumbItem::new("Profile", "/settings/profile"),
+        ],
+        "navigate",
+    );
+    let built = breadcrumb
+        .build()
+        .expect("breadcrumb builds valid view tree");
+    validate_schema(&built.tree);
+}
+
+#[test]
+fn app_hero_launcher_builds_and_conforms_to_schema() {
+    let hero = crate::view::AppHeroLauncher(
+        "Kagari Studio",
+        "Next-generation VFX & motion graphics editor",
+        vec![
+            crate::view::HeroAction::primary("新規プロジェクト", "project.new"),
+            crate::view::HeroAction::secondary("プロジェクトを開く...", "project.open"),
+        ],
+        vec![crate::view::HeroLink::new(
+            "素材からコンポジションを作成...",
+            "project.import_media",
+        )],
+    );
+    let built = hero.build().expect("hero launcher builds valid view tree");
+    validate_schema(&built.tree);
+}
+
+#[test]
+fn menu_bar_builds_and_conforms_to_schema() {
+    let menu_bar = crate::view::MenuBar(vec![
+        crate::view::MenuBarMenu::new(
+            "ファイル(F)",
+            vec![
+                crate::view::MenuBarItem::new("新規...", "file.new").shortcut("Ctrl+N"),
+                crate::view::MenuBarItem::new("開く...", "file.open").shortcut("Ctrl+O"),
+                crate::view::MenuBarItem::new("保存", "file.save")
+                    .shortcut("Ctrl+S")
+                    .disabled(true),
+            ],
+        ),
+        crate::view::MenuBarMenu::new(
+            "編集(E)",
+            vec![
+                crate::view::MenuBarItem::new("元に戻す", "edit.undo").shortcut("Ctrl+Z"),
+                crate::view::MenuBarItem::new("やり直す", "edit.redo").shortcut("Ctrl+Y"),
+            ],
+        ),
+    ]);
+    let built = menu_bar.build().expect("menu bar builds valid view tree");
+    validate_schema(&built.tree);
+}
+
+#[test]
 fn opacity_declarative_and_macro_builds() {
     let view_fade = View::Text("Hello".to_string()).fade_in(300, Easing::EaseInOut);
     let built = View::from(view_fade).build().expect("fade_in builds");
