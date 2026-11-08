@@ -11,6 +11,8 @@ pub enum DesktopPlatform {
     MacOs,
     Windows,
     Linux,
+    /// iPad with a hardware keyboard follows macOS modifier conventions.
+    Ios,
     Other,
 }
 
@@ -62,6 +64,7 @@ impl ScrollPhysics {
                 stop_velocity: 14.0,
                 max_velocity: 4200.0,
             },
+            DesktopPlatform::Ios => Self::mobile(),
             DesktopPlatform::Linux | DesktopPlatform::Other => Self {
                 delta_scale: 1.0,
                 velocity_blend: 0.62,
@@ -108,6 +111,10 @@ impl DesktopPlatform {
         {
             Self::MacOs
         }
+        #[cfg(target_os = "ios")]
+        {
+            Self::Ios
+        }
         #[cfg(target_os = "windows")]
         {
             Self::Windows
@@ -116,7 +123,12 @@ impl DesktopPlatform {
         {
             Self::Linux
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "windows",
+            target_os = "linux"
+        )))]
         {
             Self::Other
         }
@@ -124,7 +136,7 @@ impl DesktopPlatform {
 
     pub const fn is_primary_modifier(self, modifiers: KeyModifiers) -> bool {
         match self {
-            Self::MacOs => modifiers.super_key,
+            Self::MacOs | Self::Ios => modifiers.super_key,
             Self::Windows | Self::Linux | Self::Other => modifiers.control,
         }
     }
@@ -133,7 +145,7 @@ impl DesktopPlatform {
     /// conventionally use Control+Arrow.
     pub const fn is_word_modifier(self, modifiers: KeyModifiers) -> bool {
         match self {
-            Self::MacOs => modifiers.alt,
+            Self::MacOs | Self::Ios => modifiers.alt,
             Self::Windows | Self::Linux | Self::Other => modifiers.control,
         }
     }
@@ -688,6 +700,59 @@ impl NativeMessageDialog {
         {
             false
         }
+    }
+}
+
+/// OS-level safe area insets in logical pixels: the notch/Dynamic Island and
+/// home indicator bands on iOS, zero on every other platform. Ame adds these
+/// to the host's [`crate::app::App::viewport_insets`] automatically, so hosts
+/// must not include the safe area in their own insets.
+pub fn safe_area_insets() -> crate::view::EdgeInsets {
+    #[cfg(target_os = "ios")]
+    {
+        crate::platform::ios::key_window_safe_area_insets().unwrap_or_default()
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        crate::view::EdgeInsets::default()
+    }
+}
+
+#[cfg(target_os = "ios")]
+pub(crate) mod ios {
+    //! UIKit bridge helpers. The types come from the same objc2 crates winit
+    //! uses, so no second Objective-C runtime is introduced.
+
+    use crate::view::EdgeInsets;
+
+    /// Reads the key window's safe area insets in logical pixels. Returns
+    /// `None` before UIKit has a key window (for example during launch).
+    pub(crate) fn key_window_safe_area_insets() -> Option<EdgeInsets> {
+        use objc2_ui_kit::UIApplication;
+
+        use objc2_foundation::MainThreadMarker;
+
+        let Some(marker) = MainThreadMarker::new() else {
+            // Safe-area queries must run on the main thread; the event loop
+            // guarantees this for every redraw.
+            return None;
+        };
+        let application = UIApplication::sharedApplication(marker);
+        #[allow(deprecated)] // keyWindow is the practical pre-scene API here.
+        let key_window = unsafe { application.keyWindow() }?;
+        let insets = key_window.safeAreaInsets();
+        let scale = key_window.screen().scale();
+        let scale = if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        };
+        Some(EdgeInsets {
+            top: (insets.top / scale).ceil().max(0.0) as u32,
+            right: (insets.right / scale).ceil().max(0.0) as u32,
+            bottom: (insets.bottom / scale).ceil().max(0.0) as u32,
+            left: (insets.left / scale).ceil().max(0.0) as u32,
+        })
     }
 }
 

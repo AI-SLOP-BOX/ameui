@@ -7,6 +7,8 @@
 pub struct Clipboard {
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     inner: arboard::Clipboard,
+    #[cfg(target_os = "ios")]
+    _private: (),
 }
 
 impl Clipboard {
@@ -19,7 +21,16 @@ impl Clipboard {
                 .map(|inner| Self { inner })
                 .map_err(|error| error.to_string())
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        #[cfg(target_os = "ios")]
+        {
+            Ok(Self { _private: () })
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "windows",
+            target_os = "linux"
+        )))]
         {
             Err("system text clipboard is unavailable on this platform".to_owned())
         }
@@ -37,7 +48,21 @@ impl Clipboard {
                     other => Err(other.to_string()),
                 })
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        #[cfg(target_os = "ios")]
+        {
+            use objc2_ui_kit::UIPasteboard;
+            let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
+            let Some(text) = (unsafe { pasteboard.string() }) else {
+                return Ok(None);
+            };
+            Ok(Some(text.to_string()))
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "windows",
+            target_os = "linux"
+        )))]
         {
             Err("system text clipboard is unavailable on this platform".to_owned())
         }
@@ -51,7 +76,21 @@ impl Clipboard {
                 .set_text(text.into())
                 .map_err(|error| error.to_string())
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        #[cfg(target_os = "ios")]
+        {
+            use objc2_foundation::NSString;
+            use objc2_ui_kit::UIPasteboard;
+            let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
+            let text = NSString::from_str(&text.into());
+            unsafe { pasteboard.setString(Some(&text)) };
+            Ok(())
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "windows",
+            target_os = "linux"
+        )))]
         {
             let _ = text;
             Err("system text clipboard is unavailable on this platform".to_owned())
@@ -76,7 +115,33 @@ impl Clipboard {
                     other => Err(other.to_string()),
                 })
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        #[cfg(target_os = "ios")]
+        {
+            // The pasteboard carries encoded images; read PNG data and
+            // decode to RGBA with the shared image codec.
+            use objc2_foundation::NSString;
+            use objc2_ui_kit::UIPasteboard;
+            let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
+            let png_type = NSString::from_str("public.png");
+            let Some(data) = (unsafe { pasteboard.dataForPasteboardType(&png_type) }) else {
+                return Ok(None);
+            };
+            let bytes = data.bytes().to_vec();
+            let decoded = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+                .map_err(|error| format!("clipboard image decode failed: {error}"))?
+                .to_rgba8();
+            Ok(Some(ClipboardImage {
+                width: decoded.width() as usize,
+                height: decoded.height() as usize,
+                rgba: decoded.into_raw().to_vec(),
+            }))
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "windows",
+            target_os = "linux"
+        )))]
         {
             Err("system clipboard is unavailable on this platform".to_owned())
         }
@@ -95,7 +160,34 @@ impl Clipboard {
                 .set_image(img_data)
                 .map_err(|error| error.to_string())
         }
-        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        #[cfg(target_os = "ios")]
+        {
+            // The pasteboard accepts encoded data; encode RGBA to PNG and
+            // hand it over under the public.png UTI.
+            use objc2_foundation::{NSData, NSString};
+            use objc2_ui_kit::UIPasteboard;
+            let frame =
+                image::RgbaImage::from_raw(image.width as u32, image.height as u32, image.rgba)
+                    .ok_or("clipboard image dimensions do not match the pixel data")?;
+            let mut png = Vec::new();
+            image::DynamicImage::from(frame)
+                .write_with_encoder(image::codecs::png::PngEncoder::new(std::io::Cursor::new(
+                    &mut png,
+                )))
+                .map_err(|error| format!("clipboard image encode failed: {error}"))?;
+            let pasteboard = unsafe { UIPasteboard::generalPasteboard() };
+            let data = NSData::from_vec(png);
+            unsafe {
+                pasteboard.setData_forPasteboardType(&data, &NSString::from_str("public.png"))
+            };
+            Ok(())
+        }
+        #[cfg(not(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "windows",
+            target_os = "linux"
+        )))]
         {
             let _ = image;
             Err("system clipboard is unavailable on this platform".to_owned())

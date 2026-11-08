@@ -2185,9 +2185,20 @@ impl<A: App> AmeApplication<A> {
                         && self.last_layout_scale_bits == Some((scale_factor as f32).to_bits())
                         && !self.widgets.has_active_animations();
                     let theme = self.app.theme();
+                    // Host-declared insets plus the OS safe area (iOS notch /
+                    // home indicator), re-evaluated per frame so rotation
+                    // updates land.
+                    let host_insets = self.app.viewport_insets();
+                    let safe = crate::platform::safe_area_insets();
+                    let combined_insets = crate::view::EdgeInsets {
+                        top: host_insets.top.saturating_add(safe.top),
+                        right: host_insets.right.saturating_add(safe.right),
+                        bottom: host_insets.bottom.saturating_add(safe.bottom),
+                        left: host_insets.left.saturating_add(safe.left),
+                    };
                     let inspect_layout = self.app.show_layout_inspector_overlay();
                     self.widgets.set_layout_inspector_enabled(inspect_layout);
-                    self.widgets.set_viewport_insets(self.app.viewport_insets());
+                    self.widgets.set_viewport_insets(combined_insets);
                     let mut logical_scene = vello::Scene::new();
                     let assets = self.app.asset_store();
                     let mut canvas_record_ms = 0.0;

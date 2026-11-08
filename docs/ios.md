@@ -61,12 +61,15 @@ orientations it supports.
 
 ## Platform gaps (current)
 
-- **Safe areas:** the notch, Dynamic Island, and home indicator are not
-  detected automatically. Hosts should supply `App::viewport_insets()` from
-  their own UIKit integration until Ame reads them natively.
+- **Safe areas:** automatically detected. Ame reads the key window's
+  `safeAreaInsets` each frame (notch/Dynamic Island and home indicator) and
+  adds them to the host's `App::viewport_insets()` — hosts must NOT include
+  the safe area in their own insets on iOS.
+- **Clipboard:** backed by `UIPasteboard`. Text round-trips; images encode
+  to PNG under the `public.png` UTI. Requires main-thread access, which the
+  event loop guarantees.
 - **Native file dialogs:** `NativeFileDialog` returns `None` on iOS. Hosts
   must bridge `UIDocumentPickerViewController` themselves.
-- **Clipboard:** `Clipboard` is a no-op stub on iOS (no arboard backend).
 - **Native menus / system tray:** desktop-only; calls are inert on iOS.
 - **Message dialogs:** `NativeMessageDialog::show` returns `false` on iOS.
 
