@@ -531,6 +531,12 @@ pub enum MessageDialogButtons {
 #[derive(Debug, Default, Clone)]
 pub struct NativeMessageDialog {
     title: Option<String>,
+    // Mobile targets have no native message dialog yet; the stored message is
+    // read by every desktop backend that implements `show`.
+    #[cfg_attr(
+        not(any(target_os = "macos", target_os = "windows", target_os = "linux")),
+        allow(dead_code)
+    )]
     message: String,
     level: MessageDialogLevel,
     buttons: MessageDialogButtons,

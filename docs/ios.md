@@ -1,0 +1,78 @@
+# iOS host integration
+
+Ame UI targets iOS through winit's iOS backend and renders with wgpu's Metal
+backend. The same `App` implementation and view tree that run on desktop and
+Android drive the iOS window; input arrives as the shared touch-to-pointer
+stream plus native gesture recognizers.
+
+## Building
+
+Prerequisites: Xcode with an iOS SDK, and the Rust toolchain targets:
+
+```sh
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+```
+
+The Ame library already publishes the crate types an iOS app needs:
+
+- `staticlib` — link `libame_ui.a` from an Xcode app target.
+- `cdylib` — for tooling that loads the library dynamically.
+- `rlib` — for a Rust binary shipped inside the bundle.
+
+A plain `main` entry point works on iOS; winit binds the UIApplication
+lifecycle when the event loop is built on the main thread:
+
+```rust,ignore
+fn main() {
+    let program = ame_ui::lang::compile("embedded.ame", include_str!("embedded.ame"))
+        .expect("embedded Ame program should compile");
+    program.run().expect("Ame iOS runtime failed");
+}
+```
+
+The recommended project scaffolding is [`cargo-mobile2`](https://github.com/taiki-e/cargo-mobile2)
+(`cargo mobile init` with the `ios` platform), which generates the Xcode
+project, Info.plist, and build phases that invoke cargo per architecture.
+A manual Xcode setup works too: add a build phase running
+`cargo build --target aarch64-apple-ios --release`, link the produced
+`libame_ui.a`, and link the `Metal`, `MetalKit`-free core frameworks
+(`UIKit` is pulled in by the SDK automatically). The app must declare a
+launch screen (`UILaunchScreen`) and request the portrait/landscape
+orientations it supports.
+
+## Input contract
+
+- Touches are delivered through the same `Touch` → pointer pipeline as
+  Android: the first finger drives the widget pointer path (taps, scrolling,
+  text selection).
+- Native gesture recognizers are enabled at window creation
+  (`recognize_pinch_gesture`, `recognize_rotation_gesture`, `recognize_pan_gesture`).
+  They surface as `AmeEvent::Pinch` / `AmeEvent::Rotate` / `AmeEvent::Pan`
+  in `App::on_event` once the canvas dispatch layer has declined them, and
+  they are delivered to canvases through `App::on_canvas_gesture` at the
+  last touch position.
+- Scroll-wheel style deltas do not exist on iOS; a canvas that wants to pan
+  consumes the pointer Down (pointer capture) and treats subsequent `Moved`
+  events as pan input.
+- The software keyboard reaches apps through the standard IME events;
+  text fields work as on desktop.
+- `CanvasPointerEvent::click_count` reports double taps (two quick taps
+  within the shared 500ms/2px cadence).
+
+## Platform gaps (current)
+
+- **Safe areas:** the notch, Dynamic Island, and home indicator are not
+  detected automatically. Hosts should supply `App::viewport_insets()` from
+  their own UIKit integration until Ame reads them natively.
+- **Native file dialogs:** `NativeFileDialog` returns `None` on iOS. Hosts
+  must bridge `UIDocumentPickerViewController` themselves.
+- **Clipboard:** `Clipboard` is a no-op stub on iOS (no arboard backend).
+- **Native menus / system tray:** desktop-only; calls are inert on iOS.
+- **Message dialogs:** `NativeMessageDialog::show` returns `false` on iOS.
+
+## Verification status
+
+CI cross-checks that the library compiles for `aarch64-apple-ios` (the same
+gate Android gets). Device and simulator runs, Metal frame capture, and
+UIKit lifecycle behavior still need on-device verification before claiming
+release readiness.

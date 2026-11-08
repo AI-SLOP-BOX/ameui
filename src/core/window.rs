@@ -176,6 +176,10 @@ struct AmeApplication<A> {
     pending_surface_size: Option<PhysicalSize<u32>>,
     engine: Option<Engine>,
     pointer_position: Option<(f64, f64)>,
+    /// Last known touch position in logical pixels. Wheel and gesture events
+    /// carry no position, so touch-first platforms (iOS, Android) deliver
+    /// them at this location.
+    last_touch_position: Option<(f64, f64)>,
     active_touch: Option<ActiveTouch>,
     #[cfg(target_os = "android")]
     touch_gestures: AndroidTouchGestures,
@@ -468,6 +472,7 @@ impl<A: App> AmeApplication<A> {
             pending_surface_size: None,
             engine: None,
             pointer_position: None,
+            last_touch_position: None,
             active_touch: None,
             #[cfg(target_os = "android")]
             touch_gestures: AndroidTouchGestures::default(),
@@ -1071,6 +1076,15 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             WindowEvent::Touch(touch) => {
                 let logical_x = touch.location.x / scale_factor;
                 let logical_y = touch.location.y / scale_factor;
+                match touch.phase {
+                    winit::event::TouchPhase::Started | winit::event::TouchPhase::Moved => {
+                        self.last_touch_position = Some((logical_x, logical_y));
+                    }
+                    winit::event::TouchPhase::Ended | winit::event::TouchPhase::Cancelled => {
+                        // Keep the last position: an ending touch often fires a
+                        // follow-up gesture whose delivery needs a location.
+                    }
+                }
                 let accepted = match touch.phase {
                     winit::event::TouchPhase::Started
                         if self.active_touch.is_none() && !touch_is_multi =>
@@ -1526,7 +1540,8 @@ impl<A: App> AmeApplication<A> {
         let AmeEvent::Scroll { delta_x, delta_y } = event else {
             return false;
         };
-        let Some((pointer_x, pointer_y)) = self.pointer_position else {
+        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.last_touch_position)
+        else {
             return false;
         };
         let scale = self
@@ -1577,7 +1592,8 @@ impl<A: App> AmeApplication<A> {
             },
             _ => return false,
         };
-        let Some((pointer_x, pointer_y)) = self.pointer_position else {
+        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.last_touch_position)
+        else {
             return false;
         };
         let scale = self
@@ -2949,7 +2965,20 @@ impl<A: App> AmeApplication<A> {
                     window.request_redraw();
                 }
             }
+            event @ (AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. }) => {
+                self.deliver_unconsumed_gesture(event);
+            }
             _ => {}
+        }
+    }
+
+    /// Native platform gestures (iOS recognizers, macOS trackpad pinch)
+    /// reach the app when no canvas consumed them, matching the Android
+    /// multi-touch stream.
+    fn deliver_unconsumed_gesture(&mut self, event: &AmeEvent) {
+        self.app.on_event(event);
+        if let Some(window) = &self.window {
+            window.request_redraw();
         }
     }
 
@@ -4538,6 +4567,67 @@ mod tests {
             vec![1],
             "a distant press starts a new click"
         );
+    }
+
+    #[test]
+    fn canvas_gestures_follow_the_last_touch_position_without_a_pointer() {
+        let state_context = StateContext::default();
+        let mut app = AmeApplication::new(
+            RecordingCanvasGestureApp {
+                events: Vec::new(),
+                consume: true,
+            },
+            state_context.clone(),
+            state_context.view_state_store(),
+        );
+        let bounds = lay_out_single_canvas(&mut app, "scene");
+        // Touch-first platforms never report a mouse pointer position; the
+        // last touch location is the gesture anchor instead.
+        app.last_touch_position = Some((f64::from(bounds.x) + 9.0, f64::from(bounds.y) + 14.0));
+        assert!(app.dispatch_canvas_gesture(&AmeEvent::Pinch {
+            delta: 0.25,
+            phase: crate::event::TouchPhase::Moved,
+        }));
+        assert_eq!(
+            app.app.events,
+            [crate::app::CanvasGestureEvent {
+                x: 9.0,
+                y: 14.0,
+                gesture: crate::app::CanvasGestureKind::Pinch {
+                    delta: 0.25,
+                    phase: crate::event::TouchPhase::Moved,
+                },
+                modifiers: KeyModifiers::default(),
+            }]
+        );
+    }
+
+    #[test]
+    fn unconsumed_native_gestures_reach_the_app() {
+        struct GestureApp {
+            events: Vec<AmeEvent>,
+        }
+        impl App for GestureApp {
+            fn on_event(&mut self, event: &AmeEvent) {
+                if matches!(event, AmeEvent::Pinch { .. }) {
+                    self.events.push(event.clone());
+                }
+            }
+        }
+        let state_context = StateContext::default();
+        let mut app = AmeApplication::new(
+            GestureApp { events: Vec::new() },
+            state_context.clone(),
+            state_context.view_state_store(),
+        );
+        app.deliver_unconsumed_gesture(&AmeEvent::Pinch {
+            delta: -0.5,
+            phase: crate::event::TouchPhase::Ended,
+        });
+        assert!(matches!(
+            app.app.events.as_slice(),
+            [AmeEvent::Pinch { delta: -0.5, .. }]
+        ));
     }
 
     #[test]
