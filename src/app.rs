@@ -507,6 +507,37 @@ pub struct CanvasPointerEvent {
     pub space_pressed: bool,
 }
 
+/// The accessibility role of one host-declared canvas content element.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CanvasItemRole {
+    /// A playable or activatable region (clip, note, marker).
+    Button,
+    /// A value region with a textual value (fader, gain, temperature).
+    Slider,
+    /// An on/off region (mute, solo, visibility).
+    CheckBox,
+    /// A purely visual region (waveform thumbnail, map tile).
+    Image,
+    /// Descriptive text drawn inside the canvas (track label, ruler number).
+    Label,
+}
+
+/// One screen-reader-visible element inside a host canvas. Bounds are
+/// canvas-local logical pixels, matching `CanvasPointerEvent` coordinates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CanvasAccessibilityItem {
+    pub label: String,
+    pub role: CanvasItemRole,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    /// Optional textual value (for example a fader's current gain).
+    pub value: Option<String>,
+    /// Optional tri-state selection for check-box-like regions.
+    pub selected: Option<bool>,
+}
+
 /// Scroll-wheel input delivered in logical coordinates relative to a Canvas slot.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CanvasScrollEvent {
@@ -1048,6 +1079,16 @@ pub trait App {
         _y: f64,
     ) -> Option<winit::window::CursorIcon> {
         None
+    }
+
+    /// Declares a canvas slot's content for screen readers: one entry per
+    /// meaningful element (clip, note, marker) with canvas-local logical
+    /// bounds. Items become read-only labeled regions in the accessibility
+    /// tree under the canvas node; activation and value editing stay with the
+    /// host's own keyboard/pointer handling. Return an empty `Vec` to keep a
+    /// canvas opaque (the default).
+    fn canvas_accessibility_items(&self, _canvas_id: &str) -> Vec<CanvasAccessibilityItem> {
+        Vec::new()
     }
 
     /// Whether a canvas slot's recorded scene must be re-recorded this frame.

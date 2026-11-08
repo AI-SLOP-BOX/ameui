@@ -2185,6 +2185,7 @@ impl WidgetRenderer {
         &self,
         tree: &ViewTree,
         window_title: &str,
+        canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
     ) -> accesskit::TreeUpdate {
         let bounds = self
             .inspector_nodes
@@ -2195,7 +2196,14 @@ impl WidgetRenderer {
         root.set_label(window_title.to_owned());
         root.set_children(vec![accesskit_id(tree.root.id)]);
         let mut nodes = vec![(accesskit::NodeId(0), root)];
-        append_accessibility_nodes(&tree.root, self.scale_factor, &bounds, &mut nodes);
+        append_accessibility_nodes(
+            &tree.root,
+            self.scale_factor,
+            &bounds,
+            canvas_items,
+            &self.canvas_bounds,
+            &mut nodes,
+        );
         let focused_identity = self
             .focused_text_field
             .as_ref()
@@ -3188,6 +3196,11 @@ impl WidgetRenderer {
     /// paint instead of re-recording the host callback.
     pub fn canvas_scene_reuse_count(&self) -> usize {
         self.canvas_scenes_reused
+    }
+
+    /// The canvas slots recorded by the last paint, as `(id, bounds)` pairs.
+    pub(crate) fn canvas_slots(&self) -> &[(String, crate::app::CanvasBounds)] {
+        &self.canvas_bounds
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -6283,10 +6296,13 @@ fn password_reveal_accesskit_id(id: ViewId) -> accesskit::NodeId {
     accesskit::NodeId((1_u64 << 63) | id.0.saturating_add(1))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn append_accessibility_nodes(
     view: &crate::view::ViewNode,
     scale: f32,
     bounds: &HashMap<ViewId, &InspectorNodeBounds>,
+    canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
+    canvas_slots: &[(String, crate::app::CanvasBounds)],
     output: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
 ) {
     use crate::view::{AccessibilityRole, ViewKind};
@@ -6379,6 +6395,44 @@ fn append_accessibility_nodes(
         }
     ) {
         child_ids.push(password_reveal_accesskit_id(view.id));
+    }
+    // Host-declared canvas content: one labeled region per item, offset by
+    // the slot's on-screen position so screen readers can navigate canvas
+    // content even though pixels are not views.
+    if let ViewKind::Canvas { canvas_id } = &view.kind
+        && let Some(items) = canvas_items.get(canvas_id)
+        && let Some((_, slot)) = canvas_slots.iter().find(|(id, _)| id == canvas_id)
+    {
+        let slot_scale = f64::from(slot.scale_factor.max(1.0));
+        for item in items {
+            let mut item_node = Node::new(match item.role {
+                crate::app::CanvasItemRole::Button => Role::Button,
+                crate::app::CanvasItemRole::Slider => Role::Slider,
+                crate::app::CanvasItemRole::CheckBox => Role::CheckBox,
+                crate::app::CanvasItemRole::Image => Role::Image,
+                crate::app::CanvasItemRole::Label => Role::Label,
+            });
+            item_node.set_label(item.label.clone());
+            let x = f64::from(slot.x + item.x);
+            let y = f64::from(slot.y + item.y);
+            let width = f64::from(item.width.max(0.0));
+            let height = f64::from(item.height.max(0.0));
+            item_node.set_bounds(Rect {
+                x0: x * slot_scale,
+                y0: y * slot_scale,
+                x1: (x + width) * slot_scale,
+                y1: (y + height) * slot_scale,
+            });
+            if let Some(value) = &item.value {
+                item_node.set_value(value.clone());
+            }
+            if let Some(selected) = item.selected {
+                item_node.set_selected(selected);
+            }
+            let item_id = canvas_item_accesskit_id(view.id, output.len());
+            child_ids.push(item_id);
+            output.push((item_id, item_node));
+        }
     }
     node.set_children(child_ids);
 
@@ -6553,8 +6607,18 @@ fn append_accessibility_nodes(
         output.push((password_reveal_accesskit_id(view.id), reveal));
     }
     for child in &view.children {
-        append_accessibility_nodes(child, scale, bounds, output);
+        append_accessibility_nodes(child, scale, bounds, canvas_items, canvas_slots, output);
     }
+}
+
+/// Stable auxiliary node IDs for canvas content items, offset past the
+/// password-reveal range so they never collide with real view nodes.
+fn canvas_item_accesskit_id(view_id: ViewId, item_index: usize) -> accesskit::NodeId {
+    accesskit::NodeId(
+        (view_id.0 << 8)
+            .saturating_add(0x8000_0000_0000_0000)
+            .saturating_add(item_index as u64),
+    )
 }
 
 fn inspector_layout_summary(kind: &crate::view::ViewKind) -> Option<String> {

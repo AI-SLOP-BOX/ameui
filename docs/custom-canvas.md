@@ -142,8 +142,15 @@ focus routing. Those are separate from ordinary Canvas texture embedding.
   the default UI font) and see fonts registered through `App::font_data`.
 - The host may return whether it consumed an event so normal Ame controls do
   not also activate underneath the canvas.
-- Canvas accessibility has a host-provided semantic summary and focus/action
-  bridge. Pixel content alone is not treated as accessible.
+- Canvas accessibility: wrap the slot in `View::accessible(child, role,
+  name)` to give the whole canvas a labeled role, and implement
+  `App::canvas_accessibility_items(canvas_id)` to expose the content inside
+  it — one labeled region per meaningful element (clip, note, marker,
+  fader) with canvas-local logical bounds, an optional textual value, and
+  optional selected state. Items become read-only labeled regions in the
+  accessibility tree under the canvas node; activation and editing stay
+  with the host's own keyboard/pointer handling. Without declarations a
+  canvas remains an opaque container.
 
 ## Initial scope
 

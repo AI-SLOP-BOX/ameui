@@ -2303,9 +2303,18 @@ impl<A: App> AmeApplication<A> {
                         &mut self.view_state,
                     );
                     if self.accessibility_active {
-                        let update = self
-                            .widgets
-                            .accessibility_tree_update(tree, &self.accessibility_window_title);
+                        let mut canvas_items = std::collections::HashMap::new();
+                        for (canvas_id, _) in self.widgets.canvas_slots() {
+                            canvas_items.insert(
+                                canvas_id.clone(),
+                                self.app.canvas_accessibility_items(canvas_id),
+                            );
+                        }
+                        let update = self.widgets.accessibility_tree_update(
+                            tree,
+                            &self.accessibility_window_title,
+                            &canvas_items,
+                        );
                         if let Some(adapter) = &mut self.accesskit_adapter {
                             adapter.update_if_active(|| update);
                         }
