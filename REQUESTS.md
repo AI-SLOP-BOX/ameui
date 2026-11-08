@@ -122,3 +122,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - **アニメーション一貫仕様**: spring physics、stagger、reduced-motion 配慮、触覚フィードバックの hooks。UI モーションの一般則として。
 - **デバッグ HUD の一般化**: FPS / メモリ / pane 別 CPU、レイアウト inspector を公式機能に。すでにある `amec preview --metrics --inspect` を拡張する形で。
 - **i18n 深掘り**: RTL レイアウト方向、複数・時差・数値フォーマット、フォントフォールバック宣言。医療/行政/GIS でもすぐ要る区分。
+
+## 2026-11-08 追加：Hirari（DAW）移行で顕在化したホスト Canvas の公開 API 要望
+
+> Hirari は Slint → AmeUI への strangler 移行中（`hirari-ui/src/ameui/`、slice1〜15 済）。
+> 以下はホストアプリが `draw_canvas` で実務に使おうとして不足した公開 API。
+> 既存項目（ファイル選択、汎用 Timeline/Ruler ウィジェット等）と重なる部分は実例追加として明記。
+
+- **ホスト Canvas へのテキスト描画（ブロック中）:** ホストが `draw_canvas` で受け取る `vello::Scene` にはテキスト描画手段がなく、AmeUI 内部の `draw_text` は `pub(super)`（`src/widgets/render.rs`）。Hirari ではトラック名・クリップ名・小節番号が Canvas 内に書けず、下のトラック一覧で代替している。ホスト向けに「フォント/サイズ/色を指定して位置に文字を描く」公開 API がほしい。DAW・VFX・チャート系ホスト共通の要件。
+- **Canvas へのホイール/スクロール入力:** `AmeEvent::Scroll` はウィンドウ全体で位置・対象 Canvas を持たず、`on_canvas_pointer_event` にもホイールのフェーズがない。Hirari ではズームをツールバー＋ルーラードラッグで代替している。カーソル下の Canvas に位置付きでホイールを届ける経路（Ctrl/⌘ 修飾でズームに割当可能な形）がほしい。
+- **ラベル列と Canvas 行の同期スクロール（既存「Scrollable editor rows with canvases」の Hirari 実例）:** アレンジャーのレーン見出し列と Canvas 行を一緒に縦スクロールしたいが、同期スクロール容器がなく、現状はラベルを Canvas 外の別ビューに逃がしている。既存項目への2つ目の実例として追加。
+- **Canvas フォーカス時のキーボード入力:** Slint 側は Space=再生、L=ループ等のショートカットが Canvas/画面フォーカス前提で動いている。AmeUI 側にホストがキーボードを受け取る公開経路が現状なく、パリティで次に要る。フォーカス中の Canvas（またはウィンドウ）宛のキーイベント公開がほしい。
+- **ネイティブファイル選択（既存項目への Hirari 実例）:** 上記「File and folder selection」は Hirari でも未充足で、現状 `rfd` で代替している。DAW のプロジェクト開閉は必須経路なので、優先度を上げたい。
