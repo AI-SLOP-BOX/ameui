@@ -815,6 +815,11 @@ pub(super) fn lower_widget(
             height,
             ruler_height,
             zoom,
+            markers,
+            loop_start,
+            loop_end,
+            selection_start,
+            selection_end,
             action,
         } => {
             let Some(Value::Float(playhead)) = states.get(binding) else {
@@ -850,6 +855,85 @@ pub(super) fn lower_widget(
                 }
                 None => crate::view::DEFAULT_TIMELINE_ZOOM,
             };
+            let timeline_markers = match markers {
+                Some(name) => {
+                    let Some(Value::List(items)) = states.get(name) else {
+                        return Err(format!(
+                            "Timeline markers source `{name}` is not a List<Record> binding"
+                        ));
+                    };
+                    let mut resolved = Vec::with_capacity(items.len().min(1024));
+                    for item in items {
+                        let Value::Record(fields) = item else {
+                            return Err(format!(
+                                "Timeline markers source `{name}` contains a non-record item"
+                            ));
+                        };
+                        let time = match fields.get("time") {
+                            Some(Value::Int(value)) => *value as f64,
+                            Some(Value::Float(value)) if value.is_finite() => *value,
+                            other => {
+                                return Err(format!(
+                                    "Timeline marker time must be a finite number, got {other:?}"
+                                ));
+                            }
+                        };
+                        if !(0.0..=*duration).contains(&time) {
+                            return Err(format!(
+                                "Timeline marker time {time} must stay within 0..={duration}"
+                            ));
+                        }
+                        let Some(Value::String(label)) = fields.get("label") else {
+                            return Err(format!(
+                                "Timeline marker label must be a String, got {:?}",
+                                fields.get("label")
+                            ));
+                        };
+                        if label.trim().is_empty() || label.chars().count() > 256 {
+                            return Err(
+                                "Timeline marker labels must contain 1–256 characters".to_owned()
+                            );
+                        }
+                        resolved.push(crate::view::TimelineMarker::new(time, label.clone()));
+                    }
+                    resolved
+                }
+                None => Vec::new(),
+            };
+            let read_region = |start: &Option<String>,
+                               end: &Option<String>|
+             -> Result<Option<(f64, f64)>, String> {
+                let read_bound = |name: &Option<String>| -> Result<Option<f64>, String> {
+                    let Some(name) = name else { return Ok(None) };
+                    match states.get(name) {
+                        Some(Value::Float(value)) if value.is_finite() => Ok(Some(*value)),
+                        Some(Value::Int(value)) if *value >= 0 => Ok(Some(*value as f64)),
+                        Some(Value::Optional(None)) => Ok(None),
+                        Some(Value::Optional(Some(boxed))) => match boxed.as_ref() {
+                            Value::Float(value) if value.is_finite() => Ok(Some(*value)),
+                            _ => Err(format!(
+                                "Timeline region bound `{name:?}` must be a finite number, got {boxed:?}"
+                            )),
+                        },
+                        other => Err(format!(
+                            "Timeline region bound `{name:?}` must be a finite number or an Optional number, got {other:?}"
+                        )),
+                    }
+                };
+                match (read_bound(start)?, read_bound(end)?) {
+                    (Some(start), Some(end)) if start.is_finite() && end.is_finite() => {
+                        if start < 0.0 || end > *duration {
+                            return Err(format!(
+                                "Timeline region {start}..{end} must stay within 0..={duration}"
+                            ));
+                        }
+                        Ok(Some((start.min(end), end.max(start))))
+                    }
+                    _ => Ok(None),
+                }
+            };
+            let loop_region = read_region(loop_start, loop_end)?;
+            let selection = read_region(selection_start, selection_end)?;
             let action = action
                 .clone()
                 .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
@@ -861,6 +945,9 @@ pub(super) fn lower_widget(
                 )
                 .ruler_height(ruler_height.unwrap_or(crate::view::DEFAULT_TIMELINE_RULER_HEIGHT))
                 .zoom(zoom)
+                .markers(timeline_markers)
+                .loop_region_if(loop_region)
+                .selection_if(selection)
                 .action_id(action),
             )
         }
@@ -3488,6 +3575,11 @@ pub(super) fn validate_widget(
             height,
             ruler_height,
             zoom,
+            markers,
+            loop_start,
+            loop_end,
+            selection_start,
+            selection_end,
             ..
         } => {
             match state_types.get(binding) {
@@ -3525,6 +3617,55 @@ pub(super) fn validate_widget(
                 return Err(format!(
                     "Timeline zoom must be within 0.1..=20000 px/s, got {zoom}"
                 ));
+            }
+            if let Some(name) = markers {
+                match collection_types.get(name) {
+                    Some(record_name) => {
+                        let Some(fields) = records.get(record_name) else {
+                            return Err(format!(
+                                "Timeline markers record `{record_name}` is not declared"
+                            ));
+                        };
+                        let time_type = fields.get("time").ok_or_else(|| {
+                            format!("Timeline markers record `{record_name}` has no `time` field")
+                        })?;
+                        if !matches!(time_type, AmeType::Int | AmeType::Float) {
+                            return Err(format!(
+                                "Timeline markers `time` field must be Int or Float, got {time_type:?}"
+                            ));
+                        }
+                        let label_type = fields.get("label").ok_or_else(|| {
+                            format!("Timeline markers record `{record_name}` has no `label` field")
+                        })?;
+                        if *label_type != AmeType::String {
+                            return Err(format!(
+                                "Timeline markers `label` field must be String, got {label_type:?}"
+                            ));
+                        }
+                    }
+                    None => return Err(format!("unknown Timeline markers binding `{name}`")),
+                }
+            }
+            for (role, start_name, end_name) in [
+                ("loop", loop_start, loop_end),
+                ("selection", selection_start, selection_end),
+            ] {
+                for (edge, name) in [("start", start_name), ("end", end_name)] {
+                    let Some(name) = name else { continue };
+                    match state_types.get(name) {
+                        Some(AmeType::Float | AmeType::Int) => {}
+                        Some(AmeType::Optional(ScalarType::Float | ScalarType::Int)) => {}
+                        Some(other) => {
+                            return Err(format!(
+                                "Timeline {role} {edge} binding `{name}` must be a number or an Optional number, got {other:?}"
+                            ));
+                        }
+                        None if bindings.contains(name) => {}
+                        None => {
+                            return Err(format!("unknown Timeline {role} {edge} binding `{name}`"));
+                        }
+                    }
+                }
             }
         }
         Widget::Stepper {

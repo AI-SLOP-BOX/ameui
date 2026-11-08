@@ -4635,6 +4635,11 @@ impl Parser {
                 let mut height: Option<u32> = None;
                 let mut ruler_height: Option<u32> = None;
                 let mut zoom: Option<f64> = None;
+                let mut markers: Option<String> = None;
+                let mut loop_start: Option<String> = None;
+                let mut loop_end: Option<String> = None;
+                let mut selection_start: Option<String> = None;
+                let mut selection_end: Option<String> = None;
                 let mut action: Option<String> = None;
                 let mut seen: HashSet<&'static str> = HashSet::new();
                 while self.at_symbol(',') {
@@ -4647,13 +4652,18 @@ impl Parser {
                         "height" => "height",
                         "ruler_height" => "ruler_height",
                         "zoom" => "zoom",
+                        "markers" => "markers",
+                        "loop_start" => "loop_start",
+                        "loop_end" => "loop_end",
+                        "selection_start" => "selection_start",
+                        "selection_end" => "selection_end",
                         "action" => "action",
                         other => {
                             return Err(self.error_at(
                                 line,
                                 column,
                                 format!(
-                                    "unknown timeline option `{other}`; expected duration, height, ruler_height, zoom, or action"
+                                    "unknown timeline option `{other}`; expected duration, height, ruler_height, zoom, markers, loop_start, loop_end, selection_start, selection_end, or action"
                                 ),
                             ));
                         }
@@ -4672,6 +4682,24 @@ impl Parser {
                             ruler_height = Some(self.take_u32("timeline ruler height")?)
                         }
                         "zoom" => zoom = Some(self.take_f64("timeline zoom")?),
+                        "markers" => {
+                            markers = Some(self.take_control_binding("timeline markers binding")?)
+                        }
+                        "loop_start" => {
+                            loop_start =
+                                Some(self.take_control_binding("timeline loop start binding")?)
+                        }
+                        "loop_end" => {
+                            loop_end = Some(self.take_control_binding("timeline loop end binding")?)
+                        }
+                        "selection_start" => {
+                            selection_start =
+                                Some(self.take_control_binding("timeline selection start binding")?)
+                        }
+                        "selection_end" => {
+                            selection_end =
+                                Some(self.take_control_binding("timeline selection end binding")?)
+                        }
                         _ => action = Some(self.take_ident("timeline scrub action")?),
                     }
                 }
@@ -4685,6 +4713,11 @@ impl Parser {
                     height,
                     ruler_height,
                     zoom,
+                    markers,
+                    loop_start,
+                    loop_end,
+                    selection_start,
+                    selection_end,
                     action,
                 })
             }

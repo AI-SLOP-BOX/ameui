@@ -2460,9 +2460,22 @@ impl TimelineView {
         self
     }
 
+    /// Declares an optional loop region; `None` clears it. Used by language
+    /// frontends whose region bindings resolve to nothing.
+    pub fn loop_region_if(mut self, region: Option<(f64, f64)>) -> Self {
+        self.loop_region = region.map(|(start, end)| (start.min(end), end.max(start)));
+        self
+    }
+
     /// Declares the selected range as `(start, end)` in seconds.
     pub fn selection(mut self, start: f64, end: f64) -> Self {
         self.selection = Some((start.min(end), end.max(start)));
+        self
+    }
+
+    /// Declares an optional selection range; `None` clears it.
+    pub fn selection_if(mut self, range: Option<(f64, f64)>) -> Self {
+        self.selection = range.map(|(start, end)| (start.min(end), end.max(start)));
         self
     }
 

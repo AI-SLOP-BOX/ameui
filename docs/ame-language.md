@@ -1010,9 +1010,13 @@ can opt into key bindings through `App::on_shortcut`.
   collide), a scrubbable playhead, and node-scoped pan/zoom. Dragging the
   ruler scrubs the playhead through the implicit binding update or a
   declared `action:`; dragging the track area pans; plain wheel pans and
-  Ctrl/⌘+wheel zooms around the cursor. Markers, loop regions, and
-  selection bands are currently Rust-only (`TimelineView::markers`,
-  `.loop_region(start, end)`, `.selection(start, end)`).
+  Ctrl/⌘+wheel zooms around the cursor. Add `markers: list` to draw ruler
+  and track markers from a `List<Record>` binding whose records carry a
+  numeric `time` field and a `String` `label`; add
+  `loop_start: a, loop_end: b` and `selection_start: c, selection_end: d`
+  (number or `Float?` bindings, `null` clears the region) to draw the loop
+  and selection bands. Region bounds outside `0..=duration` fail to lower
+  with a range diagnostic.
 - `Accordion("Details", expanded: false) { ... }` renders a collapsible
   section: clicking the header toggles the single body child. The open state
   is node-scoped, so sibling sections stay independent; `expanded:` seeds the

@@ -1229,6 +1229,11 @@ enum Widget {
         height: Option<u32>,
         ruler_height: Option<u32>,
         zoom: Option<f64>,
+        markers: Option<String>,
+        loop_start: Option<String>,
+        loop_end: Option<String>,
+        selection_start: Option<String>,
+        selection_end: Option<String>,
         action: Option<String>,
     },
     DatePicker {

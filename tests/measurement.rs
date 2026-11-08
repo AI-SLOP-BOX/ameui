@@ -1421,3 +1421,68 @@ app Editor {
         "zoom must keep the anchored time under the cursor: {playhead}"
     );
 }
+
+#[test]
+fn timeline_dsl_resolves_marker_and_region_bindings() {
+    let source = r#"
+app Session {
+  window { title: "Session" size: 520, 300 min_size: 320, 240 }
+  record Marker { time: Float; label: String; }
+  bind playhead: Float = 0.0;
+  bind markers: List<Marker> = [
+    { time: 30.0, label: "Drop" },
+    { time: 60.5, label: "Break" },
+  ];
+  bind loop_start: Float? = 10.0;
+  bind loop_end: Float? = 20.0;
+  bind selection_start: Float? = null;
+  bind selection_end: Float? = null;
+  view {
+    Timeline(playhead, duration: 90, height: 96, markers: markers,
+      loop_start: loop_start, loop_end: loop_end,
+      selection_start: selection_start, selection_end: selection_end)
+  }
+}
+"#;
+    let harness = Preview(compile("session.ame", source).unwrap());
+    let tree = harness.0.view_tree().expect("session compiles and lowers");
+    fn find_timeline(node: &ViewNode) -> Option<&ViewNode> {
+        if matches!(node.kind, ViewKind::Timeline { .. }) {
+            return Some(node);
+        }
+        node.children.iter().find_map(find_timeline)
+    }
+    let timeline = find_timeline(&tree.root).expect("timeline node exists");
+    let ViewKind::Timeline {
+        markers,
+        loop_region,
+        selection,
+        ..
+    } = &timeline.kind
+    else {
+        unreachable!("matched timeline");
+    };
+    assert_eq!(
+        markers
+            .iter()
+            .map(|marker| (marker.time, marker.label.as_str()))
+            .collect::<Vec<_>>(),
+        [(30.0, "Drop"), (60.5, "Break")]
+    );
+    assert_eq!(*loop_region, Some((10.0, 20.0)));
+    assert_eq!(*selection, None, "null region bindings clear the region");
+
+    // Region bounds outside the duration are rejected with a clear diagnostic.
+    let bad = compile(
+        "bad.ame",
+        &source.replace("loop_end: Float? = 20.0", "loop_end: Float? = 120.0"),
+    )
+    .expect("parse and type-check succeed; lowering validates regions");
+    let error = bad
+        .view_tree()
+        .expect_err("an out-of-range loop region must fail to lower");
+    assert!(
+        error.message.contains("must stay within"),
+        "the diagnostic must name the range constraint: {error:?}"
+    );
+}
