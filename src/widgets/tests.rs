@@ -1389,6 +1389,84 @@ fn text_area_scroll_is_bounded_and_pointer_mapping_tracks_the_viewport() {
 }
 
 #[test]
+fn text_area_block_selection_handles_different_line_lengths_and_combining_graphemes() {
+    // 3 lines with different lengths, soft-wrapping potential, and combining graphemes (か\u{3099} = が, 👩‍💻 = ZWJ emoji)
+    let line1 = "Short 1";
+    let line2 = "Much longer line with Japanese combining か\u{3099} and emoji 👩‍💻 embedded";
+    let line3 = "Line 3 middle";
+    let value = format!("{line1}\n{line2}\n{line3}");
+
+    let (mut renderer, id) = focused_area(&value, 0, 0);
+    // Ensure field has enough dimensions
+    renderer.text_field_bounds[0].width = 300.0;
+    renderer.text_field_bounds[0].height = 200.0;
+
+    // Begin block selection at top left (row 0)
+    assert!(renderer.begin_block_selection(15.0, 15.0));
+    assert!(
+        renderer.text_field_bounds[0]
+            .editor
+            .get()
+            .block_selection
+            .is_some()
+    );
+
+    // Update block selection down across all 3 lines to x=80.0, y=60.0
+    assert!(renderer.update_block_selection(80.0, 60.0));
+    let editor = renderer.text_field_bounds[0].editor.get();
+    let ranges = editor
+        .block_selection
+        .as_ref()
+        .expect("block selection active");
+    assert!(
+        ranges.len() >= 3,
+        "block selection spans at least 3 visual/logical rows"
+    );
+
+    // All ranges must be on valid UTF-8 and char boundaries
+    for range in ranges {
+        assert!(value.is_char_boundary(range.start));
+        assert!(value.is_char_boundary(range.end));
+        assert!(range.start <= range.end);
+        assert!(range.end <= value.len());
+    }
+
+    // Verify selected_text returns rectangular lines separated by newline
+    let selected = renderer.selected_text();
+    assert!(
+        selected.is_some(),
+        "selected_text should return content for block selection"
+    );
+    let selected_str = selected.unwrap();
+    let sel_lines: Vec<&str> = selected_str.split('\n').collect();
+    assert_eq!(sel_lines.len(), ranges.len());
+
+    // Test copy and delete selection
+    let deleted = renderer.delete_selection();
+    assert!(
+        deleted.is_some(),
+        "delete_selection should delete block selection"
+    );
+    let (deleted_id, new_value) = deleted.unwrap();
+    assert_eq!(deleted_id, id);
+    assert!(new_value.len() < value.len());
+    // Characters left must still be valid UTF-8
+    assert!(std::str::from_utf8(new_value.as_bytes()).is_ok());
+
+    // Test inserting text into a new block selection
+    let (mut renderer2, id2) = focused_area(&value, 0, 0);
+    renderer2.text_field_bounds[0].width = 300.0;
+    renderer2.text_field_bounds[0].height = 200.0;
+    assert!(renderer2.begin_block_selection(15.0, 15.0));
+    assert!(renderer2.update_block_selection(50.0, 50.0));
+    let inserted = renderer2.insert_text("PREFIX_");
+    assert!(inserted.is_some());
+    let (ins_id, ins_value) = inserted.unwrap();
+    assert_eq!(ins_id, id2);
+    assert!(ins_value.contains("PREFIX_"));
+}
+
+#[test]
 fn text_area_vertical_navigation_moves_between_soft_wrapped_rows() {
     let value = "abcdefghijklmno";
     let (mut renderer, _) = focused_area(value, 10, 10);
