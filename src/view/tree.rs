@@ -1,7 +1,7 @@
 use super::*;
 
 impl ViewTree {
-    pub const CURRENT_VERSION: u32 = 67;
+    pub const CURRENT_VERSION: u32 = 68;
 
     pub fn validate_version(&self) -> Result<(), UnsupportedViewTreeVersion> {
         if self.version == Self::CURRENT_VERSION {

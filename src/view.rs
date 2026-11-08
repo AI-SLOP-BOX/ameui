@@ -192,6 +192,9 @@ pub enum View {
         /// When present, the visible window lays out as a wrapping grid
         /// instead of fixed-height rows.
         grid: Option<AdaptiveGridSpec>,
+        /// Rows measure their natural height; `row_height` is the estimate
+        /// for unmeasured rows and measured heights refine the scroll extent.
+        variable_height: bool,
         children: Vec<(StableKey, View)>,
     },
     Center(Vec<View>),
@@ -1234,6 +1237,7 @@ impl View {
             start_index: 0,
             source_id: None,
             grid: None,
+            variable_height: false,
             children,
         }
     }
@@ -1257,6 +1261,7 @@ impl View {
             start_index,
             source_id: Some(source_id.into()),
             grid: None,
+            variable_height: false,
             children: children.into_iter().collect(),
         }
     }
@@ -1283,8 +1288,60 @@ impl View {
             start_index,
             source_id: Some(source_id.into()),
             grid: Some(grid),
+            variable_height: false,
             children: children.into_iter().collect(),
         }
+    }
+
+    /// Builds a fixed-size virtual list whose rows may measure taller or
+    /// shorter than `row_height`. `row_height` acts as the estimate for rows
+    /// that have not been measured yet; measured heights are cached per row
+    /// and refine the scroll extent and window placement as rows become
+    /// visible.
+    pub fn virtual_list_variable_height(
+        height: u32,
+        estimated_row_height: u32,
+        overscan: u32,
+        children: impl IntoIterator<Item = (StableKey, View)>,
+    ) -> Self {
+        let mut list = Self::virtual_list(height, estimated_row_height, overscan, children);
+        if let Self::VirtualList {
+            variable_height, ..
+        } = &mut list
+        {
+            *variable_height = true;
+        }
+        list
+    }
+
+    /// Windowed variable-height virtual list for language frontends: the
+    /// children represent `start_index..` of `total_count` rows and heights
+    /// refine as rows are measured.
+    pub fn virtual_list_variable_height_windowed(
+        height: u32,
+        estimated_row_height: u32,
+        overscan: u32,
+        total_count: usize,
+        start_index: usize,
+        source_id: impl Into<String>,
+        children: impl IntoIterator<Item = (StableKey, View)>,
+    ) -> Self {
+        let mut list = Self::virtual_list_windowed(
+            height,
+            estimated_row_height,
+            overscan,
+            total_count,
+            start_index,
+            source_id,
+            children,
+        );
+        if let Self::VirtualList {
+            variable_height, ..
+        } = &mut list
+        {
+            *variable_height = true;
+        }
+        list
     }
 
     /// Convenience for fixed Rust `view!` rows, whose source order supplies keys.
@@ -3464,6 +3521,8 @@ pub enum ViewKind {
         source_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         grid: Option<AdaptiveGridSpec>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        variable_height: bool,
     },
     Center,
     Overlay {

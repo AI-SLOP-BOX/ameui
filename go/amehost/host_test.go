@@ -10,7 +10,7 @@ import (
 )
 
 func TestClientRoundTrip(t *testing.T) {
-	initial := json.RawMessage(`{"version":67,"root":{"id":0,"identity":{"segments":[]},"kind":{"type":"text","value":"Go host"},"children":[]}}`)
+	initial := json.RawMessage(`{"version":68,"root":{"id":0,"identity":{"segments":[]},"kind":{"type":"text","value":"Go host"},"children":[]}}`)
 	old := os.Getenv("AME_HOST_HELPER")
 	_ = os.Setenv("AME_HOST_HELPER", "1")
 	defer os.Setenv("AME_HOST_HELPER", old)

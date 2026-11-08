@@ -2448,6 +2448,7 @@ pub(super) fn lower_widget(
             row_height,
             overscan,
             adaptive_grid,
+            variable_height,
             body,
         } => {
             let Some(Value::List(items)) = states.get(collection) else {
@@ -2538,16 +2539,41 @@ pub(super) fn lower_widget(
                     lower_widget(body, &row_states, components, component_stack)?,
                 ));
             }
-            View::virtual_list_grid_windowed(
-                *height,
-                *row_height,
-                *overscan,
-                total_count,
-                start_index,
-                collection.clone(),
-                grid_spec.unwrap_or_default(),
-                rows,
-            )
+            let variable_height = match variable_height {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("VirtualList variable_height must be Bool".to_owned()),
+                },
+                None => false,
+            };
+            if variable_height {
+                if adaptive_grid.is_some() {
+                    return Err(
+                        "VirtualList variable_height cannot be combined with grid options"
+                            .to_owned(),
+                    );
+                }
+                View::virtual_list_variable_height_windowed(
+                    *height,
+                    *row_height,
+                    *overscan,
+                    total_count,
+                    start_index,
+                    collection.clone(),
+                    rows,
+                )
+            } else {
+                View::virtual_list_grid_windowed(
+                    *height,
+                    *row_height,
+                    *overscan,
+                    total_count,
+                    start_index,
+                    collection.clone(),
+                    grid_spec.unwrap_or_default(),
+                    rows,
+                )
+            }
         }
     })
 }

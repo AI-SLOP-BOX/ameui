@@ -602,6 +602,13 @@ impl App for Preview {
     fn on_event(&mut self, event: &ame_ui::event::AmeEvent) {
         self.0.on_event(event);
     }
+
+    fn set_virtual_list_ranges(
+        &mut self,
+        ranges: &std::collections::HashMap<String, std::ops::Range<usize>>,
+    ) {
+        ame_ui::app::App::set_virtual_list_ranges(&mut self.0, ranges);
+    }
 }
 
 #[test]
@@ -1025,5 +1032,126 @@ fn badge_pill_lays_out_to_text_width_and_paints_its_tone() {
     assert!(
         (0..3).any(|channel| inside[channel].abs_diff(background[channel]) > 8),
         "the primary badge fill must differ from the theme background: {inside:?} vs {background:?}"
+    );
+}
+
+#[test]
+fn variable_height_virtual_list_measures_rows_and_reaches_the_end() {
+    let source = r#"
+app Feed {
+  window { title: "Feed" size: 480, 400 min_size: 320, 240 }
+  record Item { id: Int; name: String; tall: Bool; }
+  bind items: List<Item> = [
+    { id: 0, name: "alpha", tall: false },
+    { id: 1, name: "bravo", tall: false },
+    { id: 2, name: "charlie with a long detail", tall: true },
+    { id: 3, name: "delta", tall: false },
+    { id: 4, name: "echo", tall: false },
+    { id: 5, name: "foxtrot long detail", tall: true },
+    { id: 6, name: "golf", tall: false },
+    { id: 7, name: "hotel", tall: false },
+    { id: 8, name: "india long detail", tall: true },
+    { id: 9, name: "juliet", tall: false },
+    { id: 10, name: "kilo", tall: false },
+    { id: 11, name: "lima", tall: false },
+  ];
+  view {
+    VirtualList(items, item, key: id, height: 200, row_height: 40, overscan: 1,
+      variable_height: true) {
+      VStack(spacing: 4) {
+        Text("{item.name}")
+        If(item.tall) { Text("extra detail line for this row") }
+      }
+    }
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("feed.ame", source).unwrap()),
+        Viewport {
+            width: 480,
+            height: 400,
+        },
+    )
+    .unwrap();
+
+    fn mounted_row_ids(node: &ViewNode, output: &mut Vec<i64>) {
+        if matches!(node.kind, ViewKind::VirtualList { .. }) {
+            for child in &node.children {
+                if let ame_ui::view::NodePathSegment::Key(ame_ui::view::StableKey::Integer(value)) =
+                    child.identity.segments.last().expect("keyed child")
+                {
+                    output.push(*value);
+                }
+            }
+            return;
+        }
+        for child in &node.children {
+            mounted_row_ids(child, output);
+        }
+    }
+    let mut ids = Vec::new();
+    mounted_row_ids(&harness.tree().root, &mut ids);
+    assert!(
+        ids.contains(&0),
+        "the first row must be mounted initially: {ids:?}"
+    );
+    assert!(
+        ids.len() < 12,
+        "virtualization must keep only a window mounted: {ids:?}"
+    );
+
+    // Variable rows measure their natural height instead of the estimate.
+    let mut heights = std::collections::HashMap::new();
+    fn collect_row_heights(
+        harness: &UiTestHarness<Preview>,
+        node: &ViewNode,
+        heights: &mut std::collections::HashMap<i64, f32>,
+    ) {
+        if matches!(node.kind, ViewKind::VirtualList { .. }) {
+            for child in &node.children {
+                if let ame_ui::view::NodePathSegment::Key(ame_ui::view::StableKey::Integer(value)) =
+                    child.identity.segments.last().expect("keyed child")
+                {
+                    let id = *value;
+                    if let Some(metrics) = harness.layout_metrics(child.id) {
+                        heights.insert(id, metrics.bounds[3]);
+                    }
+                }
+            }
+            return;
+        }
+        for child in &node.children {
+            collect_row_heights(harness, child, heights);
+        }
+    }
+    collect_row_heights(&harness, &harness.tree().root, &mut heights);
+    let tall = heights.get(&2).copied().expect("row 2 mounted");
+    let short = heights.get(&0).copied().expect("row 0 mounted");
+    assert!(
+        tall > short + 12.0,
+        "the tall row must measure taller than the short one: {tall} vs {short}"
+    );
+
+    // Scrolling to the bottom must reach the last row: the extent accounts
+    // for measured heights instead of assuming every row is 40px.
+    let list_id = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::VirtualList { .. })
+    })
+    .expect("virtual list should exist");
+    let list_bounds = harness.layout_metrics(list_id).unwrap().bounds;
+    let (sx, sy) = (
+        f64::from(list_bounds[0] + list_bounds[2] / 2.0),
+        f64::from(list_bounds[1] + list_bounds[3] / 2.0),
+    );
+    harness.move_pointer(sx, sy).unwrap();
+    for _ in 0..24 {
+        harness.scroll_at(sx, sy, 0.0, -80.0, true).unwrap();
+    }
+    ids.clear();
+    mounted_row_ids(&harness.tree().root, &mut ids);
+    assert!(
+        ids.contains(&11),
+        "scrolling to the bottom must mount the last row: {ids:?}"
     );
 }

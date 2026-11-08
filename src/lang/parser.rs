@@ -6582,13 +6582,18 @@ impl Parser {
                 self.expect_symbol(':')?;
                 let overscan = self.take_u32("virtual list overscan")?;
                 let mut adaptive_grid = None;
+                let mut variable_height: Option<Expr> = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident(
-                        "virtual list option (min_item_width, max_columns, max_item_width)",
+                        "virtual list option (min_item_width, max_columns, max_item_width, spacing, variable_height)",
                     )?;
                     self.expect_symbol(':')?;
                     match option.as_str() {
+                        "variable_height" => {
+                            variable_height = Some(self.parse_expression()?);
+                            continue;
+                        }
                         "min_item_width" => {
                             let min_item_width = self.take_u32("minimum item width")?;
                             adaptive_grid
@@ -6635,7 +6640,7 @@ impl Parser {
                         }
                         other => {
                             return Err(self.error_here(format!(
-                                "unknown virtual list option `{other}`; expected min_item_width, max_columns, max_item_width, or spacing"
+                                "unknown virtual list option `{other}`; expected min_item_width, max_columns, max_item_width, spacing, or variable_height"
                             )));
                         }
                     }
@@ -6650,6 +6655,7 @@ impl Parser {
                     row_height,
                     overscan,
                     adaptive_grid,
+                    variable_height,
                     body: Box::new(body),
                 })
             }

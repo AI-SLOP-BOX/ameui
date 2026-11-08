@@ -55,7 +55,7 @@ def flatten(node):
 class ViewBuilderTests(unittest.TestCase):
     def test_shared_tree_and_action_fixtures(self):
         fixture_root = Path(__file__).resolve().parents[2] / "tests" / "fixtures"
-        tree_cases = json.loads((fixture_root / "view-tree-v67.json").read_text())[
+        tree_cases = json.loads((fixture_root / "view-tree-v68.json").read_text())[
             "cases"
         ]
         for case in tree_cases:

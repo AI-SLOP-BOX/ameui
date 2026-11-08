@@ -630,7 +630,17 @@ impl<A: App> UiTestHarness<A> {
         if changed {
             // Scrolling can move hover targets beneath a stationary pointer.
             self.renderer.update_hover(x, y);
-            self.draw_current()?;
+            if content_scrolled {
+                // Virtual lists may need a different window after the offset
+                // changed; feed the requested ranges back exactly like the
+                // native window runtime does before rebuilding.
+                if let Ok(ranges) = self.renderer.requested_virtual_list_ranges(&mut self.state) {
+                    self.app.set_virtual_list_ranges(&ranges);
+                }
+                self.rebuild()?;
+            } else {
+                self.draw_current()?;
+            }
         }
         Ok(changed)
     }

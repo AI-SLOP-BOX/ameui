@@ -786,8 +786,15 @@ can opt into key bindings through `App::on_shortcut`.
   add `height: 520, row_height: 36, overscan: 4` to `ForEach`; this keeps the
   full result count and lowers only the visible rows plus overscan. The filter
   and sort still inspect the full collection. `VirtualList` remains the simpler
-  fixed-row form when no filtering or sorting is needed. Variable-height
-  virtualization is not supported yet.
+  fixed-row form when no filtering or sorting is needed.
+  Variable-height rows are available two ways. `VirtualList(items, item,
+  key: id, height: 200, row_height: 40, overscan: 1, variable_height: true)`
+  treats `row_height` as an estimate: rows measure their natural height, the
+  measured heights are cached per row, and the scroll extent plus window
+  placement refine as rows become visible. Rows with an explicit
+  `.frame(height:)` keep their declared height. For data-driven apps that
+  already know every row's height, keep the estimate and supply heights in
+  the host language instead.
   Both `VirtualList` and grid-mode `ForEach` can lay their windows out as
   wrapping adaptive grids: append
   `min_item_width: 180, max_columns: 3, spacing: 10, [max_item_width: 260]`

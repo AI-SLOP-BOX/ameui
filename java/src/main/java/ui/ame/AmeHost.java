@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
 /** Thin JSON Lines process adapter. Ame owns layout, input, and rendering. */
 public final class AmeHost implements AutoCloseable {
     public static final int PROTOCOL_VERSION = 9;
-    public static final int TREE_VERSION = 67;
+    public static final int TREE_VERSION = 68;
 
     private static final Pattern VERSION = Pattern.compile("\\\"version\\\"\\s*:\\s*(\\d+)");
     private static final Pattern TYPE = Pattern.compile("\\\"type\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"");

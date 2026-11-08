@@ -546,6 +546,7 @@ pub(super) fn build_node(
             start_index,
             source_id,
             grid,
+            variable_height,
             children,
         } => {
             let mut seen = HashSet::new();
@@ -584,6 +585,7 @@ pub(super) fn build_node(
                     start_index,
                     source_id,
                     grid,
+                    variable_height,
                 },
                 nodes,
             )

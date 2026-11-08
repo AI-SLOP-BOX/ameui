@@ -1492,6 +1492,7 @@ enum Widget {
         row_height: u32,
         overscan: u32,
         adaptive_grid: Option<AdaptiveGridOptions>,
+        variable_height: Option<Expr>,
         body: Box<Widget>,
     },
 }

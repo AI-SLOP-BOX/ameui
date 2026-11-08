@@ -16,7 +16,7 @@ import binascii
 import math
 
 
-TREE_VERSION = 67
+TREE_VERSION = 68
 HOST_PROTOCOL_VERSION = 9
 
 
@@ -629,7 +629,12 @@ def validate_tree(tree: Any) -> None:
             safe_dimension(value["columns"], "grid column span", 1, 16)
             safe_dimension(value["rows"], "grid row span", 1, 256)
         elif kind == "virtual_list":
-            value = require_mapping(value, {"height", "row_height", "overscan", "total_count", "start_index"}, "virtual list value")
+            value = optional_fields(
+                value,
+                {"height", "row_height", "overscan", "total_count", "start_index"},
+                {"source_id", "grid", "variable_height"},
+                "virtual list value",
+            )
             safe_dimension(value["height"], "virtual list height", 1, 16_384)
             safe_dimension(value["row_height"], "virtual row height", 1, 4096)
             safe_dimension(value["overscan"], "virtual list overscan", 0, 64)
@@ -637,6 +642,8 @@ def validate_tree(tree: Any) -> None:
             safe_dimension(value["start_index"], "virtual list start index", 0, 9_007_199_254_740_991)
             if "source_id" in value and value["source_id"] is not None and (not isinstance(value["source_id"], str) or not value["source_id"]):
                 raise ValueError("virtual list source id must be a non-empty string or null")
+            if "variable_height" in value and type(value["variable_height"]) is not bool:
+                raise ValueError("virtual list variable_height must be a boolean")
         elif kind == "scroll_view":
             value = require_mapping(value, {"height"}, "scroll view value")
             safe_dimension(value["height"], "scroll view height", 1)

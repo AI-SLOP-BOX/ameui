@@ -177,6 +177,35 @@ impl WidgetRenderer {
             )?;
         }
         if let ViewKind::VirtualList {
+            variable_height: true,
+            start_index,
+            ..
+        } = &node.kind
+        {
+            // Record each mounted row's measured height so the scroll extent
+            // and window placement refine as rows become visible.
+            let range = self
+                .virtual_ranges
+                .get(&node.identity)
+                .cloned()
+                .unwrap_or(0..0);
+            for (window_offset, child) in node.children[range.clone()].iter().enumerate() {
+                let global_index = start_index.saturating_add(range.start + window_offset);
+                let Some(child_layout) = self.layout_nodes.get(&child.id).copied() else {
+                    continue;
+                };
+                let measured = layout.layout(child_layout)?.size.height;
+                if measured <= 0.0 {
+                    continue;
+                }
+                let key = (node.identity.clone(), global_index);
+                if self.virtual_row_heights.get(&key).copied() != Some(measured) {
+                    self.virtual_row_heights.insert(key, measured);
+                    changed = true;
+                }
+            }
+        }
+        if let ViewKind::VirtualList {
             grid: Some(spec), ..
         } = &node.kind
             && let Some(content_layout) = self.virtual_content_nodes.get(&node.identity).copied()
@@ -577,6 +606,7 @@ impl WidgetRenderer {
                 height,
                 row_height,
                 grid,
+                variable_height,
                 ..
             } => self.create_virtual_list_layout(
                 layout,
@@ -584,6 +614,7 @@ impl WidgetRenderer {
                 *height,
                 *row_height,
                 grid.as_ref(),
+                *variable_height,
                 parent_is_horizontal,
             ),
             ViewKind::Frame {
@@ -1726,6 +1757,7 @@ impl WidgetRenderer {
         Ok(layout_node)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn create_virtual_list_layout(
         &mut self,
         layout: &mut LayoutTree,
@@ -1733,6 +1765,7 @@ impl WidgetRenderer {
         height: u32,
         row_height: u32,
         grid: Option<&crate::view::AdaptiveGridSpec>,
+        variable_height: bool,
         parent_is_horizontal: bool,
     ) -> Result<taffy::NodeId, String> {
         let range = self
@@ -1764,12 +1797,38 @@ impl WidgetRenderer {
             )
             .map_or(1, |metrics| metrics.columns)
         });
-        let content_height = (total_count as f32 / columns.max(1) as f32).ceil() * row_height_f;
+        let (content_height, leading_height, trailing_height) = if variable_height && grid.is_none()
+        {
+            let mut content = 0.0_f32;
+            let mut leading = 0.0_f32;
+            let mut trailing = 0.0_f32;
+            for index in 0..total_count {
+                let row_height = self
+                    .virtual_row_heights
+                    .get(&(node.identity.clone(), index))
+                    .copied()
+                    .unwrap_or(row_height_f);
+                content += row_height;
+                if index < global_start {
+                    leading += row_height;
+                }
+                if index >= global_end {
+                    trailing += row_height;
+                }
+            }
+            (content, leading, trailing)
+        } else {
+            (
+                (total_count as f32 / columns.max(1) as f32).ceil() * row_height_f,
+                global_start as f32 * row_height_f,
+                total_count.saturating_sub(global_end) as f32 * row_height_f,
+            )
+        };
 
         let leading_style = FlexStyle {
             size: LayoutSize {
                 width: taffy::style::Dimension::percent(1.0),
-                height: length(global_start as f32 * row_height_f),
+                height: length(leading_height),
             },
             flex_shrink: 0.0,
             ..Default::default()
@@ -1786,13 +1845,12 @@ impl WidgetRenderer {
         content_children.push(leading);
         for child in &node.children[range.clone()] {
             let child_layout = self.create_layout_node_in_parent(layout, child, false)?;
-            if grid.is_none() {
+            if grid.is_none() && !variable_height {
                 layout.set_fixed_height(child_layout, row_height_f)?;
             }
             content_children.push(child_layout);
         }
 
-        let trailing_height = total_count.saturating_sub(global_end) as f32 * row_height_f;
         let trailing_style = FlexStyle {
             size: LayoutSize {
                 width: taffy::style::Dimension::percent(1.0),

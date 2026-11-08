@@ -351,3 +351,4 @@ fn scroll_controller_ensures_an_unmounted_virtual_row_is_visible() {
     );
     assert!(!renderer.request_ensure_index_visible("rows", 100, 0));
 }
+

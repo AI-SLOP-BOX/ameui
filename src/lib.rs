@@ -13,6 +13,7 @@ pub mod lang;
 pub mod layout;
 pub mod navigation;
 pub mod platform;
+pub mod selection;
 pub mod state;
 pub mod svg;
 pub mod task;

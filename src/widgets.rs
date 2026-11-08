@@ -1201,6 +1201,9 @@ pub struct WidgetRenderer {
     pagination_bounds: Vec<PaginationBounds>,
     select_bounds: Vec<SelectBounds>,
     context_menu_bounds: Vec<ContextMenuBounds>,
+    /// Measured variable-height virtual-list row heights keyed by
+    /// `(list identity, global row index)`; unmeasured rows use the estimate.
+    virtual_row_heights: HashMap<(crate::view::NodePath, usize), f32>,
     canvas_bounds: Vec<(String, crate::app::CanvasBounds)>,
     /// Recorded host scenes per canvas slot, keyed by canvas ID, replayed
     /// while the slot is clean and its geometry is unchanged.
@@ -1399,6 +1402,7 @@ impl Default for WidgetRenderer {
             pagination_bounds: Vec::new(),
             select_bounds: Vec::new(),
             context_menu_bounds: Vec::new(),
+            virtual_row_heights: HashMap::new(),
             canvas_bounds: Vec::new(),
             canvas_scene_cache: HashMap::new(),
             canvas_scenes_reused: 0,
@@ -3730,6 +3734,7 @@ impl WidgetRenderer {
             states: &mut ViewStateStore,
             ranges: &mut HashMap<crate::view::NodePath, std::ops::Range<usize>>,
             requested: &mut HashMap<String, std::ops::Range<usize>>,
+            heights: &HashMap<(crate::view::NodePath, usize), f32>,
         ) -> Result<(), String> {
             if let ViewKind::VirtualList {
                 height,
@@ -3739,6 +3744,7 @@ impl WidgetRenderer {
                 start_index,
                 source_id,
                 grid,
+                variable_height,
                 ..
             } = &node.kind
             {
@@ -3763,6 +3769,62 @@ impl WidgetRenderer {
                 let max_offset = (content_height - *height as f32).max(0.0);
                 let offset = finite_scroll_offset(motion.get().offset, max_offset);
                 let row_height = *row_height as f32;
+                if *variable_height && grid.is_none() {
+                    // Variable-height rows: measured heights refine the extent,
+                    // unmeasured rows use the declared estimate.
+                    let height_at = |index: usize| -> f32 {
+                        heights
+                            .get(&(node.identity.clone(), index))
+                            .copied()
+                            .unwrap_or(row_height)
+                    };
+                    let mut content_height = 0.0_f32;
+                    for index in 0..*total_count {
+                        content_height += height_at(index);
+                    }
+                    let max_offset = (content_height - *height as f32).max(0.0);
+                    let offset = finite_scroll_offset(motion.get().offset, max_offset);
+                    let viewport_bottom = offset + *height as f32;
+                    let mut global_start = None;
+                    let mut global_end = *total_count;
+                    let mut prefix = 0.0_f32;
+                    for index in 0..*total_count {
+                        let row_height_at = height_at(index);
+                        if global_start.is_none() && prefix + row_height_at > offset {
+                            global_start = Some(index);
+                        }
+                        if global_start.is_some() && prefix >= viewport_bottom {
+                            global_end = index;
+                            break;
+                        }
+                        prefix += row_height_at;
+                    }
+                    let global_start = global_start.unwrap_or_else(|| global_end.saturating_sub(1));
+                    let global_start = global_start.min(*total_count);
+                    let global_end = global_end.max(global_start + 1).min(*total_count);
+                    let global_start = global_start.saturating_sub(*overscan as usize);
+                    let global_end = global_end
+                        .saturating_add(*overscan as usize)
+                        .min(*total_count);
+                    if let Some(source_id) = source_id {
+                        requested.insert(source_id.clone(), global_start..global_end);
+                    }
+                    let local_start = global_start
+                        .saturating_sub(*start_index)
+                        .min(node.children.len());
+                    let local_end = global_end
+                        .saturating_sub(*start_index)
+                        .min(node.children.len());
+                    ranges.insert(node.identity.clone(), local_start.min(local_end)..local_end);
+                    let visible = ranges
+                        .get(&node.identity)
+                        .cloned()
+                        .unwrap_or(0..node.children.len().min(1));
+                    for child in &node.children[visible] {
+                        collect(child, states, ranges, requested, heights)?;
+                    }
+                    return Ok(());
+                }
                 if grid.is_some() {
                     // One scroll row holds `columns` items: convert grid rows
                     // to item indices before slicing the window.
@@ -3792,7 +3854,7 @@ impl WidgetRenderer {
                         .cloned()
                         .unwrap_or(0..node.children.len().min(1));
                     for child in &node.children[visible] {
-                        collect(child, states, ranges, requested)?;
+                        collect(child, states, ranges, requested, heights)?;
                     }
                     return Ok(());
                 }
@@ -3815,19 +3877,25 @@ impl WidgetRenderer {
                     .cloned()
                     .unwrap_or(0..node.children.len().min(1));
                 for child in &node.children[visible] {
-                    collect(child, states, ranges, requested)?;
+                    collect(child, states, ranges, requested, heights)?;
                 }
                 return Ok(());
             }
             for child in &node.children {
-                collect(child, states, ranges, requested)?;
+                collect(child, states, ranges, requested, heights)?;
             }
             Ok(())
         }
 
         let mut ranges = HashMap::new();
         let mut requested = HashMap::new();
-        collect(root, states, &mut ranges, &mut requested)?;
+        collect(
+            root,
+            states,
+            &mut ranges,
+            &mut requested,
+            &self.virtual_row_heights,
+        )?;
         let changed = ranges != self.last_virtual_ranges;
         self.virtual_ranges = ranges.clone();
         self.last_virtual_ranges = ranges;
