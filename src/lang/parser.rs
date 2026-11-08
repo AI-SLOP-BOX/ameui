@@ -4555,6 +4555,79 @@ impl Parser {
                 self.expect_symbol(')')?;
                 Ok(Widget::DatePicker { binding, action })
             }
+            "Accordion" => {
+                self.expect_symbol('(')?;
+                let header = self.take_string("accordion header")?;
+                let mut expanded = None;
+                if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("expanded")?;
+                    self.expect_symbol(':')?;
+                    expanded = Some(self.parse_expression()?);
+                }
+                self.expect_symbol(')')?;
+                let body = self.parse_widget_block()?;
+                Ok(Widget::Accordion {
+                    header,
+                    expanded,
+                    body: Box::new(body),
+                })
+            }
+            "Pagination" => {
+                self.expect_symbol('(')?;
+                let page = self.take_control_binding("pagination page binding")?;
+                self.expect_symbol(',')?;
+                let total_pages = self.take_control_binding("pagination total binding")?;
+                let action = if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("action")?;
+                    self.expect_symbol(':')?;
+                    Some(self.take_ident("pagination change action")?)
+                } else {
+                    None
+                };
+                self.expect_symbol(')')?;
+                Ok(Widget::Pagination {
+                    page,
+                    total_pages,
+                    action,
+                })
+            }
+            "Stepper" => {
+                self.expect_symbol('(')?;
+                let binding = self.take_control_binding("stepper binding")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("step")?;
+                self.expect_symbol(':')?;
+                let step = self.take_f64("stepper step")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("min")?;
+                self.expect_symbol(':')?;
+                let min = self.take_f64("stepper minimum")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("max")?;
+                self.expect_symbol(':')?;
+                let max = self.take_f64("stepper maximum")?;
+                let action = if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("action")?;
+                    self.expect_symbol(':')?;
+                    Some(self.take_ident("stepper change action")?)
+                } else {
+                    self.expect_symbol(')')?;
+                    None
+                };
+                if action.is_some() {
+                    self.expect_symbol(')')?;
+                }
+                Ok(Widget::Stepper {
+                    binding,
+                    step,
+                    min,
+                    max,
+                    action,
+                })
+            }
             "ColorPicker" => {
                 self.expect_symbol('(')?;
                 let binding = self.take_control_binding("color picker binding")?;

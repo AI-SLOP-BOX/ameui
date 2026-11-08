@@ -35,8 +35,8 @@ use crate::{
     view::{
         AnimationSpec, ButtonSize, ButtonTone, ButtonView, CheckboxView, CrossAlignment,
         DragValueView, Easing, EdgeInsets, ImageFit, NodePath, SelectOption, SelectView,
-        SliderView, StableKey, StackAxis, TextAreaView, TextContrast, TextFieldView, TextRole,
-        TextSpan, TextSpanStyle, TextWeight, View, ViewKind, ViewTree,
+        SliderView, StableKey, StackAxis, StepperView, TextAreaView, TextContrast, TextFieldView,
+        TextRole, TextSpan, TextSpanStyle, TextWeight, View, ViewKind, ViewTree,
     },
 };
 use notify::{RecursiveMode, Watcher};
@@ -1204,6 +1204,23 @@ enum Widget {
     },
     ColorPicker {
         binding: String,
+        action: Option<String>,
+    },
+    Accordion {
+        header: String,
+        expanded: Option<Expr>,
+        body: Box<Widget>,
+    },
+    Stepper {
+        binding: String,
+        step: f64,
+        min: f64,
+        max: f64,
+        action: Option<String>,
+    },
+    Pagination {
+        page: String,
+        total_pages: String,
         action: Option<String>,
     },
     DatePicker {

@@ -1,7 +1,7 @@
 use super::*;
 
 impl ViewTree {
-    pub const CURRENT_VERSION: u32 = 66;
+    pub const CURRENT_VERSION: u32 = 67;
 
     pub fn validate_version(&self) -> Result<(), UnsupportedViewTreeVersion> {
         if self.version == Self::CURRENT_VERSION {
@@ -704,6 +704,7 @@ impl ViewTree {
                 | ViewKind::ContextMenu { .. }
                 | ViewKind::SelectionItem { .. } => (true, Some(1)),
                 ViewKind::ForEach | ViewKind::AdaptiveGrid { .. } => (true, None),
+                ViewKind::Accordion { .. } => (true, Some(1)),
                 ViewKind::Conditional { .. } => (true, Some(1)),
                 _ => (false, Some(0)),
             };
@@ -926,6 +927,22 @@ impl ViewTree {
     }
 
     /// Returns the language-neutral slider change action on a node.
+    /// Returns the language-neutral stepper-change action on a node.
+    pub fn stepper_action_id(&self, target: ViewId) -> Option<&str> {
+        match &self.node(target)?.kind {
+            ViewKind::Stepper { action_id, .. } => action_id.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// Returns the language-neutral pagination-change action on a node.
+    pub fn pagination_action_id(&self, target: ViewId) -> Option<&str> {
+        match &self.node(target)?.kind {
+            ViewKind::Pagination { action_id, .. } => action_id.as_deref(),
+            _ => None,
+        }
+    }
+
     /// Returns the language-neutral date-change action on a node.
     pub fn date_action_id(&self, target: ViewId) -> Option<&str> {
         match &self.node(target)?.kind {

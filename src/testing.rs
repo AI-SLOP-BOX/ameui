@@ -291,6 +291,29 @@ impl<A: App> UiTestHarness<A> {
         }
     }
 
+    fn notify_stepper_change(&mut self, id: ViewId, value: f32) {
+        self.actions.invoke_stepper_change(id, value);
+        if let Some(action) = crate::event::action_invoked(
+            &self.tree,
+            id,
+            crate::event::ActionKind::StepperChange,
+            Some(crate::event::ActionValue::Number(f64::from(value))),
+        ) {
+            self.app.on_event(&action);
+        }
+    }
+
+    fn notify_pagination_change(&mut self, id: ViewId, page: i64) {
+        if let Some(action) = crate::event::action_invoked(
+            &self.tree,
+            id,
+            crate::event::ActionKind::PaginationChange,
+            Some(crate::event::ActionValue::Number(page as f64)),
+        ) {
+            self.app.on_event(&action);
+        }
+    }
+
     fn notify_color_change(&mut self, id: ViewId, color: String) {
         self.actions.invoke_color_change(id, color.clone());
         if let Some(action) = crate::event::action_invoked(
@@ -678,6 +701,26 @@ impl<A: App> UiTestHarness<A> {
     /// can inspect the resulting state and tree.
     pub fn click(&mut self, x: f64, y: f64) -> Result<Option<ViewId>, UiTestError> {
         self.renderer.set_focus_at(x, y);
+        // Pagination owns the pointer-down first, mirroring the window
+        // runtime: the ◀/▶ buttons dispatch the bound page update before
+        // other interaction logic runs.
+        if let Some((id, page)) = self.renderer.click_pagination(x, y) {
+            self.notify_pagination_change(id, page);
+            self.renderer.invalidate_paint_cache();
+            self.rebuild()?;
+            return Ok(None);
+        }
+        if self.renderer.click_accordion(x, y) {
+            self.renderer.invalidate_paint_cache();
+            self.draw_current()?;
+            return Ok(None);
+        }
+        if let Some((id, value)) = self.renderer.click_stepper(x, y) {
+            self.notify_stepper_change(id, value);
+            self.renderer.invalidate_paint_cache();
+            self.rebuild()?;
+            return Ok(None);
+        }
         // Date pickers own the pointer-down first, mirroring the window
         // runtime: navigation shifts the displayed month locally and a day
         // click dispatches the change before button logic runs.

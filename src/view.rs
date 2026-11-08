@@ -317,6 +317,10 @@ pub enum View {
     Slider(SliderView),
     ColorPicker(ColorPickerView),
     DatePicker(DatePickerView),
+    Stepper(StepperView),
+    Accordion(AccordionView),
+    Pagination(PaginationView),
+    Badge(BadgeView),
     Select(SelectView),
     Svg {
         source: String,
@@ -1814,8 +1818,28 @@ pub fn ProgressBar(percent: u8) -> View {
 
 /// A controlled floating-point slider. Values and bounds are normalized at build time.
 #[allow(non_snake_case)]
+pub fn Badge(text: impl Into<String>) -> BadgeView {
+    BadgeView::new(text)
+}
+
+#[allow(non_snake_case)]
 pub fn ColorPicker(color: impl Into<String>) -> ColorPickerView {
     ColorPickerView::new(color)
+}
+
+#[allow(non_snake_case)]
+pub fn Pagination(page: i64, total_pages: i64) -> PaginationView {
+    PaginationView::new(page, total_pages)
+}
+
+#[allow(non_snake_case)]
+pub fn Accordion(header: impl Into<String>, body: impl Into<View>) -> AccordionView {
+    AccordionView::new(header, body)
+}
+
+#[allow(non_snake_case)]
+pub fn Stepper(value: f32, step: f32, min: f32, max: f32) -> StepperView {
+    StepperView::new(value, step, min, max)
 }
 
 #[allow(non_snake_case)]
@@ -2174,6 +2198,123 @@ pub struct ButtonView {
     on_press: Option<Box<dyn FnMut(PressEvent)>>,
 }
 
+/// A numeric field with −/+ buttons bound to a Float state.
+pub struct StepperView {
+    value: f32,
+    step: f32,
+    min: f32,
+    max: f32,
+    disabled: bool,
+    action_id: Option<String>,
+    on_change: Option<Box<dyn FnMut(f32)>>,
+}
+
+impl StepperView {
+    pub fn new(value: f32, step: f32, min: f32, max: f32) -> Self {
+        Self {
+            value,
+            step: if step.is_finite() && step > 0.0 {
+                step
+            } else {
+                1.0
+            },
+            min: min.min(max),
+            max,
+            disabled: false,
+            action_id: None,
+            on_change: None,
+        }
+    }
+
+    /// Names the change action in the language-neutral tree.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    /// Receives each adjusted value while buttons are pressed.
+    pub fn on_change(mut self, action: impl FnMut(f32) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+
+    /// Prevents pointer and keyboard activation while staying visible.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+/// Page controls bound to an Int `page` state (1-based) and a total count.
+/// ◀/▶ buttons deliver `page-1`/`page+1` values through the binding-update
+/// pipeline; the indicator shows `page / total`.
+pub struct PaginationView {
+    page: i64,
+    total_pages: i64,
+    action_id: Option<String>,
+}
+
+impl PaginationView {
+    pub fn new(page: i64, total_pages: i64) -> Self {
+        Self {
+            page,
+            total_pages: total_pages.max(1),
+            action_id: None,
+        }
+    }
+
+    /// Names the change action in the language-neutral tree.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+}
+
+/// A collapsible section: clicking the header toggles the body. The open
+/// state is node-scoped, so sibling sections stay independent.
+pub struct AccordionView {
+    header: String,
+    body: Box<View>,
+    expanded: bool,
+}
+
+impl AccordionView {
+    pub fn new(header: impl Into<String>, body: impl Into<View>) -> Self {
+        Self {
+            header: header.into(),
+            body: Box::new(body.into()),
+            expanded: false,
+        }
+    }
+
+    /// Opens the section by default.
+    pub fn expanded(mut self, expanded: bool) -> Self {
+        self.expanded = expanded;
+        self
+    }
+}
+
+/// A compact status pill for counts, labels, and states.
+pub struct BadgeView {
+    text: String,
+    tone: BadgeTone,
+}
+
+impl BadgeView {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            tone: BadgeTone::default(),
+        }
+    }
+
+    /// Selects the badge's semantic treatment.
+    pub fn tone(mut self, tone: BadgeTone) -> Self {
+        self.tone = tone;
+        self
+    }
+}
+
 /// A month calendar bound to an ISO `YYYY-MM-DD` String state.
 pub struct DatePickerView {
     date: String,
@@ -2366,6 +2507,16 @@ impl TabsView {
             ],
         })
     }
+}
+
+/// Semantic treatment for a compact status badge.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BadgeTone {
+    #[default]
+    Neutral,
+    Primary,
+    Destructive,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -3036,6 +3187,7 @@ pub struct ActionRegistry {
     slider_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
     color_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     date_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
+    stepper_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
     select_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     split_pane_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
 }
@@ -3079,6 +3231,15 @@ impl ActionRegistry {
 
     pub fn invoke_slider_change(&mut self, id: ViewId, value: f32) -> bool {
         if let Some(action) = self.slider_changes.get_mut(&id) {
+            action(value);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn invoke_stepper_change(&mut self, id: ViewId, value: f32) -> bool {
+        if let Some(action) = self.stepper_changes.get_mut(&id) {
             action(value);
             true
         } else {
@@ -3433,6 +3594,32 @@ pub enum ViewKind {
         date: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action_id: Option<String>,
+    },
+    Stepper {
+        value: f32,
+        step: f32,
+        min: f32,
+        max: f32,
+        #[serde(default)]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    Accordion {
+        header: String,
+        #[serde(default)]
+        expanded: bool,
+    },
+    Pagination {
+        page: i64,
+        total_pages: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    Badge {
+        text: String,
+        #[serde(default)]
+        tone: BadgeTone,
     },
     Select {
         selected: String,

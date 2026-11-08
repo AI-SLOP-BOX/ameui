@@ -184,6 +184,10 @@ grid          = "Grid" "(" "columns" ":" integer "," "spacing" ":" integer ")"
 grid-span     = "GridSpan" "(" ["column" ":" integer ","] ["row" ":" integer ","] "columns" ":" integer "," "rows" ":" integer ")" "{" widget "}"
 color-picker  = "ColorPicker" "(" identifier ["," "action" ":" identifier] ")"
 date-picker   = "DatePicker" "(" identifier ["," "action" ":" identifier] ")"
+accordion     = "Accordion" "(" string ["," "expanded" ":" expression] ")" "{" widget "}"
+stepper       = "Stepper" "(" identifier "," "step" ":" number "," "min" ":" number ","
+                "max" ":" number ["," "action" ":" identifier] ")"
+pagination    = "Pagination" "(" identifier "," identifier ["," "action" ":" identifier] ")"
 adaptive-grid = "AdaptiveGrid" "(" "min_item_width" ":" integer ","
                 "max_columns" ":" integer "," "spacing" ":" expression
                 ["," "max_item_width" ":" integer] ")" "{" widget* "}"
@@ -979,6 +983,17 @@ can opt into key bindings through `App::on_shortcut`.
   picker. Pointer drags update the binding continuously; add
   `action: changed` to route changes to a declared host action instead of the
   implicit binding update.
+- `Stepper(amount, step: 0.5, min: 0, max: 10)` binds a Float state to an
+  adjustable numeric field. The −/+ buttons deliver clamped values through the
+  implicit binding update, or a declared `action:` for host-driven flows.
+- `Pagination(page, total)` binds 1-based Int page and total states to a
+  compact ◀ page/total ▶ pager. The arrows deliver `page-1`/`page+1` clamped
+  to `1..=total` through the implicit binding update, or a declared `action:`
+  for host-driven flows.
+- `Accordion("Details", expanded: false) { ... }` renders a collapsible
+  section: clicking the header toggles the single body child. The open state
+  is node-scoped, so sibling sections stay independent; `expanded:` seeds the
+  initial state from a Bool expression.
 - `AdaptiveGrid(min_item_width: 120, max_columns: 4, spacing: 12, max_item_width: 160)`
   resolves its column count from the measured container width during layout:
   wide windows show more, narrower columns, while items never shrink below

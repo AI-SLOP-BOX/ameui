@@ -17,12 +17,12 @@ fn validate_schema(tree: &ViewTree) {
 fn current_view_tree_version_matches_latest_schema_filename() {
     let current_version = ViewTree::CURRENT_VERSION;
     assert_eq!(
-        current_version, 66,
+        current_version, 67,
         "ViewTree::CURRENT_VERSION should match the latest schema version"
     );
-    let schema_str = include_str!("../../schemas/ame-view-tree-v66.schema.json");
+    let schema_str = include_str!("../../schemas/ame-view-tree-v67.schema.json");
     let schema: serde_json::Value =
-        serde_json::from_str(schema_str).expect("v66 schema JSON is valid");
+        serde_json::from_str(schema_str).expect("v67 schema JSON is valid");
     assert!(schema.is_object());
 }
 
@@ -100,6 +100,17 @@ fn built_tree_matches_current_json_schema_and_round_trips() {
                 |item| item.0,
                 |item| View::Text(item.1.to_owned()),
             ),
+            View::Stepper(
+                crate::view::StepperView::new(2.5, 0.5, 0.0, 10.0).action_id("amount.changed"),
+            ),
+            View::Accordion(
+                crate::view::AccordionView::new("Details", View::Text("Body".to_owned()))
+                    .expanded(true),
+            ),
+            View::Pagination(
+                crate::view::PaginationView::new(2, 9).action_id("page.changed"),
+            ),
+            View::Badge(crate::view::BadgeView::new("New").tone(crate::view::BadgeTone::Primary)),
         ])
         .build()
         .expect("view builds")
@@ -137,6 +148,22 @@ fn built_tree_matches_current_json_schema_and_round_trips() {
     assert_eq!(
         restored.checkbox_action_id(checkbox.id),
         Some("sync.changed")
+    );
+    let stepper = find(&restored.root, |kind| {
+        matches!(kind, ViewKind::Stepper { .. })
+    })
+    .expect("stepper is present");
+    assert_eq!(
+        restored.stepper_action_id(stepper.id),
+        Some("amount.changed")
+    );
+    let pagination = find(&restored.root, |kind| {
+        matches!(kind, ViewKind::Pagination { .. })
+    })
+    .expect("pagination is present");
+    assert_eq!(
+        restored.pagination_action_id(pagination.id),
+        Some("page.changed")
     );
     assert_eq!(
         restored.text_change_action_id(field.id),

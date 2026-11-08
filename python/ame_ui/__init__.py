@@ -16,7 +16,7 @@ import binascii
 import math
 
 
-TREE_VERSION = 66
+TREE_VERSION = 67
 HOST_PROTOCOL_VERSION = 9
 
 
@@ -552,10 +552,11 @@ def validate_tree(tree: Any) -> None:
     ids: set[int] = set()
     paths: set[tuple[Any, ...]] = set()
     containers = {"v_stack", "h_stack", "center", "overlay", "card", "scroll_view", "for_each", "grid", "virtual_list", "z_stack"}
-    single_child = {"frame", "aligned", "max_width", "layout_limits", "padding", "grid_span", "context_menu", "positioned"}
+    single_child = {"frame", "aligned", "max_width", "layout_limits", "padding", "grid_span", "context_menu", "positioned", "accordion"}
     leaves = {
         "spacer", "text", "title", "caption", "text_sized", "progress_bar", "slider",
         "svg", "image", "asset_image", "button", "checkbox", "text_field", "text_area",
+        "stepper", "pagination", "badge",
     }
 
     def require_mapping(value: Any, expected: set[str], label: str) -> dict[str, Any]:
@@ -733,6 +734,34 @@ def validate_tree(tree: Any) -> None:
             if kind == "text_area":
                 safe_dimension(value["height"], "text area height", 48, 4096)
             action_fields(value, {"change_action_id", "submit_action_id"})
+        elif kind == "stepper":
+            value = optional_fields(value, {"value", "step", "min", "max", "disabled"}, {"action_id"}, "stepper value")
+            numbers = (value["value"], value["step"], value["min"], value["max"])
+            if any(isinstance(number, bool) or not isinstance(number, (int, float)) or not math.isfinite(number) for number in numbers):
+                raise ValueError("stepper values must be finite numbers")
+            if value["step"] <= 0 or value["min"] > value["max"] or not value["min"] <= value["value"] <= value["max"]:
+                raise ValueError("stepper value must respect its bounds and positive step")
+            if type(value["disabled"]) is not bool:
+                raise ValueError("stepper disabled must be a boolean")
+            action_fields(value, {"action_id"})
+        elif kind == "accordion":
+            value = require_mapping(value, {"header", "expanded"}, "accordion value")
+            if not isinstance(value["header"], str) or not 1 <= len(value["header"]) <= 256 or type(value["expanded"]) is not bool:
+                raise ValueError("accordion value is invalid")
+        elif kind == "pagination":
+            value = optional_fields(value, {"page", "total_pages"}, {"action_id"}, "pagination value")
+            for field in ("page", "total_pages"):
+                if type(value[field]) is not int:
+                    raise ValueError("pagination page and total_pages must be integers")
+            if value["total_pages"] < 1 or not 1 <= value["page"] <= value["total_pages"]:
+                raise ValueError("pagination page must be within 1..=total_pages")
+            action_fields(value, {"action_id"})
+        elif kind == "badge":
+            value = optional_fields(value, {"text"}, {"tone"}, "badge value")
+            if not isinstance(value["text"], str) or not 1 <= len(value["text"]) <= 128:
+                raise ValueError("badge text must contain 1–128 characters")
+            if "tone" in value and value["tone"] not in ("neutral", "primary", "destructive"):
+                raise ValueError("badge tone is invalid")
 
     def lower(node: Any, expected_path: tuple[tuple[str, Any], ...]) -> None:
         if not isinstance(node, dict) or set(node) != {"id", "identity", "kind", "children"}:

@@ -913,6 +913,82 @@ pub(super) fn build_node(
                 Vec::new(),
             )
         }
+        View::Pagination(pagination) => {
+            if pagination.page < 1 || pagination.page > pagination.total_pages.max(1) {
+                return Err(ViewBuildError::InvalidTree(format!(
+                    "pagination page {} must be within 1..={}",
+                    pagination.page,
+                    pagination.total_pages.max(1)
+                )));
+            }
+            (
+                ViewKind::Pagination {
+                    page: pagination.page,
+                    total_pages: pagination.total_pages,
+                    action_id: pagination.action_id,
+                },
+                Vec::new(),
+            )
+        }
+        View::Accordion(accordion) => {
+            if accordion.header.trim().is_empty() || accordion.header.chars().count() > 256 {
+                return Err(ViewBuildError::InvalidTree(
+                    "accordion header must contain 1–256 characters".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Accordion {
+                    header: accordion.header,
+                    expanded: accordion.expanded,
+                },
+                vec![build_node(
+                    *accordion.body,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
+        View::Stepper(mut stepper) => {
+            if !stepper.value.is_finite()
+                || !stepper.min.is_finite()
+                || !stepper.max.is_finite()
+                || stepper.min > stepper.max
+            {
+                return Err(ViewBuildError::InvalidTree(
+                    "stepper bounds must be finite with min <= max".to_owned(),
+                ));
+            }
+            stepper.value = stepper.value.clamp(stepper.min, stepper.max);
+            if let Some(action) = stepper.on_change.take() {
+                actions.stepper_changes.insert(id, action);
+            }
+            (
+                ViewKind::Stepper {
+                    value: stepper.value,
+                    step: stepper.step,
+                    min: stepper.min,
+                    max: stepper.max,
+                    disabled: stepper.disabled,
+                    action_id: stepper.action_id.take(),
+                },
+                Vec::new(),
+            )
+        }
+        View::Badge(badge) => {
+            if badge.text.trim().is_empty() || badge.text.chars().count() > 128 {
+                return Err(ViewBuildError::InvalidTree(
+                    "badge text must contain 1–128 characters".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Badge {
+                    text: badge.text,
+                    tone: badge.tone,
+                },
+                Vec::new(),
+            )
+        }
         View::ColorPicker(mut picker) => {
             let color = picker.color;
             if !crate::view::is_valid_hex_color(&color) {

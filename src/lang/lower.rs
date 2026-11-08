@@ -763,6 +763,78 @@ pub(super) fn lower_widget(
                 .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
             View::DatePicker(crate::view::DatePickerView::new(date.clone()).action_id(action))
         }
+        Widget::Accordion {
+            header,
+            expanded,
+            body,
+        } => {
+            let expanded = match expanded {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("Accordion expanded must be Bool".to_owned()),
+                },
+                None => false,
+            };
+            View::Accordion(
+                crate::view::AccordionView::new(
+                    render_template(header, states)?,
+                    lower_widget(body, states, components, component_stack)?,
+                )
+                .expanded(expanded),
+            )
+        }
+        Widget::Pagination {
+            page,
+            total_pages,
+            action,
+        } => {
+            let read_page = |name: &str| -> Result<i64, String> {
+                match states.get(name) {
+                    Some(Value::Int(value)) => Ok(*value),
+                    _ => Err(format!("Pagination binding `{name}` must be Int")),
+                }
+            };
+            let current = read_page(page)?;
+            let total = read_page(total_pages)?;
+            if current < 1 || current > total.max(1) || total < 1 {
+                return Err(format!(
+                    "Pagination page {current} must be within 1..={}",
+                    total.max(1)
+                ));
+            }
+            let action = action
+                .clone()
+                .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{page}"));
+            View::Pagination(
+                crate::view::PaginationView::new(current, total.max(1)).action_id(action),
+            )
+        }
+        Widget::Stepper {
+            binding,
+            step,
+            min,
+            max,
+            action,
+        } => {
+            let Some(Value::Float(value)) = states.get(binding) else {
+                return Err(format!("Stepper binding `{binding}` must be Float"));
+            };
+            if !value.is_finite() || *value < *min || *value > *max {
+                return Err(format!(
+                    "Stepper binding `{binding}` must be finite and within [{min}, {max}]"
+                ));
+            }
+            if !step.is_finite() || *step <= 0.0 {
+                return Err("Stepper step must be a positive number".to_owned());
+            }
+            let action = action
+                .clone()
+                .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
+            View::Stepper(
+                StepperView::new(*value as f32, *step as f32, *min as f32, *max as f32)
+                    .action_id(action),
+            )
+        }
         Widget::ColorPicker { binding, action } => {
             let Some(Value::String(color)) = states.get(binding) else {
                 return Err(format!("ColorPicker binding `{binding}` must be String"));
@@ -3294,6 +3366,65 @@ pub(super) fn validate_widget(
                 return Err(format!("unknown DatePicker binding `{binding}`"));
             }
         },
+        Widget::Accordion { header, body, .. } => {
+            if header.trim().is_empty() || header.chars().count() > 256 {
+                return Err("accordion header must contain 1-256 characters".to_owned());
+            }
+            validate_widget(
+                body,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::Pagination {
+            page, total_pages, ..
+        } => {
+            for (role, name) in [("page", page), ("total", total_pages)] {
+                match state_types.get(name) {
+                    Some(AmeType::Int) => {}
+                    Some(other) => {
+                        return Err(format!(
+                            "Pagination {role} binding `{name}` must be Int, got {other:?}"
+                        ));
+                    }
+                    None if bindings.contains(name) => {}
+                    None => {
+                        return Err(format!("unknown Pagination {role} binding `{name}`"));
+                    }
+                }
+            }
+        }
+        Widget::Stepper {
+            binding,
+            step,
+            min,
+            max,
+            ..
+        } => {
+            match state_types.get(binding) {
+                Some(AmeType::Float) => {}
+                Some(other) => {
+                    return Err(format!(
+                        "Stepper binding `{binding}` must be Float, got {other:?}"
+                    ));
+                }
+                None if bindings.contains(binding) => {}
+                None => return Err(format!("unknown Stepper binding `{binding}`")),
+            }
+            if *step <= 0.0 || !step.is_finite() {
+                return Err("Stepper step must be a positive number".to_owned());
+            }
+            if !min.is_finite() || !max.is_finite() || min > max {
+                return Err("Stepper bounds must be finite with min <= max".to_owned());
+            }
+        }
         Widget::ColorPicker { binding, .. } => match state_types.get(binding) {
             Some(AmeType::String) => {}
             Some(other) => {

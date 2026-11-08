@@ -55,8 +55,8 @@ use crate::{
     svg::SvgRasterizer,
     theme::Theme,
     view::{
-        ButtonSize, ButtonTone, StackAxis, TextRole, TextSpan, TextSpanStyle, TextWeight, ViewId,
-        ViewKind, ViewNode, ViewTree,
+        BadgeTone, ButtonSize, ButtonTone, StackAxis, TextRole, TextSpan, TextSpanStyle,
+        TextWeight, ViewId, ViewKind, ViewNode, ViewTree,
     },
 };
 
@@ -488,6 +488,45 @@ struct DatePickerBounds {
     cell: f32,
     first_weekday: u32,
     days: u32,
+    clips: Vec<ClipBounds>,
+}
+
+/// Interaction geometry for pagination's ◀/▶ buttons.
+struct PaginationBounds {
+    id: ViewId,
+    page: i64,
+    total_pages: i64,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    clips: Vec<ClipBounds>,
+}
+
+/// Interaction geometry for an accordion section header.
+#[derive(Clone)]
+struct AccordionBounds {
+    identity: crate::view::NodePath,
+    x: f32,
+    y: f32,
+    width: f32,
+    header_height: f32,
+    hovered: crate::state::State<bool>,
+    clips: Vec<ClipBounds>,
+}
+
+/// Interaction geometry for a numeric stepper's −/+ buttons.
+struct StepperBounds {
+    id: ViewId,
+    value: f32,
+    step: f32,
+    min: f32,
+    max: f32,
+    disabled: bool,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
     clips: Vec<ClipBounds>,
 }
 
@@ -1129,6 +1168,8 @@ pub struct WidgetRenderer {
     slider_hit_index: RectHitIndex,
     slider_identity_index: IdentityIndex,
     date_picker_hit_index: RectHitIndex,
+    stepper_hit_index: RectHitIndex,
+    pagination_hit_index: RectHitIndex,
     color_picker_hit_index: RectHitIndex,
     color_picker_identity_index: IdentityIndex,
     select_hit_index: RectHitIndex,
@@ -1153,7 +1194,11 @@ pub struct WidgetRenderer {
     painted_modal_paths: Vec<crate::view::NodePath>,
     slider_bounds: Vec<SliderBounds>,
     color_picker_bounds: Vec<ColorPickerBounds>,
+    accordion_expanded: HashMap<crate::view::NodePath, bool>,
+    stepper_bounds: Vec<StepperBounds>,
     date_picker_bounds: Vec<DatePickerBounds>,
+    accordion_bounds: Vec<AccordionBounds>,
+    pagination_bounds: Vec<PaginationBounds>,
     select_bounds: Vec<SelectBounds>,
     context_menu_bounds: Vec<ContextMenuBounds>,
     canvas_bounds: Vec<(String, crate::app::CanvasBounds)>,
@@ -1319,6 +1364,8 @@ impl Default for WidgetRenderer {
             slider_hit_index: RectHitIndex::default(),
             slider_identity_index: IdentityIndex::default(),
             date_picker_hit_index: RectHitIndex::default(),
+            stepper_hit_index: RectHitIndex::default(),
+            pagination_hit_index: RectHitIndex::default(),
             color_picker_hit_index: RectHitIndex::default(),
             color_picker_identity_index: IdentityIndex::default(),
             select_hit_index: RectHitIndex::default(),
@@ -1341,7 +1388,11 @@ impl Default for WidgetRenderer {
             painted_modal_paths: Vec::new(),
             slider_bounds: Vec::new(),
             color_picker_bounds: Vec::new(),
+            accordion_expanded: HashMap::new(),
+            stepper_bounds: Vec::new(),
             date_picker_bounds: Vec::new(),
+            accordion_bounds: Vec::new(),
+            pagination_bounds: Vec::new(),
             select_bounds: Vec::new(),
             context_menu_bounds: Vec::new(),
             canvas_bounds: Vec::new(),
@@ -3249,6 +3300,7 @@ impl WidgetRenderer {
             self.retain_text_caches_for_tree(tree);
         }
         let profile = std::env::var_os("AME_UI_PROFILE").is_some();
+        self.prepare_accordions(&tree.root, states);
         let mut prologue_done: Option<Instant> = None;
         let profile_start = Instant::now();
         self.table_virtual_list_paths.clear();
@@ -3297,6 +3349,8 @@ impl WidgetRenderer {
             self.color_picker_hit_index.invalidate();
             self.color_picker_identity_index.invalidate();
             self.date_picker_hit_index.invalidate();
+            self.stepper_hit_index.invalidate();
+            self.pagination_hit_index.invalidate();
             self.slider_identity_index.invalidate();
             self.select_hit_index.invalidate();
             self.select_identity_index.invalidate();
@@ -4919,6 +4973,131 @@ impl WidgetRenderer {
 
     /// Updates the captured slider even after the pointer leaves its bounds.
     /// Begins a color picker drag at the hovered region (field or hue bar).
+    /// Handles a pointer-down on pagination's ◀/▶ buttons and returns the
+    /// new page value.
+    pub fn click_pagination(&mut self, x: f64, y: f64) -> Option<(ViewId, i64)> {
+        let target_index = self
+            .pagination_hit_index
+            .candidates(
+                self.pagination_bounds.len(),
+                |index| {
+                    let bounds = &self.pagination_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .find(|index| {
+                self.pagination_bounds
+                    .get(*index)
+                    .is_some_and(|bounds| contains_pagination(bounds, x, y))
+            })?;
+        let bounds = self.pagination_bounds.get(target_index)?;
+        let button = 32.0f64;
+        let direction: i64 = if x - f64::from(bounds.x) < button {
+            -1
+        } else if f64::from(bounds.x + bounds.width) - x < button {
+            1
+        } else {
+            return None;
+        };
+        let next = (bounds.page + direction).clamp(1, bounds.total_pages.max(1));
+        if next == bounds.page {
+            return None;
+        }
+        Some((bounds.id, next))
+    }
+
+    /// Handles a pointer-down on an accordion header: toggles the
+    /// node-scoped expanded state. Returns whether the section was hit.
+    pub fn click_accordion(&mut self, x: f64, y: f64) -> bool {
+        let Some(bounds) = self
+            .accordion_bounds
+            .iter()
+            .rev()
+            .find(|bounds| {
+                x >= f64::from(bounds.x)
+                    && y >= f64::from(bounds.y)
+                    && x < f64::from(bounds.x + bounds.width)
+                    && y < f64::from(bounds.y + bounds.header_height)
+                    && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+            })
+            .cloned()
+        else {
+            return false;
+        };
+        bounds.hovered.update(|expanded| *expanded = !*expanded);
+        self.accordion_expanded
+            .insert(bounds.identity, bounds.hovered.get());
+        true
+    }
+
+    /// Handles a pointer-down on a stepper's −/+ buttons and returns the
+    /// adjusted value.
+    /// Reads each accordion's node-scoped expanded state before layout so
+    /// the layout pass can show or hide bodies.
+    pub fn prepare_accordions(
+        &mut self,
+        node: &crate::view::ViewNode,
+        states: &mut ViewStateStore,
+    ) {
+        fn collect(
+            node: &crate::view::ViewNode,
+            target: &mut WidgetRenderer,
+            states: &mut ViewStateStore,
+        ) {
+            if let crate::view::ViewKind::Accordion { expanded, .. } = &node.kind
+                && let Ok(state) = states.state_for(&node.identity, *expanded)
+            {
+                target
+                    .accordion_expanded
+                    .insert(node.identity.clone(), state.get());
+            }
+            for child in &node.children {
+                collect(child, target, states);
+            }
+        }
+        collect(node, self, states);
+    }
+
+    pub fn click_stepper(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
+        let target_index = self
+            .stepper_hit_index
+            .candidates(
+                self.stepper_bounds.len(),
+                |index| {
+                    let bounds = &self.stepper_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .find(|index| {
+                self.stepper_bounds
+                    .get(*index)
+                    .is_some_and(|bounds| !bounds.disabled && contains_stepper(bounds, x, y))
+            })?;
+        let bounds = self.stepper_bounds.get_mut(target_index)?;
+        let button_width = 28.0f64;
+        let direction = if x - f64::from(bounds.x) < button_width {
+            -1.0
+        } else if f64::from(bounds.x + bounds.width) - x < button_width {
+            1.0
+        } else {
+            return None;
+        };
+        let next = (bounds.value + direction * bounds.step).clamp(bounds.min, bounds.max);
+        if next == bounds.value {
+            return None;
+        }
+        bounds.value = next;
+        Some((bounds.id, next))
+    }
+
     /// Handles a pointer-down on a date picker: nav buttons shift the
     /// displayed month (local repaint only); a day cell reports the picked
     /// date as `(id, "YYYY-MM-DD")`.
@@ -5915,6 +6094,10 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
         ViewKind::TextSized { .. } | ViewKind::TextWeighted { .. } => "Text",
         ViewKind::ProgressBar { .. } => "ProgressBar",
         ViewKind::Slider { .. } => "Slider",
+        ViewKind::Stepper { .. } => "Stepper",
+        ViewKind::Accordion { .. } => "Accordion",
+        ViewKind::Pagination { .. } => "Pagination",
+        ViewKind::Badge { .. } => "Badge",
         ViewKind::DatePicker { .. } => "DatePicker",
         ViewKind::ColorPicker { .. } => "ColorPicker",
         ViewKind::Select { .. } => "Select",
@@ -6017,7 +6200,7 @@ fn append_accessibility_nodes(
             ViewKind::TextField { password: true, .. } => Role::PasswordInput,
             ViewKind::TextField { .. } => Role::TextInput,
             ViewKind::TextArea { .. } => Role::MultilineTextInput,
-            ViewKind::Slider { .. } => Role::Slider,
+            ViewKind::Slider { .. } | ViewKind::Stepper { .. } => Role::Slider,
             ViewKind::ColorPicker { .. } => Role::Slider,
             ViewKind::Select { .. } => Role::ComboBox,
             ViewKind::ProgressBar { .. } => Role::ProgressIndicator,
@@ -6179,6 +6362,21 @@ fn append_accessibility_nodes(
             node.set_value(color.as_str());
             if action_id.is_some() {
                 node.add_action(Action::Focus);
+            }
+        }
+        ViewKind::Stepper {
+            value,
+            step: _,
+            min,
+            max,
+            disabled,
+            ..
+        } => {
+            node.set_numeric_value(f64::from(*value));
+            node.set_min_numeric_value(f64::from(*min));
+            node.set_max_numeric_value(f64::from(*max));
+            if *disabled {
+                node.set_disabled();
             }
         }
         ViewKind::Slider {
@@ -6554,6 +6752,22 @@ fn contains_selection(bounds: &SelectionBounds, x: f64, y: f64) -> bool {
 }
 
 fn contains_card(bounds: &CardBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
+fn contains_pagination(bounds: &PaginationBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
+fn contains_stepper(bounds: &StepperBounds, x: f64, y: f64) -> bool {
     x >= f64::from(bounds.x)
         && y >= f64::from(bounds.y)
         && x < f64::from(bounds.x + bounds.width)

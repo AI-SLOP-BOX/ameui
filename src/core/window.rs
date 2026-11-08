@@ -2184,8 +2184,37 @@ impl<A: App> AmeApplication<A> {
                     } else {
                         false
                     };
+                    let pagination_clicked = if !slider_drag_started && !split_drag_started {
+                        self.widgets.click_pagination(*x, *y)
+                    } else {
+                        None
+                    };
+                    if let Some((id, page)) = pagination_clicked {
+                        self.notify_pagination_change(id, page);
+                    }
+                    let accordion_toggled = if pagination_clicked.is_none()
+                        && !slider_drag_started
+                        && !split_drag_started
+                    {
+                        self.widgets.click_accordion(*x, *y)
+                    } else {
+                        false
+                    };
+                    if accordion_toggled && let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                    let stepper_clicked =
+                        if !accordion_toggled && !slider_drag_started && !split_drag_started {
+                            self.widgets.click_stepper(*x, *y)
+                        } else {
+                            None
+                        };
+                    if let Some((id, value)) = stepper_clicked {
+                        self.notify_stepper_change(id, value);
+                    }
                     let (date_picker_handled, date_picker_repaint) =
-                        if !slider_drag_started && !split_drag_started {
+                        if stepper_clicked.is_none() && !slider_drag_started && !split_drag_started
+                        {
                             match self.widgets.click_date_picker(*x, *y) {
                                 crate::widgets::DatePickOutcome::Picked { id, date } => {
                                     self.notify_date_change(id, date);
@@ -2204,14 +2233,21 @@ impl<A: App> AmeApplication<A> {
                         } else {
                             (false, false)
                         };
-                    let pointer_drag_armed =
-                        if !slider_drag_started && !split_drag_started && !date_picker_handled {
-                            self.widgets.begin_pointer_drag(*x, *y)
-                        } else {
-                            false
-                        };
-                    let interaction_started =
-                        slider_drag_started || split_drag_started || pointer_drag_armed;
+                    let pointer_drag_armed = if !accordion_toggled
+                        && stepper_clicked.is_none()
+                        && !slider_drag_started
+                        && !split_drag_started
+                        && !date_picker_handled
+                    {
+                        self.widgets.begin_pointer_drag(*x, *y)
+                    } else {
+                        false
+                    };
+                    let interaction_started = accordion_toggled
+                        || stepper_clicked.is_some()
+                        || slider_drag_started
+                        || split_drag_started
+                        || pointer_drag_armed;
                     if date_picker_repaint && let Some(window) = &self.window {
                         window.request_redraw();
                     }
@@ -2938,6 +2974,33 @@ impl<A: App> AmeApplication<A> {
                 self.widgets
                     .focused_text_value()
                     .map(event::ActionValue::Text),
+            )
+        }) {
+            self.app.on_event(&action);
+        }
+    }
+
+    fn notify_stepper_change(&mut self, id: crate::view::ViewId, value: f32) {
+        self.actions.invoke_stepper_change(id, value);
+        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+            event::action_invoked(
+                tree,
+                id,
+                event::ActionKind::StepperChange,
+                Some(event::ActionValue::Number(f64::from(value))),
+            )
+        }) {
+            self.app.on_event(&action);
+        }
+    }
+
+    fn notify_pagination_change(&mut self, id: crate::view::ViewId, page: i64) {
+        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+            event::action_invoked(
+                tree,
+                id,
+                event::ActionKind::PaginationChange,
+                Some(event::ActionValue::Number(page as f64)),
             )
         }) {
             self.app.on_event(&action);

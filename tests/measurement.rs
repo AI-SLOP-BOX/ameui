@@ -6,7 +6,7 @@ use ame_ui::{
     lang::compile,
     testing::UiTestHarness,
     theme::Theme,
-    view::{Button, View, ViewKind},
+    view::{Button, View, ViewKind, ViewNode},
 };
 
 struct AlignmentApp;
@@ -795,4 +795,235 @@ app InkProbe {
         "the heading's ink should sit near its raster center: {heading:?}"
     );
     assert!(heading.raster_size[0] > 0);
+}
+
+#[test]
+fn accordion_toggles_bodies_without_touching_siblings() {
+    let source = r#"
+app Faq {
+  window { title: "FAQ" size: 420, 420 min_size: 320, 240 }
+  view {
+    VStack(spacing: 8) {
+      Accordion("Billing", expanded: true) {
+        Text("Billed monthly")
+      }
+      Accordion("Privacy") {
+        Text("Data stays on device")
+      }
+    }
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("faq.ame", source).unwrap()),
+        Viewport {
+            width: 420,
+            height: 420,
+        },
+    )
+    .unwrap();
+    fn accordion_ids(node: &ViewNode, output: &mut Vec<ame_ui::view::ViewId>) {
+        if matches!(node.kind, ViewKind::Accordion { .. }) {
+            output.push(node.id);
+        }
+        for child in &node.children {
+            accordion_ids(child, output);
+        }
+    }
+    let mut ids = Vec::new();
+    accordion_ids(&harness.tree().root, &mut ids);
+    assert_eq!(ids.len(), 2);
+    let first_open = harness.layout_metrics(ids[0]).unwrap().bounds[3];
+    let second_closed = harness.layout_metrics(ids[1]).unwrap().bounds[3];
+    assert!(
+        first_open > second_closed + 10.0,
+        "the default-open section must be taller than the collapsed one: {first_open} vs {second_closed}"
+    );
+
+    // Click the second (collapsed) header: it opens; the first stays open.
+    let second = harness.layout_metrics(ids[1]).unwrap().bounds;
+    harness
+        .click_at(f64::from(second[0] + 20.0), f64::from(second[1] + 18.0))
+        .unwrap();
+    let second_open = harness.layout_metrics(ids[1]).unwrap().bounds[3];
+    assert!(
+        second_open > second_closed + 10.0,
+        "clicking the header must expand the section: {second_open} vs {second_closed}"
+    );
+
+    // Click the first header: it collapses back.
+    let first = harness.layout_metrics(ids[0]).unwrap().bounds;
+    harness
+        .click_at(f64::from(first[0] + 20.0), f64::from(first[1] + 18.0))
+        .unwrap();
+    let first_after = harness.layout_metrics(ids[0]).unwrap().bounds[3];
+    assert!(
+        first_after < first_open - 10.0,
+        "clicking the open header must collapse it: {first_after} vs {first_open}"
+    );
+}
+
+fn amount(harness: &UiTestHarness<Preview>) -> f64 {
+    match harness.app().0.state("amount").cloned() {
+        Some(ame_ui::lang::Value::Float(value)) => value,
+        other => panic!("amount should stay a Float, got {other:?}"),
+    }
+}
+
+fn page(harness: &UiTestHarness<Preview>) -> i64 {
+    match harness.app().0.state("page").cloned() {
+        Some(ame_ui::lang::Value::Int(value)) => value,
+        other => panic!("page should stay an Int, got {other:?}"),
+    }
+}
+
+#[test]
+fn stepper_clicks_adjust_the_bound_float_and_clamp_at_the_bounds() {
+    let source = r#"
+app Quantity {
+  window { title: "Quantity" size: 420, 300 min_size: 320, 240 }
+  bind amount: Float = 1.0;
+  view {
+    Stepper(amount, step: 0.5, min: 1.0, max: 2.0)
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("quantity.ame", source).unwrap()),
+        Viewport {
+            width: 420,
+            height: 300,
+        },
+    )
+    .unwrap();
+    let stepper = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::Stepper { .. })
+    })
+    .expect("stepper should exist");
+    let bounds = harness.layout_metrics(stepper).unwrap().bounds;
+    let center_y = f64::from(bounds[1] + bounds[3] / 2.0);
+    // The −/+ buttons occupy the outermost 28px of the 168px row.
+    let minus = (f64::from(bounds[0]) + 14.0, center_y);
+    let plus = (f64::from(bounds[0] + bounds[2]) - 14.0, center_y);
+
+    assert_eq!(amount(&harness), 1.0);
+
+    harness.click_at(plus.0, plus.1).unwrap();
+    assert_eq!(amount(&harness), 1.5, "the + button must apply the step");
+    harness.click_at(plus.0, plus.1).unwrap();
+    assert_eq!(amount(&harness), 2.0);
+    harness.click_at(plus.0, plus.1).unwrap();
+    assert_eq!(
+        amount(&harness),
+        2.0,
+        "the + button must clamp at the declared maximum"
+    );
+    harness.click_at(minus.0, minus.1).unwrap();
+    assert_eq!(amount(&harness), 1.5, "the − button must step back down");
+}
+
+#[test]
+fn pagination_arrows_page_within_one_to_total() {
+    let source = r#"
+app Pages {
+  window { title: "Pages" size: 420, 300 min_size: 320, 240 }
+  bind page: Int = 1;
+  bind total: Int = 3;
+  view {
+    Pagination(page, total)
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("pages.ame", source).unwrap()),
+        Viewport {
+            width: 420,
+            height: 300,
+        },
+    )
+    .unwrap();
+    let pager = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::Pagination { .. })
+    })
+    .expect("pagination should exist");
+    let bounds = harness.layout_metrics(pager).unwrap().bounds;
+    let center_y = f64::from(bounds[1] + bounds[3] / 2.0);
+    // ◀/▶ occupy the outermost 32px of the 168px row.
+    let previous = (f64::from(bounds[0]) + 16.0, center_y);
+    let next = (f64::from(bounds[0] + bounds[2]) - 16.0, center_y);
+
+    assert_eq!(page(&harness), 1);
+
+    harness.click_at(next.0, next.1).unwrap();
+    assert_eq!(page(&harness), 2, "▶ must advance the bound page state");
+    harness.click_at(next.0, next.1).unwrap();
+    assert_eq!(page(&harness), 3);
+    harness.click_at(next.0, next.1).unwrap();
+    assert_eq!(
+        page(&harness),
+        3,
+        "▶ must stop at the declared total page count"
+    );
+    harness.click_at(previous.0, previous.1).unwrap();
+    assert_eq!(page(&harness), 2, "◀ must step the page back down");
+    harness.click_at(previous.0, previous.1).unwrap();
+    harness.click_at(previous.0, previous.1).unwrap();
+    assert_eq!(page(&harness), 1, "◀ must clamp at page 1");
+}
+
+#[test]
+fn badge_pill_lays_out_to_text_width_and_paints_its_tone() {
+    let make_view = || {
+        View::VStack(vec![
+            View::Badge(ame_ui::view::BadgeView::new("New")),
+            View::Badge(
+                ame_ui::view::BadgeView::new("Alpha Beta Gamma")
+                    .tone(ame_ui::view::BadgeTone::Primary),
+            ),
+        ])
+    };
+    let mut harness = UiTestHarness::from_view_factory(
+        make_view,
+        Viewport {
+            width: 240,
+            height: 160,
+        },
+        1.0,
+    )
+    .unwrap();
+    let mut badges = Vec::new();
+    fn collect_badges(node: &ViewNode, output: &mut Vec<ame_ui::view::ViewId>) {
+        if matches!(node.kind, ViewKind::Badge { .. }) {
+            output.push(node.id);
+        }
+        for child in &node.children {
+            collect_badges(child, output);
+        }
+    }
+    collect_badges(&harness.tree().root, &mut badges);
+    assert_eq!(badges.len(), 2);
+    let short = harness.layout_metrics(badges[0]).unwrap().bounds;
+    let long = harness.layout_metrics(badges[1]).unwrap().bounds;
+    assert!(
+        short[3] >= 22.0,
+        "the pill must keep at least the 22px compact height: {short:?}"
+    );
+    assert!(
+        long[2] > short[2],
+        "a longer label must measure a wider pill: {long:?} vs {short:?}"
+    );
+
+    // The tone fill and label both reach the raster.
+    let Ok(snapshot) = harness.capture_snapshot() else {
+        return; // no GPU adapter in this environment
+    };
+    let scale = 1.0_f32; // from_view_factory ran at scale factor 1.0
+    let px_x = (long[0] + long[2] / 2.0) * scale;
+    let px_y = (long[1] + long[3] / 2.0) * scale;
+    let inside = snapshot.get_pixel(px_x as u32, px_y as u32).0;
+    let background = Theme::dark().background.to_rgba8().to_u8_array();
+    assert!(
+        (0..3).any(|channel| inside[channel].abs_diff(background[channel]) > 8),
+        "the primary badge fill must differ from the theme background: {inside:?} vs {background:?}"
+    );
 }

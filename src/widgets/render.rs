@@ -1362,6 +1362,95 @@ impl WidgetRenderer {
                     parent_is_horizontal,
                 )
             }
+            ViewKind::Badge { text, tone: _ } => {
+                let font_size = self.theme.caption_font_size;
+                let (text_width, text_height) = self.measure_text(text, font_size);
+                let height = 22.0f32.max(text_height + 8.0);
+                self.upsert_layout_node(
+                    layout,
+                    node,
+                    FlexStyle {
+                        size: LayoutSize {
+                            width: length(text_width + 16.0),
+                            height: length(height),
+                        },
+                        flex_shrink: 0.0,
+                        ..Default::default()
+                    },
+                    &[],
+                    parent_is_horizontal,
+                )
+            }
+            ViewKind::Pagination { .. } => {
+                // ◀ page/total ▶ on a compact 32px row.
+                self.upsert_layout_node(
+                    layout,
+                    node,
+                    FlexStyle {
+                        flex_direction: taffy::FlexDirection::Row,
+                        size: LayoutSize {
+                            width: length(168.0),
+                            height: length(32.0),
+                        },
+                        flex_shrink: 0.0,
+                        ..Default::default()
+                    },
+                    &[],
+                    parent_is_horizontal,
+                )
+            }
+            ViewKind::Accordion { expanded, .. } => {
+                // The header row; the body (child slot 0) is hidden via
+                // display when the node-scoped state says collapsed.
+                let child_layout =
+                    self.create_layout_node_in_parent(layout, &node.children[0], false)?;
+                let expanded_now = self
+                    .accordion_expanded
+                    .get(&node.identity)
+                    .copied()
+                    .unwrap_or(*expanded);
+                layout.set_display(
+                    child_layout,
+                    if expanded_now {
+                        taffy::style::Display::Flex
+                    } else {
+                        taffy::style::Display::None
+                    },
+                )?;
+                self.upsert_layout_node(
+                    layout,
+                    node,
+                    FlexStyle {
+                        flex_direction: taffy::FlexDirection::Column,
+                        size: LayoutSize {
+                            width: taffy::style::Dimension::percent(1.0),
+                            height: taffy::style::Dimension::auto(),
+                        },
+                        flex_shrink: 0.0,
+                        ..Default::default()
+                    },
+                    &[child_layout],
+                    parent_is_horizontal,
+                )
+            }
+            ViewKind::Stepper { .. } => {
+                // [-] [value] [+] on one 28px row; the value segment flexes.
+                self.upsert_layout_node(
+                    layout,
+                    node,
+                    FlexStyle {
+                        flex_direction: taffy::FlexDirection::Row,
+                        size: LayoutSize {
+                            width: length(168.0),
+                            height: length(28.0),
+                        },
+                        flex_shrink: 0.0,
+                        ..Default::default()
+                    },
+                    &[],
+                    parent_is_horizontal,
+                )
+            }
             ViewKind::ColorPicker { .. } => {
                 // Fixed presentation: a 196x148 saturation/value field, a 12px
                 // hue bar, and 8px gutters, plus 4px border padding.
@@ -4239,6 +4328,307 @@ impl WidgetRenderer {
                         is_split_pane: false,
                         is_drag_source: false,
                     });
+                }
+            }
+            ViewKind::Badge { text, tone } => {
+                let font_size = self.theme.caption_font_size;
+                let (text_width, text_height) = self.measure_text(text, font_size);
+                let pill = RoundedRect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + bounds.size.width),
+                    f64::from(y + bounds.size.height),
+                    f64::from(bounds.size.height * 0.5),
+                );
+                let (fill, text_color) = match tone {
+                    BadgeTone::Neutral => (theme.secondary_button, theme.secondary_button_text),
+                    BadgeTone::Primary => (theme.accent, theme.accent_text),
+                    BadgeTone::Destructive => (theme.destructive_button, theme.destructive_text),
+                };
+                scene.fill(Fill::NonZero, Affine::IDENTITY, fill, None, &pill);
+                self.draw_text(
+                    scene,
+                    text,
+                    x + (bounds.size.width - text_width) * 0.5,
+                    y + (bounds.size.height - text_height) * 0.5,
+                    text_width + 2.0,
+                    text_height + 2.0,
+                    font_size,
+                    text_color,
+                    Wrap::None,
+                );
+            }
+            ViewKind::Stepper {
+                value,
+                step,
+                min,
+                max,
+                disabled,
+                ..
+            } => {
+                let button_size = 28.0;
+                let value_x = x + button_size + 6.0;
+                let value_width = (bounds.size.width - 2.0 * button_size - 12.0).max(8.0);
+                let row = RoundedRect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + bounds.size.width),
+                    f64::from(y + bounds.size.height),
+                    theme.input_radius,
+                );
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    theme.input_background,
+                    None,
+                    &row,
+                );
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.0),
+                    Affine::IDENTITY,
+                    theme.input_border,
+                    None,
+                    &row,
+                );
+                let minus = vello::kurbo::RoundedRect::new(
+                    f64::from(x + 2.0),
+                    f64::from(y + 2.0),
+                    f64::from(x + button_size - 2.0),
+                    f64::from(y + bounds.size.height - 2.0),
+                    theme.control_radius,
+                );
+                let plus = vello::kurbo::RoundedRect::new(
+                    f64::from(value_x + value_width + 6.0 + 2.0),
+                    f64::from(y + 2.0),
+                    f64::from(value_x + value_width + 6.0 + button_size - 2.0),
+                    f64::from(y + bounds.size.height - 2.0),
+                    theme.control_radius,
+                );
+                let (button_fill, glyph_color) = if *disabled {
+                    (theme.disabled_button, theme.disabled_text)
+                } else {
+                    (theme.secondary_button, theme.secondary_button_text)
+                };
+                scene.fill(Fill::NonZero, Affine::IDENTITY, button_fill, None, &minus);
+                scene.fill(Fill::NonZero, Affine::IDENTITY, button_fill, None, &plus);
+                let (minus_width, minus_height) = self.measure_text("−", theme.body_font_size);
+                self.draw_text(
+                    scene,
+                    "−",
+                    x + (button_size - minus_width) * 0.5,
+                    y + (bounds.size.height - minus_height) * 0.5,
+                    minus_width + 2.0,
+                    minus_height + 2.0,
+                    theme.body_font_size,
+                    glyph_color,
+                    Wrap::None,
+                );
+                let (plus_width, plus_height) = self.measure_text("+", theme.body_font_size);
+                let plus_center = value_x + value_width + 6.0 + button_size * 0.5;
+                self.draw_text(
+                    scene,
+                    "+",
+                    plus_center - plus_width * 0.5,
+                    y + (bounds.size.height - plus_height) * 0.5,
+                    plus_width + 2.0,
+                    plus_height + 2.0,
+                    theme.body_font_size,
+                    glyph_color,
+                    Wrap::None,
+                );
+                let formatted = if value.fract() == 0.0 {
+                    format!("{}", *value as i64)
+                } else {
+                    format!("{value:.2}")
+                };
+                let (text_width, text_height) =
+                    self.measure_text(&formatted, theme.body_font_size * 0.9);
+                self.draw_text(
+                    scene,
+                    &formatted,
+                    value_x + (value_width - text_width) * 0.5,
+                    y + (bounds.size.height - text_height) * 0.5,
+                    text_width + 2.0,
+                    text_height + 2.0,
+                    theme.body_font_size * 0.9,
+                    theme.text,
+                    Wrap::None,
+                );
+                if !self.preserve_interaction_metadata {
+                    self.stepper_bounds.push(StepperBounds {
+                        id: node.id,
+                        value: *value,
+                        step: *step,
+                        min: *min,
+                        max: *max,
+                        disabled: *disabled,
+                        x,
+                        y,
+                        width: bounds.size.width,
+                        height: bounds.size.height,
+                        clips: self.active_clips.clone(),
+                    });
+                }
+                if !self.preserve_interaction_metadata {
+                    self.focus_order.push(FocusTarget {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        is_text_field: false,
+                        is_slider: false,
+                        is_split_pane: false,
+                        is_drag_source: false,
+                    });
+                }
+            }
+            ViewKind::Pagination {
+                page, total_pages, ..
+            } => {
+                let button_width = 32.0;
+                let row = RoundedRect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + bounds.size.width),
+                    f64::from(y + bounds.size.height),
+                    theme.control_radius,
+                );
+                scene.fill(Fill::NonZero, Affine::IDENTITY, theme.surface, None, &row);
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.0),
+                    Affine::IDENTITY,
+                    theme.surface_border,
+                    None,
+                    &row,
+                );
+                let draw_nav = |renderer: &mut Self, scene: &mut Scene, glyph: &str, cx: f32| {
+                    let (glyph_width, glyph_height) =
+                        renderer.measure_text(glyph, theme.body_font_size);
+                    renderer.draw_text(
+                        scene,
+                        glyph,
+                        cx - glyph_width * 0.5,
+                        y + (bounds.size.height - glyph_height) * 0.5,
+                        glyph_width + 2.0,
+                        glyph_height + 2.0,
+                        theme.body_font_size,
+                        theme.secondary_button_text,
+                        Wrap::None,
+                    );
+                };
+                draw_nav(self, scene, "◀", x + button_width * 0.5);
+                draw_nav(self, scene, "▶", x + bounds.size.width - button_width * 0.5);
+                let label = format!("{} / {}", page, total_pages);
+                let (label_width, label_height) =
+                    self.measure_text(&label, theme.body_font_size * 0.9);
+                self.draw_text(
+                    scene,
+                    &label,
+                    x + (bounds.size.width - label_width) * 0.5,
+                    y + (bounds.size.height - label_height) * 0.5,
+                    label_width + 2.0,
+                    label_height + 2.0,
+                    theme.body_font_size * 0.9,
+                    theme.text,
+                    Wrap::None,
+                );
+                if !self.preserve_interaction_metadata {
+                    self.pagination_bounds.push(PaginationBounds {
+                        id: node.id,
+                        page: *page,
+                        total_pages: *total_pages,
+                        x,
+                        y,
+                        width: bounds.size.width,
+                        height: bounds.size.height,
+                        clips: self.active_clips.clone(),
+                    });
+                }
+            }
+            ViewKind::Accordion {
+                header,
+                expanded: initial_expanded,
+                ..
+            } => {
+                let expanded = self
+                    .accordion_expanded
+                    .get(&node.identity)
+                    .copied()
+                    .unwrap_or(*initial_expanded);
+                let hovered = states
+                    .state_for(&node.identity, false)
+                    .map_err(|error| error.to_string())?;
+                let header_rect = RoundedRect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + bounds.size.width),
+                    f64::from(y + 36.0),
+                    theme.control_radius,
+                );
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    theme.surface,
+                    None,
+                    &header_rect,
+                );
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.0),
+                    Affine::IDENTITY,
+                    theme.surface_border,
+                    None,
+                    &header_rect,
+                );
+                let chevron = if expanded { "⌄" } else { "›" };
+                let (chevron_width, chevron_height) =
+                    self.measure_text(chevron, theme.body_font_size);
+                self.draw_text(
+                    scene,
+                    chevron,
+                    x + 10.0,
+                    y + (36.0 - chevron_height) * 0.5,
+                    chevron_width + 2.0,
+                    chevron_height + 2.0,
+                    theme.body_font_size,
+                    theme.secondary_text,
+                    Wrap::None,
+                );
+                let (label_width, label_height) = self.measure_text(header, theme.body_font_size);
+                self.draw_text(
+                    scene,
+                    header,
+                    x + 34.0,
+                    y + (36.0 - label_height) * 0.5,
+                    label_width + 2.0,
+                    label_height + 2.0,
+                    theme.body_font_size,
+                    theme.text,
+                    Wrap::None,
+                );
+                if !self.preserve_interaction_metadata {
+                    self.accordion_bounds.push(AccordionBounds {
+                        identity: node.identity.clone(),
+                        x,
+                        y,
+                        width: bounds.size.width,
+                        header_height: 36.0,
+                        hovered,
+                        clips: self.active_clips.clone(),
+                    });
+                }
+                if expanded {
+                    for child in &node.children {
+                        self.paint_node(
+                            scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y + 36.0,
+                            canvas_painter,
+                        )?;
+                    }
                 }
             }
             ViewKind::ColorPicker {
