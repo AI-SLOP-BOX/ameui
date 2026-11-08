@@ -152,3 +152,22 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 - **オンデマンド再描画（dirty canvas）:** ホスト Canvas は常時毎フレーム描き直されており、状態変化時のみ再描画する invalidate 手段がない。Hirari は 30Hz ticker でポーリングし続けている。Canvas スロット単位で「変化したときだけ描く」指定（またはホスト側の invalidate API）がほしい。長時間アイドル時の電池/発熱にも効く。
 - **テキスト計測（幅取得）:** 描画 API が来ても、クリップ名の省略やラベル配置には実測幅が要る。幅/高さを取得できる公開計測（`draw_text` と対になるもの）がほしい。既存「Text metrics」項目のホスト Canvas 版として。
+
+## 2026-11-08 Hirari 申請の充足照合（同日後刻）
+
+申請後、AmeUI 側で以下が landed したことを確認（Hirari 側の採用は次 slice 群で）:
+
+- ✅ テキスト描画+計測: `CanvasContext::draw_text` / `measure_text`（`0e67e349`）
+- ✅ ホイール: `App::on_canvas_scroll`（slot-local、修飾子付き）
+- ✅ ダブルクリック: `CanvasPointerEvent.click_count`（500ms/2px）
+- ✅ カーソル: `App::canvas_cursor`、テーマ: `CanvasContext::theme()`
+- ✅ キーボード focus routing: `on_canvas_focus_changed` / `on_canvas_key_event` / `CanvasGestureEvent`（pinch/pan/rotate）
+- ✅ オンデマンド再描画: `App::canvas_scene_dirty`（`ad3bac82`、既定 true）
+- ✅ ホバー仕様: `Moved` はホバー時も配送（`app.rs:1009`）
+- ✅ ネイティブファイル選択: `NativeFileDialog::pick_file_async`（platform、lib 公開）
+- ✅ OS ファイルドロップ: `AmeEvent::FileDragEntered` / `FileDropped`（パス付き）
+- ✅ 同期スクロール: `SyncScroll`（`view.rs`、グループ指定）
+- ✅ 仮想リスト+選択モデル: `6e91f79c`（既存 P0 項目）
+- 🔶 Canvas のアクセシビリティ出力: 対応なし（未充足）
+- 🔶 固定高さ/アスペクト比 Canvas: 対応なし（未充足。`grow` で代替中）
+- 🔶 バックグラウンドタスク汎用: `TaskManager` の存在を確認したが、進捗/完了の公開形は未確認
