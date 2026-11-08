@@ -164,6 +164,11 @@ The first implementation slice is available in schema v40:
    pointer through `Up` or cancellation.
 7. `App::canvas_frame_interval` opts animated hosts into periodic redraws;
    those frames reuse the last UI tree and layout.
+8. Idle canvases can skip re-recording entirely: return `false` from
+   `App::canvas_scene_dirty(canvas_id)` and Ame replays the slot's cached
+   scene (skipping the `draw_canvas` callback) until the slot's geometry or
+   scale factor changes or the host reports dirty again. The metrics HUD and
+   `FrameMetrics::canvas_scenes_reused` report how many slots replayed.
 
 The host owns texture creation and rendering. Ame does not provide a canvas
 render target or canvas-only scene submission yet. Registered textures must

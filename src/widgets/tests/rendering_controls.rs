@@ -128,3 +128,131 @@ fn radio_button_group_ignores_modifier_toggle_and_replaces_selection() {
         } if group == "quality" && key == "low"
     ));
 }
+
+/// A canvas dispatch that records how often each slot's host callback runs
+/// and honors a controllable dirty flag.
+struct CountingCanvasDispatch {
+    draws: usize,
+    dirty: bool,
+    last_bounds: Option<crate::app::CanvasBounds>,
+}
+
+impl CountingCanvasDispatch {
+    fn new(dirty: bool) -> Self {
+        Self {
+            draws: 0,
+            dirty,
+            last_bounds: None,
+        }
+    }
+}
+
+impl crate::app::CanvasSlotDispatch for CountingCanvasDispatch {
+    fn draw(
+        &mut self,
+        _canvas_id: &str,
+        scene: &mut vello::Scene,
+        bounds: crate::app::CanvasBounds,
+    ) {
+        self.draws += 1;
+        self.last_bounds = Some(bounds);
+        scene.fill(
+            vello::kurbo::Fill::NonZero,
+            vello::kurbo::Affine::IDENTITY,
+            vello::peniko::Color::from_rgba8(200, 30, 30, 255),
+            None,
+            &vello::kurbo::Rect::new(0.0, 0.0, 40.0, 40.0),
+        );
+    }
+
+    fn scene_dirty(&self, _canvas_id: &str) -> bool {
+        self.dirty
+    }
+}
+
+fn paint_canvas(
+    renderer: &mut WidgetRenderer,
+    dispatch: &mut CountingCanvasDispatch,
+    viewport: Viewport,
+) -> Scene {
+    let tree = View::Canvas("scene".to_owned())
+        .frame(Some(120), Some(80))
+        .build()
+        .expect("canvas tree builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut scene = Scene::new();
+    renderer
+        .draw_with_assets_and_canvas(
+            &mut scene,
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+            false,
+            &AssetStore::default(),
+            &context,
+            dispatch,
+        )
+        .expect("canvas scene records");
+    scene
+}
+
+#[test]
+fn clean_canvas_slots_replay_the_cached_scene_without_host_callbacks() {
+    let viewport = Viewport {
+        width: 300,
+        height: 200,
+    };
+    let mut renderer = WidgetRenderer::new();
+    let mut dispatch = CountingCanvasDispatch::new(true);
+
+    paint_canvas(&mut renderer, &mut dispatch, viewport);
+    assert_eq!(dispatch.draws, 1, "a dirty canvas records its host content");
+
+    dispatch.dirty = false;
+    paint_canvas(&mut renderer, &mut dispatch, viewport);
+    assert_eq!(
+        dispatch.draws, 1,
+        "a clean canvas must not invoke the host callback again"
+    );
+    assert_eq!(
+        renderer.canvas_scene_reuse_count(),
+        1,
+        "the reused slot must be reported for the frame metrics"
+    );
+
+    // A dirty flag flips the slot back to full recording.
+    dispatch.dirty = true;
+    paint_canvas(&mut renderer, &mut dispatch, viewport);
+    assert_eq!(dispatch.draws, 2, "a dirty canvas records again");
+}
+
+#[test]
+fn canvas_geometry_changes_force_a_re_record_even_when_clean() {
+    let mut renderer = WidgetRenderer::new();
+    let mut dispatch = CountingCanvasDispatch::new(true);
+
+    let small = Viewport {
+        width: 300,
+        height: 200,
+    };
+    let large = Viewport {
+        width: 500,
+        height: 240,
+    };
+    paint_canvas(&mut renderer, &mut dispatch, small);
+    dispatch.dirty = false;
+    let bounds_after_first = dispatch.last_bounds;
+    paint_canvas(&mut renderer, &mut dispatch, large);
+    assert_eq!(
+        dispatch.draws, 2,
+        "moving or resizing the slot must re-record even when the host reports clean"
+    );
+    assert_ne!(
+        dispatch.last_bounds, bounds_after_first,
+        "the re-record must see the new slot geometry"
+    );
+}

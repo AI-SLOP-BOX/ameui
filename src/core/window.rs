@@ -423,6 +423,40 @@ struct CanvasPointerCapture {
     last_y: f64,
 }
 
+/// Bridges the renderer's canvas slots to the app: draws dirty slots and
+/// reports cached-scene reuse for clean ones.
+struct RuntimeCanvasDispatch<'a, 'b, 'c, A: App> {
+    app: &'a mut A,
+    context: &'a mut CanvasContext<'b>,
+    viewport: Viewport,
+    tree: &'c crate::view::ViewTree,
+    record_ms: &'a mut f64,
+}
+
+impl<A: App> crate::app::CanvasSlotDispatch for RuntimeCanvasDispatch<'_, '_, '_, A> {
+    fn draw(
+        &mut self,
+        canvas_id: &str,
+        scene: &mut vello::Scene,
+        bounds: crate::app::CanvasBounds,
+    ) {
+        let started = Instant::now();
+        self.app.draw_canvas(
+            canvas_id,
+            scene,
+            bounds,
+            self.context,
+            self.viewport,
+            self.tree,
+        );
+        *self.record_ms += started.elapsed().as_secs_f64() * 1000.0;
+    }
+
+    fn scene_dirty(&self, canvas_id: &str) -> bool {
+        self.app.canvas_scene_dirty(canvas_id)
+    }
+}
+
 /// Consecutive canvas click tracking for double/triple click delivery.
 struct CanvasClickState {
     canvas_id: String,
@@ -2157,7 +2191,12 @@ impl<A: App> AmeApplication<A> {
                     let mut logical_scene = vello::Scene::new();
                     let assets = self.app.asset_store();
                     let mut canvas_record_ms = 0.0;
-                    let (draw_result, canvas_texture_draws, canvas_texture_bytes_referenced) = {
+                    let (
+                        draw_result,
+                        canvas_texture_draws,
+                        canvas_texture_bytes_referenced,
+                        canvas_scenes_reused,
+                    ) = {
                         let device_handle = &self.context.devices[surface.dev_id];
                         let mut canvas_context = CanvasContext::new(
                             &device_handle.device,
@@ -2166,21 +2205,13 @@ impl<A: App> AmeApplication<A> {
                             &theme,
                             &self.app.font_data(),
                         );
-                        let mut canvas_painter =
-                            |canvas_id: &str,
-                             scene: &mut vello::Scene,
-                             bounds: crate::app::CanvasBounds| {
-                                let started = Instant::now();
-                                self.app.draw_canvas(
-                                    canvas_id,
-                                    scene,
-                                    bounds,
-                                    &mut canvas_context,
-                                    viewport,
-                                    tree,
-                                );
-                                canvas_record_ms += started.elapsed().as_secs_f64() * 1000.0;
-                            };
+                        let mut dispatch = RuntimeCanvasDispatch {
+                            app: &mut self.app,
+                            context: &mut canvas_context,
+                            viewport,
+                            tree,
+                            record_ms: &mut canvas_record_ms,
+                        };
                         let result = self.widgets.draw_with_assets_and_canvas(
                             &mut logical_scene,
                             tree,
@@ -2191,10 +2222,15 @@ impl<A: App> AmeApplication<A> {
                             reuse_layout,
                             &assets,
                             &self.state_context,
-                            &mut canvas_painter,
+                            &mut dispatch,
                         );
                         let usage = canvas_context.texture_usage();
-                        (result, usage.0, usage.1)
+                        (
+                            result,
+                            usage.0,
+                            usage.1,
+                            self.widgets.canvas_scene_reuse_count(),
+                        )
                     };
                     if let Err(error) = draw_result {
                         render_failure_frame(
@@ -2328,6 +2364,7 @@ impl<A: App> AmeApplication<A> {
                         canvas_record_ms,
                         reused_view_tree: canvas_only_frame,
                         canvas_texture_draws,
+                        canvas_scenes_reused,
                         canvas_texture_bytes_referenced,
                         gpu_submit_ms,
                         node_count,

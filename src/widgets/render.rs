@@ -2393,7 +2393,7 @@ impl WidgetRenderer {
         state_context: &StateContext,
         parent_x: f32,
         parent_y: f32,
-        canvas_painter: &mut dyn FnMut(&str, &mut Scene, crate::app::CanvasBounds),
+        canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<(), String> {
         // Viewport culling: a subtree whose layout box sits entirely outside
         // the visible viewport (plus a margin for shadows and glow) paints
@@ -2456,7 +2456,7 @@ impl WidgetRenderer {
                 state_context,
                 parent_x + bounds.location.x,
                 parent_y + bounds.location.y,
-                canvas_painter,
+                canvas,
             );
         }
         if let ViewKind::Opacity { opacity, animation } = &node.kind {
@@ -2495,7 +2495,7 @@ impl WidgetRenderer {
                 state_context,
                 x,
                 y,
-                canvas_painter,
+                canvas,
             );
             scene.pop_layer();
             return result;
@@ -2527,7 +2527,7 @@ impl WidgetRenderer {
                 state_context,
                 x,
                 y,
-                canvas_painter,
+                canvas,
             )?;
             let center = (
                 f64::from(x + bounds.size.width * 0.5),
@@ -2550,7 +2550,7 @@ impl WidgetRenderer {
                 state_context,
                 x,
                 y,
-                canvas_painter,
+                canvas,
             );
             self.paint_transform = previous_transform;
             painted?;
@@ -2585,7 +2585,7 @@ impl WidgetRenderer {
                 state_context,
                 parent_x,
                 parent_y,
-                canvas_painter,
+                canvas,
             )?;
             let center = (
                 f64::from(x + bounds.size.width * 0.5),
@@ -2611,7 +2611,7 @@ impl WidgetRenderer {
                 state_context,
                 parent_x,
                 parent_y,
-                canvas_painter,
+                canvas,
             );
         }
         let layout_node = *self
@@ -2655,7 +2655,7 @@ impl WidgetRenderer {
             state_context,
             parent_x,
             parent_y,
-            canvas_painter,
+            canvas,
         )?;
         scene.append(&node_scene, None);
         const MAX_RETAINED_NODE_SCENES: usize = 512;
@@ -2710,7 +2710,7 @@ impl WidgetRenderer {
         state_context: &StateContext,
         parent_x: f32,
         parent_y: f32,
-        canvas_painter: &mut dyn FnMut(&str, &mut Scene, crate::app::CanvasBounds),
+        canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<(), String> {
         let layout_node = *self
             .layout_nodes
@@ -2846,7 +2846,31 @@ impl WidgetRenderer {
                         f64::from(clip_y + clip_height),
                     );
                     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-                    canvas_painter(canvas_id, scene, canvas_bounds);
+                    let dirty = canvas.scene_dirty(canvas_id);
+                    let cache_hit = !dirty
+                        && self
+                            .canvas_scene_cache
+                            .get(canvas_id)
+                            .is_some_and(|(cached_bounds, _)| cached_bounds == &canvas_bounds);
+                    if cache_hit {
+                        let (_, cached_scene) = &self.canvas_scene_cache[canvas_id];
+                        scene.append(cached_scene, None);
+                        self.canvas_scenes_reused += 1;
+                    } else {
+                        let mut slot_scene = vello::Scene::new();
+                        canvas.draw(canvas_id, &mut slot_scene, canvas_bounds);
+                        if self.canvas_scene_cache.len() >= MAX_CACHED_CANVAS_SCENES
+                            && !self.canvas_scene_cache.contains_key(canvas_id)
+                        {
+                            // Bound the cache; drop one arbitrary stale entry.
+                            if let Some(stale) = self.canvas_scene_cache.keys().next().cloned() {
+                                self.canvas_scene_cache.remove(&stale);
+                            }
+                        }
+                        self.canvas_scene_cache
+                            .insert(canvas_id.clone(), (canvas_bounds, slot_scene.clone()));
+                        scene.append(&slot_scene, None);
+                    }
                     scene.pop_layer();
                 }
             }
@@ -2898,7 +2922,7 @@ impl WidgetRenderer {
                     state_context,
                     x,
                     y,
-                    canvas_painter,
+                    canvas,
                 )?;
                 let scrim = Rect::new(
                     f64::from(x),
@@ -3028,7 +3052,7 @@ impl WidgetRenderer {
                     state_context,
                     x,
                     y,
-                    canvas_painter,
+                    canvas,
                 )?;
             }
             ViewKind::HorizontalScrollView { .. } => {
@@ -3093,7 +3117,7 @@ impl WidgetRenderer {
                         state_context,
                         x - paint_offset,
                         y,
-                        canvas_painter,
+                        canvas,
                     )?;
                 }
                 self.active_scroll_paths.pop();
@@ -3222,7 +3246,7 @@ impl WidgetRenderer {
                         state_context,
                         x,
                         y - paint_offset,
-                        canvas_painter,
+                        canvas,
                     )?;
                 }
                 self.active_scroll_paths.pop();
@@ -3316,7 +3340,7 @@ impl WidgetRenderer {
                         state_context,
                         x,
                         y - paint_offset,
-                        canvas_painter,
+                        canvas,
                     )?;
                 }
                 self.active_scroll_paths.pop();
@@ -3401,7 +3425,7 @@ impl WidgetRenderer {
                         state_context,
                         x,
                         y,
-                        canvas_painter,
+                        canvas,
                     )?;
                     self.active_clips.pop();
                     scene.pop_layer();
@@ -3460,7 +3484,7 @@ impl WidgetRenderer {
                         state_context,
                         x,
                         y,
-                        canvas_painter,
+                        canvas,
                     )?;
                 }
                 self.paint_material_overlay(
@@ -3485,7 +3509,7 @@ impl WidgetRenderer {
                         state_context,
                         x,
                         y,
-                        canvas_painter,
+                        canvas,
                     )?;
                 }
                 if *enabled && let Some((pointer_x, pointer_y)) = self.pointer_position {
@@ -3859,7 +3883,7 @@ impl WidgetRenderer {
                         state_context,
                         x,
                         y,
-                        canvas_painter,
+                        canvas,
                     )?;
                 }
                 if matches!(node.kind, ViewKind::DragSource { .. })
@@ -4626,7 +4650,7 @@ impl WidgetRenderer {
                             state_context,
                             x,
                             y + 36.0,
-                            canvas_painter,
+                            canvas,
                         )?;
                     }
                 }
@@ -5412,7 +5436,7 @@ impl WidgetRenderer {
                             state_context,
                             x,
                             y,
-                            canvas_painter,
+                            canvas,
                         )?;
                     }
                 }

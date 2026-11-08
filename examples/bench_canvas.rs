@@ -98,6 +98,20 @@ fn run_case(case: Case, viewport: Viewport, frames: usize) -> Result<(), Box<dyn
         }
     }
 
+    struct PreviewTextureDispatch<'a> {
+        image: Option<&'a ame_ui::app::CanvasTexture>,
+        context: &'a mut CanvasContext<'a>,
+    }
+    impl ame_ui::app::CanvasSlotDispatch for PreviewTextureDispatch<'_> {
+        fn draw(&mut self, canvas_id: &str, scene: &mut Scene, bounds: ame_ui::app::CanvasBounds) {
+            if canvas_id == "preview"
+                && let Some(image) = self.image
+            {
+                self.context.draw_texture(scene, image, bounds);
+            }
+        }
+    }
+
     let mut host_render = Vec::with_capacity(frames);
     let mut scene_record = Vec::with_capacity(frames);
     let mut render_and_wait = Vec::with_capacity(frames);
@@ -130,12 +144,9 @@ fn run_case(case: Case, viewport: Viewport, frames: usize) -> Result<(), Box<dyn
                 reuse_layout,
                 &assets,
                 &state_context,
-                &mut |id, scene, bounds| {
-                    if id == "preview"
-                        && let Some(image) = &image
-                    {
-                        canvas_context.draw_texture(scene, image, bounds);
-                    }
+                &mut PreviewTextureDispatch {
+                    image: image.as_ref(),
+                    context: &mut canvas_context,
                 },
             )?;
             reuse_layout = true;

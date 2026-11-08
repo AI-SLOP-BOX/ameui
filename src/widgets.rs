@@ -1202,6 +1202,10 @@ pub struct WidgetRenderer {
     select_bounds: Vec<SelectBounds>,
     context_menu_bounds: Vec<ContextMenuBounds>,
     canvas_bounds: Vec<(String, crate::app::CanvasBounds)>,
+    /// Recorded host scenes per canvas slot, keyed by canvas ID, replayed
+    /// while the slot is clean and its geometry is unchanged.
+    canvas_scene_cache: HashMap<String, (crate::app::CanvasBounds, vello::Scene)>,
+    canvas_scenes_reused: usize,
     selection_bounds: Vec<SelectionBounds>,
     table_cell_bounds: Vec<TableCellBounds>,
     table_virtual_list_paths: HashSet<crate::view::NodePath>,
@@ -1396,6 +1400,8 @@ impl Default for WidgetRenderer {
             select_bounds: Vec::new(),
             context_menu_bounds: Vec::new(),
             canvas_bounds: Vec::new(),
+            canvas_scene_cache: HashMap::new(),
+            canvas_scenes_reused: 0,
             selection_bounds: Vec::new(),
             table_cell_bounds: Vec::new(),
             table_virtual_list_paths: HashSet::new(),
@@ -1509,6 +1515,17 @@ impl Default for WidgetRenderer {
             selection_anchors: HashMap::new(),
         }
     }
+}
+
+/// Upper bound on cached canvas scenes so hostile trees cannot balloon memory.
+const MAX_CACHED_CANVAS_SCENES: usize = 64;
+
+/// A canvas dispatch that never draws and always reports dirty, used by the
+/// no-canvas entry point.
+struct NoCanvasDispatch;
+
+impl crate::app::CanvasSlotDispatch for NoCanvasDispatch {
+    fn draw(&mut self, _: &str, _: &mut vello::Scene, _: crate::app::CanvasBounds) {}
 }
 
 impl WidgetRenderer {
@@ -2746,9 +2763,10 @@ impl WidgetRenderer {
             metrics.cache.entries, metrics.cache.scene_entries, metrics.cache.text_buffers
         );
         let canvas_usage = format!(
-            "CANVAS  {} texture draws  ·  {:.2} MiB referenced  ·  {} tree",
+            "CANVAS  {} texture draws  ·  {:.2} MiB referenced  ·  {} scene reused  ·  {} tree",
             metrics.canvas_texture_draws,
             metrics.canvas_texture_bytes_referenced as f64 / (1024.0 * 1024.0),
+            metrics.canvas_scenes_reused,
             if metrics.reused_view_tree {
                 "reused"
             } else {
@@ -3147,7 +3165,7 @@ impl WidgetRenderer {
         assets: &AssetStore,
         state_context: &StateContext,
     ) -> Result<(), String> {
-        let mut no_canvas = |_: &str, _: &mut Scene, _: crate::app::CanvasBounds| {};
+        let mut no_canvas = NoCanvasDispatch;
         self.draw_with_assets_and_canvas(
             scene,
             tree,
@@ -3162,6 +3180,12 @@ impl WidgetRenderer {
         )
     }
 
+    /// Number of canvas slots whose cached scene was replayed in the last
+    /// paint instead of re-recording the host callback.
+    pub fn canvas_scene_reuse_count(&self) -> usize {
+        self.canvas_scenes_reused
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn draw_with_canvas(
         &mut self,
@@ -3171,8 +3195,9 @@ impl WidgetRenderer {
         states: &mut ViewStateStore,
         theme: &Theme,
         scale_factor: f32,
-        mut canvas_painter: impl FnMut(&str, &mut Scene, crate::app::CanvasBounds),
+        canvas_painter: impl FnMut(&str, &mut Scene, crate::app::CanvasBounds),
     ) -> Result<(), String> {
+        let mut dispatch = crate::app::ClosureCanvasDispatch::new(canvas_painter);
         let context = StateContext::default();
         self.draw_with_assets_and_canvas(
             scene,
@@ -3184,12 +3209,14 @@ impl WidgetRenderer {
             false,
             &AssetStore::default(),
             &context,
-            &mut canvas_painter,
+            &mut dispatch,
         )
     }
 
-    /// Layout and paint widgets while invoking `canvas_painter` at each visible
-    /// Canvas slot, in tree order and under Ame's effective clip.
+    /// Layout and paint widgets while invoking the canvas dispatch at each
+    /// visible Canvas slot, in tree order and under Ame's effective clip.
+    /// Slots whose dispatch reports a clean scene replay the cached scene
+    /// instead of calling back into the host.
     #[allow(clippy::too_many_arguments)]
     pub fn draw_with_assets_and_canvas(
         &mut self,
@@ -3202,7 +3229,7 @@ impl WidgetRenderer {
         mut reuse_layout: bool,
         assets: &AssetStore,
         state_context: &StateContext,
-        canvas_painter: &mut dyn FnMut(&str, &mut Scene, crate::app::CanvasBounds),
+        canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<(), String> {
         // Renderer entry points are public and can receive trees without going
         // through the app runtime. Validate changed snapshots before recursive
@@ -3279,6 +3306,12 @@ impl WidgetRenderer {
             && self.last_painted_scale_bits == Some(scale_bits)
             && self.last_painted_theme == Some(*theme);
         let has_custom_canvas = tree_contains_canvas(&tree.root);
+        // Keep caches only for canvases that existed in the previous paint;
+        // dropped slots must not leak their recorded scenes.
+        let previous_canvas_ids: HashSet<String> = self.canvas_by_id.keys().cloned().collect();
+        self.canvas_scene_cache
+            .retain(|canvas_id, _| previous_canvas_ids.contains(canvas_id));
+        self.canvas_scenes_reused = 0;
         self.canvas_bounds.clear();
         self.canvas_by_id.clear();
         self.canvas_hit_index.invalidate();
@@ -3476,7 +3509,7 @@ impl WidgetRenderer {
             state_context,
             shell_box.location.x,
             shell_box.location.y + top_offset,
-            canvas_painter,
+            canvas,
         )?;
         self.draw_open_select_menu(
             &mut widget_scene,

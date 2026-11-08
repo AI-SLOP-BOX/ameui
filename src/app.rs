@@ -579,6 +579,8 @@ pub struct FrameMetrics {
     /// Source texture bytes referenced by `draw_texture`; this is an estimate,
     /// not a measurement of Vello atlas traffic or GPU execution.
     pub canvas_texture_bytes_referenced: usize,
+    /// Canvas slots whose cached scene was replayed instead of re-recorded.
+    pub canvas_scenes_reused: usize,
     /// CPU wall time for Vello rendering, queue submission, and presentation.
     /// This is not GPU execution time; timestamp-query profiling is not enabled.
     pub gpu_submit_ms: f64,
@@ -1039,6 +1041,51 @@ pub trait App {
     /// keeps the widget-determined cursor.
     fn canvas_cursor(&self, _canvas_id: &str) -> Option<winit::window::CursorIcon> {
         None
+    }
+
+    /// Whether a canvas slot's recorded scene must be re-recorded this frame.
+    /// Returning `false` replays the cached scene and skips the `draw_canvas`
+    /// callback entirely, so idle canvases cost neither host CPU time nor
+    /// recording work. Ame still re-records whenever the slot's geometry or
+    /// scale factor changes. Default: `true` (redraw every frame).
+    fn canvas_scene_dirty(&self, _canvas_id: &str) -> bool {
+        true
+    }
+}
+
+/// Adapts a plain painter closure to [`CanvasSlotDispatch`] with the default
+/// always-dirty behavior, matching the pre-caching contract.
+pub struct ClosureCanvasDispatch<F> {
+    draw: F,
+}
+
+impl<F> ClosureCanvasDispatch<F> {
+    /// Wraps a painter closure; every slot is treated as dirty.
+    pub fn new(draw: F) -> Self {
+        Self { draw }
+    }
+}
+
+impl<F: FnMut(&str, &mut vello::Scene, CanvasBounds)> CanvasSlotDispatch
+    for ClosureCanvasDispatch<F>
+{
+    fn draw(&mut self, canvas_id: &str, scene: &mut vello::Scene, bounds: CanvasBounds) {
+        (self.draw)(canvas_id, scene, bounds)
+    }
+}
+
+/// Bridge between the renderer's Canvas slots and the host application.
+/// The renderer calls [`Self::scene_dirty`](Self::scene_dirty) before each
+/// slot's paint and only invokes [`Self::draw`](Self::draw) for dirty slots.
+pub trait CanvasSlotDispatch {
+    /// Record the host's content for one canvas slot into `scene`.
+    fn draw(&mut self, canvas_id: &str, scene: &mut vello::Scene, bounds: CanvasBounds);
+
+    /// Whether the slot's scene must be re-recorded this frame. Returning
+    /// `false` replays the previously recorded scene.
+    fn scene_dirty(&self, canvas_id: &str) -> bool {
+        let _ = canvas_id;
+        true
     }
 }
 
