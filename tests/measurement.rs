@@ -1231,3 +1231,44 @@ fn slider_release_and_text_focus_callbacks_commit_once_per_gesture() {
         "clicking elsewhere must report focus lost"
     );
 }
+
+fn collect_canvas_heights<A: App>(
+    harness: &UiTestHarness<A>,
+    node: &ViewNode,
+    output: &mut Vec<(String, f32)>,
+) {
+    if let ViewKind::Canvas { canvas_id } = &node.kind
+        && let Some(metrics) = harness.layout_metrics(node.id)
+    {
+        output.push((canvas_id.clone(), metrics.bounds[3]));
+    }
+    for child in &node.children {
+        collect_canvas_heights(harness, child, output);
+    }
+}
+
+#[test]
+fn canvas_slots_honor_declared_fixed_heights() {
+    let mut harness = UiTestHarness::from_view_factory(
+        || {
+            View::VStack(vec![
+                View::canvas("waveform").frame(Some(300), Some(168)),
+                View::canvas("minimap").frame(Some(300), Some(48)),
+            ])
+        },
+        Viewport {
+            width: 360,
+            height: 400,
+        },
+        1.0,
+    )
+    .unwrap();
+    harness.refresh().unwrap();
+
+    let mut heights = Vec::new();
+    collect_canvas_heights(&harness, &harness.tree().root, &mut heights);
+    eprintln!("DEBUG canvas heights: {heights:?}");
+    assert_eq!(heights.len(), 2);
+    assert_eq!(heights[0], ("waveform".to_owned(), 168.0));
+    assert_eq!(heights[1], ("minimap".to_owned(), 48.0));
+}

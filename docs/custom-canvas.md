@@ -152,6 +152,14 @@ focus routing. Those are separate from ordinary Canvas texture embedding.
   with the host's own keyboard/pointer handling. Without declarations a
   canvas remains an opaque container.
 
+## Canvas slot sizing
+
+Canvases have no intrinsic size. Declare their slot with `.frame(width,
+height)` for fixed dimensions (waveform thumbnails, minimaps), place them
+inside a grow container for flexible panes, or rely on a parent's definite
+height. Ame no longer forces a minimum canvas height, so a declared frame
+always wins and host textures render at the exact declared aspect ratio.
+
 ## Initial scope
 
 The first implementation slice is available in schema v40:

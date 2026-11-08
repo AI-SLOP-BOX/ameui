@@ -1362,9 +1362,13 @@ impl WidgetRenderer {
                         width: taffy::style::Dimension::auto(),
                         height: taffy::style::Dimension::auto(),
                     },
+                    // Canvases have no intrinsic size: they take their slot
+                    // from an explicit frame, flex grow, or the parent's
+                    // definite height. A minimum height here would override
+                    // smaller declared frames and distort host textures.
                     min_size: LayoutSize {
-                        width: length(96.0),
-                        height: length(72.0),
+                        width: length(0.0),
+                        height: length(0.0),
                     },
                     flex_grow: 1.0,
                     flex_shrink: 1.0,
