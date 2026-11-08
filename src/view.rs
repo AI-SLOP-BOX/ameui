@@ -2815,9 +2815,19 @@ pub struct TextFieldView {
     submit_action_id: Option<String>,
     on_change: Option<Box<dyn FnMut(String)>>,
     on_submit: Option<Box<dyn FnMut()>>,
+    pub(crate) on_focus_change: Option<Box<dyn FnMut(bool)>>,
 }
 
 impl TextFieldView {
+    /// Creates a field whose displayed text is controlled by `value`.
+    ///
+    /// On every rebuild Ame compares the declared value with what the editor
+    /// is showing: unchanged values keep the caret, selection, IME
+    /// composition, and undo history exactly as the user left them, while a
+    /// changed value (document switch, form reset, external write) replaces
+    /// the text and resets that editing state. Editing always writes back
+    /// through `on_change` / the change action, so the host stays the source
+    /// of truth.
     pub fn new(value: impl Into<String>, placeholder: impl Into<String>) -> Self {
         Self {
             value: value.into(),
@@ -2829,6 +2839,7 @@ impl TextFieldView {
             submit_action_id: None,
             on_change: None,
             on_submit: None,
+            on_focus_change: None,
         }
     }
 
@@ -2869,6 +2880,14 @@ impl TextFieldView {
     /// Names the submit action for language-neutral frontends.
     pub fn submit_action_id(mut self, id: impl Into<String>) -> Self {
         self.submit_action_id = Some(id.into());
+        self
+    }
+
+    /// Receives `true` when the field gains keyboard focus and `false` when it
+    /// loses it (clicking elsewhere, tabbing away, or the field leaving the
+    /// tree). Use this to commit edits on blur without forcing Enter.
+    pub fn on_focus_change(mut self, action: impl FnMut(bool) + 'static) -> Self {
+        self.on_focus_change = Some(Box::new(action));
         self
     }
 }
@@ -2949,6 +2968,7 @@ pub struct SliderView {
     pub(crate) disabled: bool,
     pub(crate) action_id: Option<String>,
     pub(crate) on_change: Option<Box<dyn FnMut(f32)>>,
+    pub(crate) on_release: Option<Box<dyn FnMut(f32)>>,
 }
 
 /// Numeric text entry and pointer scrubbing presented as one control.
@@ -3151,6 +3171,7 @@ impl SliderView {
             disabled: false,
             action_id: None,
             on_change: None,
+            on_release: None,
         }
     }
 
@@ -3166,6 +3187,14 @@ impl SliderView {
 
     pub fn on_change(mut self, action: impl FnMut(f32) + 'static) -> Self {
         self.on_change = Some(Box::new(action));
+        self
+    }
+
+    /// Receives the committed value once when a drag ends (or a keyboard step
+    /// lands), so hosts can create one undo entry per gesture instead of one
+    /// per tick. `on_change` still fires continuously during drags.
+    pub fn on_release(mut self, action: impl FnMut(f32) + 'static) -> Self {
+        self.on_release = Some(Box::new(action));
         self
     }
 }
@@ -3240,8 +3269,10 @@ pub struct ActionRegistry {
     actions: HashMap<ViewId, Box<dyn FnMut(PressEvent)>>,
     text_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     text_submissions: HashMap<ViewId, Box<dyn FnMut()>>,
+    text_focus_changes: HashMap<ViewId, Box<dyn FnMut(bool)>>,
     checkbox_changes: HashMap<ViewId, Box<dyn FnMut(bool)>>,
     slider_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
+    slider_releases: HashMap<ViewId, Box<dyn FnMut(f32)>>,
     color_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     date_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     stepper_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
@@ -3253,6 +3284,16 @@ impl ActionRegistry {
     pub fn invoke(&mut self, id: ViewId, event: PressEvent) -> bool {
         if let Some(action) = self.actions.get_mut(&id) {
             action(event);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs a text field's focus/blur callback with the new focused state.
+    pub fn invoke_text_focus_change(&mut self, id: ViewId, focused: bool) -> bool {
+        if let Some(action) = self.text_focus_changes.get_mut(&id) {
+            action(focused);
             true
         } else {
             false
@@ -3280,6 +3321,16 @@ impl ActionRegistry {
     pub fn invoke_checkbox_change(&mut self, id: ViewId, checked: bool) -> bool {
         if let Some(action) = self.checkbox_changes.get_mut(&id) {
             action(checked);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs the slider's release/commit callback once per gesture end.
+    pub fn invoke_slider_release(&mut self, id: ViewId, value: f32) -> bool {
+        if let Some(action) = self.slider_releases.get_mut(&id) {
+            action(value);
             true
         } else {
             false

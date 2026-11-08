@@ -1155,3 +1155,79 @@ app Feed {
         "scrolling to the bottom must mount the last row: {ids:?}"
     );
 }
+
+#[test]
+fn slider_release_and_text_focus_callbacks_commit_once_per_gesture() {
+    use ame_ui::view::{SliderView, TextFieldView};
+    use std::{cell::RefCell, rc::Rc};
+
+    let releases = Rc::new(RefCell::new(0usize));
+    let focus_events = Rc::new(RefCell::new(Vec::<bool>::new()));
+
+    let release_counter = releases.clone();
+    let focus_counter = focus_events.clone();
+    let mut harness = UiTestHarness::from_view_factory(
+        move || {
+            let releases = release_counter.clone();
+            let focus_events = focus_counter.clone();
+            View::VStack(vec![
+                View::Slider(
+                    SliderView::new(0.5, 0.0, 1.0)
+                        .on_change(move |_| {
+                            // Counting changes is unnecessary for the contract;
+                            // the release callback is what commits undo.
+                        })
+                        .on_release(move |_| {
+                            *releases.borrow_mut() += 1;
+                        }),
+                ),
+                View::TextField(TextFieldView::new("draft", "Notes").on_focus_change(
+                    move |focused| {
+                        focus_events.borrow_mut().push(focused);
+                    },
+                )),
+            ])
+        },
+        Viewport {
+            width: 300,
+            height: 160,
+        },
+        1.0,
+    )
+    .unwrap();
+
+    let slider = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::Slider { .. })
+    })
+    .expect("slider should exist");
+    assert!(harness.drag_slider_to(slider, 0.25).unwrap());
+    assert_eq!(
+        *releases.borrow(),
+        1,
+        "one drag must produce exactly one release commit"
+    );
+    assert!(harness.drag_slider_to(slider, 0.75).unwrap());
+    assert_eq!(*releases.borrow(), 2, "each gesture commits exactly once");
+
+    let field = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::TextField { .. })
+    })
+    .expect("text field should exist");
+    let bounds = harness.layout_metrics(field).unwrap().bounds;
+    harness
+        .click_at(f64::from(bounds[0] + 10.0), f64::from(bounds[1] + 10.0))
+        .unwrap();
+    assert_eq!(
+        *focus_events.borrow(),
+        vec![true],
+        "focusing the field must report focus gained"
+    );
+
+    // Click empty space below the controls: the field blurs.
+    harness.click_at(280.0, 150.0).unwrap();
+    assert_eq!(
+        *focus_events.borrow(),
+        vec![true, false],
+        "clicking elsewhere must report focus lost"
+    );
+}

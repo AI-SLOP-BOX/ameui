@@ -5429,10 +5429,19 @@ impl WidgetRenderer {
         Some((bounds.id, ratio))
     }
 
-    pub fn end_slider_drag(&mut self) -> bool {
-        let active = self.active_slider.take().is_some();
+    /// Ends the active slider drag and returns its `(ViewId, final value)` so
+    /// the runtime can deliver one release/commit notification per gesture.
+    /// Also fires on cancellation paths; the value is the slider's current one.
+    pub fn end_slider_drag(&mut self) -> Option<(ViewId, f32)> {
+        let identity = self.active_slider.take()?;
         self.slider_drag_origin = None;
-        active
+        let index = self.slider_identity_index.index_of(
+            self.slider_bounds.len(),
+            |index| self.slider_bounds[index].identity.clone(),
+            &identity,
+        )?;
+        let bounds = self.slider_bounds.get(index)?;
+        Some((bounds.id, bounds.value))
     }
 
     pub fn cancel_slider_drag(&mut self) -> Option<(ViewId, f32)> {

@@ -54,6 +54,7 @@ pub struct UiTestHarness<A: App> {
     state: ViewStateStore,
     tree: ViewTree,
     actions: ActionRegistry,
+    last_focused_text: Option<crate::view::NodePath>,
     animation_time: Instant,
 }
 
@@ -95,6 +96,7 @@ impl<A: App> UiTestHarness<A> {
             tree: built.tree,
             actions: built.actions,
             animation_time,
+            last_focused_text: None,
         };
         harness.draw_current()?;
         Ok(harness)
@@ -404,7 +406,9 @@ impl<A: App> UiTestHarness<A> {
 
     /// Move keyboard focus forward or backward in widget tree order.
     pub fn tab(&mut self, reverse: bool) -> bool {
-        self.renderer.move_focus(reverse)
+        let moved = self.renderer.move_focus(reverse);
+        self.notify_text_focus_transitions();
+        moved
     }
 
     /// Send a key press to the focused text control or an app-wide shortcut.
@@ -648,7 +652,37 @@ impl<A: App> UiTestHarness<A> {
     /// Focus the editable control under a logical pointer position.
     pub fn focus_at(&mut self, x: f64, y: f64) -> bool {
         self.renderer.set_focus_at(x, y);
+        self.notify_text_focus_transitions();
         self.renderer.has_text_focus()
+    }
+
+    /// Test/debug accessor: the focused text field's identity path.
+    #[doc(hidden)]
+    pub fn debug_focused_text_identity(&self) -> Option<String> {
+        self.renderer
+            .focused_text_field_identity()
+            .map(|path| format!("{path:?}"))
+    }
+
+    /// Fires text-field `on_focus_change` callbacks when the focused field
+    /// changed since the previous interaction, mirroring the window runtime.
+    fn notify_text_focus_transitions(&mut self) {
+        let current = self.renderer.focused_text_field_identity().cloned();
+        if current == self.last_focused_text {
+            return;
+        }
+        if let Some(previous) = self.last_focused_text.take()
+            && let Some(id) = self.renderer.text_field_id_for_identity(&previous)
+        {
+            self.actions.invoke_text_focus_change(id, false);
+        }
+        if let Some(identity) = current {
+            let id = self.renderer.text_field_id_for_identity(&identity);
+            if let Some(id) = id {
+                self.actions.invoke_text_focus_change(id, true);
+                self.last_focused_text = Some(identity);
+            }
+        }
     }
 
     /// Insert committed text into the focused field and dispatch the same
@@ -710,6 +744,12 @@ impl<A: App> UiTestHarness<A> {
     /// through the current action registry; the view is then rebuilt so callers
     /// can inspect the resulting state and tree.
     pub fn click(&mut self, x: f64, y: f64) -> Result<Option<ViewId>, UiTestError> {
+        let result = self.click_inner(x, y);
+        self.notify_text_focus_transitions();
+        result
+    }
+
+    fn click_inner(&mut self, x: f64, y: f64) -> Result<Option<ViewId>, UiTestError> {
         self.renderer.set_focus_at(x, y);
         // Pagination owns the pointer-down first, mirroring the window
         // runtime: the ◀/▶ buttons dispatch the bound page update before
@@ -822,7 +862,10 @@ impl<A: App> UiTestHarness<A> {
             self.notify_slider_change(target, value);
             changed = true;
         }
-        self.renderer.end_slider_drag();
+        if let Some((target, value)) = self.renderer.end_slider_drag() {
+            // One commit per gesture, matching the native window runtime.
+            self.actions.invoke_slider_release(target, value);
+        }
         if changed {
             self.rebuild()?;
         }

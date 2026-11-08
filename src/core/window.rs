@@ -196,6 +196,7 @@ struct AmeApplication<A> {
     canvas_pointer_capture: Option<CanvasPointerCapture>,
     canvas_pointer_focus: Option<String>,
     last_canvas_click: Option<CanvasClickState>,
+    last_focused_text: Option<crate::view::NodePath>,
     app: A,
     window_config: Option<WindowConfig>,
     applied_window_title: Option<String>,
@@ -523,6 +524,7 @@ impl<A: App> AmeApplication<A> {
             canvas_pointer_capture: None,
             canvas_pointer_focus: None,
             last_canvas_click: None,
+            last_focused_text: None,
             app,
             window_config: None,
             applied_window_title: None,
@@ -1092,7 +1094,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 // A second finger turns the interaction into a gesture; don't
                 // leave a widget captured by the first finger.
                 self.widgets.cancel_button_press();
-                self.widgets.end_slider_drag();
+                if let Some((id, value)) = self.widgets.end_slider_drag() {
+                    self.notify_slider_release(id, value);
+                }
                 self.widgets.end_split_pane_drag();
                 self.widgets.cancel_pointer_drag();
                 self.selecting_text = false;
@@ -1560,10 +1564,12 @@ impl<A: App> AmeApplication<A> {
     /// canvas cursor wins inside a canvas slot, otherwise widget cursors and
     /// the default apply.
     fn cursor_icon_for_pointer(&mut self, x: f64, y: f64) -> winit::window::CursorIcon {
-        if let Some((canvas_id, _)) = self.widgets.canvas_at(x, y)
-            && let Some(icon) = self.app.canvas_cursor(canvas_id)
-        {
-            return icon;
+        if let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) {
+            let local_x = x - f64::from(bounds.x);
+            let local_y = y - f64::from(bounds.y);
+            if let Some(icon) = self.app.canvas_cursor(canvas_id, local_x, local_y) {
+                return icon;
+            }
         }
         self.widgets.cursor_icon_at(x, y)
     }
@@ -1809,7 +1815,9 @@ impl<A: App> AmeApplication<A> {
         self.widgets.cancel_preedit();
         self.widgets.clear_hover();
         self.widgets.release_focused_button();
-        self.widgets.end_slider_drag();
+        if let Some((id, value)) = self.widgets.end_slider_drag() {
+            self.notify_slider_release(id, value);
+        }
         self.widgets.end_split_pane_drag();
         self.widgets.cancel_pointer_drag();
         if let Some(window) = &self.window {
@@ -1827,7 +1835,9 @@ impl<A: App> AmeApplication<A> {
         self.selecting_text = false;
         self.text_drag_origin = None;
         self.suppress_scroll_stop_click = false;
-        self.widgets.end_slider_drag();
+        if let Some((id, value)) = self.widgets.end_slider_drag() {
+            self.notify_slider_release(id, value);
+        }
         self.widgets.end_split_pane_drag();
         self.widgets.cancel_pointer_drag();
         self.widgets.cancel_button_press();
@@ -1846,10 +1856,12 @@ impl<A: App> AmeApplication<A> {
         );
         if !self.profile_pointer_dispatch || !is_pointer {
             self.handle_ame_event_inner(event_loop, event);
+            self.notify_text_focus_transitions();
             return;
         }
         let started = Instant::now();
         self.handle_ame_event_inner(event_loop, event);
+        self.notify_text_focus_transitions();
         self.pointer_dispatch_profile
             .record(started.elapsed().as_secs_f64() * 1000.0);
     }
@@ -1896,6 +1908,11 @@ impl<A: App> AmeApplication<A> {
             && !self.widgets.focused_text_editable()
             && self.app.on_shortcut(key, *modifiers)
         {
+            if key == "Named(Space)" {
+                // The host consumed Space as a shortcut (for example play/pause
+                // in a DAW); the framework's space-pan must not also engage.
+                self.space_pan_active = false;
+            }
             if let Some(window) = &self.window {
                 window.request_redraw();
             }
@@ -1953,7 +1970,9 @@ impl<A: App> AmeApplication<A> {
                             self.selecting_text = false;
                             self.widgets.cancel_button_press();
                             self.widgets.cancel_pointer_drag();
-                            self.widgets.end_slider_drag();
+                            if let Some((id, value)) = self.widgets.end_slider_drag() {
+                                self.notify_slider_release(id, value);
+                            }
                             self.widgets.end_split_pane_drag();
                         }
                         if self
@@ -2606,7 +2625,9 @@ impl<A: App> AmeApplication<A> {
                     }
                 } else {
                     self.selecting_text = false;
-                    self.widgets.end_slider_drag();
+                    if let Some((id, value)) = self.widgets.end_slider_drag() {
+                        self.notify_slider_release(id, value);
+                    }
                     self.widgets.end_split_pane_drag();
                     if self.widgets.active_color_picker().is_some() {
                         let (changed, id, color) = self.widgets.end_color_picker_drag(*x, *y);
@@ -3173,7 +3194,9 @@ impl<A: App> AmeApplication<A> {
                         -1.0
                     };
                     let step = ((max - min) / 100.0).max(f32::EPSILON);
-                    self.notify_slider_change(id, (value + direction * step).clamp(min, max));
+                    let next = (value + direction * step).clamp(min, max);
+                    self.notify_slider_change(id, next);
+                    self.notify_slider_release(id, next);
                 }
             }
             Action::SetValue => {
@@ -3334,6 +3357,34 @@ impl<A: App> AmeApplication<A> {
             )
         }) {
             self.app.on_event(&action);
+        }
+    }
+
+    /// Delivers the one-per-gesture slider commit (drag release or keyboard
+    /// step) to the host's Rust callback. The binding update path is not
+    /// re-fired: every intermediate value already updated the binding.
+    fn notify_slider_release(&mut self, id: crate::view::ViewId, value: f32) {
+        self.actions.invoke_slider_release(id, value);
+    }
+
+    /// Fires text-field `on_focus_change` callbacks when the focused field
+    /// changed since the previous event, covering click, keyboard, and
+    /// tree-removal transitions.
+    fn notify_text_focus_transitions(&mut self) {
+        let current = self.widgets.focused_text_field_identity().cloned();
+        if current == self.last_focused_text {
+            return;
+        }
+        if let Some(previous) = self.last_focused_text.take()
+            && let Some(id) = self.widgets.text_field_id_for_identity(&previous)
+        {
+            self.actions.invoke_text_focus_change(id, false);
+        }
+        if let Some(identity) = current
+            && let Some(id) = self.widgets.text_field_id_for_identity(&identity)
+        {
+            self.actions.invoke_text_focus_change(id, true);
+            self.last_focused_text = Some(identity);
         }
     }
 
@@ -4681,24 +4732,40 @@ mod tests {
     #[test]
     fn canvas_cursor_preference_wins_over_widget_cursors_while_hovering() {
         use winit::window::CursorIcon;
-        struct ResizeCursorApp;
-        impl App for ResizeCursorApp {
-            fn canvas_cursor(&self, canvas_id: &str) -> Option<CursorIcon> {
-                (canvas_id == "timeline").then_some(CursorIcon::EwResize)
+        struct TrimEdgeApp;
+        impl App for TrimEdgeApp {
+            fn canvas_cursor(
+                &self,
+                canvas_id: &str,
+                local_x: f64,
+                _local_y: f64,
+            ) -> Option<CursorIcon> {
+                match canvas_id {
+                    // Position-dependent: only the left trim edge shows the
+                    // resize cursor, matching on_canvas_pointer_event coords.
+                    "timeline" if local_x < 24.0 => Some(CursorIcon::EwResize),
+                    _ => None,
+                }
             }
         }
         let state_context = StateContext::default();
         let mut app = AmeApplication::new(
-            ResizeCursorApp,
+            TrimEdgeApp,
             state_context.clone(),
             state_context.view_state_store(),
         );
         let bounds = lay_out_single_canvas(&mut app, "timeline");
+        let slot_x = f64::from(bounds.x);
 
         assert_eq!(
-            app.cursor_icon_for_pointer(f64::from(bounds.x) + 10.0, f64::from(bounds.y) + 10.0),
+            app.cursor_icon_for_pointer(slot_x + 10.0, f64::from(bounds.y) + 10.0),
             CursorIcon::EwResize,
-            "the host-declared canvas cursor must win inside the slot"
+            "the trim edge must show the host-declared cursor"
+        );
+        assert_ne!(
+            app.cursor_icon_for_pointer(slot_x + 60.0, f64::from(bounds.y) + 10.0),
+            CursorIcon::EwResize,
+            "inside the canvas but off the trim edge the widget cursor applies"
         );
         assert_ne!(
             app.cursor_icon_for_pointer(0.0, 0.0),

@@ -1037,9 +1037,16 @@ pub trait App {
     }
 
     /// Declares the cursor icon to show while the pointer hovers a canvas
-    /// slot (for example resize edges inside a timeline). Returning `None`
-    /// keeps the widget-determined cursor.
-    fn canvas_cursor(&self, _canvas_id: &str) -> Option<winit::window::CursorIcon> {
+    /// slot (for example resize edges inside a timeline). Coordinates are
+    /// window-logical pixels, matching the positions delivered through
+    /// `on_canvas_pointer_event`. Returning `None` keeps the
+    /// widget-determined cursor.
+    fn canvas_cursor(
+        &self,
+        _canvas_id: &str,
+        _x: f64,
+        _y: f64,
+    ) -> Option<winit::window::CursorIcon> {
         None
     }
 

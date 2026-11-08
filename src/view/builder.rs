@@ -1028,6 +1028,9 @@ pub(super) fn build_node(
             if let Some(action) = slider.on_change.take() {
                 actions.slider_changes.insert(id, action);
             }
+            if let Some(action) = slider.on_release.take() {
+                actions.slider_releases.insert(id, action);
+            }
             (
                 ViewKind::Slider {
                     value: slider.value,
@@ -1195,6 +1198,9 @@ pub(super) fn build_node(
             }
             if let Some(action) = field.on_submit.take() {
                 actions.text_submissions.insert(id, action);
+            }
+            if let Some(action) = field.on_focus_change.take() {
+                actions.text_focus_changes.insert(id, action);
             }
             (
                 ViewKind::TextField {

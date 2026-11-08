@@ -664,8 +664,27 @@ impl WidgetRenderer {
     }
 
     /// Returns the focused field ID through the lazily built identity index.
+    /// The focused field's identity path, for focus-change transition checks.
+    pub fn focused_text_field_identity(&self) -> Option<&crate::view::NodePath> {
+        self.focused_text_field.as_ref()
+    }
+
     pub fn focused_text_field_id(&mut self) -> Option<ViewId> {
         self.focused_field().map(|field| field.id)
+    }
+
+    /// Resolves a text field's `ViewId` from its identity, for delivering
+    /// focus-change callbacks to fields that just lost focus.
+    pub fn text_field_id_for_identity(
+        &mut self,
+        identity: &crate::view::NodePath,
+    ) -> Option<ViewId> {
+        let index = self.text_field_identity_index.index_of(
+            self.text_field_bounds.len(),
+            |index| self.text_field_bounds[index].identity.clone(),
+            identity,
+        )?;
+        self.text_field_bounds.get(index).map(|field| field.id)
     }
 
     /// Whether the focused field is multiline, using the same identity lookup.

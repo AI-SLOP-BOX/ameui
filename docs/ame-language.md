@@ -433,7 +433,12 @@ can opt into key bindings through `App::on_shortcut`.
   shared across fields and checkboxes. User edits emit typed
   values (`Text` or `Checked`) through `AmeEvent::ActionInvoked`; Rust hosts can
   read them via `take_pending_event`, and C hosts can poll
-  `ame_runtime_next_event_json`. Foreign frontends inject edits with
+  `ame_runtime_next_event_json`. The field is controlled: on every rebuild the
+  declared binding is compared with what the editor shows — unchanged values
+  keep the caret, selection, IME composition, and undo history, while a changed
+  value replaces the text and resets that editing state. Rust fields can also
+  attach `on_focus_change` (commit on blur without Enter) and sliders can attach
+  `on_release` for one commit per gesture instead of per tick. Foreign frontends inject edits with
   `ame_runtime_emit_text_change` (or the generic `ame_runtime_emit_string_action`),
   `ame_runtime_emit_checkbox_change`, and
   `ame_runtime_emit_number_change`. The
