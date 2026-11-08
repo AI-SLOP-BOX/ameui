@@ -45,7 +45,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     renderer.set_full_bleed(true);
     let mut scene = Scene::new();
     {
-        let _canvas_context = CanvasContext::new(device, queue, &mut engine);
+        let _canvas_context = CanvasContext::new(device, queue, &mut engine, &theme, &[]);
         renderer.draw_with_canvas(
             &mut scene,
             &tree,

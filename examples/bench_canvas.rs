@@ -87,10 +87,11 @@ fn run_case(case: Case, viewport: Viewport, frames: usize) -> Result<(), Box<dyn
 
     let mut image = None;
     let mut update_target = None;
+    let theme = Theme::default();
     if !matches!(case, Case::Empty) {
         let initial = make_canvas_texture(device, viewport);
         clear_texture(device, queue, &initial, 0.12);
-        let mut canvas_context = CanvasContext::new(device, queue, &mut engine);
+        let mut canvas_context = CanvasContext::new(device, queue, &mut engine, &theme, &[]);
         image = Some(canvas_context.register_texture(initial)?);
         if matches!(case, Case::UpdatedTexture) {
             update_target = Some(make_canvas_texture(device, viewport));
@@ -104,7 +105,7 @@ fn run_case(case: Case, viewport: Viewport, frames: usize) -> Result<(), Box<dyn
     let mut reuse_layout = false;
     for frame in 0..WARMUP + frames {
         let (host_ms, scene_ms, scene) = {
-            let mut canvas_context = CanvasContext::new(device, queue, &mut engine);
+            let mut canvas_context = CanvasContext::new(device, queue, &mut engine, &theme, &[]);
             let host_started = Instant::now();
             if matches!(case, Case::UpdatedTexture) {
                 let target = update_target

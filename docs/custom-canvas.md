@@ -115,6 +115,31 @@ focus routing. Those are separate from ordinary Canvas texture embedding.
   captures subsequent move/up events to the same slot and cancellation is
   reported on focus loss. Without OS-level pointer capture, delivery outside
   the window depends on events the OS sends to it.
+- `Moved` events are delivered for hover movement as well as during drags, so
+  hosts can highlight affordances (trim edges, snap guides) before a press.
+- `CanvasPointerEvent::click_count` reports the consecutive-click cadence on
+  `Down`/`Up`: 1 single, 2 double, 3 triple. Clicks count while they land
+  within 500ms and 2 logical px of the previous press on the same canvas.
+- Scroll-wheel input over a canvas is delivered first to that canvas via
+  `App::on_canvas_scroll` in slot-local logical coordinates; a consumed wheel
+  event stops the underlying scroll containers from also scrolling.
+- Native multi-touch gestures (pinch/pan/rotate) reach canvases through
+  `App::on_canvas_gesture` at the last known pointer position.
+- Consuming a pointer-down claims canvas pointer focus; `App::
+  on_canvas_focus_changed` reports the transition, and a press outside every
+  canvas releases it. While a canvas holds focus, keyboard input is delivered
+  through `App::on_canvas_key_event` (unless a text editor owns the keyboard);
+  returning `true` consumes the key so global shortcuts do not also fire.
+- `App::canvas_cursor` declares the cursor icon shown while the pointer
+  hovers a canvas slot (for example `EwResize` over a trim edge); returning
+  `None` keeps the widget-determined cursor.
+- `CanvasContext::theme()` exposes the active `Theme` so host canvases follow
+  accent and surface colors instead of hard-coding RGB values.
+- `CanvasContext::draw_text` rasterizes single-line text at the slot's scale
+  factor and records it into the scene at logical coordinates (top-left of
+  the line box); `CanvasContext::measure_text` returns the shaped `(width,
+  height)` in logical pixels. Both accept an optional font family (`None` =
+  the default UI font) and see fonts registered through `App::font_data`.
 - The host may return whether it consumed an event so normal Ame controls do
   not also activate underneath the canvas.
 - Canvas accessibility has a host-provided semantic summary and focus/action

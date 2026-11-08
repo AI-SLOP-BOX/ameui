@@ -190,6 +190,8 @@ struct AmeApplication<A> {
     suppress_scroll_stop_click: bool,
     native_pointer_confined: bool,
     canvas_pointer_capture: Option<CanvasPointerCapture>,
+    canvas_pointer_focus: Option<String>,
+    last_canvas_click: Option<CanvasClickState>,
     app: A,
     window_config: Option<WindowConfig>,
     applied_window_title: Option<String>,
@@ -417,6 +419,15 @@ struct CanvasPointerCapture {
     last_y: f64,
 }
 
+/// Consecutive canvas click tracking for double/triple click delivery.
+struct CanvasClickState {
+    canvas_id: String,
+    at: Instant,
+    x: f64,
+    y: f64,
+    count: u32,
+}
+
 impl<A: App> AmeApplication<A> {
     fn sync_window_title(&mut self) {
         let Some(window) = &self.window else {
@@ -471,6 +482,8 @@ impl<A: App> AmeApplication<A> {
             suppress_scroll_stop_click: false,
             native_pointer_confined: false,
             canvas_pointer_capture: None,
+            canvas_pointer_focus: None,
+            last_canvas_click: None,
             app,
             window_config: None,
             applied_window_title: None,
@@ -1006,12 +1019,15 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
 
         if let WindowEvent::CursorMoved { position, .. } = &event {
             self.pointer_position = Some((position.x, position.y));
+            let scale = self
+                .window
+                .as_ref()
+                .map_or(1.0, |window| window.scale_factor())
+                .max(0.001);
+            let (x, y) = (position.x / scale, position.y / scale);
+            let cursor = self.cursor_icon_for_pointer(x, y);
             if let Some(window) = &self.window {
-                let scale = window.scale_factor().max(0.001);
-                window.set_cursor(
-                    self.widgets
-                        .cursor_icon_at(position.x / scale, position.y / scale),
-                );
+                window.set_cursor(cursor);
             }
         } else if matches!(event, WindowEvent::CursorLeft { .. }) {
             self.pointer_position = None;
@@ -1276,7 +1292,10 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     self.widgets.cancel_pointer_drag();
                 }
                 AmeEvent::Scroll { delta_x, delta_y } => {
-                    if let Some((x, y)) = self.pointer_position {
+                    if self.dispatch_canvas_scroll(&ame_event) {
+                        // The canvas under the pointer consumed the wheel;
+                        // underlying scroll containers must not also scroll.
+                    } else if let Some((x, y)) = self.pointer_position {
                         let (x, y) = (x / scale_factor, y / scale_factor);
                         let inspector_scrolled = self.app.show_layout_inspector_overlay()
                             && self
@@ -1376,6 +1395,7 @@ impl<A: App> AmeApplication<A> {
                 y: capture.last_y,
                 button: None,
                 modifiers: self.modifiers,
+                click_count: 1,
                 space_pressed: self.space_pan_active,
             },
         );
@@ -1417,12 +1437,23 @@ impl<A: App> AmeApplication<A> {
                 self.cancel_canvas_pointer_capture();
                 return true;
             }
+            if phase == crate::app::CanvasPointerPhase::Down {
+                // A press outside every canvas slot releases canvas keyboard
+                // focus so global shortcuts and widgets work again.
+                self.release_canvas_focus();
+            }
             return false;
         };
+        let canvas_id = canvas_id.to_owned();
         let local_x = x - f64::from(bounds.x);
         let local_y = y - f64::from(bounds.y);
+        let click_count = if phase == crate::app::CanvasPointerPhase::Down {
+            self.track_canvas_click(&canvas_id, local_x, local_y)
+        } else {
+            1
+        };
         let consumed = self.app.on_canvas_pointer_event(
-            canvas_id,
+            &canvas_id,
             crate::app::CanvasPointerEvent {
                 phase,
                 kind,
@@ -1431,9 +1462,25 @@ impl<A: App> AmeApplication<A> {
                 y: local_y,
                 button,
                 modifiers: self.modifiers,
+                click_count,
                 space_pressed: self.space_pan_active,
             },
         );
+        if phase == crate::app::CanvasPointerPhase::Down {
+            if consumed {
+                if self.canvas_pointer_focus.as_deref() != Some(canvas_id.as_str()) {
+                    if let Some(previous) = self.canvas_pointer_focus.take() {
+                        self.app.on_canvas_focus_changed(&previous, false);
+                    }
+                    self.canvas_pointer_focus = Some(canvas_id.clone());
+                    self.app.on_canvas_focus_changed(&canvas_id, true);
+                }
+            } else {
+                // A press that no canvas consumes releases canvas keyboard
+                // focus so global shortcuts and widgets work again.
+                self.release_canvas_focus();
+            }
+        }
         if phase == crate::app::CanvasPointerPhase::Down && consumed {
             self.canvas_pointer_capture = Some(CanvasPointerCapture {
                 canvas_id: canvas_id.to_owned(),
@@ -1459,6 +1506,135 @@ impl<A: App> AmeApplication<A> {
             window.request_redraw();
         }
         consumed || captured
+    }
+
+    /// Picks the cursor icon for a logical pointer position: a host-declared
+    /// canvas cursor wins inside a canvas slot, otherwise widget cursors and
+    /// the default apply.
+    fn cursor_icon_for_pointer(&mut self, x: f64, y: f64) -> winit::window::CursorIcon {
+        if let Some((canvas_id, _)) = self.widgets.canvas_at(x, y)
+            && let Some(icon) = self.app.canvas_cursor(canvas_id)
+        {
+            return icon;
+        }
+        self.widgets.cursor_icon_at(x, y)
+    }
+
+    /// Delivers scroll-wheel input to a canvas under the pointer before any
+    /// scroll container scrolls. Coordinates are slot-local logical pixels.
+    fn dispatch_canvas_scroll(&mut self, event: &AmeEvent) -> bool {
+        let AmeEvent::Scroll { delta_x, delta_y } = event else {
+            return false;
+        };
+        let Some((pointer_x, pointer_y)) = self.pointer_position else {
+            return false;
+        };
+        let scale = self
+            .window
+            .as_ref()
+            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()));
+        let (x, y) = (pointer_x / scale, pointer_y / scale);
+        let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) else {
+            return false;
+        };
+        let scroll = crate::app::CanvasScrollEvent {
+            x: x - f64::from(bounds.x),
+            y: y - f64::from(bounds.y),
+            delta_x: *delta_x,
+            delta_y: *delta_y,
+            modifiers: self.modifiers,
+        };
+        let consumed = self.app.on_canvas_scroll(canvas_id, scroll);
+        if consumed && let Some(window) = &self.window {
+            window.request_redraw();
+        }
+        consumed
+    }
+
+    /// Delivers native multi-touch gestures (pinch/pan/rotate) to a canvas at
+    /// the last known pointer position.
+    fn dispatch_canvas_gesture(&mut self, event: &AmeEvent) -> bool {
+        let gesture = match event {
+            AmeEvent::Pinch { delta, phase } => crate::app::CanvasGestureKind::Pinch {
+                delta: *delta,
+                phase: *phase,
+            },
+            AmeEvent::Pan {
+                delta_x,
+                delta_y,
+                phase,
+            } => crate::app::CanvasGestureKind::Pan {
+                delta_x: *delta_x,
+                delta_y: *delta_y,
+                phase: *phase,
+            },
+            AmeEvent::Rotate {
+                delta_degrees,
+                phase,
+            } => crate::app::CanvasGestureKind::Rotate {
+                delta_degrees: *delta_degrees,
+                phase: *phase,
+            },
+            _ => return false,
+        };
+        let Some((pointer_x, pointer_y)) = self.pointer_position else {
+            return false;
+        };
+        let scale = self
+            .window
+            .as_ref()
+            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()));
+        let (x, y) = (pointer_x / scale, pointer_y / scale);
+        let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) else {
+            return false;
+        };
+        let gesture_event = crate::app::CanvasGestureEvent {
+            x: x - f64::from(bounds.x),
+            y: y - f64::from(bounds.y),
+            gesture,
+            modifiers: self.modifiers,
+        };
+        let consumed = self.app.on_canvas_gesture(canvas_id, gesture_event);
+        if consumed && let Some(window) = &self.window {
+            window.request_redraw();
+        }
+        consumed
+    }
+
+    /// Delivers keyboard input to the canvas holding pointer focus, before
+    /// text editing and other widget key handling consume the key.
+    fn dispatch_canvas_key(&mut self, event: &AmeEvent) -> bool {
+        let AmeEvent::Key {
+            key,
+            pressed,
+            repeat,
+            modifiers,
+        } = event
+        else {
+            return false;
+        };
+        let Some(canvas_id) = self.canvas_pointer_focus.clone() else {
+            return false;
+        };
+        if self.widgets.canvas_bounds(&canvas_id).is_none() {
+            // The focused canvas left the tree; drop the stale focus silently.
+            self.release_canvas_focus();
+            return false;
+        }
+        if self.widgets.focused_text_editable() {
+            return false;
+        }
+        let key_event = crate::app::CanvasKeyEvent {
+            key: key.clone(),
+            pressed: *pressed,
+            repeat: *repeat,
+            modifiers: *modifiers,
+        };
+        let consumed = self.app.on_canvas_key_event(&canvas_id, key_event);
+        if consumed && let Some(window) = &self.window {
+            window.request_redraw();
+        }
+        consumed
     }
 
     fn track_text_click(&mut self, x: f64, y: f64) -> u8 {
@@ -1491,6 +1667,44 @@ impl<A: App> AmeApplication<A> {
             count,
         });
         count
+    }
+
+    /// Counts consecutive pointer presses on one canvas for double/triple
+    /// click delivery, mirroring the text-field click cadence (500ms and
+    /// 2 logical px between presses).
+    fn track_canvas_click(&mut self, canvas_id: &str, x: f64, y: f64) -> u32 {
+        let now = Instant::now();
+        let count = self.last_canvas_click.as_ref().map_or(1, |previous| {
+            let within_time =
+                now.saturating_duration_since(previous.at) <= Duration::from_millis(500);
+            let dx = x - previous.x;
+            let dy = y - previous.y;
+            let within_distance = dx * dx + dy * dy <= 4.0;
+            if previous.canvas_id == canvas_id && within_time && within_distance {
+                if previous.count >= 3 {
+                    1
+                } else {
+                    previous.count + 1
+                }
+            } else {
+                1
+            }
+        });
+        self.last_canvas_click = Some(CanvasClickState {
+            canvas_id: canvas_id.to_owned(),
+            at: now,
+            x,
+            y,
+            count,
+        });
+        count
+    }
+
+    /// Releases canvas keyboard focus, notifying the host only on a change.
+    fn release_canvas_focus(&mut self) {
+        if let Some(previous) = self.canvas_pointer_focus.take() {
+            self.app.on_canvas_focus_changed(&previous, false);
+        }
     }
 
     fn confine_pointer_for_drag(&mut self) {
@@ -1640,7 +1854,13 @@ impl<A: App> AmeApplication<A> {
         if self.handle_clipboard_event(event) {
             return;
         }
+        if self.dispatch_canvas_key(event) {
+            return;
+        }
         if self.dispatch_canvas_pointer(event) {
+            return;
+        }
+        if self.dispatch_canvas_gesture(event) {
             return;
         }
         match event {
@@ -1923,8 +2143,13 @@ impl<A: App> AmeApplication<A> {
                     let mut canvas_record_ms = 0.0;
                     let (draw_result, canvas_texture_draws, canvas_texture_bytes_referenced) = {
                         let device_handle = &self.context.devices[surface.dev_id];
-                        let mut canvas_context =
-                            CanvasContext::new(&device_handle.device, &device_handle.queue, engine);
+                        let mut canvas_context = CanvasContext::new(
+                            &device_handle.device,
+                            &device_handle.queue,
+                            engine,
+                            &theme,
+                            &self.app.font_data(),
+                        );
                         let mut canvas_painter =
                             |canvas_id: &str,
                              scene: &mut vello::Scene,
@@ -3551,7 +3776,7 @@ fn clipboard_command(
 mod tests {
     use super::*;
     use crate::{
-        event::AmeEvent,
+        event::{AmeEvent, KeyModifiers},
         view::{ButtonView, CheckboxView, TextAreaView, View},
     };
     use winit::dpi::PhysicalSize;
@@ -4012,6 +4237,336 @@ mod tests {
             action_id: "document.save".to_owned(),
             value: None,
         }));
+    }
+
+    fn lay_out_single_canvas<A: App>(
+        app: &mut AmeApplication<A>,
+        canvas_id: &str,
+    ) -> crate::app::CanvasBounds {
+        let tree = View::Canvas(canvas_id.to_owned())
+            .frame(Some(120), Some(80))
+            .build()
+            .expect("canvas tree builds")
+            .tree;
+        let mut scene = vello::Scene::new();
+        app.widgets
+            .draw_with_canvas(
+                &mut scene,
+                &tree,
+                crate::app::Viewport {
+                    width: 300,
+                    height: 200,
+                },
+                &mut app.view_state,
+                &crate::theme::Theme::default(),
+                1.0,
+                |_, _, _| {},
+            )
+            .expect("canvas lays out");
+        app.widgets
+            .canvas_bounds(canvas_id)
+            .expect("canvas bounds recorded")
+    }
+
+    struct RecordingCanvasScrollApp {
+        events: Vec<crate::app::CanvasScrollEvent>,
+        consume: bool,
+    }
+
+    impl App for RecordingCanvasScrollApp {
+        fn on_canvas_scroll(
+            &mut self,
+            _canvas_id: &str,
+            event: crate::app::CanvasScrollEvent,
+        ) -> bool {
+            self.events.push(event);
+            self.consume
+        }
+    }
+
+    #[test]
+    fn canvas_scroll_is_delivered_in_slot_local_logical_coordinates() {
+        let state_context = StateContext::default();
+        let mut app = AmeApplication::new(
+            RecordingCanvasScrollApp {
+                events: Vec::new(),
+                consume: true,
+            },
+            state_context.clone(),
+            state_context.view_state_store(),
+        );
+        let bounds = lay_out_single_canvas(&mut app, "scene");
+        app.pointer_position = Some((f64::from(bounds.x) + 17.0, f64::from(bounds.y) + 23.0));
+
+        assert!(app.dispatch_canvas_scroll(&AmeEvent::Scroll {
+            delta_x: 2.0,
+            delta_y: -36.0,
+        }));
+        assert_eq!(
+            app.app.events,
+            [crate::app::CanvasScrollEvent {
+                x: 17.0,
+                y: 23.0,
+                delta_x: 2.0,
+                delta_y: -36.0,
+                modifiers: KeyModifiers::default(),
+            }]
+        );
+    }
+
+    #[test]
+    fn canvas_scroll_outside_any_slot_is_not_delivered() {
+        let state_context = StateContext::default();
+        let mut app = AmeApplication::new(
+            RecordingCanvasScrollApp {
+                events: Vec::new(),
+                consume: true,
+            },
+            state_context.clone(),
+            state_context.view_state_store(),
+        );
+        lay_out_single_canvas(&mut app, "scene");
+        app.pointer_position = Some((0.0, 0.0));
+
+        assert!(
+            !app.dispatch_canvas_scroll(&AmeEvent::Scroll {
+                delta_x: 0.0,
+                delta_y: 10.0,
+            }),
+            "the wheel outside every canvas must keep scrolling widgets"
+        );
+        assert!(app.app.events.is_empty());
+    }
+
+    struct RecordingCanvasGestureApp {
+        events: Vec<crate::app::CanvasGestureEvent>,
+        consume: bool,
+    }
+
+    impl App for RecordingCanvasGestureApp {
+        fn on_canvas_gesture(
+            &mut self,
+            _canvas_id: &str,
+            event: crate::app::CanvasGestureEvent,
+        ) -> bool {
+            self.events.push(event);
+            self.consume
+        }
+    }
+
+    #[test]
+    fn canvas_gesture_is_delivered_in_slot_local_logical_coordinates() {
+        let state_context = StateContext::default();
+        let mut app = AmeApplication::new(
+            RecordingCanvasGestureApp {
+                events: Vec::new(),
+                consume: true,
+            },
+            state_context.clone(),
+            state_context.view_state_store(),
+        );
+        let bounds = lay_out_single_canvas(&mut app, "scene");
+        app.pointer_position = Some((f64::from(bounds.x) + 17.0, f64::from(bounds.y) + 23.0));
+
+        assert!(app.dispatch_canvas_gesture(&AmeEvent::Pan {
+            delta_x: 12.0,
+            delta_y: -7.0,
+            phase: crate::event::TouchPhase::Moved,
+        }));
+        assert_eq!(
+            app.app.events,
+            [crate::app::CanvasGestureEvent {
+                x: 17.0,
+                y: 23.0,
+                gesture: crate::app::CanvasGestureKind::Pan {
+                    delta_x: 12.0,
+                    delta_y: -7.0,
+                    phase: crate::event::TouchPhase::Moved,
+                },
+                modifiers: KeyModifiers::default(),
+            }]
+        );
+    }
+
+    struct RecordingCanvasKeyboardApp {
+        keys: Vec<crate::app::CanvasKeyEvent>,
+        focus: Vec<bool>,
+    }
+
+    impl App for RecordingCanvasKeyboardApp {
+        fn on_canvas_pointer_event(
+            &mut self,
+            _canvas_id: &str,
+            event: crate::app::CanvasPointerEvent,
+        ) -> bool {
+            event.phase == crate::app::CanvasPointerPhase::Down
+        }
+
+        fn on_canvas_focus_changed(&mut self, _canvas_id: &str, focused: bool) {
+            self.focus.push(focused);
+        }
+
+        fn on_canvas_key_event(
+            &mut self,
+            _canvas_id: &str,
+            event: crate::app::CanvasKeyEvent,
+        ) -> bool {
+            self.keys.push(event);
+            true
+        }
+    }
+
+    #[test]
+    fn canvas_pointer_focus_routes_keys_and_clears_when_clicking_outside() {
+        let state_context = StateContext::default();
+        let mut app = AmeApplication::new(
+            RecordingCanvasKeyboardApp {
+                keys: Vec::new(),
+                focus: Vec::new(),
+            },
+            state_context.clone(),
+            state_context.view_state_store(),
+        );
+        let bounds = lay_out_single_canvas(&mut app, "scene");
+        let (x, y) = (f64::from(bounds.x) + 17.0, f64::from(bounds.y) + 23.0);
+        assert!(app.dispatch_canvas_pointer(&AmeEvent::PointerDown {
+            button: crate::event::PointerButton::Primary,
+            x,
+            y,
+        }));
+        assert!(app.dispatch_canvas_key(&AmeEvent::Key {
+            key: "a".to_owned(),
+            pressed: true,
+            repeat: false,
+            modifiers: KeyModifiers::default(),
+        }));
+        assert_eq!(app.app.keys.len(), 1);
+        assert_eq!(app.app.focus, [true]);
+        assert!(app.dispatch_canvas_pointer(&AmeEvent::PointerUp {
+            button: crate::event::PointerButton::Primary,
+            x,
+            y,
+        }));
+
+        assert!(!app.dispatch_canvas_pointer(&AmeEvent::PointerDown {
+            button: crate::event::PointerButton::Primary,
+            x: 301.0,
+            y: 201.0,
+        }));
+        assert_eq!(
+            app.app.focus,
+            [true, false],
+            "pressing outside every canvas must release canvas keyboard focus"
+        );
+        assert!(!app.dispatch_canvas_key(&AmeEvent::Key {
+            key: "a".to_owned(),
+            pressed: true,
+            repeat: false,
+            modifiers: KeyModifiers::default(),
+        }));
+    }
+
+    #[test]
+    fn canvas_pointer_events_carry_a_consecutive_click_count() {
+        struct ClickCountApp {
+            counts: Vec<u32>,
+        }
+        impl App for ClickCountApp {
+            fn on_canvas_pointer_event(
+                &mut self,
+                _canvas_id: &str,
+                event: crate::app::CanvasPointerEvent,
+            ) -> bool {
+                if event.phase == crate::app::CanvasPointerPhase::Down {
+                    self.counts.push(event.click_count);
+                }
+                true
+            }
+        }
+        let state_context = StateContext::default();
+        let mut app = AmeApplication::new(
+            ClickCountApp { counts: Vec::new() },
+            state_context.clone(),
+            state_context.view_state_store(),
+        );
+        let bounds = lay_out_single_canvas(&mut app, "scene");
+        let (x, y) = (f64::from(bounds.x) + 17.0, f64::from(bounds.y) + 23.0);
+        for expected in [1, 2, 3, 1] {
+            assert!(app.dispatch_canvas_pointer(&AmeEvent::PointerDown {
+                button: crate::event::PointerButton::Primary,
+                x,
+                y,
+            }));
+            assert!(app.dispatch_canvas_pointer(&AmeEvent::PointerUp {
+                button: crate::event::PointerButton::Primary,
+                x,
+                y,
+            }));
+            assert_eq!(
+                app.app.counts,
+                vec![expected],
+                "the {expected}. consecutive click must report click_count {expected}"
+            );
+            app.app.counts.clear();
+        }
+
+        // A nearby quick press continues the cadence; a distant press
+        // restarts it at 1.
+        app.dispatch_canvas_pointer(&AmeEvent::PointerDown {
+            button: crate::event::PointerButton::Primary,
+            x,
+            y,
+        });
+        app.dispatch_canvas_pointer(&AmeEvent::PointerUp {
+            button: crate::event::PointerButton::Primary,
+            x,
+            y,
+        });
+        assert_eq!(
+            app.app.counts,
+            vec![2],
+            "a nearby quick press continues the cadence"
+        );
+        app.app.counts.clear();
+        app.dispatch_canvas_pointer(&AmeEvent::PointerDown {
+            button: crate::event::PointerButton::Primary,
+            x: f64::from(bounds.x) + 60.0,
+            y: f64::from(bounds.y) + 60.0,
+        });
+        assert_eq!(
+            app.app.counts,
+            vec![1],
+            "a distant press starts a new click"
+        );
+    }
+
+    #[test]
+    fn canvas_cursor_preference_wins_over_widget_cursors_while_hovering() {
+        use winit::window::CursorIcon;
+        struct ResizeCursorApp;
+        impl App for ResizeCursorApp {
+            fn canvas_cursor(&self, canvas_id: &str) -> Option<CursorIcon> {
+                (canvas_id == "timeline").then_some(CursorIcon::EwResize)
+            }
+        }
+        let state_context = StateContext::default();
+        let mut app = AmeApplication::new(
+            ResizeCursorApp,
+            state_context.clone(),
+            state_context.view_state_store(),
+        );
+        let bounds = lay_out_single_canvas(&mut app, "timeline");
+
+        assert_eq!(
+            app.cursor_icon_for_pointer(f64::from(bounds.x) + 10.0, f64::from(bounds.y) + 10.0),
+            CursorIcon::EwResize,
+            "the host-declared canvas cursor must win inside the slot"
+        );
+        assert_ne!(
+            app.cursor_icon_for_pointer(0.0, 0.0),
+            CursorIcon::EwResize,
+            "outside the canvas the widget cursor applies"
+        );
     }
 }
 

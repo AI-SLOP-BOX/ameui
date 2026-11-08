@@ -56,7 +56,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         renderer.set_max_content_width(app.content_max_width());
         let mut scene = Scene::new();
         {
-            let mut canvas_context = CanvasContext::new(device, queue, &mut engine);
+            let mut canvas_context =
+                CanvasContext::new(device, queue, &mut engine, &theme, &app.font_data());
             renderer.draw_with_canvas(
                 &mut scene,
                 &tree,

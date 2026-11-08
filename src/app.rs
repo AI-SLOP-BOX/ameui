@@ -1,6 +1,15 @@
 //! Public entry point for building Ame UI applications.
 
-use std::{cell::Cell, collections::HashMap, ops::Range, sync::Arc, time::Duration};
+use std::{
+    cell::Cell,
+    collections::HashMap,
+    ops::Range,
+    sync::{Arc, Mutex, OnceLock},
+    time::Duration,
+};
+
+use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, SwashCache};
+use vello::peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
 
 use crate::asset::AssetStore;
 use crate::event::AmeEvent;
@@ -91,6 +100,7 @@ pub struct CanvasContext<'a> {
     device: &'a vello::wgpu::Device,
     queue: &'a vello::wgpu::Queue,
     engine: &'a mut crate::core::engine::Engine,
+    theme: &'a crate::theme::Theme,
     texture_draws: Cell<usize>,
     texture_bytes_referenced: Cell<usize>,
 }
@@ -101,14 +111,73 @@ impl<'a> CanvasContext<'a> {
         device: &'a vello::wgpu::Device,
         queue: &'a vello::wgpu::Queue,
         engine: &'a mut crate::core::engine::Engine,
+        theme: &'a crate::theme::Theme,
+        app_fonts: &[&[u8]],
     ) -> Self {
+        canvas_text_system()
+            .lock()
+            .expect("canvas text system lock must not be poisoned")
+            .ensure_fonts(app_fonts);
         Self {
             device,
             queue,
             engine,
+            theme,
             texture_draws: Cell::new(0),
             texture_bytes_referenced: Cell::new(0),
         }
+    }
+
+    /// The theme Ame is currently painting with, so host canvases can follow
+    /// accent and surface colors instead of hard-coding RGB values.
+    pub fn theme(&self) -> &crate::theme::Theme {
+        self.theme
+    }
+
+    /// Measures a single-line text run in logical pixels at this canvas slot's
+    /// scale factor. Returns `(width, height)` where height covers the full
+    /// line box (about 1.35× the font size, matching built-in text).
+    pub fn measure_text(&self, text: &str, font_size: f32, bounds: &CanvasBounds) -> (f32, f32) {
+        let scale = f64::from(bounds.scale_factor).max(0.1) as f32;
+        let (width_px, height_px) = measure_canvas_text(text, (font_size * scale).max(1.0));
+        (width_px as f32 / scale, height_px as f32 / scale)
+    }
+
+    /// Draws a single-line text run into a Canvas scene at logical canvas
+    /// coordinates. `x`/`y` place the top-left of the line box; `font_size`
+    /// is in logical pixels. Glyphs rasterize at the slot's scale factor so
+    /// they stay crisp on HiDPI, and the renderer's slot clip already bounds
+    /// the output. Pass `family: None` for the default UI font.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_text(
+        &self,
+        scene: &mut vello::Scene,
+        bounds: &CanvasBounds,
+        text: &str,
+        x: f64,
+        y: f64,
+        font_size: f32,
+        color: vello::peniko::Color,
+        family: Option<&str>,
+    ) {
+        let scale = f64::from(bounds.scale_factor).max(0.1);
+        let physical_size = (font_size * scale as f32).max(1.0);
+        let rgba = color.to_rgba8().to_u8_array();
+        let Some((width_px, height_px, pixels)) =
+            rasterize_canvas_text(text, physical_size, rgba, family)
+        else {
+            return;
+        };
+        let image = ImageData {
+            data: Blob::new(Arc::new(pixels.into_boxed_slice())),
+            format: ImageFormat::Rgba8,
+            alpha_type: ImageAlphaType::Alpha,
+            width: width_px,
+            height: height_px,
+        };
+        let transform =
+            vello::kurbo::Affine::translate((x, y)) * vello::kurbo::Affine::scale(1.0 / scale);
+        scene.draw_image(&vello::peniko::ImageBrush::new(image), transform);
     }
 
     /// The same device used by Ame and Vello for this window.
@@ -267,6 +336,142 @@ impl<'a> CanvasContext<'a> {
     }
 }
 
+/// Shared shaping state for host Canvas text drawing. One font system per
+/// process keeps system-font scanning off the frame path; app-registered
+/// fonts are loaded into it alongside the system database.
+struct CanvasTextSystem {
+    font_system: FontSystem,
+    swash_cache: SwashCache,
+    loaded_fonts: usize,
+}
+
+impl CanvasTextSystem {
+    fn new() -> Self {
+        Self {
+            font_system: FontSystem::new(),
+            swash_cache: SwashCache::new(),
+            loaded_fonts: 0,
+        }
+    }
+
+    /// Appends any app fonts not yet loaded. Font data arrives in registration
+    /// order, so a count check is enough to stay incremental.
+    fn ensure_fonts(&mut self, fonts: &[&[u8]]) {
+        while self.loaded_fonts < fonts.len() {
+            let data = fonts[self.loaded_fonts];
+            self.font_system.db_mut().load_font_data(data.to_vec());
+            self.loaded_fonts += 1;
+        }
+    }
+}
+
+fn canvas_text_system() -> &'static Mutex<CanvasTextSystem> {
+    static SHARED: OnceLock<Mutex<CanvasTextSystem>> = OnceLock::new();
+    SHARED.get_or_init(|| Mutex::new(CanvasTextSystem::new()))
+}
+
+fn canvas_font_attrs(family: Option<&str>) -> Attrs<'_> {
+    match family {
+        Some(family) => Attrs::new().family(Family::Name(family)),
+        None => Attrs::new().family(Family::Name(crate::widgets::DEFAULT_UI_FONT_FAMILY)),
+    }
+}
+
+/// Shapes and rasterizes one unwrapped text line into straight-alpha RGBA8
+/// pixels at the given physical font size. Returns
+/// `(width_px, height_px, pixels)`, or `None` for empty or unpainted input.
+pub(crate) fn rasterize_canvas_text(
+    text: &str,
+    font_size_px: f32,
+    color: [u8; 4],
+    family: Option<&str>,
+) -> Option<(u32, u32, Vec<u8>)> {
+    if text.is_empty() || !font_size_px.is_finite() || font_size_px <= 0.0 {
+        return None;
+    }
+    let mut shared = canvas_text_system()
+        .lock()
+        .expect("canvas text system lock must not be poisoned");
+    let CanvasTextSystem {
+        font_system,
+        swash_cache,
+        loaded_fonts: _,
+    } = &mut *shared;
+    let line_height = font_size_px * 1.35;
+    let mut buffer = Buffer::new(font_system, Metrics::new(font_size_px, line_height));
+    buffer.set_size(Some(16_384.0), Some(line_height));
+    buffer.set_text(text, &canvas_font_attrs(family), Shaping::Advanced, None);
+    let shaped_width = buffer
+        .layout_runs()
+        .map(|run| run.line_w)
+        .fold(0.0_f32, f32::max);
+    if !(shaped_width.is_finite() && shaped_width > 0.0) {
+        return None;
+    }
+    let width = shaped_width.ceil().max(1.0) as u32;
+    let height = line_height.ceil().max(1.0) as u32;
+    let mut pixels = vec![0u8; (width as usize) * (height as usize) * 4];
+    buffer.draw(
+        font_system,
+        swash_cache,
+        cosmic_text::Color::rgba(color[0], color[1], color[2], color[3]),
+        |pixel_x, pixel_y, glyph_width, glyph_height, pixel_color| {
+            let [r, g, b, a] = pixel_color.as_rgba();
+            for dy in 0..glyph_height {
+                for dx in 0..glyph_width {
+                    let target_x = pixel_x + dx as i32;
+                    let target_y = pixel_y + dy as i32;
+                    if target_x < 0
+                        || target_y < 0
+                        || target_x >= width as i32
+                        || target_y >= height as i32
+                    {
+                        continue;
+                    }
+                    let offset = ((target_y as u32 * width + target_x as u32) * 4) as usize;
+                    if a >= pixels[offset + 3] {
+                        pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
+                    }
+                }
+            }
+        },
+    );
+    // Fully transparent rasters mean the text shaped but painted nothing.
+    if pixels.iter().all(|&byte| byte == 0) {
+        return None;
+    }
+    Some((width, height, pixels))
+}
+
+/// Measures one unwrapped text line without rasterizing it. Returns
+/// `(width_px, height_px)` in physical pixels for the given physical size.
+pub(crate) fn measure_canvas_text(text: &str, font_size_px: f32) -> (u32, u32) {
+    if text.is_empty() || !font_size_px.is_finite() || font_size_px <= 0.0 {
+        return (0, 0);
+    }
+    let mut shared = canvas_text_system()
+        .lock()
+        .expect("canvas text system lock must not be poisoned");
+    let line_height = font_size_px * 1.35;
+    let mut buffer = Buffer::new(
+        &mut shared.font_system,
+        Metrics::new(font_size_px, line_height),
+    );
+    buffer.set_size(Some(16_384.0), Some(line_height));
+    buffer.set_text(text, &canvas_font_attrs(None), Shaping::Advanced, None);
+    let shaped_width = buffer
+        .layout_runs()
+        .map(|run| run.line_w)
+        .fold(0.0_f32, f32::max);
+    if !(shaped_width.is_finite() && shaped_width > 0.0) {
+        return (0, 0);
+    }
+    (
+        shaped_width.ceil().max(1.0) as u32,
+        line_height.ceil().max(1.0) as u32,
+    )
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CanvasPointerPhase {
     Moved,
@@ -292,9 +497,65 @@ pub struct CanvasPointerEvent {
     pub y: f64,
     pub button: Option<crate::event::PointerButton>,
     pub modifiers: crate::event::KeyModifiers,
+    /// Consecutive-click count for `Down`/`Up` phases: 1 for a single click,
+    /// 2 for a double click, 3 for a triple click. Clicks count as consecutive
+    /// while they stay within 500ms and 2 logical px of the previous press on
+    /// the same canvas. Other phases report `1`.
+    pub click_count: u32,
     /// True while Space is held with the pointer over a canvas and no text
     /// editor owning keyboard input. Apps can use this for temporary pan tools.
     pub space_pressed: bool,
+}
+
+/// Scroll-wheel input delivered in logical coordinates relative to a Canvas slot.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CanvasScrollEvent {
+    pub x: f64,
+    pub y: f64,
+    /// Logical-pixel scroll delta; positive values follow the platform event.
+    pub delta_x: f64,
+    pub delta_y: f64,
+    pub modifiers: crate::event::KeyModifiers,
+}
+
+/// A native or multi-touch gesture recognized over a Canvas slot.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CanvasGestureKind {
+    /// Relative magnification; positive values zoom in.
+    Pinch {
+        delta: f64,
+        phase: crate::event::TouchPhase,
+    },
+    /// Logical-pixel movement of a multi-touch or trackpad pan gesture.
+    Pan {
+        delta_x: f64,
+        delta_y: f64,
+        phase: crate::event::TouchPhase,
+    },
+    /// Relative rotation in degrees.
+    Rotate {
+        delta_degrees: f32,
+        phase: crate::event::TouchPhase,
+    },
+}
+
+/// Gesture input delivered at the last known pointer position in Canvas-local
+/// logical coordinates.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CanvasGestureEvent {
+    pub x: f64,
+    pub y: f64,
+    pub gesture: CanvasGestureKind,
+    pub modifiers: crate::event::KeyModifiers,
+}
+
+/// Keyboard input delivered to a Canvas after it acquires pointer focus.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CanvasKeyEvent {
+    pub key: String,
+    pub pressed: bool,
+    pub repeat: bool,
+    pub modifiers: crate::event::KeyModifiers,
 }
 
 /// Timing and complexity data for a successfully presented frame.
@@ -743,8 +1004,41 @@ pub trait App {
     /// Receive pointer input over a canvas. Coordinates are relative to its
     /// logical bounds. Returning `true` consumes the event; consuming Down
     /// captures subsequent move/up events until release or cancellation.
+    /// `Moved` is delivered for hover movement too, not only during drags.
     fn on_canvas_pointer_event(&mut self, _canvas_id: &str, _event: CanvasPointerEvent) -> bool {
         false
+    }
+
+    /// Receive scroll-wheel input over a canvas in slot-local logical
+    /// coordinates. Returning `true` consumes the wheel delta so underlying
+    /// scroll containers do not also scroll.
+    fn on_canvas_scroll(&mut self, _canvas_id: &str, _event: CanvasScrollEvent) -> bool {
+        false
+    }
+
+    /// Receive a native multi-touch gesture (pinch/pan/rotate) over a canvas
+    /// at the last known pointer position. Returning `true` consumes it.
+    fn on_canvas_gesture(&mut self, _canvas_id: &str, _event: CanvasGestureEvent) -> bool {
+        false
+    }
+
+    /// Notifies when a canvas acquires or loses pointer focus. Focus is
+    /// claimed by consuming a pointer Down on the canvas and is cleared when
+    /// a pointer Down lands outside every canvas slot.
+    fn on_canvas_focus_changed(&mut self, _canvas_id: &str, _focused: bool) {}
+
+    /// Receive keyboard input while a canvas holds pointer focus. Returning
+    /// `true` consumes the key so global shortcuts and focused widgets do not
+    /// also act on it.
+    fn on_canvas_key_event(&mut self, _canvas_id: &str, _event: CanvasKeyEvent) -> bool {
+        false
+    }
+
+    /// Declares the cursor icon to show while the pointer hovers a canvas
+    /// slot (for example resize edges inside a timeline). Returning `None`
+    /// keeps the widget-determined cursor.
+    fn canvas_cursor(&self, _canvas_id: &str) -> Option<winit::window::CursorIcon> {
+        None
     }
 }
 
