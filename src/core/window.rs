@@ -1302,11 +1302,16 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                             window.request_redraw();
                         }
                     }
-                    if let Some((id, Some(time))) =
+                    if let Some(update) =
                         self.widgets
                             .update_timeline_drag(&mut self.view_state, *x, *y)
                     {
-                        self.notify_timeline_scrub(id, time);
+                        if let Some(time) = update.scrub_time {
+                            self.notify_timeline_scrub(update.id, time);
+                        }
+                        if let Some((zoom, offset)) = update.navigation {
+                            self.notify_timeline_navigation(update.id, zoom, offset);
+                        }
                     }
                     if let Some((id, value)) = self.widgets.update_slider_drag(*x, *y) {
                         self.notify_slider_change(id, value);
@@ -1600,14 +1605,18 @@ impl<A: App> AmeApplication<A> {
         let (x, y) = (pointer_x / scale, pointer_y / scale);
         let zoom_modifier =
             self.modifiers.control || self.modifiers.super_key || self.modifiers.alt;
-        if self.widgets.scroll_timeline_at(
+        let (consumed, nav) = self.widgets.scroll_timeline_at(
             &mut self.view_state,
             x,
             y,
             *delta_x,
             *delta_y,
             zoom_modifier,
-        ) {
+        );
+        if consumed {
+            if let Some((id, zoom, offset)) = nav {
+                self.notify_timeline_navigation(id, zoom, offset);
+            }
             if let Some(window) = &self.window {
                 window.request_redraw();
             }
@@ -3568,6 +3577,13 @@ impl<A: App> AmeApplication<A> {
         }) {
             self.app.on_event(&action);
         }
+    }
+
+    /// Delivers timeline navigation (zoom and pan offset) to attached Rust callbacks.
+    fn notify_timeline_navigation(&mut self, id: crate::view::ViewId, zoom: f32, offset: f64) {
+        self.actions.invoke_timeline_zoom(id, zoom);
+        self.actions.invoke_timeline_pan(id, offset);
+        self.actions.invoke_timeline_navigation(id, zoom, offset);
     }
 
     fn notify_slider_change(&mut self, id: crate::view::ViewId, value: f32) {

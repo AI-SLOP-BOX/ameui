@@ -502,6 +502,14 @@ enum TimelineDragMode {
     Pan { start_x: f64, start_offset: f64 },
 }
 
+/// Outcome of dragging a timeline (scrubbing playhead or panning offset).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TimelineDragUpdate {
+    pub id: ViewId,
+    pub scrub_time: Option<f64>,
+    pub navigation: Option<(f32, f64)>,
+}
+
 /// Interaction and layout geometry for a timeline slot.
 #[derive(Clone)]
 struct TimelineBounds {
@@ -509,7 +517,10 @@ struct TimelineBounds {
     identity: crate::view::NodePath,
     playhead: f64,
     duration: f64,
-    zoom: f32,
+    zoom: Option<f32>,
+    offset: Option<f64>,
+    header_indent: f32,
+    axis: crate::view::TimelineTimeAxis,
     x: f32,
     y: f32,
     width: f32,
@@ -3235,25 +3246,32 @@ impl WidgetRenderer {
         identity: &crate::view::NodePath,
         duration: f64,
         width: f32,
-        declared_zoom: f32,
+        declared_zoom: Option<f32>,
+        declared_offset: Option<f64>,
     ) -> crate::view::TimelineNavigation {
         let motion = states
             .state_for(identity, crate::view::TimelineNavigation::default())
             .map_err(|_| ())
             .unwrap_or_else(|_| unreachable!("state_for only fails on poisoned state"));
         let current = motion.get();
-        // A zero zoom marks an uninitialized state: seed it with the view's
-        // declared zoom so the first frame honors the declaration.
-        let zoom = if current.zoom.is_finite() && current.zoom >= 0.1 {
+        // If declared_zoom is Some, it is controlled: use it directly.
+        // Otherwise use the stored zoom, falling back to DEFAULT_TIMELINE_ZOOM.
+        let zoom = if let Some(decl) = declared_zoom {
+            if decl.is_finite() && decl >= 0.1 {
+                decl.clamp(0.1, 20_000.0)
+            } else {
+                crate::view::DEFAULT_TIMELINE_ZOOM
+            }
+        } else if current.zoom.is_finite() && current.zoom >= 0.1 {
             current.zoom
-        } else if declared_zoom.is_finite() && declared_zoom >= 0.1 {
-            declared_zoom
         } else {
             crate::view::DEFAULT_TIMELINE_ZOOM
         };
         let visible = f64::from(width) / f64::from(zoom);
         let max_offset = (duration - visible).max(0.0);
-        let offset = if current.offset.is_finite() {
+        let offset = if let Some(decl) = declared_offset {
+            decl.clamp(0.0, max_offset)
+        } else if current.offset.is_finite() {
             current.offset.clamp(0.0, max_offset)
         } else {
             0.0
@@ -3295,6 +3313,7 @@ impl WidgetRenderer {
                 target.duration,
                 target.width,
                 target.zoom,
+                target.offset,
             );
             self.active_timeline = Some((
                 target.identity.clone(),
@@ -3308,13 +3327,13 @@ impl WidgetRenderer {
     }
 
     /// Continues the active timeline drag. Scrubbing reports the new playhead
-    /// time; panning updates the node-scoped offset and reports nothing.
+    /// time; panning updates the offset and returns `TimelineDragUpdate`.
     pub fn update_timeline_drag(
         &mut self,
         states: &mut ViewStateStore,
         x: f64,
         _y: f64,
-    ) -> Option<(ViewId, Option<f64>)> {
+    ) -> Option<TimelineDragUpdate> {
         let (identity, mode) = match self.active_timeline.as_ref() {
             Some((identity, mode)) => (identity.clone(), mode.clone()),
             None => return None,
@@ -3327,7 +3346,11 @@ impl WidgetRenderer {
         match mode {
             TimelineDragMode::Scrub => {
                 let time = self.timeline_scrub_to(states, &target, x)?;
-                Some((target.id, Some(time)))
+                Some(TimelineDragUpdate {
+                    id: target.id,
+                    scrub_time: Some(time),
+                    navigation: None,
+                })
             }
             TimelineDragMode::Pan {
                 start_x,
@@ -3337,14 +3360,17 @@ impl WidgetRenderer {
                     states,
                     &target.identity,
                     target.duration,
-                    target.width,
+                    target.width - target.header_indent,
                     target.zoom,
+                    target.offset,
                 );
-                let visible = f64::from(target.width) / f64::from(navigation.zoom);
+                let visible =
+                    f64::from(target.width - target.header_indent) / f64::from(navigation.zoom);
                 let max_offset = (target.duration - visible).max(0.0);
                 let next = (start_offset - (x - start_x) / f64::from(navigation.zoom))
                     .clamp(0.0, max_offset);
-                if (next - navigation.offset).abs() > 1e-9 {
+                let changed = (next - navigation.offset).abs() > 1e-9;
+                if changed {
                     if let Ok(motion) = states
                         .state_for(&target.identity, crate::view::TimelineNavigation::default())
                         .map_err(|error| error.to_string())
@@ -3356,7 +3382,15 @@ impl WidgetRenderer {
                     }
                     self.invalidate_paint_cache();
                 }
-                Some((target.id, None))
+                Some(TimelineDragUpdate {
+                    id: target.id,
+                    scrub_time: None,
+                    navigation: if changed {
+                        Some((navigation.zoom, next))
+                    } else {
+                        None
+                    },
+                })
             }
         }
     }
@@ -3407,7 +3441,7 @@ impl WidgetRenderer {
             .timeline_bounds
             .iter()
             .position(|bounds| bounds.identity == identity)?;
-        let (id, duration, width, playhead, bounds_zoom) = {
+        let (id, duration, width, playhead, bounds_zoom, bounds_offset, header_indent) = {
             let bounds = self.timeline_bounds.get(index)?;
             if bounds.disabled {
                 return None;
@@ -3418,6 +3452,8 @@ impl WidgetRenderer {
                 bounds.width,
                 bounds.playhead,
                 bounds.zoom,
+                bounds.offset,
+                bounds.header_indent,
             )
         };
         let target = if to_start { 0.0 } else { duration };
@@ -3425,8 +3461,16 @@ impl WidgetRenderer {
             return None;
         }
         // Keep the playhead inside the visible window after the jump.
-        let navigation = self.timeline_navigation(states, &identity, duration, width, bounds_zoom);
-        let visible = f64::from(width) / f64::from(navigation.zoom);
+        let timeline_w = (width - header_indent).max(0.0);
+        let navigation = self.timeline_navigation(
+            states,
+            &identity,
+            duration,
+            timeline_w,
+            bounds_zoom,
+            bounds_offset,
+        );
+        let visible = f64::from(timeline_w) / f64::from(navigation.zoom);
         let desired = if to_start { 0.0 } else { duration - visible };
         let clamped_offset = desired.clamp(0.0, (duration - visible).max(0.0));
         if let Ok(motion) = states
@@ -3455,10 +3499,11 @@ impl WidgetRenderer {
             states,
             &target.identity,
             target.duration,
-            target.width,
+            target.width - target.header_indent,
             target.zoom,
+            target.offset,
         );
-        let local = (x - f64::from(target.x)).max(0.0);
+        let local = (x - f64::from(target.x + target.header_indent)).max(0.0);
         let time = (navigation.offset + local / f64::from(navigation.zoom)).min(target.duration);
         if let Some(bounds) = self
             .timeline_bounds
@@ -3473,7 +3518,8 @@ impl WidgetRenderer {
 
     /// Handles a wheel event over a timeline: plain scrolling pans by the
     /// delta, and a zoom modifier (Ctrl/⌘ wheel) zooms around the time under
-    /// the cursor. Returns whether the timeline consumed the wheel.
+    /// the cursor. Returns whether the timeline consumed the wheel and optional
+    /// `(ViewId, zoom, offset)` navigation outcome.
     pub fn scroll_timeline_at(
         &mut self,
         states: &mut ViewStateStore,
@@ -3482,7 +3528,7 @@ impl WidgetRenderer {
         delta_x: f64,
         delta_y: f64,
         zoom_modifier: bool,
-    ) -> bool {
+    ) -> (bool, Option<(ViewId, f32, f64)>) {
         let Some(target) = self
             .timeline_bounds
             .iter()
@@ -3493,19 +3539,21 @@ impl WidgetRenderer {
             })
             .cloned()
         else {
-            return false;
+            return (false, None);
         };
+        let timeline_w = (target.width - target.header_indent).max(0.0);
         let navigation = self.timeline_navigation(
             states,
             &target.identity,
             target.duration,
-            target.width,
+            timeline_w,
             target.zoom,
+            target.offset,
         );
-        let visible = f64::from(target.width) / f64::from(navigation.zoom);
+        let visible = f64::from(timeline_w) / f64::from(navigation.zoom);
         let max_offset = (target.duration - visible).max(0.0);
         let next = if zoom_modifier {
-            let anchor_local = (x - f64::from(target.x)).max(0.0);
+            let anchor_local = (x - f64::from(target.x + target.header_indent)).max(0.0);
             let anchor_time = navigation.offset + anchor_local / f64::from(navigation.zoom);
             let zoom = (navigation.zoom * ((1.0 - delta_y / 400.0) as f32)).clamp(0.1, 20_000.0);
             let offset = (anchor_time - anchor_local / f64::from(zoom)).clamp(0.0, max_offset);
@@ -3520,7 +3568,7 @@ impl WidgetRenderer {
             }
         };
         if next == navigation {
-            return false;
+            return (false, None);
         }
         if let Ok(motion) = states
             .state_for(&target.identity, crate::view::TimelineNavigation::default())
@@ -3529,7 +3577,7 @@ impl WidgetRenderer {
             motion.set(next);
         }
         self.invalidate_paint_cache();
-        true
+        (true, Some((target.id, next.zoom, next.offset)))
     }
 
     /// Number of canvas slots whose cached scene was replayed in the last
@@ -6349,7 +6397,7 @@ impl WidgetRenderer {
             .timeline_bounds
             .iter()
             .position(|bounds| bounds.identity == identity)?;
-        let (id, duration, width, playhead, bounds_zoom) = {
+        let (id, duration, width, playhead, bounds_zoom, bounds_offset, header_indent, bounds_axis) = {
             let bounds = self.timeline_bounds.get(index)?;
             if bounds.disabled {
                 return None;
@@ -6360,21 +6408,59 @@ impl WidgetRenderer {
                 bounds.width,
                 bounds.playhead,
                 bounds.zoom,
+                bounds.offset,
+                bounds.header_indent,
+                bounds.axis,
             )
         };
-        let navigation = self.timeline_navigation(states, &identity, duration, width, bounds_zoom);
-        // One keyboard step is one rendered ruler subdivision (major/5), or
-        // a whole major tick with the coarse modifier, matching the ruler.
+        let timeline_w = (width - header_indent).max(0.0);
+        let navigation = self.timeline_navigation(
+            states,
+            &identity,
+            duration,
+            timeline_w,
+            bounds_zoom,
+            bounds_offset,
+        );
+        // One keyboard step is one rendered ruler subdivision, or a whole major
+        // bar/tick with the coarse modifier.
         let (_, min_major_px) = self.timeline_ruler_metrics();
-        let major = timeline_major_tick_step(navigation.zoom, min_major_px);
-        let step = if coarse { major } else { major / 5.0 };
+        let (major, minor) = match bounds_axis {
+            crate::view::TimelineTimeAxis::Beats {
+                bpm,
+                numerator,
+                denominator,
+            } => {
+                let sec_per_beat = 60.0 / bpm.max(1.0);
+                let sec_per_measure =
+                    sec_per_beat * (numerator as f64) * (4.0 / denominator as f64);
+                let px_per_measure = sec_per_measure * f64::from(navigation.zoom);
+                let measures_step = if px_per_measure >= min_major_px {
+                    1.0
+                } else {
+                    (min_major_px / px_per_measure.max(1.0)).ceil()
+                };
+                let major_step = sec_per_measure * measures_step;
+                let beat_step = if px_per_measure >= min_major_px * 2.0 {
+                    sec_per_beat
+                } else {
+                    major_step
+                };
+                (major_step, beat_step)
+            }
+            crate::view::TimelineTimeAxis::Seconds => {
+                let step = timeline_major_tick_step(navigation.zoom, min_major_px);
+                (step, step / 5.0)
+            }
+        };
+        let step = if coarse { major } else { minor };
         let next = (playhead + direction.signum() * step).clamp(0.0, duration);
         if next == playhead {
             return None;
         }
         // Keep the playhead inside the visible window: scroll minimally when
         // a step crosses an edge, leaving the offset alone otherwise.
-        let visible = f64::from(width) / f64::from(navigation.zoom);
+        let visible = f64::from(timeline_w) / f64::from(navigation.zoom);
         let max_offset = (duration - visible).max(0.0);
         let offset = if next < navigation.offset {
             next

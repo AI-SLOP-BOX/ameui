@@ -678,6 +678,13 @@ impl<A: App> UiTestHarness<A> {
         }
     }
 
+    /// Delivers timeline navigation (zoom and pan offset) to attached Rust callbacks.
+    fn notify_timeline_navigation(&mut self, id: ViewId, zoom: f32, offset: f64) {
+        self.actions.invoke_timeline_zoom(id, zoom);
+        self.actions.invoke_timeline_pan(id, offset);
+        self.actions.invoke_timeline_navigation(id, zoom, offset);
+    }
+
     /// Pans or zooms a timeline under a logical pointer position, mirroring
     /// the window runtime's wheel routing. `zoom_modifier` enables Ctrl/⌘
     /// style zoom-around-cursor.
@@ -689,7 +696,7 @@ impl<A: App> UiTestHarness<A> {
         delta_y: f64,
         zoom_modifier: bool,
     ) -> Result<bool, UiTestError> {
-        let consumed = self.renderer.scroll_timeline_at(
+        let (consumed, nav) = self.renderer.scroll_timeline_at(
             &mut self.state,
             x,
             y,
@@ -698,6 +705,9 @@ impl<A: App> UiTestHarness<A> {
             zoom_modifier,
         );
         if consumed {
+            if let Some((id, zoom, offset)) = nav {
+                self.notify_timeline_navigation(id, zoom, offset);
+            }
             self.rebuild()?;
         }
         Ok(consumed)

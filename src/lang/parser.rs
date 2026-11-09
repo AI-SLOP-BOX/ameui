@@ -4634,7 +4634,11 @@ impl Parser {
                 let mut duration: Option<f64> = None;
                 let mut height: Option<u32> = None;
                 let mut ruler_height: Option<u32> = None;
+                let mut header_indent: Option<u32> = None;
+                let mut bpm: Option<f64> = None;
+                let mut time_signature: Option<(u32, u32)> = None;
                 let mut zoom: Option<f64> = None;
+                let mut offset: Option<String> = None;
                 let mut markers: Option<String> = None;
                 let mut loop_start: Option<String> = None;
                 let mut loop_end: Option<String> = None;
@@ -4651,7 +4655,11 @@ impl Parser {
                         "duration" => "duration",
                         "height" => "height",
                         "ruler_height" => "ruler_height",
+                        "header_indent" => "header_indent",
+                        "bpm" => "bpm",
+                        "time_signature" => "time_signature",
                         "zoom" => "zoom",
+                        "offset" => "offset",
                         "markers" => "markers",
                         "loop_start" => "loop_start",
                         "loop_end" => "loop_end",
@@ -4663,7 +4671,7 @@ impl Parser {
                                 line,
                                 column,
                                 format!(
-                                    "unknown timeline option `{other}`; expected duration, height, ruler_height, zoom, markers, loop_start, loop_end, selection_start, selection_end, or action"
+                                    "unknown timeline option `{other}`; expected duration, height, ruler_height, header_indent, bpm, time_signature, zoom, offset, markers, loop_start, loop_end, selection_start, selection_end, or action"
                                 ),
                             ));
                         }
@@ -4681,7 +4689,38 @@ impl Parser {
                         "ruler_height" => {
                             ruler_height = Some(self.take_u32("timeline ruler height")?)
                         }
+                        "header_indent" => {
+                            header_indent = Some(self.take_u32("timeline header indent")?)
+                        }
+                        "bpm" => bpm = Some(self.take_f64("timeline bpm")?),
+                        "time_signature" => {
+                            let (num, denom) = if self.at_symbol('[') || self.at_symbol('(') {
+                                let close = if self.at_symbol('[') { ']' } else { ')' };
+                                self.advance();
+                                let num = self.take_u32("time signature numerator")?;
+                                self.expect_symbol(',')?;
+                                let denom = self.take_u32("time signature denominator")?;
+                                self.expect_symbol(close)?;
+                                (num, denom)
+                            } else {
+                                let s = self.take_string("time signature (e.g. \"4/4\")")?;
+                                let mut parts = s.split('/');
+                                let num: u32 = parts
+                                    .next()
+                                    .and_then(|p| p.trim().parse().ok())
+                                    .unwrap_or(4);
+                                let denom: u32 = parts
+                                    .next()
+                                    .and_then(|p| p.trim().parse().ok())
+                                    .unwrap_or(4);
+                                (num, denom)
+                            };
+                            time_signature = Some((num, denom));
+                        }
                         "zoom" => zoom = Some(self.take_f64("timeline zoom")?),
+                        "offset" => {
+                            offset = Some(self.take_control_binding("timeline offset binding")?)
+                        }
                         "markers" => {
                             markers = Some(self.take_control_binding("timeline markers binding")?)
                         }
@@ -4712,7 +4751,11 @@ impl Parser {
                     duration,
                     height,
                     ruler_height,
+                    header_indent,
+                    bpm,
+                    time_signature,
                     zoom,
+                    offset,
                     markers,
                     loop_start,
                     loop_end,
@@ -5874,9 +5917,12 @@ impl Parser {
                 self.expect_symbol('{')?;
                 let mut loading = None;
                 let mut error = None;
+                let mut cancelled = None;
+                let mut timeout = None;
                 let mut content = None;
                 while !self.at_symbol('}') {
-                    let branch = self.take_ident("async branch (loading, error, content)")?;
+                    let branch = self
+                        .take_ident("async branch (loading, error, cancelled, timeout, content)")?;
                     self.expect_symbol(':')?;
                     let widget = self.parse_widget()?;
                     match branch.as_str() {
@@ -5892,6 +5938,20 @@ impl Parser {
                             }
                             error = Some(widget);
                         }
+                        "cancelled" => {
+                            if cancelled.is_some() {
+                                return Err(
+                                    self.error_here("duplicate `cancelled:` branch in Async")
+                                );
+                            }
+                            cancelled = Some(widget);
+                        }
+                        "timeout" => {
+                            if timeout.is_some() {
+                                return Err(self.error_here("duplicate `timeout:` branch in Async"));
+                            }
+                            timeout = Some(widget);
+                        }
                         "content" | "ready" => {
                             if content.is_some() {
                                 return Err(self.error_here("duplicate `content:` branch in Async"));
@@ -5899,7 +5959,7 @@ impl Parser {
                             content = Some(widget);
                         }
                         other => {
-                            return Err(self.error_here(format!("unknown Async branch `{other}`; expected `loading`, `error`, or `content`")));
+                            return Err(self.error_here(format!("unknown Async branch `{other}`; expected `loading`, `error`, `cancelled`, `timeout`, or `content`")));
                         }
                     }
                     if self.at_symbol(',') {
@@ -5915,6 +5975,8 @@ impl Parser {
                     binding,
                     loading: Box::new(loading),
                     error: error.map(Box::new),
+                    cancelled: cancelled.map(Box::new),
+                    timeout: timeout.map(Box::new),
                     content: Box::new(content),
                 })
             }
@@ -7601,10 +7663,14 @@ pub(super) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         Widget::AsyncBoundary {
             loading,
             error,
+            cancelled,
+            timeout,
             content,
             ..
         } => std::iter::once(loading.as_ref())
             .chain(error.iter().map(Box::as_ref))
+            .chain(cancelled.iter().map(Box::as_ref))
+            .chain(timeout.iter().map(Box::as_ref))
             .chain(std::iter::once(content.as_ref()))
             .collect(),
         Widget::Tabs { tabs, .. } => tabs.iter().map(|tab| &tab.content).collect(),

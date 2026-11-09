@@ -18,8 +18,12 @@ fn is_default_ruler_height(value: &u32) -> bool {
     *value == DEFAULT_TIMELINE_RULER_HEIGHT
 }
 
-fn is_default_timeline_zoom(value: &f32) -> bool {
-    *value == DEFAULT_TIMELINE_ZOOM
+fn is_zero_u32(value: &u32) -> bool {
+    *value == 0
+}
+
+fn is_default_axis(value: &TimelineTimeAxis) -> bool {
+    matches!(value, TimelineTimeAxis::Seconds)
 }
 
 /// Column specification for a virtualized table view.
@@ -2750,6 +2754,32 @@ impl TimelineMarker {
     }
 }
 
+/// Time axis presentation mode for a timeline: standard real time in seconds (M:SS),
+/// or musical beats/bars with BPM and time signature for sequencer and audio hosts.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum TimelineTimeAxis {
+    /// Standard seconds-based time axis.
+    #[default]
+    Seconds,
+    /// Musical beats and bars axis driven by BPM and time signature (e.g. 4/4).
+    Beats {
+        bpm: f64,
+        #[serde(default = "default_time_signature_numerator")]
+        numerator: u32,
+        #[serde(default = "default_time_signature_denominator")]
+        denominator: u32,
+    },
+}
+
+fn default_time_signature_numerator() -> u32 {
+    4
+}
+
+fn default_time_signature_denominator() -> u32 {
+    4
+}
+
 /// Node-scoped timeline navigation state: zoom in logical pixels per second
 /// and the pan offset in seconds. Lives in the view-state store so it
 /// survives rebuilds without touching app bindings.
@@ -2780,13 +2810,19 @@ pub struct TimelineView {
     duration: f64,
     height: u32,
     ruler_height: u32,
-    zoom: f32,
+    header_indent: u32,
+    axis: TimelineTimeAxis,
+    zoom: Option<f32>,
+    offset: Option<f64>,
     markers: Vec<TimelineMarker>,
     loop_region: Option<(f64, f64)>,
     selection: Option<(f64, f64)>,
     disabled: bool,
     action_id: Option<String>,
     on_scrub: Option<Box<dyn FnMut(f64)>>,
+    on_zoom: Option<Box<dyn FnMut(f32)>>,
+    on_pan: Option<Box<dyn FnMut(f64)>>,
+    on_navigation: Option<Box<dyn FnMut(f32, f64)>>,
 }
 
 impl TimelineView {
@@ -2798,13 +2834,19 @@ impl TimelineView {
             duration,
             height,
             ruler_height: DEFAULT_TIMELINE_RULER_HEIGHT,
-            zoom: DEFAULT_TIMELINE_ZOOM,
+            header_indent: 0,
+            axis: TimelineTimeAxis::Seconds,
+            zoom: None,
+            offset: None,
             markers: Vec::new(),
             loop_region: None,
             selection: None,
             disabled: false,
             action_id: None,
             on_scrub: None,
+            on_zoom: None,
+            on_pan: None,
+            on_navigation: None,
         }
     }
 
@@ -2814,9 +2856,60 @@ impl TimelineView {
         self
     }
 
-    /// Sets the initial zoom in logical pixels per second.
+    /// Sets the header column indent in logical pixels (e.g. 104px lane-header in DAW arrange views).
+    /// Ruler ticks, grid lines, and playhead will start at `x + header_indent`.
+    pub fn header_indent(mut self, indent: u32) -> Self {
+        self.header_indent = indent;
+        self
+    }
+
+    /// Sets the timeline axis mode (e.g. seconds or musical beats/bars).
+    pub fn axis(mut self, axis: TimelineTimeAxis) -> Self {
+        self.axis = axis;
+        self
+    }
+
+    /// Configures musical beats/bars axis with BPM and time signature (default 4/4).
+    pub fn beats(mut self, bpm: f64) -> Self {
+        self.axis = TimelineTimeAxis::Beats {
+            bpm: bpm.max(1.0),
+            numerator: 4,
+            denominator: 4,
+        };
+        self
+    }
+
+    /// Configures musical beats/bars axis with BPM, numerator, and denominator.
+    pub fn time_signature(mut self, bpm: f64, numerator: u32, denominator: u32) -> Self {
+        self.axis = TimelineTimeAxis::Beats {
+            bpm: bpm.max(1.0),
+            numerator: numerator.clamp(1, 64),
+            denominator: denominator.clamp(1, 64),
+        };
+        self
+    }
+
+    /// Sets the controlled zoom in logical pixels per second.
     pub fn zoom(mut self, zoom: f32) -> Self {
+        self.zoom = Some(zoom);
+        self
+    }
+
+    /// Declares an optional controlled zoom in logical pixels per second.
+    pub fn zoom_if(mut self, zoom: Option<f32>) -> Self {
         self.zoom = zoom;
+        self
+    }
+
+    /// Sets the controlled pan offset in seconds.
+    pub fn offset(mut self, offset: f64) -> Self {
+        self.offset = Some(offset.max(0.0));
+        self
+    }
+
+    /// Declares an optional controlled pan offset in seconds.
+    pub fn offset_if(mut self, offset: Option<f64>) -> Self {
+        self.offset = offset.map(|o| o.max(0.0));
         self
     }
 
@@ -2866,6 +2959,24 @@ impl TimelineView {
     /// Receives each scrubbed playhead time while the pointer drags.
     pub fn on_scrub(mut self, action: impl FnMut(f64) + 'static) -> Self {
         self.on_scrub = Some(Box::new(action));
+        self
+    }
+
+    /// Receives zoom updates (pixels per second) from modifier-wheel zooming.
+    pub fn on_zoom(mut self, action: impl FnMut(f32) + 'static) -> Self {
+        self.on_zoom = Some(Box::new(action));
+        self
+    }
+
+    /// Receives pan offset updates (seconds) from track dragging or wheel scrolling.
+    pub fn on_pan(mut self, action: impl FnMut(f64) + 'static) -> Self {
+        self.on_pan = Some(Box::new(action));
+        self
+    }
+
+    /// Receives both zoom and offset whenever navigation changes.
+    pub fn on_navigation(mut self, action: impl FnMut(f32, f64) + 'static) -> Self {
+        self.on_navigation = Some(Box::new(action));
         self
     }
 }
@@ -3799,6 +3910,9 @@ pub struct ActionRegistry {
     slider_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
     slider_releases: HashMap<ViewId, Box<dyn FnMut(f32)>>,
     timeline_scrubs: HashMap<ViewId, Box<dyn FnMut(f64)>>,
+    timeline_zooms: HashMap<ViewId, Box<dyn FnMut(f32)>>,
+    timeline_pans: HashMap<ViewId, Box<dyn FnMut(f64)>>,
+    timeline_navigations: HashMap<ViewId, Box<dyn FnMut(f32, f64)>>,
     color_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     date_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     stepper_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
@@ -3857,6 +3971,36 @@ impl ActionRegistry {
     pub fn invoke_timeline_scrub(&mut self, id: ViewId, time: f64) -> bool {
         if let Some(action) = self.timeline_scrubs.get_mut(&id) {
             action(time);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs a timeline's zoom callback with the new zoom in px/sec.
+    pub fn invoke_timeline_zoom(&mut self, id: ViewId, zoom: f32) -> bool {
+        if let Some(action) = self.timeline_zooms.get_mut(&id) {
+            action(zoom);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs a timeline's pan callback with the new pan offset in seconds.
+    pub fn invoke_timeline_pan(&mut self, id: ViewId, offset: f64) -> bool {
+        if let Some(action) = self.timeline_pans.get_mut(&id) {
+            action(offset);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs a timeline's navigation callback with the new zoom and pan offset.
+    pub fn invoke_timeline_navigation(&mut self, id: ViewId, zoom: f32, offset: f64) -> bool {
+        if let Some(action) = self.timeline_navigations.get_mut(&id) {
+            action(zoom, offset);
             true
         } else {
             false
@@ -4273,8 +4417,14 @@ pub enum ViewKind {
         height: u32,
         #[serde(default, skip_serializing_if = "is_default_ruler_height")]
         ruler_height: u32,
-        #[serde(default, skip_serializing_if = "is_default_timeline_zoom")]
-        zoom: f32,
+        #[serde(default, skip_serializing_if = "is_zero_u32")]
+        header_indent: u32,
+        #[serde(default, skip_serializing_if = "is_default_axis")]
+        axis: TimelineTimeAxis,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        zoom: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        offset: Option<f64>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         markers: Vec<TimelineMarkerSpec>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

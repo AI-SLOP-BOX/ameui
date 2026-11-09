@@ -1228,7 +1228,11 @@ enum Widget {
         duration: f64,
         height: Option<u32>,
         ruler_height: Option<u32>,
+        header_indent: Option<u32>,
+        bpm: Option<f64>,
+        time_signature: Option<(u32, u32)>,
         zoom: Option<f64>,
+        offset: Option<String>,
         markers: Option<String>,
         loop_start: Option<String>,
         loop_end: Option<String>,
@@ -1427,6 +1431,8 @@ enum Widget {
         binding: String,
         loading: Box<Widget>,
         error: Option<Box<Widget>>,
+        cancelled: Option<Box<Widget>>,
+        timeout: Option<Box<Widget>>,
         content: Box<Widget>,
     },
     SharedElement {
@@ -2813,6 +2819,10 @@ impl AmeRuntime {
 impl crate::app::App for AmeRuntime {
     fn on_event_loop_ready(&mut self, sender: crate::app::AppEventSender) {
         self.app_event_sender = Some(sender);
+    }
+
+    fn on_task_manager_ready(&mut self, tasks: crate::task::TaskManager) {
+        self.task_manager = Some(tasks);
     }
 
     fn theme(&self) -> crate::theme::Theme {

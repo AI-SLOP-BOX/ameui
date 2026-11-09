@@ -1000,7 +1000,9 @@ pub(super) fn build_node(
                     "timeline playhead and duration must be finite with duration >= 0".to_owned(),
                 ));
             }
-            if !timeline.zoom.is_finite() || timeline.zoom < 0.1 || timeline.zoom > 20_000.0 {
+            if let Some(zoom) = timeline.zoom
+                && (!zoom.is_finite() || zoom < 0.1 || zoom > 20_000.0)
+            {
                 return Err(ViewBuildError::InvalidTree(
                     "timeline zoom must be finite within 0.1..=20000 px/s".to_owned(),
                 ));
@@ -1034,13 +1036,25 @@ pub(super) fn build_node(
             if let Some(action) = timeline.on_scrub.take() {
                 actions.timeline_scrubs.insert(id, action);
             }
+            if let Some(action) = timeline.on_zoom.take() {
+                actions.timeline_zooms.insert(id, action);
+            }
+            if let Some(action) = timeline.on_pan.take() {
+                actions.timeline_pans.insert(id, action);
+            }
+            if let Some(action) = timeline.on_navigation.take() {
+                actions.timeline_navigations.insert(id, action);
+            }
             (
                 ViewKind::Timeline {
                     playhead: timeline.playhead.clamp(0.0, timeline.duration),
                     duration: timeline.duration,
                     height: timeline.height,
                     ruler_height: timeline.ruler_height,
+                    header_indent: timeline.header_indent,
+                    axis: timeline.axis,
                     zoom: timeline.zoom,
+                    offset: timeline.offset,
                     markers: timeline
                         .markers
                         .into_iter()

@@ -5033,8 +5033,11 @@ impl WidgetRenderer {
                 playhead,
                 duration,
                 zoom: declared_zoom,
+                offset: declared_offset,
                 height: declared_height,
                 ruler_height,
+                header_indent,
+                axis,
                 markers,
                 loop_region,
                 selection,
@@ -5044,17 +5047,21 @@ impl WidgetRenderer {
                 let width = bounds.size.width.max(120.0);
                 let total_height = (*declared_height as f32).min(bounds.size.height.max(32.0));
                 let ruler_h = (*ruler_height as f32).min(total_height);
+                let indent_f = (*header_indent as f32).min(width.max(0.0));
+                let timeline_w = (width - indent_f).max(0.0);
                 let navigation = self.timeline_navigation(
                     states,
                     &node.identity,
                     *duration,
-                    width,
+                    timeline_w,
                     *declared_zoom,
+                    *declared_offset,
                 );
                 let zoom = navigation.zoom;
                 let offset = navigation.offset;
-                let time_to_x =
-                    |time: f64| -> f32 { x + ((time - offset) * f64::from(zoom)) as f32 };
+                let time_to_x = |time: f64| -> f32 {
+                    x + indent_f + ((time - offset) * f64::from(zoom)) as f32
+                };
                 let track_top = y + ruler_h;
 
                 // Ruler background and baseline.
@@ -5083,45 +5090,136 @@ impl WidgetRenderer {
                     ),
                 );
 
-                // Adaptive tick spacing: the smallest step whose major label
-                // has room for its text plus margins.
+                // Header indent divider line (if indented)
+                if indent_f > 0.0 {
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.0),
+                        Affine::IDENTITY,
+                        theme.surface_border,
+                        None,
+                        &vello::kurbo::Line::new(
+                            (f64::from(x + indent_f), f64::from(y)),
+                            (f64::from(x + indent_f), f64::from(y + total_height)),
+                        ),
+                    );
+                }
+
+                // Ruler tick spacing and labels.
                 let label_font = self.theme.caption_font_size;
                 let (label_width, min_major_px) = self.timeline_ruler_metrics();
-                let step = timeline_major_tick_step(zoom, min_major_px);
-                let minor_step = step / 5.0;
-                let mut tick_time = (offset / minor_step).floor() * minor_step;
-                while tick_time <= offset + f64::from(width) / f64::from(zoom) {
-                    if tick_time >= 0.0 && tick_time <= *duration {
-                        let tick_x = time_to_x(tick_time);
-                        let is_major = (tick_time / step - (tick_time / step).round()).abs() < 1e-9
-                            && (tick_time / step).round() * step == tick_time;
-                        let tick_top = if is_major { y + 4.0 } else { y + ruler_h - 6.0 };
-                        scene.stroke(
-                            &vello::kurbo::Stroke::new(1.0),
-                            Affine::IDENTITY,
-                            theme.surface_border,
-                            None,
-                            &vello::kurbo::Line::new(
-                                (f64::from(tick_x), f64::from(tick_top)),
-                                (f64::from(tick_x), f64::from(track_top)),
-                            ),
-                        );
-                        if is_major {
-                            let label = format_tick_label(tick_time);
-                            self.draw_text(
-                                scene,
-                                &label,
-                                tick_x + 3.0,
-                                y + 2.0,
-                                label_width + 8.0,
-                                ruler_h - 10.0,
-                                label_font,
-                                theme.secondary_text,
-                                Wrap::None,
-                            );
+
+                match axis {
+                    crate::view::TimelineTimeAxis::Beats {
+                        bpm,
+                        numerator,
+                        denominator,
+                    } => {
+                        let sec_per_beat = 60.0 / bpm.max(1.0);
+                        let beats_per_measure = *numerator as f64;
+                        let sec_per_measure =
+                            sec_per_beat * beats_per_measure * (4.0 / *denominator as f64);
+                        let px_per_measure = sec_per_measure * f64::from(zoom);
+
+                        // Adaptive measure subdivision: whole measures if enough room, or N measures
+                        let measures_step = if px_per_measure >= min_major_px {
+                            1.0
+                        } else {
+                            (min_major_px / px_per_measure.max(1.0)).ceil()
+                        };
+                        let major_step_sec = sec_per_measure * measures_step;
+                        let beat_step_sec = if px_per_measure >= min_major_px * 2.0 {
+                            sec_per_beat
+                        } else {
+                            major_step_sec
+                        };
+
+                        let mut tick_time = (offset / beat_step_sec).floor() * beat_step_sec;
+                        while tick_time <= offset + f64::from(timeline_w) / f64::from(zoom) {
+                            if tick_time >= 0.0 && tick_time <= *duration {
+                                let tick_x = time_to_x(tick_time);
+                                if tick_x >= x + indent_f {
+                                    let measure_num = (tick_time / sec_per_measure).round();
+                                    let is_major =
+                                        (tick_time - measure_num * sec_per_measure).abs() < 1e-6
+                                            && (measure_num % measures_step).abs() < 1e-6;
+                                    let tick_top =
+                                        if is_major { y + 4.0 } else { y + ruler_h - 6.0 };
+                                    scene.stroke(
+                                        &vello::kurbo::Stroke::new(1.0),
+                                        Affine::IDENTITY,
+                                        if is_major {
+                                            theme.secondary_text
+                                        } else {
+                                            theme.surface_border
+                                        },
+                                        None,
+                                        &vello::kurbo::Line::new(
+                                            (f64::from(tick_x), f64::from(tick_top)),
+                                            (f64::from(tick_x), f64::from(track_top)),
+                                        ),
+                                    );
+                                    if is_major {
+                                        let label = format!("{}", measure_num as i64 + 1);
+                                        self.draw_text(
+                                            scene,
+                                            &label,
+                                            tick_x + 3.0,
+                                            y + 2.0,
+                                            label_width + 8.0,
+                                            ruler_h - 10.0,
+                                            label_font,
+                                            theme.secondary_text,
+                                            Wrap::None,
+                                        );
+                                    }
+                                }
+                            }
+                            tick_time += beat_step_sec;
                         }
                     }
-                    tick_time += minor_step;
+                    crate::view::TimelineTimeAxis::Seconds => {
+                        let step = timeline_major_tick_step(zoom, min_major_px);
+                        let minor_step = step / 5.0;
+                        let mut tick_time = (offset / minor_step).floor() * minor_step;
+                        while tick_time <= offset + f64::from(timeline_w) / f64::from(zoom) {
+                            if tick_time >= 0.0 && tick_time <= *duration {
+                                let tick_x = time_to_x(tick_time);
+                                if tick_x >= x + indent_f {
+                                    let is_major = (tick_time / step - (tick_time / step).round())
+                                        .abs()
+                                        < 1e-9
+                                        && (tick_time / step).round() * step == tick_time;
+                                    let tick_top =
+                                        if is_major { y + 4.0 } else { y + ruler_h - 6.0 };
+                                    scene.stroke(
+                                        &vello::kurbo::Stroke::new(1.0),
+                                        Affine::IDENTITY,
+                                        theme.surface_border,
+                                        None,
+                                        &vello::kurbo::Line::new(
+                                            (f64::from(tick_x), f64::from(tick_top)),
+                                            (f64::from(tick_x), f64::from(track_top)),
+                                        ),
+                                    );
+                                    if is_major {
+                                        let label = format_tick_label(tick_time);
+                                        self.draw_text(
+                                            scene,
+                                            &label,
+                                            tick_x + 3.0,
+                                            y + 2.0,
+                                            label_width + 8.0,
+                                            ruler_h - 10.0,
+                                            label_font,
+                                            theme.secondary_text,
+                                            Wrap::None,
+                                        );
+                                    }
+                                }
+                            }
+                            tick_time += minor_step;
+                        }
+                    }
                 }
 
                 // Track background.
@@ -5234,7 +5332,7 @@ impl WidgetRenderer {
                         &focus,
                     );
                 }
-                let head_x = time_to_x(*playhead).clamp(x, x + width);
+                let head_x = time_to_x(*playhead).clamp(x + indent_f, x + width);
                 scene.stroke(
                     &vello::kurbo::Stroke::new(1.5),
                     Affine::IDENTITY,
@@ -5265,6 +5363,9 @@ impl WidgetRenderer {
                         playhead: *playhead,
                         duration: *duration,
                         zoom: *declared_zoom,
+                        offset: *declared_offset,
+                        header_indent: indent_f,
+                        axis: *axis,
                         x,
                         y,
                         width,

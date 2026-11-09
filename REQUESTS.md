@@ -207,8 +207,10 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - **TimelineView のマーカー/選択の編集イベント:** marker の追加・削除・ドラッグ、
   loop region / selection のドラッグ操作をホストへ通知する経路がほしい（現状は表示のみ）。
   DAW のマーカー編集、映像の入出点編集に共通で要る。
-- **TimelineView の拍/小節グリッド:** seconds 軸に加え、拍・小節の刻み（BPM/拍子指定）を
+- ✅ **TimelineView の拍/小節グリッド:** seconds 軸に加え、拍・小節の刻み（BPM/拍子指定）を
   宣言できると、音楽シーケンサ系ホストがそのまま使える。DAW/VFX/汎用チャート共通。
+  `TimelineTimeAxis::Beats { bpm, numerator, denominator }`、および `.ame` DSL の
+  `bpm:` / `time_signature:` オプションとして実装完了。
 
 ## 2026-11-09 追加その7：Hirari から、TimelineView 採用を止めている残り（pt.6 への追補）
 
@@ -216,14 +218,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 > ただし Hirari は今のところ TimelineView を採用できない。原因は秒軸のみの設計と zoom が未制御であること。
 > 以下は「この3つが来れば arrange ルーラーの置換 slice を起こせる」という採用条件。
 
-- **拍/小節軸（再掲、pt.6 項目3の具体化）:** TimelineView は秒軸のみで、テンポ変化のある DAW の arrange（拍ベース）に載せると小節位置がずれます。
-  `BPM`＋拍子（分子/分母）、またはテンポマップを宣言でき、ruler tick が拍/小節で引けるようになってほしい。
-  DAW だけでなくフィットネス/音楽系の時間軸一般にも刺さるはず。
-- **zoom の完全制御化:** `offset()` は controlled だが `zoom()` は initial 扱い。ホストの toolbar（FIT/+/−）から
-  ズームを操作できないと、node-scoped の保存状態と builder 値が喧嘩をします。`zoom_if` 等の形で offset と同じ対称の制御がほしい。
-- **ruler とホスト Canvas の座標一致:** Hirari の arrange は左に 104px の lane-header 列があり、ruler はその右から始まります。
-  TimelineView の ruler とホスト Canvas の tick がピクセル単位で一致するには、ruler の開始 x（header indent）を
-  宣言できると助かる。現状のまま Canvas の上に TimelineView を載せると二重描画になる。
+- ✅ **拍/小節軸（再掲、pt.6 項目3の具体化）:** `TimelineView::beats(bpm)` / `time_signature(bpm, num, denom)`、
+  および `.ame` DSL の `bpm: Float`, `time_signature: "4/4"` を実装。BPMと拍子に基づく小節番号（1, 2, 3...）および拍単位の適応ルーラー目盛りを描画。
+- ✅ **zoom の完全制御化:** `TimelineView::zoom_if(Option<f32>)` を実装。ホスト側（toolbar FIT/+/−）が
+  明示的にズーム値を指定した際は、ViewStateStore の内部状態を上書きして完全制御。
+- ✅ **ruler とホスト Canvas の座標一致:** `TimelineView::header_indent(u32)` および DSL `header_indent: u32` を実装。
+  Hirari の 104px 等の lane-header 列に合わせて、ruler tick・小節グリッド・プレイヘッドの基準開始 x 座標を完全にシフト可能に。
 - **マーカー/ループ/選択の編集イベント（pt.6 項目2の再掲）:** DAW のマーカー編集操作の観点から引き続き優先度高。
 
 ## 2026-11-09 所感（pt.6 項目1の採用検証）

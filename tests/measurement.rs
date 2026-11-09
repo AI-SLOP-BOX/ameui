@@ -1486,3 +1486,139 @@ app Session {
         "the diagnostic must name the range constraint: {error:?}"
     );
 }
+
+#[test]
+fn timeline_navigation_callbacks_fire_on_scroll_and_pan() {
+    use std::sync::{Arc, Mutex};
+
+    let zoom_received = Arc::new(Mutex::new(Vec::<f32>::new()));
+    let pan_received = Arc::new(Mutex::new(Vec::<f64>::new()));
+    let nav_received = Arc::new(Mutex::new(Vec::<(f32, f64)>::new()));
+
+    let z_clone = Arc::clone(&zoom_received);
+    let p_clone = Arc::clone(&pan_received);
+    let n_clone = Arc::clone(&nav_received);
+
+    struct SimpleApp {
+        z: Arc<Mutex<Vec<f32>>>,
+        p: Arc<Mutex<Vec<f64>>>,
+        n: Arc<Mutex<Vec<(f32, f64)>>>,
+    }
+
+    impl App for SimpleApp {
+        fn view(&mut self) -> View {
+            let z = Arc::clone(&self.z);
+            let p = Arc::clone(&self.p);
+            let n = Arc::clone(&self.n);
+            View::Timeline(
+                ame_ui::view::TimelineView::new(0.0, 100.0, 96)
+                    .offset(5.0)
+                    .on_zoom(move |val| z.lock().unwrap().push(val))
+                    .on_pan(move |val| p.lock().unwrap().push(val))
+                    .on_navigation(move |z_val, p_val| n.lock().unwrap().push((z_val, p_val))),
+            )
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        SimpleApp {
+            z: z_clone,
+            p: p_clone,
+            n: n_clone,
+        },
+        Viewport {
+            width: 500,
+            height: 300,
+        },
+    )
+    .unwrap();
+
+    let timeline = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::Timeline { .. })
+    })
+    .expect("timeline should exist");
+    let bounds = harness.layout_metrics(timeline).unwrap().bounds;
+    let slot_x = f64::from(bounds[0]);
+    let center_y = f64::from(bounds[1] + 60.0);
+
+    // Pan via wheel scrolling
+    assert!(
+        harness
+            .scroll_timeline_at(slot_x + 30.0, center_y, -60.0, 0.0, false)
+            .unwrap(),
+        "timeline must consume plain wheel"
+    );
+
+    assert!(
+        !pan_received.lock().unwrap().is_empty(),
+        "on_pan callback must fire"
+    );
+    assert!(
+        !nav_received.lock().unwrap().is_empty(),
+        "on_navigation callback must fire"
+    );
+
+    // Zoom via modifier wheel
+    assert!(
+        harness
+            .scroll_timeline_at(slot_x + 30.0, center_y, 0.0, -80.0, true)
+            .unwrap(),
+        "timeline must consume zoom wheel"
+    );
+
+    assert!(
+        !zoom_received.lock().unwrap().is_empty(),
+        "on_zoom callback must fire"
+    );
+}
+
+#[test]
+fn timeline_beats_axis_and_header_indent_render_aligned_ticks() {
+    let source = r#"
+app Arranger {
+  window { title: "Arranger" size: 640, 300 min_size: 320, 240 }
+  bind playhead: Float = 0.0;
+  view {
+    Timeline(playhead, duration: 60, height: 96, header_indent: 104, bpm: 120.0, time_signature: "4/4")
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("arranger.ame", source).unwrap()),
+        Viewport {
+            width: 640,
+            height: 300,
+        },
+    )
+    .unwrap();
+
+    let timeline = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::Timeline { .. })
+    })
+    .expect("timeline should exist");
+    let bounds = harness.layout_metrics(timeline).unwrap().bounds;
+    let slot_x = f64::from(bounds[0]);
+    let ruler_y = f64::from(bounds[1] + 10.0);
+
+    // Clicking at slot_x + 104px (the exact header indent) should seek to playhead 0.0s.
+    harness.click_at(slot_x + 104.0, ruler_y).unwrap();
+    let playhead = match harness.app().0.state("playhead").cloned() {
+        Some(ame_ui::lang::Value::Float(value)) => value,
+        other => panic!("playhead should be a Float, got {other:?}"),
+    };
+    assert!(
+        playhead.abs() < 1e-4,
+        "playhead at header_indent (104px) must be 0.0s: {playhead}"
+    );
+
+    // At 60px/s zoom (default), 1s later corresponds to 60px past the indent (104 + 60 = 164px).
+    harness.click_at(slot_x + 164.0, ruler_y).unwrap();
+    let playhead = match harness.app().0.state("playhead").cloned() {
+        Some(ame_ui::lang::Value::Float(value)) => value,
+        other => panic!("playhead should be a Float, got {other:?}"),
+    };
+    assert!(
+        (playhead - 1.0).abs() < 0.05,
+        "playhead at 104 + 60px must be ~1.0s: {playhead}"
+    );
+}

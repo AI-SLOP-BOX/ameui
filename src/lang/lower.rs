@@ -814,7 +814,11 @@ pub(super) fn lower_widget(
             duration,
             height,
             ruler_height,
+            header_indent,
+            bpm,
+            time_signature,
             zoom,
+            offset,
             markers,
             loop_start,
             loop_end,
@@ -851,9 +855,44 @@ pub(super) fn lower_widget(
                             "Timeline zoom must be within 0.1..=20000 px/s, got {zoom}"
                         ));
                     }
-                    *zoom as f32
+                    Some(*zoom as f32)
                 }
-                None => crate::view::DEFAULT_TIMELINE_ZOOM,
+                None => None,
+            };
+            let offset_val = match offset {
+                Some(name) => match states.get(name) {
+                    Some(Value::Float(offset_f)) => {
+                        if !offset_f.is_finite() || *offset_f < 0.0 {
+                            return Err(format!(
+                                "Timeline offset must be finite and >= 0, got {offset_f}"
+                            ));
+                        }
+                        Some(*offset_f)
+                    }
+                    Some(Value::Optional(None)) => None,
+                    Some(Value::Optional(Some(boxed))) => match boxed.as_ref() {
+                        Value::Float(offset_f) => {
+                            if !offset_f.is_finite() || *offset_f < 0.0 {
+                                return Err(format!(
+                                    "Timeline offset must be finite and >= 0, got {offset_f}"
+                                ));
+                            }
+                            Some(*offset_f)
+                        }
+                        other => {
+                            return Err(format!(
+                                "Timeline offset binding `{name}` must contain Float, got {other:?}"
+                            ));
+                        }
+                    },
+                    Some(other) => {
+                        return Err(format!(
+                            "Timeline offset binding `{name}` must be Float or Optional<Float>, got {other:?}"
+                        ));
+                    }
+                    None => None,
+                },
+                None => None,
             };
             let timeline_markers = match markers {
                 Some(name) => {
@@ -937,19 +976,30 @@ pub(super) fn lower_widget(
             let action = action
                 .clone()
                 .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
-            View::Timeline(
-                crate::view::TimelineView::new(
-                    if playhead.is_finite() { *playhead } else { 0.0 },
-                    *duration,
-                    height.unwrap_or(96),
-                )
-                .ruler_height(ruler_height.unwrap_or(crate::view::DEFAULT_TIMELINE_RULER_HEIGHT))
-                .zoom(zoom)
-                .markers(timeline_markers)
-                .loop_region_if(loop_region)
-                .selection_if(selection)
-                .action_id(action),
+            let mut timeline_view = crate::view::TimelineView::new(
+                if playhead.is_finite() { *playhead } else { 0.0 },
+                *duration,
+                height.unwrap_or(96),
             )
+            .ruler_height(ruler_height.unwrap_or(crate::view::DEFAULT_TIMELINE_RULER_HEIGHT))
+            .zoom_if(zoom)
+            .offset_if(offset_val)
+            .markers(timeline_markers)
+            .loop_region_if(loop_region)
+            .selection_if(selection)
+            .action_id(action);
+
+            if let Some(indent) = header_indent {
+                timeline_view = timeline_view.header_indent(*indent);
+            }
+            if let Some(bpm_val) = bpm {
+                if let Some((num, denom)) = time_signature {
+                    timeline_view = timeline_view.time_signature(*bpm_val, *num, *denom);
+                } else {
+                    timeline_view = timeline_view.beats(*bpm_val);
+                }
+            }
+            View::Timeline(timeline_view)
         }
         Widget::Stepper {
             binding,
@@ -2566,15 +2616,33 @@ pub(super) fn lower_widget(
             binding,
             loading,
             error,
+            cancelled,
+            timeout,
             content,
         } => {
-            // Evaluates loading/error/content based on status binding if present
+            // Evaluates loading/error/cancelled/timeout/content based on status binding if present
             if let Some(val) = states.get(binding) {
                 let status_str = val.display();
                 if status_str == "loading" {
                     lower_widget(loading, states, components, component_stack)?
                 } else if status_str == "error" && error.is_some() {
                     lower_widget(error.as_ref().unwrap(), states, components, component_stack)?
+                } else if (status_str == "cancelled" || status_str == "canceled")
+                    && cancelled.is_some()
+                {
+                    lower_widget(
+                        cancelled.as_ref().unwrap(),
+                        states,
+                        components,
+                        component_stack,
+                    )?
+                } else if status_str == "timeout" && timeout.is_some() {
+                    lower_widget(
+                        timeout.as_ref().unwrap(),
+                        states,
+                        components,
+                        component_stack,
+                    )?
                 } else {
                     lower_widget(content, states, components, component_stack)?
                 }
@@ -3574,7 +3642,11 @@ pub(super) fn validate_widget(
             duration,
             height,
             ruler_height,
+            header_indent,
+            bpm,
+            time_signature,
             zoom,
+            offset,
             markers,
             loop_start,
             loop_end,
@@ -3611,12 +3683,45 @@ pub(super) fn validate_widget(
                     "Timeline ruler_height must be within 16..=96, got {ruler_height}"
                 ));
             }
+            if let Some(indent) = header_indent
+                && *indent > 2048
+            {
+                return Err(format!(
+                    "Timeline header_indent must be <= 2048, got {indent}"
+                ));
+            }
+            if let Some(bpm_val) = bpm
+                && (!bpm_val.is_finite() || *bpm_val < 1.0 || *bpm_val > 1000.0)
+            {
+                return Err(format!(
+                    "Timeline bpm must be finite within 1.0..=1000.0, got {bpm_val}"
+                ));
+            }
+            if let Some((num, denom)) = time_signature
+                && (*num < 1 || *num > 64 || *denom < 1 || *denom > 64)
+            {
+                return Err(format!(
+                    "Timeline time_signature must have numerator and denominator within 1..=64, got {num}/{denom}"
+                ));
+            }
             if let Some(zoom) = zoom
                 && (!zoom.is_finite() || !(0.1..=20_000.0).contains(zoom))
             {
                 return Err(format!(
                     "Timeline zoom must be within 0.1..=20000 px/s, got {zoom}"
                 ));
+            }
+            if let Some(offset) = offset {
+                match state_types.get(offset) {
+                    Some(AmeType::Float) | Some(AmeType::Optional(ScalarType::Float)) => {}
+                    Some(other) => {
+                        return Err(format!(
+                            "Timeline offset binding `{offset}` must be a Float or Optional<Float>, got {other:?}"
+                        ));
+                    }
+                    None if bindings.contains(offset) => {}
+                    None => return Err(format!("unknown Timeline offset binding `{offset}`")),
+                }
             }
             if let Some(name) = markers {
                 match collection_types.get(name) {
@@ -4543,6 +4648,8 @@ pub(super) fn validate_widget(
             binding,
             loading,
             error,
+            cancelled,
+            timeout,
             content,
         } => {
             if !state_types.contains_key(binding) && !bindings.contains(binding) {
@@ -4563,6 +4670,34 @@ pub(super) fn validate_widget(
             if let Some(err_widget) = error {
                 validate_widget(
                     err_widget,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+            if let Some(canc_widget) = cancelled {
+                validate_widget(
+                    canc_widget,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+            if let Some(tout_widget) = timeout {
+                validate_widget(
+                    tout_widget,
                     state_types,
                     actions,
                     host_actions,
