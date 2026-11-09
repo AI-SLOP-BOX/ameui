@@ -5262,6 +5262,39 @@ impl Parser {
                     searchable,
                 })
             }
+            "Diff" => {
+                let take_source = |parser: &mut Parser,
+                                   label: &str|
+                 -> Result<DiffSource, crate::lang::Diagnostic> {
+                    if matches!(parser.current().kind, TokenKind::String(_)) {
+                        Ok(DiffSource::Template(parser.take_string(label)?))
+                    } else {
+                        Ok(DiffSource::Expression(parser.parse_expression()?))
+                    }
+                };
+                self.expect_symbol('(')?;
+                let old = take_source(self, "diff old text template")?;
+                self.expect_symbol(',')?;
+                let new = take_source(self, "diff new text template")?;
+                let mut mode = None;
+                if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("mode")?;
+                    self.expect_symbol(':')?;
+                    let name = self.take_ident("diff mode")?;
+                    mode = Some(match name.as_str() {
+                        "split" => crate::view::DiffMode::Split,
+                        "unified" => crate::view::DiffMode::Unified,
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown diff mode `{other}`; expected split or unified"
+                            )));
+                        }
+                    });
+                }
+                self.expect_symbol(')')?;
+                Ok(Widget::Diff { old, new, mode })
+            }
             "CommandPalette" => {
                 self.expect_symbol('(')?;
                 self.expect_keyword("action")?;

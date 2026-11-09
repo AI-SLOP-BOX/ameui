@@ -34,9 +34,10 @@ use crate::{
     app::WindowConfig,
     view::{
         AnimationSpec, ButtonSize, ButtonTone, ButtonView, CheckboxView, CommandEntry,
-        CrossAlignment, DragValueView, Easing, EdgeInsets, ImageFit, NodePath, SelectOption,
-        SelectView, SliderView, StableKey, StackAxis, StepperView, TextAreaView, TextContrast,
-        TextFieldView, TextRole, TextSpan, TextSpanStyle, TextWeight, View, ViewKind, ViewTree,
+        CrossAlignment, DiffMode, DragValueView, Easing, EdgeInsets, ImageFit, NodePath,
+        SelectOption, SelectView, SliderView, StableKey, StackAxis, StepperView, TextAreaView,
+        TextContrast, TextFieldView, TextRole, TextSpan, TextSpanStyle, TextWeight, View, ViewKind,
+        ViewTree,
     },
 };
 use notify::{RecursiveMode, Watcher};
@@ -959,6 +960,13 @@ struct ShortcutBindingsFile {
     bindings: std::collections::BTreeMap<String, String>,
 }
 
+/// One side of a `Diff` widget: a literal template or a runtime expression.
+#[derive(Debug, Clone)]
+pub(super) enum DiffSource {
+    Template(String),
+    Expression(Expr),
+}
+
 #[derive(Debug, Clone)]
 enum Widget {
     Canvas(String),
@@ -1269,6 +1277,11 @@ enum Widget {
         commands: Vec<CommandEntry>,
         action: String,
         placeholder: Option<String>,
+    },
+    Diff {
+        old: DiffSource,
+        new: DiffSource,
+        mode: Option<DiffMode>,
     },
     Tabs {
         binding: String,

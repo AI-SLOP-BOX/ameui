@@ -1387,6 +1387,116 @@
           ]
         }
       }
+    },
+    {
+      "name": "valid_diff_split",
+      "valid": true,
+      "input": {
+        "version": 69,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "diff",
+                "value": {
+                  "rows": [
+                    {
+                      "type": "equal",
+                      "old_number": 1,
+                      "new_number": 1,
+                      "text": "fn main() {"
+                    },
+                    {
+                      "type": "delete",
+                      "old_number": 2,
+                      "line": {
+                        "text": "    let count = 0;"
+                      }
+                    },
+                    {
+                      "type": "insert",
+                      "new_number": 2,
+                      "line": {
+                        "text": "    let count = 1;",
+                        "highlights": [
+                          [
+                            14,
+                            1
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "type": "equal",
+                      "old_number": 3,
+                      "new_number": 3,
+                      "text": "}"
+                    }
+                  ],
+                  "mode": "split"
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_diff_unknown_row_type",
+      "valid": false,
+      "input": {
+        "version": 69,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "diff",
+                "value": {
+                  "rows": [
+                    {
+                      "type": "moved"
+                    }
+                  ]
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
     }
   ]
 }

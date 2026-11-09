@@ -1210,6 +1210,20 @@ pub(super) fn build_node(
                 Vec::new(),
             )
         }
+        View::Diff(diff) => {
+            if diff.rows.len() > 20_000 {
+                return Err(ViewBuildError::InvalidTree(
+                    "diffs must contain at most 20000 rows".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Diff {
+                    rows: diff.rows,
+                    mode: diff.mode,
+                },
+                Vec::new(),
+            )
+        }
         View::Svg {
             source,
             width,

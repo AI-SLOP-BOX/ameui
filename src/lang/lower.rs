@@ -1434,6 +1434,25 @@ pub(super) fn lower_widget(
                     .searchable(*searchable),
             )
         }
+        Widget::Diff { old, new, mode } => {
+            let resolve = |source: &DiffSource| -> Result<String, String> {
+                match source {
+                    DiffSource::Template(template) => {
+                        render_template(template, states).map_err(|error| error.to_string())
+                    }
+                    DiffSource::Expression(expression) => {
+                        Ok(evaluate(expression, states)?.display())
+                    }
+                }
+            };
+            let old_text = resolve(old)?;
+            let new_text = resolve(new)?;
+            let rows = crate::view::compute_diff_rows(&old_text, &new_text)?;
+            View::Diff(crate::view::DiffView {
+                rows,
+                mode: mode.unwrap_or_default(),
+            })
+        }
         Widget::CommandPalette {
             commands,
             action,
@@ -4158,6 +4177,22 @@ pub(super) fn validate_widget(
                 return Err("Select option labels must contain 1–1024 characters".to_owned());
             }
         }
+        Widget::Diff { old, new, mode: _ } => match (old, new) {
+            (DiffSource::Template(old), DiffSource::Template(new)) => {
+                validate_template(old, state_types)?;
+                validate_template(new, state_types)?;
+            }
+            (DiffSource::Expression(old), DiffSource::Expression(new)) => {
+                for expression in [old, new] {
+                    if check_expression(expression, state_types)? == AmeType::ListRecord {
+                        return Err("Diff expressions must produce scalar values".to_owned());
+                    }
+                }
+            }
+            _ => {
+                return Err("Diff sides must both be templates or both be expressions".to_owned());
+            }
+        },
         Widget::CommandPalette {
             commands,
             action,

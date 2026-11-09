@@ -2076,3 +2076,64 @@ app Tools {
         other => panic!("expected a command palette, got {other:?}"),
     }
 }
+
+#[test]
+fn diff_dsl_lowers_resolves_rows_and_paints_both_modes() {
+    use ame_ui::view::DiffRow;
+    let source = r#"
+app Patch {
+  window { title: "Patch" size: 720, 480 min_size: 320, 240 }
+  bind old_text: String = "fn main() {\n    let count = 0;\n}";
+  bind new_text: String = "fn main() {\n    let count = 1;\n}";
+  view {
+    VStack(spacing: 8) {
+      Diff(old_text, new_text, mode: split)
+      Diff(old_text, new_text, mode: unified)
+    }
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("patch.ame", source).unwrap()),
+        Viewport {
+            width: 720,
+            height: 480,
+        },
+    )
+    .unwrap();
+    let diffs = collect_kinds(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::Diff { .. })
+    });
+    assert_eq!(diffs.len(), 2, "both modes must lower");
+    for id in diffs {
+        let node = harness.tree().node(id).unwrap();
+        match &node.kind {
+            ViewKind::Diff { rows, .. } => {
+                assert_eq!(rows.len(), 4, "equal, delete, insert, equal: {rows:?}");
+                assert!(
+                    rows.iter().any(|row| matches!(
+                        row,
+                        DiffRow::Insert { line, .. }
+                            if !line.highlights.is_empty()
+                    )),
+                    "the changed word must carry a highlight"
+                );
+            }
+            other => panic!("expected diff, got {other:?}"),
+        }
+    }
+    // Both modes must paint without errors in headless rendering.
+    harness.refresh().unwrap();
+}
+
+/// Collects every node whose kind satisfies `predicate`, in tree order.
+fn collect_kinds(node: &ViewNode, predicate: fn(&ViewKind) -> bool) -> Vec<ame_ui::view::ViewId> {
+    let mut found = Vec::new();
+    if predicate(&node.kind) {
+        found.push(node.id);
+    }
+    for child in &node.children {
+        found.extend(collect_kinds(child, predicate));
+    }
+    found
+}

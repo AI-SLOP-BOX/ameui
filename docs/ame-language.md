@@ -261,6 +261,7 @@ option        = "Option" "(" string "," string ")"
 command-palette = "CommandPalette" "(" "action" ":" identifier
                   ["," "placeholder" ":" string] ")" "{" command+ "}"
 command       = "Command" "(" string "," string ["," "hint" ":" string] ")"
+diff          = "Diff" "(" string "," string ["," "mode" ":" ("split" | "unified")] ")"
 tabs          = "Tabs" "(" identifier "," "action" ":" identifier ")" "{" tab+ "}"
 tab           = "Tab" "(" string "," string ")" "{" widget* "}"
 navigation-item = "NavigationItem" "(" string "," "width" ":" expression
@@ -588,6 +589,16 @@ can opt into key bindings through `App::on_shortcut`.
   bindings. `placeholder:` customizes the empty-query prompt; commands accept
   1–1024 entries with unique IDs (1–256 characters), labels (1–1024
   characters), and optional right-aligned hints (1–256 characters).
+  `Diff(old_text, new_text)` renders a read-only text diff between two
+  template or expression strings. Rows are resolved once per rebuild with a
+  line-level LCS plus word-level highlight spans for replaced lines, so
+  repaints and hosts never re-run the diff. Line numbers are guttered,
+  deletions tint the old side, insertions tint the new side, and changed
+  words get a stronger tint. `mode: split` (default) draws two synchronized
+  columns; `mode: unified` draws a single `-`/`+` column. Inputs are limited
+  to 5,000 lines and 1,000,000 characters per side; larger changes fall back
+  to positional block alignment without inner matching. Wrap it in a
+  ScrollView for long diffs.
   `SplitPane(Horizontal, inspector_ratio, action: inspector_resized) { ... }.animate(duration_ms: 250, easing: ease_out)`
   takes exactly two children and a Float binding in the range 0.05–0.95. Drag
   the divider to emit the new numeric ratio; the host accepts it by updating

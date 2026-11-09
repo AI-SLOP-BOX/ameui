@@ -7237,6 +7237,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
         ViewKind::ColorPicker { .. } => "ColorPicker",
         ViewKind::Select { .. } => "Select",
         ViewKind::CommandPalette { .. } => "CommandPalette",
+        ViewKind::Diff { .. } => "Diff",
         ViewKind::Svg { .. } => "Svg",
         ViewKind::Image { .. } => "Image",
         ViewKind::AssetImage { .. } => "AssetImage",

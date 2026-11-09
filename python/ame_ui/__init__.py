@@ -556,7 +556,7 @@ def validate_tree(tree: Any) -> None:
     leaves = {
         "spacer", "text", "title", "caption", "text_sized", "progress_bar", "slider",
         "svg", "image", "asset_image", "button", "checkbox", "text_field", "text_area",
-        "stepper", "pagination", "badge", "timeline", "command_palette",
+        "stepper", "pagination", "badge", "timeline", "command_palette", "diff",
     }
 
     def require_mapping(value: Any, expected: set[str], label: str) -> dict[str, Any]:
@@ -873,6 +873,45 @@ def validate_tree(tree: Any) -> None:
             if "placeholder" in value and (not isinstance(value["placeholder"], str) or not 1 <= len(value["placeholder"]) <= 256):
                 raise ValueError("command palette placeholder must contain 1–256 characters")
             action_fields(value, {"action_id"})
+        elif kind == "diff":
+            value = optional_fields(value, {"rows"}, {"mode"}, "diff value")
+            if "mode" in value and value["mode"] not in ("split", "unified"):
+                raise ValueError("diff mode must be split or unified")
+            rows = value["rows"]
+            if not isinstance(rows, list) or len(rows) > 20000:
+                raise ValueError("diff rows must be a list of at most 20000 entries")
+            for row in rows:
+                if not isinstance(row, dict) or "type" not in row:
+                    raise ValueError("each diff row must be a tagged object")
+                row_type = row["type"]
+                if row_type == "equal":
+                    if set(row) != {"type", "old_number", "new_number", "text"}:
+                        raise ValueError("diff equal rows must contain exactly type, old_number, new_number, and text")
+                    safe_dimension(row["old_number"], "diff old_number", 1, 4_294_967_295)
+                    safe_dimension(row["new_number"], "diff new_number", 1, 4_294_967_295)
+                    if not isinstance(row["text"], str):
+                        raise ValueError("diff equal row text must be a string")
+                elif row_type in ("insert", "delete"):
+                    number_key = "new_number" if row_type == "insert" else "old_number"
+                    if set(row) != {"type", number_key, "line"}:
+                        raise ValueError(f"diff {row_type} rows must contain exactly type, {number_key}, and line")
+                    safe_dimension(row[number_key], f"diff {number_key}", 1, 4_294_967_295)
+                    line = row["line"]
+                    if not isinstance(line, dict) or not {"text"}.issubset(line) or not set(line) <= {"text", "highlights"}:
+                        raise ValueError(f"diff {row_type} line must contain text and optional highlights")
+                    if not isinstance(line["text"], str):
+                        raise ValueError(f"diff {row_type} line text must be a string")
+                    if "highlights" in line:
+                        highlights = line["highlights"]
+                        if not isinstance(highlights, list):
+                            raise ValueError(f"diff {row_type} highlights must be a list of [start, len] pairs")
+                        for span in highlights:
+                            if not isinstance(span, list) or len(span) != 2 or any(type(v) is not int for v in span):
+                                raise ValueError(f"diff {row_type} highlight spans must be [start, len] integer pairs")
+                            safe_dimension(span[0], f"diff {row_type} highlight start", 0, 4_294_967_295)
+                            safe_dimension(span[1], f"diff {row_type} highlight len", 1, 4_294_967_295)
+                else:
+                    raise ValueError("diff row type must be equal, insert, or delete")
 
     def lower(node: Any, expected_path: tuple[tuple[str, Any], ...]) -> None:
         if not isinstance(node, dict) or set(node) != {"id", "identity", "kind", "children"}:

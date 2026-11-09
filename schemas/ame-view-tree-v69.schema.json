@@ -1161,6 +1161,166 @@
           ],
           "properties": {
             "type": {
+              "const": "diff"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "rows"
+              ],
+              "properties": {
+                "rows": {
+                  "type": "array",
+                  "maxItems": 20000,
+                  "items": {
+                    "type": "object",
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "old_number",
+                          "new_number",
+                          "text"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "equal"
+                          },
+                          "old_number": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "new_number": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "new_number",
+                          "line"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "insert"
+                          },
+                          "new_number": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "line": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "text"
+                            ],
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              },
+                              "highlights": {
+                                "type": "array",
+                                "items": {
+                                  "type": "array",
+                                  "prefixItems": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  ],
+                                  "minItems": 2,
+                                  "maxItems": 2
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "old_number",
+                          "line"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "delete"
+                          },
+                          "old_number": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "line": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "text"
+                            ],
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              },
+                              "highlights": {
+                                "type": "array",
+                                "items": {
+                                  "type": "array",
+                                  "prefixItems": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  ],
+                                  "minItems": 2,
+                                  "maxItems": 2
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "mode": {
+                  "enum": [
+                    "split",
+                    "unified"
+                  ]
+                }
+              }
+            }
+          },
+          "description": "Read-only text diff with resolved rows (equal/insert/delete) and word-level highlight spans; rendered side-by-side or unified."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
               "const": "button"
             },
             "value": {

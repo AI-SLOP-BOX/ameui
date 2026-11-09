@@ -717,3 +717,61 @@ fn command_palette_builds_matches_schema_and_round_trips() {
     assert_eq!(palette["commands"][0]["hint"], "⌘S");
     assert!(palette["commands"][1].get("hint").is_none());
 }
+
+#[test]
+fn compute_diff_rows_pairs_replacements_and_round_trips() {
+    let old = "fn main() {\n    let count = 0;\n}\n";
+    let new = "fn main() {\n    let count = 1;\n    println!(\"{count}\");\n}\n";
+    let rows = view::compute_diff_rows(old, new).expect("diff computes");
+    assert_eq!(
+        rows,
+        vec![
+            view::DiffRow::Equal {
+                old_number: 1,
+                new_number: 1,
+                text: "fn main() {".to_owned()
+            },
+            view::DiffRow::Delete {
+                old_number: 2,
+                line: view::DiffLine {
+                    text: "    let count = 0;".to_owned(),
+                    highlights: Vec::new(),
+                },
+            },
+            view::DiffRow::Insert {
+                new_number: 2,
+                line: view::DiffLine {
+                    text: "    let count = 1;".to_owned(),
+                    // Only the changed word ("1;") carries a highlight span.
+                    highlights: vec![(16, 2)],
+                },
+            },
+            view::DiffRow::Insert {
+                new_number: 3,
+                line: view::DiffLine {
+                    text: "    println!(\"{count}\");".to_owned(),
+                    highlights: Vec::new(),
+                },
+            },
+            view::DiffRow::Equal {
+                old_number: 3,
+                new_number: 4,
+                text: "}".to_owned()
+            },
+        ]
+    );
+
+    let tree = View::Diff(view::DiffView::new(rows.clone()).unified())
+        .build()
+        .expect("diff builds")
+        .tree;
+    validate_schema(&tree);
+    let json = serde_json::to_string(&tree).expect("tree serializes");
+    let restored: ViewTree = serde_json::from_str(&json).expect("tree deserializes");
+    assert_eq!(restored, tree);
+
+    assert!(
+        view::compute_diff_rows(&"a\n".repeat(5001), "b").is_err(),
+        "line-count limits must be enforced"
+    );
+}
