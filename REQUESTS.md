@@ -230,3 +230,22 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 - WIP（`on_zoom` / `on_pan` / `on_navigation` / `offset`）は Hirari の `cargo check --features ameui` でコンパイル確認済み。
   しばらくマージしない場合は、Hirari 側で path 依存のまま追従するか、スタブ切り替えを検討する。早期マージ歓迎。
+
+## 2026-11-09 追加その8：Hirari から、TimelineView の「beats ドメイン」化
+
+> pt.6/pt.7 は実装済みで、API 的には採用条件を満たしている。ただし Hirari の arrange ルーラーは置換できない。
+> 理由: 現状の Beats モードは「秒軸の上に BPM から導いた拍・小節の tick を打つ」設計で、playhead / duration / zoom / offset /
+> markers / loop はすべて秒単位。Hirari の arrange は拍単位（テンポマップで beats↔samples を正確に変換）で、
+> テンポ変化のあるプロジェクトでは ruler の小節位置が Canvas の拍グリッドからずれます。
+> Hirari 側でテストした結論: playhead 等だけテンポマップで正確に変換しても、ruler tick の配置が constant-BPM 由来のため
+> 同期しない。DAW ルーラーはミュージカルポジションの真実を担うので、このずれは致命的。
+
+- **TimelineView の beats ドメイン化:** playhead / duration / zoom（px/beat）/ offset（beat）/ markers / loop を拍単位で扱う
+  モードがほしい。tick 計算も拍空間で（テンポに依存せず）。テンポは音声変換（seconds 表示が必要な箇所）にだけ使う。
+  秒軸モードと排他に、拍軸モードを並列実装できるのが理想。
+- **（当面の回避策）** Hirari は自前ルーラーを維持し、TimelineView の採用を保留します。beats ドメインが来れば slice で置換します。
+
+## 2026-11-09 追加その9：Hirari から、TimelineView の操作イベント
+
+- **マーカー/ループ/選択の編集イベント（pt.6 項目2、pt.7 からの再掲）:** マーカーの追加・削除・ドラッグ、
+  loop region / selection のドラッグをホストへ通知する経路がほしい（現状は表示のみ）。
