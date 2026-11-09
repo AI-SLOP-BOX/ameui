@@ -73,7 +73,10 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - **Resizable Dock / SplitPane の保存・復元**: snap / collapse / 永続化まで含む汎用パネル機構。ドッキングパネルのリサイズをドラッグで調整し、レイアウトを再起動後も復元できると work area の詰め込みが安定する。
 - **Curve / Graph Editor プリミティブ**: ベジェハンドル、easing プリセット、ズームを持つ汎用カーブ編集。アニメーション補間以外にチャート/波形編集にも使える。
 - **Viewport 上の直接操作セット**: hit test、snap ガイド、bezier pen、トリミング用ハンドルなど。画像/ドキュメント編集など横展開にそのまま使える。
-- **Color / Font / Gradient Picker**: 汎用ピッカー三つ。設定面のスラ往復を減らし、一般的な設定 UI として使える構成で。
+- ✅ **Color / Font / Gradient Picker**: 汎用ピッカー三つ。設定面のスラ往復を減らし、一般的な設定 UI として使える構成で。
+  ColorPicker（HSV ドラッグ）は既存。FontPicker（実行時ファミリー列挙＋書体プレビュー、
+  `ActionKind::FontChange`）と GradientPicker（ストップドラッグ/挿入、正準 CSS
+  `linear-gradient(...)` の binding 往復、`ActionKind::GradientChange`）を実装。
 - **Command Palette / 検索つき ComboBox**: 大量候補から探す汎用検索 UI。種類を絞り、キーボードで完結できることが要点。
   基本形は実装済み: `CommandPalette(action: id) { Command("id", "Label", hint: "…") }` / `CommandPaletteView`
   （クエリ行＋絞り込み行、prefix/substring/subsequence のランク順、↑↓/Enter/Escape、行クリック直接実行、
