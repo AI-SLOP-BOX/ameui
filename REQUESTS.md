@@ -118,7 +118,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   `file_read: { path, into }` / `file_write: { path, from, status }` アクションメタデータを実装
   （デスクトップ実行時はワーカースレッド、ヘッドレスは同期）。REQ-253 残件を解消。
 - **アクセシビリティ: live region / 透過フォーカス / 読み上げ順序の明示 API**: スクリーンリーダーで Table/Tree/TimeLine の意味を伝える。OS ブラッジ次第ではなく、フレームワーク側で宣言できる形で。
+  live region は `View::with_live(off|polite|assertive)` として実装（AccessKit の Live に反映、
+  Status ロールの既定 polite も維持、ワイヤの `accessibility.live` に同梱）。
+  透過フォーカス・読み上げ順序の明示 API は残件。
 - **ViewTree の画像 / SVG 書き出し**: コードレビューやドキュメント用のスナップショット。DAW のセッションレイアウト、GIS のマップ状態など非 VFX でも共有価値がある。
+  PNG スナップショットは `amec measure --snapshot out.png`（--full-page/--width/--height 対応）で
+  書き出し可能。SVG へのベクター書き出しは残件。
 
 ## 2026-11-07 追加その3：運用・共同作業・プラットフォーム連携
 

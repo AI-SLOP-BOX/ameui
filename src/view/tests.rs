@@ -857,3 +857,25 @@ fn curve_json_round_trips_and_editor_matches_schema() {
     assert_eq!(value["points"].as_array().map(Vec::len), Some(3));
     assert_eq!(value["action_id"], "curve_changed");
 }
+
+#[test]
+fn accessible_live_round_trips_through_the_wire() {
+    let tree = View::accessible(
+        View::Text("done".into()),
+        view::AccessibilityRole::Status,
+        "Rendering finished",
+    )
+    .with_live(view::AccessibilityLive::Assertive)
+    .build()
+    .expect("accessible builds")
+    .tree;
+    validate_schema(&tree);
+    let encoded = serde_json::to_value(&tree).expect("tree encodes");
+    assert_eq!(
+        encoded["root"]["accessibility"]["live"],
+        serde_json::json!("assertive")
+    );
+    let restored: ViewTree =
+        serde_json::from_str(&serde_json::to_string(&tree).unwrap()).expect("tree deserializes");
+    assert_eq!(restored, tree);
+}

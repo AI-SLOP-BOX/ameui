@@ -97,10 +97,21 @@ fn append_accessibility_nodes_with_tooltip(
         },
     );
     let mut node = Node::new(role);
-    if role == Role::Status {
+    let declared_live = view
+        .accessibility
+        .as_ref()
+        .and_then(|properties| properties.live)
+        .map(|live| match live {
+            crate::view::AccessibilityLive::Off => accesskit::Live::Off,
+            crate::view::AccessibilityLive::Polite => accesskit::Live::Polite,
+            crate::view::AccessibilityLive::Assertive => accesskit::Live::Assertive,
+        });
+    if let Some(live) = declared_live.or_else(|| {
         // A status role is a non-interruptive announcement surface. Without
         // the live-region property, dynamic status text can remain silent.
-        node.set_live(accesskit::Live::Polite);
+        (role == Role::Status).then_some(accesskit::Live::Polite)
+    }) {
+        node.set_live(live);
     }
     if let Some(properties) = &view.accessibility {
         if let Some(expanded) = properties.expanded {

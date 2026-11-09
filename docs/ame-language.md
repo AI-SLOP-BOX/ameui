@@ -1447,7 +1447,13 @@ let save_button = View::accessible(
 .with_accessibility_description("Saves the current project to disk.");
 ```
 
-The versioned view tree carries the same `role`, `name`, and `description`
-fields for language frontends. Equivalent semantic builder syntax is not yet
+Dynamic status text can declare its announcement level with
+`View::accessible(child, AccessibilityRole::Status, "Rendering finished")
+.with_live(AccessibilityLive::Assertive)`; the live region reaches AccessKit
+(`off`, `polite`, or `assertive`) instead of relying on role defaults, and
+plain `Status` rows keep their polite default.
+
+The versioned view tree carries the same `role`, `name`, `description`, and
+`live` fields for language frontends. Equivalent semantic builder syntax is not yet
 available in every host SDK. Native screen-reader interaction still needs
 validation on Windows, macOS, and Linux.

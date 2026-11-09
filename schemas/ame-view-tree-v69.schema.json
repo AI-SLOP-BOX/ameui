@@ -3078,6 +3078,13 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 4096
+            },
+            "live": {
+              "enum": [
+                "off",
+                "polite",
+                "assertive"
+              ]
             }
           },
           "anyOf": [

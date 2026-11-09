@@ -679,7 +679,27 @@ impl View {
                 role: Some(role),
                 name: Some(name.into()),
                 description: None,
+                live: None,
             },
+        }
+    }
+
+    /// Declares the live-region level for dynamic status text so screen
+    /// readers announce changes without relying on role defaults.
+    pub fn with_live(mut self, live: AccessibilityLive) -> Self {
+        if let Self::Accessible { properties, .. } = &mut self {
+            properties.live = Some(live);
+            self
+        } else {
+            Self::Accessible {
+                child: Box::new(self),
+                properties: AccessibilityProperties {
+                    role: None,
+                    name: None,
+                    description: None,
+                    live: Some(live),
+                },
+            }
         }
     }
 
@@ -695,6 +715,7 @@ impl View {
                     role: None,
                     name: None,
                     description: Some(description.into()),
+                    live: None,
                 },
             }
         }
@@ -5010,6 +5031,19 @@ pub struct AccessibilityProperties {
     pub name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<AccessibilityLive>,
+}
+
+/// The accessibility live-region announcement level for dynamic text:
+/// screen readers announce polite updates without interrupting and
+/// assertive updates immediately; `Off` silences announcements.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessibilityLive {
+    Off,
+    Polite,
+    Assertive,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
