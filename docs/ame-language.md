@@ -592,6 +592,24 @@ can opt into key bindings through `App::on_shortcut`.
   bindings. `placeholder:` customizes the empty-query prompt; commands accept
   1–1024 entries with unique IDs (1–256 characters), labels (1–1024
   characters), and optional right-aligned hints (1–256 characters).
+  Standard file I/O turns a picked path into contents and back:
+
+  ```ame
+  action load {
+    file_read: { path: project_path, into: project_content }
+  }
+  action save {
+    file_write: { path: project_path, from: project_content, status: save_status }
+  }
+  ```
+
+  `file_read` loads the file at the `path` String state into the `String?`
+  (or String) `into` state; missing or unreadable files read as `null`.
+  `file_write` writes the `String` (or `String?`) `from` state to the file
+  at the `path` state and reports success through the optional `Bool?`/Bool
+  `status` state; a null source writes nothing and reports failure.
+  Desktop runtimes perform the I/O on a worker thread; these actions accept
+  metadata only, and their bindings must be top-level `bind`s.
   `Diff(old_text, new_text)` renders a read-only text diff between two
   template or expression strings. Rows are resolved once per rebuild with a
   line-level LCS plus word-level highlight spans for replaced lines, so

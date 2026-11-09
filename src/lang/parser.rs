@@ -826,9 +826,11 @@ impl Parser {
                     }
                     action_lines.insert(name.clone(), (line, column));
                     let (meta, stmts) = self.parse_action_declaration(&name)?;
-                    let is_file_dialog = meta
-                        .as_ref()
-                        .is_some_and(|metadata| metadata.file_dialog.is_some());
+                    let is_file_dialog = meta.as_ref().is_some_and(|metadata| {
+                        metadata.file_dialog.is_some()
+                            || metadata.file_read.is_some()
+                            || metadata.file_write.is_some()
+                    });
                     if let Some(m) = meta {
                         if let Some(ref sc) = m.shortcut {
                             // Automatically synthesize shortcut if parseable
@@ -2412,6 +2414,8 @@ impl Parser {
         let mut file_dialog_extensions = Vec::new();
         let mut file_dialog_directory = None;
         let mut file_dialog_file_name = None;
+        let mut file_read = None;
+        let mut file_write = None;
 
         self.allow_modifier_expressions = true;
         let prev = self.allow_modifier_expressions;
@@ -2429,6 +2433,8 @@ impl Parser {
                         | "undo"
                         | "redo"
                         | "file_dialog"
+                        | "file_read"
+                        | "file_write"
                         | "bind"
                         | "title"
                         | "filter"
@@ -2514,6 +2520,68 @@ impl Parser {
                     "file_name" => {
                         file_dialog_file_name = Some(self.take_string("default file name")?);
                     }
+                    "file_read" => {
+                        self.expect_symbol('{')?;
+                        let mut path = None;
+                        let mut into = None;
+                        while !self.at_symbol('}') {
+                            let key = self.take_ident("file_read field")?;
+                            self.expect_symbol(':')?;
+                            match key.as_str() {
+                                "path" => path = Some(self.take_path("file_read path binding")?),
+                                "into" => into = Some(self.take_path("file_read into binding")?),
+                                other => {
+                                    return Err(self.error_here(format!(
+                                        "unknown file_read field `{other}`; expected path and into"
+                                    )));
+                                }
+                            }
+                            if self.at_symbol(',') {
+                                self.advance();
+                            }
+                        }
+                        self.expect_symbol('}')?;
+                        let path = path.ok_or_else(|| {
+                            self.error_here("file_read requires `path: <String state>`")
+                        })?;
+                        let into = into.ok_or_else(|| {
+                            self.error_here("file_read requires `into: <String? state>`")
+                        })?;
+                        file_read = Some(super::FileReadAction { path, into });
+                    }
+                    "file_write" => {
+                        self.expect_symbol('{')?;
+                        let mut path = None;
+                        let mut from = None;
+                        let mut status = None;
+                        while !self.at_symbol('}') {
+                            let key = self.take_ident("file_write field")?;
+                            self.expect_symbol(':')?;
+                            match key.as_str() {
+                                "path" => path = Some(self.take_path("file_write path binding")?),
+                                "from" => from = Some(self.take_path("file_write source binding")?),
+                                "status" => {
+                                    status = Some(self.take_path("file_write status binding")?)
+                                }
+                                other => {
+                                    return Err(self.error_here(format!(
+                                        "unknown file_write field `{other}`; expected path, from, and optional status"
+                                    )));
+                                }
+                            }
+                            if self.at_symbol(',') {
+                                self.advance();
+                            }
+                        }
+                        self.expect_symbol('}')?;
+                        let path = path.ok_or_else(|| {
+                            self.error_here("file_write requires `path: <String state>`")
+                        })?;
+                        let from = from.ok_or_else(|| {
+                            self.error_here("file_write requires `from: <String state>`")
+                        })?;
+                        file_write = Some(super::FileWriteAction { path, from, status });
+                    }
                     "palette" => {
                         meta.palette = self.take_bool("palette")?;
                     }
@@ -2532,6 +2600,86 @@ impl Parser {
         }
         self.expect_symbol('}')?;
         self.allow_modifier_expressions = prev;
+        if let Some(spec) = file_read {
+            if !statements.is_empty() {
+                return Err(self.error_here("file_read actions may contain metadata only"));
+            }
+            if !self.host_bindings.contains(&spec.path) {
+                return Err(self.error_here(format!(
+                    "file_read path `{}` must be a top-level `bind`",
+                    spec.path
+                )));
+            }
+            if !self.host_bindings.contains(&spec.into) {
+                return Err(self.error_here(format!(
+                    "file_read result `{}` must be a top-level `bind`",
+                    spec.into
+                )));
+            }
+            match self.visible_types.get(&spec.into) {
+                Some(AmeType::Optional(ScalarType::String) | AmeType::String) => {}
+                _ => {
+                    return Err(self.error_here(format!(
+                        "file_read result `{}` must have type String? or String",
+                        spec.into
+                    )));
+                }
+            }
+            match self.visible_types.get(&spec.path) {
+                Some(AmeType::String) => {}
+                _ => {
+                    return Err(self.error_here(format!(
+                        "file_read path `{}` must have type String",
+                        spec.path
+                    )));
+                }
+            }
+            meta.file_read = Some(spec);
+            has_meta = true;
+        }
+        if let Some(spec) = file_write {
+            if !statements.is_empty() {
+                return Err(self.error_here("file_write actions may contain metadata only"));
+            }
+            for binding in [&spec.path, &spec.from] {
+                if !self.host_bindings.contains(binding) {
+                    return Err(self.error_here(format!(
+                        "file_write binding `{binding}` must be a top-level `bind`"
+                    )));
+                }
+            }
+            for (binding, label, types) in [
+                (&spec.path, "path", "String"),
+                (&spec.from, "source", "String or String?"),
+            ] {
+                match self.visible_types.get(binding) {
+                    Some(AmeType::String) => {}
+                    Some(AmeType::Optional(ScalarType::String)) if label == "source" => {}
+                    _ => {
+                        return Err(self.error_here(format!(
+                            "file_write {label} `{binding}` must have type {types}"
+                        )));
+                    }
+                }
+            }
+            if let Some(status) = &spec.status {
+                if !self.host_bindings.contains(status) {
+                    return Err(self.error_here(format!(
+                        "file_write status `{status}` must be a top-level `bind`"
+                    )));
+                }
+                match self.visible_types.get(status) {
+                    Some(AmeType::Optional(ScalarType::Bool) | AmeType::Bool) => {}
+                    _ => {
+                        return Err(self.error_here(format!(
+                            "file_write status `{status}` must have type Bool? or Bool"
+                        )));
+                    }
+                }
+            }
+            meta.file_write = Some(spec);
+            has_meta = true;
+        }
         if let Some(operation) = file_dialog_operation {
             if !statements.is_empty() {
                 return Err(self.error_here("native file dialog actions may contain metadata only"));

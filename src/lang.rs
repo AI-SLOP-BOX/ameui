@@ -1851,6 +1851,26 @@ pub struct ActionMetadata {
     pub undo_action: Option<String>,
     pub redo_action: Option<String>,
     pub file_dialog: Option<FileDialogAction>,
+    pub file_read: Option<FileReadAction>,
+    pub file_write: Option<FileWriteAction>,
+}
+
+/// A standard file-read action: loads `path` (a String state holding a file
+/// path) into `into` (a `String?` or String state) with UTF-8 contents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileReadAction {
+    pub path: String,
+    pub into: String,
+}
+
+/// A standard file-write action: writes `from` (a String state) to the file
+/// at `path` (a String state), reporting success through the optional
+/// `status` Bool?/Bool state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileWriteAction {
+    pub path: String,
+    pub from: String,
+    pub status: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1877,7 +1897,21 @@ struct FileDialogCompletion {
     path: Option<String>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+struct FileReadCompletion {
+    into: String,
+    content: Option<String>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct FileWriteCompletion {
+    status: String,
+    success: bool,
+}
+
 const FILE_DIALOG_COMPLETION_PREFIX: &str = "__ame_file_dialog_completion__";
+const FILE_READ_COMPLETION_PREFIX: &str = "__ame_file_read_completion__";
+const FILE_WRITE_COMPLETION_PREFIX: &str = "__ame_file_write_completion__";
 
 #[derive(Debug, Clone)]
 pub(crate) struct Shortcut {
@@ -2430,6 +2464,20 @@ impl AmeRuntime {
         {
             return self.launch_file_dialog(spec);
         }
+        if let Some(spec) = self
+            .action_metadata
+            .get(name)
+            .and_then(|metadata| metadata.file_read.clone())
+        {
+            return self.launch_file_read(spec);
+        }
+        if let Some(spec) = self
+            .action_metadata
+            .get(name)
+            .and_then(|metadata| metadata.file_write.clone())
+        {
+            return self.launch_file_write(spec);
+        }
         if self.host_actions.contains(name) {
             let drag_value_action = self.drag_value_actions.contains(name);
             if let Some(value) = &value {
@@ -2567,6 +2615,134 @@ impl AmeRuntime {
             FileDialogOperation::PickFile => dialog.pick_file_async(complete),
             FileDialogOperation::SaveFile => dialog.save_file_async(complete),
             FileDialogOperation::PickFolder => dialog.pick_folder_async(complete),
+        }
+        Ok(())
+    }
+
+    /// Loads the file at the path state into the `into` binding. Desktop
+    /// runtimes read on a worker thread; runtimes without an event sender
+    /// (headless previews) read inline so tests stay deterministic.
+    fn launch_file_read(&mut self, spec: FileReadAction) -> Result<(), Diagnostic> {
+        let path = match self.states.get(&spec.path) {
+            Some(Value::String(path)) => path.clone(),
+            other => {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!(
+                        "file_read path `{}` must be a String, got {other:?}",
+                        spec.path
+                    ),
+                ));
+            }
+        };
+        let apply = |runtime: &mut Self, content: Option<String>| {
+            let value = Value::Optional(content.map(|content| Box::new(Value::String(content))));
+            if let Err(error) = runtime.set_binding(&spec.into, value) {
+                eprintln!("ame: could not apply file read result: {error}");
+            }
+        };
+        match self.app_event_sender.clone() {
+            Some(sender) => {
+                let into = spec.into.clone();
+                std::thread::spawn(move || {
+                    let content = std::fs::read_to_string(&path).ok();
+                    let completion = FileReadCompletion { into, content };
+                    if let Ok(payload) = serde_json::to_string(&completion) {
+                        let _ = sender.send(format!("{FILE_READ_COMPLETION_PREFIX}{payload}"));
+                    }
+                });
+            }
+            None => {
+                let content = std::fs::read_to_string(&path).ok();
+                apply(self, content);
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes the `from` state to the file at the path state, reporting
+    /// success through the optional `status` binding when declared.
+    fn launch_file_write(&mut self, spec: FileWriteAction) -> Result<(), Diagnostic> {
+        let path = match self.states.get(&spec.path) {
+            Some(Value::String(path)) => path.clone(),
+            other => {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!(
+                        "file_write path `{}` must be a String, got {other:?}",
+                        spec.path
+                    ),
+                ));
+            }
+        };
+        let content = match self.states.get(&spec.from) {
+            Some(Value::String(content)) => Some(content.clone()),
+            Some(Value::Optional(Some(boxed))) => match boxed.as_ref() {
+                Value::String(content) => Some(content.clone()),
+                other => {
+                    return Err(self.diagnostic(
+                        1,
+                        1,
+                        format!(
+                            "file_write source `{}` must be a String, got Some({other:?})",
+                            spec.from
+                        ),
+                    ));
+                }
+            },
+            // A null source is a no-op that reports an unsuccessful write.
+            Some(Value::Optional(None)) => None,
+            other => {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!(
+                        "file_write source `{}` must be a String, got {other:?}",
+                        spec.from
+                    ),
+                ));
+            }
+        };
+        let apply = |runtime: &mut Self, success: bool| {
+            if let Some(status) = &spec.status {
+                let value = Value::Optional(Some(Box::new(Value::Bool(success))));
+                if let Err(error) = runtime.set_binding(status, value) {
+                    eprintln!("ame: could not apply file write status: {error}");
+                }
+            }
+        };
+        match (self.app_event_sender.clone(), content) {
+            (Some(sender), Some(content)) => {
+                let status = spec.status.clone();
+                std::thread::spawn(move || {
+                    let success = std::fs::write(&path, content).is_ok();
+                    if let Some(status) = status {
+                        let completion = FileWriteCompletion { status, success };
+                        if let Ok(payload) = serde_json::to_string(&completion) {
+                            let _ = sender.send(format!("{FILE_WRITE_COMPLETION_PREFIX}{payload}"));
+                        }
+                    }
+                });
+            }
+            (Some(sender), None) => {
+                if let Some(status) = spec.status {
+                    let completion = FileWriteCompletion {
+                        status,
+                        success: false,
+                    };
+                    if let Ok(payload) = serde_json::to_string(&completion) {
+                        let _ = sender.send(format!("{FILE_WRITE_COMPLETION_PREFIX}{payload}"));
+                    }
+                }
+            }
+            (None, content) => {
+                let success = content
+                    .map(|content| std::fs::write(&path, content).is_ok())
+                    .unwrap_or(false);
+                apply(self, success);
+            }
         }
         Ok(())
     }
@@ -2996,6 +3172,38 @@ impl crate::app::App for AmeRuntime {
                     }
                 }
                 Err(error) => eprintln!("ame: invalid file dialog completion: {error}"),
+            }
+            return;
+        }
+        if let crate::event::AmeEvent::AppMessage(message) = event
+            && let Some(payload) = message.strip_prefix(FILE_READ_COMPLETION_PREFIX)
+        {
+            match serde_json::from_str::<FileReadCompletion>(payload) {
+                Ok(completion) => {
+                    let value = Value::Optional(
+                        completion
+                            .content
+                            .map(|content| Box::new(Value::String(content))),
+                    );
+                    if let Err(error) = self.set_binding(&completion.into, value) {
+                        eprintln!("ame: could not apply file read result: {error}");
+                    }
+                }
+                Err(error) => eprintln!("ame: invalid file read completion: {error}"),
+            }
+            return;
+        }
+        if let crate::event::AmeEvent::AppMessage(message) = event
+            && let Some(payload) = message.strip_prefix(FILE_WRITE_COMPLETION_PREFIX)
+        {
+            match serde_json::from_str::<FileWriteCompletion>(payload) {
+                Ok(completion) => {
+                    let value = Value::Optional(Some(Box::new(Value::Bool(completion.success))));
+                    if let Err(error) = self.set_binding(&completion.status, value) {
+                        eprintln!("ame: could not apply file write status: {error}");
+                    }
+                }
+                Err(error) => eprintln!("ame: invalid file write completion: {error}"),
             }
             return;
         }
