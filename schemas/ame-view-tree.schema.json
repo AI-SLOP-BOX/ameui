@@ -876,6 +876,81 @@
                   "minimum": 16,
                   "maximum": 96
                 },
+                "header_indent": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2048
+                },
+                "axis": {
+                  "type": "object",
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "Seconds"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "bpm",
+                        "numerator",
+                        "denominator"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "Beats"
+                        },
+                        "bpm": {
+                          "type": "number",
+                          "minimum": 1
+                        },
+                        "numerator": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 64
+                        },
+                        "denominator": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 64
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "numerator",
+                        "denominator"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "BeatsDomain"
+                        },
+                        "numerator": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 64
+                        },
+                        "denominator": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 64
+                        }
+                      }
+                    }
+                  ]
+                },
                 "zoom": {
                   "type": [
                     "number",
@@ -883,6 +958,13 @@
                   ],
                   "minimum": 0.1,
                   "maximum": 20000
+                },
+                "offset": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
                 },
                 "markers": {
                   "type": "array",

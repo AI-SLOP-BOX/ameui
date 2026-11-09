@@ -817,6 +817,7 @@ pub(super) fn lower_widget(
             header_indent,
             bpm,
             time_signature,
+            beats_domain,
             zoom,
             offset,
             markers,
@@ -998,6 +999,9 @@ pub(super) fn lower_widget(
                 } else {
                     timeline_view = timeline_view.beats(*bpm_val);
                 }
+            }
+            if let Some((num, denom)) = beats_domain {
+                timeline_view = timeline_view.beats_domain(*num, *denom);
             }
             View::Timeline(timeline_view)
         }
@@ -3645,6 +3649,7 @@ pub(super) fn validate_widget(
             header_indent,
             bpm,
             time_signature,
+            beats_domain,
             zoom,
             offset,
             markers,
@@ -3703,6 +3708,19 @@ pub(super) fn validate_widget(
                 return Err(format!(
                     "Timeline time_signature must have numerator and denominator within 1..=64, got {num}/{denom}"
                 ));
+            }
+            if let Some((num, denom)) = beats_domain {
+                if *num < 1 || *num > 64 || *denom < 1 || *denom > 64 {
+                    return Err(format!(
+                        "Timeline beats_domain must have numerator and denominator within 1..=64, got {num}/{denom}"
+                    ));
+                }
+                if bpm.is_some() || time_signature.is_some() {
+                    return Err(
+                        "Timeline beats_domain is mutually exclusive with bpm/time_signature"
+                            .to_owned(),
+                    );
+                }
             }
             if let Some(zoom) = zoom
                 && (!zoom.is_finite() || !(0.1..=20_000.0).contains(zoom))

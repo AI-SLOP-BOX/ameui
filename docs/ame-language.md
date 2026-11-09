@@ -190,7 +190,15 @@ stepper       = "Stepper" "(" identifier "," "step" ":" number "," "min" ":" num
 pagination    = "Pagination" "(" identifier "," identifier ["," "action" ":" identifier] ")"
 timeline      = "Timeline" "(" identifier "," "duration" ":" number
                 ["," "height" ":" integer] ["," "ruler_height" ":" integer]
-                ["," "zoom" ":" number] ["," "action" ":" identifier] ")"
+                ["," "header_indent" ":" integer]
+                ["," "bpm" ":" number] ["," "time_signature" ":" time-signature]
+                ["," "beats_domain" ":" time-signature]
+                ["," "zoom" ":" number] ["," "offset" ":" identifier]
+                ["," "markers" ":" identifier]
+                ["," "loop_start" ":" identifier] ["," "loop_end" ":" identifier]
+                ["," "selection_start" ":" identifier] ["," "selection_end" ":" identifier]
+                ["," "action" ":" identifier] ")"
+time-signature = string | "[" integer "," integer "]"   // e.g. "4/4" or [6, 8]
 adaptive-grid = "AdaptiveGrid" "(" "min_item_width" ":" integer ","
                 "max_columns" ":" integer "," "spacing" ":" expression
                 ["," "max_item_width" ":" integer] ")" "{" widget* "}"
@@ -1011,16 +1019,32 @@ can opt into key bindings through `App::on_shortcut`.
   ruler scrubs the playhead through the implicit binding update or a
   declared `action:`; dragging the track area pans; plain wheel pans and
   Ctrl/⌘+wheel zooms around the cursor; `zoom:` seeds the initial pixels
-  per second. A timeline is focusable (Tab or click): Left/Right step the
-  playhead by one ruler subdivision (Shift: a whole major tick), Home/End
-  jump to the start/end, and the view scrolls minimally to keep the
-  playhead visible. Add `markers: list` to draw ruler
+  per axis unit and `offset:` (Float or `Float?` binding) controls the pan
+  offset from host state. A timeline is focusable (Tab or click):
+  Left/Right step the playhead by one ruler subdivision (Shift: a whole
+  major tick), Home/End jump to the start/end, and the view scrolls
+  minimally to keep the playhead visible. `header_indent: 104` shifts
+  ticks, grid, and playhead past a lane-header column so a host canvas
+  shares the exact coordinate origin. Axis modes: `bpm: 120.0` (optionally
+  with `time_signature: "4/4"` or `[6, 8]`) draws measure-number labels
+  and beat ticks derived from a constant BPM over a seconds domain;
+  `beats_domain: "4/4"` instead makes the whole timeline musical —
+  playhead, duration, zoom (px/beat), offset, markers, and regions are all
+  in beats (one beat = one quarter note, a measure spans
+  `numerator * 4 / denominator` beats) and ticks land on exact beat
+  fractions independent of tempo, for hosts that convert beats↔samples
+  with their own tempo map. `beats_domain` is mutually exclusive with
+  `bpm`/`time_signature`. Add `markers: list` to draw ruler
   and track markers from a `List<Record>` binding whose records carry a
   numeric `time` field and a `String` `label`; add
   `loop_start: a, loop_end: b` and `selection_start: c, selection_end: d`
   (number or `Float?` bindings, `null` clears the region) to draw the loop
   and selection bands. Region bounds outside `0..=duration` fail to lower
-  with a range diagnostic.
+  with a range diagnostic. Marker flags drag along the ruler, region
+  boundary handles resize, and dragging a painted band in the track area
+  moves the whole region; the Rust API reports these edits through
+  `on_marker_move(index, time)`, `on_loop_region_change(start, end)`, and
+  `on_selection_change(start, end)` (positions in axis units).
 - `Accordion("Details", expanded: false) { ... }` renders a collapsible
   section: clicking the header toggles the single body child. The open state
   is node-scoped, so sibling sections stay independent; `expanded:` seeds the

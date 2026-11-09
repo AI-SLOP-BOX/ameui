@@ -775,7 +775,10 @@ def validate_tree(tree: Any) -> None:
                 {"playhead", "duration", "height"},
                 {
                     "ruler_height",
+                    "header_indent",
+                    "axis",
                     "zoom",
+                    "offset",
                     "markers",
                     "loop_region",
                     "selection",
@@ -792,10 +795,39 @@ def validate_tree(tree: Any) -> None:
             safe_dimension(value["height"], "timeline height", 32, 4096)
             if "ruler_height" in value:
                 safe_dimension(value["ruler_height"], "timeline ruler height", 16, 96)
+            if "header_indent" in value:
+                safe_dimension(value["header_indent"], "timeline header indent", 0, 2048)
+            if "axis" in value:
+                axis = value["axis"]
+                if not isinstance(axis, dict) or "type" not in axis:
+                    raise ValueError("timeline axis must be a tagged object")
+                axis_type = axis["type"]
+                if axis_type == "Seconds":
+                    if set(axis) != {"type"}:
+                        raise ValueError("timeline Seconds axis carries no fields")
+                elif axis_type == "Beats":
+                    if set(axis) != {"type", "bpm", "numerator", "denominator"}:
+                        raise ValueError("timeline Beats axis must contain exactly type, bpm, numerator, and denominator")
+                    bpm = axis["bpm"]
+                    if isinstance(bpm, bool) or not isinstance(bpm, (int, float)) or not math.isfinite(bpm) or bpm < 1:
+                        raise ValueError("timeline axis bpm must be a finite number >= 1")
+                    safe_dimension(axis["numerator"], "timeline axis numerator", 1, 64)
+                    safe_dimension(axis["denominator"], "timeline axis denominator", 1, 64)
+                elif axis_type == "BeatsDomain":
+                    if set(axis) != {"type", "numerator", "denominator"}:
+                        raise ValueError("timeline BeatsDomain axis must contain exactly type, numerator, and denominator")
+                    safe_dimension(axis["numerator"], "timeline axis numerator", 1, 64)
+                    safe_dimension(axis["denominator"], "timeline axis denominator", 1, 64)
+                else:
+                    raise ValueError("timeline axis type must be Seconds, Beats, or BeatsDomain")
             if "zoom" in value:
                 zoom = value["zoom"]
                 if isinstance(zoom, bool) or not isinstance(zoom, (int, float)) or not math.isfinite(zoom) or not 0.1 <= zoom <= 20000:
-                    raise ValueError("timeline zoom must be within 0.1..=20000 px/s")
+                    raise ValueError("timeline zoom must be within 0.1..=20000 px per axis unit")
+            if "offset" in value:
+                offset = value["offset"]
+                if isinstance(offset, bool) or not isinstance(offset, (int, float)) or not math.isfinite(offset) or offset < 0:
+                    raise ValueError("timeline offset must be a non-negative finite number")
             if "markers" in value:
                 markers = value["markers"]
                 if not isinstance(markers, list) or len(markers) > 1024:

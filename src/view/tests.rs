@@ -641,3 +641,48 @@ fn opacity_declarative_and_macro_builds() {
     let built_macro = v.build().expect("macro opacity builds");
     validate_schema(&built_macro.tree);
 }
+
+#[test]
+fn timeline_beats_domain_tree_matches_schema_and_round_trips() {
+    let tree = View::VStack(vec![
+        View::Timeline(
+            view::TimelineView::new(4.5, 60.0, 96)
+                .beats_domain(6, 8)
+                .header_indent(104)
+                .zoom(96.0)
+                .offset(4.0)
+                .markers([view::TimelineMarker::new(6.0, "Verse")])
+                .loop_region(3.0, 15.0)
+                .selection(6.0, 12.0)
+                .action_id("arranger.scrub"),
+        ),
+        View::Timeline(view::TimelineView::new(0.0, 60.0, 96).beats(120.0)),
+    ])
+    .build()
+    .expect("timelines build")
+    .tree;
+
+    validate_schema(&tree);
+    let json = serde_json::to_string(&tree).expect("tree serializes");
+    let restored: ViewTree = serde_json::from_str(&json).expect("tree deserializes");
+    assert_eq!(restored, tree);
+    restored.validate().expect("tree invariants are valid");
+
+    // The wire format tags the pure beat axis and keeps every navigation and
+    // region field the host needs to rebuild the arrange view.
+    let encoded = serde_json::to_value(&restored).expect("tree encodes");
+    let kind = &encoded["root"]["children"][0]["kind"];
+    assert_eq!(kind["type"], "timeline");
+    let timeline = &kind["value"];
+    assert_eq!(
+        timeline["axis"],
+        serde_json::json!({"type": "BeatsDomain", "numerator": 6, "denominator": 8})
+    );
+    assert_eq!(timeline["header_indent"], 104);
+    assert_eq!(timeline["offset"], 4.0);
+    assert_eq!(timeline["loop_region"], serde_json::json!([3.0, 15.0]));
+    assert_eq!(timeline["selection"], serde_json::json!([6.0, 12.0]));
+    let seconds_axis = &encoded["root"]["children"][1]["kind"]["value"];
+    assert_eq!(seconds_axis["axis"]["type"], "Beats");
+    assert_eq!(seconds_axis["axis"]["bpm"], 120.0);
+}

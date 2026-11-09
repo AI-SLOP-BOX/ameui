@@ -1152,6 +1152,152 @@
           ]
         }
       }
+    },
+    {
+      "name": "valid_timeline_beats_domain",
+      "valid": true,
+      "input": {
+        "version": 69,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "timeline",
+                "value": {
+                  "playhead": 4.5,
+                  "duration": 60.0,
+                  "height": 96,
+                  "header_indent": 104,
+                  "axis": {
+                    "type": "BeatsDomain",
+                    "numerator": 6,
+                    "denominator": 8
+                  },
+                  "zoom": 96.0,
+                  "offset": 4.0,
+                  "markers": [
+                    {
+                      "time": 6.0,
+                      "label": "Verse"
+                    }
+                  ],
+                  "loop_region": [
+                    3.0,
+                    15.0
+                  ],
+                  "selection": [
+                    6.0,
+                    12.0
+                  ],
+                  "disabled": false
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "valid_timeline_beats_axis",
+      "valid": true,
+      "input": {
+        "version": 69,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "timeline",
+                "value": {
+                  "playhead": 4.5,
+                  "duration": 60.0,
+                  "height": 96,
+                  "axis": {
+                    "type": "Beats",
+                    "bpm": 120.0,
+                    "numerator": 4,
+                    "denominator": 4
+                  }
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_timeline_unknown_axis",
+      "valid": false,
+      "input": {
+        "version": 69,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "timeline",
+                "value": {
+                  "playhead": 4.5,
+                  "duration": 60.0,
+                  "height": 96,
+                  "axis": {
+                    "type": "Measures"
+                  }
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
     }
   ]
 }

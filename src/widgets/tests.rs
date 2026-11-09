@@ -2470,3 +2470,93 @@ fn timeline_keyboard_steps_follow_the_ruler_subdivision() {
     assert!(renderer.set_focus_at(f64::from(bounds.x + 10.0), f64::from(bounds.y + 10.0)));
     assert_eq!(renderer.focused_timeline_identity(), Some(&identity));
 }
+
+#[test]
+fn timeline_beats_domain_steps_subdivide_measures() {
+    // 4/4 at 60 px/beat: a measure spans 240px, so majors are single measures
+    // and whole beats form the minor grid.
+    assert_eq!(timeline_beat_domain_steps(60.0, 64.0, 4, 4), (4.0, 1.0));
+    // At 128 px/beat even quarter beats are 32px wide (the minor threshold).
+    assert_eq!(timeline_beat_domain_steps(128.0, 64.0, 4, 4), (4.0, 0.25));
+    // One pixel less and quarter beats drop below the threshold: halves win.
+    assert_eq!(timeline_beat_domain_steps(127.0, 64.0, 4, 4), (4.0, 0.5));
+    // Zoomed out, measures bunch into groups of four (16 beats) to stay
+    // legible, and nothing subdivides below the major step.
+    assert_eq!(timeline_beat_domain_steps(5.0, 64.0, 4, 4), (16.0, 16.0));
+    // A 6/8 measure spans 3 quarter-note beats, matching the seconds Beats axis.
+    assert_eq!(timeline_beat_domain_steps(60.0, 64.0, 6, 8), (3.0, 1.0));
+    // Degenerate signatures clamp to 1/1 (4-beat measures), never divide by zero.
+    assert_eq!(timeline_beat_domain_steps(60.0, 64.0, 0, 0), (4.0, 1.0));
+}
+
+#[test]
+fn timeline_beats_domain_keyboard_steps_follow_the_beat_grid() {
+    let tree = View::Timeline(
+        crate::view::TimelineView::new(10.0, 64.0, 96)
+            .beats_domain(4, 4)
+            .zoom(240.0),
+    )
+    .frame(Some(480), Some(96))
+    .build()
+    .expect("timeline builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 600,
+                height: 200,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("timeline draws");
+    renderer.move_focus(false);
+    let identity = renderer
+        .focused_timeline_identity()
+        .expect("tabbing must reach the timeline")
+        .clone();
+    let navigation = |states: &mut ViewStateStore| {
+        states
+            .state_for(&identity, crate::view::TimelineNavigation::default())
+            .expect("navigation state")
+            .get()
+    };
+
+    // At 240 px/beat the ruler subdivides to quarter beats, so a fine step is
+    // 0.25 beats with no tempo involved. The 480px window shows 2 beats; the
+    // playhead starts outside it, so the first step also scrolls minimally.
+    let (_, time) = renderer
+        .adjust_focused_timeline(&mut states, 1.0, false)
+        .expect("the focused timeline steps");
+    assert!(
+        (time - 10.25).abs() < 1e-9,
+        "one fine step is 0.25 beats, got {time}"
+    );
+    assert!(
+        (navigation(&mut states).offset - 8.25).abs() < 1e-9,
+        "stepping past the right edge scrolls minimally"
+    );
+
+    // The coarse modifier jumps a whole 4/4 measure (4 beats).
+    let (_, coarse) = renderer
+        .adjust_focused_timeline(&mut states, 1.0, true)
+        .expect("coarse steps");
+    assert!(
+        (coarse - 14.25).abs() < 1e-9,
+        "a coarse step is one measure, got {coarse}"
+    );
+    assert!((navigation(&mut states).offset - 12.25).abs() < 1e-9);
+
+    // Stepping left inside the window leaves the offset alone.
+    let (_, back) = renderer
+        .adjust_focused_timeline(&mut states, -1.0, false)
+        .expect("left steps");
+    assert!((back - 14.0).abs() < 1e-9);
+    assert!((navigation(&mut states).offset - 12.25).abs() < 1e-9);
+}

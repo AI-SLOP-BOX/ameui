@@ -18,6 +18,13 @@ fn is_default_ruler_height(value: &u32) -> bool {
     *value == DEFAULT_TIMELINE_RULER_HEIGHT
 }
 
+/// Deserialization default for the omitted ruler height; must match the
+/// skip predicate above so an omitted field round-trips to the same value
+/// the builder produces (and stays inside the schema's 16..=96 range).
+fn default_timeline_ruler_height() -> u32 {
+    DEFAULT_TIMELINE_RULER_HEIGHT
+}
+
 fn is_zero_u32(value: &u32) -> bool {
     *value == 0
 }
@@ -2739,7 +2746,8 @@ impl AccordionView {
 /// A named marker drawn on a timeline ruler and track area.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TimelineMarker {
-    /// Marker position in seconds from the timeline start.
+    /// Marker position in axis units (seconds, or beats with
+    /// [`TimelineView::beats_domain`]) from the timeline start.
     pub time: f64,
     /// Presentation label shown next to the marker flag.
     pub label: String,
@@ -2755,16 +2763,28 @@ impl TimelineMarker {
 }
 
 /// Time axis presentation mode for a timeline: standard real time in seconds (M:SS),
-/// or musical beats/bars with BPM and time signature for sequencer and audio hosts.
+/// musical beats/bars driven by BPM, or pure beats domain where all quantities
+/// (playhead, duration, zoom [px/beat], offset [beats], markers, loop/selection)
+/// are in musical beat space independent of tempo changes.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum TimelineTimeAxis {
     /// Standard seconds-based time axis.
     #[default]
     Seconds,
-    /// Musical beats and bars axis driven by BPM and time signature (e.g. 4/4).
+    /// Musical beats and bars axis driven by BPM and time signature (e.g. 4/4)
+    /// where positions and durations are converted to/from seconds.
     Beats {
         bpm: f64,
+        #[serde(default = "default_time_signature_numerator")]
+        numerator: u32,
+        #[serde(default = "default_time_signature_denominator")]
+        denominator: u32,
+    },
+    /// Pure musical beats domain: playhead, duration, zoom (px/beat), offset (beats),
+    /// markers (beat), and loop/selection regions (beats) operate directly in
+    /// musical beat units without tempo-to-seconds conversion.
+    BeatsDomain {
         #[serde(default = "default_time_signature_numerator")]
         numerator: u32,
         #[serde(default = "default_time_signature_denominator")]
@@ -2780,9 +2800,10 @@ fn default_time_signature_denominator() -> u32 {
     4
 }
 
-/// Node-scoped timeline navigation state: zoom in logical pixels per second
-/// and the pan offset in seconds. Lives in the view-state store so it
-/// survives rebuilds without touching app bindings.
+/// Node-scoped timeline navigation state: zoom in logical pixels per axis
+/// unit (seconds, or beats in `BeatsDomain`) and the pan offset in the same
+/// unit. Lives in the view-state store so it survives rebuilds without
+/// touching app bindings.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct TimelineNavigation {
     pub zoom: f32,
@@ -2798,7 +2819,8 @@ pub struct TimelineMarkerSpec {
 
 /// The default ruler strip height in logical pixels.
 pub const DEFAULT_TIMELINE_RULER_HEIGHT: u32 = 24;
-/// The default zoom in logical pixels per second.
+/// The default zoom in logical pixels per axis unit (seconds, or beats in
+/// `BeatsDomain`).
 pub const DEFAULT_TIMELINE_ZOOM: f32 = 60.0;
 
 /// A time axis with ruler ticks, a scrubbable playhead, pan/zoom, markers,
@@ -2823,11 +2845,15 @@ pub struct TimelineView {
     on_zoom: Option<Box<dyn FnMut(f32)>>,
     on_pan: Option<Box<dyn FnMut(f64)>>,
     on_navigation: Option<Box<dyn FnMut(f32, f64)>>,
+    on_marker_move: Option<Box<dyn FnMut(usize, f64)>>,
+    on_loop_region_change: Option<Box<dyn FnMut(f64, f64)>>,
+    on_selection_change: Option<Box<dyn FnMut(f64, f64)>>,
 }
 
 impl TimelineView {
     /// Creates a timeline `height` logical pixels tall showing `duration`
-    /// seconds with a `playhead` position.
+    /// axis units (seconds by default, beats with [`Self::beats_domain`])
+    /// with a `playhead` position.
     pub fn new(playhead: f64, duration: f64, height: u32) -> Self {
         Self {
             playhead,
@@ -2847,6 +2873,9 @@ impl TimelineView {
             on_zoom: None,
             on_pan: None,
             on_navigation: None,
+            on_marker_move: None,
+            on_loop_region_change: None,
+            on_selection_change: None,
         }
     }
 
@@ -2889,25 +2918,38 @@ impl TimelineView {
         self
     }
 
-    /// Sets the controlled zoom in logical pixels per second.
+    /// Configures pure musical beats domain (independent of BPM/tempo), where
+    /// playhead, duration, zoom (px/beat), offset (beats), markers, and loop/selection
+    /// regions operate directly in musical beat space.
+    pub fn beats_domain(mut self, numerator: u32, denominator: u32) -> Self {
+        self.axis = TimelineTimeAxis::BeatsDomain {
+            numerator: numerator.clamp(1, 64),
+            denominator: denominator.clamp(1, 64),
+        };
+        self
+    }
+
+    /// Sets the controlled zoom in logical pixels per axis unit (seconds, or beats in beats-domain mode).
     pub fn zoom(mut self, zoom: f32) -> Self {
         self.zoom = Some(zoom);
         self
     }
 
-    /// Declares an optional controlled zoom in logical pixels per second.
+    /// Declares an optional controlled zoom in logical pixels per axis unit (seconds, or beats in beats-domain mode).
     pub fn zoom_if(mut self, zoom: Option<f32>) -> Self {
         self.zoom = zoom;
         self
     }
 
-    /// Sets the controlled pan offset in seconds.
+    /// Sets the controlled pan offset in axis units (seconds, or beats in
+    /// beats-domain mode).
     pub fn offset(mut self, offset: f64) -> Self {
         self.offset = Some(offset.max(0.0));
         self
     }
 
-    /// Declares an optional controlled pan offset in seconds.
+    /// Declares an optional controlled pan offset in axis units (seconds, or
+    /// beats in beats-domain mode).
     pub fn offset_if(mut self, offset: Option<f64>) -> Self {
         self.offset = offset.map(|o| o.max(0.0));
         self
@@ -2919,7 +2961,8 @@ impl TimelineView {
         self
     }
 
-    /// Declares the loop region as `(start, end)` in seconds.
+    /// Declares the loop region as `(start, end)` in axis units (seconds, or
+    /// beats with [`Self::beats_domain`]).
     pub fn loop_region(mut self, start: f64, end: f64) -> Self {
         self.loop_region = Some((start.min(end), end.max(start)));
         self
@@ -2932,7 +2975,8 @@ impl TimelineView {
         self
     }
 
-    /// Declares the selected range as `(start, end)` in seconds.
+    /// Declares the selected range as `(start, end)` in axis units (seconds,
+    /// or beats with [`Self::beats_domain`]).
     pub fn selection(mut self, start: f64, end: f64) -> Self {
         self.selection = Some((start.min(end), end.max(start)));
         self
@@ -2962,13 +3006,15 @@ impl TimelineView {
         self
     }
 
-    /// Receives zoom updates (pixels per second) from modifier-wheel zooming.
+    /// Receives zoom updates (pixels per axis unit: seconds, or beats in
+    /// beats-domain mode) from modifier-wheel zooming.
     pub fn on_zoom(mut self, action: impl FnMut(f32) + 'static) -> Self {
         self.on_zoom = Some(Box::new(action));
         self
     }
 
-    /// Receives pan offset updates (seconds) from track dragging or wheel scrolling.
+    /// Receives pan offset updates (axis units: seconds, or beats in
+    /// beats-domain mode) from track dragging or wheel scrolling.
     pub fn on_pan(mut self, action: impl FnMut(f64) + 'static) -> Self {
         self.on_pan = Some(Box::new(action));
         self
@@ -2977,6 +3023,32 @@ impl TimelineView {
     /// Receives both zoom and offset whenever navigation changes.
     pub fn on_navigation(mut self, action: impl FnMut(f32, f64) + 'static) -> Self {
         self.on_navigation = Some(Box::new(action));
+        self
+    }
+
+    /// Receives marker move edits `(marker_index, new_time)` when marker flags
+    /// are dragged along the ruler. Positions are in axis units (seconds, or
+    /// beats in beats-domain mode).
+    pub fn on_marker_move(mut self, action: impl FnMut(usize, f64) + 'static) -> Self {
+        self.on_marker_move = Some(Box::new(action));
+        self
+    }
+
+    /// Receives loop region range updates `(start, end)` when the loop band or
+    /// its boundary handles are dragged, in axis units (seconds, or beats in
+    /// beats-domain mode). Boundary handles resize; dragging the painted band
+    /// in the track area moves the whole region.
+    pub fn on_loop_region_change(mut self, action: impl FnMut(f64, f64) + 'static) -> Self {
+        self.on_loop_region_change = Some(Box::new(action));
+        self
+    }
+
+    /// Receives selection range updates `(start, end)` when the selection band
+    /// or its boundary handles are dragged, in axis units (seconds, or beats
+    /// in beats-domain mode). Boundary handles resize; dragging the painted
+    /// band in the track area moves the whole range.
+    pub fn on_selection_change(mut self, action: impl FnMut(f64, f64) + 'static) -> Self {
+        self.on_selection_change = Some(Box::new(action));
         self
     }
 }
@@ -3913,6 +3985,9 @@ pub struct ActionRegistry {
     timeline_zooms: HashMap<ViewId, Box<dyn FnMut(f32)>>,
     timeline_pans: HashMap<ViewId, Box<dyn FnMut(f64)>>,
     timeline_navigations: HashMap<ViewId, Box<dyn FnMut(f32, f64)>>,
+    timeline_marker_moves: HashMap<ViewId, Box<dyn FnMut(usize, f64)>>,
+    timeline_loop_changes: HashMap<ViewId, Box<dyn FnMut(f64, f64)>>,
+    timeline_selection_changes: HashMap<ViewId, Box<dyn FnMut(f64, f64)>>,
     color_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     date_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     stepper_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
@@ -3987,7 +4062,8 @@ impl ActionRegistry {
         }
     }
 
-    /// Runs a timeline's pan callback with the new pan offset in seconds.
+    /// Runs a timeline's pan callback with the new pan offset in axis units
+    /// (seconds, or beats in beats-domain mode).
     pub fn invoke_timeline_pan(&mut self, id: ViewId, offset: f64) -> bool {
         if let Some(action) = self.timeline_pans.get_mut(&id) {
             action(offset);
@@ -4001,6 +4077,36 @@ impl ActionRegistry {
     pub fn invoke_timeline_navigation(&mut self, id: ViewId, zoom: f32, offset: f64) -> bool {
         if let Some(action) = self.timeline_navigations.get_mut(&id) {
             action(zoom, offset);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs a timeline's marker move callback with marker index and the updated position.
+    pub fn invoke_timeline_marker_move(&mut self, id: ViewId, index: usize, time: f64) -> bool {
+        if let Some(action) = self.timeline_marker_moves.get_mut(&id) {
+            action(index, time);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs a timeline's loop region callback with updated (start, end) positions.
+    pub fn invoke_timeline_loop_change(&mut self, id: ViewId, start: f64, end: f64) -> bool {
+        if let Some(action) = self.timeline_loop_changes.get_mut(&id) {
+            action(start, end);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs a timeline's selection callback with updated (start, end) positions.
+    pub fn invoke_timeline_selection_change(&mut self, id: ViewId, start: f64, end: f64) -> bool {
+        if let Some(action) = self.timeline_selection_changes.get_mut(&id) {
+            action(start, end);
             true
         } else {
             false
@@ -4415,7 +4521,10 @@ pub enum ViewKind {
         playhead: f64,
         duration: f64,
         height: u32,
-        #[serde(default, skip_serializing_if = "is_default_ruler_height")]
+        #[serde(
+            default = "default_timeline_ruler_height",
+            skip_serializing_if = "is_default_ruler_height"
+        )]
         ruler_height: u32,
         #[serde(default, skip_serializing_if = "is_zero_u32")]
         header_indent: u32,

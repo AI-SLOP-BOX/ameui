@@ -1312,6 +1312,20 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                         if let Some((zoom, offset)) = update.navigation {
                             self.notify_timeline_navigation(update.id, zoom, offset);
                         }
+                        if let Some((index, time)) = update.marker_move {
+                            self.notify_timeline_marker_move(update.id, index, time);
+                        }
+                        if let Some((start, end)) = update.loop_change {
+                            self.notify_timeline_loop_change(update.id, start, end);
+                        }
+                        if let Some((start, end)) = update.selection_change {
+                            self.notify_timeline_selection_change(update.id, start, end);
+                        }
+                        // Optimistic drag feedback lives in the widget bounds;
+                        // repaint even when the host callback keeps state put.
+                        if let Some(window) = &self.window {
+                            window.request_redraw();
+                        }
                     }
                     if let Some((id, value)) = self.widgets.update_slider_drag(*x, *y) {
                         self.notify_slider_change(id, value);
@@ -3584,6 +3598,22 @@ impl<A: App> AmeApplication<A> {
         self.actions.invoke_timeline_zoom(id, zoom);
         self.actions.invoke_timeline_pan(id, offset);
         self.actions.invoke_timeline_navigation(id, zoom, offset);
+    }
+
+    /// Delivers a marker flag drag to the host's `on_marker_move` callback.
+    fn notify_timeline_marker_move(&mut self, id: crate::view::ViewId, index: usize, time: f64) {
+        self.actions.invoke_timeline_marker_move(id, index, time);
+    }
+
+    /// Delivers a loop region drag (resize or move) to `on_loop_region_change`.
+    fn notify_timeline_loop_change(&mut self, id: crate::view::ViewId, start: f64, end: f64) {
+        self.actions.invoke_timeline_loop_change(id, start, end);
+    }
+
+    /// Delivers a selection range drag (resize or move) to `on_selection_change`.
+    fn notify_timeline_selection_change(&mut self, id: crate::view::ViewId, start: f64, end: f64) {
+        self.actions
+            .invoke_timeline_selection_change(id, start, end);
     }
 
     fn notify_slider_change(&mut self, id: crate::view::ViewId, value: f32) {

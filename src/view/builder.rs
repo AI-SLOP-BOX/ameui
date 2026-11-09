@@ -1045,6 +1045,15 @@ pub(super) fn build_node(
             if let Some(action) = timeline.on_navigation.take() {
                 actions.timeline_navigations.insert(id, action);
             }
+            if let Some(action) = timeline.on_marker_move.take() {
+                actions.timeline_marker_moves.insert(id, action);
+            }
+            if let Some(action) = timeline.on_loop_region_change.take() {
+                actions.timeline_loop_changes.insert(id, action);
+            }
+            if let Some(action) = timeline.on_selection_change.take() {
+                actions.timeline_selection_changes.insert(id, action);
+            }
             (
                 ViewKind::Timeline {
                     playhead: timeline.playhead.clamp(0.0, timeline.duration),

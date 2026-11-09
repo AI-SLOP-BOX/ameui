@@ -713,6 +713,53 @@ impl<A: App> UiTestHarness<A> {
         Ok(consumed)
     }
 
+    /// Drags a timeline from `from` to `to` in logical viewport coordinates,
+    /// mirroring the window runtime's pointer-down/move/up routing: ruler
+    /// drags scrub, marker flags and region boundary handles deliver edit
+    /// callbacks, painted region bands in the track area move whole regions,
+    /// and remaining track drags pan. Returns whether a timeline owned the
+    /// gesture.
+    pub fn drag_timeline(&mut self, from: (f64, f64), to: (f64, f64)) -> Result<bool, UiTestError> {
+        self.renderer.set_focus_at(from.0, from.1);
+        let Some((id, time)) = self
+            .renderer
+            .begin_timeline_drag(&mut self.state, from.0, from.1)
+        else {
+            return Ok(false);
+        };
+        if let Some(time) = time {
+            self.notify_timeline_scrub(id, time);
+        }
+        if let Some(update) = self
+            .renderer
+            .update_timeline_drag(&mut self.state, to.0, to.1)
+        {
+            if let Some(time) = update.scrub_time {
+                self.notify_timeline_scrub(update.id, time);
+            }
+            if let Some((zoom, offset)) = update.navigation {
+                self.notify_timeline_navigation(update.id, zoom, offset);
+            }
+            if let Some((index, time)) = update.marker_move {
+                self.actions
+                    .invoke_timeline_marker_move(update.id, index, time);
+            }
+            if let Some((start, end)) = update.loop_change {
+                self.actions
+                    .invoke_timeline_loop_change(update.id, start, end);
+            }
+            if let Some((start, end)) = update.selection_change {
+                self.actions
+                    .invoke_timeline_selection_change(update.id, start, end);
+            }
+        }
+        if let Some((id, Some(final_time))) = self.renderer.end_timeline_drag(&mut self.state) {
+            self.notify_timeline_scrub(id, final_time);
+        }
+        self.rebuild()?;
+        Ok(true)
+    }
+
     /// Fires text-field `on_focus_change` callbacks when the focused field
     /// changed since the previous interaction, mirroring the window runtime.
     fn notify_text_focus_transitions(&mut self) {
@@ -800,11 +847,13 @@ impl<A: App> UiTestHarness<A> {
 
     fn click_inner(&mut self, x: f64, y: f64) -> Result<Option<ViewId>, UiTestError> {
         self.renderer.set_focus_at(x, y);
-        // Timeline scrubbing owns the ruler first, mirroring the window
-        // runtime: a click in the ruler moves the playhead before button
-        // logic runs.
-        if let Some((id, Some(time))) = self.renderer.begin_timeline_drag(&mut self.state, x, y) {
-            self.notify_timeline_scrub(id, time);
+        // Timeline gestures own the ruler first, mirroring the window
+        // runtime: a click in the ruler moves the playhead (or grabs a marker
+        // flag / region handle) before button logic runs.
+        if let Some((id, time)) = self.renderer.begin_timeline_drag(&mut self.state, x, y) {
+            if let Some(time) = time {
+                self.notify_timeline_scrub(id, time);
+            }
             if let Some((id, Some(final_time))) = self.renderer.end_timeline_drag(&mut self.state) {
                 self.notify_timeline_scrub(id, final_time);
             }

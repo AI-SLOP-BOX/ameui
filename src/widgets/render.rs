@@ -5177,6 +5177,66 @@ impl WidgetRenderer {
                             tick_time += beat_step_sec;
                         }
                     }
+                    crate::view::TimelineTimeAxis::BeatsDomain {
+                        numerator,
+                        denominator,
+                    } => {
+                        // Pure beat space: ticks land on exact beat fractions
+                        // regardless of tempo, so the ruler stays aligned with
+                        // a host canvas that grids in musical position.
+                        let beats_per_measure =
+                            f64::from(*numerator) * (4.0 / f64::from(*denominator));
+                        let (major_step, minor_step) = timeline_beat_domain_steps(
+                            zoom,
+                            min_major_px,
+                            *numerator,
+                            *denominator,
+                        );
+                        let mut tick_beat = (offset / minor_step).floor() * minor_step;
+                        let visible_end = offset + f64::from(timeline_w) / f64::from(zoom);
+                        while tick_beat <= visible_end {
+                            if tick_beat >= 0.0 && tick_beat <= *duration {
+                                let tick_x = time_to_x(tick_beat);
+                                if tick_x >= x + indent_f {
+                                    let major_index = (tick_beat / major_step).round();
+                                    let is_major =
+                                        (tick_beat - major_index * major_step).abs() < 1e-6;
+                                    let tick_top =
+                                        if is_major { y + 4.0 } else { y + ruler_h - 6.0 };
+                                    scene.stroke(
+                                        &vello::kurbo::Stroke::new(1.0),
+                                        Affine::IDENTITY,
+                                        if is_major {
+                                            theme.secondary_text
+                                        } else {
+                                            theme.surface_border
+                                        },
+                                        None,
+                                        &vello::kurbo::Line::new(
+                                            (f64::from(tick_x), f64::from(tick_top)),
+                                            (f64::from(tick_x), f64::from(track_top)),
+                                        ),
+                                    );
+                                    if is_major {
+                                        let measure_num = (tick_beat / beats_per_measure).round();
+                                        let label = format!("{}", measure_num as i64 + 1);
+                                        self.draw_text(
+                                            scene,
+                                            &label,
+                                            tick_x + 3.0,
+                                            y + 2.0,
+                                            label_width + 8.0,
+                                            ruler_h - 10.0,
+                                            label_font,
+                                            theme.secondary_text,
+                                            Wrap::None,
+                                        );
+                                    }
+                                }
+                            }
+                            tick_beat += minor_step;
+                        }
+                    }
                     crate::view::TimelineTimeAxis::Seconds => {
                         let step = timeline_major_tick_step(zoom, min_major_px);
                         let minor_step = step / 5.0;
@@ -5366,6 +5426,9 @@ impl WidgetRenderer {
                         offset: *declared_offset,
                         header_indent: indent_f,
                         axis: *axis,
+                        markers: markers.clone(),
+                        loop_region: *loop_region,
+                        selection: *selection,
                         x,
                         y,
                         width,

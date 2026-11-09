@@ -4637,6 +4637,7 @@ impl Parser {
                 let mut header_indent: Option<u32> = None;
                 let mut bpm: Option<f64> = None;
                 let mut time_signature: Option<(u32, u32)> = None;
+                let mut beats_domain: Option<(u32, u32)> = None;
                 let mut zoom: Option<f64> = None;
                 let mut offset: Option<String> = None;
                 let mut markers: Option<String> = None;
@@ -4658,6 +4659,7 @@ impl Parser {
                         "header_indent" => "header_indent",
                         "bpm" => "bpm",
                         "time_signature" => "time_signature",
+                        "beats_domain" => "beats_domain",
                         "zoom" => "zoom",
                         "offset" => "offset",
                         "markers" => "markers",
@@ -4671,7 +4673,7 @@ impl Parser {
                                 line,
                                 column,
                                 format!(
-                                    "unknown timeline option `{other}`; expected duration, height, ruler_height, header_indent, bpm, time_signature, zoom, offset, markers, loop_start, loop_end, selection_start, selection_end, or action"
+                                    "unknown timeline option `{other}`; expected duration, height, ruler_height, header_indent, bpm, time_signature, beats_domain, zoom, offset, markers, loop_start, loop_end, selection_start, selection_end, or action"
                                 ),
                             ));
                         }
@@ -4693,7 +4695,7 @@ impl Parser {
                             header_indent = Some(self.take_u32("timeline header indent")?)
                         }
                         "bpm" => bpm = Some(self.take_f64("timeline bpm")?),
-                        "time_signature" => {
+                        "time_signature" | "beats_domain" => {
                             let (num, denom) = if self.at_symbol('[') || self.at_symbol('(') {
                                 let close = if self.at_symbol('[') { ']' } else { ')' };
                                 self.advance();
@@ -4715,7 +4717,11 @@ impl Parser {
                                     .unwrap_or(4);
                                 (num, denom)
                             };
-                            time_signature = Some((num, denom));
+                            if slot == "time_signature" {
+                                time_signature = Some((num, denom));
+                            } else {
+                                beats_domain = Some((num, denom));
+                            }
                         }
                         "zoom" => zoom = Some(self.take_f64("timeline zoom")?),
                         "offset" => {
@@ -4746,6 +4752,11 @@ impl Parser {
                 let Some(duration) = duration else {
                     return Err(self.error_here("timeline requires `duration:`"));
                 };
+                if beats_domain.is_some() && (bpm.is_some() || time_signature.is_some()) {
+                    return Err(self.error_here(
+                        "timeline `beats_domain` is mutually exclusive with `bpm`/`time_signature`",
+                    ));
+                }
                 Ok(Widget::Timeline {
                     binding,
                     duration,
@@ -4754,6 +4765,7 @@ impl Parser {
                     header_indent,
                     bpm,
                     time_signature,
+                    beats_domain,
                     zoom,
                     offset,
                     markers,

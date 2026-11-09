@@ -493,21 +493,49 @@ struct DatePickerBounds {
     clips: Vec<ClipBounds>,
 }
 
-/// Interaction geometry for pagination's ◀/▶ buttons.
-/// The active timeline drag: scrubbing the playhead in the ruler or panning
-/// the track area.
-#[derive(Clone)]
-enum TimelineDragMode {
-    Scrub,
-    Pan { start_x: f64, start_offset: f64 },
-}
-
-/// Outcome of dragging a timeline (scrubbing playhead or panning offset).
+/// Outcome of dragging a timeline (scrubbing playhead, panning offset, moving markers, or resizing regions).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct TimelineDragUpdate {
     pub id: ViewId,
     pub scrub_time: Option<f64>,
     pub navigation: Option<(f32, f64)>,
+    pub marker_move: Option<(usize, f64)>,
+    pub loop_change: Option<(f64, f64)>,
+    pub selection_change: Option<(f64, f64)>,
+}
+
+/// Drag interaction mode for a timeline: scrubbing playhead, panning view,
+/// dragging a marker flag, or resizing/moving a loop/selection region.
+#[derive(Clone)]
+enum TimelineDragMode {
+    Scrub,
+    Pan {
+        start_x: f64,
+        start_offset: f64,
+    },
+    MoveMarker {
+        marker_index: usize,
+    },
+    ResizeLoopStart {
+        current_end: f64,
+    },
+    ResizeLoopEnd {
+        current_start: f64,
+    },
+    MoveLoop {
+        loop_length: f64,
+        offset_to_start: f64,
+    },
+    ResizeSelectionStart {
+        current_end: f64,
+    },
+    ResizeSelectionEnd {
+        current_start: f64,
+    },
+    MoveSelection {
+        selection_length: f64,
+        offset_to_start: f64,
+    },
 }
 
 /// Interaction and layout geometry for a timeline slot.
@@ -521,6 +549,9 @@ struct TimelineBounds {
     offset: Option<f64>,
     header_indent: f32,
     axis: crate::view::TimelineTimeAxis,
+    markers: Vec<crate::view::TimelineMarkerSpec>,
+    loop_region: Option<(f64, f64)>,
+    selection: Option<(f64, f64)>,
     x: f32,
     y: f32,
     width: f32,
@@ -3284,8 +3315,10 @@ impl WidgetRenderer {
     }
 
     /// Starts a timeline drag at the pointer: the ruler scrubs the playhead
-    /// (returning the initial time) and the track area starts a pan (returning
-    /// `None` for the time).
+    /// (returning the initial time), marker flags and region boundary handles
+    /// start edit drags, painted region bands in the track area start move
+    /// drags, and the remaining track area starts a pan (all returning `None`
+    /// for the time).
     pub fn begin_timeline_drag(
         &mut self,
         states: &mut ViewStateStore,
@@ -3303,6 +3336,80 @@ impl WidgetRenderer {
             })?
             .clone();
         if y < f64::from(target.y + target.ruler_height) {
+            let navigation = self.timeline_navigation(
+                states,
+                &target.identity,
+                target.duration,
+                target.width - target.header_indent,
+                target.zoom,
+                target.offset,
+            );
+            let time_to_x = |t: f64| -> f64 {
+                f64::from(target.x + target.header_indent)
+                    + (t - navigation.offset) * f64::from(navigation.zoom)
+            };
+
+            // Hit test markers first (flag box: marker_x - 4px to marker_x + 40px)
+            let mut hit_marker: Option<usize> = None;
+            for (index, marker) in target.markers.iter().enumerate().rev() {
+                let mx = time_to_x(marker.time);
+                if x >= mx - 4.0 && x <= mx + 40.0 {
+                    hit_marker = Some(index);
+                    break;
+                }
+            }
+            if let Some(marker_index) = hit_marker {
+                self.active_timeline = Some((
+                    target.identity.clone(),
+                    TimelineDragMode::MoveMarker { marker_index },
+                ));
+                return Some((target.id, None));
+            }
+
+            // Hit test loop region boundary handles (start / end edges +- 5px).
+            // The band interior stays scrubbable in the ruler; dragging the
+            // painted band in the track area moves the whole region instead.
+            if let Some((l_start, l_end)) = target.loop_region {
+                let lx1 = time_to_x(l_start);
+                let lx2 = time_to_x(l_end);
+                if (x - lx1).abs() <= 5.0 {
+                    self.active_timeline = Some((
+                        target.identity.clone(),
+                        TimelineDragMode::ResizeLoopStart { current_end: l_end },
+                    ));
+                    return Some((target.id, None));
+                } else if (x - lx2).abs() <= 5.0 {
+                    self.active_timeline = Some((
+                        target.identity.clone(),
+                        TimelineDragMode::ResizeLoopEnd {
+                            current_start: l_start,
+                        },
+                    ));
+                    return Some((target.id, None));
+                }
+            }
+
+            // Hit test selection range handles (start / end edges +- 5px)
+            if let Some((s_start, s_end)) = target.selection {
+                let sx1 = time_to_x(s_start);
+                let sx2 = time_to_x(s_end);
+                if (x - sx1).abs() <= 5.0 {
+                    self.active_timeline = Some((
+                        target.identity.clone(),
+                        TimelineDragMode::ResizeSelectionStart { current_end: s_end },
+                    ));
+                    return Some((target.id, None));
+                } else if (x - sx2).abs() <= 5.0 {
+                    self.active_timeline = Some((
+                        target.identity.clone(),
+                        TimelineDragMode::ResizeSelectionEnd {
+                            current_start: s_start,
+                        },
+                    ));
+                    return Some((target.id, None));
+                }
+            }
+
             self.active_timeline = Some((target.identity.clone(), TimelineDragMode::Scrub));
             let time = self.timeline_scrub_to(states, &target, x)?;
             Some((target.id, Some(time)))
@@ -3311,10 +3418,86 @@ impl WidgetRenderer {
                 states,
                 &target.identity,
                 target.duration,
-                target.width,
+                target.width - target.header_indent,
                 target.zoom,
                 target.offset,
             );
+            let time_to_x = |t: f64| -> f64 {
+                f64::from(target.x + target.header_indent)
+                    + (t - navigation.offset) * f64::from(navigation.zoom)
+            };
+            let time_at_x = |x: f64| -> f64 {
+                navigation.offset
+                    + (x - f64::from(target.x + target.header_indent)) / f64::from(navigation.zoom)
+            };
+            // The painted bands own their edges and interior in the track
+            // area; dragging outside any region pans the view.
+            if let Some((l_start, l_end)) = target.loop_region {
+                let lx1 = time_to_x(l_start);
+                let lx2 = time_to_x(l_end);
+                if (x - lx1).abs() <= 5.0 {
+                    self.active_timeline = Some((
+                        target.identity.clone(),
+                        TimelineDragMode::ResizeLoopStart { current_end: l_end },
+                    ));
+                    return Some((target.id, None));
+                } else if (x - lx2).abs() <= 5.0 {
+                    self.active_timeline = Some((
+                        target.identity.clone(),
+                        TimelineDragMode::ResizeLoopEnd {
+                            current_start: l_start,
+                        },
+                    ));
+                    return Some((target.id, None));
+                }
+            }
+            if let Some((s_start, s_end)) = target.selection {
+                let sx1 = time_to_x(s_start);
+                let sx2 = time_to_x(s_end);
+                if (x - sx1).abs() <= 5.0 {
+                    self.active_timeline = Some((
+                        target.identity.clone(),
+                        TimelineDragMode::ResizeSelectionStart { current_end: s_end },
+                    ));
+                    return Some((target.id, None));
+                } else if (x - sx2).abs() <= 5.0 {
+                    self.active_timeline = Some((
+                        target.identity.clone(),
+                        TimelineDragMode::ResizeSelectionEnd {
+                            current_start: s_start,
+                        },
+                    ));
+                    return Some((target.id, None));
+                }
+            }
+            // Selection is painted above the loop band, so its interior wins
+            // the hit test where the two overlap.
+            if let Some((s_start, s_end)) = target.selection
+                && x > time_to_x(s_start) + 5.0
+                && x < time_to_x(s_end) - 5.0
+            {
+                self.active_timeline = Some((
+                    target.identity.clone(),
+                    TimelineDragMode::MoveSelection {
+                        selection_length: s_end - s_start,
+                        offset_to_start: time_at_x(x) - s_start,
+                    },
+                ));
+                return Some((target.id, None));
+            }
+            if let Some((l_start, l_end)) = target.loop_region
+                && x > time_to_x(l_start) + 5.0
+                && x < time_to_x(l_end) - 5.0
+            {
+                self.active_timeline = Some((
+                    target.identity.clone(),
+                    TimelineDragMode::MoveLoop {
+                        loop_length: l_end - l_start,
+                        offset_to_start: time_at_x(x) - l_start,
+                    },
+                ));
+                return Some((target.id, None));
+            }
             self.active_timeline = Some((
                 target.identity.clone(),
                 TimelineDragMode::Pan {
@@ -3327,7 +3510,8 @@ impl WidgetRenderer {
     }
 
     /// Continues the active timeline drag. Scrubbing reports the new playhead
-    /// time; panning updates the offset and returns `TimelineDragUpdate`.
+    /// time, panning updates the offset, and marker/region drags report edit
+    /// events, all through `TimelineDragUpdate`.
     pub fn update_timeline_drag(
         &mut self,
         states: &mut ViewStateStore,
@@ -3350,6 +3534,9 @@ impl WidgetRenderer {
                     id: target.id,
                     scrub_time: Some(time),
                     navigation: None,
+                    marker_move: None,
+                    loop_change: None,
+                    selection_change: None,
                 })
             }
             TimelineDragMode::Pan {
@@ -3390,21 +3577,166 @@ impl WidgetRenderer {
                     } else {
                         None
                     },
+                    marker_move: None,
+                    loop_change: None,
+                    selection_change: None,
                 })
+            }
+            TimelineDragMode::MoveMarker { marker_index } => {
+                let time = self.timeline_time_at(states, &target, x);
+                let changed = target
+                    .markers
+                    .get(marker_index)
+                    .is_some_and(|marker| (marker.time - time).abs() > 1e-9);
+                if changed {
+                    if let Some(bounds) = self
+                        .timeline_bounds
+                        .iter_mut()
+                        .find(|bounds| bounds.identity == target.identity)
+                        && let Some(marker) = bounds.markers.get_mut(marker_index)
+                    {
+                        marker.time = time;
+                    }
+                    self.invalidate_paint_cache();
+                }
+                Some(TimelineDragUpdate {
+                    id: target.id,
+                    scrub_time: None,
+                    navigation: None,
+                    marker_move: if changed {
+                        Some((marker_index, time))
+                    } else {
+                        None
+                    },
+                    loop_change: None,
+                    selection_change: None,
+                })
+            }
+            TimelineDragMode::ResizeLoopStart { current_end } => {
+                let time = self.timeline_time_at(states, &target, x);
+                Some(self.timeline_region_drag(&target, true, (time.min(current_end), current_end)))
+            }
+            TimelineDragMode::ResizeLoopEnd { current_start } => {
+                let time = self.timeline_time_at(states, &target, x);
+                Some(self.timeline_region_drag(
+                    &target,
+                    true,
+                    (current_start, time.max(current_start)),
+                ))
+            }
+            TimelineDragMode::MoveLoop {
+                loop_length,
+                offset_to_start,
+            } => {
+                let time = self.timeline_time_at(states, &target, x);
+                let start =
+                    (time - offset_to_start).clamp(0.0, (target.duration - loop_length).max(0.0));
+                Some(self.timeline_region_drag(&target, true, (start, start + loop_length)))
+            }
+            TimelineDragMode::ResizeSelectionStart { current_end } => {
+                let time = self.timeline_time_at(states, &target, x);
+                Some(self.timeline_region_drag(
+                    &target,
+                    false,
+                    (time.min(current_end), current_end),
+                ))
+            }
+            TimelineDragMode::ResizeSelectionEnd { current_start } => {
+                let time = self.timeline_time_at(states, &target, x);
+                Some(self.timeline_region_drag(
+                    &target,
+                    false,
+                    (current_start, time.max(current_start)),
+                ))
+            }
+            TimelineDragMode::MoveSelection {
+                selection_length,
+                offset_to_start,
+            } => {
+                let time = self.timeline_time_at(states, &target, x);
+                let start = (time - offset_to_start)
+                    .clamp(0.0, (target.duration - selection_length).max(0.0));
+                Some(self.timeline_region_drag(&target, false, (start, start + selection_length)))
             }
         }
     }
 
+    /// Maps a pointer x to the timeline's time domain (seconds, or beats in
+    /// the beats-domain axis), clamped to `0..=duration`, without moving the
+    /// playhead.
+    fn timeline_time_at(
+        &mut self,
+        states: &mut ViewStateStore,
+        target: &TimelineBounds,
+        x: f64,
+    ) -> f64 {
+        let navigation = self.timeline_navigation(
+            states,
+            &target.identity,
+            target.duration,
+            target.width - target.header_indent,
+            target.zoom,
+            target.offset,
+        );
+        let local = (x - f64::from(target.x + target.header_indent)).max(0.0);
+        (navigation.offset + local / f64::from(navigation.zoom)).min(target.duration)
+    }
+
+    /// Applies a loop/selection region drag edit to the live bounds for
+    /// immediate paint feedback and reports the change once per moved value.
+    fn timeline_region_drag(
+        &mut self,
+        target: &TimelineBounds,
+        is_loop: bool,
+        next: (f64, f64),
+    ) -> TimelineDragUpdate {
+        let current = if is_loop {
+            target.loop_region
+        } else {
+            target.selection
+        };
+        let changed = match current {
+            Some((start, end)) => (next.0 - start).abs() > 1e-9 || (next.1 - end).abs() > 1e-9,
+            None => true,
+        };
+        if changed {
+            if let Some(bounds) = self
+                .timeline_bounds
+                .iter_mut()
+                .find(|bounds| bounds.identity == target.identity)
+            {
+                if is_loop {
+                    bounds.loop_region = Some(next);
+                } else {
+                    bounds.selection = Some(next);
+                }
+            }
+            self.invalidate_paint_cache();
+        }
+        TimelineDragUpdate {
+            id: target.id,
+            scrub_time: None,
+            navigation: None,
+            marker_move: None,
+            loop_change: if is_loop && changed { Some(next) } else { None },
+            selection_change: if !is_loop && changed {
+                Some(next)
+            } else {
+                None
+            },
+        }
+    }
+
     /// Ends the active timeline drag. A scrub delivers its final playhead
-    /// time; a pan delivers `None`.
+    /// time; pans and marker/region edits deliver `None`.
     pub fn end_timeline_drag(
         &mut self,
         _states: &mut ViewStateStore,
     ) -> Option<(ViewId, Option<f64>)> {
         let (identity, mode) = self.active_timeline.take()?;
         match mode {
-            TimelineDragMode::Pan { .. } => return Some((self.timeline_id(identity)?, None)),
             TimelineDragMode::Scrub => {}
+            _ => return Some((self.timeline_id(identity)?, None)),
         }
         let index = self
             .timeline_bounds
@@ -6448,6 +6780,10 @@ impl WidgetRenderer {
                 };
                 (major_step, beat_step)
             }
+            crate::view::TimelineTimeAxis::BeatsDomain {
+                numerator,
+                denominator,
+            } => timeline_beat_domain_steps(navigation.zoom, min_major_px, numerator, denominator),
             crate::view::TimelineTimeAxis::Seconds => {
                 let step = timeline_major_tick_step(navigation.zoom, min_major_px);
                 (step, step / 5.0)
@@ -6687,6 +7023,34 @@ pub(crate) fn timeline_major_tick_step(zoom: f32, min_major_px: f64) -> f64 {
         .copied()
         .find(|step| *step * f64::from(zoom) >= min_major_px)
         .unwrap_or(3600.0)
+}
+
+/// Major/minor tick steps in beats for the pure beats-domain axis: majors are
+/// whole measures (or N measures when zoomed out), minors subdivide down to
+/// half/quarter beats when zoomed in. Tempo-independent by construction; one
+/// beat is one quarter note, so a measure spans `numerator * 4 / denominator`
+/// beats (e.g. 3 beats in 6/8), matching the seconds-based `Beats` axis.
+pub(crate) fn timeline_beat_domain_steps(
+    zoom: f32,
+    min_major_px: f64,
+    numerator: u32,
+    denominator: u32,
+) -> (f64, f64) {
+    let beats_per_measure = f64::from(numerator.max(1)) * (4.0 / f64::from(denominator.max(1)));
+    let px_per_measure = beats_per_measure * f64::from(zoom);
+    let measures_step = if px_per_measure >= min_major_px {
+        1.0
+    } else {
+        (min_major_px / px_per_measure.max(1.0)).ceil()
+    };
+    let major = beats_per_measure * measures_step;
+    let mut minor = major;
+    for step in [1.0, 0.5, 0.25] {
+        if step < minor && step * f64::from(zoom) >= min_major_px * 0.5 {
+            minor = step;
+        }
+    }
+    (major, minor)
 }
 
 fn paint_asset_placeholder(

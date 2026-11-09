@@ -1231,6 +1231,7 @@ enum Widget {
         header_indent: Option<u32>,
         bpm: Option<f64>,
         time_signature: Option<(u32, u32)>,
+        beats_domain: Option<(u32, u32)>,
         zoom: Option<f64>,
         offset: Option<String>,
         markers: Option<String>,
