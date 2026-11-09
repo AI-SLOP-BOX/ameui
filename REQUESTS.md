@@ -198,12 +198,35 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 > は playhead のみ制御可能で、zoom / offset は node-scoped（ホストが設定できない）。
 > DAW では ruler の zoom/scroll と arrange Canvas の zoom/scroll を同一状態で共有する必要がある。
 
-- **TimelineView の zoom/offset 制御バインディング:** `on_scrub`（playhead）と対になる
-  `on_zoom` / `on_pan`（または Float state バインディング）を公開し、ホストが
-  zoom（px/sec）と offset（sec）を駆動・読み戻しできるようにする。現状の node-scoped
-  ナビゲーションだと、別 Canvas との同期（Hirari の arrange ルーラー）が組めない。
+- ✅ **TimelineView の zoom/offset 制御バインディング:** `on_scrub`（playhead）と対になる
+  `on_zoom`（px/s）、`on_pan`（offset sec）、`on_navigation`（zoom, offset）を公開。
+  さらに `TimelineView::offset` / `offset_if` によるホスト主導の controlled offset、
+  および `.ame` DSL における `offset: <Float | Float?>` バインディングを実装。
+  ホイールスクロール・修飾子ズーム・トラックドラッグパンで各コールバックが発火し、
+  arrange Canvas 等の他ビューと同一ナビゲーション状態を完全同期可能に。
 - **TimelineView のマーカー/選択の編集イベント:** marker の追加・削除・ドラッグ、
   loop region / selection のドラッグ操作をホストへ通知する経路がほしい（現状は表示のみ）。
   DAW のマーカー編集、映像の入出点編集に共通で要る。
 - **TimelineView の拍/小節グリッド:** seconds 軸に加え、拍・小節の刻み（BPM/拍子指定）を
   宣言できると、音楽シーケンサ系ホストがそのまま使える。DAW/VFX/汎用チャート共通。
+
+## 2026-11-09 追加その7：Hirari から、TimelineView 採用を止めている残り（pt.6 への追補）
+
+> pt.6 項目1（制御可能ナビゲーション）は実装済みで、ビルド確認も取れた。感謝。
+> ただし Hirari は今のところ TimelineView を採用できない。原因は秒軸のみの設計と zoom が未制御であること。
+> 以下は「この3つが来れば arrange ルーラーの置換 slice を起こせる」という採用条件。
+
+- **拍/小節軸（再掲、pt.6 項目3の具体化）:** TimelineView は秒軸のみで、テンポ変化のある DAW の arrange（拍ベース）に載せると小節位置がずれます。
+  `BPM`＋拍子（分子/分母）、またはテンポマップを宣言でき、ruler tick が拍/小節で引けるようになってほしい。
+  DAW だけでなくフィットネス/音楽系の時間軸一般にも刺さるはず。
+- **zoom の完全制御化:** `offset()` は controlled だが `zoom()` は initial 扱い。ホストの toolbar（FIT/+/−）から
+  ズームを操作できないと、node-scoped の保存状態と builder 値が喧嘩をします。`zoom_if` 等の形で offset と同じ対称の制御がほしい。
+- **ruler とホスト Canvas の座標一致:** Hirari の arrange は左に 104px の lane-header 列があり、ruler はその右から始まります。
+  TimelineView の ruler とホスト Canvas の tick がピクセル単位で一致するには、ruler の開始 x（header indent）を
+  宣言できると助かる。現状のまま Canvas の上に TimelineView を載せると二重描画になる。
+- **マーカー/ループ/選択の編集イベント（pt.6 項目2の再掲）:** DAW のマーカー編集操作の観点から引き続き優先度高。
+
+## 2026-11-09 所感（pt.6 項目1の採用検証）
+
+- WIP（`on_zoom` / `on_pan` / `on_navigation` / `offset`）は Hirari の `cargo check --features ameui` でコンパイル確認済み。
+  しばらくマージしない場合は、Hirari 側で path 依存のまま追従するか、スタブ切り替えを検討する。早期マージ歓迎。
