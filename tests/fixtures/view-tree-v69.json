@@ -1570,6 +1570,95 @@
           ]
         }
       }
+    },
+    {
+      "name": "valid_gradient_picker",
+      "valid": true,
+      "input": {
+        "version": 69,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "gradient_picker",
+                "value": {
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "position": 0,
+                      "color": "#FF6905"
+                    },
+                    {
+                      "position": 100,
+                      "color": "#30D158"
+                    }
+                  ],
+                  "action_id": "gradient_changed"
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_gradient_single_stop",
+      "valid": false,
+      "input": {
+        "version": 69,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "gradient_picker",
+                "value": {
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "position": 0,
+                      "color": "#FF6905"
+                    }
+                  ]
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
     }
   ]
 }

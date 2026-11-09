@@ -1353,6 +1353,63 @@
           ],
           "properties": {
             "type": {
+              "const": "gradient_picker"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "angle",
+                "stops"
+              ],
+              "properties": {
+                "angle": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 359
+                },
+                "stops": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 32,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "position",
+                      "color"
+                    ],
+                    "properties": {
+                      "position": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "color": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+                      }
+                    }
+                  }
+                },
+                "action_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "Linear-gradient editor with draggable color stops; edits emit the canonical CSS linear-gradient string."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
               "const": "button"
             },
             "value": {

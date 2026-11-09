@@ -2760,3 +2760,67 @@ fn select_filtered_indices_ranks_declaration_order() {
     );
     assert!(crate::widgets::select_filtered_indices(&options, "zz").is_empty());
 }
+
+#[test]
+fn gradient_picker_drag_repositions_and_track_click_inserts() {
+    let tree = View::GradientPicker(
+        crate::view::GradientPickerView::new([
+            crate::view::GradientStop::new(0.0, "#FF6905"),
+            crate::view::GradientStop::new(100.0, "#30D158"),
+        ])
+        .action_id("gradient_changed"),
+    )
+    .frame(Some(320), Some(56))
+    .build()
+    .expect("gradient picker builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 400,
+                height: 120,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("gradient picker draws");
+    let bounds = renderer
+        .gradient_picker_bounds
+        .first()
+        .cloned()
+        .expect("bounds");
+    let track_x = f64::from(bounds.x + 12.0);
+    let track_w = f64::from(bounds.width - 24.0);
+    let track_y = f64::from(bounds.y + (bounds.height - 24.0) / 2.0 + 12.0);
+
+    // Dragging the 100% handle to the middle reports the new CSS.
+    assert!(renderer.begin_gradient_drag(track_x + track_w, track_y));
+    let update = renderer
+        .update_gradient_drag(track_x + track_w * 0.5)
+        .expect("the drag reports the edit");
+    assert_eq!(update.1, "linear-gradient(90deg, 0% #FF6905, 50% #30D158)");
+    assert!(renderer.end_gradient_drag());
+
+    // Clicking empty track inserts an interpolated stop.
+    let inserted = renderer
+        .click_gradient_track(track_x + track_w * 0.25, track_y)
+        .expect("the empty track inserts a stop");
+    assert_eq!(
+        inserted.1, "linear-gradient(90deg, 0% #FF6905, 25% #989D2F, 50% #30D158)",
+        "the interpolated color joins the sorted stops: got {inserted:?}"
+    );
+    // Clicking on an existing handle belongs to drags, not insertion.
+    assert!(renderer.click_gradient_track(track_x, track_y).is_none());
+    // Track clicks outside the band do nothing.
+    assert!(
+        renderer
+            .click_gradient_track(track_x + track_w * 0.9, f64::from(bounds.y + 2.0))
+            .is_none()
+    );
+}

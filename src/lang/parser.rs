@@ -5262,6 +5262,13 @@ impl Parser {
                     searchable,
                 })
             }
+            "GradientPicker" => {
+                self.expect_symbol('(')?;
+                let binding = self.take_control_binding("String gradient binding")?;
+                let action = self.take_control_action(&binding, "gradient edit action")?;
+                self.expect_symbol(')')?;
+                Ok(Widget::GradientPicker { binding, action })
+            }
             "FontPicker" => {
                 self.expect_symbol('(')?;
                 let binding = self.take_control_binding("String font family binding")?;

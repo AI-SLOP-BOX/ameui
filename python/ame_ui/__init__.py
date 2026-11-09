@@ -14,6 +14,7 @@ import json
 import base64
 import binascii
 import math
+import re
 
 
 TREE_VERSION = 69
@@ -556,7 +557,7 @@ def validate_tree(tree: Any) -> None:
     leaves = {
         "spacer", "text", "title", "caption", "text_sized", "progress_bar", "slider",
         "svg", "image", "asset_image", "button", "checkbox", "text_field", "text_area",
-        "stepper", "pagination", "badge", "timeline", "command_palette", "diff", "font_picker",
+        "stepper", "pagination", "badge", "timeline", "command_palette", "diff", "font_picker", "gradient_picker",
     }
 
     def require_mapping(value: Any, expected: set[str], label: str) -> dict[str, Any]:
@@ -872,6 +873,25 @@ def validate_tree(tree: Any) -> None:
                 ids.add(command["id"])
             if "placeholder" in value and (not isinstance(value["placeholder"], str) or not 1 <= len(value["placeholder"]) <= 256):
                 raise ValueError("command palette placeholder must contain 1–256 characters")
+            action_fields(value, {"action_id"})
+        elif kind == "gradient_picker":
+            value = optional_fields(value, {"angle", "stops"}, {"action_id"}, "gradient picker value")
+            safe_dimension(value["angle"], "gradient angle", 0, 359)
+            stops = value["stops"]
+            if not isinstance(stops, list) or not 2 <= len(stops) <= 32:
+                raise ValueError("gradient picker stops must be a list of 2–32 entries")
+            previous = -1.0
+            for stop in stops:
+                if not isinstance(stop, dict) or set(stop) != {"position", "color"}:
+                    raise ValueError("each gradient stop must contain exactly position and color")
+                if isinstance(stop["position"], bool) or not isinstance(stop["position"], (int, float)) or not math.isfinite(stop["position"]) or not 0 <= stop["position"] <= 100:
+                    raise ValueError("gradient stop position must be within 0..=100 percent")
+                if stop["position"] < previous:
+                    raise ValueError("gradient stops must be sorted by position")
+                previous = stop["position"]
+                color = stop["color"]
+                if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", color):
+                    raise ValueError("gradient stop colors must be #RRGGBB or #RRGGBBAA")
             action_fields(value, {"action_id"})
         elif kind == "diff":
             value = optional_fields(value, {"rows"}, {"mode"}, "diff value")

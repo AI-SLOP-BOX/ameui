@@ -1442,6 +1442,21 @@ pub(super) fn lower_widget(
                 crate::view::FontPickerView::new(selected.clone()).action_id(action.clone()),
             )
         }
+        Widget::GradientPicker { binding, action } => {
+            let Some(Value::String(css)) = states.get(binding) else {
+                return Err(format!("GradientPicker binding `{binding}` must be String"));
+            };
+            let (angle, stops) = crate::view::parse_gradient_css(css).ok_or_else(|| {
+                format!(
+                    "GradientPicker binding `{binding}` must hold a canonical linear-gradient(...) string"
+                )
+            })?;
+            View::GradientPicker(
+                crate::view::GradientPickerView::new(stops)
+                    .angle(angle)
+                    .action_id(action.clone()),
+            )
+        }
         Widget::Diff { old, new, mode } => {
             let resolve = |source: &DiffSource| -> Result<String, String> {
                 match source {
@@ -4184,6 +4199,21 @@ pub(super) fn validate_widget(
             {
                 return Err("Select option labels must contain 1–1024 characters".to_owned());
             }
+        }
+        Widget::GradientPicker { binding, action } => {
+            validate_control_value_path(
+                binding,
+                AmeType::String,
+                "GradientPicker",
+                state_types,
+                bindings,
+            )?;
+            if !host_actions.contains(action) {
+                return Err(format!(
+                    "GradientPicker requires a declared host action `{action}`"
+                ));
+            }
+            register_host_action_type(action, AmeType::String, host_action_types)?;
         }
         Widget::FontPicker { binding, action } => {
             validate_control_value_path(

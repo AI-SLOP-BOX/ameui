@@ -263,6 +263,7 @@ command-palette = "CommandPalette" "(" "action" ":" identifier
 command       = "Command" "(" string "," string ["," "hint" ":" string] ")"
 diff          = "Diff" "(" string "," string ["," "mode" ":" ("split" | "unified")] ")"
 font-picker   = "FontPicker" "(" identifier ["," "action" ":" identifier] ")"
+gradient-picker = "GradientPicker" "(" identifier "," "action" ":" identifier ")"
 tabs          = "Tabs" "(" identifier "," "action" ":" identifier ")" "{" tab+ "}"
 tab           = "Tab" "(" string "," string ")" "{" widget* "}"
 navigation-item = "NavigationItem" "(" string "," "width" ":" expression
@@ -606,6 +607,15 @@ can opt into key bindings through `App::on_shortcut`.
   each face; picking a row emits the family name through the declared
   action (and the Rust `on_change` callback). The family list is runtime-
   owned, so it is not part of the wire tree.
+  `GradientPicker(gradient_css, action: gradient_changed)` binds a String
+  state holding the canonical CSS string
+  `linear-gradient(<angle>deg, <pos>% #RRGGBB, ...)` (2–32 stops, sorted by
+  position). The editor paints the interpolated track with draggable stop
+  handles: dragging a handle repositions it, clicking empty track inserts an
+  interpolated stop, and every edit emits the full CSS string through the
+  action (and the Rust `on_change` callback). The host writes the accepted
+  CSS back to the binding to complete the round trip; invalid strings fail
+  lowering with a diagnostic.
   `SplitPane(Horizontal, inspector_ratio, action: inspector_resized) { ... }.animate(duration_ms: 250, easing: ease_out)`
   takes exactly two children and a Float binding in the range 0.05–0.95. Drag
   the divider to emit the new numeric ratio; the host accepts it by updating

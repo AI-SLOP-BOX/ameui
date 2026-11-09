@@ -1327,6 +1327,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                             window.request_redraw();
                         }
                     }
+                    if let Some((id, css)) = self.widgets.update_gradient_drag(*x) {
+                        self.notify_gradient_change(id, css);
+                    }
                     if let Some((id, value)) = self.widgets.update_slider_drag(*x, *y) {
                         self.notify_slider_change(id, value);
                     }
@@ -2620,6 +2623,21 @@ impl<A: App> AmeApplication<A> {
                     self.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
+                } else if self.widgets.begin_gradient_drag(*x, *y) {
+                    self.selecting_text = false;
+                    self.widgets.cancel_pointer_drag();
+                    self.widgets.cancel_button_press();
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if let Some((id, css)) = self.widgets.click_gradient_track(*x, *y) {
+                    self.selecting_text = false;
+                    self.widgets.cancel_pointer_drag();
+                    self.widgets.cancel_button_press();
+                    self.notify_gradient_change(id, css);
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
                 } else if let Some((id, family)) = self.widgets.click_font_picker(*x, *y) {
                     self.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
@@ -2835,6 +2853,11 @@ impl<A: App> AmeApplication<A> {
                             );
                         }
                     } else {
+                        if self.widgets.end_gradient_drag()
+                            && let Some(window) = &self.window
+                        {
+                            window.request_redraw();
+                        }
                         let menu_hit = self.widgets.select_menu_contains(*x, *y);
                         let (select_changed, select_value) =
                             self.widgets.activate_select_at(*x, *y);
@@ -3811,6 +3834,26 @@ impl<A: App> AmeApplication<A> {
                 id,
                 event::ActionKind::SelectChange,
                 Some(event::ActionValue::Text(value)),
+            )
+        }) {
+            self.app.on_event(&action);
+        }
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+
+    /// Delivers a gradient edit to `on_change` and the declared action as
+    /// the canonical CSS string.
+    fn notify_gradient_change(&mut self, id: crate::view::ViewId, css: String) {
+        self.widgets.invalidate_paint_cache();
+        self.actions.invoke_gradient_change(id, css.clone());
+        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+            event::action_invoked(
+                tree,
+                id,
+                event::ActionKind::GradientChange,
+                Some(event::ActionValue::Text(css)),
             )
         }) {
             self.app.on_event(&action);

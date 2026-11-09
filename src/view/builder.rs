@@ -1224,6 +1224,45 @@ pub(super) fn build_node(
                 Vec::new(),
             )
         }
+        View::GradientPicker(mut picker) => {
+            if picker.stops.len() < 2 || picker.stops.len() > 32 {
+                return Err(ViewBuildError::InvalidTree(
+                    "gradient pickers need between 2 and 32 stops".to_owned(),
+                ));
+            }
+            let mut positions = picker.stops.clone();
+            positions.sort_by(|a, b| {
+                a.position
+                    .partial_cmp(&b.position)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+            for stop in &picker.stops {
+                let valid_color = stop.color.starts_with('#')
+                    && (stop.color.len() == 7 || stop.color.len() == 9)
+                    && stop
+                        .color
+                        .bytes()
+                        .skip(1)
+                        .all(|byte| byte.is_ascii_hexdigit());
+                if !valid_color {
+                    return Err(ViewBuildError::InvalidTree(format!(
+                        "gradient stop color `{}` must be #RRGGBB or #RRGGBBAA",
+                        stop.color
+                    )));
+                }
+            }
+            if let Some(action) = picker.on_change.take() {
+                actions.gradient_changes.insert(id, action);
+            }
+            (
+                ViewKind::GradientPicker {
+                    angle: picker.angle_degrees,
+                    stops: positions,
+                    action_id: picker.action_id,
+                },
+                Vec::new(),
+            )
+        }
         View::FontPicker(mut picker) => {
             // An empty family means "nothing selected yet"; only bound the
             // length so oversized host strings cannot reach the wire.

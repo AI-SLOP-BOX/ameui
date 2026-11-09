@@ -348,6 +348,7 @@ pub enum View {
     CommandPalette(CommandPaletteView),
     Diff(DiffView),
     FontPicker(FontPickerView),
+    GradientPicker(GradientPickerView),
     Svg {
         source: String,
         width: u32,
@@ -1077,6 +1078,116 @@ pub enum DiffRow {
 /// in each face. The list comes from the runtime font system at paint time,
 /// so it is not part of the wire tree; the chosen family name is a String
 /// the host owns.
+/// One color stop of a gradient picker: position in percent (0..=100) and
+/// an `#RRGGBB` or `#RRGGBBAA` color.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GradientStop {
+    pub position: f32,
+    pub color: String,
+}
+
+impl GradientStop {
+    /// Creates a stop at `position` percent with `color`.
+    pub fn new(position: f32, color: impl Into<String>) -> Self {
+        Self {
+            position: position.clamp(0.0, 100.0),
+            color: color.into(),
+        }
+    }
+}
+
+/// A linear-gradient editor: a preview track with draggable color stops.
+/// Dragging a handle moves it, clicking empty track inserts an interpolated
+/// stop, and double-clicking a handle removes it (two stops always remain).
+/// Every edit emits the canonical CSS `linear-gradient(...)` string.
+pub struct GradientPickerView {
+    pub(crate) angle_degrees: u16,
+    pub(crate) stops: Vec<GradientStop>,
+    pub(crate) action_id: Option<String>,
+    pub(crate) on_change: Option<Box<dyn FnMut(String)>>,
+}
+
+impl GradientPickerView {
+    /// Creates a horizontal gradient editor over `stops` (at least two).
+    pub fn new(stops: impl IntoIterator<Item = GradientStop>) -> Self {
+        Self {
+            angle_degrees: 90,
+            stops: stops.into_iter().collect(),
+            action_id: None,
+            on_change: None,
+        }
+    }
+
+    /// Declares the gradient axis angle in degrees (CSS convention).
+    pub fn angle(mut self, degrees: u16) -> Self {
+        self.angle_degrees = degrees % 360;
+        self
+    }
+
+    /// Declares the action invoked with the CSS gradient string.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    /// Receives the CSS gradient string after every edit.
+    pub fn on_change(mut self, action: impl FnMut(String) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+}
+
+impl From<GradientPickerView> for View {
+    fn from(picker: GradientPickerView) -> Self {
+        Self::GradientPicker(picker)
+    }
+}
+
+/// Parses the canonical `linear-gradient(<angle>deg, <pos>% #hex, ...)`
+/// strings emitted by [`format_gradient_css`]; used by the DSL lowering so
+/// host-written CSS round-trips into a rebuilt tree.
+pub fn parse_gradient_css(css: &str) -> Option<(u16, Vec<GradientStop>)> {
+    let inner = css.strip_prefix("linear-gradient(")?.strip_suffix(')')?;
+    let mut parts = inner.splitn(2, ',');
+    let angle_part = parts.next()?.trim();
+    let angle = angle_part.strip_suffix("deg")?.parse::<u16>().ok()?;
+    let stops_text = parts.next()?;
+    let mut stops = Vec::new();
+    for stop_text in stops_text.split(',') {
+        let stop_text = stop_text.trim();
+        let (position_text, color) = stop_text.split_once("% ")?;
+        let position: f32 = position_text.trim().parse().ok()?;
+        let color = color.trim();
+        if !(color.starts_with('#')
+            && (color.len() == 7 || color.len() == 9)
+            && color.bytes().skip(1).all(|byte| byte.is_ascii_hexdigit()))
+        {
+            return None;
+        }
+        stops.push(GradientStop::new(position, color));
+    }
+    if stops.len() < 2 {
+        return None;
+    }
+    stops.sort_by(|a, b| {
+        a.position
+            .partial_cmp(&b.position)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    Some((angle % 360, stops))
+}
+
+/// Formats stops and an angle as the canonical CSS gradient string emitted
+/// by gradient edits.
+pub fn format_gradient_css(angle_degrees: u16, stops: &[GradientStop]) -> String {
+    let mut css = format!("linear-gradient({}deg", angle_degrees);
+    for stop in stops {
+        css.push_str(&format!(", {}% {}", stop.position, stop.color));
+    }
+    css.push(')');
+    css
+}
+
 pub struct FontPickerView {
     pub selected: String,
     pub(crate) action_id: Option<String>,
@@ -4523,6 +4634,7 @@ pub struct ActionRegistry {
     select_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     palette_queries: HashMap<ViewId, Box<dyn FnMut(String)>>,
     font_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
+    gradient_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     palette_selections: HashMap<ViewId, Box<dyn FnMut(String)>>,
     split_pane_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
 }
@@ -4609,6 +4721,16 @@ impl ActionRegistry {
     pub fn invoke_timeline_navigation(&mut self, id: ViewId, zoom: f32, offset: f64) -> bool {
         if let Some(action) = self.timeline_navigations.get_mut(&id) {
             action(zoom, offset);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs a gradient picker's change callback with the CSS gradient string.
+    pub fn invoke_gradient_change(&mut self, id: ViewId, css: String) -> bool {
+        if let Some(action) = self.gradient_changes.get_mut(&id) {
+            action(css);
             true
         } else {
             false
@@ -5132,6 +5254,12 @@ pub enum ViewKind {
     },
     FontPicker {
         selected: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    GradientPicker {
+        angle: u16,
+        stops: Vec<GradientStop>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action_id: Option<String>,
     },

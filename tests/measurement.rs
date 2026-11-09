@@ -2176,3 +2176,54 @@ app Fonts {
         "the picker survives interactions"
     );
 }
+
+#[test]
+fn gradient_picker_dsl_round_trips_css_binding() {
+    let source = r#"
+app Theme2 {
+  window { title: "Theme2" size: 480, 200 min_size: 320, 160 }
+  bind gradient_css: String = "linear-gradient(90deg, 0% #FF6905, 100% #30D158)";
+  action gradient_changed;
+  view {
+    GradientPicker(gradient_css, action: gradient_changed)
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("theme2.ame", source).unwrap()),
+        Viewport {
+            width: 480,
+            height: 200,
+        },
+    )
+    .unwrap();
+    let picker = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::GradientPicker { .. })
+    })
+    .expect("gradient picker lowers");
+    let node = harness.tree().node(picker).unwrap();
+    match &node.kind {
+        ViewKind::GradientPicker { angle, stops, .. } => {
+            assert_eq!(*angle, 90);
+            assert_eq!(stops.len(), 2);
+            assert_eq!(stops[0].color, "#FF6905");
+            assert_eq!(stops[1].position, 100.0);
+        }
+        other => panic!("expected gradient picker, got {other:?}"),
+    }
+    harness.refresh().unwrap();
+
+    // Invalid CSS in the binding fails lowering with a diagnostic.
+    let broken = source.replace(
+        "linear-gradient(90deg, 0% #FF6905, 100% #30D158)",
+        "not-a-gradient",
+    );
+    let error = match compile("broken.ame", &broken) {
+        Ok(runtime) => runtime.view_tree().expect_err("invalid CSS must fail"),
+        Err(error) => error,
+    };
+    assert!(
+        error.message.contains("linear-gradient"),
+        "the diagnostic must name the expected form: {error:?}"
+    );
+}

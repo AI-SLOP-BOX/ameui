@@ -1322,6 +1322,9 @@ pub struct WidgetRenderer {
     context_menu_bounds: Vec<ContextMenuBounds>,
     palette_bounds: Vec<CommandPaletteBounds>,
     font_picker_bounds: Vec<FontPickerBounds>,
+    gradient_picker_bounds: Vec<GradientPickerBounds>,
+    /// The active gradient drag: the stop index being moved.
+    active_gradient_drag: Option<(crate::view::NodePath, usize)>,
     /// Cached font family names; invalidated when fonts are loaded.
     font_picker_cache: Option<Vec<String>>,
     /// Query typed into an open searchable select menu, plus the
@@ -1537,6 +1540,8 @@ impl Default for WidgetRenderer {
             context_menu_bounds: Vec::new(),
             palette_bounds: Vec::new(),
             font_picker_bounds: Vec::new(),
+            gradient_picker_bounds: Vec::new(),
+            active_gradient_drag: None,
             font_picker_cache: None,
             select_search_query: String::new(),
             select_menu_cursor: 0,
@@ -4197,6 +4202,7 @@ impl WidgetRenderer {
             self.context_menu_bounds.clear();
             self.palette_bounds.clear();
             self.font_picker_bounds.clear();
+            self.gradient_picker_bounds.clear();
             self.selection_bounds.clear();
             self.table_cell_bounds.clear();
             self.split_pane_bounds.clear();
@@ -7137,6 +7143,57 @@ pub(crate) fn palette_filter(commands: &[crate::view::CommandEntry], query: &str
     scored.into_iter().map(|(_, index)| index).collect()
 }
 
+/// Interpolates the gradient's color at position `t` (0..=1) across its
+/// sorted stops; outside positions clamp to the end stops.
+pub(crate) fn gradient_color_at(stops: &[crate::view::GradientStop], t: f64) -> Color {
+    if stops.is_empty() {
+        return Color::from_rgba8(128, 128, 128, 255);
+    }
+    let position = (t * 100.0) as f32;
+    let mut left = &stops[0];
+    let mut right = &stops[stops.len() - 1];
+    for window in stops.windows(2) {
+        if position >= window[0].position && position <= window[1].position {
+            left = &window[0];
+            right = &window[1];
+            break;
+        }
+    }
+    let lerp = |a: u8, b: u8| -> u8 {
+        if right.position <= left.position {
+            b
+        } else {
+            let span = right.position - left.position;
+            let offset = (position - left.position).clamp(0.0, span);
+            (a as f32 + (b as f32 - a as f32) * (offset / span)).round() as u8
+        }
+    };
+    let old = crate::view::hex_to_rgb(&left.color).unwrap_or([128, 128, 128]);
+    let new = crate::view::hex_to_rgb(&right.color).unwrap_or([128, 128, 128]);
+    Color::from_rgba8(
+        lerp(old[0], new[0]),
+        lerp(old[1], new[1]),
+        lerp(old[2], new[2]),
+        255,
+    )
+}
+
+/// The gradient picker's fixed height: preview track plus handle lane.
+pub(crate) const GRADIENT_PICKER_HEIGHT: f32 = 56.0;
+/// Interaction geometry for a gradient picker slot.
+#[derive(Clone)]
+struct GradientPickerBounds {
+    id: ViewId,
+    identity: crate::view::NodePath,
+    angle: u16,
+    stops: Vec<crate::view::GradientStop>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    clips: Vec<ClipBounds>,
+}
+
 /// Layout constants for the font picker rows.
 pub(crate) const FONT_PICKER_ROW_HEIGHT: f32 = 44.0;
 pub(crate) const FONT_PICKER_MAX_ROWS: usize = 10;
@@ -7310,6 +7367,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
         ViewKind::CommandPalette { .. } => "CommandPalette",
         ViewKind::Diff { .. } => "Diff",
         ViewKind::FontPicker { .. } => "FontPicker",
+        ViewKind::GradientPicker { .. } => "GradientPicker",
         ViewKind::Svg { .. } => "Svg",
         ViewKind::Image { .. } => "Image",
         ViewKind::AssetImage { .. } => "AssetImage",

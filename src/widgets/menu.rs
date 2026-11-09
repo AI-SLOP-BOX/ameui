@@ -290,6 +290,130 @@ impl WidgetRenderer {
         closed
     }
 
+    /// Starts a gradient stop drag when the pointer grabs a handle.
+    pub fn begin_gradient_drag(&mut self, x: f64, y: f64) -> bool {
+        let Some(target) = self.gradient_target_at(x, y) else {
+            return false;
+        };
+        let track_x = f64::from(target.x + 12.0);
+        let track_w = f64::from((target.width - 24.0).max(1.0));
+        let track_y = f64::from(target.y + (target.height - 24.0) / 2.0);
+        let in_band = y >= track_y - 8.0 && y <= track_y + 24.0 + 8.0;
+        if !in_band {
+            return false;
+        }
+        let hit = target.stops.iter().position(|stop| {
+            let handle_x = track_x + track_w * f64::from(stop.position / 100.0);
+            (x - handle_x).abs() <= 8.0
+        });
+        if let Some(stop_index) = hit {
+            self.active_gradient_drag = Some((target.identity.clone(), stop_index));
+            self.invalidate_paint_cache();
+            return true;
+        }
+        false
+    }
+
+    fn gradient_target_at(&self, x: f64, y: f64) -> Option<GradientPickerBounds> {
+        self.gradient_picker_bounds
+            .iter()
+            .rev()
+            .find(|bounds| {
+                x >= f64::from(bounds.x)
+                    && y >= f64::from(bounds.y)
+                    && x < f64::from(bounds.x + bounds.width)
+                    && y < f64::from(bounds.y + bounds.height)
+                    && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+            })
+            .cloned()
+    }
+
+    /// Continues a gradient stop drag, returning the updated CSS string.
+    pub fn update_gradient_drag(&mut self, x: f64) -> Option<(ViewId, String)> {
+        let (identity, stop_index) = self.active_gradient_drag.as_ref()?;
+        let bounds = self
+            .gradient_picker_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)
+            .cloned()?;
+        let track_x = f64::from(bounds.x + 12.0);
+        let track_w = f64::from((bounds.width - 24.0).max(1.0));
+        let position = (((x - track_x) / track_w) * 100.0).clamp(0.0, 100.0) as f32;
+        let mut stops = bounds.stops.clone();
+        let stop = stops.get_mut(*stop_index)?;
+        stop.position = position;
+        // Keep the stop list sorted, swapping past neighbors as needed.
+        stops.sort_by(|a, b| {
+            a.position
+                .partial_cmp(&b.position)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let new_index = stops
+            .iter()
+            .position(|stop| (stop.position - position).abs() < 1e-4)
+            .unwrap_or(*stop_index);
+        if let Some(target) = self
+            .gradient_picker_bounds
+            .iter_mut()
+            .find(|bounds| &bounds.identity == identity)
+        {
+            target.stops = stops.clone();
+            self.active_gradient_drag = Some((identity.clone(), new_index));
+        }
+        self.invalidate_paint_cache();
+        let css = crate::view::format_gradient_css(bounds.angle, &stops);
+        Some((bounds.id, css))
+    }
+
+    /// Ends the gradient stop drag.
+    pub fn end_gradient_drag(&mut self) -> bool {
+        self.active_gradient_drag.take().is_some()
+    }
+
+    /// Inserts a stop at empty track positions with the interpolated color,
+    /// returning the updated CSS string. Clicks on existing handles belong
+    /// to drags and are rejected.
+    pub fn click_gradient_track(&mut self, x: f64, y: f64) -> Option<(ViewId, String)> {
+        let target = self.gradient_target_at(x, y)?;
+        let track_x = f64::from(target.x + 12.0);
+        let track_w = f64::from((target.width - 24.0).max(1.0));
+        let track_y = f64::from(target.y + (target.height - 24.0) / 2.0);
+        if y < track_y || y > track_y + 24.0 {
+            return None;
+        }
+        let hit = target.stops.iter().any(|stop| {
+            let handle_x = track_x + track_w * f64::from(stop.position / 100.0);
+            (x - handle_x).abs() <= 8.0
+        });
+        if hit {
+            return None;
+        }
+        let position = (((x - track_x) / track_w) * 100.0).clamp(0.0, 100.0) as f32;
+        let mut stops = target.stops.clone();
+        let color = {
+            let t = f64::from(position) / 100.0;
+            let color = crate::widgets::gradient_color_at(&stops, t);
+            let rgba = color.to_rgba8();
+            crate::view::rgb_to_hex([rgba.r, rgba.g, rgba.b])
+        };
+        stops.push(crate::view::GradientStop::new(position, color));
+        stops.sort_by(|a, b| {
+            a.position
+                .partial_cmp(&b.position)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        if let Some(bounds) = self
+            .gradient_picker_bounds
+            .iter_mut()
+            .find(|bounds| bounds.identity == target.identity)
+        {
+            bounds.stops = stops.clone();
+        }
+        self.invalidate_paint_cache();
+        let css = crate::view::format_gradient_css(target.angle, &stops);
+        Some((target.id, css))
+    }
+
     /// Returns the font picker row under the pointer with its family name.
     /// Unchanged selections report `None` so the host binding stays put.
     pub fn click_font_picker(&mut self, x: f64, y: f64) -> Option<(ViewId, String)> {

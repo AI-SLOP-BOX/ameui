@@ -1409,6 +1409,25 @@ impl WidgetRenderer {
                 &[],
                 parent_is_horizontal,
             ),
+            ViewKind::GradientPicker { .. } => self.upsert_layout_node(
+                layout,
+                node,
+                FlexStyle {
+                    size: LayoutSize {
+                        width: taffy::style::Dimension::percent(1.0),
+                        height: length(crate::widgets::GRADIENT_PICKER_HEIGHT),
+                    },
+                    min_size: LayoutSize {
+                        width: length(220.0),
+                        height: length(crate::widgets::GRADIENT_PICKER_HEIGHT),
+                    },
+                    flex_grow: 1.0,
+                    flex_shrink: 1.0,
+                    ..Default::default()
+                },
+                &[],
+                parent_is_horizontal,
+            ),
             ViewKind::FontPicker { .. } => self.upsert_layout_node(
                 layout,
                 node,
@@ -5090,6 +5109,87 @@ impl WidgetRenderer {
                             is_timeline: false,
                         });
                     }
+                }
+            }
+            ViewKind::GradientPicker { angle, stops, .. } => {
+                let width = bounds.size.width.max(220.0);
+                let height = bounds
+                    .size
+                    .height
+                    .max(crate::widgets::GRADIENT_PICKER_HEIGHT);
+                let track_x = x + 12.0;
+                let track_w = (width - 24.0).max(1.0);
+                let track_h = 24.0_f32;
+                let track_y = y + (height - track_h) / 2.0;
+                // Paint the gradient as interpolated slices; Vello brush
+                // gradients would work too, but slices also visualize stops.
+                let slices = 64usize;
+                let slice_w = track_w / slices as f32;
+                for slice in 0..slices {
+                    let t = (slice as f32 + 0.5) / slices as f32;
+                    let color = gradient_color_at(stops, f64::from(t));
+                    let rect = RoundedRect::new(
+                        f64::from(track_x + slice_w * slice as f32),
+                        f64::from(track_y),
+                        f64::from(track_x + slice_w * (slice + 1) as f32 + 0.5),
+                        f64::from(track_y + track_h),
+                        0.0,
+                    );
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, color, None, &rect);
+                }
+                let track_frame = RoundedRect::new(
+                    f64::from(track_x),
+                    f64::from(track_y),
+                    f64::from(track_x + track_w),
+                    f64::from(track_y + track_h),
+                    6.0,
+                );
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.0),
+                    Affine::IDENTITY,
+                    theme.surface_border,
+                    None,
+                    &track_frame,
+                );
+                for stop in stops {
+                    let handle_x = track_x + track_w * (stop.position / 100.0);
+                    let handle = RoundedRect::new(
+                        f64::from(handle_x - 5.0),
+                        f64::from(track_y - 5.0),
+                        f64::from(handle_x + 5.0),
+                        f64::from(track_y + track_h + 5.0),
+                        4.0,
+                    );
+                    let rgb = crate::view::hex_to_rgb(&stop.color).unwrap_or([128, 128, 128]);
+                    let (r, g, b) = (rgb[0], rgb[1], rgb[2]);
+                    scene.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        Color::from_rgba8(r, g, b, 255),
+                        None,
+                        &handle,
+                    );
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.5),
+                        Affine::IDENTITY,
+                        theme.surface_border,
+                        None,
+                        &handle,
+                    );
+                }
+                let _ = angle;
+                if !self.preserve_interaction_metadata {
+                    self.gradient_picker_bounds.push(GradientPickerBounds {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        angle: *angle,
+                        stops: stops.clone(),
+                        x,
+                        y,
+                        width,
+                        height,
+                        clips: self.active_clips.clone(),
+                    });
                 }
             }
             ViewKind::FontPicker { selected, .. } => {

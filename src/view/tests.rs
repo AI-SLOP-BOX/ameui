@@ -796,3 +796,35 @@ fn font_picker_builds_and_matches_schema() {
         "oversized family names are rejected"
     );
 }
+
+#[test]
+fn gradient_css_round_trips_and_picker_matches_schema() {
+    let stops = [
+        view::GradientStop::new(0.0, "#FF6905"),
+        view::GradientStop::new(100.0, "#30D158"),
+    ];
+    let css = view::format_gradient_css(90, &stops);
+    assert_eq!(css, "linear-gradient(90deg, 0% #FF6905, 100% #30D158)");
+    assert_eq!(view::parse_gradient_css(&css), Some((90, stops.to_vec())));
+    assert_eq!(view::parse_gradient_css("linear-gradient(90deg)"), None);
+    assert_eq!(
+        view::parse_gradient_css("linear-gradient(90deg, 0% #FF6905)"),
+        None,
+        "single-stop gradients are rejected"
+    );
+
+    let tree = View::GradientPicker(
+        view::GradientPickerView::new(stops)
+            .angle(45)
+            .action_id("gradient_changed"),
+    )
+    .build()
+    .expect("gradient picker builds")
+    .tree;
+    validate_schema(&tree);
+    tree.validate().expect("tree invariants are valid");
+    let encoded = serde_json::to_value(&tree).expect("tree encodes");
+    let value = &encoded["root"]["kind"]["value"];
+    assert_eq!(value["angle"], 45);
+    assert_eq!(value["stops"][0]["color"], "#FF6905");
+}
