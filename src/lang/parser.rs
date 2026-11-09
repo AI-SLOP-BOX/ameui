@@ -5262,6 +5262,93 @@ impl Parser {
                     searchable,
                 })
             }
+            "CommandPalette" => {
+                self.expect_symbol('(')?;
+                self.expect_keyword("action")?;
+                self.expect_symbol(':')?;
+                let action = self.take_ident("command selection action")?;
+                let mut placeholder = None;
+                if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("placeholder")?;
+                    self.expect_symbol(':')?;
+                    let value = self.take_string("command palette placeholder")?;
+                    if value.chars().count() > 256 {
+                        return Err(self.error_here(
+                            "command palette placeholders must contain at most 256 characters",
+                        ));
+                    }
+                    placeholder = Some(value);
+                }
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let mut commands = Vec::new();
+                let mut ids = HashSet::new();
+                while !self.at_symbol('}') {
+                    let (command_line, command_column) = self.location();
+                    self.expect_keyword("Command")?;
+                    self.expect_symbol('(')?;
+                    let id = self.take_string("command ID")?;
+                    self.expect_symbol(',')?;
+                    let label = self.take_string("command label")?;
+                    let mut hint = None;
+                    if self.at_symbol(',') {
+                        self.advance();
+                        self.expect_keyword("hint")?;
+                        self.expect_symbol(':')?;
+                        hint = Some(self.take_string("command hint")?);
+                    }
+                    self.expect_symbol(')')?;
+                    if id.trim().is_empty() || id.chars().count() > 256 {
+                        return Err(self.error_at(
+                            command_line,
+                            command_column,
+                            "command IDs must contain 1–256 characters",
+                        ));
+                    }
+                    if label.trim().is_empty() || label.chars().count() > 1024 {
+                        return Err(self.error_at(
+                            command_line,
+                            command_column,
+                            "command labels must contain 1–1024 characters",
+                        ));
+                    }
+                    if hint
+                        .as_ref()
+                        .is_some_and(|hint| hint.trim().is_empty() || hint.chars().count() > 256)
+                    {
+                        return Err(self.error_at(
+                            command_line,
+                            command_column,
+                            "command hints must contain 1–256 characters",
+                        ));
+                    }
+                    if !ids.insert(id.clone()) {
+                        return Err(self.error_at(
+                            command_line,
+                            command_column,
+                            format!("duplicate command ID `{id}`"),
+                        ));
+                    }
+                    commands.push(crate::view::CommandEntry { id, label, hint });
+                    if commands.len() > 1024 {
+                        return Err(self.error_at(
+                            command_line,
+                            command_column,
+                            "CommandPalette supports at most 1024 commands",
+                        ));
+                    }
+                }
+                self.expect_symbol('}')?;
+                if commands.is_empty() {
+                    return Err(self.error_here("CommandPalette requires at least one Command"));
+                }
+                Ok(Widget::CommandPalette {
+                    commands,
+                    action,
+                    placeholder,
+                })
+            }
             "Tabs" => {
                 self.expect_symbol('(')?;
                 let binding = self.take_ident("String selection binding")?;

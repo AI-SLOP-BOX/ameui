@@ -75,6 +75,9 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - **Viewport 上の直接操作セット**: hit test、snap ガイド、bezier pen、トリミング用ハンドルなど。画像/ドキュメント編集など横展開にそのまま使える。
 - **Color / Font / Gradient Picker**: 汎用ピッカー三つ。設定面のスラ往復を減らし、一般的な設定 UI として使える構成で。
 - **Command Palette / 検索つき ComboBox**: 大量候補から探す汎用検索 UI。種類を絞り、キーボードで完結できることが要点。
+  基本形は実装済み: `CommandPalette(action: id) { Command("id", "Label", hint: "…") }` / `CommandPaletteView`
+  （クエリ行＋絞り込み行、prefix/substring/subsequence のランク順、↑↓/Enter/Escape、行クリック直接実行、
+  `on_query` / `on_change`、ActionInvoked に command id を Text で通知）。検索つき ComboBox は未実装。
 
 ### P2
 
@@ -94,7 +97,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 - **リッチテキスト / Markdown アウトライナー**: 埋め込みカード、見出し折りたたみ、テーブル、斜線コマンド、検索置換、undo/redo。ノートアプリや仕様書共有でもそのまま使える。
 - **タイムアウトークン / バッジ / Toast 通知センター**: 複数アプリで要る進行表示と優先度付き通知。DAW のエクスポート進捗、VFX のレンダーキュー、office の同期ステータスに同じ設計が刺さる。
-- **Command Palette の拡張: コンテキスト予測 / 最近使用 / fuzzy スコア表示**: 上記 P1 の Command Palette を、履歴・スコープ絞り込み・アクション結果プレビューまで含めて育てる。
+- **Command Palette の拡張: コンテキスト予測 / 最近使用 / fuzzy スコア表示**: 上記 P1 の Command Palette を、履歴・スコープ絞り込み・アクション結果プレビューまで含めて育てる。基本形（fuzzy 絞り込み＋キーボード操作＋hint 表示）は実装済み。履歴・スコープ・プレビューは残件。
 - **差分 Viewer (Diff)**: ファイル/テキスト/プロパティの side-by-side・unified 差分、単語単位ハイライト。コードレビュー・設定差分・履歴比較の汎用用途。
 
 ### P2

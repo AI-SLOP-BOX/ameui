@@ -1434,6 +1434,32 @@ pub(super) fn lower_widget(
                     .searchable(*searchable),
             )
         }
+        Widget::CommandPalette {
+            commands,
+            action,
+            placeholder,
+        } => {
+            let mut palette = crate::view::CommandPaletteView::new(
+                commands
+                    .iter()
+                    .map(|command| {
+                        let mut entry = crate::view::CommandEntry::new(
+                            command.id.clone(),
+                            command.label.clone(),
+                        );
+                        if let Some(hint) = &command.hint {
+                            entry = entry.with_hint(hint.clone());
+                        }
+                        entry
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .action_id(action.clone());
+            if let Some(placeholder) = placeholder {
+                palette = palette.placeholder(placeholder.clone());
+            }
+            View::CommandPalette(palette)
+        }
         Widget::Tabs {
             binding,
             action,
@@ -4130,6 +4156,59 @@ pub(super) fn validate_widget(
                 .any(|option| option.label.trim().is_empty() || option.label.chars().count() > 1024)
             {
                 return Err("Select option labels must contain 1–1024 characters".to_owned());
+            }
+        }
+        Widget::CommandPalette {
+            commands,
+            action,
+            placeholder,
+        } => {
+            if !host_actions.contains(action) {
+                return Err(format!(
+                    "CommandPalette requires a declared host action `{action}`"
+                ));
+            }
+            register_host_action_type(action, AmeType::String, host_action_types)?;
+            if commands.is_empty() || commands.len() > 1024 {
+                return Err("CommandPalette must contain between 1 and 1024 commands".to_owned());
+            }
+            let mut ids = HashSet::new();
+            for command in commands {
+                if command.id.trim().is_empty() || command.id.chars().count() > 256 {
+                    return Err(format!(
+                        "Command `{}` IDs must contain 1–256 characters",
+                        command.id
+                    ));
+                }
+                if command.label.trim().is_empty() || command.label.chars().count() > 1024 {
+                    return Err(format!(
+                        "Command `{}` labels must contain 1–1024 characters",
+                        command.id
+                    ));
+                }
+                if command
+                    .hint
+                    .as_ref()
+                    .is_some_and(|hint| hint.trim().is_empty() || hint.chars().count() > 256)
+                {
+                    return Err(format!(
+                        "Command `{}` hints must contain 1–256 characters",
+                        command.id
+                    ));
+                }
+                if !ids.insert(command.id.clone()) {
+                    return Err(format!(
+                        "CommandPalette has a duplicate command ID `{}`",
+                        command.id
+                    ));
+                }
+            }
+            if let Some(placeholder) = placeholder
+                && placeholder.chars().count() > 256
+            {
+                return Err(
+                    "CommandPalette placeholders must contain at most 256 characters".to_owned(),
+                );
             }
         }
         Widget::Tree {

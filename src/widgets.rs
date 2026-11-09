@@ -453,6 +453,8 @@ impl DisplayedMonth {
 }
 
 /// Outcome of a pointer-down on a date picker.
+pub use menu::PalettePointerOutcome;
+
 pub enum DatePickOutcome {
     Missed,
     /// Local repaint only (for example, a click on the header label).
@@ -646,6 +648,18 @@ struct SelectBounds {
     menu_y: f32,
     menu_start: usize,
     visible_count: usize,
+}
+
+#[derive(Clone)]
+struct CommandPaletteBounds {
+    id: ViewId,
+    identity: crate::view::NodePath,
+    commands: Vec<crate::view::CommandEntry>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    clips: Vec<ClipBounds>,
 }
 
 #[derive(Clone)]
@@ -1272,6 +1286,10 @@ pub struct WidgetRenderer {
     pagination_bounds: Vec<PaginationBounds>,
     select_bounds: Vec<SelectBounds>,
     context_menu_bounds: Vec<ContextMenuBounds>,
+    palette_bounds: Vec<CommandPaletteBounds>,
+    /// The palette whose query row owns keyboard input.
+    active_palette: Option<crate::view::NodePath>,
+    palette_preedit: String,
     /// Measured variable-height virtual-list row heights keyed by
     /// `(list identity, global row index)`; unmeasured rows use the estimate.
     virtual_row_heights: HashMap<(crate::view::NodePath, usize), f32>,
@@ -1476,6 +1494,9 @@ impl Default for WidgetRenderer {
             pagination_bounds: Vec::new(),
             select_bounds: Vec::new(),
             context_menu_bounds: Vec::new(),
+            palette_bounds: Vec::new(),
+            active_palette: None,
+            palette_preedit: String::new(),
             virtual_row_heights: HashMap::new(),
             canvas_bounds: Vec::new(),
             canvas_scene_cache: HashMap::new(),
@@ -4129,6 +4150,7 @@ impl WidgetRenderer {
             self.slider_bounds.clear();
             self.select_bounds.clear();
             self.context_menu_bounds.clear();
+            self.palette_bounds.clear();
             self.selection_bounds.clear();
             self.table_cell_bounds.clear();
             self.split_pane_bounds.clear();
@@ -4259,6 +4281,17 @@ impl WidgetRenderer {
             viewport.width as f32,
             viewport.height as f32 - top_offset,
         );
+        // A palette removed from the current tree releases keyboard focus so
+        // typing never edits a query whose panel is gone.
+        if let Some(identity) = &self.active_palette
+            && !self
+                .palette_bounds
+                .iter()
+                .any(|bounds| &bounds.identity == identity)
+        {
+            self.active_palette = None;
+            self.palette_preedit.clear();
+        }
         let profile_paint = Instant::now();
         if !reuse_layout {
             let generation = self.layout_walk_generation;
@@ -7014,6 +7047,74 @@ fn contains_timeline(bounds: &TimelineBounds, x: f64, y: f64) -> bool {
 /// The ruler's major tick interval: the smallest step whose label fits at
 /// the current zoom. Shared by the renderer and keyboard stepping so arrow
 /// keys move exactly one rendered subdivision.
+/// Ranks commands against a query. Empty queries keep declaration order.
+/// Scoring prefers prefix matches, then substrings, then in-order
+/// subsequence (fuzzy) matches; matches inside the hint rank last.
+pub(crate) fn palette_filter(commands: &[crate::view::CommandEntry], query: &str) -> Vec<usize> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return (0..commands.len()).collect();
+    }
+    let mut scored: Vec<(f64, usize)> = commands
+        .iter()
+        .enumerate()
+        .filter_map(|(index, command)| {
+            let label = command.label.to_lowercase();
+            let score = if let Some(position) = label.find(&query) {
+                if position == 0 {
+                    0.0
+                } else {
+                    1.0 + position as f64 * 0.01
+                }
+            } else if crate::widgets::is_ordered_subsequence(&query, &label) {
+                2.0
+            } else {
+                let hint = command
+                    .hint
+                    .as_deref()
+                    .map_or(String::new(), |hint| format!(" {}", hint.to_lowercase()));
+                if hint.contains(&query) {
+                    3.0
+                } else {
+                    return None;
+                }
+            };
+            Some((score, index))
+        })
+        .collect();
+    scored.sort_by(|(score_a, index_a), (score_b, index_b)| {
+        score_a
+            .partial_cmp(score_b)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(index_a.cmp(index_b))
+    });
+    scored.into_iter().map(|(_, index)| index).collect()
+}
+
+/// Layout constants for the command palette panel.
+pub(crate) const PALETTE_QUERY_ROW_HEIGHT: f32 = 44.0;
+pub(crate) const PALETTE_ROW_HEIGHT: f32 = 32.0;
+pub(crate) const PALETTE_MAX_ROWS: usize = 8;
+
+/// Returns whether every character of `needle` appears in `haystack` in
+/// order (a fuzzy subsequence match used by command palette filtering).
+pub(crate) fn is_ordered_subsequence(needle: &str, haystack: &str) -> bool {
+    let mut chars = haystack.chars();
+    needle
+        .chars()
+        .all(|expected| chars.by_ref().any(|actual| actual == expected))
+}
+
+/// The default command palette height: query row, eight result rows, padding.
+pub(crate) fn palette_default_height() -> f32 {
+    PALETTE_QUERY_ROW_HEIGHT + PALETTE_ROW_HEIGHT * PALETTE_MAX_ROWS as f32 + 12.0
+}
+
+/// The smallest sensible command palette height: query row plus one result row.
+pub(crate) fn palette_min_height() -> f32 {
+    PALETTE_QUERY_ROW_HEIGHT + PALETTE_ROW_HEIGHT + 12.0
+}
+
 pub(crate) fn timeline_major_tick_step(zoom: f32, min_major_px: f64) -> f64 {
     const TICK_STEPS: [f64; 15] = [
         0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 300.0, 900.0, 1800.0,
@@ -7135,6 +7236,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
         ViewKind::DatePicker { .. } => "DatePicker",
         ViewKind::ColorPicker { .. } => "ColorPicker",
         ViewKind::Select { .. } => "Select",
+        ViewKind::CommandPalette { .. } => "CommandPalette",
         ViewKind::Svg { .. } => "Svg",
         ViewKind::Image { .. } => "Image",
         ViewKind::AssetImage { .. } => "AssetImage",

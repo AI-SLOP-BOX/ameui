@@ -1298,6 +1298,95 @@
           ]
         }
       }
+    },
+    {
+      "name": "valid_command_palette",
+      "valid": true,
+      "input": {
+        "version": 69,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "command_palette",
+                "value": {
+                  "commands": [
+                    {
+                      "id": "file.save",
+                      "label": "Save Project",
+                      "hint": "⌘S"
+                    },
+                    {
+                      "id": "file.open",
+                      "label": "Open Project…"
+                    },
+                    {
+                      "id": "render.export",
+                      "label": "Export Render",
+                      "hint": "⌘E"
+                    }
+                  ],
+                  "action_id": "palette.run",
+                  "placeholder": "Search commands…"
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_command_palette_empty_commands",
+      "valid": false,
+      "input": {
+        "version": 69,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "command_palette",
+                "value": {
+                  "commands": []
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
     }
   ]
 }

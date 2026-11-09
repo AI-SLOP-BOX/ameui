@@ -258,6 +258,9 @@ select        = ("Select" | "DropdownButton") "(" identifier
                 ["," "searchable" ":" ("true" | "false")]
                 ")" "{" option+ "}"
 option        = "Option" "(" string "," string ")"
+command-palette = "CommandPalette" "(" "action" ":" identifier
+                  ["," "placeholder" ":" string] ")" "{" command+ "}"
+command       = "Command" "(" string "," string ["," "hint" ":" string] ")"
 tabs          = "Tabs" "(" identifier "," "action" ":" identifier ")" "{" tab+ "}"
 tab           = "Tab" "(" string "," string ")" "{" widget* "}"
 navigation-item = "NavigationItem" "(" string "," "width" ":" expression
@@ -572,6 +575,19 @@ can opt into key bindings through `App::on_shortcut`.
   `DropdownButton` is an equivalent spelling for command-like choices such as
   `DropdownButton(bind: sort_order) { Option("recent", "Recently edited") Option("name", "Name") }`;
   it shares the same popup, selection, keyboard, and accessibility behavior.
+  `CommandPalette(action: run_command) { Command("file.save", "Save Project", hint: "⌘S") Command("file.open", "Open Project…") }`
+  is a keyboard-first command search: a query row above a filtered, ranked
+  command list. Clicking the query row focuses it; typing narrows the list
+  with prefix, substring, and in-order subsequence (fuzzy) matching, and hint
+  text matches last. Up/Down move the highlighted row, Enter invokes the
+  chosen command, Escape clears the query, and clicking a row invokes it
+  directly. The chosen command's stable `id` is delivered to the declared
+  host action as a string value (and to the Rust `on_change` callback);
+  query edits reach the Rust `on_query` callback. The query and highlighted
+  row are node-scoped state, so they survive rebuilds without touching app
+  bindings. `placeholder:` customizes the empty-query prompt; commands accept
+  1–1024 entries with unique IDs (1–256 characters), labels (1–1024
+  characters), and optional right-aligned hints (1–256 characters).
   `SplitPane(Horizontal, inspector_ratio, action: inspector_resized) { ... }.animate(duration_ms: 250, easing: ease_out)`
   takes exactly two children and a Float binding in the range 0.05–0.95. Drag
   the divider to emit the new numeric ratio; the host accepts it by updating

@@ -486,6 +486,32 @@ impl ViewTree {
                 {
                     return Err("select options or selected value are invalid".to_owned());
                 }
+                ViewKind::CommandPalette {
+                    commands,
+                    placeholder,
+                    ..
+                } if commands.is_empty()
+                    || placeholder
+                        .as_ref()
+                        .is_some_and(|p| p.chars().count() > 256)
+                    || commands.len() > 1024
+                    || commands.iter().any(|command| {
+                        command.id.trim().is_empty()
+                            || command.id.chars().count() > 256
+                            || command.label.trim().is_empty()
+                            || command.label.chars().count() > 1024
+                            || command.hint.as_ref().is_some_and(|hint| {
+                                hint.trim().is_empty() || hint.chars().count() > 256
+                            })
+                    })
+                    || commands.iter().enumerate().any(|(index, command)| {
+                        commands[index + 1..]
+                            .iter()
+                            .any(|other| other.id == command.id)
+                    }) =>
+                {
+                    return Err("command palette commands are invalid".to_owned());
+                }
                 ViewKind::Svg {
                     width,
                     height,
@@ -549,6 +575,10 @@ impl ViewTree {
                     ..
                 }
                 | ViewKind::Select {
+                    action_id: Some(action_id),
+                    ..
+                }
+                | ViewKind::CommandPalette {
                     action_id: Some(action_id),
                     ..
                 }
@@ -1026,6 +1056,14 @@ impl ViewTree {
     pub fn select_action_id(&self, target: ViewId) -> Option<&str> {
         match &self.node(target)?.kind {
             ViewKind::Select { action_id, .. } => action_id.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// Returns the command-selection action on a command palette node.
+    pub fn command_palette_action_id(&self, target: ViewId) -> Option<&str> {
+        match &self.node(target)?.kind {
+            ViewKind::CommandPalette { action_id, .. } => action_id.as_deref(),
             _ => None,
         }
     }

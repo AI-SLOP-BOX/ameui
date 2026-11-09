@@ -1968,3 +1968,111 @@ app Arranger {
         "the diagnostic must name the conflict: {error:?}"
     );
 }
+
+#[test]
+fn command_palette_typing_and_enter_invoke_commands() {
+    use std::sync::{Arc, Mutex};
+
+    let queries = Arc::new(Mutex::new(Vec::<String>::new()));
+    let chosen = Arc::new(Mutex::new(Vec::<String>::new()));
+
+    struct PaletteApp {
+        queries: Arc<Mutex<Vec<String>>>,
+        chosen: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl App for PaletteApp {
+        fn view(&mut self) -> View {
+            let queries = Arc::clone(&self.queries);
+            let chosen = Arc::clone(&self.chosen);
+            View::CommandPalette(
+                ame_ui::view::CommandPaletteView::new([
+                    ame_ui::view::CommandEntry::new("file.save", "Save Project").with_hint("⌘S"),
+                    ame_ui::view::CommandEntry::new("file.open", "Open Project…"),
+                    ame_ui::view::CommandEntry::new("render.export", "Export Render"),
+                ])
+                .action_id("palette.run")
+                .on_query(move |query| queries.lock().unwrap().push(query))
+                .on_change(move |command_id| chosen.lock().unwrap().push(command_id)),
+            )
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        PaletteApp {
+            queries: Arc::clone(&queries),
+            chosen: Arc::clone(&chosen),
+        },
+        Viewport {
+            width: 600,
+            height: 480,
+        },
+    )
+    .unwrap();
+    let palette = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::CommandPalette { .. })
+    })
+    .expect("palette should exist");
+    let bounds = harness.layout_metrics(palette).unwrap().bounds;
+    let slot_x = f64::from(bounds[0]);
+    let top_y = f64::from(bounds[1]);
+    let query_y = top_y + 20.0;
+
+    // Clicking the query row focuses it; typing notifies on_query per edit.
+    harness.click(slot_x + 40.0, query_y).unwrap();
+    assert!(harness.type_text("save").unwrap());
+    let received = queries.lock().unwrap().clone();
+    assert_eq!(received.last().map(String::as_str), Some("save"));
+
+    // Enter commits the highlighted (top-ranked) command.
+    assert!(
+        harness
+            .press_key("Named(Enter)", ame_ui::event::KeyModifiers::default())
+            .unwrap()
+    );
+    let committed = chosen.lock().unwrap().clone();
+    assert_eq!(committed, vec!["file.save"], "got {committed:?}");
+
+    // Clicking a result row commits it directly.
+    harness.click(slot_x + 40.0, top_y + 44.0 + 16.0).unwrap();
+    let committed = chosen.lock().unwrap().clone();
+    assert_eq!(committed.len(), 2, "got {committed:?}");
+    assert_eq!(committed[1], "file.save");
+}
+
+#[test]
+fn command_palette_dsl_lowers_to_schema_valid_tree() {
+    let source = r#"
+app Tools {
+  window { title: "Tools" size: 640, 480 min_size: 320, 240 }
+  action run_command;
+  view {
+    CommandPalette(action: run_command, placeholder: "Search commands…") {
+      Command("file.save", "Save Project", hint: "⌘S")
+      Command("file.open", "Open Project…")
+    }
+  }
+}
+"#;
+    let runtime = compile("tools.ame", source).unwrap();
+    let tree = runtime.view_tree().expect("the DSL lowers");
+    let palette = find_kind(&tree.root, |kind| {
+        matches!(kind, ViewKind::CommandPalette { .. })
+    })
+    .expect("the DSL must lower CommandPalette");
+    let node = tree.node(palette).unwrap();
+    match &node.kind {
+        ViewKind::CommandPalette {
+            commands,
+            action_id,
+            placeholder,
+        } => {
+            assert_eq!(commands.len(), 2);
+            assert_eq!(commands[0].id, "file.save");
+            assert_eq!(commands[0].hint.as_deref(), Some("⌘S"));
+            assert_eq!(action_id.as_deref(), Some("run_command"));
+            assert_eq!(placeholder.as_deref(), Some("Search commands…"));
+        }
+        other => panic!("expected a command palette, got {other:?}"),
+    }
+}

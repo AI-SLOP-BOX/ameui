@@ -2560,3 +2560,122 @@ fn timeline_beats_domain_keyboard_steps_follow_the_beat_grid() {
     assert!((back - 14.0).abs() < 1e-9);
     assert!((navigation(&mut states).offset - 12.25).abs() < 1e-9);
 }
+
+#[test]
+fn command_palette_filter_ranks_prefixes_then_subsequences() {
+    use crate::view::CommandEntry;
+    let commands = [
+        CommandEntry::new("a", "Export Render"),
+        CommandEntry::new("b", "Save Project"),
+        CommandEntry::new("c", "Open Recent"),
+    ];
+    // Empty queries keep declaration order.
+    assert_eq!(crate::widgets::palette_filter(&commands, ""), vec![0, 1, 2]);
+    // Prefix matches win over later substring matches.
+    assert_eq!(crate::widgets::palette_filter(&commands, "open"), vec![2]);
+    // Fuzzy subsequence matches still find the command.
+    assert_eq!(crate::widgets::palette_filter(&commands, "svprj"), vec![1]);
+    // Whitespace is trimmed, and misses return nothing.
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "  save "),
+        vec![1]
+    );
+    assert!(crate::widgets::palette_filter(&commands, "zzz").is_empty());
+    // Hints match last.
+    let hinted = [CommandEntry::new("a", "Render").with_hint("⌘R")];
+    assert_eq!(crate::widgets::palette_filter(&hinted, "r"), vec![0]);
+}
+
+#[test]
+fn command_palette_typing_narrows_and_rows_commit() {
+    let tree = View::CommandPalette(
+        crate::view::CommandPaletteView::new([
+            crate::view::CommandEntry::new("file.save", "Save Project").with_hint("⌘S"),
+            crate::view::CommandEntry::new("file.open", "Open Project…"),
+            crate::view::CommandEntry::new("render.export", "Export Render"),
+        ])
+        .action_id("palette.run"),
+    )
+    .frame(Some(480), Some(360))
+    .build()
+    .expect("palette builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 600,
+                height: 480,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("palette draws");
+    let bounds = renderer
+        .palette_bounds
+        .first()
+        .cloned()
+        .expect("palette registers bounds");
+    let query_y = f64::from(bounds.y + 20.0);
+    let first_row_y = f64::from(bounds.y + crate::widgets::PALETTE_QUERY_ROW_HEIGHT + 16.0);
+
+    // The query row takes keyboard focus; typing narrows the ranked list.
+    assert_eq!(
+        renderer.palette_pointer_down(&mut states, f64::from(bounds.x + 40.0), query_y),
+        crate::widgets::PalettePointerOutcome::Focused(bounds.id),
+        "the query row must own the click"
+    );
+    assert!(renderer.palette_append_text(&mut states, "ope"));
+    assert_eq!(
+        renderer
+            .commit_palette(&mut states)
+            .expect("a highlighted command exists")
+            .1,
+        "file.open",
+        "the top-ranked match is highlighted first"
+    );
+
+    // Down moves through the remaining filtered rows: a broad query keeps
+    // three matches, and the highlighted row advances in ranked order.
+    assert!(renderer.clear_palette_query(&mut states));
+    assert!(renderer.palette_append_text(&mut states, "o"));
+    assert!(renderer.palette_move_selection(&mut states, 1));
+    let (_, moved_to) = renderer
+        .commit_palette(&mut states)
+        .expect("the moved row commits");
+    assert!(
+        moved_to == "render.export" || moved_to == "file.save",
+        "the second ranked row commits, got {moved_to}"
+    );
+
+    // Clicking a result row commits it directly.
+    match renderer.palette_pointer_down(&mut states, f64::from(bounds.x + 40.0), first_row_y) {
+        crate::widgets::PalettePointerOutcome::Activated(id, command_id) => {
+            assert_eq!(command_id, "file.open");
+            assert_eq!(id, bounds.id);
+        }
+        other => panic!("a row click must activate the command, got {other:?}"),
+    }
+
+    // Escape clears the query and restores the full list.
+    assert!(renderer.clear_palette_query(&mut states));
+    renderer.palette_append_text(&mut states, "zzz");
+    assert!(
+        renderer.commit_palette(&mut states).is_none(),
+        "an unmatched query has nothing to commit"
+    );
+    assert!(renderer.clear_palette_query(&mut states));
+    assert!(renderer.palette_append_text(&mut states, "save"));
+    assert_eq!(
+        renderer
+            .commit_palette(&mut states)
+            .expect("save matches again")
+            .1,
+        "file.save"
+    );
+}

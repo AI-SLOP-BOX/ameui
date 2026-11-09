@@ -2600,6 +2600,12 @@ impl<A: App> AmeApplication<A> {
                 self.text_drag_origin = None;
                 self.widgets.end_rating_drag();
                 self.widgets.begin_rating_drag(*x, *y);
+                // Palette clicks (focus query row, activate a command row) and
+                // outside clicks that blur a focused palette are consumed
+                // before button/selection logic runs.
+                let palette_outcome =
+                    self.widgets
+                        .palette_pointer_down(&mut self.view_state, *x, *y);
                 if self.widgets.toggle_password_reveal_at(*x, *y)
                     || (self.app.show_layout_inspector_overlay()
                         && self.widgets.select_inspector_at(*x as f32, *y as f32))
@@ -2614,6 +2620,18 @@ impl<A: App> AmeApplication<A> {
                     self.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
+                } else if !matches!(palette_outcome, crate::widgets::PalettePointerOutcome::None) {
+                    self.selecting_text = false;
+                    self.widgets.cancel_pointer_drag();
+                    self.widgets.cancel_button_press();
+                    if let crate::widgets::PalettePointerOutcome::Activated(id, command_id) =
+                        palette_outcome
+                    {
+                        self.notify_palette_selection(id, command_id);
+                    }
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
                 } else {
                     self.widgets.begin_overlay_dismiss(*x, *y);
                     self.widgets.release_focused_button();
@@ -2857,7 +2875,14 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             AmeEvent::TextInput(text) => {
-                if let Some((id, value)) = self.widgets.insert_text(text) {
+                if self.widgets.palette_focused() {
+                    if self.widgets.palette_append_text(&mut self.view_state, text) {
+                        self.deliver_palette_query();
+                        if let Some(window) = &self.window {
+                            window.request_redraw();
+                        }
+                    }
+                } else if let Some((id, value)) = self.widgets.insert_text(text) {
                     self.notify_text_change(id, value);
                 }
             }
@@ -2866,7 +2891,17 @@ impl<A: App> AmeApplication<A> {
                     return;
                 }
                 if text.is_empty() {
-                    self.widgets.cancel_preedit();
+                    if !self.widgets.palette_clear_preedit() {
+                        self.widgets.cancel_preedit();
+                    }
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                } else if self.widgets.palette_focused() {
+                    if self.widgets.palette_append_text(&mut self.view_state, text) {
+                        self.deliver_palette_query();
+                    }
                     if let Some(window) = self.window.clone() {
                         self.sync_ime_cursor_area(&window);
                         window.request_redraw();
@@ -2882,7 +2917,13 @@ impl<A: App> AmeApplication<A> {
                 if self.dispatch_canvas_ime(event) {
                     return;
                 }
-                if self.widgets.update_preedit(text.clone(), *cursor_range)
+                if self.widgets.palette_focused() {
+                    self.widgets.palette_update_preedit(text);
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                } else if self.widgets.update_preedit(text.clone(), *cursor_range)
                     && let Some(window) = self.window.clone()
                 {
                     self.sync_ime_cursor_area(&window);
@@ -2913,6 +2954,7 @@ impl<A: App> AmeApplication<A> {
                     cancelled = true;
                 }
                 cancelled |= self.widgets.cancel_pointer_drag();
+                cancelled |= self.widgets.clear_palette_query(&mut self.view_state);
                 cancelled |= self.widgets.close_select_menu();
                 cancelled |= self.widgets.close_context_menu();
                 cancelled |= self.widgets.clear_inspector_selection();
@@ -2925,6 +2967,38 @@ impl<A: App> AmeApplication<A> {
                     }
                 } else if let Some(id) = self.widgets.active_overlay_dismiss_target() {
                     self.activate_overlay_dismiss(id);
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                ..
+            } if self.widgets.palette_focused()
+                && !self.ime_composing
+                && (key == "Named(ArrowDown)" || key == "Named(ArrowUp)") =>
+            {
+                let direction = if key == "Named(ArrowDown)" { 1 } else { -1 };
+                self.widgets
+                    .palette_move_selection(&mut self.view_state, direction);
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                ..
+            } if key == "Named(Backspace)"
+                && !self.ime_composing
+                && self.widgets.palette_focused() =>
+            {
+                if self.widgets.palette_backspace(&mut self.view_state) {
+                    self.deliver_palette_query();
+                }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
                 }
             }
             AmeEvent::Key {
@@ -3026,6 +3100,19 @@ impl<A: App> AmeApplication<A> {
                     }
                 } else if !self.space_pan_active {
                     self.activate_focused_control_for_key(key, true, *repeat, self.ime_composing);
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                ..
+            } if key == "Named(Enter)" && !self.ime_composing && self.widgets.palette_focused() => {
+                if let Some((id, command_id)) = self.widgets.commit_palette(&mut self.view_state) {
+                    self.notify_palette_selection(id, command_id);
+                }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
                 }
             }
             AmeEvent::Key {
@@ -3699,6 +3786,39 @@ impl<A: App> AmeApplication<A> {
                 id,
                 event::ActionKind::SelectChange,
                 Some(event::ActionValue::Text(value)),
+            )
+        }) {
+            self.app.on_event(&action);
+        }
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+
+    /// Delivers a command palette query edit to the host's `on_query` callback.
+    fn notify_palette_query(&mut self, id: crate::view::ViewId, query: String) {
+        self.actions.invoke_palette_query(id, query);
+    }
+
+    /// Reads the focused palette's query and delivers it to `on_query`.
+    fn deliver_palette_query(&mut self) {
+        if let Some((id, query)) = self.widgets.focused_palette_query(&mut self.view_state) {
+            self.notify_palette_query(id, query);
+        }
+    }
+
+    /// Delivers a chosen command to `on_change` and the declared action with
+    /// the command's stable id as the text value.
+    fn notify_palette_selection(&mut self, id: crate::view::ViewId, command_id: String) {
+        self.widgets.invalidate_paint_cache();
+        self.actions
+            .invoke_palette_selection(id, command_id.clone());
+        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+            event::action_invoked(
+                tree,
+                id,
+                event::ActionKind::CommandSelect,
+                Some(event::ActionValue::Text(command_id)),
             )
         }) {
             self.app.on_event(&action);

@@ -291,3 +291,275 @@ impl WidgetRenderer {
         previous != self.select_menu_scroll
     }
 }
+
+/// Outcome of a pointer-down inside (or outside) command palette bounds.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PalettePointerOutcome {
+    /// No palette owned the pointer; normal button logic continues.
+    None,
+    /// A previously focused palette lost focus; the pointer is consumed.
+    Blurred,
+    /// The click focused a palette's query row.
+    Focused(ViewId),
+    /// The click activated a command row: the palette's `ViewId` and the
+    /// command's stable `id`.
+    Activated(ViewId, String),
+}
+
+impl WidgetRenderer {
+    fn palette_state(
+        &self,
+        states: &mut ViewStateStore,
+        identity: &crate::view::NodePath,
+    ) -> Option<crate::state::State<crate::view::CommandPaletteState>> {
+        states
+            .state_for(identity, crate::view::CommandPaletteState::default())
+            .ok()
+    }
+
+    /// Reports whether a palette's query row currently owns keyboard input.
+    pub fn palette_focused(&self) -> bool {
+        self.active_palette.is_some()
+    }
+
+    /// Releases palette keyboard focus, for example when a click lands
+    /// elsewhere. Returns whether focus changed.
+    pub fn blur_palette(&mut self) -> bool {
+        let had = self.active_palette.take().is_some();
+        self.palette_preedit.clear();
+        if had {
+            self.invalidate_paint_cache();
+        }
+        had
+    }
+
+    /// Focuses or activates a palette under the pointer. Clicking the query
+    /// row focuses the palette; clicking a filtered command row activates it.
+    pub fn palette_pointer_down(
+        &mut self,
+        states: &mut ViewStateStore,
+        x: f64,
+        y: f64,
+    ) -> PalettePointerOutcome {
+        let target = self.palette_bounds.iter().rev().find(|bounds| {
+            x >= f64::from(bounds.x)
+                && y >= f64::from(bounds.y)
+                && x < f64::from(bounds.x + bounds.width)
+                && y < f64::from(bounds.y + bounds.height)
+                && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+        });
+        let Some(target) = target.cloned() else {
+            return if self.blur_palette() {
+                PalettePointerOutcome::Blurred
+            } else {
+                PalettePointerOutcome::None
+            };
+        };
+        let Some(state) = self.palette_state(states, &target.identity) else {
+            return PalettePointerOutcome::None;
+        };
+        let filtered = palette_filter(&target.commands, &state.get().query);
+        let row = ((y - f64::from(target.y + PALETTE_QUERY_ROW_HEIGHT))
+            / f64::from(PALETTE_ROW_HEIGHT)) as usize;
+        if y >= f64::from(target.y + PALETTE_QUERY_ROW_HEIGHT)
+            && let Some(&command_index) = filtered.get(row)
+            && let Some(command) = target.commands.get(command_index)
+        {
+            self.active_palette = Some(target.identity.clone());
+            self.palette_preedit.clear();
+            self.invalidate_paint_cache();
+            return PalettePointerOutcome::Activated(target.id, command.id.clone());
+        }
+        if self.active_palette.as_ref() != Some(&target.identity) {
+            self.active_palette = Some(target.identity.clone());
+            self.palette_preedit.clear();
+            self.invalidate_paint_cache();
+        }
+        PalettePointerOutcome::Focused(target.id)
+    }
+
+    /// Appends typed text to the focused palette's query.
+    pub fn palette_append_text(&mut self, states: &mut ViewStateStore, text: &str) -> bool {
+        self.palette_append_query(states, text, true)
+    }
+
+    fn palette_append_query(
+        &mut self,
+        states: &mut ViewStateStore,
+        text: &str,
+        commit_preedit: bool,
+    ) -> bool {
+        let Some(identity) = self.active_palette.clone() else {
+            return false;
+        };
+        if text.is_empty() {
+            return false;
+        }
+        let Some(state) = self.palette_state(states, &identity) else {
+            return false;
+        };
+        let mut next = state.get();
+        next.query.push_str(text);
+        if commit_preedit {
+            self.palette_preedit.clear();
+        }
+        next.selected = 0;
+        let changed = next != state.get();
+        if changed {
+            state.set(next);
+            self.invalidate_paint_cache();
+        }
+        changed
+    }
+
+    /// Deletes the last query character (a full IME preedit first).
+    pub fn palette_backspace(&mut self, states: &mut ViewStateStore) -> bool {
+        let Some(identity) = self.active_palette.clone() else {
+            return false;
+        };
+        let Some(state) = self.palette_state(states, &identity) else {
+            return false;
+        };
+        let mut next = state.get();
+        if !self.palette_preedit.is_empty() {
+            self.palette_preedit.clear();
+            self.invalidate_paint_cache();
+            return true;
+        }
+        if next.query.pop().is_none() {
+            return false;
+        }
+        next.selected = 0;
+        state.set(next);
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// Updates the IME preedit text shown inside the query row.
+    pub fn palette_update_preedit(&mut self, text: &str) -> bool {
+        if self.active_palette.is_none() {
+            return false;
+        }
+        if self.palette_preedit == text {
+            return false;
+        }
+        self.palette_preedit = text.to_owned();
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// Commits or clears the IME preedit. Empty commits clear it.
+    pub fn palette_clear_preedit(&mut self) -> bool {
+        if self.palette_preedit.is_empty() {
+            return false;
+        }
+        self.palette_preedit.clear();
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// Moves the highlighted filtered row by one step in `direction`.
+    pub fn palette_move_selection(&mut self, states: &mut ViewStateStore, direction: i32) -> bool {
+        let Some(identity) = self.active_palette.clone() else {
+            return false;
+        };
+        let Some(bounds) = self
+            .palette_bounds
+            .iter()
+            .find(|bounds| bounds.identity == identity)
+            .cloned()
+        else {
+            return false;
+        };
+        let Some(state) = self.palette_state(states, &identity) else {
+            return false;
+        };
+        let filtered = palette_filter(&bounds.commands, &state.get().query);
+        if filtered.is_empty() {
+            return false;
+        }
+        let count = filtered.len();
+        let current = state.get().selected.min(count - 1);
+        let next = if direction < 0 {
+            current.checked_sub(1).unwrap_or(count - 1)
+        } else {
+            (current + 1) % count
+        };
+        if next == current {
+            return false;
+        }
+        let mut next_state = state.get();
+        next_state.selected = next;
+        state.set(next_state);
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// Commits the highlighted command (Enter). Returns the palette's
+    /// `ViewId` and the command's stable `id`.
+    pub fn commit_palette(&mut self, states: &mut ViewStateStore) -> Option<(ViewId, String)> {
+        let identity = self.active_palette.clone()?;
+        let bounds = self
+            .palette_bounds
+            .iter()
+            .find(|bounds| bounds.identity == identity)
+            .cloned()?;
+        let state = self.palette_state(states, &identity)?;
+        let filtered = palette_filter(&bounds.commands, &state.get().query);
+        let selected = state.get().selected;
+        let command_index = *filtered.get(selected)?;
+        let command = bounds.commands.get(command_index)?;
+        Some((bounds.id, command.id.clone()))
+    }
+
+    /// Clears the focused palette's query (Escape). Returns whether the
+    /// query changed.
+    pub fn clear_palette_query(&mut self, states: &mut ViewStateStore) -> bool {
+        let Some(identity) = self.active_palette.clone() else {
+            return false;
+        };
+        let Some(state) = self.palette_state(states, &identity) else {
+            return false;
+        };
+        let mut next = state.get();
+        if next.query.is_empty() && self.palette_preedit.is_empty() {
+            return false;
+        }
+        self.palette_preedit.clear();
+        next.query.clear();
+        next.selected = 0;
+        state.set(next);
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// Returns the focused palette's `ViewId` and current query text.
+    pub fn focused_palette_query(
+        &mut self,
+        states: &mut ViewStateStore,
+    ) -> Option<(ViewId, String)> {
+        let identity = self.active_palette.clone()?;
+        let bounds = self
+            .palette_bounds
+            .iter()
+            .find(|bounds| bounds.identity == identity)?;
+        let id = bounds.id;
+        let state = self.palette_state(states, &identity)?;
+        Some((id, state.get().query))
+    }
+
+    /// Returns the query row rect for IME candidate-window anchoring.
+    pub fn palette_ime_cursor_geometry(&self) -> Option<(f32, f32, f32, f32)> {
+        let identity = self.active_palette.as_ref()?;
+        let bounds = self
+            .palette_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)?;
+        Some((
+            bounds.x + 8.0,
+            bounds.y + 4.0,
+            bounds.width - 16.0,
+            PALETTE_QUERY_ROW_HEIGHT - 8.0,
+        ))
+    }
+}

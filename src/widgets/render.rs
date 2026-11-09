@@ -1576,6 +1576,25 @@ impl WidgetRenderer {
                 &[],
                 parent_is_horizontal,
             ),
+            ViewKind::CommandPalette { .. } => self.upsert_layout_node(
+                layout,
+                node,
+                FlexStyle {
+                    size: LayoutSize {
+                        width: taffy::style::Dimension::auto(),
+                        height: length(crate::widgets::palette_default_height()),
+                    },
+                    min_size: LayoutSize {
+                        width: length(320.0),
+                        height: length(crate::widgets::palette_min_height()),
+                    },
+                    flex_grow: 1.0,
+                    flex_shrink: 1.0,
+                    ..Default::default()
+                },
+                &[],
+                parent_is_horizontal,
+            ),
             ViewKind::Spacer => self.upsert_layout_node(
                 layout,
                 node,
@@ -5549,6 +5568,168 @@ impl WidgetRenderer {
                     }
                 }
                 let _ = text_width;
+            }
+            ViewKind::CommandPalette { commands, .. } => {
+                let width = bounds.size.width.max(320.0);
+                let height = bounds.size.height;
+                let state = states
+                    .state_for(&node.identity, crate::view::CommandPaletteState::default())
+                    .ok();
+                let (query, selected) = state
+                    .map(|state| {
+                        let value = state.get();
+                        (value.query, value.selected)
+                    })
+                    .unwrap_or_default();
+                let filtered = crate::widgets::palette_filter(commands, &query);
+                let rows_area = height - crate::widgets::PALETTE_QUERY_ROW_HEIGHT - 12.0;
+                let visible_rows = ((rows_area / crate::widgets::PALETTE_ROW_HEIGHT).floor()
+                    as usize)
+                    .min(crate::widgets::PALETTE_MAX_ROWS);
+
+                let panel = RoundedRect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + width),
+                    f64::from(y + height),
+                    8.0,
+                );
+                scene.fill(Fill::NonZero, Affine::IDENTITY, theme.surface, None, &panel);
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.0),
+                    Affine::IDENTITY,
+                    theme.surface_border,
+                    None,
+                    &panel,
+                );
+
+                let focused = self.active_palette.as_ref() == Some(&node.identity);
+                let query_box = RoundedRect::new(
+                    f64::from(x + 8.0),
+                    f64::from(y + 4.0),
+                    f64::from(x + width - 8.0),
+                    f64::from(y + 4.0 + crate::widgets::PALETTE_QUERY_ROW_HEIGHT - 8.0),
+                    6.0,
+                );
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    theme.input_background,
+                    None,
+                    &query_box,
+                );
+                if focused {
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.5),
+                        Affine::IDENTITY,
+                        theme.focus_ring,
+                        None,
+                        &query_box,
+                    );
+                }
+                let empty_query = query.is_empty() && self.palette_preedit.is_empty();
+                let query_text = if empty_query {
+                    "Search commands…".to_owned()
+                } else {
+                    format!("{}{}", query, self.palette_preedit)
+                };
+                let font_size = theme.body_font_size;
+                let (_, query_text_height) = self.measure_text(&query_text, font_size);
+                self.draw_text(
+                    scene,
+                    &query_text,
+                    x + 18.0,
+                    y + 4.0
+                        + (crate::widgets::PALETTE_QUERY_ROW_HEIGHT - 8.0 - query_text_height)
+                            / 2.0,
+                    width - 36.0,
+                    query_text_height + 2.0,
+                    font_size,
+                    if empty_query {
+                        theme.secondary_text
+                    } else {
+                        theme.text
+                    },
+                    Wrap::None,
+                );
+
+                if filtered.is_empty() && !empty_query {
+                    self.draw_text(
+                        scene,
+                        "No matching commands",
+                        x + 12.0,
+                        y + crate::widgets::PALETTE_QUERY_ROW_HEIGHT + 6.0,
+                        width - 24.0,
+                        crate::widgets::PALETTE_ROW_HEIGHT,
+                        font_size,
+                        theme.secondary_text,
+                        Wrap::None,
+                    );
+                }
+
+                for (row, &command_index) in filtered.iter().take(visible_rows).enumerate() {
+                    let Some(command) = commands.get(command_index) else {
+                        continue;
+                    };
+                    let row_y = y
+                        + crate::widgets::PALETTE_QUERY_ROW_HEIGHT
+                        + crate::widgets::PALETTE_ROW_HEIGHT * row as f32;
+                    if row == selected.min(filtered.len().saturating_sub(1)) {
+                        let highlight = RoundedRect::new(
+                            f64::from(x + 3.0),
+                            f64::from(row_y),
+                            f64::from(x + width - 3.0),
+                            f64::from(row_y + crate::widgets::PALETTE_ROW_HEIGHT),
+                            5.0,
+                        );
+                        scene.fill(
+                            Fill::NonZero,
+                            Affine::IDENTITY,
+                            theme.secondary_button,
+                            None,
+                            &highlight,
+                        );
+                    }
+                    let (_, label_height) = self.measure_text(&command.label, font_size);
+                    self.draw_text(
+                        scene,
+                        &command.label,
+                        x + 12.0,
+                        row_y + (crate::widgets::PALETTE_ROW_HEIGHT - label_height) / 2.0,
+                        (width * 0.7).max(1.0),
+                        label_height + 2.0,
+                        font_size,
+                        theme.text,
+                        Wrap::None,
+                    );
+                    if let Some(hint) = &command.hint {
+                        let (hint_width, hint_height) = self.measure_text(hint, font_size);
+                        self.draw_text(
+                            scene,
+                            hint,
+                            x + width - hint_width - 12.0,
+                            row_y + (crate::widgets::PALETTE_ROW_HEIGHT - hint_height) / 2.0,
+                            (hint_width + 2.0).max(1.0),
+                            hint_height + 2.0,
+                            font_size,
+                            theme.secondary_text,
+                            Wrap::None,
+                        );
+                    }
+                }
+
+                if !self.preserve_interaction_metadata {
+                    self.palette_bounds.push(CommandPaletteBounds {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        commands: commands.clone(),
+                        x,
+                        y,
+                        width,
+                        height,
+                        clips: self.active_clips.clone(),
+                    });
+                }
             }
             ViewKind::Svg {
                 source,

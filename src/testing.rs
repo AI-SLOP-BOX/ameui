@@ -428,6 +428,42 @@ impl<A: App> UiTestHarness<A> {
             repeat: false,
             modifiers,
         };
+        // Palette keyboard routing mirrors the window runtime: the focused
+        // palette consumes Enter, the vertical arrows, Backspace, and Escape.
+        if self.renderer.palette_focused() {
+            let handled = match key {
+                "Named(Enter)" => self
+                    .renderer
+                    .commit_palette(&mut self.state)
+                    .map(|(id, command_id)| {
+                        self.actions.invoke_palette_selection(id, command_id);
+                        true
+                    })
+                    .unwrap_or(false),
+                "Named(ArrowDown)" | "Named(ArrowUp)" => self.renderer.palette_move_selection(
+                    &mut self.state,
+                    if key == "Named(ArrowDown)" { 1 } else { -1 },
+                ),
+                "Named(Backspace)" => self
+                    .renderer
+                    .palette_backspace(&mut self.state)
+                    .then(|| {
+                        if let Some((id, query)) =
+                            self.renderer.focused_palette_query(&mut self.state)
+                        {
+                            self.actions.invoke_palette_query(id, query);
+                        }
+                    })
+                    .is_some(),
+                "Named(Escape)" => self.renderer.clear_palette_query(&mut self.state),
+                _ => false,
+            };
+            if handled {
+                self.renderer.invalidate_paint_cache();
+                self.rebuild()?;
+                return Ok(true);
+            }
+        }
         let has_text_target = self.renderer.focused_text_field_id().is_some();
         if !self.renderer.focused_text_editable()
             && self.app.has_global_shortcuts()
@@ -784,6 +820,16 @@ impl<A: App> UiTestHarness<A> {
     /// Insert committed text into the focused field and dispatch the same
     /// change callbacks/events as the native runtime.
     pub fn type_text(&mut self, text: &str) -> Result<bool, UiTestError> {
+        if self.renderer.palette_focused() {
+            if self.renderer.palette_append_text(&mut self.state, text) {
+                if let Some((id, query)) = self.renderer.focused_palette_query(&mut self.state) {
+                    self.actions.invoke_palette_query(id, query);
+                }
+                self.rebuild()?;
+                return Ok(true);
+            }
+            return Ok(false);
+        }
         let Some((id, value)) = self.renderer.insert_text(text) else {
             return Ok(false);
         };
@@ -847,6 +893,27 @@ impl<A: App> UiTestHarness<A> {
 
     fn click_inner(&mut self, x: f64, y: f64) -> Result<Option<ViewId>, UiTestError> {
         self.renderer.set_focus_at(x, y);
+        // Command palettes own the pointer first, mirroring the window
+        // runtime: the query row takes keyboard focus and a command row
+        // dispatches its id before button logic runs.
+        match self.renderer.palette_pointer_down(&mut self.state, x, y) {
+            crate::widgets::PalettePointerOutcome::Activated(id, command_id) => {
+                self.actions.invoke_palette_selection(id, command_id);
+                self.renderer.invalidate_paint_cache();
+                self.rebuild()?;
+                return Ok(Some(id));
+            }
+            crate::widgets::PalettePointerOutcome::Focused(_) => {
+                self.renderer.invalidate_paint_cache();
+                self.draw_current()?;
+                return Ok(None);
+            }
+            crate::widgets::PalettePointerOutcome::Blurred => {
+                self.renderer.invalidate_paint_cache();
+                self.draw_current()?;
+            }
+            crate::widgets::PalettePointerOutcome::None => {}
+        }
         // Timeline gestures own the ruler first, mirroring the window
         // runtime: a click in the ruler moves the playhead (or grabs a marker
         // flag / region handle) before button logic runs.

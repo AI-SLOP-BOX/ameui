@@ -686,3 +686,34 @@ fn timeline_beats_domain_tree_matches_schema_and_round_trips() {
     assert_eq!(seconds_axis["axis"]["type"], "Beats");
     assert_eq!(seconds_axis["axis"]["bpm"], 120.0);
 }
+
+#[test]
+fn command_palette_builds_matches_schema_and_round_trips() {
+    let tree = View::CommandPalette(
+        view::CommandPaletteView::new([
+            view::CommandEntry::new("file.save", "Save Project").with_hint("⌘S"),
+            view::CommandEntry::new("file.open", "Open Project…"),
+        ])
+        .action_id("palette.run")
+        .placeholder("Search commands…"),
+    )
+    .build()
+    .expect("palette builds")
+    .tree;
+
+    validate_schema(&tree);
+    let json = serde_json::to_string(&tree).expect("tree serializes");
+    let restored: ViewTree = serde_json::from_str(&json).expect("tree deserializes");
+    assert_eq!(restored, tree);
+    restored.validate().expect("tree invariants are valid");
+
+    let encoded = serde_json::to_value(&restored).expect("tree encodes");
+    let kind = &encoded["root"]["kind"];
+    assert_eq!(kind["type"], "command_palette");
+    let palette = &kind["value"];
+    assert_eq!(palette["action_id"], "palette.run");
+    assert_eq!(palette["placeholder"], "Search commands…");
+    assert_eq!(palette["commands"][0]["id"], "file.save");
+    assert_eq!(palette["commands"][0]["hint"], "⌘S");
+    assert!(palette["commands"][1].get("hint").is_none());
+}

@@ -33,10 +33,10 @@ pub(super) const SHORTCUT_GROUP_COLLAPSED_PREFIX: &str =
 use crate::{
     app::WindowConfig,
     view::{
-        AnimationSpec, ButtonSize, ButtonTone, ButtonView, CheckboxView, CrossAlignment,
-        DragValueView, Easing, EdgeInsets, ImageFit, NodePath, SelectOption, SelectView,
-        SliderView, StableKey, StackAxis, StepperView, TextAreaView, TextContrast, TextFieldView,
-        TextRole, TextSpan, TextSpanStyle, TextWeight, View, ViewKind, ViewTree,
+        AnimationSpec, ButtonSize, ButtonTone, ButtonView, CheckboxView, CommandEntry,
+        CrossAlignment, DragValueView, Easing, EdgeInsets, ImageFit, NodePath, SelectOption,
+        SelectView, SliderView, StableKey, StackAxis, StepperView, TextAreaView, TextContrast,
+        TextFieldView, TextRole, TextSpan, TextSpanStyle, TextWeight, View, ViewKind, ViewTree,
     },
 };
 use notify::{RecursiveMode, Watcher};
@@ -1264,6 +1264,11 @@ enum Widget {
         action: String,
         options: Vec<SelectOption>,
         searchable: bool,
+    },
+    CommandPalette {
+        commands: Vec<CommandEntry>,
+        action: String,
+        placeholder: Option<String>,
     },
     Tabs {
         binding: String,

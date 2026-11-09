@@ -1164,6 +1164,52 @@ pub(super) fn build_node(
                 Vec::new(),
             )
         }
+        View::CommandPalette(mut palette) => {
+            if palette.commands.is_empty() || palette.commands.len() > 1024 {
+                return Err(ViewBuildError::InvalidTree(
+                    "command palette must contain between 1 and 1024 commands".to_owned(),
+                ));
+            }
+            let mut command_ids = HashSet::new();
+            if palette.commands.iter().any(|command| {
+                command.id.trim().is_empty()
+                    || command.id.chars().count() > 256
+                    || command.label.trim().is_empty()
+                    || command.label.chars().count() > 1024
+                    || command
+                        .hint
+                        .as_ref()
+                        .is_some_and(|hint| hint.trim().is_empty() || hint.chars().count() > 256)
+                    || !command_ids.insert(command.id.clone())
+            }) {
+                return Err(ViewBuildError::InvalidTree(
+                    "command palette entries need unique non-empty IDs and labels".to_owned(),
+                ));
+            }
+            if palette
+                .placeholder
+                .as_ref()
+                .is_some_and(|placeholder| placeholder.chars().count() > 256)
+            {
+                return Err(ViewBuildError::InvalidTree(
+                    "command palette placeholders must contain at most 256 characters".to_owned(),
+                ));
+            }
+            if let Some(action) = palette.on_query.take() {
+                actions.palette_queries.insert(id, action);
+            }
+            if let Some(action) = palette.on_change.take() {
+                actions.palette_selections.insert(id, action);
+            }
+            (
+                ViewKind::CommandPalette {
+                    commands: palette.commands,
+                    action_id: palette.action_id,
+                    placeholder: palette.placeholder,
+                },
+                Vec::new(),
+            )
+        }
         View::Svg {
             source,
             width,

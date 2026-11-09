@@ -556,7 +556,7 @@ def validate_tree(tree: Any) -> None:
     leaves = {
         "spacer", "text", "title", "caption", "text_sized", "progress_bar", "slider",
         "svg", "image", "asset_image", "button", "checkbox", "text_field", "text_area",
-        "stepper", "pagination", "badge", "timeline",
+        "stepper", "pagination", "badge", "timeline", "command_palette",
     }
 
     def require_mapping(value: Any, expected: set[str], label: str) -> dict[str, Any]:
@@ -851,6 +851,27 @@ def validate_tree(tree: Any) -> None:
                         raise ValueError(f"timeline {region} must stay within 0..=duration")
             if "disabled" in value and type(value["disabled"]) is not bool:
                 raise ValueError("timeline disabled must be a boolean")
+            action_fields(value, {"action_id"})
+        elif kind == "command_palette":
+            value = optional_fields(value, {"commands"}, {"action_id", "placeholder"}, "command palette value")
+            commands = value["commands"]
+            if not isinstance(commands, list) or not 1 <= len(commands) <= 1024:
+                raise ValueError("command palette commands must be a list of 1–1024 entries")
+            ids = set()
+            for command in commands:
+                if not isinstance(command, dict) or not {"id", "label"}.issubset(command) or not set(command) <= {"id", "label", "hint"}:
+                    raise ValueError("each command palette entry must contain id, label, and an optional hint")
+                if not isinstance(command["id"], str) or not 1 <= len(command["id"]) <= 256:
+                    raise ValueError("command palette IDs must contain 1–256 characters")
+                if not isinstance(command["label"], str) or not 1 <= len(command["label"]) <= 1024:
+                    raise ValueError("command palette labels must contain 1–1024 characters")
+                if "hint" in command and (not isinstance(command["hint"], str) or not 1 <= len(command["hint"]) <= 256):
+                    raise ValueError("command palette hints must contain 1–256 characters")
+                if command["id"] in ids:
+                    raise ValueError(f"command palette has a duplicate command ID {command['id']!r}")
+                ids.add(command["id"])
+            if "placeholder" in value and (not isinstance(value["placeholder"], str) or not 1 <= len(value["placeholder"]) <= 256):
+                raise ValueError("command palette placeholder must contain 1–256 characters")
             action_fields(value, {"action_id"})
 
     def lower(node: Any, expected_path: tuple[tuple[str, Any], ...]) -> None:
