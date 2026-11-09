@@ -775,3 +775,24 @@ fn compute_diff_rows_pairs_replacements_and_round_trips() {
         "line-count limits must be enforced"
     );
 }
+
+#[test]
+fn font_picker_builds_and_matches_schema() {
+    let tree = View::FontPicker(view::FontPickerView::new("Helvetica").action_id("font_changed"))
+        .build()
+        .expect("font picker builds")
+        .tree;
+    validate_schema(&tree);
+    tree.validate().expect("tree invariants are valid");
+    let encoded = serde_json::to_value(&tree).expect("tree encodes");
+    let kind = &encoded["root"]["kind"];
+    assert_eq!(kind["type"], "font_picker");
+    assert_eq!(kind["value"]["selected"], "Helvetica");
+    assert_eq!(kind["value"]["action_id"], "font_changed");
+
+    let oversized = View::FontPicker(view::FontPickerView::new("x".repeat(257))).build();
+    assert!(
+        matches!(oversized, Err(crate::view::ViewBuildError::InvalidTree(_))),
+        "oversized family names are rejected"
+    );
+}

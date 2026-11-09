@@ -673,6 +673,18 @@ pub(crate) fn select_filtered_indices(
 }
 
 #[derive(Clone)]
+struct FontPickerBounds {
+    id: ViewId,
+    selected: String,
+    families: Vec<String>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    clips: Vec<ClipBounds>,
+}
+
+#[derive(Clone)]
 struct CommandPaletteBounds {
     id: ViewId,
     identity: crate::view::NodePath,
@@ -1309,6 +1321,9 @@ pub struct WidgetRenderer {
     select_bounds: Vec<SelectBounds>,
     context_menu_bounds: Vec<ContextMenuBounds>,
     palette_bounds: Vec<CommandPaletteBounds>,
+    font_picker_bounds: Vec<FontPickerBounds>,
+    /// Cached font family names; invalidated when fonts are loaded.
+    font_picker_cache: Option<Vec<String>>,
     /// Query typed into an open searchable select menu, plus the
     /// highlighted row within its filtered list.
     select_search_query: String,
@@ -1521,6 +1536,8 @@ impl Default for WidgetRenderer {
             select_bounds: Vec::new(),
             context_menu_bounds: Vec::new(),
             palette_bounds: Vec::new(),
+            font_picker_bounds: Vec::new(),
+            font_picker_cache: None,
             select_search_query: String::new(),
             select_menu_cursor: 0,
             active_palette: None,
@@ -4179,6 +4196,7 @@ impl WidgetRenderer {
             self.select_bounds.clear();
             self.context_menu_bounds.clear();
             self.palette_bounds.clear();
+            self.font_picker_bounds.clear();
             self.selection_bounds.clear();
             self.table_cell_bounds.clear();
             self.split_pane_bounds.clear();
@@ -7119,6 +7137,31 @@ pub(crate) fn palette_filter(commands: &[crate::view::CommandEntry], query: &str
     scored.into_iter().map(|(_, index)| index).collect()
 }
 
+/// Layout constants for the font picker rows.
+pub(crate) const FONT_PICKER_ROW_HEIGHT: f32 = 44.0;
+pub(crate) const FONT_PICKER_MAX_ROWS: usize = 10;
+
+/// Lists the available font family names from the runtime font system,
+/// deduplicated case-insensitively, alphabetically sorted, and capped so a
+/// pathological system font set cannot explode the tree.
+pub(crate) fn font_picker_families(font_system: &FontSystem) -> Vec<String> {
+    let mut seen = HashSet::new();
+    let mut families = Vec::new();
+    for face in font_system.db().faces() {
+        for (family, _) in &face.families {
+            let key = family.to_lowercase();
+            if seen.insert(key) {
+                families.push(family.clone());
+            }
+        }
+        if families.len() >= 256 {
+            break;
+        }
+    }
+    families.sort_by_key(|family| family.to_lowercase());
+    families
+}
+
 /// Layout constants for the command palette panel.
 pub(crate) const PALETTE_QUERY_ROW_HEIGHT: f32 = 44.0;
 pub(crate) const PALETTE_ROW_HEIGHT: f32 = 32.0;
@@ -7266,6 +7309,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
         ViewKind::Select { .. } => "Select",
         ViewKind::CommandPalette { .. } => "CommandPalette",
         ViewKind::Diff { .. } => "Diff",
+        ViewKind::FontPicker { .. } => "FontPicker",
         ViewKind::Svg { .. } => "Svg",
         ViewKind::Image { .. } => "Image",
         ViewKind::AssetImage { .. } => "AssetImage",

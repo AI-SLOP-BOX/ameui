@@ -1224,6 +1224,25 @@ pub(super) fn build_node(
                 Vec::new(),
             )
         }
+        View::FontPicker(mut picker) => {
+            // An empty family means "nothing selected yet"; only bound the
+            // length so oversized host strings cannot reach the wire.
+            if picker.selected.chars().count() > 256 {
+                return Err(ViewBuildError::InvalidTree(
+                    "font picker selected family must contain at most 256 characters".to_owned(),
+                ));
+            }
+            if let Some(action) = picker.on_change.take() {
+                actions.font_changes.insert(id, action);
+            }
+            (
+                ViewKind::FontPicker {
+                    selected: picker.selected,
+                    action_id: picker.action_id,
+                },
+                Vec::new(),
+            )
+        }
         View::Svg {
             source,
             width,

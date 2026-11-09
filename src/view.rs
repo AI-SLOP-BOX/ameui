@@ -347,6 +347,7 @@ pub enum View {
     Select(SelectView),
     CommandPalette(CommandPaletteView),
     Diff(DiffView),
+    FontPicker(FontPickerView),
     Svg {
         source: String,
         width: u32,
@@ -1070,6 +1071,45 @@ pub enum DiffRow {
         old_number: u32,
         line: DiffLine,
     },
+}
+
+/// A font picker: the host's available family names with previews rendered
+/// in each face. The list comes from the runtime font system at paint time,
+/// so it is not part of the wire tree; the chosen family name is a String
+/// the host owns.
+pub struct FontPickerView {
+    pub selected: String,
+    pub(crate) action_id: Option<String>,
+    pub(crate) on_change: Option<Box<dyn FnMut(String)>>,
+}
+
+impl FontPickerView {
+    /// Creates a picker whose `selected` binding holds a family name.
+    pub fn new(selected: impl Into<String>) -> Self {
+        Self {
+            selected: selected.into(),
+            action_id: None,
+            on_change: None,
+        }
+    }
+
+    /// Declares the action invoked with the chosen family name.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    /// Receives the chosen family name.
+    pub fn on_change(mut self, action: impl FnMut(String) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+}
+
+impl From<FontPickerView> for View {
+    fn from(picker: FontPickerView) -> Self {
+        Self::FontPicker(picker)
+    }
 }
 
 /// A read-only text diff between two strings. Rows are resolved when the
@@ -4482,6 +4522,7 @@ pub struct ActionRegistry {
     stepper_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
     select_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     palette_queries: HashMap<ViewId, Box<dyn FnMut(String)>>,
+    font_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     palette_selections: HashMap<ViewId, Box<dyn FnMut(String)>>,
     split_pane_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
 }
@@ -4568,6 +4609,16 @@ impl ActionRegistry {
     pub fn invoke_timeline_navigation(&mut self, id: ViewId, zoom: f32, offset: f64) -> bool {
         if let Some(action) = self.timeline_navigations.get_mut(&id) {
             action(zoom, offset);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs a font picker's change callback with the chosen family name.
+    pub fn invoke_font_change(&mut self, id: ViewId, family: String) -> bool {
+        if let Some(action) = self.font_changes.get_mut(&id) {
+            action(family);
             true
         } else {
             false
@@ -5078,6 +5129,11 @@ pub enum ViewKind {
         rows: Vec<DiffRow>,
         #[serde(default)]
         mode: DiffMode,
+    },
+    FontPicker {
+        selected: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
     },
     Svg {
         source: String,

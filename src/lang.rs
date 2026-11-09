@@ -1283,6 +1283,10 @@ enum Widget {
         new: DiffSource,
         mode: Option<DiffMode>,
     },
+    FontPicker {
+        binding: String,
+        action: String,
+    },
     Tabs {
         binding: String,
         action: String,

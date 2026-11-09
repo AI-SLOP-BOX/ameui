@@ -5262,6 +5262,13 @@ impl Parser {
                     searchable,
                 })
             }
+            "FontPicker" => {
+                self.expect_symbol('(')?;
+                let binding = self.take_control_binding("String font family binding")?;
+                let action = self.take_control_action(&binding, "font choice action")?;
+                self.expect_symbol(')')?;
+                Ok(Widget::FontPicker { binding, action })
+            }
             "Diff" => {
                 let take_source = |parser: &mut Parser,
                                    label: &str|

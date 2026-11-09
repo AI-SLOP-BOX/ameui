@@ -556,7 +556,7 @@ def validate_tree(tree: Any) -> None:
     leaves = {
         "spacer", "text", "title", "caption", "text_sized", "progress_bar", "slider",
         "svg", "image", "asset_image", "button", "checkbox", "text_field", "text_area",
-        "stepper", "pagination", "badge", "timeline", "command_palette", "diff",
+        "stepper", "pagination", "badge", "timeline", "command_palette", "diff", "font_picker",
     }
 
     def require_mapping(value: Any, expected: set[str], label: str) -> dict[str, Any]:
@@ -912,6 +912,11 @@ def validate_tree(tree: Any) -> None:
                             safe_dimension(span[1], f"diff {row_type} highlight len", 1, 4_294_967_295)
                 else:
                     raise ValueError("diff row type must be equal, insert, or delete")
+        elif kind == "font_picker":
+            value = optional_fields(value, {"selected"}, {"action_id"}, "font picker value")
+            if not isinstance(value["selected"], str) or not 0 <= len(value["selected"]) <= 256:
+                raise ValueError("font picker selected family must contain 0–256 characters")
+            action_fields(value, {"action_id"})
 
     def lower(node: Any, expected_path: tuple[tuple[str, Any], ...]) -> None:
         if not isinstance(node, dict) or set(node) != {"id", "identity", "kind", "children"}:

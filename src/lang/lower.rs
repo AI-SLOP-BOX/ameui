@@ -1434,6 +1434,14 @@ pub(super) fn lower_widget(
                     .searchable(*searchable),
             )
         }
+        Widget::FontPicker { binding, action } => {
+            let Some(Value::String(selected)) = states.get(binding) else {
+                return Err(format!("FontPicker binding `{binding}` must be String"));
+            };
+            View::FontPicker(
+                crate::view::FontPickerView::new(selected.clone()).action_id(action.clone()),
+            )
+        }
         Widget::Diff { old, new, mode } => {
             let resolve = |source: &DiffSource| -> Result<String, String> {
                 match source {
@@ -4176,6 +4184,21 @@ pub(super) fn validate_widget(
             {
                 return Err("Select option labels must contain 1–1024 characters".to_owned());
             }
+        }
+        Widget::FontPicker { binding, action } => {
+            validate_control_value_path(
+                binding,
+                AmeType::String,
+                "FontPicker",
+                state_types,
+                bindings,
+            )?;
+            if !host_actions.contains(action) {
+                return Err(format!(
+                    "FontPicker requires a declared host action `{action}`"
+                ));
+            }
+            register_host_action_type(action, AmeType::String, host_action_types)?;
         }
         Widget::Diff { old, new, mode: _ } => match (old, new) {
             (DiffSource::Template(old), DiffSource::Template(new)) => {

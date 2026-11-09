@@ -512,6 +512,9 @@ impl ViewTree {
                 {
                     return Err("command palette commands are invalid".to_owned());
                 }
+                ViewKind::FontPicker { selected, .. } if selected.chars().count() > 256 => {
+                    return Err("font picker selected family is invalid".to_owned());
+                }
                 ViewKind::Svg {
                     width,
                     height,
@@ -1056,6 +1059,14 @@ impl ViewTree {
     pub fn select_action_id(&self, target: ViewId) -> Option<&str> {
         match &self.node(target)?.kind {
             ViewKind::Select { action_id, .. } => action_id.as_deref(),
+            _ => None,
+        }
+    }
+
+    /// Returns the font-choice action on a font picker node.
+    pub fn font_picker_action_id(&self, target: ViewId) -> Option<&str> {
+        match &self.node(target)?.kind {
+            ViewKind::FontPicker { action_id, .. } => action_id.as_deref(),
             _ => None,
         }
     }

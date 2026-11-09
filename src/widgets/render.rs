@@ -1409,6 +1409,28 @@ impl WidgetRenderer {
                 &[],
                 parent_is_horizontal,
             ),
+            ViewKind::FontPicker { .. } => self.upsert_layout_node(
+                layout,
+                node,
+                FlexStyle {
+                    size: LayoutSize {
+                        width: taffy::style::Dimension::percent(1.0),
+                        height: length(
+                            crate::widgets::FONT_PICKER_MAX_ROWS as f32
+                                * crate::widgets::FONT_PICKER_ROW_HEIGHT,
+                        ),
+                    },
+                    min_size: LayoutSize {
+                        width: length(220.0),
+                        height: length(crate::widgets::FONT_PICKER_ROW_HEIGHT * 3.0),
+                    },
+                    flex_grow: 1.0,
+                    flex_shrink: 1.0,
+                    ..Default::default()
+                },
+                &[],
+                parent_is_horizontal,
+            ),
             ViewKind::Diff { rows, .. } => {
                 let row_height = compact_control_height(self.theme.body_font_size);
                 self.upsert_layout_node(
@@ -5068,6 +5090,108 @@ impl WidgetRenderer {
                             is_timeline: false,
                         });
                     }
+                }
+            }
+            ViewKind::FontPicker { selected, .. } => {
+                let width = bounds.size.width.max(220.0);
+                let row_height = crate::widgets::FONT_PICKER_ROW_HEIGHT;
+                if self.font_picker_cache.is_none() {
+                    self.font_picker_cache =
+                        Some(crate::widgets::font_picker_families(&self.font_system));
+                }
+                let families = self.font_picker_cache.clone().unwrap_or_default();
+                let font_size = theme.body_font_size;
+                let (_, name_height) = self.measure_text("Ag", font_size);
+                for (row, family) in families.iter().enumerate() {
+                    let row_y = y + row_height * row as f32;
+                    if row_y + row_height > y + bounds.size.height {
+                        break;
+                    }
+                    let selected_row = family == selected;
+                    if selected_row {
+                        let highlight = RoundedRect::new(
+                            f64::from(x + 2.0),
+                            f64::from(row_y + 2.0),
+                            f64::from(x + width - 2.0),
+                            f64::from(row_y + row_height - 2.0),
+                            5.0,
+                        );
+                        scene.fill(
+                            Fill::NonZero,
+                            Affine::IDENTITY,
+                            theme.secondary_button_hover,
+                            None,
+                            &highlight,
+                        );
+                    }
+                    let (_, family_height) = self.measure_text(family, font_size);
+                    self.draw_text(
+                        scene,
+                        family,
+                        x + 12.0,
+                        row_y + (row_height - family_height) / 2.0,
+                        (width * 0.45).max(1.0),
+                        family_height + 2.0,
+                        font_size,
+                        if selected_row {
+                            theme.text
+                        } else {
+                            theme.secondary_text
+                        },
+                        Wrap::None,
+                    );
+                    // The preview is drawn with the row's own family through
+                    // the styled-text pipeline's per-span family support.
+                    let preview = "AaBb あ漢 123";
+                    let preview_spans = [TextSpan {
+                        text: preview.to_owned(),
+                        style: TextSpanStyle::Plain,
+                        role: None,
+                        target: None,
+                        letter_spacing: None,
+                        font_family: Some(family.clone()),
+                        font_scale_per_mille: None,
+                    }];
+                    let preview_x = x + (width * 0.5).floor();
+                    let preview_width = (x + width - preview_x - 12.0).max(1.0);
+                    let preview_y = row_y + 4.0;
+                    let preview_height = row_height - 8.0;
+                    let clipped = row_y + row_height <= y + bounds.size.height;
+                    if clipped {
+                        self.draw_styled_text_with_scroll(
+                            scene,
+                            &preview_spans,
+                            preview_x,
+                            preview_y,
+                            preview_width,
+                            preview_height,
+                            font_size,
+                            theme.text,
+                            Wrap::None,
+                            Scroll::default(),
+                            Some(theme),
+                            Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+                                preview_height * self.scale_factor,
+                            ))),
+                        );
+                    }
+                    let _ = name_height;
+                    if !self.preserve_interaction_metadata {
+                        // Register rows lazily: the bounds push below carries
+                        // the full family list, not per-row rectangles.
+                    }
+                }
+                if !self.preserve_interaction_metadata {
+                    self.font_picker_bounds.push(FontPickerBounds {
+                        id: node.id,
+                        selected: selected.clone(),
+                        families,
+                        x,
+                        y,
+                        width,
+                        height: bounds.size.height,
+                        clips: self.active_clips.clone(),
+                    });
                 }
             }
             ViewKind::Diff { rows, mode } => {

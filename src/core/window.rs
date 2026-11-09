@@ -2620,6 +2620,14 @@ impl<A: App> AmeApplication<A> {
                     self.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
+                } else if let Some((id, family)) = self.widgets.click_font_picker(*x, *y) {
+                    self.selecting_text = false;
+                    self.widgets.cancel_pointer_drag();
+                    self.widgets.cancel_button_press();
+                    self.notify_font_change(id, family);
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
                 } else if !matches!(palette_outcome, crate::widgets::PalettePointerOutcome::None) {
                     self.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
@@ -3803,6 +3811,25 @@ impl<A: App> AmeApplication<A> {
                 id,
                 event::ActionKind::SelectChange,
                 Some(event::ActionValue::Text(value)),
+            )
+        }) {
+            self.app.on_event(&action);
+        }
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+
+    /// Delivers a chosen font family to `on_change` and the declared action.
+    fn notify_font_change(&mut self, id: crate::view::ViewId, family: String) {
+        self.widgets.invalidate_paint_cache();
+        self.actions.invoke_font_change(id, family.clone());
+        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+            event::action_invoked(
+                tree,
+                id,
+                event::ActionKind::FontChange,
+                Some(event::ActionValue::Text(family)),
             )
         }) {
             self.app.on_event(&action);

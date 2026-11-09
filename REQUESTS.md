@@ -77,7 +77,9 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - **Command Palette / 検索つき ComboBox**: 大量候補から探す汎用検索 UI。種類を絞り、キーボードで完結できることが要点。
   基本形は実装済み: `CommandPalette(action: id) { Command("id", "Label", hint: "…") }` / `CommandPaletteView`
   （クエリ行＋絞り込み行、prefix/substring/subsequence のランク順、↑↓/Enter/Escape、行クリック直接実行、
-  `on_query` / `on_change`、ActionInvoked に command id を Text で通知）。検索つき ComboBox は未実装。
+  `on_query` / `on_change`、ActionInvoked に command id を Text で通知）。
+  検索つき ComboBox は `Select(searchable: true)` の実行経路検索ボックスとして実装済み
+  （大小文字無視の部分一致、絞り込み後の矢印カーソル＋Enter、Backspace/IME、Escape）。
 
 ### P2
 

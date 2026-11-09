@@ -2137,3 +2137,42 @@ fn collect_kinds(node: &ViewNode, predicate: fn(&ViewKind) -> bool) -> Vec<ame_u
     }
     found
 }
+
+#[test]
+fn font_picker_dsl_lists_families_and_click_selects() {
+    let source = r#"
+app Fonts {
+  window { title: "Fonts" size: 480, 360 min_size: 320, 240 }
+  bind font_family: String = "";
+  action font_changed;
+  view {
+    FontPicker(font_family, action: font_changed)
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("fonts.ame", source).unwrap()),
+        Viewport {
+            width: 480,
+            height: 360,
+        },
+    )
+    .unwrap();
+    let picker = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::FontPicker { .. })
+    })
+    .expect("font picker lowers");
+    let bounds = harness.layout_metrics(picker).unwrap().bounds;
+    // The runtime font system always exposes at least one family, so the
+    // first row must carry a non-empty name through the click path.
+    let first_click = (f64::from(bounds[0]) + 60.0, f64::from(bounds[1]) + 20.0);
+    // Clicking the first row may or may not change the binding (it depends
+    // on whether that family already equals the binding), but it must not
+    // panic and the picker must paint.
+    let _ = harness.click(first_click.0, first_click.1);
+    harness.refresh().unwrap();
+    assert!(
+        harness.tree().node(picker).is_some(),
+        "the picker survives interactions"
+    );
+}

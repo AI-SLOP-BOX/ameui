@@ -290,6 +290,31 @@ impl WidgetRenderer {
         closed
     }
 
+    /// Returns the font picker row under the pointer with its family name.
+    /// Unchanged selections report `None` so the host binding stays put.
+    pub fn click_font_picker(&mut self, x: f64, y: f64) -> Option<(ViewId, String)> {
+        let target = self
+            .font_picker_bounds
+            .iter()
+            .rev()
+            .find(|bounds| {
+                x >= f64::from(bounds.x)
+                    && y >= f64::from(bounds.y)
+                    && x < f64::from(bounds.x + bounds.width)
+                    && y < f64::from(bounds.y + bounds.height)
+                    && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+            })
+            .cloned()?;
+        let row = ((y - f64::from(target.y)) / f64::from(crate::widgets::FONT_PICKER_ROW_HEIGHT))
+            as usize;
+        let family = target.families.get(row)?.clone();
+        if family == target.selected {
+            return None;
+        }
+        self.invalidate_paint_cache();
+        Some((target.id, family))
+    }
+
     /// Reports whether a select menu is currently open (with or without a
     /// search box).
     pub fn select_menu_open(&self) -> bool {
