@@ -1409,6 +1409,25 @@ impl WidgetRenderer {
                 &[],
                 parent_is_horizontal,
             ),
+            ViewKind::CurveEditor { .. } => self.upsert_layout_node(
+                layout,
+                node,
+                FlexStyle {
+                    size: LayoutSize {
+                        width: taffy::style::Dimension::percent(1.0),
+                        height: length(crate::widgets::CURVE_EDITOR_DEFAULT_HEIGHT),
+                    },
+                    min_size: LayoutSize {
+                        width: length(220.0),
+                        height: length(crate::widgets::CURVE_EDITOR_MIN_HEIGHT),
+                    },
+                    flex_grow: 1.0,
+                    flex_shrink: 1.0,
+                    ..Default::default()
+                },
+                &[],
+                parent_is_horizontal,
+            ),
             ViewKind::GradientPicker { .. } => self.upsert_layout_node(
                 layout,
                 node,
@@ -5184,6 +5203,124 @@ impl WidgetRenderer {
                         identity: node.identity.clone(),
                         angle: *angle,
                         stops: stops.clone(),
+                        x,
+                        y,
+                        width,
+                        height,
+                        clips: self.active_clips.clone(),
+                    });
+                }
+            }
+            ViewKind::CurveEditor { points, .. } => {
+                let width = bounds.size.width.max(220.0);
+                let height = bounds
+                    .size
+                    .height
+                    .max(crate::widgets::CURVE_EDITOR_MIN_HEIGHT);
+                let inset = 8.0_f32;
+                let plot_x = x + inset;
+                let plot_y = y + inset;
+                let plot_w = (width - inset * 2.0).max(1.0);
+                let plot_h = (height - inset * 2.0).max(1.0);
+                let to_px = |point: &crate::view::CurvePoint| {
+                    (
+                        f64::from(plot_x + plot_w * point.x),
+                        f64::from(plot_y + plot_h * (1.0 - point.y)),
+                    )
+                };
+                // The plot area: border frame plus quarter grid lines.
+                let frame = RoundedRect::new(
+                    f64::from(plot_x),
+                    f64::from(plot_y),
+                    f64::from(plot_x + plot_w),
+                    f64::from(plot_y + plot_h),
+                    4.0,
+                );
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    theme.input_background,
+                    None,
+                    &frame,
+                );
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.0),
+                    Affine::IDENTITY,
+                    theme.surface_border,
+                    None,
+                    &frame,
+                );
+                for fraction in [0.25_f32, 0.5, 0.75] {
+                    let gx = f64::from(plot_x + plot_w * fraction);
+                    let gy = f64::from(plot_y + plot_h * fraction);
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(0.5),
+                        Affine::IDENTITY,
+                        theme.surface_border,
+                        None,
+                        &vello::kurbo::Line::new(
+                            (gx, f64::from(plot_y)),
+                            (gx, f64::from(plot_y + plot_h)),
+                        ),
+                    );
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(0.5),
+                        Affine::IDENTITY,
+                        theme.surface_border,
+                        None,
+                        &vello::kurbo::Line::new(
+                            (f64::from(plot_x), gy),
+                            (f64::from(plot_x + plot_w), gy),
+                        ),
+                    );
+                }
+                // A Catmull-Rom spline through the points, emitted as cubic
+                // beziers so the drawn curve is smooth without a tension knob.
+                if points.len() >= 2 {
+                    let mut path = vello::kurbo::BezPath::new();
+                    let (x0, y0) = to_px(&points[0]);
+                    path.move_to((x0, y0));
+                    for window in points.windows(3) {
+                        let (px, py) = to_px(&window[0]);
+                        let (cx, cy) = to_px(&window[1]);
+                        let (nx, ny) = to_px(&window[2]);
+                        let c1 = (px + (nx - px) / 6.0, py + (ny - py) / 6.0);
+                        let c2 = (cx - (nx - px) / 6.0, cy - (ny - py) / 6.0);
+                        path.curve_to(c1, c2, (cx, cy));
+                    }
+                    let last = points.len() - 1;
+                    let (px, py) = to_px(&points[last - 1]);
+                    let (ex, ey) = to_px(&points[last]);
+                    path.curve_to(
+                        (px + (ex - px) / 6.0, py + (ey - py) / 6.0),
+                        (ex - (ex - px) / 6.0, ey - (ey - py) / 6.0),
+                        (ex, ey),
+                    );
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(2.0),
+                        Affine::IDENTITY,
+                        theme.accent,
+                        None,
+                        &path,
+                    );
+                }
+                for point in points {
+                    let (px, py) = to_px(point);
+                    let handle = vello::kurbo::Circle::new((px, py), 4.5);
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &handle);
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.5),
+                        Affine::IDENTITY,
+                        theme.surface,
+                        None,
+                        &handle,
+                    );
+                }
+                if !self.preserve_interaction_metadata {
+                    self.curve_editor_bounds.push(CurveEditorBounds {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        points: points.clone(),
                         x,
                         y,
                         width,

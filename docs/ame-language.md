@@ -264,6 +264,7 @@ command       = "Command" "(" string "," string ["," "hint" ":" string] ")"
 diff          = "Diff" "(" string "," string ["," "mode" ":" ("split" | "unified")] ")"
 font-picker   = "FontPicker" "(" identifier ["," "action" ":" identifier] ")"
 gradient-picker = "GradientPicker" "(" identifier "," "action" ":" identifier ")"
+curve-editor   = "CurveEditor" "(" identifier "," "action" ":" identifier ")"
 tabs          = "Tabs" "(" identifier "," "action" ":" identifier ")" "{" tab+ "}"
 tab           = "Tab" "(" string "," string ")" "{" widget* "}"
 navigation-item = "NavigationItem" "(" string "," "width" ":" expression
@@ -616,6 +617,16 @@ can opt into key bindings through `App::on_shortcut`.
   action (and the Rust `on_change` callback). The host writes the accepted
   CSS back to the binding to complete the round trip; invalid strings fail
   lowering with a diagnostic.
+  `CurveEditor(curve_json, action: curve_changed)` binds a String state
+  holding the canonical JSON `[[x, y], ...]` array of control points in a
+  normalized 0..=1 domain (2–128 points, sorted by x, endpoints pinned to
+  x = 0 and x = 1). The editor draws quarter grid lines and a smooth
+  Catmull-Rom spline through the points: dragging a point moves it (inner
+  points stay between their neighbors), clicking empty canvas inserts an
+  interpolated point, and every edit emits the full JSON string through the
+  action (and the Rust `on_change` callback). The host writes the accepted
+  JSON back to the binding; invalid strings fail lowering with a diagnostic.
+  Easing presets can be expressed as canned point lists.
   `SplitPane(Horizontal, inspector_ratio, action: inspector_resized) { ... }.animate(duration_ms: 250, easing: ease_out)`
   takes exactly two children and a Float binding in the range 0.05–0.95. Drag
   the divider to emit the new numeric ratio; the host accepts it by updating

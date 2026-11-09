@@ -290,6 +290,142 @@ impl WidgetRenderer {
         closed
     }
 
+    fn curve_target_at(&self, x: f64, y: f64) -> Option<CurveEditorBounds> {
+        self.curve_editor_bounds
+            .iter()
+            .rev()
+            .find(|bounds| {
+                x >= f64::from(bounds.x)
+                    && y >= f64::from(bounds.y)
+                    && x < f64::from(bounds.x + bounds.width)
+                    && y < f64::from(bounds.y + bounds.height)
+                    && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+            })
+            .cloned()
+    }
+
+    fn curve_plot(&self, bounds: &CurveEditorBounds) -> (f64, f64, f64, f64) {
+        let inset = 8.0;
+        let plot_x = f64::from(bounds.x + inset);
+        let plot_y = f64::from(bounds.y + inset);
+        let plot_w = f64::from((bounds.width - inset * 2.0).max(1.0));
+        let plot_h = f64::from((bounds.height - inset * 2.0).max(1.0));
+        (plot_x, plot_y, plot_w, plot_h)
+    }
+
+    /// Starts a curve point drag when the pointer grabs a control point.
+    pub fn begin_curve_drag(&mut self, x: f64, y: f64) -> bool {
+        let Some(target) = self.curve_target_at(x, y) else {
+            return false;
+        };
+        let (plot_x, plot_y, plot_w, plot_h) = self.curve_plot(&target);
+        let hit = target.points.iter().position(|point| {
+            let px = plot_x + plot_w * f64::from(point.x);
+            let py = plot_y + plot_h * (1.0 - f64::from(point.y));
+            (x - px).hypot(y - py) <= 10.0
+        });
+        if let Some(point_index) = hit {
+            self.active_curve_drag = Some((target.identity.clone(), point_index));
+            self.invalidate_paint_cache();
+            return true;
+        }
+        false
+    }
+
+    /// Continues a curve point drag, returning the updated JSON string.
+    pub fn update_curve_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, String)> {
+        let (identity, point_index) = self.active_curve_drag.as_ref()?;
+        let bounds = self
+            .curve_editor_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)
+            .cloned()?;
+        let (plot_x, plot_y, plot_w, plot_h) = self.curve_plot(&bounds);
+        let mut points = bounds.points.clone();
+        let (current_x, is_first, is_last, min_x, max_x) = {
+            let current = points.get(*point_index)?;
+            (
+                current.x,
+                *point_index == 0,
+                *point_index == points.len() - 1,
+                points
+                    .get(point_index.wrapping_sub(1))
+                    .map_or(0.0, |point| point.x + 0.005),
+                points
+                    .get(*point_index + 1)
+                    .map_or(1.0, |point| point.x - 0.005),
+            )
+        };
+        let mut next_x = (((x - plot_x) / plot_w).clamp(0.0, 1.0)) as f32;
+        let next_y = (1.0 - (((y - plot_y) / plot_h).clamp(0.0, 1.0))) as f32;
+        // Endpoints pin to the domain edges; inner points stay between
+        // their neighbors so the curve stays monotone in x.
+        if is_first || is_last {
+            next_x = current_x;
+        } else {
+            next_x = next_x.clamp(min_x, max_x);
+        }
+        let point = points.get_mut(*point_index)?;
+        point.x = next_x;
+        point.y = next_y;
+        if let Some(target) = self
+            .curve_editor_bounds
+            .iter_mut()
+            .find(|bounds| &bounds.identity == identity)
+        {
+            target.points = points.clone();
+        }
+        self.invalidate_paint_cache();
+        let json = crate::view::format_curve_json(&points);
+        Some((bounds.id, json))
+    }
+
+    /// Ends the curve point drag.
+    pub fn end_curve_drag(&mut self) -> bool {
+        self.active_curve_drag.take().is_some()
+    }
+
+    /// Inserts a control point at empty canvas positions with the
+    /// spline-interpolated y, returning the updated JSON string.
+    pub fn click_curve_canvas(&mut self, x: f64, y: f64) -> Option<(ViewId, String)> {
+        let target = self.curve_target_at(x, y)?;
+        let (plot_x, plot_y, plot_w, plot_h) = self.curve_plot(&target);
+        let hit = target.points.iter().any(|point| {
+            let px = plot_x + plot_w * f64::from(point.x);
+            let py = plot_y + plot_h * (1.0 - f64::from(point.y));
+            (x - px).hypot(y - py) <= 10.0
+        });
+        if hit {
+            return None;
+        }
+        let x_fraction = (((x - plot_x) / plot_w).clamp(0.0, 1.0)) as f32;
+        // Endpoints pin the domain; only insert strictly inside.
+        if x_fraction <= 0.005 || x_fraction >= 0.995 {
+            return None;
+        }
+        // The clicked y wins; the spline smooths the result on paint.
+        let mut points = target.points.clone();
+        let insert_at = points
+            .iter()
+            .position(|point| point.x > x_fraction)
+            .unwrap_or(points.len());
+        let y_fraction = (1.0 - ((y - plot_y) / plot_h).clamp(0.0, 1.0)) as f32;
+        points.insert(
+            insert_at,
+            crate::view::CurvePoint::new(x_fraction, y_fraction),
+        );
+        if let Some(bounds) = self
+            .curve_editor_bounds
+            .iter_mut()
+            .find(|bounds| bounds.identity == target.identity)
+        {
+            bounds.points = points.clone();
+        }
+        self.invalidate_paint_cache();
+        let json = crate::view::format_curve_json(&points);
+        Some((target.id, json))
+    }
+
     /// Starts a gradient stop drag when the pointer grabs a handle.
     pub fn begin_gradient_drag(&mut self, x: f64, y: f64) -> bool {
         let Some(target) = self.gradient_target_at(x, y) else {

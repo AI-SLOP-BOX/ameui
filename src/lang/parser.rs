@@ -5262,6 +5262,13 @@ impl Parser {
                     searchable,
                 })
             }
+            "CurveEditor" => {
+                self.expect_symbol('(')?;
+                let binding = self.take_control_binding("String curve points binding")?;
+                let action = self.take_control_action(&binding, "curve edit action")?;
+                self.expect_symbol(')')?;
+                Ok(Widget::CurveEditor { binding, action })
+            }
             "GradientPicker" => {
                 self.expect_symbol('(')?;
                 let binding = self.take_control_binding("String gradient binding")?;

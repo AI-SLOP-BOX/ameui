@@ -2227,3 +2227,53 @@ app Theme2 {
         "the diagnostic must name the expected form: {error:?}"
     );
 }
+
+#[test]
+fn curve_editor_dsl_round_trips_json_binding() {
+    let source = r#"
+app Curves {
+  window { title: "Curves" size: 480, 320 min_size: 320, 240 }
+  bind curve_json: String = "[[0.0,0.0],[0.3,0.9],[1.0,1.0]]";
+  action curve_changed;
+  view {
+    CurveEditor(curve_json, action: curve_changed)
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("curves.ame", source).unwrap()),
+        Viewport {
+            width: 480,
+            height: 320,
+        },
+    )
+    .unwrap();
+    let editor = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::CurveEditor { .. })
+    })
+    .expect("curve editor lowers");
+    let node = harness.tree().node(editor).unwrap();
+    match &node.kind {
+        ViewKind::CurveEditor { points, .. } => {
+            assert_eq!(points.len(), 3);
+            assert_eq!(points[1].x, 0.3);
+            assert_eq!(points[1].y, 0.9);
+        }
+        other => panic!("expected curve editor, got {other:?}"),
+    }
+    harness.refresh().unwrap();
+
+    let error = match compile(
+        "broken_curve.ame",
+        &source.replace("[[0.0,0.0],[0.3,0.9],[1.0,1.0]]", "[[0.1,0.0],[1.0,1.0]]"),
+    ) {
+        Ok(runtime) => runtime
+            .view_tree()
+            .expect_err("unpinned endpoints must fail"),
+        Err(error) => error,
+    };
+    assert!(
+        error.message.contains("[[x, y]"),
+        "the diagnostic must name the expected form: {error:?}"
+    );
+}

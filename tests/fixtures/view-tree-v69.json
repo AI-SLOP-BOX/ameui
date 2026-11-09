@@ -1659,6 +1659,101 @@
           ]
         }
       }
+    },
+    {
+      "name": "valid_curve_editor",
+      "valid": true,
+      "input": {
+        "version": 69,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "curve_editor",
+                "value": {
+                  "points": [
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 0.5,
+                      "y": 0.8
+                    },
+                    {
+                      "x": 1,
+                      "y": 1
+                    }
+                  ],
+                  "action_id": "curve_changed"
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_curve_unpinned_endpoint",
+      "valid": false,
+      "input": {
+        "version": 69,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "curve_editor",
+                "value": {
+                  "points": [
+                    {
+                      "x": 0.1,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 1
+                    }
+                  ]
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
     }
   ]
 }

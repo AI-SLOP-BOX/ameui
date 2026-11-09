@@ -557,7 +557,7 @@ def validate_tree(tree: Any) -> None:
     leaves = {
         "spacer", "text", "title", "caption", "text_sized", "progress_bar", "slider",
         "svg", "image", "asset_image", "button", "checkbox", "text_field", "text_area",
-        "stepper", "pagination", "badge", "timeline", "command_palette", "diff", "font_picker", "gradient_picker",
+        "stepper", "pagination", "badge", "timeline", "command_palette", "diff", "font_picker", "gradient_picker", "curve_editor",
     }
 
     def require_mapping(value: Any, expected: set[str], label: str) -> dict[str, Any]:
@@ -892,6 +892,21 @@ def validate_tree(tree: Any) -> None:
                 color = stop["color"]
                 if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?", color):
                     raise ValueError("gradient stop colors must be #RRGGBB or #RRGGBBAA")
+            action_fields(value, {"action_id"})
+        elif kind == "curve_editor":
+            value = optional_fields(value, {"points"}, {"action_id"}, "curve editor value")
+            points = value["points"]
+            if not isinstance(points, list) or not 2 <= len(points) <= 128:
+                raise ValueError("curve editor points must be a list of 2–128 entries")
+            for point in points:
+                if not isinstance(point, dict) or set(point) != {"x", "y"}:
+                    raise ValueError("each curve point must contain exactly x and y")
+                for axis in ("x", "y"):
+                    v = point[axis]
+                    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 <= v <= 1:
+                        raise ValueError("curve point coordinates must be within 0..=1")
+            if points[0]["x"] != 0 or points[-1]["x"] != 1:
+                raise ValueError("curve editor endpoints must pin x = 0 and x = 1")
             action_fields(value, {"action_id"})
         elif kind == "diff":
             value = optional_fields(value, {"rows"}, {"mode"}, "diff value")

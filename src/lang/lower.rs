@@ -1442,6 +1442,17 @@ pub(super) fn lower_widget(
                 crate::view::FontPickerView::new(selected.clone()).action_id(action.clone()),
             )
         }
+        Widget::CurveEditor { binding, action } => {
+            let Some(Value::String(json)) = states.get(binding) else {
+                return Err(format!("CurveEditor binding `{binding}` must be String"));
+            };
+            let points = crate::view::parse_curve_json(json).ok_or_else(|| {
+                format!(
+                    "CurveEditor binding `{binding}` must hold a canonical [[x, y], ...] JSON array with pinned endpoints"
+                )
+            })?;
+            View::CurveEditor(crate::view::CurveEditorView::new(points).action_id(action.clone()))
+        }
         Widget::GradientPicker { binding, action } => {
             let Some(Value::String(css)) = states.get(binding) else {
                 return Err(format!("GradientPicker binding `{binding}` must be String"));
@@ -4199,6 +4210,21 @@ pub(super) fn validate_widget(
             {
                 return Err("Select option labels must contain 1–1024 characters".to_owned());
             }
+        }
+        Widget::CurveEditor { binding, action } => {
+            validate_control_value_path(
+                binding,
+                AmeType::String,
+                "CurveEditor",
+                state_types,
+                bindings,
+            )?;
+            if !host_actions.contains(action) {
+                return Err(format!(
+                    "CurveEditor requires a declared host action `{action}`"
+                ));
+            }
+            register_host_action_type(action, AmeType::String, host_action_types)?;
         }
         Widget::GradientPicker { binding, action } => {
             validate_control_value_path(

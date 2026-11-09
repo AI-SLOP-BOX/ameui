@@ -1224,6 +1224,34 @@ pub(super) fn build_node(
                 Vec::new(),
             )
         }
+        View::CurveEditor(mut editor) => {
+            let mut points = editor.points;
+            points.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+            if points.len() < 2 || points.len() > 128 {
+                return Err(ViewBuildError::InvalidTree(
+                    "curve editors need between 2 and 128 points".to_owned(),
+                ));
+            }
+            if points.first().is_none_or(|point| point.x.abs() > 1e-3)
+                || points
+                    .last()
+                    .is_none_or(|point| (point.x - 1.0).abs() > 1e-3)
+            {
+                return Err(ViewBuildError::InvalidTree(
+                    "curve editor points must pin x = 0 and x = 1 endpoints".to_owned(),
+                ));
+            }
+            if let Some(action) = editor.on_change.take() {
+                actions.curve_changes.insert(id, action);
+            }
+            (
+                ViewKind::CurveEditor {
+                    points,
+                    action_id: editor.action_id,
+                },
+                Vec::new(),
+            )
+        }
         View::GradientPicker(mut picker) => {
             if picker.stops.len() < 2 || picker.stops.len() > 32 {
                 return Err(ViewBuildError::InvalidTree(

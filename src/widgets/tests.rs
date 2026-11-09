@@ -2824,3 +2824,76 @@ fn gradient_picker_drag_repositions_and_track_click_inserts() {
             .is_none()
     );
 }
+
+#[test]
+fn curve_editor_drag_moves_points_and_canvas_click_inserts() {
+    let tree = View::CurveEditor(
+        crate::view::CurveEditorView::new([
+            crate::view::CurvePoint::new(0.0, 0.0),
+            crate::view::CurvePoint::new(1.0, 1.0),
+        ])
+        .action_id("curve_changed"),
+    )
+    .frame(Some(240), Some(160))
+    .build()
+    .expect("curve editor builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 320,
+                height: 240,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("curve editor draws");
+    let bounds = renderer
+        .curve_editor_bounds
+        .first()
+        .cloned()
+        .expect("bounds");
+    let (plot_x, plot_y, plot_w, plot_h) = {
+        let inset = 8.0;
+        (
+            f64::from(bounds.x + inset),
+            f64::from(bounds.y + inset),
+            f64::from(bounds.width - inset * 2.0),
+            f64::from(bounds.height - inset * 2.0),
+        )
+    };
+    // Dragging the endpoint keeps its pinned x but moves y.
+    assert!(renderer.begin_curve_drag(plot_x, plot_y + plot_h));
+    let update = renderer
+        .update_curve_drag(plot_x, plot_y + plot_h * 0.5)
+        .expect("the drag reports the edit");
+    assert_eq!(update.1, "[[0.000,0.500],[1.000,1.000]]");
+    assert!(renderer.end_curve_drag());
+
+    // Clicking empty canvas inserts an interpolated point at the middle.
+    let inserted = renderer
+        .click_curve_canvas(plot_x + plot_w * 0.5, plot_y + plot_h * 0.25)
+        .expect("empty canvas inserts");
+    assert_eq!(
+        inserted.1, "[[0.000,0.500],[0.500,0.750],[1.000,1.000]]",
+        "got {inserted:?}"
+    );
+    // Clicks near existing points belong to drags, not insertion.
+    assert!(
+        renderer
+            .click_curve_canvas(plot_x + plot_w * 0.5, plot_y + plot_h * 0.25)
+            .is_none()
+    );
+    // Insertions on the domain edges are rejected.
+    assert!(
+        renderer
+            .click_curve_canvas(plot_x, plot_y + plot_h * 0.5)
+            .is_none()
+    );
+}

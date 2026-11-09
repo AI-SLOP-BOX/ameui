@@ -1063,6 +1063,14 @@ impl ViewTree {
         }
     }
 
+    /// Returns the curve-edit action on a curve editor node.
+    pub fn curve_editor_action_id(&self, target: ViewId) -> Option<&str> {
+        match &self.node(target)?.kind {
+            ViewKind::CurveEditor { action_id, .. } => action_id.as_deref(),
+            _ => None,
+        }
+    }
+
     /// Returns the gradient-edit action on a gradient picker node.
     pub fn gradient_picker_action_id(&self, target: ViewId) -> Option<&str> {
         match &self.node(target)?.kind {

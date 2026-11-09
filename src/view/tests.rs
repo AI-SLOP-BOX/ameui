@@ -828,3 +828,32 @@ fn gradient_css_round_trips_and_picker_matches_schema() {
     assert_eq!(value["angle"], 45);
     assert_eq!(value["stops"][0]["color"], "#FF6905");
 }
+
+#[test]
+fn curve_json_round_trips_and_editor_matches_schema() {
+    let points = [
+        view::CurvePoint::new(0.0, 0.0),
+        view::CurvePoint::new(0.35, 0.8),
+        view::CurvePoint::new(1.0, 1.0),
+    ];
+    let json = view::format_curve_json(&points);
+    assert_eq!(json, "[[0.000,0.000],[0.350,0.800],[1.000,1.000]]");
+    assert_eq!(view::parse_curve_json(&json), Some(points.to_vec()));
+    assert_eq!(
+        view::parse_curve_json("[[0.1,0],[1,1]]"),
+        None,
+        "unpinned endpoints are rejected"
+    );
+    assert_eq!(view::parse_curve_json("[]"), None);
+
+    let tree = View::CurveEditor(view::CurveEditorView::new(points).action_id("curve_changed"))
+        .build()
+        .expect("curve editor builds")
+        .tree;
+    validate_schema(&tree);
+    tree.validate().expect("tree invariants are valid");
+    let encoded = serde_json::to_value(&tree).expect("tree encodes");
+    let value = &encoded["root"]["kind"]["value"];
+    assert_eq!(value["points"].as_array().map(Vec::len), Some(3));
+    assert_eq!(value["action_id"], "curve_changed");
+}

@@ -349,6 +349,7 @@ pub enum View {
     Diff(DiffView),
     FontPicker(FontPickerView),
     GradientPicker(GradientPickerView),
+    CurveEditor(CurveEditorView),
     Svg {
         source: String,
         width: u32,
@@ -1186,6 +1187,96 @@ pub fn format_gradient_css(angle_degrees: u16, stops: &[GradientStop]) -> String
     }
     css.push(')');
     css
+}
+
+/// One control point of a [`CurveEditorView`]: `x` and `y` in normalized
+/// 0..=1 units. The first and last points pin to x = 0 and x = 1 so the
+/// curve always spans the domain.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct CurvePoint {
+    pub x: f32,
+    pub y: f32,
+}
+
+impl CurvePoint {
+    /// Creates a control point, clamping both axes into 0..=1.
+    pub fn new(x: f32, y: f32) -> Self {
+        Self {
+            x: x.clamp(0.0, 1.0),
+            y: y.clamp(0.0, 1.0),
+        }
+    }
+}
+
+/// A curve editor: draggable control points over a smooth spline in a
+/// normalized 0..=1 domain. Dragging moves a point (endpoints keep their
+/// x), clicking empty canvas inserts an interpolated point, and every edit
+/// emits the canonical JSON `[[x, y], ...]` string.
+pub struct CurveEditorView {
+    pub points: Vec<CurvePoint>,
+    pub(crate) action_id: Option<String>,
+    pub(crate) on_change: Option<Box<dyn FnMut(String)>>,
+}
+
+impl CurveEditorView {
+    /// Creates an editor over `points` (at least the two endpoints).
+    pub fn new(points: impl IntoIterator<Item = CurvePoint>) -> Self {
+        Self {
+            points: points.into_iter().collect(),
+            action_id: None,
+            on_change: None,
+        }
+    }
+
+    /// Receives the JSON points string after every edit.
+    pub fn on_change(mut self, action: impl FnMut(String) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+
+    /// Declares the action invoked with the JSON points string.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+}
+
+impl From<CurveEditorView> for View {
+    fn from(editor: CurveEditorView) -> Self {
+        Self::CurveEditor(editor)
+    }
+}
+
+/// Formats points as the canonical JSON `[[x, y], ...]` string emitted by
+/// curve edits (three decimal places, enough for percent precision).
+pub fn format_curve_json(points: &[CurvePoint]) -> String {
+    let mut json = String::from("[");
+    for (index, point) in points.iter().enumerate() {
+        if index > 0 {
+            json.push(',');
+        }
+        json.push_str(&format!("[{:.3},{:.3}]", point.x, point.y));
+    }
+    json.push(']');
+    json
+}
+
+/// Parses the canonical `[[x, y], ...]` JSON used by curve bindings.
+pub fn parse_curve_json(json: &str) -> Option<Vec<CurvePoint>> {
+    let points: Vec<(f64, f64)> = serde_json::from_str(json).ok()?;
+    if points.len() < 2 {
+        return None;
+    }
+    let mut points: Vec<CurvePoint> = points
+        .into_iter()
+        .map(|(x, y)| CurvePoint::new(x as f32, y as f32))
+        .collect();
+    points.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+    // Endpoints must pin to the domain edges.
+    if points.first()?.x.abs() > 1e-3 || points.last()?.x.abs() - 1.0 > 1e-3 {
+        return None;
+    }
+    Some(points)
 }
 
 pub struct FontPickerView {
@@ -4635,6 +4726,7 @@ pub struct ActionRegistry {
     palette_queries: HashMap<ViewId, Box<dyn FnMut(String)>>,
     font_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     gradient_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
+    curve_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
     palette_selections: HashMap<ViewId, Box<dyn FnMut(String)>>,
     split_pane_changes: HashMap<ViewId, Box<dyn FnMut(f32)>>,
 }
@@ -4721,6 +4813,16 @@ impl ActionRegistry {
     pub fn invoke_timeline_navigation(&mut self, id: ViewId, zoom: f32, offset: f64) -> bool {
         if let Some(action) = self.timeline_navigations.get_mut(&id) {
             action(zoom, offset);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs a curve editor's change callback with the JSON points string.
+    pub fn invoke_curve_change(&mut self, id: ViewId, json: String) -> bool {
+        if let Some(action) = self.curve_changes.get_mut(&id) {
+            action(json);
             true
         } else {
             false
@@ -5260,6 +5362,11 @@ pub enum ViewKind {
     GradientPicker {
         angle: u16,
         stops: Vec<GradientStop>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    CurveEditor {
+        points: Vec<CurvePoint>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action_id: Option<String>,
     },

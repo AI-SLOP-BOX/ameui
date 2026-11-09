@@ -1291,6 +1291,10 @@ enum Widget {
         binding: String,
         action: String,
     },
+    CurveEditor {
+        binding: String,
+        action: String,
+    },
     Tabs {
         binding: String,
         action: String,

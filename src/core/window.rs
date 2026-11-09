@@ -1330,6 +1330,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     if let Some((id, css)) = self.widgets.update_gradient_drag(*x) {
                         self.notify_gradient_change(id, css);
                     }
+                    if let Some((id, json)) = self.widgets.update_curve_drag(*x, *y) {
+                        self.notify_curve_change(id, json);
+                    }
                     if let Some((id, value)) = self.widgets.update_slider_drag(*x, *y) {
                         self.notify_slider_change(id, value);
                     }
@@ -2623,18 +2626,26 @@ impl<A: App> AmeApplication<A> {
                     self.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
-                } else if self.widgets.begin_gradient_drag(*x, *y) {
+                } else if self.widgets.begin_curve_drag(*x, *y)
+                    || self
+                        .widgets
+                        .click_curve_canvas(*x, *y)
+                        .is_some_and(|(id, json)| {
+                            self.notify_curve_change(id, json);
+                            true
+                        })
+                    || self.widgets.begin_gradient_drag(*x, *y)
+                    || self
+                        .widgets
+                        .click_gradient_track(*x, *y)
+                        .is_some_and(|(id, css)| {
+                            self.notify_gradient_change(id, css);
+                            true
+                        })
+                {
                     self.selecting_text = false;
                     self.widgets.cancel_pointer_drag();
                     self.widgets.cancel_button_press();
-                    if let Some(window) = &self.window {
-                        window.request_redraw();
-                    }
-                } else if let Some((id, css)) = self.widgets.click_gradient_track(*x, *y) {
-                    self.selecting_text = false;
-                    self.widgets.cancel_pointer_drag();
-                    self.widgets.cancel_button_press();
-                    self.notify_gradient_change(id, css);
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }
@@ -2853,7 +2864,7 @@ impl<A: App> AmeApplication<A> {
                             );
                         }
                     } else {
-                        if self.widgets.end_gradient_drag()
+                        if (self.widgets.end_gradient_drag() || self.widgets.end_curve_drag())
                             && let Some(window) = &self.window
                         {
                             window.request_redraw();
@@ -3834,6 +3845,26 @@ impl<A: App> AmeApplication<A> {
                 id,
                 event::ActionKind::SelectChange,
                 Some(event::ActionValue::Text(value)),
+            )
+        }) {
+            self.app.on_event(&action);
+        }
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+
+    /// Delivers a curve edit to `on_change` and the declared action as the
+    /// canonical JSON points string.
+    fn notify_curve_change(&mut self, id: crate::view::ViewId, json: String) {
+        self.widgets.invalidate_paint_cache();
+        self.actions.invoke_curve_change(id, json.clone());
+        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+            event::action_invoked(
+                tree,
+                id,
+                event::ActionKind::CurveChange,
+                Some(event::ActionValue::Text(json)),
             )
         }) {
             self.app.on_event(&action);

@@ -72,6 +72,11 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 - **Resizable Dock / SplitPane の保存・復元**: snap / collapse / 永続化まで含む汎用パネル機構。ドッキングパネルのリサイズをドラッグで調整し、レイアウトを再起動後も復元できると work area の詰め込みが安定する。
 - **Curve / Graph Editor プリミティブ**: ベジェハンドル、easing プリセット、ズームを持つ汎用カーブ編集。アニメーション補間以外にチャート/波形編集にも使える。
+  基本形を実装: `CurveEditor(curve_json, action: curve_changed)` / `CurveEditorView`。
+  正規化 0..=1 ドメインの制御点ドラッグ（内点は隣接間に制限、端点は x 固定）、空クリックで
+  補間点挿入、Catmull-Rom スプライン描画、編集ごとに正準 JSON `[[x, y], ...]` を
+  `ActionKind::CurveChange` で通知し binding へ往復。ベジェハンドルの個別編集・ズーム・
+  easing プリセットは残件。
 - **Viewport 上の直接操作セット**: hit test、snap ガイド、bezier pen、トリミング用ハンドルなど。画像/ドキュメント編集など横展開にそのまま使える。
 - ✅ **Color / Font / Gradient Picker**: 汎用ピッカー三つ。設定面のスラ往復を減らし、一般的な設定 UI として使える構成で。
   ColorPicker（HSV ドラッグ）は既存。FontPicker（実行時ファミリー列挙＋書体プレビュー、

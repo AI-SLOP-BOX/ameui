@@ -1325,6 +1325,9 @@ pub struct WidgetRenderer {
     gradient_picker_bounds: Vec<GradientPickerBounds>,
     /// The active gradient drag: the stop index being moved.
     active_gradient_drag: Option<(crate::view::NodePath, usize)>,
+    curve_editor_bounds: Vec<CurveEditorBounds>,
+    /// The active curve point drag: the point index being moved.
+    active_curve_drag: Option<(crate::view::NodePath, usize)>,
     /// Cached font family names; invalidated when fonts are loaded.
     font_picker_cache: Option<Vec<String>>,
     /// Query typed into an open searchable select menu, plus the
@@ -1542,6 +1545,8 @@ impl Default for WidgetRenderer {
             font_picker_bounds: Vec::new(),
             gradient_picker_bounds: Vec::new(),
             active_gradient_drag: None,
+            curve_editor_bounds: Vec::new(),
+            active_curve_drag: None,
             font_picker_cache: None,
             select_search_query: String::new(),
             select_menu_cursor: 0,
@@ -4203,6 +4208,7 @@ impl WidgetRenderer {
             self.palette_bounds.clear();
             self.font_picker_bounds.clear();
             self.gradient_picker_bounds.clear();
+            self.curve_editor_bounds.clear();
             self.selection_bounds.clear();
             self.table_cell_bounds.clear();
             self.split_pane_bounds.clear();
@@ -7180,6 +7186,21 @@ pub(crate) fn gradient_color_at(stops: &[crate::view::GradientStop], t: f64) -> 
 
 /// The gradient picker's fixed height: preview track plus handle lane.
 pub(crate) const GRADIENT_PICKER_HEIGHT: f32 = 56.0;
+/// Curve editor default and minimum canvas heights in logical pixels.
+pub(crate) const CURVE_EDITOR_DEFAULT_HEIGHT: f32 = 160.0;
+pub(crate) const CURVE_EDITOR_MIN_HEIGHT: f32 = 96.0;
+/// Interaction geometry for a curve editor slot.
+#[derive(Clone)]
+struct CurveEditorBounds {
+    id: ViewId,
+    identity: crate::view::NodePath,
+    points: Vec<crate::view::CurvePoint>,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    clips: Vec<ClipBounds>,
+}
 /// Interaction geometry for a gradient picker slot.
 #[derive(Clone)]
 struct GradientPickerBounds {
@@ -7368,6 +7389,7 @@ fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
         ViewKind::Diff { .. } => "Diff",
         ViewKind::FontPicker { .. } => "FontPicker",
         ViewKind::GradientPicker { .. } => "GradientPicker",
+        ViewKind::CurveEditor { .. } => "CurveEditor",
         ViewKind::Svg { .. } => "Svg",
         ViewKind::Image { .. } => "Image",
         ViewKind::AssetImage { .. } => "AssetImage",
