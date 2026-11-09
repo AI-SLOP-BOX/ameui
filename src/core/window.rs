@@ -2875,7 +2875,11 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             AmeEvent::TextInput(text) => {
-                if self.widgets.palette_focused() {
+                if self.widgets.select_search_append(text) {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if self.widgets.palette_focused() {
                     if self.widgets.palette_append_text(&mut self.view_state, text) {
                         self.deliver_palette_query();
                         if let Some(window) = &self.window {
@@ -2898,6 +2902,10 @@ impl<A: App> AmeApplication<A> {
                         self.sync_ime_cursor_area(&window);
                         window.request_redraw();
                     }
+                } else if self.widgets.select_search_append(text) {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
                 } else if self.widgets.palette_focused() {
                     if self.widgets.palette_append_text(&mut self.view_state, text) {
                         self.deliver_palette_query();
@@ -2917,7 +2925,13 @@ impl<A: App> AmeApplication<A> {
                 if self.dispatch_canvas_ime(event) {
                     return;
                 }
-                if self.widgets.palette_focused() {
+                if self.widgets.searchable_select_open() {
+                    // Searchable select queries render preedit inline without
+                    // a caret model; the text preview is enough for v1.
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if self.widgets.palette_focused() {
                     self.widgets.palette_update_preedit(text);
                     if let Some(window) = self.window.clone() {
                         self.sync_ime_cursor_area(&window);
@@ -2990,14 +3004,17 @@ impl<A: App> AmeApplication<A> {
                 pressed: true,
                 repeat: false,
                 ..
-            } if key == "Named(Backspace)"
-                && !self.ime_composing
-                && self.widgets.palette_focused() =>
-            {
-                if self.widgets.palette_backspace(&mut self.view_state) {
-                    self.deliver_palette_query();
-                }
-                if let Some(window) = &self.window {
+            } if key == "Named(Backspace)" && !self.ime_composing => {
+                if self.widgets.palette_focused() {
+                    if self.widgets.palette_backspace(&mut self.view_state) {
+                        self.deliver_palette_query();
+                    }
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if self.widgets.select_search_backspace()
+                    && let Some(window) = &self.window
+                {
                     window.request_redraw();
                 }
             }

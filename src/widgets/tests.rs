@@ -2679,3 +2679,84 @@ fn command_palette_typing_narrows_and_rows_commit() {
         "file.save"
     );
 }
+
+#[test]
+fn searchable_select_filters_and_commits_the_highlighted_row() {
+    let tree = View::Select(
+        crate::view::SelectView::new(
+            "jp",
+            [
+                crate::view::SelectOption::new("jp", "Japan"),
+                crate::view::SelectOption::new("us", "United States"),
+                crate::view::SelectOption::new("uk", "United Kingdom"),
+            ],
+        )
+        .searchable(true),
+    )
+    .frame(Some(240), Some(48))
+    .build()
+    .expect("select builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 400,
+                height: 400,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("select draws");
+    let select = renderer.select_bounds.first().cloned().expect("bounds");
+    // Focus comes from focused_button; emulate the focus the pointer path
+    // sets before toggling.
+    renderer.focused_button = Some(select.identity.clone());
+    assert!(renderer.toggle_focused_select());
+    assert!(renderer.searchable_select_open());
+
+    // Typing narrows the filtered menu.
+    assert!(renderer.select_search_append("unit"));
+    let highlighted = renderer
+        .commit_open_select()
+        .expect("a filtered row is highlighted");
+    assert_eq!(highlighted.1, "us", "the first 'unit' match is highlighted");
+
+    // Reopen and clear via Escape-equivalent close, then verify backspace
+    // shapes the query.
+    renderer.focused_button = Some(select.identity.clone());
+    assert!(renderer.toggle_focused_select());
+    assert!(renderer.select_search_append("unitedk"));
+    assert!(renderer.select_search_backspace());
+    let highlighted = renderer
+        .commit_open_select()
+        .expect("a filtered row is highlighted");
+    assert_eq!(
+        highlighted.1, "us",
+        "filtered results keep declaration order: United States first"
+    );
+}
+
+#[test]
+fn select_filtered_indices_ranks_declaration_order() {
+    use crate::view::SelectOption;
+    let options = [
+        SelectOption::new("a", "Alpha"),
+        SelectOption::new("b", "Beta"),
+        SelectOption::new("c", "Alpine"),
+    ];
+    assert_eq!(
+        crate::widgets::select_filtered_indices(&options, ""),
+        vec![0, 1, 2]
+    );
+    assert_eq!(
+        crate::widgets::select_filtered_indices(&options, "alp"),
+        vec![0, 2]
+    );
+    assert!(crate::widgets::select_filtered_indices(&options, "zz").is_empty());
+}

@@ -142,20 +142,33 @@ impl WidgetRenderer {
         {
             let top = f64::from(bounds.menu_y);
             let row_height = 32.0_f64;
-            let in_menu = x >= f64::from(bounds.x)
+            // The search box sits above the rows; clicking it keeps the menu
+            // open so typing can continue.
+            let search_height = if bounds.searchable { 36.0_f64 } else { 0.0 };
+            let in_search = bounds.searchable
+                && x >= f64::from(bounds.x)
                 && x < f64::from(bounds.x + bounds.width)
                 && y >= top
-                && y < top + row_height * bounds.visible_count as f64;
+                && y < top + search_height;
+            let in_menu = x >= f64::from(bounds.x)
+                && x < f64::from(bounds.x + bounds.width)
+                && y >= top + search_height
+                && y < top + search_height + row_height * bounds.visible_count as f64;
+            if in_search {
+                return (true, None);
+            }
             if in_menu {
-                let index = bounds.menu_start + ((y - top) / row_height) as usize;
+                let row = bounds.menu_start + ((y - top - search_height) / row_height) as usize;
+                let option_index = bounds.menu_filtered.get(row).copied();
                 self.open_select = None;
                 self.select_menu_scroll = 0;
+                self.select_menu_cursor = 0;
+                self.select_search_query.clear();
                 self.focused_text_field = None;
                 self.focused_slider = None;
                 self.focused_button = Some(bounds.identity.clone());
-                let value = bounds
-                    .options
-                    .get(index)
+                let value = option_index
+                    .and_then(|index| bounds.options.get(index))
                     .map(|option| (bounds.id, option.id.clone()))
                     .filter(|(_, selected)| *selected != bounds.selected);
                 return (true, value);
@@ -178,9 +191,13 @@ impl WidgetRenderer {
                 .unwrap_or(0);
             self.open_select = if self.open_select.as_ref() == Some(&identity) {
                 self.select_menu_scroll = 0;
+                self.select_menu_cursor = 0;
+                self.select_search_query.clear();
                 None
             } else {
                 self.select_menu_scroll = selected_index;
+                self.select_menu_cursor = selected_index;
+                self.select_search_query.clear();
                 Some(identity)
             };
             return (true, None);
@@ -225,6 +242,27 @@ impl WidgetRenderer {
             .select_bounds
             .iter()
             .find(|bounds| &bounds.identity == identity && !bounds.disabled)?;
+        // With the menu open the arrows only move the highlighted row within
+        // the (possibly filtered) list; Enter commits it.
+        if self.open_select.as_ref() == Some(identity) {
+            let query = if bounds.searchable {
+                self.select_search_query.clone()
+            } else {
+                String::new()
+            };
+            let filtered = crate::widgets::select_filtered_indices(&bounds.options, &query);
+            if filtered.is_empty() {
+                return None;
+            }
+            let current = self.select_menu_cursor.min(filtered.len() - 1);
+            self.select_menu_cursor = if direction < 0 {
+                current.checked_sub(1).unwrap_or(filtered.len() - 1)
+            } else {
+                (current + 1) % filtered.len()
+            };
+            self.invalidate_paint_cache();
+            return None;
+        }
         let current = bounds
             .options
             .iter()
@@ -237,6 +275,7 @@ impl WidgetRenderer {
         };
         let result = (bounds.id, bounds.options[next].id.clone());
         self.open_select = Some(bounds.identity.clone());
+        self.select_menu_cursor = next;
         self.select_menu_scroll = next;
         Some(result)
     }
@@ -245,8 +284,81 @@ impl WidgetRenderer {
         let closed = self.open_select.take().is_some();
         if closed {
             self.select_menu_scroll = 0;
+            self.select_menu_cursor = 0;
+            self.select_search_query.clear();
         }
         closed
+    }
+
+    /// Reports whether a select menu is currently open (with or without a
+    /// search box).
+    pub fn select_menu_open(&self) -> bool {
+        self.open_select.is_some()
+    }
+
+    /// Reports whether the open select menu shows its search box.
+    pub fn searchable_select_open(&self) -> bool {
+        self.open_select
+            .as_ref()
+            .and_then(|identity| {
+                self.select_bounds
+                    .iter()
+                    .find(|bounds| bounds.identity == *identity)
+            })
+            .is_some_and(|bounds| bounds.searchable)
+    }
+
+    /// Appends typed text to the open searchable select's query.
+    pub fn select_search_append(&mut self, text: &str) -> bool {
+        if !self.searchable_select_open() || text.is_empty() {
+            return false;
+        }
+        self.select_search_query.push_str(text);
+        self.select_menu_cursor = 0;
+        self.select_menu_scroll = 0;
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// Deletes the last query character in the open searchable select.
+    pub fn select_search_backspace(&mut self) -> bool {
+        if !self.searchable_select_open() {
+            return false;
+        }
+        if self.select_search_query.pop().is_none() {
+            return false;
+        }
+        self.select_menu_cursor = 0;
+        self.select_menu_scroll = 0;
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// Commits the highlighted row of an open select menu (Enter). Works
+    /// with and without the search box; filtered menus commit within the
+    /// query results.
+    pub fn commit_open_select(&mut self) -> Option<(ViewId, String)> {
+        let identity = self.open_select.clone()?;
+        let bounds = self
+            .select_bounds
+            .iter()
+            .find(|bounds| bounds.identity == identity)
+            .cloned()?;
+        let filtered = if bounds.searchable {
+            crate::widgets::select_filtered_indices(&bounds.options, &self.select_search_query)
+        } else {
+            bounds.menu_filtered.clone()
+        };
+        let option_index = filtered.get(self.select_menu_cursor).copied()?;
+        let option = bounds.options.get(option_index)?;
+        self.open_select = None;
+        self.select_menu_scroll = 0;
+        self.select_menu_cursor = 0;
+        self.select_search_query.clear();
+        self.invalidate_paint_cache();
+        Some((bounds.id, option.id.clone()))
+            .filter(|(_, selected)| *selected != bounds.selected)
+            .map(|(id, _)| (id, option.id.clone()))
     }
 
     pub fn select_menu_contains(&self, x: f64, y: f64) -> bool {

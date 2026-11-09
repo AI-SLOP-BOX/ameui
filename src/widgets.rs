@@ -640,6 +640,7 @@ struct SelectBounds {
     selected: String,
     options: Vec<crate::view::SelectOption>,
     disabled: bool,
+    searchable: bool,
     x: f32,
     y: f32,
     width: f32,
@@ -648,6 +649,27 @@ struct SelectBounds {
     menu_y: f32,
     menu_start: usize,
     visible_count: usize,
+    /// Option indices in current menu order (search-filtered when the
+    /// control is searchable and the query is non-empty).
+    menu_filtered: Vec<usize>,
+}
+
+/// Ranks select options against a search query: case-insensitive substring
+/// on the label. An empty query keeps declaration order.
+pub(crate) fn select_filtered_indices(
+    options: &[crate::view::SelectOption],
+    query: &str,
+) -> Vec<usize> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() {
+        return (0..options.len()).collect();
+    }
+    options
+        .iter()
+        .enumerate()
+        .filter(|(_, option)| option.label.to_lowercase().contains(&query))
+        .map(|(index, _)| index)
+        .collect()
 }
 
 #[derive(Clone)]
@@ -1287,6 +1309,10 @@ pub struct WidgetRenderer {
     select_bounds: Vec<SelectBounds>,
     context_menu_bounds: Vec<ContextMenuBounds>,
     palette_bounds: Vec<CommandPaletteBounds>,
+    /// Query typed into an open searchable select menu, plus the
+    /// highlighted row within its filtered list.
+    select_search_query: String,
+    select_menu_cursor: usize,
     /// The palette whose query row owns keyboard input.
     active_palette: Option<crate::view::NodePath>,
     palette_preedit: String,
@@ -1495,6 +1521,8 @@ impl Default for WidgetRenderer {
             select_bounds: Vec::new(),
             context_menu_bounds: Vec::new(),
             palette_bounds: Vec::new(),
+            select_search_query: String::new(),
+            select_menu_cursor: 0,
             active_palette: None,
             palette_preedit: String::new(),
             virtual_row_heights: HashMap::new(),

@@ -428,6 +428,24 @@ impl<A: App> UiTestHarness<A> {
             repeat: false,
             modifiers,
         };
+        // Open select menus commit with Enter, mirroring the window runtime.
+        if self.renderer.select_menu_open()
+            && key == "Named(Enter)"
+            && let Some((id, value)) = self.renderer.commit_open_select()
+        {
+            self.actions.invoke_select_change(id, value.clone());
+            if let Some(action) = crate::event::action_invoked(
+                &self.tree,
+                id,
+                crate::event::ActionKind::SelectChange,
+                Some(crate::event::ActionValue::Text(value)),
+            ) {
+                self.app.on_event(&action);
+            }
+            self.renderer.invalidate_paint_cache();
+            self.rebuild()?;
+            return Ok(true);
+        }
         // Palette keyboard routing mirrors the window runtime: the focused
         // palette consumes Enter, the vertical arrows, Backspace, and Escape.
         if self.renderer.palette_focused() {
@@ -820,6 +838,13 @@ impl<A: App> UiTestHarness<A> {
     /// Insert committed text into the focused field and dispatch the same
     /// change callbacks/events as the native runtime.
     pub fn type_text(&mut self, text: &str) -> Result<bool, UiTestError> {
+        if self.renderer.searchable_select_open() {
+            if self.renderer.select_search_append(text) {
+                self.draw_current()?;
+                return Ok(true);
+            }
+            return Ok(false);
+        }
         if self.renderer.palette_focused() {
             if self.renderer.palette_append_text(&mut self.state, text) {
                 if let Some((id, query)) = self.renderer.focused_palette_query(&mut self.state) {

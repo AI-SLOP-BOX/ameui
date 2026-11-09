@@ -5785,6 +5785,7 @@ impl WidgetRenderer {
                 selected,
                 options,
                 disabled,
+                searchable: select_searchable,
                 ..
             } => {
                 let width = bounds.size.width.max(144.0);
@@ -5858,6 +5859,7 @@ impl WidgetRenderer {
                         selected: selected.clone(),
                         options: options.clone(),
                         disabled: *disabled,
+                        searchable: *select_searchable,
                         x,
                         y,
                         width,
@@ -5866,6 +5868,7 @@ impl WidgetRenderer {
                         menu_y: y + bounds.size.height + 4.0,
                         menu_start: 0,
                         visible_count: options.len(),
+                        menu_filtered: (0..options.len()).collect(),
                     });
                     if !disabled {
                         self.focus_order.push(FocusTarget {
@@ -7207,25 +7210,36 @@ impl WidgetRenderer {
             return;
         }
         let row_height = 32.0_f32;
-        let below_y = select.y + select.height + 4.0;
+        let search_height = if select.searchable { 36.0 } else { 0.0 };
+        let filtered =
+            crate::widgets::select_filtered_indices(&select.options, &self.select_search_query);
+        if self.select_menu_cursor >= filtered.len() {
+            self.select_menu_cursor = filtered.len().saturating_sub(1);
+        }
+        let below_y = select.y + select.height + 4.0 + search_height;
         let available_below = (viewport_height - 8.0 - below_y).max(0.0);
-        let available_above = (select.y - 32.0).max(0.0);
+        let available_above = (select.y - 32.0 - search_height).max(0.0);
         let rows_below = (available_below / row_height).floor() as usize;
         let rows_above = (available_above / row_height).floor() as usize;
         let show_above = rows_above > rows_below;
-        let visible_count = select
-            .options
+        let visible_count = filtered
             .len()
             .min(10)
             .min(rows_below.max(rows_above).max(1));
-        let max_start = select.options.len().saturating_sub(visible_count);
+        let max_start = filtered.len().saturating_sub(visible_count);
+        // Keep the keyboard-highlighted row visible within the window.
+        if self.select_menu_cursor < self.select_menu_scroll {
+            self.select_menu_scroll = self.select_menu_cursor;
+        } else if self.select_menu_cursor >= self.select_menu_scroll + visible_count {
+            self.select_menu_scroll = self.select_menu_cursor + 1 - visible_count;
+        }
         self.select_menu_scroll = self.select_menu_scroll.min(max_start);
         let start = self.select_menu_scroll;
-        let end = (start + visible_count).min(select.options.len());
+        let end = (start + visible_count).min(filtered.len());
         let top = if show_above {
-            select.y - 4.0 - row_height * visible_count as f32
+            select.y - 4.0 - search_height - row_height * visible_count.max(1) as f32
         } else {
-            below_y
+            below_y - search_height
         };
         if let Some(bounds) = self
             .select_bounds
@@ -7235,8 +7249,9 @@ impl WidgetRenderer {
             bounds.menu_y = top;
             bounds.menu_start = start;
             bounds.visible_count = end.saturating_sub(start);
+            bounds.menu_filtered = filtered.clone();
         }
-        let bottom = top + row_height * visible_count as f32;
+        let bottom = top + search_height + row_height * visible_count.max(1) as f32;
         let menu = RoundedRect::new(
             f64::from(select.x),
             f64::from(top),
@@ -7252,9 +7267,65 @@ impl WidgetRenderer {
             None,
             &menu,
         );
-        for (index, option) in select.options.iter().enumerate().take(end).skip(start) {
-            let y = top + row_height * (index - start) as f32;
-            if option.id == select.selected {
+        let font_size = theme.body_font_size;
+        if select.searchable {
+            let search_box = RoundedRect::new(
+                f64::from(select.x + 6.0),
+                f64::from(top + 5.0),
+                f64::from(select.x + select.width - 6.0),
+                f64::from(top + search_height - 5.0),
+                5.0,
+            );
+            scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                theme.input_background,
+                None,
+                &search_box,
+            );
+            let empty_query = self.select_search_query.is_empty();
+            let search_text = if empty_query {
+                "Search…".to_owned()
+            } else {
+                self.select_search_query.clone()
+            };
+            let (_, search_text_height) = self.measure_text(&search_text, font_size);
+            self.draw_text(
+                scene,
+                &search_text,
+                select.x + 14.0,
+                top + 11.0 + (search_height - 22.0 - search_text_height) / 2.0,
+                select.width - 28.0,
+                search_text_height + 2.0,
+                font_size,
+                if empty_query {
+                    theme.secondary_text
+                } else {
+                    theme.text
+                },
+                Wrap::None,
+            );
+        }
+        if filtered.is_empty() {
+            let (_, text_height) = self.measure_text("No results", font_size);
+            self.draw_text(
+                scene,
+                "No results",
+                select.x + 12.0,
+                top + search_height + (row_height - text_height) / 2.0,
+                select.width - 24.0,
+                text_height + 2.0,
+                font_size,
+                theme.secondary_text,
+                Wrap::None,
+            );
+        }
+        let rows_top = top + search_height;
+        for (row, option_index) in filtered.iter().enumerate().take(end).skip(start) {
+            let option = &select.options[*option_index];
+            let y = rows_top + row_height * (row - start) as f32;
+            let highlighted = row == self.select_menu_cursor;
+            if highlighted || option.id == select.selected {
                 let highlight = RoundedRect::new(
                     f64::from(select.x + 3.0),
                     f64::from(y + 2.0),
@@ -7265,12 +7336,15 @@ impl WidgetRenderer {
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
-                    theme.secondary_button_hover,
+                    if highlighted {
+                        theme.secondary_button_hover
+                    } else {
+                        theme.secondary_button
+                    },
                     None,
                     &highlight,
                 );
             }
-            let font_size = theme.body_font_size;
             let (_, text_height) = self.measure_text(&option.label, font_size);
             self.draw_text(
                 scene,
