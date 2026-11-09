@@ -63,7 +63,10 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 ### P0優先
 
 - **可変高さ Virtual List + 行選択モデル**: 現在固定行前提では、サムネイル付き・二段文字・折返し行など高さがばらつく行を無理なく仮想化しづらい。`replace / toggle / range` の汎用選択モデルと、行高キャッシュの組み合わせで欲しい。対象は素材/エフェクト/レイヤー列挙など一般的な大量行リスト。
-- **汎用 Timeline / Ruler ウィジェット**: 再生ヘッド、ズーム・パン、選択範囲、ループ区間、マーカー、ruler tick を持つ時間軸ウィジェット。映像以外に、音楽シーケンサ・ログビューア・シミュレーションなど「時間軸を持つアプリ」一般に転用できる形で。
+- ✅ **汎用 Timeline / Ruler ウィジェット**: 再生ヘッド、ズーム・パン、選択範囲、ループ区間、マーカー、ruler tick を持つ時間軸ウィジェット。映像以外に、音楽シーケンサ・ログビューア・シミュレーションなど「時間軸を持つアプリ」一般に転用できる形で。
+  実装済み（`TimelineView`）。制御可能 zoom/offset、BPM/拍子軸、純ビート空間軸（`beats_domain`）、
+  マーカー・ループ・選択範囲の編集ドラッグ、`header_indent` によるホスト Canvas 座標一致まで揃った。
+  マーカーの追加/削除とマルチトラック本体は未対応。
 
 ### P1優先
 
@@ -204,9 +207,11 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   および `.ame` DSL における `offset: <Float | Float?>` バインディングを実装。
   ホイールスクロール・修飾子ズーム・トラックドラッグパンで各コールバックが発火し、
   arrange Canvas 等の他ビューと同一ナビゲーション状態を完全同期可能に。
-- **TimelineView のマーカー/選択の編集イベント:** marker の追加・削除・ドラッグ、
+- ✅ **TimelineView のマーカー/選択の編集イベント:** marker の追加・削除・ドラッグ、
   loop region / selection のドラッグ操作をホストへ通知する経路がほしい（現状は表示のみ）。
   DAW のマーカー編集、映像の入出点編集に共通で要る。
+  `on_marker_move(index, time)` / `on_loop_region_change(start, end)` / `on_selection_change(start, end)` を実装。
+  マーカーフラッグのドラッグ、境界ハンドルによるリサイズ、帯ドラッグでの全体移動に対応（削除・追加は未対応）。
 - ✅ **TimelineView の拍/小節グリッド:** seconds 軸に加え、拍・小節の刻み（BPM/拍子指定）を
   宣言できると、音楽シーケンサ系ホストがそのまま使える。DAW/VFX/汎用チャート共通。
   `TimelineTimeAxis::Beats { bpm, numerator, denominator }`、および `.ame` DSL の
@@ -224,7 +229,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   明示的にズーム値を指定した際は、ViewStateStore の内部状態を上書きして完全制御。
 - ✅ **ruler とホスト Canvas の座標一致:** `TimelineView::header_indent(u32)` および DSL `header_indent: u32` を実装。
   Hirari の 104px 等の lane-header 列に合わせて、ruler tick・小節グリッド・プレイヘッドの基準開始 x 座標を完全にシフト可能に。
-- **マーカー/ループ/選択の編集イベント（pt.6 項目2の再掲）:** DAW のマーカー編集操作の観点から引き続き優先度高。
+- ✅ **マーカー/ループ/選択の編集イベント（pt.6 項目2の再掲）:** 実装済み（上記 pt.6 追記参照）。
 
 ## 2026-11-09 所感（pt.6 項目1の採用検証）
 
@@ -240,12 +245,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 > Hirari 側でテストした結論: playhead 等だけテンポマップで正確に変換しても、ruler tick の配置が constant-BPM 由来のため
 > 同期しない。DAW ルーラーはミュージカルポジションの真実を担うので、このずれは致命的。
 
-- **TimelineView の beats ドメイン化:** playhead / duration / zoom（px/beat）/ offset（beat）/ markers / loop を拍単位で扱う
+- ✅ **TimelineView の beats ドメイン化:** playhead / duration / zoom（px/beat）/ offset（beat）/ markers / loop を拍単位で扱う
   モードがほしい。tick 計算も拍空間で（テンポに依存せず）。テンポは音声変換（seconds 表示が必要な箇所）にだけ使う。
   秒軸モードと排他に、拍軸モードを並列実装できるのが理想。
+  `TimelineView::beats_domain(num, den)`、`.ame` DSL の `beats_domain: "4/4"` / `[6, 8]` として実装
+  （`TimelineTimeAxis::BeatsDomain`）。`bpm`/`time_signature` とは排他。tick は拍空間で刻まれる。
 - **（当面の回避策）** Hirari は自前ルーラーを維持し、TimelineView の採用を保留します。beats ドメインが来れば slice で置換します。
 
 ## 2026-11-09 追加その9：Hirari から、TimelineView の操作イベント
 
-- **マーカー/ループ/選択の編集イベント（pt.6 項目2、pt.7 からの再掲）:** マーカーの追加・削除・ドラッグ、
-  loop region / selection のドラッグをホストへ通知する経路がほしい（現状は表示のみ）。
+- ✅ **マーカー/ループ/選択の編集イベント（pt.6 項目2、pt.7 からの再掲）:** 実装済み（pt.6 追記参照）。
