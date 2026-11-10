@@ -1507,7 +1507,10 @@ pub use vello::{kurbo, peniko};
 
 #[cfg(test)]
 mod canvas_text_tests {
-    use super::{elide_canvas_text, measure_canvas_text, rasterize_canvas_text};
+    use super::{
+        elide_canvas_text, elide_canvas_text_with_overflow, measure_canvas_text,
+        rasterize_canvas_text,
+    };
 
     #[test]
     fn measure_matches_rasterize_for_the_same_family() {
