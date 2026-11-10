@@ -1,6 +1,7 @@
 use super::*;
 
 mod leaf;
+mod stacks;
 mod virtual_list;
 
 impl WidgetRenderer {
@@ -21,6 +22,10 @@ impl WidgetRenderer {
         if let Some(leaf_node) = self.create_leaf_or_control_layout(layout, node, parent_is_horizontal)? {
             self.layout_nodes.insert(node.id, leaf_node);
             return Ok(leaf_node);
+        }
+        if let Some(stack_node) = self.create_stack_or_flow_layout(layout, node, parent_is_horizontal)? {
+            self.layout_nodes.insert(node.id, stack_node);
+            return Ok(stack_node);
         }
 
         let layout_node = match &node.kind {
@@ -694,202 +699,6 @@ impl WidgetRenderer {
                         width: taffy::style::LengthPercentage::length(spec.spacing as f32),
                         height: taffy::style::LengthPercentage::length(spec.spacing as f32),
                     },
-                    ..Default::default()
-                };
-                self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
-            }
-            ViewKind::VStack
-            | ViewKind::HStack
-            | ViewKind::Stack { .. }
-            | ViewKind::AlignedStack { .. }
-            | ViewKind::Wrap { .. }
-            | ViewKind::Grid { .. }
-            | ViewKind::Center
-            | ViewKind::Card
-            | ViewKind::CardStyled { .. }
-            | ViewKind::DragSource { .. }
-            | ViewKind::DropTarget { .. }
-            | ViewKind::ContextMenu { .. }
-            | ViewKind::SelectionItem { .. }
-            | ViewKind::ForEach
-            | ViewKind::Conditional { .. } => {
-                let is_wrap = matches!(node.kind, ViewKind::Wrap { .. });
-                let horizontal = matches!(&node.kind, ViewKind::HStack | ViewKind::Wrap { .. })
-                    || matches!(
-                        &node.kind,
-                        ViewKind::Stack {
-                            axis: StackAxis::Horizontal,
-                            ..
-                        } | ViewKind::AlignedStack {
-                            axis: StackAxis::Horizontal,
-                            ..
-                        }
-                    );
-                let grid_columns = match &node.kind {
-                    ViewKind::Grid { columns, .. } => Some(*columns as usize),
-                    _ => None,
-                };
-                let children = node
-                    .children
-                    .iter()
-                    .map(|child| {
-                        self.create_layout_node_in_parent(
-                            layout,
-                            child,
-                            horizontal || grid_columns.is_some(),
-                        )
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-                let conditional_overlay = matches!(node.kind, ViewKind::Conditional { .. })
-                    && node
-                        .children
-                        .first()
-                        .is_some_and(|child| matches!(child.kind, ViewKind::Overlay { .. }));
-                if conditional_overlay && let Some(child) = children.first() {
-                    layout.fill_frame_child(*child, true, true)?;
-                }
-                let centered = matches!(&node.kind, ViewKind::Center);
-                let card = matches!(&node.kind, ViewKind::Card | ViewKind::CardStyled { .. });
-                let vertical_grow_weight = if !parent_is_horizontal && !horizontal {
-                    node.children.iter().map(vertical_flex_grow_weight).sum()
-                } else {
-                    0.0
-                };
-                let card_spacing = match &node.kind {
-                    ViewKind::CardStyled { spacing, .. } => spacing.unwrap_or(8) as f32,
-                    _ => 8.0,
-                };
-                let stack_spacing = match &node.kind {
-                    ViewKind::Stack { spacing, .. } | ViewKind::AlignedStack { spacing, .. } => {
-                        *spacing as f32
-                    }
-                    ViewKind::Grid { spacing, .. } => *spacing as f32,
-                    ViewKind::Wrap { item_spacing, .. } => *item_spacing as f32,
-                    _ if horizontal => 10.0,
-                    _ => 12.0,
-                };
-                let style = FlexStyle {
-                    display: if grid_columns.is_some() {
-                        taffy::Display::Grid
-                    } else {
-                        taffy::Display::Flex
-                    },
-                    flex_direction: if horizontal {
-                        taffy::FlexDirection::Row
-                    } else {
-                        taffy::FlexDirection::Column
-                    },
-                    flex_wrap: if is_wrap {
-                        taffy::FlexWrap::Wrap
-                    } else {
-                        taffy::FlexWrap::NoWrap
-                    },
-                    size: LayoutSize {
-                        width: if is_wrap {
-                            taffy::style::Dimension::percent(1.0)
-                        } else {
-                            taffy::style::Dimension::auto()
-                        },
-                        height: taffy::style::Dimension::auto(),
-                    },
-                    align_items: match &node.kind {
-                        ViewKind::AlignedStack {
-                            align_items: alignment,
-                            ..
-                        } => match alignment {
-                            crate::view::CrossAlignment::Start => taffy::AlignItems::FLEX_START,
-                            crate::view::CrossAlignment::Center => taffy::AlignItems::CENTER,
-                            crate::view::CrossAlignment::End => taffy::AlignItems::FLEX_END,
-                            crate::view::CrossAlignment::Stretch => taffy::AlignItems::STRETCH,
-                            crate::view::CrossAlignment::Baseline => taffy::AlignItems::BASELINE,
-                        },
-                        _ if centered => taffy::AlignItems::CENTER,
-                        _ if card => taffy::AlignItems::STRETCH,
-                        // Match the primary container path: callers opt into
-                        // centered mixed-height rows through align_items.
-                        _ if horizontal => taffy::AlignItems::FLEX_START,
-                        _ => taffy::AlignItems::STRETCH,
-                    },
-                    justify_content: if centered {
-                        taffy::JustifyContent::CENTER
-                    } else {
-                        taffy::JustifyContent::FLEX_START
-                    },
-                    gap: LayoutSize {
-                        width: length(if let ViewKind::Wrap { item_spacing, .. } = &node.kind {
-                            *item_spacing as f32
-                        } else if horizontal || grid_columns.is_some() {
-                            stack_spacing
-                        } else {
-                            0.0
-                        }),
-                        height: length(if let ViewKind::Wrap { line_spacing, .. } = &node.kind {
-                            *line_spacing as f32
-                        } else if grid_columns.is_some() {
-                            stack_spacing
-                        } else if horizontal || centered {
-                            0.0
-                        } else if card {
-                            card_spacing
-                        } else {
-                            stack_spacing
-                        }),
-                    },
-                    // Containers must be allowed to honor a parent's available
-                    // width. Intrinsic min-content widths on nested cards and
-                    // stacks otherwise make desktop columns overflow when the
-                    // window is resized smaller.
-                    min_size: LayoutSize {
-                        width: length(0.0),
-                        height: length(0.0),
-                    },
-                    flex_shrink: if is_wrap { 1.0 } else { 0.0 },
-                    padding: if card {
-                        let panel_padding_x = match &node.kind {
-                            ViewKind::CardStyled {
-                                padding: Some(padding),
-                                ..
-                            } => *padding as f32,
-                            _ => self.theme.panel_padding_x as f32,
-                        };
-                        let panel_padding_y = match &node.kind {
-                            ViewKind::CardStyled {
-                                padding: Some(padding),
-                                ..
-                            } => *padding as f32,
-                            _ => self.theme.panel_padding_y as f32,
-                        };
-                        taffy::geometry::Rect {
-                            left: taffy::style::LengthPercentage::length(panel_padding_x),
-                            right: taffy::style::LengthPercentage::length(panel_padding_x),
-                            top: taffy::style::LengthPercentage::length(panel_padding_y),
-                            bottom: taffy::style::LengthPercentage::length(panel_padding_y),
-                        }
-                    } else {
-                        taffy::geometry::Rect {
-                            left: taffy::style::LengthPercentage::length(0.0),
-                            right: taffy::style::LengthPercentage::length(0.0),
-                            top: taffy::style::LengthPercentage::length(0.0),
-                            bottom: taffy::style::LengthPercentage::length(0.0),
-                        }
-                    },
-                    // A vertical stack that contains Grow must itself receive
-                    // its share of a vertical parent's free space; otherwise
-                    // the inner Grow sees only the stack's intrinsic height.
-                    flex_grow: if centered || conditional_overlay {
-                        1.0
-                    } else {
-                        vertical_grow_weight
-                    },
-                    grid_template_columns: grid_columns
-                        .map(|columns| vec![taffy::prelude::fr(1.0); columns])
-                        .unwrap_or_default(),
-                    grid_auto_rows: if grid_columns.is_some() {
-                        vec![taffy::prelude::auto()]
-                    } else {
-                        Vec::new()
-                    },
-                    grid_auto_flow: taffy::style::GridAutoFlow::Row,
                     ..Default::default()
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
