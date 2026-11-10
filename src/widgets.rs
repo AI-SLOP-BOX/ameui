@@ -1891,9 +1891,6 @@ impl WidgetRenderer {
         self.canvas_bounds.get(index).map(|(_, bounds)| *bounds)
     }
 
-        }
-    }
-
     pub fn new() -> Self {
         Self::default()
     }
