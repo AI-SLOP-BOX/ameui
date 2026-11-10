@@ -2933,9 +2933,9 @@ impl WidgetRenderer {
             ViewKind::Timeline { .. } => {
                 self.paint_timeline_node(scene, node, bounds, x, y, states, theme);
             }
-        if self.paint_select_or_palette(scene, node, bounds, x, y, states, theme)? {
-            return Ok(());
-        }
+            ViewKind::Select { .. } | ViewKind::CommandPalette { .. } => {
+                self.paint_select_or_palette(scene, node, &bounds, x, y, states, theme)?;
+            }
             ViewKind::Svg {
                 source,
                 width,
