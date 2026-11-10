@@ -2593,33 +2593,27 @@ impl WidgetRenderer {
             return *size;
         }
         let font_family = self.font_family.clone();
-        let attrs = ui_font_attrs_with(font_family.as_deref()).weight(cosmic_weight(weight));
-        let mut buffer = Buffer::new(
-            &mut self.font_system,
-            Metrics::new(font_size, font_size * 1.35),
-        );
-        buffer.set_size(None, None);
-        buffer.set_text(text, &attrs, Shaping::Advanced, None);
-        let (width, height) = {
-            let mut buffer = buffer.borrow_with(&mut self.font_system);
-            let width = buffer
-                .layout_runs()
-                .map(|run| run.line_w)
-                .fold(0.0_f32, f32::max);
-            let height = buffer
-                .layout_runs()
-                .map(|run| run.line_height)
-                .sum::<f32>()
-                .max(font_size * 1.35);
-            (width, height)
-        };
-        // cosmic-text may report only the visible run width for a line that
-        // ends in a break opportunity. Keep enough intrinsic width for the
-        // complete string so Taffy does not clip the remainder (notably
-        // headings such as "Ame Tasks").
-        // cosmic-text line_w is exact for unbroken single words and short symbols/icons.
-        // conservative_width is only needed for multi-word text with break opportunities
-        // (such as "Ame Tasks") so Taffy does not clip trailing words.
+        let mut builder = self
+            .parley_layout_cx
+            .ranged_builder(&mut self.parley_font_cx, text, 1.0, true);
+        if let Some(family_name) = font_family.as_deref() {
+            builder.push_default(parley::style::FontFamily::named(family_name));
+        } else {
+            builder.push_default(parley::style::FontFamily::named(
+                crate::widgets::DEFAULT_UI_FONT_FAMILY,
+            ));
+        }
+        builder.push_default(parley::style::StyleProperty::FontSize(font_size));
+        builder.push_default(parley::style::FontWeight::new(match weight {
+            TextWeight::Regular => 400.0,
+            TextWeight::Medium => 500.0,
+            TextWeight::Semibold => 600.0,
+            TextWeight::Bold => 700.0,
+        }));
+        let mut layout = builder.build(text);
+        layout.break_all_lines(None);
+        let width = layout.width().max(1.0);
+        let height = (font_size * 1.35).max(layout.height());
         let is_short_symbol = text.chars().count() <= 2 && !text.chars().any(char::is_whitespace);
         let final_width = if is_short_symbol {
             width.max(1.0)
