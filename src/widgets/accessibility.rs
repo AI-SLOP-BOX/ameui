@@ -162,6 +162,8 @@ impl WidgetRenderer {
             nodes,
             tree: Some(accesskit::Tree::new(accesskit::NodeId(0))),
             focus,
+        }
+    }
 }
 
 fn accesskit_id(id: ViewId) -> accesskit::NodeId {
