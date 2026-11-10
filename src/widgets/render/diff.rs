@@ -300,6 +300,5 @@ impl WidgetRenderer {
                         draw_cell(scene, self, theme, &Some(cell.clone()), x + 4.0, row_y);
                     }
                 }
-            }
     }
 }
