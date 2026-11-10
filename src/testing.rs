@@ -775,11 +775,24 @@ impl<A: App> UiTestHarness<A> {
     /// gesture.
     pub fn drag_timeline(&mut self, from: (f64, f64), to: (f64, f64)) -> Result<bool, UiTestError> {
         self.renderer.set_focus_at(from.0, from.1);
-        let Some((id, time)) = self
+        let Some(outcome) = self
             .renderer
             .begin_timeline_drag(&mut self.state, from.0, from.1)
         else {
             return Ok(false);
+        };
+        let (id, time) = match outcome {
+            crate::widgets::TimelinePressOutcome::Drag { id, scrub_time } => (id, scrub_time),
+            crate::widgets::TimelinePressOutcome::MarkerAdd { id, time } => {
+                self.actions.invoke_timeline_marker_add(id, time);
+                self.rebuild()?;
+                return Ok(true);
+            }
+            crate::widgets::TimelinePressOutcome::MarkerDelete { id, index } => {
+                self.actions.invoke_timeline_marker_delete(id, index);
+                self.rebuild()?;
+                return Ok(true);
+            }
         };
         if let Some(time) = time {
             self.notify_timeline_scrub(id, time);
@@ -941,13 +954,26 @@ impl<A: App> UiTestHarness<A> {
         }
         // Timeline gestures own the ruler first, mirroring the window
         // runtime: a click in the ruler moves the playhead (or grabs a marker
-        // flag / region handle) before button logic runs.
-        if let Some((id, time)) = self.renderer.begin_timeline_drag(&mut self.state, x, y) {
-            if let Some(time) = time {
-                self.notify_timeline_scrub(id, time);
-            }
-            if let Some((id, Some(final_time))) = self.renderer.end_timeline_drag(&mut self.state) {
-                self.notify_timeline_scrub(id, final_time);
+        // flag / region handle) before button logic runs, and a double-click
+        // requests a marker add/delete instead of starting a drag.
+        if let Some(outcome) = self.renderer.begin_timeline_drag(&mut self.state, x, y) {
+            match outcome {
+                crate::widgets::TimelinePressOutcome::Drag { id, scrub_time } => {
+                    if let Some(time) = scrub_time {
+                        self.notify_timeline_scrub(id, time);
+                    }
+                    if let Some((id, Some(final_time))) =
+                        self.renderer.end_timeline_drag(&mut self.state)
+                    {
+                        self.notify_timeline_scrub(id, final_time);
+                    }
+                }
+                crate::widgets::TimelinePressOutcome::MarkerAdd { id, time } => {
+                    self.actions.invoke_timeline_marker_add(id, time);
+                }
+                crate::widgets::TimelinePressOutcome::MarkerDelete { id, index } => {
+                    self.actions.invoke_timeline_marker_delete(id, index);
+                }
             }
             self.rebuild()?;
             return Ok(None);

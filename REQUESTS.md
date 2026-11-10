@@ -66,7 +66,8 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ **汎用 Timeline / Ruler ウィジェット**: 再生ヘッド、ズーム・パン、選択範囲、ループ区間、マーカー、ruler tick を持つ時間軸ウィジェット。映像以外に、音楽シーケンサ・ログビューア・シミュレーションなど「時間軸を持つアプリ」一般に転用できる形で。
   実装済み（`TimelineView`）。制御可能 zoom/offset、BPM/拍子軸、純ビート空間軸（`beats_domain`）、
   マーカー・ループ・選択範囲の編集ドラッグ、`header_indent` によるホスト Canvas 座標一致まで揃った。
-  マーカーの追加/削除とマルチトラック本体は未対応。
+  マーカーの追加/削除もダブルクリック操作でホストへ通知（`on_marker_add` / `on_marker_delete`）。
+  マルチトラック本体は未対応。
 
 ### P1優先
 
@@ -107,7 +108,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 - **リッチテキスト / Markdown アウトライナー**: 埋め込みカード、見出し折りたたみ、テーブル、斜線コマンド、検索置換、undo/redo。ノートアプリや仕様書共有でもそのまま使える。
 - **タイムアウトークン / バッジ / Toast 通知センター**: 複数アプリで要る進行表示と優先度付き通知。DAW のエクスポート進捗、VFX のレンダーキュー、office の同期ステータスに同じ設計が刺さる。
-- **Command Palette の拡張: コンテキスト予測 / 最近使用 / fuzzy スコア表示**: 上記 P1 の Command Palette を、履歴・スコープ絞り込み・アクション結果プレビューまで含めて育てる。基本形（fuzzy 絞り込み＋キーボード操作＋hint 表示）は実装済み。履歴・スコープ・プレビューは残件。
+- **Command Palette の拡張: コンテキスト予測 / 最近使用 / fuzzy スコア表示**: 上記 P1 の Command Palette を、履歴・スコープ絞り込み・アクション結果プレビューまで含めて育てる。基本形（fuzzy 絞り込み＋キーボード操作＋hint 表示）は実装済み。最近使用履歴も実装済み（Enter/行クリックで node-scope に記録、空クエリは履歴優先ランキング）。スコープ・プレビューは残件。
 - **差分 Viewer (Diff)**: ファイル/テキスト/プロパティの side-by-side・unified 差分、単語単位ハイライト。コードレビュー・設定差分・履歴比較の汎用用途。
 
 ### P2
@@ -231,7 +232,9 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   loop region / selection のドラッグ操作をホストへ通知する経路がほしい（現状は表示のみ）。
   DAW のマーカー編集、映像の入出点編集に共通で要る。
   `on_marker_move(index, time)` / `on_loop_region_change(start, end)` / `on_selection_change(start, end)` を実装。
-  マーカーフラッグのドラッグ、境界ハンドルによるリサイズ、帯ドラッグでの全体移動に対応（削除・追加は未対応）。
+  マーカーフラッグのドラッグ、境界ハンドルによるリサイズ、帯ドラッグでの全体移動に対応。
+  追加/削除も充足: ルーラー空白部のダブルクリックで `on_marker_add(time)`、既存フラッグの
+  ダブルクリックで `on_marker_delete(index)` を通知（マーカーリストはホスト所有・再ビルドで反映）。
 - ✅ **TimelineView の拍/小節グリッド:** seconds 軸に加え、拍・小節の刻み（BPM/拍子指定）を
   宣言できると、音楽シーケンサ系ホストがそのまま使える。DAW/VFX/汎用チャート共通。
   `TimelineTimeAxis::Beats { bpm, numerator, denominator }`、および `.ame` DSL の

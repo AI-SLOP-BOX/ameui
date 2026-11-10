@@ -1705,6 +1705,136 @@ fn timeline_marker_drag_reports_moves_without_scrubbing() {
 }
 
 #[test]
+fn timeline_marker_double_click_adds_and_deletes_via_host() {
+    use std::sync::{Arc, Mutex};
+
+    let adds = Arc::new(Mutex::new(Vec::<f64>::new()));
+    let deletes = Arc::new(Mutex::new(Vec::<usize>::new()));
+    let scrubs = Arc::new(Mutex::new(Vec::<f64>::new()));
+    let markers = Arc::new(Mutex::new(vec![
+        (20.0, "Verse".to_owned()),
+        (40.0, "Chorus".to_owned()),
+    ]));
+
+    struct MarkerEditApp {
+        adds: Arc<Mutex<Vec<f64>>>,
+        deletes: Arc<Mutex<Vec<usize>>>,
+        scrubs: Arc<Mutex<Vec<f64>>>,
+        markers: Arc<Mutex<Vec<(f64, String)>>>,
+    }
+
+    impl App for MarkerEditApp {
+        fn view(&mut self) -> View {
+            let adds = Arc::clone(&self.adds);
+            let deletes = Arc::clone(&self.deletes);
+            let scrubs = Arc::clone(&self.scrubs);
+            let owned_add = Arc::clone(&self.markers);
+            let owned_delete = Arc::clone(&self.markers);
+            let list = self.markers.lock().unwrap().clone();
+            View::Timeline(
+                ame_ui::view::TimelineView::new(0.0, 100.0, 96)
+                    .zoom(10.0)
+                    .markers(
+                        list.into_iter()
+                            .map(|(time, label)| ame_ui::view::TimelineMarker::new(time, label)),
+                    )
+                    .on_marker_add(move |time| {
+                        adds.lock().unwrap().push(time);
+                        owned_add.lock().unwrap().push((time, "New".to_owned()));
+                    })
+                    .on_marker_delete(move |index| {
+                        deletes.lock().unwrap().push(index);
+                        let mut list = owned_delete.lock().unwrap();
+                        if index < list.len() {
+                            list.remove(index);
+                        }
+                    })
+                    .on_scrub(move |time| scrubs.lock().unwrap().push(time)),
+            )
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        MarkerEditApp {
+            adds: Arc::clone(&adds),
+            deletes: Arc::clone(&deletes),
+            scrubs: Arc::clone(&scrubs),
+            markers: Arc::clone(&markers),
+        },
+        Viewport {
+            width: 500,
+            height: 300,
+        },
+    )
+    .unwrap();
+    let timeline = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::Timeline { .. })
+    })
+    .expect("timeline should exist");
+    let bounds = harness.layout_metrics(timeline).unwrap().bounds;
+    let slot_x = f64::from(bounds[0]);
+    let ruler_y = f64::from(bounds[1] + 10.0);
+    let marker_count = |harness: &UiTestHarness<MarkerEditApp>| -> usize {
+        let tree = harness.tree();
+        let id = find_kind(&tree.root, |kind| matches!(kind, ViewKind::Timeline { .. }))
+            .expect("timeline should exist");
+        let node = tree.node(id).expect("timeline node");
+        match &node.kind {
+            ViewKind::Timeline { markers, .. } => markers.len(),
+            _ => unreachable!(),
+        }
+    };
+
+    // Double-click the empty ruler at 30 units: the first click scrubs, the
+    // second requests an add and the host appends the marker.
+    harness.click(slot_x + 300.0, ruler_y).unwrap();
+    let scrubs_after_first = scrubs.lock().unwrap().len();
+    assert!(scrubs_after_first > 0, "the first ruler click scrubs");
+    harness.click(slot_x + 300.0, ruler_y).unwrap();
+    assert_eq!(*adds.lock().unwrap(), vec![30.0]);
+    assert!(deletes.lock().unwrap().is_empty());
+    assert_eq!(
+        scrubs.lock().unwrap().len(),
+        scrubs_after_first,
+        "the adding click must not scrub again"
+    );
+    assert_eq!(marker_count(&harness), 3, "the host-owned list grew");
+    assert_eq!(markers.lock().unwrap()[2].0, 30.0);
+
+    // Double-click the new flag (index 2 at 300px): the host removes it.
+    harness.click(slot_x + 310.0, ruler_y).unwrap();
+    harness.click(slot_x + 310.0, ruler_y).unwrap();
+    assert_eq!(*deletes.lock().unwrap(), vec![2]);
+    assert_eq!(marker_count(&harness), 2);
+    assert_eq!(
+        scrubs.lock().unwrap().len(),
+        scrubs_after_first,
+        "flag double-clicks never scrub"
+    );
+
+    // Two single clicks on different flags are not a double-click: the 4px
+    // distance window resets, so nothing is deleted.
+    harness.click(slot_x + 210.0, ruler_y).unwrap();
+    harness.click(slot_x + 410.0, ruler_y).unwrap();
+    assert_eq!(*deletes.lock().unwrap(), vec![2]);
+    // Clicking the second flag again completes a double-click on it (index 1).
+    harness.click(slot_x + 410.0, ruler_y).unwrap();
+    assert_eq!(*deletes.lock().unwrap(), vec![2, 1]);
+    assert_eq!(marker_count(&harness), 1);
+
+    // The remaining flag (index 0) deletes the same way, then the empty ruler
+    // accepts a fresh double-click add.
+    harness.click(slot_x + 210.0, ruler_y).unwrap();
+    harness.click(slot_x + 210.0, ruler_y).unwrap();
+    assert_eq!(*deletes.lock().unwrap(), vec![2, 1, 0]);
+    assert_eq!(marker_count(&harness), 0);
+    harness.click(slot_x + 300.0, ruler_y).unwrap();
+    harness.click(slot_x + 300.0, ruler_y).unwrap();
+    assert_eq!(*adds.lock().unwrap(), vec![30.0, 30.0]);
+    assert_eq!(marker_count(&harness), 1);
+}
+
+#[test]
 fn timeline_loop_region_drag_resizes_and_moves() {
     use std::sync::{Arc, Mutex};
 
@@ -2038,6 +2168,105 @@ fn command_palette_typing_and_enter_invoke_commands() {
     let committed = chosen.lock().unwrap().clone();
     assert_eq!(committed.len(), 2, "got {committed:?}");
     assert_eq!(committed[1], "file.save");
+}
+
+#[test]
+fn command_palette_recent_history_ranks_empty_query() {
+    use std::sync::{Arc, Mutex};
+
+    let chosen = Arc::new(Mutex::new(Vec::<String>::new()));
+
+    struct PaletteApp {
+        chosen: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl App for PaletteApp {
+        fn view(&mut self) -> View {
+            let chosen = Arc::clone(&self.chosen);
+            View::CommandPalette(
+                ame_ui::view::CommandPaletteView::new([
+                    ame_ui::view::CommandEntry::new("file.save", "Save Project"),
+                    ame_ui::view::CommandEntry::new("file.open", "Open Project…"),
+                    ame_ui::view::CommandEntry::new("render.export", "Export Render"),
+                ])
+                .action_id("palette.run")
+                .on_change(move |command_id| chosen.lock().unwrap().push(command_id)),
+            )
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        PaletteApp {
+            chosen: Arc::clone(&chosen),
+        },
+        Viewport {
+            width: 600,
+            height: 480,
+        },
+    )
+    .unwrap();
+    let palette = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::CommandPalette { .. })
+    })
+    .expect("palette should exist");
+    let bounds = harness.layout_metrics(palette).unwrap().bounds;
+    let slot_x = f64::from(bounds[0]);
+    let top_y = f64::from(bounds[1]);
+
+    // Focus, find Export by typing, and commit it with Enter.
+    harness.click(slot_x + 40.0, top_y + 20.0).unwrap();
+    assert!(harness.type_text("export").unwrap());
+    assert!(
+        harness
+            .press_key("Named(Enter)", ame_ui::event::KeyModifiers::default())
+            .unwrap()
+    );
+    assert_eq!(chosen.lock().unwrap().clone(), vec!["render.export"]);
+
+    // Escape clears the query; the empty-query list now ranks history first,
+    // so Enter re-commits Export instead of the first declared command.
+    assert!(
+        harness
+            .press_key("Named(Escape)", ame_ui::event::KeyModifiers::default())
+            .unwrap()
+    );
+    assert!(
+        harness
+            .press_key("Named(Enter)", ame_ui::event::KeyModifiers::default())
+            .unwrap()
+    );
+    assert_eq!(
+        chosen.lock().unwrap().clone(),
+        vec!["render.export", "render.export"]
+    );
+
+    // Clicking the first result row also commits the most recent command.
+    harness.click(slot_x + 40.0, top_y + 44.0 + 16.0).unwrap();
+    let committed = chosen.lock().unwrap().clone();
+    assert_eq!(committed.len(), 3, "got {committed:?}");
+    assert_eq!(committed[2], "render.export");
+
+    // Committing a different command moves it to the front of the history.
+    assert!(harness.type_text("save").unwrap());
+    assert!(
+        harness
+            .press_key("Named(Enter)", ame_ui::event::KeyModifiers::default())
+            .unwrap()
+    );
+    assert!(
+        harness
+            .press_key("Named(Escape)", ame_ui::event::KeyModifiers::default())
+            .unwrap()
+    );
+    assert!(
+        harness
+            .press_key("Named(Enter)", ame_ui::event::KeyModifiers::default())
+            .unwrap()
+    );
+    let committed = chosen.lock().unwrap().clone();
+    assert_eq!(committed.len(), 5, "got {committed:?}");
+    assert_eq!(committed[3], "file.save");
+    assert_eq!(committed[4], "file.save");
 }
 
 #[test]

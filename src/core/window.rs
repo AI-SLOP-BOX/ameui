@@ -2672,13 +2672,31 @@ impl<A: App> AmeApplication<A> {
                 } else {
                     self.widgets.begin_overlay_dismiss(*x, *y);
                     self.widgets.release_focused_button();
-                    let timeline_drag =
+                    let timeline_press =
                         self.widgets
                             .begin_timeline_drag(&mut self.view_state, *x, *y);
-                    if let Some((id, Some(time))) = timeline_drag {
-                        self.notify_timeline_scrub(id, time);
+                    let mut timeline_drag_started = false;
+                    match timeline_press {
+                        Some(crate::widgets::TimelinePressOutcome::Drag { id, scrub_time }) => {
+                            timeline_drag_started = true;
+                            if let Some(time) = scrub_time {
+                                self.notify_timeline_scrub(id, time);
+                            }
+                        }
+                        Some(crate::widgets::TimelinePressOutcome::MarkerAdd { id, time }) => {
+                            self.notify_timeline_marker_add(id, time);
+                            if let Some(window) = &self.window {
+                                window.request_redraw();
+                            }
+                        }
+                        Some(crate::widgets::TimelinePressOutcome::MarkerDelete { id, index }) => {
+                            self.notify_timeline_marker_delete(id, index);
+                            if let Some(window) = &self.window {
+                                window.request_redraw();
+                            }
+                        }
+                        None => {}
                     }
-                    let timeline_drag_started = timeline_drag.is_some();
                     let slider_drag_started =
                         if let Some((id, value)) = self.widgets.begin_slider_drag(*x, *y) {
                             self.notify_slider_change(id, value);
@@ -3749,6 +3767,16 @@ impl<A: App> AmeApplication<A> {
     /// Delivers a marker flag drag to the host's `on_marker_move` callback.
     fn notify_timeline_marker_move(&mut self, id: crate::view::ViewId, index: usize, time: f64) {
         self.actions.invoke_timeline_marker_move(id, index, time);
+    }
+
+    /// Delivers a ruler double-click add request to the host's `on_marker_add`.
+    fn notify_timeline_marker_add(&mut self, id: crate::view::ViewId, time: f64) {
+        self.actions.invoke_timeline_marker_add(id, time);
+    }
+
+    /// Delivers a marker flag double-click delete request to `on_marker_delete`.
+    fn notify_timeline_marker_delete(&mut self, id: crate::view::ViewId, index: usize) {
+        self.actions.invoke_timeline_marker_delete(id, index);
     }
 
     /// Delivers a loop region drag (resize or move) to `on_loop_region_change`.

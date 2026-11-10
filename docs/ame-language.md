@@ -587,9 +587,13 @@ can opt into key bindings through `App::on_shortcut`.
   chosen command, Escape clears the query, and clicking a row invokes it
   directly. The chosen command's stable `id` is delivered to the declared
   host action as a string value (and to the Rust `on_change` callback);
-  query edits reach the Rust `on_query` callback. The query and highlighted
-  row are node-scoped state, so they survive rebuilds without touching app
-  bindings. `placeholder:` customizes the empty-query prompt; commands accept
+  query edits reach the Rust `on_query` callback. The query, highlighted
+  row, and recently-used history are node-scoped state, so they survive
+  rebuilds without touching app bindings. Activating a command (Enter or a
+  row click) remembers its id, and an empty query lists recently used
+  commands first (most recent first) before the remaining declaration
+  order; typed queries keep pure fuzzy ranking. `placeholder:` customizes
+  the empty-query prompt; commands accept
   1–1024 entries with unique IDs (1–256 characters), labels (1–1024
   characters), and optional right-aligned hints (1–256 characters).
   Standard file I/O turns a picked path into contents and back:
@@ -1117,7 +1121,10 @@ can opt into key bindings through `App::on_shortcut`.
   boundary handles resize, and dragging a painted band in the track area
   moves the whole region; the Rust API reports these edits through
   `on_marker_move(index, time)`, `on_loop_region_change(start, end)`, and
-  `on_selection_change(start, end)` (positions in axis units).
+  `on_selection_change(start, end)` (positions in axis units). Double-clicking
+  the ruler's empty tick area requests a new marker via `on_marker_add(time)`,
+  and double-clicking an existing flag requests its removal via
+  `on_marker_delete(index)`; the host owns the marker list and rebuilds it.
 - `Accordion("Details", expanded: false) { ... }` renders a collapsible
   section: clicking the header toggles the single body child. The open state
   is node-scoped, so sibling sections stay independent; `expanded:` seeds the

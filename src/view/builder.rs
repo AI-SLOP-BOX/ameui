@@ -1048,6 +1048,12 @@ pub(super) fn build_node(
             if let Some(action) = timeline.on_marker_move.take() {
                 actions.timeline_marker_moves.insert(id, action);
             }
+            if let Some(action) = timeline.on_marker_add.take() {
+                actions.timeline_marker_adds.insert(id, action);
+            }
+            if let Some(action) = timeline.on_marker_delete.take() {
+                actions.timeline_marker_deletes.insert(id, action);
+            }
             if let Some(action) = timeline.on_loop_region_change.take() {
                 actions.timeline_loop_changes.insert(id, action);
             }

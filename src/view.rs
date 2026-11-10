@@ -3505,6 +3505,8 @@ pub struct TimelineView {
     on_pan: Option<Box<dyn FnMut(f64)>>,
     on_navigation: Option<Box<dyn FnMut(f32, f64)>>,
     on_marker_move: Option<Box<dyn FnMut(usize, f64)>>,
+    on_marker_add: Option<Box<dyn FnMut(f64)>>,
+    on_marker_delete: Option<Box<dyn FnMut(usize)>>,
     on_loop_region_change: Option<Box<dyn FnMut(f64, f64)>>,
     on_selection_change: Option<Box<dyn FnMut(f64, f64)>>,
 }
@@ -3533,6 +3535,8 @@ impl TimelineView {
             on_pan: None,
             on_navigation: None,
             on_marker_move: None,
+            on_marker_add: None,
+            on_marker_delete: None,
             on_loop_region_change: None,
             on_selection_change: None,
         }
@@ -3690,6 +3694,22 @@ impl TimelineView {
     /// beats in beats-domain mode).
     pub fn on_marker_move(mut self, action: impl FnMut(usize, f64) + 'static) -> Self {
         self.on_marker_move = Some(Box::new(action));
+        self
+    }
+
+    /// Receives marker add requests `time` when the ruler's empty tick area is
+    /// double-clicked, in axis units (seconds, or beats in beats-domain mode).
+    /// The host owns the marker list: append a marker at `time` and rebuild.
+    pub fn on_marker_add(mut self, action: impl FnMut(f64) + 'static) -> Self {
+        self.on_marker_add = Some(Box::new(action));
+        self
+    }
+
+    /// Receives marker delete requests `marker_index` when an existing marker
+    /// flag on the ruler is double-clicked. The host owns the marker list:
+    /// remove the marker at `marker_index` and rebuild.
+    pub fn on_marker_delete(mut self, action: impl FnMut(usize) + 'static) -> Self {
+        self.on_marker_delete = Some(Box::new(action));
         self
     }
 
@@ -4614,12 +4634,14 @@ impl From<CommandPaletteView> for View {
     }
 }
 
-/// Node-scoped command palette state: the query text and the highlighted
-/// row within the current filtered list.
+/// Node-scoped command palette state: the query text, the highlighted
+/// row within the current filtered list, and the recently activated
+/// command ids (most recent first) that rank first on an empty query.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CommandPaletteState {
     pub query: String,
     pub selected: usize,
+    pub recent: Vec<String>,
 }
 
 impl SliderView {
@@ -4738,6 +4760,8 @@ pub struct ActionRegistry {
     timeline_pans: HashMap<ViewId, Box<dyn FnMut(f64)>>,
     timeline_navigations: HashMap<ViewId, Box<dyn FnMut(f32, f64)>>,
     timeline_marker_moves: HashMap<ViewId, Box<dyn FnMut(usize, f64)>>,
+    timeline_marker_adds: HashMap<ViewId, Box<dyn FnMut(f64)>>,
+    timeline_marker_deletes: HashMap<ViewId, Box<dyn FnMut(usize)>>,
     timeline_loop_changes: HashMap<ViewId, Box<dyn FnMut(f64, f64)>>,
     timeline_selection_changes: HashMap<ViewId, Box<dyn FnMut(f64, f64)>>,
     color_changes: HashMap<ViewId, Box<dyn FnMut(String)>>,
@@ -4894,6 +4918,26 @@ impl ActionRegistry {
     pub fn invoke_timeline_marker_move(&mut self, id: ViewId, index: usize, time: f64) -> bool {
         if let Some(action) = self.timeline_marker_moves.get_mut(&id) {
             action(index, time);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs a timeline's marker add callback with the requested position.
+    pub fn invoke_timeline_marker_add(&mut self, id: ViewId, time: f64) -> bool {
+        if let Some(action) = self.timeline_marker_adds.get_mut(&id) {
+            action(time);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Runs a timeline's marker delete callback with the marker index.
+    pub fn invoke_timeline_marker_delete(&mut self, id: ViewId, index: usize) -> bool {
+        if let Some(action) = self.timeline_marker_deletes.get_mut(&id) {
+            action(index);
             true
         } else {
             false

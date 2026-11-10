@@ -755,7 +755,8 @@ impl WidgetRenderer {
         let Some(state) = self.palette_state(states, &target.identity) else {
             return PalettePointerOutcome::None;
         };
-        let filtered = palette_filter(&target.commands, &state.get().query);
+        let current = state.get();
+        let filtered = palette_filter(&target.commands, &current.query, &current.recent);
         let row = ((y - f64::from(target.y + PALETTE_QUERY_ROW_HEIGHT))
             / f64::from(PALETTE_ROW_HEIGHT)) as usize;
         if y >= f64::from(target.y + PALETTE_QUERY_ROW_HEIGHT)
@@ -764,6 +765,7 @@ impl WidgetRenderer {
         {
             self.active_palette = Some(target.identity.clone());
             self.palette_preedit.clear();
+            self.record_palette_use(states, &target.identity, &command.id);
             self.invalidate_paint_cache();
             return PalettePointerOutcome::Activated(target.id, command.id.clone());
         }
@@ -871,7 +873,8 @@ impl WidgetRenderer {
         let Some(state) = self.palette_state(states, &identity) else {
             return false;
         };
-        let filtered = palette_filter(&bounds.commands, &state.get().query);
+        let current = state.get();
+        let filtered = palette_filter(&bounds.commands, &current.query, &current.recent);
         if filtered.is_empty() {
             return false;
         }
@@ -902,11 +905,34 @@ impl WidgetRenderer {
             .find(|bounds| bounds.identity == identity)
             .cloned()?;
         let state = self.palette_state(states, &identity)?;
-        let filtered = palette_filter(&bounds.commands, &state.get().query);
-        let selected = state.get().selected;
+        let current = state.get();
+        let filtered = palette_filter(&bounds.commands, &current.query, &current.recent);
+        let selected = current.selected;
         let command_index = *filtered.get(selected)?;
         let command = bounds.commands.get(command_index)?;
+        self.record_palette_use(states, &identity, &command.id);
         Some((bounds.id, command.id.clone()))
+    }
+
+    /// Records a command activation in the palette's recently-used history
+    /// (most recent first, bounded), so empty queries surface it first.
+    fn record_palette_use(
+        &mut self,
+        states: &mut ViewStateStore,
+        identity: &crate::view::NodePath,
+        command_id: &str,
+    ) {
+        let Some(state) = self.palette_state(states, identity) else {
+            return;
+        };
+        let mut next = state.get();
+        next.recent.retain(|id| id != command_id);
+        next.recent.insert(0, command_id.to_owned());
+        next.recent.truncate(PALETTE_RECENT_LIMIT);
+        if next != state.get() {
+            state.set(next);
+            self.invalidate_paint_cache();
+        }
     }
 
     /// Clears the focused palette's query (Escape). Returns whether the

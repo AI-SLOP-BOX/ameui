@@ -515,6 +515,47 @@ impl ViewTree {
                 ViewKind::FontPicker { selected, .. } if selected.chars().count() > 256 => {
                     return Err("font picker selected family is invalid".to_owned());
                 }
+                ViewKind::GradientPicker { angle, stops, .. }
+                    if *angle > 359
+                        || !(2..=32).contains(&stops.len())
+                        || stops.iter().any(|stop| {
+                            !stop.position.is_finite()
+                                || !(0.0..=100.0).contains(&stop.position)
+                                || !stop.color.starts_with('#')
+                                || (stop.color.len() != 7 && stop.color.len() != 9)
+                                || !stop
+                                    .color
+                                    .bytes()
+                                    .skip(1)
+                                    .all(|byte| byte.is_ascii_hexdigit())
+                        }) =>
+                {
+                    return Err("gradient picker angle or stops are invalid".to_owned());
+                }
+                ViewKind::CurveEditor { points, .. }
+                    if {
+                        let in_range = points.iter().all(|point| {
+                            point.x.is_finite()
+                                && point.y.is_finite()
+                                && (0.0..=1.0).contains(&point.x)
+                                && (0.0..=1.0).contains(&point.y)
+                        });
+                        let min_x = points
+                            .iter()
+                            .map(|point| point.x)
+                            .fold(f32::INFINITY, f32::min);
+                        let max_x = points
+                            .iter()
+                            .map(|point| point.x)
+                            .fold(f32::NEG_INFINITY, f32::max);
+                        !(2..=128).contains(&points.len())
+                            || !in_range
+                            || min_x.abs() > 1e-3
+                            || (max_x - 1.0).abs() > 1e-3
+                    } =>
+                {
+                    return Err("curve editor points are invalid".to_owned());
+                }
                 ViewKind::Svg {
                     width,
                     height,

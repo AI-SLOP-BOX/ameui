@@ -859,6 +859,109 @@ fn curve_json_round_trips_and_editor_matches_schema() {
 }
 
 #[test]
+fn shared_tree_validation_rejects_invalid_gradient_and_curve_trees() {
+    let gradient = View::GradientPicker(
+        view::GradientPickerView::new([
+            view::GradientStop::new(0.0, "#FF6905"),
+            view::GradientStop::new(100.0, "#30D158"),
+        ])
+        .angle(45),
+    )
+    .build()
+    .expect("gradient picker builds")
+    .tree;
+    gradient.validate().expect("built gradient validates");
+
+    let mut single_stop = gradient.clone();
+    let ViewKind::GradientPicker { stops, .. } = &mut single_stop.root.kind else {
+        panic!("expected gradient picker");
+    };
+    stops.truncate(1);
+    assert!(
+        single_stop
+            .validate()
+            .unwrap_err()
+            .contains("gradient picker")
+    );
+
+    let mut bad_angle = gradient.clone();
+    let ViewKind::GradientPicker { angle, .. } = &mut bad_angle.root.kind else {
+        panic!("expected gradient picker");
+    };
+    *angle = 360;
+    assert!(
+        bad_angle
+            .validate()
+            .unwrap_err()
+            .contains("gradient picker")
+    );
+
+    let mut bad_position = gradient.clone();
+    let ViewKind::GradientPicker { stops, .. } = &mut bad_position.root.kind else {
+        panic!("expected gradient picker");
+    };
+    stops[0].position = 101.0;
+    assert!(
+        bad_position
+            .validate()
+            .unwrap_err()
+            .contains("gradient picker")
+    );
+
+    let mut bad_color = gradient.clone();
+    let ViewKind::GradientPicker { stops, .. } = &mut bad_color.root.kind else {
+        panic!("expected gradient picker");
+    };
+    stops[0].color = "orange".to_owned();
+    assert!(
+        bad_color
+            .validate()
+            .unwrap_err()
+            .contains("gradient picker")
+    );
+
+    let curve = View::CurveEditor(view::CurveEditorView::new([
+        view::CurvePoint::new(0.0, 0.0),
+        view::CurvePoint::new(1.0, 1.0),
+    ]))
+    .build()
+    .expect("curve editor builds")
+    .tree;
+    curve.validate().expect("built curve validates");
+
+    let mut unpinned = curve.clone();
+    let ViewKind::CurveEditor { points, .. } = &mut unpinned.root.kind else {
+        panic!("expected curve editor");
+    };
+    points[0].x = 0.1;
+    assert!(unpinned.validate().unwrap_err().contains("curve editor"));
+
+    let mut single_point = curve.clone();
+    let ViewKind::CurveEditor { points, .. } = &mut single_point.root.kind else {
+        panic!("expected curve editor");
+    };
+    points.truncate(1);
+    assert!(
+        single_point
+            .validate()
+            .unwrap_err()
+            .contains("curve editor")
+    );
+
+    let mut out_of_range = curve.clone();
+    let ViewKind::CurveEditor { points, .. } = &mut out_of_range.root.kind else {
+        panic!("expected curve editor");
+    };
+    points[1].y = 1.5;
+    assert!(
+        out_of_range
+            .validate()
+            .unwrap_err()
+            .contains("curve editor")
+    );
+}
+
+#[test]
 fn accessible_live_round_trips_through_the_wire() {
     let tree = View::accessible(
         View::Text("done".into()),

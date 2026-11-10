@@ -506,6 +506,21 @@ pub struct TimelineDragUpdate {
     pub selection_change: Option<(f64, f64)>,
 }
 
+/// Outcome of pressing a timeline: a drag started (with an optional initial
+/// scrub time), or a double-click marker edit that does not start a drag.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TimelinePressOutcome {
+    /// A drag started; `scrub_time` is set when the press also scrubbed the
+    /// playhead.
+    Drag { id: ViewId, scrub_time: Option<f64> },
+    /// Double-click on the ruler's empty tick area: request a new marker at
+    /// `time` (axis units). The host owns the marker list.
+    MarkerAdd { id: ViewId, time: f64 },
+    /// Double-click on an existing marker flag: request removal of the marker
+    /// at `index`. The host owns the marker list.
+    MarkerDelete { id: ViewId, index: usize },
+}
+
 /// Drag interaction mode for a timeline: scrubbing playhead, panning view,
 /// dragging a marker flag, or resizing/moving a loop/selection region.
 #[derive(Clone)]
@@ -1315,6 +1330,9 @@ pub struct WidgetRenderer {
     stepper_bounds: Vec<StepperBounds>,
     timeline_bounds: Vec<TimelineBounds>,
     active_timeline: Option<(crate::view::NodePath, TimelineDragMode)>,
+    /// Last primary press on a timeline `(at, x, y, identity)` for
+    /// double-click marker add/delete detection (500ms / 4px window).
+    last_timeline_press: Option<(Instant, f64, f64, crate::view::NodePath)>,
     date_picker_bounds: Vec<DatePickerBounds>,
     accordion_bounds: Vec<AccordionBounds>,
     pagination_bounds: Vec<PaginationBounds>,
@@ -1536,6 +1554,7 @@ impl Default for WidgetRenderer {
             stepper_bounds: Vec::new(),
             timeline_bounds: Vec::new(),
             active_timeline: None,
+            last_timeline_press: None,
             date_picker_bounds: Vec::new(),
             accordion_bounds: Vec::new(),
             pagination_bounds: Vec::new(),
@@ -3393,14 +3412,15 @@ impl WidgetRenderer {
     /// Starts a timeline drag at the pointer: the ruler scrubs the playhead
     /// (returning the initial time), marker flags and region boundary handles
     /// start edit drags, painted region bands in the track area start move
-    /// drags, and the remaining track area starts a pan (all returning `None`
-    /// for the time).
+    /// drags, and the remaining track area starts a pan. Double-clicking the
+    /// ruler's empty tick area requests a marker add; double-clicking an
+    /// existing marker flag requests its deletion (neither starts a drag).
     pub fn begin_timeline_drag(
         &mut self,
         states: &mut ViewStateStore,
         x: f64,
         y: f64,
-    ) -> Option<(ViewId, Option<f64>)> {
+    ) -> Option<TimelinePressOutcome> {
         let target = self
             .timeline_bounds
             .iter()
@@ -3411,6 +3431,17 @@ impl WidgetRenderer {
                     && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
             })?
             .clone();
+        let now = Instant::now();
+        let is_double_click =
+            self.last_timeline_press
+                .as_ref()
+                .is_some_and(|(at, px, py, identity)| {
+                    *identity == target.identity
+                        && now.saturating_duration_since(*at)
+                            <= std::time::Duration::from_millis(500)
+                        && (x - px) * (x - px) + (y - py) * (y - py) <= 16.0
+                });
+        self.last_timeline_press = Some((now, x, y, target.identity.clone()));
         if y < f64::from(target.y + target.ruler_height) {
             let navigation = self.timeline_navigation(
                 states,
@@ -3435,11 +3466,21 @@ impl WidgetRenderer {
                 }
             }
             if let Some(marker_index) = hit_marker {
+                if is_double_click {
+                    self.last_timeline_press = None;
+                    return Some(TimelinePressOutcome::MarkerDelete {
+                        id: target.id,
+                        index: marker_index,
+                    });
+                }
                 self.active_timeline = Some((
                     target.identity.clone(),
                     TimelineDragMode::MoveMarker { marker_index },
                 ));
-                return Some((target.id, None));
+                return Some(TimelinePressOutcome::Drag {
+                    id: target.id,
+                    scrub_time: None,
+                });
             }
 
             // Hit test loop region boundary handles (start / end edges +- 5px).
@@ -3453,7 +3494,10 @@ impl WidgetRenderer {
                         target.identity.clone(),
                         TimelineDragMode::ResizeLoopStart { current_end: l_end },
                     ));
-                    return Some((target.id, None));
+                    return Some(TimelinePressOutcome::Drag {
+                        id: target.id,
+                        scrub_time: None,
+                    });
                 } else if (x - lx2).abs() <= 5.0 {
                     self.active_timeline = Some((
                         target.identity.clone(),
@@ -3461,7 +3505,10 @@ impl WidgetRenderer {
                             current_start: l_start,
                         },
                     ));
-                    return Some((target.id, None));
+                    return Some(TimelinePressOutcome::Drag {
+                        id: target.id,
+                        scrub_time: None,
+                    });
                 }
             }
 
@@ -3474,7 +3521,10 @@ impl WidgetRenderer {
                         target.identity.clone(),
                         TimelineDragMode::ResizeSelectionStart { current_end: s_end },
                     ));
-                    return Some((target.id, None));
+                    return Some(TimelinePressOutcome::Drag {
+                        id: target.id,
+                        scrub_time: None,
+                    });
                 } else if (x - sx2).abs() <= 5.0 {
                     self.active_timeline = Some((
                         target.identity.clone(),
@@ -3482,13 +3532,27 @@ impl WidgetRenderer {
                             current_start: s_start,
                         },
                     ));
-                    return Some((target.id, None));
+                    return Some(TimelinePressOutcome::Drag {
+                        id: target.id,
+                        scrub_time: None,
+                    });
                 }
             }
 
+            if is_double_click {
+                self.last_timeline_press = None;
+                let time = self.timeline_time_at(states, &target, x);
+                return Some(TimelinePressOutcome::MarkerAdd {
+                    id: target.id,
+                    time,
+                });
+            }
             self.active_timeline = Some((target.identity.clone(), TimelineDragMode::Scrub));
             let time = self.timeline_scrub_to(states, &target, x)?;
-            Some((target.id, Some(time)))
+            Some(TimelinePressOutcome::Drag {
+                id: target.id,
+                scrub_time: Some(time),
+            })
         } else {
             let navigation = self.timeline_navigation(
                 states,
@@ -3516,7 +3580,10 @@ impl WidgetRenderer {
                         target.identity.clone(),
                         TimelineDragMode::ResizeLoopStart { current_end: l_end },
                     ));
-                    return Some((target.id, None));
+                    return Some(TimelinePressOutcome::Drag {
+                        id: target.id,
+                        scrub_time: None,
+                    });
                 } else if (x - lx2).abs() <= 5.0 {
                     self.active_timeline = Some((
                         target.identity.clone(),
@@ -3524,7 +3591,10 @@ impl WidgetRenderer {
                             current_start: l_start,
                         },
                     ));
-                    return Some((target.id, None));
+                    return Some(TimelinePressOutcome::Drag {
+                        id: target.id,
+                        scrub_time: None,
+                    });
                 }
             }
             if let Some((s_start, s_end)) = target.selection {
@@ -3535,7 +3605,10 @@ impl WidgetRenderer {
                         target.identity.clone(),
                         TimelineDragMode::ResizeSelectionStart { current_end: s_end },
                     ));
-                    return Some((target.id, None));
+                    return Some(TimelinePressOutcome::Drag {
+                        id: target.id,
+                        scrub_time: None,
+                    });
                 } else if (x - sx2).abs() <= 5.0 {
                     self.active_timeline = Some((
                         target.identity.clone(),
@@ -3543,7 +3616,10 @@ impl WidgetRenderer {
                             current_start: s_start,
                         },
                     ));
-                    return Some((target.id, None));
+                    return Some(TimelinePressOutcome::Drag {
+                        id: target.id,
+                        scrub_time: None,
+                    });
                 }
             }
             // Selection is painted above the loop band, so its interior wins
@@ -3559,7 +3635,10 @@ impl WidgetRenderer {
                         offset_to_start: time_at_x(x) - s_start,
                     },
                 ));
-                return Some((target.id, None));
+                return Some(TimelinePressOutcome::Drag {
+                    id: target.id,
+                    scrub_time: None,
+                });
             }
             if let Some((l_start, l_end)) = target.loop_region
                 && x > time_to_x(l_start) + 5.0
@@ -3572,7 +3651,10 @@ impl WidgetRenderer {
                         offset_to_start: time_at_x(x) - l_start,
                     },
                 ));
-                return Some((target.id, None));
+                return Some(TimelinePressOutcome::Drag {
+                    id: target.id,
+                    scrub_time: None,
+                });
             }
             self.active_timeline = Some((
                 target.identity.clone(),
@@ -3581,7 +3663,10 @@ impl WidgetRenderer {
                     start_offset: navigation.offset,
                 },
             ));
-            Some((target.id, None))
+            Some(TimelinePressOutcome::Drag {
+                id: target.id,
+                scrub_time: None,
+            })
         }
     }
 
@@ -7102,16 +7187,31 @@ fn contains_timeline(bounds: &TimelineBounds, x: f64, y: f64) -> bool {
         && y < f64::from(bounds.y + bounds.height)
 }
 
-/// The ruler's major tick interval: the smallest step whose label fits at
-/// the current zoom. Shared by the renderer and keyboard stepping so arrow
-/// keys move exactly one rendered subdivision.
-/// Ranks commands against a query. Empty queries keep declaration order.
-/// Scoring prefers prefix matches, then substrings, then in-order
-/// subsequence (fuzzy) matches; matches inside the hint rank last.
-pub(crate) fn palette_filter(commands: &[crate::view::CommandEntry], query: &str) -> Vec<usize> {
+/// Ranks commands against a query. Empty queries list recently activated
+/// commands first (most recent first, skipping ids no longer present), then
+/// the rest in declaration order. Scoring prefers prefix matches, then
+/// substrings, then in-order subsequence (fuzzy) matches; matches inside the
+/// hint rank last.
+pub(crate) fn palette_filter(
+    commands: &[crate::view::CommandEntry],
+    query: &str,
+    recent: &[String],
+) -> Vec<usize> {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
-        return (0..commands.len()).collect();
+        let mut ranked: Vec<usize> = Vec::with_capacity(commands.len());
+        for id in recent {
+            if let Some(index) = commands.iter().position(|command| command.id == *id)
+                && !ranked.contains(&index)
+            {
+                ranked.push(index);
+            }
+        }
+        let rest: Vec<usize> = (0..commands.len())
+            .filter(|index| !ranked.contains(index))
+            .collect();
+        ranked.extend(rest);
+        return ranked;
     }
     let mut scored: Vec<(f64, usize)> = commands
         .iter()
@@ -7244,6 +7344,8 @@ pub(crate) fn font_picker_families(font_system: &FontSystem) -> Vec<String> {
 pub(crate) const PALETTE_QUERY_ROW_HEIGHT: f32 = 44.0;
 pub(crate) const PALETTE_ROW_HEIGHT: f32 = 32.0;
 pub(crate) const PALETTE_MAX_ROWS: usize = 8;
+/// The number of recently activated command ids a palette remembers.
+pub(crate) const PALETTE_RECENT_LIMIT: usize = 32;
 
 /// Returns whether every character of `needle` appears in `haystack` in
 /// order (a fuzzy subsequence match used by command palette filtering).

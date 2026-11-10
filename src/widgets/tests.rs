@@ -2569,21 +2569,66 @@ fn command_palette_filter_ranks_prefixes_then_subsequences() {
         CommandEntry::new("b", "Save Project"),
         CommandEntry::new("c", "Open Recent"),
     ];
-    // Empty queries keep declaration order.
-    assert_eq!(crate::widgets::palette_filter(&commands, ""), vec![0, 1, 2]);
-    // Prefix matches win over later substring matches.
-    assert_eq!(crate::widgets::palette_filter(&commands, "open"), vec![2]);
-    // Fuzzy subsequence matches still find the command.
-    assert_eq!(crate::widgets::palette_filter(&commands, "svprj"), vec![1]);
-    // Whitespace is trimmed, and misses return nothing.
+    // Empty queries without history keep declaration order.
     assert_eq!(
-        crate::widgets::palette_filter(&commands, "  save "),
+        crate::widgets::palette_filter(&commands, "", &[]),
+        vec![0, 1, 2]
+    );
+    // Prefix matches win over later substring matches.
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "open", &[]),
+        vec![2]
+    );
+    // Fuzzy subsequence matches still find the command.
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "svprj", &[]),
         vec![1]
     );
-    assert!(crate::widgets::palette_filter(&commands, "zzz").is_empty());
+    // Whitespace is trimmed, and misses return nothing.
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "  save ", &[]),
+        vec![1]
+    );
+    assert!(crate::widgets::palette_filter(&commands, "zzz", &[]).is_empty());
     // Hints match last.
     let hinted = [CommandEntry::new("a", "Render").with_hint("⌘R")];
-    assert_eq!(crate::widgets::palette_filter(&hinted, "r"), vec![0]);
+    assert_eq!(crate::widgets::palette_filter(&hinted, "r", &[]), vec![0]);
+}
+
+#[test]
+fn command_palette_filter_empty_query_prefers_recent_commands() {
+    use crate::view::CommandEntry;
+    let commands = [
+        CommandEntry::new("a", "Export Render"),
+        CommandEntry::new("b", "Save Project"),
+        CommandEntry::new("c", "Open Recent"),
+    ];
+    let recent = vec!["c".to_owned(), "a".to_owned()];
+    // Recently used commands lead, the rest keep declaration order.
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "", &recent),
+        vec![2, 0, 1]
+    );
+    // Unknown and duplicate history ids are ignored.
+    let noisy = vec![
+        "gone".to_owned(),
+        "b".to_owned(),
+        "b".to_owned(),
+        "c".to_owned(),
+    ];
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "", &noisy),
+        vec![1, 2, 0]
+    );
+    // Typed queries keep pure fuzzy scoring, untouched by history.
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "open", &recent),
+        vec![2]
+    );
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "e", &recent),
+        vec![0, 2, 1]
+    );
 }
 
 #[test]

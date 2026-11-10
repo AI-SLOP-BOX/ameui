@@ -119,7 +119,7 @@ impl NavigationDemo {
             children: vec![
                 View::Title("Navigation history".to_owned()),
                 View::Caption(
-                    "Pages slide in from the direction of the history change.".to_owned(),
+                    "Pages cross-fade while keeping their keyed layout slots.".to_owned(),
                 ),
                 View::HStack(breadcrumbs),
                 View::Title(route.title()),
@@ -132,54 +132,34 @@ impl NavigationDemo {
         }
     }
 
-    fn view_for_width(&mut self, width: u32) -> View {
+    fn transition_view(&mut self) -> View {
         let history = self.history.get();
         let current_index = history.current_index();
-        let animation = ame_ui::view::Easing::EaseOut;
-        let pages = if let Some(outgoing_index) = history
+        let easing = ame_ui::view::Easing::EaseOut;
+        let mut pages = Vec::new();
+        if let Some(outgoing_index) = history
             .transition_from_index()
             .filter(|index| *index != current_index)
         {
-            let (outgoing_offset, incoming_offset) = history.transition_direction().offsets(width);
-            vec![
-                (
-                    StableKey::from(
-                        history
-                            .entry_identity(outgoing_index)
-                            .expect("outgoing history entry has an identity"),
-                    ),
-                    self.page_view(&history, outgoing_index).navigation_page(
-                        false,
-                        outgoing_offset,
-                        240,
-                        animation,
-                    ),
-                ),
-                (
-                    StableKey::from(
-                        history
-                            .entry_identity(current_index)
-                            .expect("current history entry has an identity"),
-                    ),
-                    self.page_view(&history, current_index).navigation_page(
-                        true,
-                        incoming_offset,
-                        240,
-                        animation,
-                    ),
-                ),
-            ]
-        } else {
-            vec![(
+            pages.push((
                 StableKey::from(
                     history
-                        .entry_identity(current_index)
-                        .expect("current history entry has an identity"),
+                        .entry_identity(outgoing_index)
+                        .expect("outgoing history entry has an identity"),
                 ),
-                self.page_view(&history, current_index)
-                    .navigation_page(true, 0, 240, animation),
-            )]
-        };
+                self.page_view(&history, outgoing_index)
+                    .navigation_page(false, 0, 240, easing),
+            ));
+        }
+        pages.push((
+            StableKey::from(
+                history
+                    .entry_identity(current_index)
+                    .expect("current history entry has an identity"),
+            ),
+            self.page_view(&history, current_index)
+                .navigation_page(true, 0, 240, easing),
+        ));
         View::keyed_zstack(pages)
     }
 }
@@ -205,7 +185,7 @@ impl App for NavigationDemo {
     }
 
     fn view(&mut self) -> View {
-        self.view_for_width(760)
+        self.transition_view()
     }
 }
 
@@ -282,63 +262,58 @@ mod tests {
     }
 
     #[test]
-    fn example_keeps_keyed_outgoing_page_and_animates_incoming_page() {
+    fn example_keeps_keyed_outgoing_page_and_fades_in_incoming_page() {
         let context = StateContext::default();
         let mut app = create_app(&context);
         let first = app.view().build().expect("initial page builds").tree;
-        let home_identity = first.root.children[0].identity.clone();
+        // keyed_zstack wraps each page in a ForEach slot; the keyed page node
+        // inside it carries the stable history identity and the fade wrapper.
+        let home_page = &first.root.children[0].children[0];
+        let home_identity = home_page.identity.clone();
+        assert!(matches!(
+            home_page.kind,
+            ViewKind::Opacity {
+                opacity,
+                animation: Some(_),
+            } if opacity == 1.0
+        ));
         invoke_action(&mut app, "navigation.open_projects");
 
         let pushed = app.view().build().expect("transition pages build").tree;
         assert_eq!(pushed.root.children.len(), 2);
-        assert_eq!(pushed.root.children[0].identity, home_identity);
+        let outgoing = &pushed.root.children[0].children[0];
+        let incoming = &pushed.root.children[1].children[0];
+        assert_eq!(outgoing.identity, home_identity);
         assert!(matches!(
-            pushed.root.children[0].kind,
-            ViewKind::IgnorePointer { ignoring: true }
+            outgoing.kind,
+            ViewKind::Opacity {
+                opacity,
+                animation: Some(spec),
+            } if opacity == 0.0 && spec.duration_ms == 240
         ));
         assert!(matches!(
-            pushed.root.children[0].children[0].kind,
-            ViewKind::Offset {
-                x: -760,
-                initial_x: Some(0),
-                ..
-            }
-        ));
-        assert!(matches!(
-            pushed.root.children[1].kind,
-            ViewKind::IgnorePointer { ignoring: false }
-        ));
-        assert!(matches!(
-            pushed.root.children[1].children[0].kind,
-            ViewKind::Offset {
-                x: 0,
-                initial_x: Some(760),
-                ..
-            }
+            incoming.kind,
+            ViewKind::Opacity {
+                opacity,
+                animation: Some(_),
+            } if opacity == 1.0
         ));
 
         invoke_action(&mut app, "navigation.back");
         let popped = app.view().build().expect("back transition builds").tree;
+        assert_eq!(popped.root.children.len(), 2);
         assert!(matches!(
             popped.root.children[0].children[0].kind,
-            ViewKind::Offset {
-                x: 760,
-                initial_x: Some(0),
-                ..
-            }
+            ViewKind::Opacity { opacity, .. } if opacity == 0.0
         ));
         assert!(matches!(
             popped.root.children[1].children[0].kind,
-            ViewKind::Offset {
-                x: 0,
-                initial_x: Some(-760),
-                ..
-            }
+            ViewKind::Opacity { opacity, .. } if opacity == 1.0
         ));
     }
 
     #[test]
-    fn example_transition_offsets_follow_the_current_viewport_width() {
+    fn example_transition_pages_fade_at_any_viewport_width() {
         let context = StateContext::default();
         let app = create_app(&context);
         app.history.update(|history| history.push(Route::Projects));
@@ -358,13 +333,14 @@ mod tests {
                     .expect("resized navigation transition rebuilds");
             }
             let tree = harness.tree();
+            assert_eq!(tree.root.children.len(), 2);
             assert!(matches!(
                 tree.root.children[0].children[0].kind,
-                ViewKind::Offset { x, .. } if x == -(width as i32)
+                ViewKind::Opacity { opacity, .. } if opacity == 0.0
             ));
             assert!(matches!(
                 tree.root.children[1].children[0].kind,
-                ViewKind::Offset { initial_x: Some(x), .. } if x == width as i32
+                ViewKind::Opacity { opacity, .. } if opacity == 1.0
             ));
         }
     }

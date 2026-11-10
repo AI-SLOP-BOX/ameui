@@ -6251,13 +6251,13 @@ impl WidgetRenderer {
                 let state = states
                     .state_for(&node.identity, crate::view::CommandPaletteState::default())
                     .ok();
-                let (query, selected) = state
+                let (query, selected, recent) = state
                     .map(|state| {
                         let value = state.get();
-                        (value.query, value.selected)
+                        (value.query, value.selected, value.recent)
                     })
                     .unwrap_or_default();
-                let filtered = crate::widgets::palette_filter(commands, &query);
+                let filtered = crate::widgets::palette_filter(commands, &query, &recent);
                 let rows_area = height - crate::widgets::PALETTE_QUERY_ROW_HEIGHT - 12.0;
                 let visible_rows = ((rows_area / crate::widgets::PALETTE_ROW_HEIGHT).floor()
                     as usize)
