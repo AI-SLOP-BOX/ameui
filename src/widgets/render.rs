@@ -4299,5 +4299,7 @@ pub(super) use drop_preview::paint_drop_preview;
 
 #[path = "render/diagnostics.rs"]
 pub(crate) mod diagnostics;
+
+#[path = "render/diff.rs"]
 pub(super) mod diff;
 pub use diagnostics::TextRasterDiagnostics;
