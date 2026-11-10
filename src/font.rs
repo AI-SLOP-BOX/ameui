@@ -88,16 +88,16 @@ impl FontRegistry {
             return Err(FontRegistrationError::EmptyData);
         }
 
-        // Build the face list from a database that contains only the
-        // submitted data. `FontSystem::new()` scans system fonts, which would
-        // make an unreadable file appear registered on hosts that have fonts.
-        let mut database = cosmic_text::fontdb::Database::new();
-        database.load_font_data(data.to_vec());
-        let font_system =
-            cosmic_text::FontSystem::new_with_locale_and_db("en".to_owned(), database);
+        // Build the face list from an isolated Fontique collection that contains only
+        // the submitted data so that unreadable files fail immediately.
+        let mut collection =
+            parley::fontique::Collection::new(parley::fontique::CollectionOptions::default());
+        let font_infos = collection.register_fonts(data.to_vec().into(), None);
         let mut families = BTreeSet::new();
-        for face in font_system.db().faces() {
-            families.extend(face.families.iter().map(|(family, _)| family.clone()));
+        for (family_id, _) in font_infos {
+            if let Some(name) = collection.family_name(family_id) {
+                families.insert(name.to_owned());
+            }
         }
         if families.is_empty() {
             return Err(FontRegistrationError::NoReadableFaces);
