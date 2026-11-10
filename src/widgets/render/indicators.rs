@@ -2,15 +2,20 @@ use super::*;
 use crate::layout::LayoutBox;
 
 impl WidgetRenderer {
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_interactive_indicators(
         &mut self,
         scene: &mut Scene,
+        layout: &LayoutTree,
         node: &ViewNode,
         bounds: &LayoutBox,
         x: f32,
         y: f32,
         states: &mut ViewStateStore,
         theme: &Theme,
+        assets: &AssetStore,
+        state_context: &StateContext,
+        canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<bool, String> {
         match &node.kind {
             ViewKind::DatePicker { date, action_id: _ } => {

@@ -1887,7 +1887,19 @@ impl WidgetRenderer {
             | ViewKind::Pagination { .. }
             | ViewKind::Accordion { .. }
             | ViewKind::ColorPicker { .. } => {
-                self.paint_interactive_indicators(scene, node, &bounds, x, y, states, theme)?;
+                self.paint_interactive_indicators(
+                    scene,
+                    layout,
+                    node,
+                    &bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                )?;
             }
             ViewKind::Slider { .. }
             | ViewKind::GradientPicker { .. }
