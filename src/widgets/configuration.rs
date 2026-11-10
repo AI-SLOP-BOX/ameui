@@ -56,13 +56,17 @@ impl WidgetRenderer {
         }
         let faces_before = self.font_system.db().faces().count();
         self.font_system.db_mut().load_font_data(data.to_vec());
+        let font_infos = self
+            .parley_font_cx
+            .collection
+            .register_fonts(data.to_vec().into(), None);
         let faces_loaded = self
             .font_system
             .db()
             .faces()
             .count()
             .saturating_sub(faces_before);
-        if faces_loaded == 0 {
+        if faces_loaded == 0 && font_infos.is_empty() {
             return Err("font data contains no readable font faces".to_owned());
         }
         self.text_measurements.clear();

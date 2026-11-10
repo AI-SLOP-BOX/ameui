@@ -1280,6 +1280,8 @@ pub struct WidgetRenderer {
     max_content_width: Option<f32>,
     font_system: FontSystem,
     swash_cache: SwashCache,
+    parley_font_cx: parley::FontContext,
+    parley_layout_cx: parley::LayoutContext<[u8; 4]>,
     button_bounds: Vec<ButtonBounds>,
     card_bounds: Vec<CardBounds>,
     button_hit_index: ButtonHitIndex,
@@ -1506,6 +1508,8 @@ impl Default for WidgetRenderer {
             max_content_width: Some(1240.0),
             font_system: FontSystem::new(),
             swash_cache: SwashCache::new(),
+            parley_font_cx: parley::FontContext::default(),
+            parley_layout_cx: parley::LayoutContext::new(),
             button_bounds: Vec::new(),
             card_bounds: Vec::new(),
             button_hit_index: ButtonHitIndex::default(),
@@ -3120,8 +3124,12 @@ impl WidgetRenderer {
         }
         let before = self.font_system.db().faces().count();
         self.font_system.db_mut().load_font_data(data.to_vec());
+        let font_infos = self
+            .parley_font_cx
+            .collection
+            .register_fonts(data.to_vec().into(), None);
         let loaded = self.font_system.db().faces().count().saturating_sub(before);
-        if loaded == 0 {
+        if loaded == 0 && font_infos.is_empty() {
             return Err("font data contains no readable font faces".to_owned());
         }
         self.text_measurements.clear();
