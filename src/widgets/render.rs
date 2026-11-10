@@ -2062,7 +2062,9 @@ impl WidgetRenderer {
                     canvas,
                 )?;
             }
-            ViewKind::Checkbox { .. } | ViewKind::TextField { .. } => {
+            ViewKind::Checkbox { .. }
+            | ViewKind::TextField { .. }
+            | ViewKind::TextArea { .. } => {
                 self.paint_input_controls(scene, node, &bounds, x, y, states, theme)?;
             }
             ViewKind::TableColumnTrack { .. } => {}

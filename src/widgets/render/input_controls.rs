@@ -169,7 +169,6 @@ impl WidgetRenderer {
             }
             ViewKind::TextField {
                 value, placeholder, ..
-                Ok(true)
             }
             | ViewKind::TextArea {
                 value, placeholder, ..
