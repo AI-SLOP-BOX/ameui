@@ -154,14 +154,6 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
     }
 }
 
-fn cosmic_weight(weight: TextWeight) -> Weight {
-    match weight {
-        TextWeight::Regular => Weight::NORMAL,
-        TextWeight::Medium => Weight::MEDIUM,
-        TextWeight::Semibold => Weight::SEMIBOLD,
-        TextWeight::Bold => Weight::BOLD,
-    }
-}
 
 impl WidgetRenderer {
     pub(super) fn finalize_responsive_branches(
@@ -2368,6 +2360,7 @@ impl WidgetRenderer {
         self.measure_text_weighted(text, font_size, TextWeight::Regular)
     }
 
+    #[allow(dead_code)]
     pub(super) fn fit_text_with_overflow(
         &mut self,
         text: &str,

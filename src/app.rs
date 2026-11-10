@@ -654,6 +654,7 @@ pub(crate) fn measure_canvas_text(
 /// using the same shaping as `rasterize_canvas_text`. Binary-searches char
 /// boundaries for the longest fitting prefix; returns the text unchanged
 /// when it fits and at least `…` when even the ellipsis alone is too wide.
+#[allow(dead_code)]
 pub(crate) fn elide_canvas_text(
     text: &str,
     max_width_px: f32,

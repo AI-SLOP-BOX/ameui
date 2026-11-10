@@ -144,6 +144,7 @@ impl TaskControl {
     }
 
     fn advance_revision(&self) {
+        #[allow(deprecated)]
         let _ = self
             .revision
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |revision| {
