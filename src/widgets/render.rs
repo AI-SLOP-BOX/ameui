@@ -2666,20 +2666,26 @@ impl WidgetRenderer {
             return *size;
         }
         let font_family = self.font_family.clone();
-        let attrs = ui_font_attrs_with(font_family.as_deref()).weight(cosmic_weight(weight));
-        let mut buffer = Buffer::new(
-            &mut self.font_system,
-            Metrics::new(font_size, font_size * 1.35),
-        );
-        buffer.set_size(Some(width), None);
-        buffer.set_wrap(Wrap::WordOrGlyph);
-        buffer.set_text(text, &attrs, Shaping::Advanced, None);
-        let height = buffer
-            .borrow_with(&mut self.font_system)
-            .layout_runs()
-            .map(|run| run.line_height)
-            .sum::<f32>()
-            .max(font_size * 1.35);
+        let mut builder = self
+            .parley_layout_cx
+            .ranged_builder(&mut self.parley_font_cx, text, 1.0, true);
+        if let Some(family_name) = font_family.as_deref() {
+            builder.push_default(parley::style::FontFamily::named(family_name));
+        } else {
+            builder.push_default(parley::style::FontFamily::named(
+                crate::widgets::DEFAULT_UI_FONT_FAMILY,
+            ));
+        }
+        builder.push_default(parley::style::StyleProperty::FontSize(font_size));
+        builder.push_default(parley::style::FontWeight::new(match weight {
+            TextWeight::Regular => 400.0,
+            TextWeight::Medium => 500.0,
+            TextWeight::Semibold => 600.0,
+            TextWeight::Bold => 700.0,
+        }));
+        let mut layout = builder.build(text);
+        layout.break_all_lines(Some(width));
+        let height = (font_size * 1.35).max(layout.height());
         let measured = (width, height);
         self.cache_text_measurement(key, measured);
         measured
