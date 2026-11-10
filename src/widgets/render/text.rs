@@ -1,0 +1,388 @@
+use super::*;
+use cosmic_text::{
+    Attrs, Buffer, Color as TextColor, Ellipsize, EllipsizeHeightLimit, Family, Metrics, Scroll,
+    Shaping, Style as TextStyle, UnderlineStyle, Weight, Wrap,
+};
+use std::sync::Arc;
+use vello::kurbo::Affine;
+use vello::peniko::{Blob, Color, ImageBrush, ImageData, ImageFormat};
+use vello::peniko::ImageAlphaType;
+use vello::Scene;
+
+impl WidgetRenderer {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn draw_text(
+        &mut self,
+        scene: &mut Scene,
+        text: &str,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        font_size: f32,
+        color: Color,
+        wrap: Wrap,
+    ) {
+        let spans = [TextSpan {
+            text: text.to_owned(),
+            style: TextSpanStyle::Plain,
+            role: None,
+            target: None,
+            letter_spacing: None,
+            font_family: None,
+            font_scale_per_mille: None,
+        }];
+        // Ordinary labels should signal hidden overflow instead of silently
+        // ending mid-word; scrollable editors use the separate non-ellipsized path.
+        self.draw_styled_text_with_scroll(
+            scene,
+            &spans,
+            x,
+            y,
+            width,
+            height,
+            font_size,
+            color,
+            wrap,
+            Scroll::default(),
+            None,
+            Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+                height * self.scale_factor,
+            ))),
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn draw_text_with_scroll(
+        &mut self,
+        scene: &mut Scene,
+        text: &str,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        font_size: f32,
+        color: Color,
+        wrap: Wrap,
+        scroll: Scroll,
+    ) {
+        let spans = [TextSpan {
+            text: text.to_owned(),
+            style: TextSpanStyle::Plain,
+            role: None,
+            target: None,
+            letter_spacing: None,
+            font_family: None,
+            font_scale_per_mille: None,
+        }];
+        self.draw_styled_text_with_scroll(
+            scene, &spans, x, y, width, height, font_size, color, wrap, scroll, None, None,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn draw_markdown(
+        &mut self,
+        scene: &mut Scene,
+        spans: &[TextSpan],
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        font_size: f32,
+        theme: &Theme,
+    ) {
+        self.draw_styled_text_with_scroll(
+            scene,
+            spans,
+            x,
+            y,
+            width,
+            height,
+            font_size,
+            theme.text,
+            Wrap::WordOrGlyph,
+            Scroll::default(),
+            Some(theme),
+            Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+                height * self.scale_factor,
+            ))),
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn draw_styled_text_with_scroll(
+        &mut self,
+        scene: &mut Scene,
+        spans: &[TextSpan],
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        font_size: f32,
+        color: Color,
+        wrap: Wrap,
+        scroll: Scroll,
+        theme: Option<&Theme>,
+        ellipsize: Option<Ellipsize>,
+    ) {
+        let profiled_spans = self
+            .font_profile
+            .as_ref()
+            .map(|profile| font_profile_spans(spans, profile));
+        let spans = profiled_spans.as_deref().unwrap_or(spans);
+        let mut signature = markdown_cache_signature(spans);
+        if let Some(font) = self.font_family.as_deref() {
+            signature.push_str("|font:");
+            signature.push_str(font);
+        }
+        if let Some(theme) = theme {
+            let accent = theme.accent.to_rgba8();
+            let secondary = theme.secondary_text.to_rgba8();
+            signature.push_str(&format!(
+                "|theme:{},{},{},{}:{},{},{},{}",
+                accent.r,
+                accent.g,
+                accent.b,
+                accent.a,
+                secondary.r,
+                secondary.g,
+                secondary.b,
+                secondary.a,
+            ));
+        }
+        if let Some(ellipsize) = ellipsize {
+            // Text raster cache entries must distinguish clipping from each
+            // ellipsis mode; otherwise a prior plain draw can hide the mode change.
+            signature.push_str(&format!("|ellipsize:{ellipsize:?}"));
+        }
+        let scale_factor = self.scale_factor;
+        // Text is rasterized into a physical-pixel image before being placed
+        // in the vector scene. Keep its origin on the same physical pixel
+        // grid so fractional logical layout changes do not make glyph edges
+        // pulse between adjacent coverage patterns while scrolling.
+        let x = snap_to_physical_pixel(x, scale_factor);
+        let y = snap_to_physical_pixel(y, scale_factor);
+        let scaled_font_size = (font_size * scale_factor).round().max(1.0);
+        let rgba = color.to_rgba8();
+        let raster_width = (width * scale_factor).ceil().max(1.0) as u32;
+        let raster_height = (height * scale_factor).ceil().max(scaled_font_size) as u32;
+        let wrap_key = match wrap {
+            Wrap::None => 0,
+            Wrap::Glyph => 1,
+            Wrap::Word => 2,
+            Wrap::WordOrGlyph => 3,
+        };
+        let image_key = TextImageKey {
+            text: signature.clone(),
+            font_size: scaled_font_size as u32,
+            width: raster_width,
+            height: raster_height,
+            color: [rgba.r, rgba.g, rgba.b, rgba.a],
+            wrap: wrap_key,
+            scroll_line: scroll.line,
+            scroll_vertical: scroll.vertical.to_bits(),
+            scroll_horizontal: scroll.horizontal.to_bits(),
+        };
+        if let Some(image) = self.text_images.get(&image_key).cloned() {
+            self.text_image_clock = self.text_image_clock.wrapping_add(1);
+            self.text_image_recency
+                .insert(image_key.clone(), self.text_image_clock);
+            scene.draw_image(
+                &ImageBrush::new(image),
+                Affine::translate((f64::from(x), f64::from(y)))
+                    * Affine::scale(1.0 / f64::from(scale_factor)),
+            );
+            return;
+        }
+        let key = (signature, scaled_font_size as u32);
+        self.touch_text_buffer(&key);
+        let font_family = self.font_family.clone();
+        let Self {
+            font_system,
+            swash_cache,
+            text_buffers,
+            ..
+        } = self;
+        fn attrs_for_span<'a>(
+            span: &'a TextSpan,
+            fallback_family: Option<&'a str>,
+            theme: Option<&Theme>,
+            scale_factor: f32,
+            font_size: f32,
+        ) -> Attrs<'a> {
+            let mut attrs = ui_font_attrs_with(span.font_family.as_deref().or(fallback_family))
+                .letter_spacing(span.letter_spacing.unwrap_or(0) as f32 * scale_factor);
+            let role_font_size = span.role.map(|role| match role {
+                TextRole::Title => {
+                    theme.map_or(font_size, |theme| theme.title_font_size * scale_factor)
+                }
+                TextRole::Caption => {
+                    theme.map_or(font_size, |theme| theme.caption_font_size * scale_factor)
+                }
+                TextRole::Body | TextRole::Low | TextRole::Accent => font_size,
+            });
+            let run_font_size = role_font_size.unwrap_or(font_size)
+                * f32::from(span.font_scale_per_mille.unwrap_or(1000))
+                / 1000.0;
+            if span.role.is_some() || span.font_scale_per_mille.is_some() {
+                // Scale glyphs per script while retaining the shared line box,
+                // so mixed Latin/CJK runs stay baseline-aligned.
+                attrs = attrs.metrics(Metrics::new(
+                    run_font_size,
+                    role_font_size.unwrap_or(font_size) * 1.35,
+                ));
+            }
+            if let (Some(role), Some(theme)) = (span.role, theme) {
+                let color = match role {
+                    TextRole::Body | TextRole::Title => theme.text,
+                    TextRole::Caption => theme.secondary_text,
+                    TextRole::Low => theme.placeholder_text,
+                    TextRole::Accent => theme.accent,
+                }
+                .to_rgba8();
+                attrs = attrs.color(TextColor::rgba(color.r, color.g, color.b, color.a));
+            }
+            match span.style {
+                TextSpanStyle::Plain => {}
+                TextSpanStyle::Medium => attrs = attrs.weight(Weight::MEDIUM),
+                TextSpanStyle::Semibold => attrs = attrs.weight(Weight::SEMIBOLD),
+                TextSpanStyle::Strong => attrs = attrs.weight(Weight::BOLD),
+                TextSpanStyle::Emphasis => attrs = attrs.style(TextStyle::Italic),
+                TextSpanStyle::Underline => attrs = attrs.underline(UnderlineStyle::Single),
+                TextSpanStyle::EmphasisUnderline => {
+                    attrs = attrs
+                        .style(TextStyle::Italic)
+                        .underline(UnderlineStyle::Single)
+                }
+                TextSpanStyle::Code => attrs = attrs.family(Family::Monospace),
+                TextSpanStyle::Link => {
+                    if let Some(theme) = theme {
+                        let color = theme.accent.to_rgba8();
+                        attrs = attrs
+                            .color(TextColor::rgba(color.r, color.g, color.b, color.a))
+                            .underline(UnderlineStyle::Single);
+                    } else {
+                        attrs = attrs.underline(UnderlineStyle::Single);
+                    }
+                }
+            }
+            if span.style == TextSpanStyle::Code
+                && let Some(theme) = theme
+            {
+                let color = theme.secondary_text.to_rgba8();
+                attrs = attrs.color(TextColor::rgba(color.r, color.g, color.b, color.a));
+            }
+            attrs
+        }
+        let buffer = text_buffers.entry(key).or_insert_with(|| {
+            let mut buffer = Buffer::new(
+                font_system,
+                Metrics::new(scaled_font_size, scaled_font_size * 1.35),
+            );
+            let default_attrs = ui_font_attrs_with(font_family.as_deref());
+            let rich_spans = spans
+                .iter()
+                .map(|span| {
+                    (
+                        span.text.as_str(),
+                        attrs_for_span(
+                            span,
+                            font_family.as_deref(),
+                            theme,
+                            scale_factor,
+                            scaled_font_size,
+                        ),
+                    )
+                })
+                .collect::<Vec<_>>();
+            buffer.set_rich_text(rich_spans, &default_attrs, Shaping::Advanced, None);
+            buffer
+        });
+        buffer.set_size(
+            Some((width * scale_factor).max(1.0)),
+            Some((height * scale_factor).max(scaled_font_size)),
+        );
+        buffer.set_wrap(wrap);
+        buffer.set_ellipsize(ellipsize.unwrap_or(Ellipsize::None));
+        buffer.set_scroll(scroll);
+        let mut pixels = vec![0; (raster_width * raster_height * 4) as usize];
+        buffer.draw(
+            font_system,
+            swash_cache,
+            TextColor::rgba(rgba.r, rgba.g, rgba.b, rgba.a),
+            |pixel_x, pixel_y, glyph_width, glyph_height, pixel_color| {
+                let [r, g, b, a] = pixel_color.as_rgba();
+                for dy in 0..glyph_height {
+                    for dx in 0..glyph_width {
+                        let target_x = pixel_x + dx as i32;
+                        let target_y = pixel_y + dy as i32;
+                        if target_x < 0
+                            || target_y < 0
+                            || target_x >= raster_width as i32
+                            || target_y >= raster_height as i32
+                        {
+                            continue;
+                        }
+                        let offset =
+                            ((target_y as u32 * raster_width + target_x as u32) * 4) as usize;
+                        if a >= pixels[offset + 3] {
+                            pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
+                        }
+                    }
+                }
+            },
+        );
+        let image = ImageData {
+            data: Blob::new(Arc::new(pixels.into_boxed_slice())),
+            format: ImageFormat::Rgba8,
+            alpha_type: ImageAlphaType::Alpha,
+            width: raster_width,
+            height: raster_height,
+        };
+        let image_bytes = (raster_width as usize)
+            .saturating_mul(raster_height as usize)
+            .saturating_mul(4);
+        const TEXT_IMAGE_CACHE_LIMIT_BYTES: usize = 16 * 1024 * 1024;
+        if image_bytes <= TEXT_IMAGE_CACHE_LIMIT_BYTES {
+            while self.text_image_cache_bytes.saturating_add(image_bytes)
+                > TEXT_IMAGE_CACHE_LIMIT_BYTES
+            {
+                let Some(oldest) = self
+                    .text_image_recency
+                    .iter()
+                    .min_by_key(|(_, used_at)| *used_at)
+                    .map(|(key, _)| key.clone())
+                else {
+                    break;
+                };
+                self.text_image_recency.remove(&oldest);
+                if self.text_images.remove(&oldest).is_some() {
+                    self.text_image_cache_bytes = self.text_image_cache_bytes.saturating_sub(
+                        (oldest.width as usize)
+                            .saturating_mul(oldest.height as usize)
+                            .saturating_mul(4),
+                    );
+                }
+            }
+            self.text_image_cache_bytes = self.text_image_cache_bytes.saturating_add(image_bytes);
+            self.text_image_clock = self.text_image_clock.wrapping_add(1);
+            self.text_image_recency
+                .insert(image_key.clone(), self.text_image_clock);
+            self.text_images.insert(image_key, image.clone());
+        }
+        scene.draw_image(
+            &ImageBrush::new(image),
+            Affine::translate((f64::from(x), f64::from(y)))
+                * Affine::scale(1.0 / f64::from(scale_factor)),
+        );
+    }
+}
+
+pub(crate) fn snap_to_physical_pixel(logical: f32, scale_factor: f32) -> f32 {
+    if logical.is_finite() && scale_factor.is_finite() && scale_factor > 0.0 {
+        (logical * scale_factor).round() / scale_factor
+    } else {
+        logical
+    }
+}
