@@ -1,6 +1,6 @@
 use super::*;
 
-fn button_pressed_path(path: &crate::view::NodePath) -> crate::view::NodePath {
+pub(super) fn button_pressed_path(path: &crate::view::NodePath) -> crate::view::NodePath {
     let mut pressed_path = path.clone();
     pressed_path
         .segments
