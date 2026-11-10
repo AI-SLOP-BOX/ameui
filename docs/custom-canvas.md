@@ -140,6 +140,11 @@ focus routing. Those are separate from ordinary Canvas texture embedding.
   the line box); `CanvasContext::measure_text` returns the shaped `(width,
   height)` in logical pixels. Both accept an optional font family (`None` =
   the default UI font) and see fonts registered through `App::font_data`.
+- `CanvasContext::elide_text_with_overflow` computes string elision under width
+  constraints using `TextOverflow` modes (`Visible`, `Clip`, `Ellipsis`,
+  `StartEllipsis`, `CenterEllipsis`).
+- `CanvasContext::draw_text_in_rect_with_overflow` rasterizes single-line text
+  fitted into a target bounding rect with overflow trimming.
 - The host may return whether it consumed an event so normal Ame controls do
   not also activate underneath the canvas.
 - Canvas accessibility: wrap the slot in `View::accessible(child, role,
