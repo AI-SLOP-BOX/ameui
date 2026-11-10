@@ -2590,3 +2590,41 @@ app Files {{
     );
     std::fs::remove_dir_all(&directory).ok();
 }
+
+#[test]
+fn text_overflow_modes_and_canvas_elision() {
+    use ame_ui::view::TextOverflow;
+    use ame_ui::widgets::WidgetRenderer;
+
+    let mut renderer = WidgetRenderer::new();
+    let text = "The quick brown fox jumps over the lazy dog";
+    let font_size = 14.0;
+    let full_width = renderer.measure_text(text, font_size).0;
+    let half_width = full_width / 2.0;
+
+    // Visible keeps the whole text unchanged
+    let visible = renderer.fit_text_with_overflow(text, half_width, font_size, TextOverflow::Visible);
+    assert_eq!(visible, text);
+
+    // Clip slices to the boundary without an ellipsis
+    let clip = renderer.fit_text_with_overflow(text, half_width, font_size, TextOverflow::Clip);
+    assert!(!clip.contains('…'));
+    assert!(renderer.measure_text(&clip, font_size).0 <= half_width);
+
+    // Ellipsis appends '…' at the trailing end
+    let ellipsis = renderer.fit_text_with_overflow(text, half_width, font_size, TextOverflow::Ellipsis);
+    assert!(ellipsis.ends_with('…'));
+    assert!(renderer.measure_text(&ellipsis, font_size).0 <= half_width);
+
+    // StartEllipsis prepends '…' at the leading start
+    let start_ellipsis = renderer.fit_text_with_overflow(text, half_width, font_size, TextOverflow::StartEllipsis);
+    assert!(start_ellipsis.starts_with('…'));
+    assert!(renderer.measure_text(&start_ellipsis, font_size).0 <= half_width);
+
+    // CenterEllipsis places '…' in the center
+    let center_ellipsis = renderer.fit_text_with_overflow(text, half_width, font_size, TextOverflow::CenterEllipsis);
+    assert!(center_ellipsis.contains('…'));
+    assert!(!center_ellipsis.starts_with('…'));
+    assert!(!center_ellipsis.ends_with('…'));
+    assert!(renderer.measure_text(&center_ellipsis, font_size).0 <= half_width);
+}

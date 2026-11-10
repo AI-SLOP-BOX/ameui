@@ -1031,6 +1031,30 @@ pub enum TextSpanStyle {
     Link,
 }
 
+/// Text overflow and trimming behavior for bounded labels and headings.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TextOverflow {
+    /// Render the text without truncation; characters outside the allocated bounds
+    /// overflow naturally (or get clipped by container bounds).
+    Visible,
+    /// Clip text cleanly at the allocated container bounds without an ellipsis.
+    Clip,
+    /// Truncate text that exceeds available width with an ellipsis at the trailing end (`abc…`).
+    #[default]
+    Ellipsis,
+    /// Truncate text that exceeds available width with an ellipsis at the leading start (`…xyz`).
+    StartEllipsis,
+    /// Truncate text that exceeds available width with an ellipsis in the center (`ab…yz`).
+    CenterEllipsis,
+}
+
+impl TextOverflow {
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Self::Ellipsis)
+    }
+}
+
 /// A text range and its inline presentation metadata.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

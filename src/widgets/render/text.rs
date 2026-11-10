@@ -101,7 +101,33 @@ impl WidgetRenderer {
         font_size: f32,
         color: Color,
     ) {
-        let visible = self.fit_text_with_ellipsis(text, width.max(0.0), font_size);
+        self.draw_overflow_text(
+            scene,
+            text,
+            x,
+            y,
+            width,
+            height,
+            font_size,
+            color,
+            crate::view::TextOverflow::Ellipsis,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::widgets) fn draw_overflow_text(
+        &mut self,
+        scene: &mut Scene,
+        text: &str,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        font_size: f32,
+        color: Color,
+        overflow: crate::view::TextOverflow,
+    ) {
+        let visible = self.fit_text_with_overflow(text, width.max(0.0), font_size, overflow);
         self.draw_text(
             scene,
             &visible,

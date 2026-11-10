@@ -175,12 +175,32 @@ impl<'a> CanvasContext<'a> {
         bounds: &CanvasBounds,
         family: Option<&str>,
     ) -> String {
+        self.elide_text_with_overflow(
+            text,
+            max_width,
+            font_size,
+            bounds,
+            family,
+            crate::view::TextOverflow::Ellipsis,
+        )
+    }
+
+    pub fn elide_text_with_overflow(
+        &self,
+        text: &str,
+        max_width: f32,
+        font_size: f32,
+        bounds: &CanvasBounds,
+        family: Option<&str>,
+        overflow: crate::view::TextOverflow,
+    ) -> String {
         let scale = f64::from(bounds.scale_factor).max(0.1) as f32;
-        elide_canvas_text(
+        elide_canvas_text_with_overflow(
             text,
             max_width * scale,
             (font_size * scale).max(1.0),
             family,
+            overflow,
         )
     }
 
@@ -240,7 +260,39 @@ impl<'a> CanvasContext<'a> {
         family: Option<&str>,
         valign: CanvasTextVAlign,
     ) {
-        let elided = self.elide_text(text, width as f32, font_size, bounds, family);
+        self.draw_text_in_rect_with_overflow(
+            scene,
+            bounds,
+            text,
+            x,
+            y,
+            width,
+            height,
+            font_size,
+            color,
+            family,
+            valign,
+            crate::view::TextOverflow::Ellipsis,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_text_in_rect_with_overflow(
+        &self,
+        scene: &mut vello::Scene,
+        bounds: &CanvasBounds,
+        text: &str,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        font_size: f32,
+        color: vello::peniko::Color,
+        family: Option<&str>,
+        valign: CanvasTextVAlign,
+        overflow: crate::view::TextOverflow,
+    ) {
+        let elided = self.elide_text_with_overflow(text, width as f32, font_size, bounds, family, overflow);
         if elided.is_empty() {
             return;
         }
@@ -596,29 +648,115 @@ pub(crate) fn elide_canvas_text(
     font_size_px: f32,
     family: Option<&str>,
 ) -> String {
+    elide_canvas_text_with_overflow(
+        text,
+        max_width_px,
+        font_size_px,
+        family,
+        crate::view::TextOverflow::Ellipsis,
+    )
+}
+
+pub(crate) fn elide_canvas_text_with_overflow(
+    text: &str,
+    max_width_px: f32,
+    font_size_px: f32,
+    family: Option<&str>,
+    overflow: crate::view::TextOverflow,
+) -> String {
     if text.is_empty() || !max_width_px.is_finite() || max_width_px <= 0.0 {
         return String::new();
     }
     if f64::from(measure_canvas_text(text, font_size_px, family).0) <= f64::from(max_width_px) {
         return text.to_owned();
     }
-    let fits = |count: usize| -> bool {
-        let prefix: String = text.chars().take(count).collect();
-        let trial = format!("{prefix}…");
-        f64::from(measure_canvas_text(&trial, font_size_px, family).0) <= f64::from(max_width_px)
-    };
-    let total = text.chars().count();
-    let (mut lo, mut hi) = (0usize, total);
-    while lo < hi {
-        let mid = (lo + hi).div_ceil(2);
-        if fits(mid) {
-            lo = mid;
-        } else {
-            hi = mid - 1;
+    match overflow {
+        crate::view::TextOverflow::Visible => text.to_owned(),
+        crate::view::TextOverflow::Clip => {
+            let fits = |count: usize| -> bool {
+                let prefix: String = text.chars().take(count).collect();
+                f64::from(measure_canvas_text(&prefix, font_size_px, family).0)
+                    <= f64::from(max_width_px)
+            };
+            let total = text.chars().count();
+            let (mut lo, mut hi) = (0usize, total);
+            while lo < hi {
+                let mid = (lo + hi).div_ceil(2);
+                if fits(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid - 1;
+                }
+            }
+            text.chars().take(lo).collect()
+        }
+        crate::view::TextOverflow::Ellipsis => {
+            let fits = |count: usize| -> bool {
+                let prefix: String = text.chars().take(count).collect();
+                let trial = format!("{prefix}…");
+                f64::from(measure_canvas_text(&trial, font_size_px, family).0)
+                    <= f64::from(max_width_px)
+            };
+            let total = text.chars().count();
+            let (mut lo, mut hi) = (0usize, total);
+            while lo < hi {
+                let mid = (lo + hi).div_ceil(2);
+                if fits(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid - 1;
+                }
+            }
+            let prefix: String = text.chars().take(lo).collect();
+            format!("{prefix}…")
+        }
+        crate::view::TextOverflow::StartEllipsis => {
+            let fits = |count: usize| -> bool {
+                let suffix: String = text.chars().rev().take(count).collect::<Vec<_>>().into_iter().rev().collect();
+                let trial = format!("…{suffix}");
+                f64::from(measure_canvas_text(&trial, font_size_px, family).0)
+                    <= f64::from(max_width_px)
+            };
+            let total = text.chars().count();
+            let (mut lo, mut hi) = (0usize, total);
+            while lo < hi {
+                let mid = (lo + hi).div_ceil(2);
+                if fits(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid - 1;
+                }
+            }
+            let suffix: String = text.chars().rev().take(lo).collect::<Vec<_>>().into_iter().rev().collect();
+            format!("…{suffix}")
+        }
+        crate::view::TextOverflow::CenterEllipsis => {
+            let fits = |count: usize| -> bool {
+                let head_len = count / 2;
+                let tail_len = count - head_len;
+                let head: String = text.chars().take(head_len).collect();
+                let tail: String = text.chars().rev().take(tail_len).collect::<Vec<_>>().into_iter().rev().collect();
+                let trial = format!("{head}…{tail}");
+                f64::from(measure_canvas_text(&trial, font_size_px, family).0)
+                    <= f64::from(max_width_px)
+            };
+            let total = text.chars().count();
+            let (mut lo, mut hi) = (0usize, total);
+            while lo < hi {
+                let mid = (lo + hi).div_ceil(2);
+                if fits(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid - 1;
+                }
+            }
+            let head_len = lo / 2;
+            let tail_len = lo - head_len;
+            let head: String = text.chars().take(head_len).collect();
+            let tail: String = text.chars().rev().take(tail_len).collect::<Vec<_>>().into_iter().rev().collect();
+            format!("{head}…{tail}")
         }
     }
-    let prefix: String = text.chars().take(lo).collect();
-    format!("{prefix}…")
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1428,5 +1566,35 @@ mod canvas_text_tests {
         assert_eq!(elide_canvas_text("ab", 10_000.0, 20.0, None), "ab");
         // Even the ellipsis alone is too wide: keep it as the minimum marker.
         assert_eq!(elide_canvas_text("abcdef", 1.0, 20.0, None), "…");
+    }
+
+    #[test]
+    fn text_overflow_modes_trim_appropriately() {
+        use crate::view::TextOverflow;
+        let text = "abcdefghijklmnopqrstuvwxyz";
+        let size = 16.0;
+        let full = measure_canvas_text(text, size, None).0;
+        let half = full / 2;
+
+        let visible = elide_canvas_text_with_overflow(text, half as f32, size, None, TextOverflow::Visible);
+        assert_eq!(visible, text);
+
+        let clipped = elide_canvas_text_with_overflow(text, half as f32, size, None, TextOverflow::Clip);
+        assert!(!clipped.contains('…'));
+        assert!(measure_canvas_text(&clipped, size, None).0 <= half);
+
+        let end_elided = elide_canvas_text_with_overflow(text, half as f32, size, None, TextOverflow::Ellipsis);
+        assert!(end_elided.ends_with('…'));
+        assert!(measure_canvas_text(&end_elided, size, None).0 <= half);
+
+        let start_elided = elide_canvas_text_with_overflow(text, half as f32, size, None, TextOverflow::StartEllipsis);
+        assert!(start_elided.starts_with('…'));
+        assert!(measure_canvas_text(&start_elided, size, None).0 <= half);
+
+        let center_elided = elide_canvas_text_with_overflow(text, half as f32, size, None, TextOverflow::CenterEllipsis);
+        assert!(center_elided.contains('…'));
+        assert!(!center_elided.starts_with('…'));
+        assert!(!center_elided.ends_with('…'));
+        assert!(measure_canvas_text(&center_elided, size, None).0 <= half);
     }
 }
