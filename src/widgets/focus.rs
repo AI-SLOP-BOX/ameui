@@ -558,6 +558,4 @@ impl WidgetRenderer {
         self.ensure_focus_visible(&target.identity);
         true
     }
-
-    /// Earliest pending delayed hover exit, if any.
 }
