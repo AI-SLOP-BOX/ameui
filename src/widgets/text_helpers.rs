@@ -1,7 +1,7 @@
 use super::*;
 use unicode_segmentation::UnicodeSegmentation;
 
-fn line_end_boundary(value: &str, index: usize) -> usize {
+pub(super) fn line_end_boundary(value: &str, index: usize) -> usize {
     let (_, start) = line_at_byte(value, index);
     start
         + value[start..]
