@@ -499,6 +499,8 @@ struct CanvasTextSystem {
     font_system: FontSystem,
     swash_cache: SwashCache,
     loaded_fonts: usize,
+    parley_font_cx: parley::FontContext,
+    parley_layout_cx: parley::LayoutContext<[u8; 4]>,
 }
 
 impl CanvasTextSystem {
@@ -507,6 +509,8 @@ impl CanvasTextSystem {
             font_system: FontSystem::new(),
             swash_cache: SwashCache::new(),
             loaded_fonts: 0,
+            parley_font_cx: parley::FontContext::default(),
+            parley_layout_cx: parley::LayoutContext::new(),
         }
     }
 
@@ -516,8 +520,34 @@ impl CanvasTextSystem {
         while self.loaded_fonts < fonts.len() {
             let data = fonts[self.loaded_fonts];
             self.font_system.db_mut().load_font_data(data.to_vec());
+            self.parley_font_cx
+                .collection
+                .register_fonts(data.to_vec().into(), None);
             self.loaded_fonts += 1;
         }
+    }
+
+    fn measure_parley(&mut self, text: &str, font_size_px: f32, family: Option<&str>) -> (u32, u32) {
+        if text.is_empty() || !font_size_px.is_finite() || font_size_px <= 0.0 {
+            return (0, 0);
+        }
+        let mut builder = self
+            .parley_layout_cx
+            .ranged_builder(&mut self.parley_font_cx, text, 1.0, true);
+        if let Some(family_name) = family {
+            builder.push_default(parley::style::FontFamily::named(family_name));
+        } else {
+            builder.push_default(parley::style::FontFamily::named(
+                crate::widgets::DEFAULT_UI_FONT_FAMILY,
+            ));
+        }
+        builder.push_default(parley::style::StyleProperty::FontSize(font_size_px));
+        let mut layout = builder.build(text);
+        layout.break_all_lines(None);
+        let width = layout.width().ceil().max(1.0) as u32;
+        let line_height = font_size_px * 1.35;
+        let height = line_height.ceil().max(1.0) as u32;
+        (width, height)
     }
 }
 
@@ -551,7 +581,7 @@ pub(crate) fn rasterize_canvas_text(
     let CanvasTextSystem {
         font_system,
         swash_cache,
-        loaded_fonts: _,
+        ..
     } = &mut *shared;
     let line_height = font_size_px * 1.35;
     let mut buffer = Buffer::new(font_system, Metrics::new(font_size_px, line_height));
@@ -617,25 +647,7 @@ pub(crate) fn measure_canvas_text(
     let mut shared = canvas_text_system()
         .lock()
         .expect("canvas text system lock must not be poisoned");
-    let line_height = font_size_px * 1.35;
-    let mut buffer = Buffer::new(
-        &mut shared.font_system,
-        Metrics::new(font_size_px, line_height),
-    );
-    buffer.set_size(Some(16_384.0), Some(line_height));
-    buffer.set_text(text, &canvas_font_attrs(family), Shaping::Advanced, None);
-    buffer.shape_until_scroll(&mut shared.font_system, false);
-    let shaped_width = buffer
-        .layout_runs()
-        .map(|run| run.line_w)
-        .fold(0.0_f32, f32::max);
-    if !(shaped_width.is_finite() && shaped_width > 0.0) {
-        return (0, 0);
-    }
-    (
-        shaped_width.ceil().max(1.0) as u32,
-        line_height.ceil().max(1.0) as u32,
-    )
+    shared.measure_parley(text, font_size_px, family)
 }
 
 /// Elides `text` with a trailing `…` to fit `max_width_px` physical pixels,
