@@ -2368,6 +2368,113 @@ impl WidgetRenderer {
         self.measure_text_weighted(text, font_size, TextWeight::Regular)
     }
 
+    pub(super) fn fit_text_with_overflow(
+        &mut self,
+        text: &str,
+        width: f32,
+        font_size: f32,
+        overflow: crate::view::TextOverflow,
+    ) -> String {
+        if self.measure_text(text, font_size).0 <= width {
+            return text.to_owned();
+        }
+        match overflow {
+            crate::view::TextOverflow::Visible => text.to_owned(),
+            crate::view::TextOverflow::Clip => {
+                let graphemes = text.graphemes(true).collect::<Vec<_>>();
+                let mut low = 0;
+                let mut high = graphemes.len();
+                while low < high {
+                    let middle = low + (high - low).div_ceil(2);
+                    let candidate = graphemes[..middle].concat();
+                    if self.measure_text(&candidate, font_size).0 <= width {
+                        low = middle;
+                    } else {
+                        high = middle - 1;
+                    }
+                }
+                graphemes[..low].concat()
+            }
+            crate::view::TextOverflow::Ellipsis => {
+                let ellipsis = "…";
+                let ellipsis_width = self.measure_text(ellipsis, font_size).0;
+                if width < ellipsis_width {
+                    return String::new();
+                }
+                let graphemes = text.graphemes(true).collect::<Vec<_>>();
+                let mut low = 0;
+                let mut high = graphemes.len();
+                while low < high {
+                    let middle = low + (high - low).div_ceil(2);
+                    let mut candidate = graphemes[..middle].concat();
+                    candidate.push_str(ellipsis);
+                    if self.measure_text(&candidate, font_size).0 <= width {
+                        low = middle;
+                    } else {
+                        high = middle - 1;
+                    }
+                }
+                let mut result = graphemes[..low].concat();
+                result.push_str(ellipsis);
+                result
+            }
+            crate::view::TextOverflow::StartEllipsis => {
+                let ellipsis = "…";
+                let ellipsis_width = self.measure_text(ellipsis, font_size).0;
+                if width < ellipsis_width {
+                    return String::new();
+                }
+                let graphemes = text.graphemes(true).collect::<Vec<_>>();
+                let total = graphemes.len();
+                let mut low = 0;
+                let mut high = total;
+                while low < high {
+                    let middle = low + (high - low).div_ceil(2);
+                    let mut candidate = String::from(ellipsis);
+                    candidate.push_str(&graphemes[total - middle..].concat());
+                    if self.measure_text(&candidate, font_size).0 <= width {
+                        low = middle;
+                    } else {
+                        high = middle - 1;
+                    }
+                }
+                let mut result = String::from(ellipsis);
+                result.push_str(&graphemes[total - low..].concat());
+                result
+            }
+            crate::view::TextOverflow::CenterEllipsis => {
+                let ellipsis = "…";
+                let ellipsis_width = self.measure_text(ellipsis, font_size).0;
+                if width < ellipsis_width {
+                    return String::new();
+                }
+                let graphemes = text.graphemes(true).collect::<Vec<_>>();
+                let total = graphemes.len();
+                let mut low = 0;
+                let mut high = total;
+                while low < high {
+                    let middle = low + (high - low).div_ceil(2);
+                    let head_len = middle / 2;
+                    let tail_len = middle - head_len;
+                    let mut candidate = graphemes[..head_len].concat();
+                    candidate.push_str(ellipsis);
+                    candidate.push_str(&graphemes[total - tail_len..].concat());
+                    if self.measure_text(&candidate, font_size).0 <= width {
+                        low = middle;
+                    } else {
+                        high = middle - 1;
+                    }
+                }
+                let head_len = low / 2;
+                let tail_len = low - head_len;
+                let mut result = graphemes[..head_len].concat();
+                result.push_str(ellipsis);
+                result.push_str(&graphemes[total - tail_len..].concat());
+                result
+            }
+        }
+    }
+
     /// The ruler's reference label width and the minimum major-tick spacing
     /// that keeps labels readable. Shared by the renderer and keyboard
     /// stepping so both derive the same tick interval.
