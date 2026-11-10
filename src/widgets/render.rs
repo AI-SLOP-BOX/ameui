@@ -4525,64 +4525,6 @@ impl WidgetRenderer {
         }
         Ok(())
     }
-
-    /// Finds the deepest laid-out bottom edge within scroll content. Nested
-    /// scroll views contribute only their viewport because they scroll on
-    /// their own axis and must not expand the parent scroll range.
-    pub(super) fn content_bottom(
-        &self,
-        layout: &LayoutTree,
-        node: &ViewNode,
-        parent_y: f32,
-    ) -> Result<f32, String> {
-        let layout_node = *self
-            .layout_nodes
-            .get(&node.id)
-            .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
-        let bounds = layout.layout(layout_node)?;
-        let y = parent_y + bounds.location.y;
-        let bottom = y + bounds.size.height;
-        if matches!(
-            node.kind,
-            ViewKind::ScrollView { .. }
-                | ViewKind::HorizontalScrollView { .. }
-                | ViewKind::VirtualList { .. }
-        ) {
-            return Ok(bottom);
-        }
-
-        node.children
-            .iter()
-            .try_fold(bottom, |current_bottom, child| {
-                Ok(current_bottom.max(self.content_bottom(layout, child, y)?))
-            })
-    }
-
-    pub(super) fn content_right(
-        &self,
-        layout: &LayoutTree,
-        node: &ViewNode,
-        parent_x: f32,
-    ) -> Result<f32, String> {
-        let layout_node = *self
-            .layout_nodes
-            .get(&node.id)
-            .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
-        let bounds = layout.layout(layout_node)?;
-        let x = parent_x + bounds.location.x;
-        let right = x + bounds.size.width;
-        if matches!(
-            node.kind,
-            ViewKind::ScrollView { .. }
-                | ViewKind::HorizontalScrollView { .. }
-                | ViewKind::VirtualList { .. }
-        ) {
-            return Ok(right);
-        }
-        node.children.iter().try_fold(right, |current, child| {
-            Ok(current.max(self.content_right(layout, child, x)?))
-        })
-    }
 }
 
 fn grid_item_placement(
@@ -4604,6 +4546,9 @@ fn grid_item_placement(
 
 #[path = "render/material.rs"]
 pub(super) mod material;
+
+#[path = "render/content_bounds.rs"]
+pub(crate) mod content_bounds;
 
 #[path = "render/responsive.rs"]
 pub(crate) mod responsive;
