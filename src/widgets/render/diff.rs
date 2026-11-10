@@ -5,7 +5,6 @@ impl WidgetRenderer {
     pub(super) fn paint_diff_node(
         &mut self,
         scene: &mut Scene,
-        node: &ViewNode,
         bounds: &LayoutBox,
         x: f32,
         y: f32,
