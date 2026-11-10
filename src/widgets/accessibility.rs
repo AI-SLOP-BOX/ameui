@@ -1,48 +1,190 @@
-//! Accessibility tree construction for native assistive technologies.
-
 use super::*;
-use unicode_segmentation::UnicodeSegmentation;
+use std::collections::HashMap;
 
-pub(super) fn accesskit_id(id: ViewId) -> accesskit::NodeId {
+impl WidgetRenderer {
+    pub(crate) fn set_accessibility_enabled(&mut self, enabled: bool) {
+        if self.accessibility_enabled != enabled {
+            self.accessibility_enabled = enabled;
+            self.inspector_nodes.clear();
+            self.inspector_hit_index.invalidate();
+            self.invalidate_paint_cache();
+        }
+    }
+
+    /// Returns a view node's local logical-pixel rectangle from the most
+    /// recent layout. Coordinates are relative to the node's parent.
+    #[doc(hidden)]
+    pub fn layout_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
+        let layout_node = *self.layout_nodes.get(&id)?;
+        let bounds = self.layout_tree.layout(layout_node).ok()?;
+        Some([
+            bounds.location.x,
+            bounds.location.y,
+            bounds.size.width,
+            bounds.size.height,
+        ])
+    }
+
+    /// Origin used when painting the root layout into the logical viewport.
+    #[doc(hidden)]
+    pub(crate) fn layout_origin(&self) -> Option<[f32; 2]> {
+        let shell = self.layout_tree.layout(self.layout_shell?).ok()?;
+        Some([shell.location.x, shell.location.y + 28.0])
+    }
+
+    pub(crate) fn accessibility_node_center(&self, id: ViewId) -> Option<(f64, f64)> {
+        self.inspector_nodes
+            .iter()
+            .find(|node| node.id == id)
+            .map(|node| {
+                let (x, y, width, height) = if node.is_clipped {
+                    (node.clip_x, node.clip_y, node.clip_width, node.clip_height)
+                } else {
+                    (node.x, node.y, node.width, node.height)
+                };
+                (f64::from(x + width / 2.0), f64::from(y + height / 2.0))
+            })
+    }
+
+    /// Clip diagnostics for every node recorded while accessibility capture
+    /// was enabled: `(node, layout bounds, visible bounds after clips)`.
+    #[doc(hidden)]
+    pub fn accessibility_clip_diagnostics(&self) -> Vec<(ViewId, [f32; 4], [f32; 4])> {
+        self.inspector_nodes
+            .iter()
+            .filter(|node| node.is_clipped)
+            .map(|node| {
+                (
+                    node.id,
+                    [node.x, node.y, node.width, node.height],
+                    [node.clip_x, node.clip_y, node.clip_width, node.clip_height],
+                )
+            })
+            .collect()
+    }
+
+    /// Axis-aligned painted bounds after presentation transforms, recorded
+    /// while accessibility capture was enabled.
+    #[doc(hidden)]
+    pub fn measured_visual_bounds(&self) -> Vec<(ViewId, [f32; 4])> {
+        self.inspector_nodes
+            .iter()
+            .map(|node| {
+                (
+                    node.id,
+                    [
+                        node.paint_x,
+                        node.paint_y,
+                        node.paint_width,
+                        node.paint_height,
+                    ],
+                )
+            })
+            .collect()
+    }
+
+    /// Painted bounds and accessibility labels recorded while accessibility
+    /// capture was enabled.
+    #[doc(hidden)]
+    pub fn measured_paint_nodes(&self) -> Vec<(ViewId, [f32; 4], String)> {
+        self.inspector_nodes
+            .iter()
+            .map(|node| {
+                (
+                    node.id,
+                    [node.x, node.y, node.width, node.height],
+                    node.label.clone(),
+                )
+            })
+            .collect()
+    }
+
+    pub(crate) fn cache_metrics(&self) -> crate::app::CacheMetrics {
+        let (raster_entries, raster_bytes) = self.image_decoder.cache_stats();
+        let (svg_entries, svg_bytes) = self.svg_rasterizer.cache_stats();
+        crate::app::CacheMetrics {
+            text_bytes: self
+                .text_measurement_cache_bytes
+                .saturating_add(self.text_image_cache_bytes),
+            image_bytes: raster_bytes.saturating_add(svg_bytes),
+            asset_bytes: self.asset_image_bytes,
+            entries: self
+                .text_measurements
+                .len()
+                .saturating_add(self.text_images.len())
+                .saturating_add(raster_entries)
+                .saturating_add(svg_entries)
+                .saturating_add(self.asset_images.len()),
+            scene_entries: self.node_scene_cache.len(),
+            text_buffers: self.text_buffers.len(),
+        }
+    }
+
+    pub(crate) fn accessibility_tree_update(
+        &self,
+        tree: &ViewTree,
+        window_title: &str,
+        canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
+    ) -> accesskit::TreeUpdate {
+        let bounds = self
+            .inspector_nodes
+            .iter()
+            .map(|node| (node.id, node))
+            .collect::<HashMap<_, _>>();
+        let mut root = accesskit::Node::new(accesskit::Role::Window);
+        root.set_label(window_title.to_owned());
+        root.set_children(vec![accesskit_id(tree.root.id)]);
+        let mut nodes = vec![(accesskit::NodeId(0), root)];
+        append_accessibility_nodes(
+            &tree.root,
+            self.scale_factor,
+            &bounds,
+            canvas_items,
+            &self.canvas_bounds,
+            &mut nodes,
+        );
+        let focused_identity = self
+            .focused_text_field
+            .as_ref()
+            .or(self.focused_button.as_ref())
+            .or(self.focused_slider.as_ref())
+            .or(self.focused_timeline.as_ref())
+            .or(self.focused_split_pane.as_ref())
+            .or(self.focused_drag_source.as_ref());
+        let focus = focused_identity
+            .and_then(|identity| {
+                self.focus_order
+                    .iter()
+                    .find(|target| &target.identity == identity)
+            })
+            .map_or(accesskit::NodeId(0), |target| accesskit_id(target.id));
+        accesskit::TreeUpdate {
+            nodes,
+            tree: Some(accesskit::Tree::new(accesskit::NodeId(0))),
+            focus,
+}
+
+fn accesskit_id(id: ViewId) -> accesskit::NodeId {
     accesskit::NodeId(id.0.saturating_add(1))
 }
 
+pub(super) fn password_reveal_accesskit_id(id: ViewId) -> accesskit::NodeId {
+    // Reserve the high-bit namespace for synthetic controls so they cannot
+    // collide with ViewIds emitted by the declarative tree.
+    accesskit::NodeId((1_u64 << 63) | id.0.saturating_add(1))
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(super) fn append_accessibility_nodes(
     view: &crate::view::ViewNode,
     scale: f32,
     bounds: &HashMap<ViewId, &InspectorNodeBounds>,
-    focused_text_selection: Option<(ViewId, usize, usize)>,
+    canvas_items: &HashMap<String, Vec<crate::app::CanvasAccessibilityItem>>,
+    canvas_slots: &[(String, crate::app::CanvasBounds)],
     output: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
-) {
-    append_accessibility_nodes_with_tooltip(
-        view,
-        scale,
-        bounds,
-        focused_text_selection,
-        output,
-        None,
-    );
-}
-
-fn append_accessibility_nodes_with_tooltip(
-    view: &crate::view::ViewNode,
-    scale: f32,
-    bounds: &HashMap<ViewId, &InspectorNodeBounds>,
-    focused_text_selection: Option<(ViewId, usize, usize)>,
-    output: &mut Vec<(accesskit::NodeId, accesskit::Node)>,
-    inherited_tooltip: Option<&str>,
 ) {
     use crate::view::{AccessibilityRole, ViewKind};
-    use accesskit::{Action, Node, Rect, Role, TextPosition, TextSelection, Toggled};
-
-    if accessibility_subtree_excluded(view) {
-        return;
-    }
-
-    let tooltip_description = match &view.kind {
-        ViewKind::Tooltip { text, .. } => Some(text.as_str()),
-        _ => inherited_tooltip,
-    };
+    use accesskit::{Action, Node, Rect, Role, Toggled};
 
     let declared_role = view
         .accessibility
@@ -55,21 +197,17 @@ fn append_accessibility_nodes_with_tooltip(
             | ViewKind::Title(_)
             | ViewKind::Caption(_)
             | ViewKind::TextSized { .. }
-            | ViewKind::StyledText { .. }
+            | ViewKind::TextWeighted { .. }
             | ViewKind::Markdown { .. } => Role::Label,
-            ViewKind::Button { .. } | ViewKind::ActionCard { .. } | ViewKind::ActionArea { .. } => {
-                Role::Button
-            }
+            ViewKind::Button { .. } => Role::Button,
             ViewKind::Checkbox { .. } => Role::CheckBox,
-            ViewKind::RadioButton { .. } => Role::RadioButton,
-            ViewKind::Switch { .. } => Role::Switch,
             ViewKind::TextField { password: true, .. } => Role::PasswordInput,
             ViewKind::TextField { .. } => Role::TextInput,
             ViewKind::TextArea { .. } => Role::MultilineTextInput,
-            ViewKind::Slider { .. } => Role::Slider,
+            ViewKind::Slider { .. } | ViewKind::Stepper { .. } => Role::Slider,
+            ViewKind::ColorPicker { .. } => Role::Slider,
             ViewKind::Select { .. } => Role::ComboBox,
-            ViewKind::ProgressBar { .. } | ViewKind::Spinner { .. } => Role::ProgressIndicator,
-            ViewKind::NotificationToast { .. } => Role::Status,
+            ViewKind::ProgressBar { .. } => Role::ProgressIndicator,
             ViewKind::Svg { .. } | ViewKind::Image { .. } | ViewKind::AssetImage { .. } => {
                 Role::Image
             }
@@ -79,15 +217,7 @@ fn append_accessibility_nodes_with_tooltip(
             AccessibilityRole::Group => Role::GenericContainer,
             AccessibilityRole::Heading => Role::Heading,
             AccessibilityRole::Button => Role::Button,
-            AccessibilityRole::Table => Role::Table,
-            AccessibilityRole::RowGroup => Role::RowGroup,
-            AccessibilityRole::Row => Role::Row,
-            AccessibilityRole::ColumnHeader => Role::ColumnHeader,
-            AccessibilityRole::Cell => Role::Cell,
-            AccessibilityRole::Tree => Role::Tree,
-            AccessibilityRole::TreeItem => Role::TreeItem,
             AccessibilityRole::Checkbox => Role::CheckBox,
-            AccessibilityRole::RadioButton => Role::RadioButton,
             AccessibilityRole::TextField => Role::TextInput,
             AccessibilityRole::TextArea => Role::MultilineTextInput,
             AccessibilityRole::Slider => Role::Slider,
@@ -97,42 +227,6 @@ fn append_accessibility_nodes_with_tooltip(
         },
     );
     let mut node = Node::new(role);
-    let declared_live = view
-        .accessibility
-        .as_ref()
-        .and_then(|properties| properties.live)
-        .map(|live| match live {
-            crate::view::AccessibilityLive::Off => accesskit::Live::Off,
-            crate::view::AccessibilityLive::Polite => accesskit::Live::Polite,
-            crate::view::AccessibilityLive::Assertive => accesskit::Live::Assertive,
-        });
-    if let Some(live) = declared_live.or_else(|| {
-        // A status role is a non-interruptive announcement surface. Without
-        // the live-region property, dynamic status text can remain silent.
-        (role == Role::Status).then_some(accesskit::Live::Polite)
-    }) {
-        node.set_live(live);
-    }
-    if let Some(properties) = &view.accessibility {
-        if let Some(expanded) = properties.expanded {
-            node.set_expanded(expanded);
-        }
-        if let Some(selected) = properties.selected {
-            node.set_selected(selected);
-        }
-        if let Some(level) = properties.level {
-            node.set_level(level as usize);
-        }
-        if role == Role::TreeItem
-            && let Some(expanded) = properties.expanded
-        {
-            node.add_action(if expanded {
-                Action::Collapse
-            } else {
-                Action::Expand
-            });
-        }
-    }
     let position = bounds.get(&view.id).copied();
     let logical_rect = position.map_or((0.0, 0.0, 0.0, 0.0), |position| {
         if position.is_clipped {
@@ -166,14 +260,59 @@ fn append_accessibility_nodes_with_tooltip(
         x1: physical(x + width),
         y1: physical(y + height),
     });
-    let accessible_children = accessibility_children(view, bounds);
-    node.set_children(
-        accessible_children
-            .iter()
-            .filter(|child| !accessibility_subtree_excluded(child))
-            .map(|child| accesskit_id(child.id))
-            .collect::<Vec<_>>(),
-    );
+    let mut child_ids = view
+        .children
+        .iter()
+        .map(|child| accesskit_id(child.id))
+        .collect::<Vec<_>>();
+    if matches!(
+        view.kind,
+        ViewKind::TextField {
+            allow_reveal: true,
+            ..
+        }
+    ) {
+        child_ids.push(password_reveal_accesskit_id(view.id));
+    }
+    // Host-declared canvas content: one labeled region per item, offset by
+    // the slot's on-screen position so screen readers can navigate canvas
+    // content even though pixels are not views.
+    if let ViewKind::Canvas { canvas_id } = &view.kind
+        && let Some(items) = canvas_items.get(canvas_id)
+        && let Some((_, slot)) = canvas_slots.iter().find(|(id, _)| id == canvas_id)
+    {
+        let slot_scale = f64::from(slot.scale_factor.max(1.0));
+        for item in items {
+            let mut item_node = Node::new(match item.role {
+                crate::app::CanvasItemRole::Button => Role::Button,
+                crate::app::CanvasItemRole::Slider => Role::Slider,
+                crate::app::CanvasItemRole::CheckBox => Role::CheckBox,
+                crate::app::CanvasItemRole::Image => Role::Image,
+                crate::app::CanvasItemRole::Label => Role::Label,
+            });
+            item_node.set_label(item.label.clone());
+            let x = f64::from(slot.x + item.x);
+            let y = f64::from(slot.y + item.y);
+            let width = f64::from(item.width.max(0.0));
+            let height = f64::from(item.height.max(0.0));
+            item_node.set_bounds(Rect {
+                x0: x * slot_scale,
+                y0: y * slot_scale,
+                x1: (x + width) * slot_scale,
+                y1: (y + height) * slot_scale,
+            });
+            if let Some(value) = &item.value {
+                item_node.set_value(value.clone());
+            }
+            if let Some(selected) = item.selected {
+                item_node.set_selected(selected);
+            }
+            let item_id = canvas_item_accesskit_id(view.id, output.len());
+            child_ids.push(item_id);
+            output.push((item_id, item_node));
+        }
+    }
+    node.set_children(child_ids);
 
     let explicit_name = view
         .accessibility
@@ -185,13 +324,9 @@ fn append_accessibility_nodes_with_tooltip(
         | ViewKind::Title(text)
         | ViewKind::Caption(text)
         | ViewKind::TextSized { text, .. }
-        | ViewKind::StyledText { text, .. } => Some(text.clone()),
+        | ViewKind::TextWeighted { text, .. } => Some(text.clone()),
         ViewKind::Markdown { spans } => Some(markdown_plain_text(spans)),
-        ViewKind::Button { label, .. }
-        | ViewKind::Checkbox { label, .. }
-        | ViewKind::RadioButton { label, .. } => Some(label.clone()),
-        ViewKind::ActionCard { label, .. } => Some(label.clone()),
-        ViewKind::ActionArea { label, .. } => Some(label.clone()),
+        ViewKind::Button { label, .. } | ViewKind::Checkbox { label, .. } => Some(label.clone()),
         ViewKind::TextField { placeholder, .. } | ViewKind::TextArea { placeholder, .. } => {
             Some(placeholder.clone())
         }
@@ -201,59 +336,31 @@ fn append_accessibility_nodes_with_tooltip(
             .iter()
             .find(|option| &option.id == selected)
             .map(|option| option.label.clone()),
-        ViewKind::NotificationToast { message, .. } => message.clone(),
         ViewKind::SelectionItem { key, .. } => Some(key.clone()),
         _ => None,
     };
     if let Some(label) = explicit_name.or(label) {
         node.set_label(label);
     }
-    let explicit_description = view
+    if let Some(description) = view
         .accessibility
         .as_ref()
-        .and_then(|properties| properties.description.as_deref());
-    let node_tooltip_description =
-        tooltip_description.filter(|_| accessibility_kind_is_focusable(&view.kind));
-    let description = match (explicit_description, node_tooltip_description) {
-        (Some(explicit), Some(tooltip)) if explicit != tooltip => {
-            Some(format!("{explicit}. {tooltip}"))
-        }
-        (Some(explicit), _) => Some(explicit.to_owned()),
-        (None, Some(tooltip)) => Some(tooltip.to_owned()),
-        (None, None) => None,
-    };
-    if let Some(description) = description {
+        .and_then(|properties| properties.description.clone())
+    {
         node.set_description(description);
     }
 
     match &view.kind {
         ViewKind::Button {
-            disabled,
-            loading,
-            selected,
-            ..
+            disabled, selected, ..
         } => {
-            // Busy controls must expose the same non-interactive state to
-            // assistive technology as they do to pointer and keyboard input.
-            if *disabled || *loading {
+            if *disabled {
                 node.set_disabled();
             }
             if *selected {
                 node.set_selected(true);
             }
-            if !disabled && !loading {
-                node.add_action(Action::Click);
-                node.add_action(Action::Focus);
-            }
-        }
-        ViewKind::ActionCard { .. } => {
-            node.add_action(Action::Click);
-            node.add_action(Action::Focus);
-        }
-        ViewKind::ActionArea { disabled, .. } => {
-            if *disabled {
-                node.set_disabled();
-            } else {
+            if !disabled {
                 node.add_action(Action::Click);
                 node.add_action(Action::Focus);
             }
@@ -277,79 +384,42 @@ fn append_accessibility_nodes_with_tooltip(
                 node.add_action(Action::Focus);
             }
         }
-        ViewKind::TextField { value, .. } | ViewKind::TextArea { value, .. } => {
-            let is_password = matches!(&view.kind, ViewKind::TextField { password: true, .. });
-            let accessible_value = if is_password {
-                mask_password_text(value)
+        ViewKind::TextField {
+            value, password, ..
+        } => {
+            node.set_value(if *password {
+                mask_password_value(value)
             } else {
                 value.clone()
-            };
-            node.set_value(accessible_value.clone());
+            });
             node.add_action(Action::Focus);
             node.add_action(Action::SetValue);
-            node.add_action(Action::SetTextSelection);
-            let text_run_id = accesskit_text_run_id(view.id);
-            let mut text_run = Node::new(Role::TextRun);
-            text_run.set_value(accessible_value.clone());
-            let character_lengths = accesskit_character_lengths(&accessible_value);
-            text_run.set_character_lengths(character_lengths.clone());
-            text_run.set_bounds(Rect {
-                x0: physical(x),
-                y0: physical(y),
-                x1: physical(x + width),
-                y1: physical(y + height),
-            });
-            if let Some((focused_id, anchor, focus)) = focused_text_selection
-                && focused_id == view.id
-            {
-                node.set_text_selection(TextSelection {
-                    anchor: TextPosition {
-                        node: text_run_id,
-                        character_index: byte_offset_to_accesskit_character_index(
-                            &character_lengths,
-                            if is_password {
-                                mask_password_offset(value, anchor)
-                            } else {
-                                anchor
-                            },
-                        ),
-                    },
-                    focus: TextPosition {
-                        node: text_run_id,
-                        character_index: byte_offset_to_accesskit_character_index(
-                            &character_lengths,
-                            if is_password {
-                                mask_password_offset(value, focus)
-                            } else {
-                                focus
-                            },
-                        ),
-                    },
-                });
+        }
+        ViewKind::TextArea { value, .. } => {
+            node.set_value(value.clone());
+            node.add_action(Action::Focus);
+            node.add_action(Action::SetValue);
+        }
+        ViewKind::ColorPicker { color, action_id } => {
+            node.set_value(color.as_str());
+            if action_id.is_some() {
+                node.add_action(Action::Focus);
             }
-            let mut children = vec![text_run_id];
-            children.extend(
-                view.children
-                    .iter()
-                    .filter(|child| !accessibility_subtree_excluded(child))
-                    .map(|child| accesskit_id(child.id)),
-            );
-            node.set_children(children);
-            output.push((accesskit_id(view.id), node));
-            output.push((text_run_id, text_run));
-            for child in &view.children {
-                if !accessibility_subtree_excluded(child) {
-                    append_accessibility_nodes_with_tooltip(
-                        child,
-                        scale,
-                        bounds,
-                        focused_text_selection,
-                        output,
-                        tooltip_description,
-                    );
-                }
+        }
+        ViewKind::Stepper {
+            value,
+            step: _,
+            min,
+            max,
+            disabled,
+            ..
+        } => {
+            node.set_numeric_value(f64::from(*value));
+            node.set_min_numeric_value(f64::from(*min));
+            node.set_max_numeric_value(f64::from(*max));
+            if *disabled {
+                node.set_disabled();
             }
-            return;
         }
         ViewKind::Slider {
             value,
@@ -387,17 +457,6 @@ fn append_accessibility_nodes_with_tooltip(
             node.add_action(Action::Click);
             node.add_action(Action::Focus);
         }
-        ViewKind::RadioButton {
-            selected, disabled, ..
-        } => {
-            node.set_selected(*selected);
-            if *disabled {
-                node.set_disabled();
-            } else {
-                node.add_action(Action::Click);
-                node.add_action(Action::Focus);
-            }
-        }
         ViewKind::ProgressBar { value } => {
             node.set_numeric_value(f64::from(*value));
             node.set_min_numeric_value(0.0);
@@ -407,156 +466,36 @@ fn append_accessibility_nodes_with_tooltip(
     }
 
     output.push((accesskit_id(view.id), node));
-    for child in accessible_children {
-        if !accessibility_subtree_excluded(child) {
-            append_accessibility_nodes_with_tooltip(
-                child,
-                scale,
-                bounds,
-                focused_text_selection,
-                output,
-                tooltip_description,
-            );
+    if matches!(
+        view.kind,
+        ViewKind::TextField {
+            allow_reveal: true,
+            ..
         }
-    }
-}
-
-fn accessibility_children<'a>(
-    view: &'a crate::view::ViewNode,
-    bounds: &HashMap<ViewId, &InspectorNodeBounds>,
-) -> Vec<&'a crate::view::ViewNode> {
-    if let crate::view::ViewKind::Responsive {
-        breakpoint,
-        regular_breakpoint,
-        has_compact,
-        has_regular,
-    } = view.kind
-    {
-        // Accessibility must expose the same branch users can see. If layout
-        // metrics are unavailable (for example in a minimal headless caller),
-        // use the wide/default branch instead of announcing hidden variants.
-        let width = bounds
-            .get(&view.id)
-            .map_or(f32::INFINITY, |node| node.width);
-        let index = crate::view::responsive_selected_child_index(
-            breakpoint,
-            regular_breakpoint,
-            has_compact,
-            has_regular,
-            view.children.len(),
-            width,
-        );
-        return view.children.get(index).into_iter().collect();
-    }
-    view.children.iter().collect()
-}
-
-fn accessibility_kind_is_focusable(kind: &crate::view::ViewKind) -> bool {
-    use crate::view::ViewKind;
-
-    matches!(
-        kind,
-        ViewKind::Button { .. }
-            | ViewKind::ActionCard { .. }
-            | ViewKind::ActionArea { .. }
-            | ViewKind::Checkbox { .. }
-            | ViewKind::RadioButton { .. }
-            | ViewKind::Switch { .. }
-            | ViewKind::TextField { .. }
-            | ViewKind::TextArea { .. }
-            | ViewKind::Slider { .. }
-            | ViewKind::Select { .. }
-            | ViewKind::SelectionItem { .. }
-            | ViewKind::SplitPane { .. }
-            | ViewKind::DragSource { .. }
-    )
-}
-
-pub(super) fn accesskit_text_run_id(id: ViewId) -> accesskit::NodeId {
-    accesskit::NodeId(u64::MAX - id.0)
-}
-
-pub(super) fn accesskit_character_lengths(value: &str) -> Vec<u8> {
-    let mut lengths = Vec::new();
-    for grapheme in value.graphemes(true) {
-        if grapheme.len() <= u8::MAX as usize {
-            lengths.push(grapheme.len() as u8);
-        } else {
-            // AccessKit stores each selectable character length in one byte.
-            // Extremely long combining sequences are split by scalar value;
-            // inbound selections are snapped back to Ame's grapheme boundary.
-            lengths.extend(grapheme.chars().map(|character| character.len_utf8() as u8));
-        }
-    }
-    lengths
-}
-
-pub(super) fn byte_offset_to_accesskit_character_index(lengths: &[u8], offset: usize) -> usize {
-    let mut byte_end = 0usize;
-    for (index, length) in lengths.iter().enumerate() {
-        byte_end = byte_end.saturating_add(usize::from(*length));
-        if byte_end > offset {
-            return index;
-        }
-    }
-    lengths.len()
-}
-
-pub(super) fn accesskit_character_index_to_byte_offset(
-    lengths: &[u8],
-    character_index: usize,
-) -> usize {
-    lengths
-        .iter()
-        .take(character_index)
-        .map(|length| usize::from(*length))
-        .sum()
-}
-
-pub(super) fn accessibility_subtree_excluded(view: &crate::view::ViewNode) -> bool {
-    matches!(
-        &view.kind,
-        crate::view::ViewKind::IgnorePointer { ignoring: true }
-    )
-}
-
-impl WidgetRenderer {
-    pub(crate) fn accessibility_text_run_id(id: ViewId) -> accesskit::NodeId {
-        accesskit_text_run_id(id)
-    }
-
-    pub(crate) fn set_accessibility_text_selection(
-        &mut self,
-        id: ViewId,
-        anchor_character: usize,
-        focus_character: usize,
-    ) -> bool {
-        let Some(field) = self
-            .text_field_bounds
-            .iter()
-            .find(|field| field.id == id && field.editable)
-            .cloned()
-        else {
-            return false;
-        };
-        let lengths = accesskit_character_lengths(&field.value);
-        let anchor = clamp_boundary(
-            &field.value,
-            accesskit_character_index_to_byte_offset(&lengths, anchor_character),
-        );
-        let focus = clamp_boundary(
-            &field.value,
-            accesskit_character_index_to_byte_offset(&lengths, focus_character),
-        );
-        field.editor.update(|editor| {
-            editor.preedit.clear();
-            editor.preedit_cursor = None;
-            editor.anchor = anchor;
-            editor.cursor = focus;
-            editor.preferred_x = None;
+    ) {
+        let mut reveal = Node::new(Role::Button);
+        reveal.set_label("Toggle password visibility");
+        reveal.set_bounds(Rect {
+            x0: physical(x + (width - 38.0).max(0.0)),
+            y0: physical(y),
+            x1: physical(x + width),
+            y1: physical(y + height),
         });
-        self.focused_text_field = Some(field.identity.clone());
-        self.ensure_focus_visible(&field.identity);
-        true
+        reveal.add_action(Action::Click);
+        output.push((password_reveal_accesskit_id(view.id), reveal));
+    }
+    for child in &view.children {
+        append_accessibility_nodes(child, scale, bounds, canvas_items, canvas_slots, output);
     }
 }
+
+/// Stable auxiliary node IDs for canvas content items, offset past the
+/// password-reveal range so they never collide with real view nodes.
+pub(super) fn canvas_item_accesskit_id(view_id: ViewId, item_index: usize) -> accesskit::NodeId {
+    accesskit::NodeId(
+        (view_id.0 << 8)
+            .saturating_add(0x8000_0000_0000_0000)
+            .saturating_add(item_index as u64),
+    )
+}
+
