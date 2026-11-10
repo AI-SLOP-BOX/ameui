@@ -415,7 +415,7 @@ impl WidgetRenderer {
         self.keyboard_drag.take().is_some()
     }
 
-    fn keyboard_drop_position(
+    pub(super) fn keyboard_drop_position(
         &self,
         identity: &crate::view::NodePath,
     ) -> Option<crate::event::DropPosition> {
