@@ -325,6 +325,3 @@ pub(super) fn line_at_byte(value: &str, index: usize) -> (usize, usize) {
     let start = value[..index].rfind('\n').map_or(0, |newline| newline + 1);
     (line, start)
 }
-
-pub(super) fn line_end_boundary(value: &str, index: usize) -> usize {
-    let (_, start) = line_at_byte(value, index);
