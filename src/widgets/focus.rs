@@ -1,0 +1,563 @@
+use super::*;
+
+impl WidgetRenderer {
+    pub fn set_focus_at(&mut self, x: f64, y: f64) -> bool {
+        self.keyboard_drag = None;
+        let next = self
+            .text_field_hit_index
+            .candidates(
+                self.text_field_bounds.len(),
+                |index| {
+                    let field = &self.text_field_bounds[index];
+                    [field.x, field.y, field.width, field.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.text_field_bounds.get(index))
+            .find(|field| contains_field(field, x, y))
+            .map(|field| field.identity.clone());
+        let button_index = self
+            .button_hit_index
+            .candidates(&self.button_bounds, x, y)
+            .into_iter()
+            .rev()
+            .find(|index| {
+                self.button_bounds
+                    .get(*index)
+                    .is_some_and(|button| !button.disabled && contains(button, x, y))
+            });
+        let button = button_index.and_then(|index| self.button_bounds.get(index));
+        let next_button = button.map(|button| button.identity.clone());
+        let select_index = self
+            .select_hit_index
+            .candidates(
+                self.select_bounds.len(),
+                |index| {
+                    let select = &self.select_bounds[index];
+                    [select.x, select.y, select.width, select.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .find(|index| {
+                self.select_bounds.get(*index).is_some_and(|select| {
+                    !select.disabled
+                        && x >= f64::from(select.x)
+                        && y >= f64::from(select.y)
+                        && x < f64::from(select.x + select.width)
+                        && y < f64::from(select.y + select.height)
+                        && select.clips.iter().all(|clip| contains_clip(clip, x, y))
+                })
+            });
+        let select = select_index.and_then(|index| self.select_bounds.get(index));
+        let next_button = next_button.or_else(|| select.map(|select| select.identity.clone()));
+        let next_slider = self
+            .slider_hit_index
+            .candidates(
+                self.slider_bounds.len(),
+                |index| {
+                    let slider = &self.slider_bounds[index];
+                    [slider.x, slider.y, slider.width, slider.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.slider_bounds.get(index))
+            .find(|slider| !slider.disabled && contains_slider(slider, x, y))
+            .map(|slider| slider.identity.clone());
+        let next_timeline = self
+            .timeline_bounds
+            .iter()
+            .rev()
+            .find(|bounds| {
+                !bounds.disabled
+                    && contains_timeline(bounds, x, y)
+                    && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+            })
+            .map(|bounds| bounds.identity.clone());
+        let next_split_pane = self
+            .split_pane_hit_index
+            .candidates(
+                self.split_pane_bounds.len(),
+                |index| {
+                    let split = &self.split_pane_bounds[index];
+                    [split.x, split.y, split.width, split.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.split_pane_bounds.get(index))
+            .find(|split| split_divider_contains(split, x, y))
+            .map(|split| split.identity.clone());
+        let next_drag_source = self
+            .drag_source_hit_index
+            .candidates(
+                self.drag_source_bounds.len(),
+                |index| {
+                    let source = &self.drag_source_bounds[index];
+                    [source.x, source.y, source.width, source.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.drag_source_bounds.get(index))
+            .find(|source| contains_drag_source(source, x, y))
+            .map(|source| source.identity.clone());
+        let changed = self.focused_text_field != next
+            || self.focused_button != next_button
+            || self.focused_slider != next_slider
+            || self.focused_timeline != next_timeline
+            || self.focused_split_pane != next_split_pane
+            || self.focused_drag_source != next_drag_source;
+        self.focused_text_field = next;
+        if changed && self.focused_text_field.is_some() {
+            self.caret_visible = true;
+        }
+        self.focused_button = next_button;
+        self.focused_slider = next_slider;
+        self.focused_timeline = next_timeline;
+        self.focused_split_pane = next_split_pane;
+        self.focused_drag_source = next_drag_source;
+        if let Some(field) = self
+            .focused_text_field
+            .as_ref()
+            .and_then(|path| {
+                self.text_field_bounds
+                    .iter()
+                    .find(|field| &field.identity == path)
+            })
+            .cloned()
+        {
+            let nearest = self.cursor_index_at(&field, x, y);
+            field.editor.update(|editor| {
+                editor.cursor = nearest;
+                editor.anchor = nearest;
+                editor.preferred_x = None;
+                editor.preedit.clear();
+                editor.last_insert = None;
+                editor.last_insert_cursor = None;
+            });
+        }
+        changed
+    }
+
+    /// Moves focus through the visible buttons and text fields in tree order.
+    pub fn move_focus(&mut self, reverse: bool) -> bool {
+        if self.focus_order.is_empty() {
+            return false;
+        }
+        let current = self
+            .focused_text_field
+            .as_ref()
+            .or(self.focused_button.as_ref())
+            .or(self.focused_slider.as_ref())
+            .or(self.focused_timeline.as_ref())
+            .or(self.focused_split_pane.as_ref())
+            .or(self.focused_drag_source.as_ref());
+        let index = current.and_then(|identity| {
+            self.focus_order
+                .iter()
+                .position(|item| &item.identity == identity)
+        });
+        let next = match (index, reverse) {
+            (Some(0), true) => self.focus_order.len() - 1,
+            (Some(index), true) => index - 1,
+            (Some(index), false) => (index + 1) % self.focus_order.len(),
+            (None, true) => self.focus_order.len() - 1,
+            (None, false) => 0,
+        };
+        let target = self.focus_order[next].clone();
+        self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
+        self.focused_button = (!target.is_text_field
+            && !target.is_slider
+            && !target.is_timeline
+            && !target.is_split_pane
+            && !target.is_drag_source)
+            .then(|| target.identity.clone());
+        self.focused_slider = target.is_slider.then(|| target.identity.clone());
+        self.focused_timeline = target.is_timeline.then(|| target.identity.clone());
+        self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
+        self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
+        if target.is_text_field
+            && let Some(field) = self
+                .text_field_bounds
+                .iter()
+                .find(|field| field.identity == target.identity)
+        {
+            let end = field.value.len();
+            field.editor.update(|editor| {
+                editor.cursor = end;
+                editor.anchor = end;
+                editor.preedit.clear();
+                editor.last_insert = None;
+                editor.last_insert_cursor = None;
+            });
+        }
+        self.ensure_focus_visible(&target.identity);
+        true
+    }
+
+    fn focus_bounds_for(&self, identity: &crate::view::NodePath) -> Option<[f32; 4]> {
+        self.button_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)
+            .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            .or_else(|| {
+                self.text_field_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+            .or_else(|| {
+                self.select_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+            .or_else(|| {
+                self.selection_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+            .or_else(|| {
+                self.table_cell_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+            .or_else(|| {
+                self.slider_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+            .or_else(|| {
+                self.split_pane_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+            .or_else(|| {
+                self.drag_source_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
+    }
+
+    /// Moves focus spatially; virtualized Table cells participate as individual targets.
+    pub fn move_focus_direction(&mut self, dx: i32, dy: i32) -> bool {
+        let current = self
+            .focused_text_field
+            .as_ref()
+            .or(self.focused_button.as_ref())
+            .or(self.focused_slider.as_ref())
+            .or(self.focused_timeline.as_ref())
+            .or(self.focused_split_pane.as_ref())
+            .or(self.focused_drag_source.as_ref())
+            .cloned();
+        let Some(current) = current else {
+            return false;
+        };
+        let Some([x, y, width, height]) = self.focus_bounds_for(&current) else {
+            return false;
+        };
+        let origin = (x + width * 0.5, y + height * 0.5);
+        let mut best: Option<(f32, FocusTarget)> = None;
+        for target in &self.focus_order {
+            if target.identity == current {
+                continue;
+            }
+            let Some([tx, ty, tw, th]) = self.focus_bounds_for(&target.identity) else {
+                continue;
+            };
+            let offset_x = tx + tw * 0.5 - origin.0;
+            let offset_y = ty + th * 0.5 - origin.1;
+            let primary = offset_x * dx as f32 + offset_y * dy as f32;
+            if !primary.is_finite() || primary <= 0.5 {
+                continue;
+            }
+            let cross = (offset_x * dy as f32 - offset_y * dx as f32).abs();
+            let score = primary + cross * 2.0;
+            if best
+                .as_ref()
+                .is_none_or(|(best_score, _)| score < *best_score)
+            {
+                best = Some((score, target.clone()));
+            }
+        }
+        let Some((_, target)) = best else {
+            return false;
+        };
+        self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
+        self.focused_button = (!target.is_text_field
+            && !target.is_slider
+            && !target.is_timeline
+            && !target.is_split_pane
+            && !target.is_drag_source)
+            .then(|| target.identity.clone());
+        self.focused_slider = target.is_slider.then(|| target.identity.clone());
+        self.focused_timeline = target.is_timeline.then(|| target.identity.clone());
+        self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
+        self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
+        self.ensure_focus_visible(&target.identity);
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// Moves keyboard focus between visible items in the same selection group.
+    /// This gives Tree rows and selectable Table rows predictable Up/Down
+    /// behavior while leaving text editing and dropdown navigation untouched.
+    pub fn move_focused_selection(
+        &mut self,
+        direction: i32,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> Option<(ViewId, crate::event::ActionValue)> {
+        if direction == 0 {
+            return None;
+        }
+        let current_identity = self
+            .focused_text_field
+            .as_ref()
+            .or(self.focused_button.as_ref())
+            .or(self.focused_slider.as_ref())
+            .or(self.focused_timeline.as_ref())
+            .or(self.focused_split_pane.as_ref())
+            .or(self.focused_drag_source.as_ref())?
+            .clone();
+        let current_group = self
+            .selection_bounds
+            .iter()
+            .find(|bounds| bounds.identity == current_identity)
+            .map(|bounds| bounds.group.clone())
+            .or_else(|| {
+                self.button_bounds
+                    .iter()
+                    .find(|bounds| bounds.identity == current_identity)
+                    .and_then(|bounds| bounds.selection_group.clone())
+            })?;
+        let targets = self
+            .focus_order
+            .iter()
+            .filter_map(|target| {
+                if let Some(bounds) = self
+                    .selection_bounds
+                    .iter()
+                    .find(|bounds| bounds.identity == target.identity)
+                {
+                    return Some((
+                        bounds.id,
+                        bounds.identity.clone(),
+                        bounds.group.clone(),
+                        bounds.key.clone(),
+                    ));
+                }
+                let bounds = self
+                    .button_bounds
+                    .iter()
+                    .find(|bounds| bounds.identity == target.identity)?;
+                Some((
+                    bounds.id,
+                    bounds.identity.clone(),
+                    bounds.selection_group.clone()?,
+                    bounds.selection_key.clone()?,
+                ))
+            })
+            .filter(|(_, _, group, _)| group == &current_group)
+            .collect::<Vec<_>>();
+        let index = targets
+            .iter()
+            .position(|(_, identity, _, _)| identity == &current_identity)?;
+        let next_index = if direction < 0 {
+            index.checked_sub(1)?
+        } else {
+            index.checked_add(1).filter(|next| *next < targets.len())?
+        };
+        let (id, identity, group, key) = targets.get(next_index)?.clone();
+        self.focused_text_field = None;
+        self.focused_button = Some(identity.clone());
+        self.focused_slider = None;
+        self.focused_timeline = None;
+        self.focused_split_pane = None;
+        self.focused_drag_source = None;
+        self.ensure_focus_visible(&identity);
+        self.invalidate_paint_cache();
+        self.selection_action_for_data(id, group, key, modifiers, platform)
+    }
+
+    /// Scrolls the next virtualized selection row into the mounted range when
+    /// the current keyboard move reaches the edge of the rows currently built.
+    /// Once the redraw materializes that row, the pending move is replayed
+    /// through normal focus and host-selection paths.
+    pub(crate) fn scroll_focused_virtual_neighbor(
+        &mut self,
+        direction: i32,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> bool {
+        if direction == 0 {
+            return false;
+        }
+        let Some(identity) = self
+            .focused_text_field
+            .as_ref()
+            .or(self.focused_button.as_ref())
+            .or(self.focused_slider.as_ref())
+            .or(self.focused_timeline.as_ref())
+            .or(self.focused_split_pane.as_ref())
+            .or(self.focused_drag_source.as_ref())
+            .cloned()
+        else {
+            return false;
+        };
+        let Some(tree) = self.last_painted_tree.as_ref() else {
+            return false;
+        };
+
+        fn find_virtual_list(
+            node: &ViewNode,
+            target: &crate::view::NodePath,
+        ) -> Option<(String, crate::view::NodePath, usize, usize, u32, u32)> {
+            if let ViewKind::VirtualList {
+                height,
+                row_height,
+                start_index,
+                total_count,
+                source_id: Some(source_id),
+                ..
+            } = &node.kind
+            {
+                for (local_index, child) in node.children.iter().enumerate() {
+                    if contains_identity(child, target) {
+                        return Some((
+                            source_id.clone(),
+                            node.identity.clone(),
+                            start_index + local_index,
+                            *total_count,
+                            *row_height,
+                            *height,
+                        ));
+                    }
+                }
+            }
+            node.children
+                .iter()
+                .find_map(|child| find_virtual_list(child, target))
+        }
+
+        fn contains_identity(node: &ViewNode, target: &crate::view::NodePath) -> bool {
+            &node.identity == target
+                || node
+                    .children
+                    .iter()
+                    .any(|child| contains_identity(child, target))
+        }
+
+        let Some((_source_id, list_identity, current_index, total_count, row_height, _height)) =
+            find_virtual_list(&tree.root, &identity)
+        else {
+            return false;
+        };
+        let Some(target_index) = (if direction < 0 {
+            current_index.checked_sub(1)
+        } else {
+            current_index
+                .checked_add(1)
+                .filter(|index| *index < total_count)
+        }) else {
+            return false;
+        };
+        let Some(bounds) = self
+            .scroll_bounds
+            .iter()
+            .rev()
+            .find(|bounds| bounds.identity == list_identity && !bounds.horizontal)
+        else {
+            return false;
+        };
+        let target_start = target_index as f32 * row_height as f32;
+        let visible_end = bounds.motion.get().offset + bounds.height;
+        let next_offset = if target_start < bounds.motion.get().offset {
+            target_start
+        } else if target_start + row_height as f32 > visible_end {
+            target_start + row_height as f32 - bounds.height
+        } else {
+            return false;
+        }
+        .clamp(0.0, bounds.max_offset.max(0.0));
+        let motion = bounds.motion.get();
+        if motion.offset == next_offset {
+            return false;
+        }
+        bounds.motion.set(ScrollMotion {
+            offset: next_offset,
+            velocity: 0.0,
+            overscroll: 0.0,
+            spring_velocity: 0.0,
+            overscroll_held: false,
+            ..motion
+        });
+        self.pending_virtual_navigation = Some((direction.signum(), modifiers, platform));
+        true
+    }
+
+    pub(crate) fn take_pending_virtual_navigation(
+        &mut self,
+    ) -> Option<(i32, KeyModifiers, crate::platform::DesktopPlatform)> {
+        self.pending_virtual_navigation.take()
+    }
+
+    pub(crate) fn focus_accessibility_node(&mut self, id: ViewId) -> bool {
+        let Some(target) = self
+            .focus_order
+            .iter()
+            .find(|target| target.id == id)
+            .cloned()
+        else {
+            return false;
+        };
+        self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
+        self.focused_button = (!target.is_text_field
+            && !target.is_slider
+            && !target.is_timeline
+            && !target.is_split_pane
+            && !target.is_drag_source)
+            .then(|| target.identity.clone());
+        self.focused_slider = target.is_slider.then(|| target.identity.clone());
+        self.focused_timeline = target.is_timeline.then(|| target.identity.clone());
+        self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
+        self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
+        if target.is_text_field
+            && let Some(field) = self
+                .text_field_bounds
+                .iter()
+                .find(|field| field.identity == target.identity)
+        {
+            let end = field.value.len();
+            field.editor.update(|editor| {
+                editor.cursor = end;
+                editor.anchor = end;
+                editor.preedit.clear();
+                editor.last_insert = None;
+                editor.last_insert_cursor = None;
+            });
+        }
+        self.ensure_focus_visible(&target.identity);
+        true
+    }
+
+    /// Earliest pending delayed hover exit, if any.
+}
