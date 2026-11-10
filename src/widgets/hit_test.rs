@@ -1,6 +1,6 @@
 use super::*;
 
-pub(super) fn button_pressed_path(path: &crate::view::NodePath) -> crate::view::NodePath {
+fn button_pressed_path(path: &crate::view::NodePath) -> crate::view::NodePath {
     let mut pressed_path = path.clone();
     pressed_path
         .segments
@@ -16,102 +16,7 @@ pub(super) fn contains(bounds: &ButtonBounds, x: f64, y: f64) -> bool {
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
-pub(super) fn contains_tooltip(bounds: &TooltipBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
-}
-
-pub(super) fn visible_interaction_center(
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    clips: &[ClipBounds],
-) -> Option<(f64, f64)> {
-    let mut left = f64::from(x);
-    let mut top = f64::from(y);
-    let mut right = f64::from(x + width);
-    let mut bottom = f64::from(y + height);
-    if ![left, top, right, bottom].into_iter().all(f64::is_finite) {
-        return None;
-    }
-    for clip in clips {
-        left = left.max(f64::from(clip.x));
-        top = top.max(f64::from(clip.y));
-        right = right.min(f64::from(clip.x + clip.width));
-        bottom = bottom.min(f64::from(clip.y + clip.height));
-    }
-    (right > left && bottom > top)
-        .then_some((left + (right - left) * 0.5, top + (bottom - top) * 0.5))
-}
-
-pub(super) fn contains_select(bounds: &SelectBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
-}
-
-pub(super) fn contains_selection(bounds: &SelectionBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
-}
-
-pub(super) fn contains_card(bounds: &CardBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
-}
-
-pub(super) fn contains_drag_source(bounds: &DragSourceBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
-}
-
-pub(super) fn contains_drop_target(bounds: &DropTargetBounds, x: f64, y: f64) -> bool {
-    contains_drop_target_region(
-        bounds.x,
-        bounds.y,
-        bounds.width,
-        bounds.height,
-        &bounds.clips,
-        x,
-        y,
-    )
-}
-
-pub(super) fn contains_drop_target_region(
-    left: f32,
-    top: f32,
-    width: f32,
-    height: f32,
-    clips: &[ClipBounds],
-    x: f64,
-    y: f64,
-) -> bool {
-    x >= f64::from(left)
-        && y >= f64::from(top)
-        && x < f64::from(left + width)
-        && y < f64::from(top + height)
-        && clips.iter().all(|clip| contains_clip(clip, x, y))
-}
-
-pub(super) fn drop_target_accepts_internal(
-    accepts: &[crate::view::DropAccept],
-    payload: &str,
-) -> bool {
+pub(super) fn drop_target_accepts_internal(accepts: &[crate::view::DropAccept], payload: &str) -> bool {
     use crate::view::DropAccept;
     accepts.is_empty()
         || accepts.contains(&DropAccept::Internal)
@@ -147,7 +52,99 @@ pub(super) fn drop_target_accepts_file(accepts: &[crate::view::DropAccept], path
     category.is_some_and(|category| accepts.contains(&category))
 }
 
+pub(super) fn visible_interaction_center(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    clips: &[ClipBounds],
+) -> Option<(f64, f64)> {
+    let mut left = f64::from(x);
+    let mut top = f64::from(y);
+    let mut right = f64::from(x + width);
+    let mut bottom = f64::from(y + height);
+    if ![left, top, right, bottom].into_iter().all(f64::is_finite) {
+        return None;
+    }
+    for clip in clips {
+        left = left.max(f64::from(clip.x));
+        top = top.max(f64::from(clip.y));
+        right = right.min(f64::from(clip.x + clip.width));
+        bottom = bottom.min(f64::from(clip.y + clip.height));
+    }
+    (right > left && bottom > top)
+        .then_some((left + (right - left) * 0.5, top + (bottom - top) * 0.5))
+}
+
+pub(super) fn contains_selection(bounds: &SelectionBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
+pub(super) fn contains_card(bounds: &CardBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
+pub(super) fn contains_pagination(bounds: &PaginationBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
+pub(super) fn contains_stepper(bounds: &StepperBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
 pub(super) fn contains_hover_action(bounds: &HoverActionBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
+pub(super) fn is_rating_button(bounds: &ButtonBounds) -> bool {
+    let Some(tooltip) = bounds.tooltip.as_deref() else {
+        return false;
+    };
+    let mut words = tooltip.split_whitespace();
+    matches!(words.next(), Some("Rate"))
+        && words.next().is_some_and(|word| word.parse::<u8>().is_ok())
+        && matches!(words.next(), Some("of"))
+        && words.next().is_some_and(|word| word.parse::<u8>().is_ok())
+        && matches!(words.next(), Some("stars"))
+}
+
+pub(super) fn contains_select(bounds: &SelectBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
+pub(super) fn contains_drag_source(bounds: &DragSourceBounds, x: f64, y: f64) -> bool {
+    x >= f64::from(bounds.x)
+        && y >= f64::from(bounds.y)
+        && x < f64::from(bounds.x + bounds.width)
+        && y < f64::from(bounds.y + bounds.height)
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
+pub(super) fn contains_drop_target(bounds: &DropTargetBounds, x: f64, y: f64) -> bool {
     x >= f64::from(bounds.x)
         && y >= f64::from(bounds.y)
         && x < f64::from(bounds.x + bounds.width)
@@ -175,13 +172,7 @@ pub(super) fn drag_source_visible(bounds: &DragSourceBounds) -> bool {
     )
 }
 
-pub(super) fn clipped_bounds_visible(
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    clips: &[ClipBounds],
-) -> bool {
+pub(super) fn clipped_bounds_visible(x: f32, y: f32, width: f32, height: f32, clips: &[ClipBounds]) -> bool {
     width > 0.0
         && height > 0.0
         && clips.iter().all(|clip| {
@@ -192,19 +183,9 @@ pub(super) fn clipped_bounds_visible(
         })
 }
 
-pub(super) fn drop_position(
-    bounds: &DropTargetBounds,
-    x: f64,
-    y: f64,
-) -> crate::event::DropPosition {
-    drop_position_for_rect(
-        bounds.preview,
-        [bounds.x, bounds.y, bounds.width, bounds.height],
-        x,
-        y,
-    )
-}
-
+/// Dock-aware drop positioning: `Dock` previews split the target into four
+/// edge zones plus a center tab zone; other previews keep the vertical
+/// before/inside/after rows.
 pub(super) fn drop_position_for_rect(
     preview: crate::view::DropPreview,
     bounds: [f32; 4],
@@ -238,8 +219,10 @@ pub(super) fn drop_position_for_rect(
         }
         return crate::event::DropPosition::Inside;
     }
-    // Three vertical zones work naturally for rows and remain predictable for
-    // tall cards: the center means “inside”, while the edges mean insertion.
+    drop_position_from_y(top, height, y)
+}
+
+pub(super) fn drop_position_from_y(top: f32, height: f32, y: f64) -> crate::event::DropPosition {
     let height = f64::from(height);
     if !height.is_finite() || height <= 0.0 {
         return crate::event::DropPosition::Inside;
@@ -252,6 +235,12 @@ pub(super) fn drop_position_for_rect(
     } else {
         crate::event::DropPosition::Inside
     }
+}
+
+pub(super) fn drop_position(bounds: &DropTargetBounds, y: f64) -> crate::event::DropPosition {
+    // Three vertical zones work naturally for rows and remain predictable for
+    // tall cards: the center means “inside”, while the edges mean insertion.
+    drop_position_from_y(bounds.y, bounds.height, y)
 }
 
 pub(super) fn contains_overlay(bounds: &OverlayDismissBounds, x: f64, y: f64) -> bool {
@@ -309,17 +298,33 @@ pub(super) fn contains_field(bounds: &TextFieldBounds, x: f64, y: f64) -> bool {
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
-pub(super) fn contains_markdown_link(bounds: &MarkdownLinkBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
-        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
-}
-
 pub(super) fn contains_clip(bounds: &ClipBounds, x: f64, y: f64) -> bool {
     x >= f64::from(bounds.x)
         && y >= f64::from(bounds.y)
         && x < f64::from(bounds.x + bounds.width)
         && y < f64::from(bounds.y + bounds.height)
 }
+
+pub(super) fn usable_scale_factor(scale_factor: f32) -> f32 {
+    if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    }
+}
+
+pub(super) fn selection_range(editor: &TextEditorState, value: &str) -> (usize, usize) {
+    let cursor = clamp_boundary(value, editor.cursor);
+    let anchor = clamp_boundary(value, editor.anchor);
+    (cursor.min(anchor), cursor.max(anchor))
+}
+
+pub(super) fn line_at_byte(value: &str, index: usize) -> (usize, usize) {
+    let index = clamp_boundary(value, index);
+    let line = value[..index].bytes().filter(|byte| *byte == b'\n').count();
+    let start = value[..index].rfind('\n').map_or(0, |newline| newline + 1);
+    (line, start)
+}
+
+pub(super) fn line_end_boundary(value: &str, index: usize) -> usize {
+    let (_, start) = line_at_byte(value, index);
