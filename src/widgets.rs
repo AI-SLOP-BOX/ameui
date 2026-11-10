@@ -6377,6 +6377,8 @@ fn collect_cacheable_scene_paths(
     paths
 }
 
+fn line_end_boundary(value: &str, index: usize) -> usize {
+    let (_, start) = line_at_byte(value, index);
     start
         + value[start..]
             .find('\n')
