@@ -5,7 +5,7 @@ impl WidgetRenderer {
         self.animation_time_override = now;
     }
 
-    fn animation_now(&self) -> Instant {
+    pub(crate) fn animation_now(&self) -> Instant {
         self.animation_time_override.unwrap_or_else(Instant::now)
     }
 
@@ -83,7 +83,7 @@ impl WidgetRenderer {
             })
     }
 
-    fn retarget_card_hover(&mut self, identity: &crate::view::NodePath, target: f32) {
+    pub(crate) fn retarget_card_hover(&mut self, identity: &crate::view::NodePath, target: f32) {
         let (duration_ms, easing) = self
             .card_bounds
             .iter()
@@ -114,7 +114,7 @@ impl WidgetRenderer {
         );
     }
 
-    fn sample_card_hover(&mut self, identity: &crate::view::NodePath) -> f32 {
+    pub(crate) fn sample_card_hover(&mut self, identity: &crate::view::NodePath) -> f32 {
         let target = if self.hovered_card.as_ref() == Some(identity) {
             1.0
         } else {
@@ -147,7 +147,7 @@ impl WidgetRenderer {
                 .any(|tween| tween.from != tween.target)
     }
 
-    fn sample_opacity(
+    pub(crate) fn sample_opacity(
         &mut self,
         identity: &crate::view::NodePath,
         target: f32,
@@ -201,7 +201,7 @@ impl WidgetRenderer {
     }
 
     /// Samples animated `Frame` width/height toward the declared targets.
-    fn sample_frame(
+    pub(crate) fn sample_frame(
         &mut self,
         identity: &crate::view::NodePath,
         target: [Option<f32>; 2],
@@ -258,7 +258,7 @@ impl WidgetRenderer {
         }
     }
 
-    fn sample_scale(
+    pub(crate) fn sample_scale(
         &mut self,
         identity: &crate::view::NodePath,
         target: f32,
@@ -311,7 +311,7 @@ impl WidgetRenderer {
         }
     }
 
-    fn sample_split_pane_ratio(
+    pub(crate) fn sample_split_pane_ratio(
         &mut self,
         identity: &crate::view::NodePath,
         target: f32,
