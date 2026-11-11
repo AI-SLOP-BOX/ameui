@@ -478,8 +478,6 @@ impl From<FontPickerView> for View {
     }
 }
 
-/// A read-only text diff between two strings. Rows are resolved when the
-
 /// How an image is scaled inside its fixed logical-pixel frame.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

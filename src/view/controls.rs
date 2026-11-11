@@ -1,50 +1,5 @@
 use super::*;
 
-/// A controlled floating-point slider. Values and bounds are normalized at build time.
-#[allow(non_snake_case)]
-pub fn Badge(text: impl Into<String>) -> BadgeView {
-    BadgeView::new(text)
-}
-
-#[allow(non_snake_case)]
-pub fn ColorPicker(color: impl Into<String>) -> ColorPickerView {
-    ColorPickerView::new(color)
-}
-
-#[allow(non_snake_case)]
-pub fn Pagination(page: i64, total_pages: i64) -> PaginationView {
-    PaginationView::new(page, total_pages)
-}
-
-#[allow(non_snake_case)]
-pub fn Accordion(header: impl Into<String>, body: impl Into<View>) -> AccordionView {
-    AccordionView::new(header, body)
-}
-
-#[allow(non_snake_case)]
-pub fn Stepper(value: f32, step: f32, min: f32, max: f32) -> StepperView {
-    StepperView::new(value, step, min, max)
-}
-
-#[allow(non_snake_case)]
-pub fn DatePicker(date: impl Into<String>) -> DatePickerView {
-    DatePickerView::new(date)
-}
-
-#[allow(non_snake_case)]
-pub fn Slider(value: f32, range: std::ops::RangeInclusive<f32>) -> SliderView {
-    SliderView::new(value, *range.start(), *range.end())
-}
-
-/// A compact numeric editor paired with a drag slider. Text is accepted when
-/// it parses as a finite `f32`; values are clamped to the supplied range.
-#[allow(non_snake_case)]
-pub fn DragValue(value: f32, range: std::ops::RangeInclusive<f32>) -> DragValueView {
-    DragValueView::new(value, *range.start(), *range.end())
-}
-
-/// Displays SVG markup at a fixed logical-pixel size.
-#[allow(non_snake_case)]
 /// Displays a controlled, keyboard-focusable checkbox with a change callback.
 #[allow(non_snake_case)]
 pub fn Checkbox(label: impl Into<String>, checked: bool) -> CheckboxView {

@@ -1,6 +1,3 @@
-use super::*;
-
-
 /// Captures cloned handles before evaluating an expression or closure.
 ///
 /// # Example
