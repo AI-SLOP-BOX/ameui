@@ -2113,10 +2113,6 @@ impl WidgetRenderer {
         self.text_measurements.insert(key, measured);
     }
 
-        self.asset_images.insert(key, image);
-    }
-
-
     /// Steps the focused timeline's playhead by one ruler subdivision in the
     /// given direction (a whole major tick when `coarse`) and clamps to
     /// `0..=duration`. Returns the new time.
