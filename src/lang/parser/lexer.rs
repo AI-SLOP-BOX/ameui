@@ -42,7 +42,7 @@ impl<'a> Lexer<'a> {
             offset: 0,
             line: 1,
             column: 1,
-            utf16_column: 0,
+            utf16_column: 1,
         }
     }
 
@@ -141,10 +141,14 @@ impl<'a> Lexer<'a> {
                 self.advance_byte();
                 TokenKind::Symbol(byte as char)
             } else {
+                let unexpected = self.source[self.offset..]
+                    .chars()
+                    .next()
+                    .unwrap_or(char::REPLACEMENT_CHARACTER);
                 return Err(self.error(
                     line,
                     column,
-                    format!("unexpected character `{}`", byte as char),
+                    format!("unexpected character `{unexpected}`"),
                 ));
             };
             tokens.push(Token {
@@ -247,7 +251,7 @@ impl<'a> Lexer<'a> {
         if byte == b'\n' {
             self.line += 1;
             self.column = 1;
-            self.utf16_column = 0;
+            self.utf16_column = 1;
         } else {
             self.column += 1;
             self.utf16_column += 1;
@@ -259,10 +263,10 @@ impl<'a> Lexer<'a> {
         if ch == '\n' {
             self.line += 1;
             self.column = 1;
-            self.utf16_column = 0;
+            self.utf16_column = 1;
         } else {
             self.column += 1;
-            self.utf16_column += ch.len_utf16();
+            self.utf16_column += if (ch as u32) > 0xFFFF { 2 } else { 1 };
         }
     }
 
@@ -276,3 +280,4 @@ impl<'a> Lexer<'a> {
         }
     }
 }
+
