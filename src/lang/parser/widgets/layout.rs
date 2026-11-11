@@ -1,3 +1,5 @@
+//! layout widget parser.
+
 use super::*;
 
 impl Parser {
@@ -6,925 +8,764 @@ impl Parser {
         kind: &str,
         line: usize,
         column: usize,
-    ) -> Option<Result<Widget, Diagnostic>> {
-        match kind {
-            "Canvas" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    let canvas_id = self.take_string("canvas slot ID")?;
-                    self.expect_symbol(')')?;
-                    if canvas_id.trim().is_empty() || canvas_id.chars().count() > 128 {
-                        return Err(self.error_at(
-                            line,
-                            column,
-                            "canvas ID must contain 1–128 characters",
-                        ));
-                    }
-                    Ok(Widget::Canvas(canvas_id))
-                }
-            })()),
-            "VStack" | "HStack" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    self.expect_keyword("spacing")?;
-                    self.expect_symbol(':')?;
-                    let spacing = self.parse_expression()?;
-                    self.expect_symbol(')')?;
-                    self.expect_symbol('{')?;
-                    let mut children = Vec::new();
-                    while !self.at_symbol('}') {
-                        children.push(self.parse_widget()?);
-                    }
-                    self.expect_symbol('}')?;
-                    Ok(Widget::Stack {
-                        axis: if kind == "VStack" {
-                            StackAxis::Vertical
-                        } else {
-                            StackAxis::Horizontal
-                        },
-                        spacing,
-                        children,
-                    })
-                }
-            })()),
-            "Wrap" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    self.expect_keyword("item_spacing")?;
-                    self.expect_symbol(':')?;
-                    let item_spacing = self.parse_expression()?;
-                    self.expect_symbol(',')?;
-                    self.expect_keyword("line_spacing")?;
-                    self.expect_symbol(':')?;
-                    let line_spacing = self.parse_expression()?;
-                    self.expect_symbol(')')?;
-                    let children = self.parse_widget_block_children()?;
-                    Ok(Widget::Wrap {
-                        item_spacing,
-                        line_spacing,
-                        children,
-                    })
-                }
-            })()),
-            "ZStack" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    let children = self.parse_widget_block_children()?;
-                    if children.is_empty() {
-                        return Err(self.error_here("ZStack requires at least one child widget"));
-                    }
-                    Ok(Widget::ZStack(children))
-                }
-            })()),
-            "Positioned" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    let (mut top, mut right, mut bottom, mut left) = (None, None, None, None);
-                    let (mut width, mut height) = (None, None);
-                    while !self.at_symbol(')') {
-                        let (edge_line, edge_column) = self.location();
-                        let edge = self.take_ident(
-                            "position option (top, right, bottom, left, width, or height)",
-                        )?;
-                        self.expect_symbol(':')?;
-                        let offset = self.parse_expression()?;
-                        let target = match edge.as_str() {
-                            "top" => &mut top,
-                            "right" => &mut right,
-                            "bottom" => &mut bottom,
-                            "left" => &mut left,
-                            "width" => &mut width,
-                            "height" => &mut height,
-                            _ => {
-                                return Err(self.error_at(
-                                    edge_line,
-                                    edge_column,
-                                    "unknown position option; expected an edge or width/height",
-                                ));
-                            }
-                        };
-                        if target.replace(offset).is_some() {
-                            return Err(self.error_at(
-                                edge_line,
-                                edge_column,
-                                format!("position edge `{edge}` is repeated"),
-                            ));
-                        }
-                        if self.at_symbol(',') {
-                            self.expect_symbol(',')?;
-                        } else if !self.at_symbol(')') {
-                            return Err(
-                                self.error_here("expected `,` or `)` after position offset")
-                            );
-                        }
-                    }
-                    self.expect_symbol(')')?;
-                    if top.is_none() && right.is_none() && bottom.is_none() && left.is_none() {
-                        return Err(self.error_here("Positioned requires at least one edge offset"));
-                    }
-                    let mut children = self.parse_widget_block_children()?;
-                    if children.len() != 1 {
-                        return Err(self.error_here("Positioned requires exactly one child widget"));
-                    }
-                    Ok(Widget::Positioned {
-                        top,
-                        right,
-                        bottom,
-                        left,
-                        width,
-                        height,
-                        animation: None,
-                        child: Box::new(
-                            children
-                                .pop()
-                                .ok_or_else(|| self.error_here("missing Positioned child"))?,
-                        ),
-                    })
-                }
-            })()),
-            "Offset" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    self.expect_keyword("x")?;
-                    self.expect_symbol(':')?;
-                    let x = self.parse_expression()?;
-                    self.expect_symbol(',')?;
-                    self.expect_keyword("y")?;
-                    self.expect_symbol(':')?;
-                    let y = self.parse_expression()?;
-                    self.expect_symbol(')')?;
-                    let mut children = self.parse_widget_block_children()?;
-                    if children.len() != 1 {
-                        return Err(self.error_here("Offset requires exactly one child widget"));
-                    }
-                    Ok(Widget::Offset {
-                        x,
-                        y,
-                        animation: None,
-                        child: Box::new(
-                            children
-                                .pop()
-                                .ok_or_else(|| self.error_here("missing Offset child"))?,
-                        ),
-                    })
-                }
-            })()),
-            "SplitPane" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    let axis_name = self.take_ident("split axis (Horizontal or Vertical)")?;
-                    let axis = match axis_name.as_str() {
-                        "Horizontal" => StackAxis::Horizontal,
-                        "Vertical" => StackAxis::Vertical,
-                        _ => {
-                            return Err(
-                                self.error_here("split axis must be Horizontal or Vertical")
-                            );
-                        }
-                    };
-                    self.expect_symbol(',')?;
-                    let binding = self.take_ident("Float ratio binding")?;
-                    self.expect_symbol(',')?;
-                    self.expect_keyword("action")?;
-                    self.expect_symbol(':')?;
-                    let action = self.take_ident("split ratio change action")?;
-                    self.expect_symbol(')')?;
-                    let mut children = self.parse_widget_block_children()?;
-                    if children.len() != 2 {
-                        return Err(self.error_here("SplitPane requires exactly two child widgets"));
-                    }
-                    let second = children
-                        .pop()
-                        .ok_or_else(|| self.error_here("missing second SplitPane child"))?;
-                    let first = children
-                        .pop()
-                        .ok_or_else(|| self.error_here("missing first SplitPane child"))?;
-                    Ok(Widget::SplitPane {
-                        axis,
-                        binding,
-                        action,
-                        animation: None,
-                        first: Box::new(first),
-                        second: Box::new(second),
-                    })
-                }
-            })()),
-            "Grid" => Some((|| -> Result<Widget, Diagnostic> {
+        __symbol_token: &Token,
+    ) -> Result<Option<Widget>, Diagnostic> {
+        let widget = match kind {
+            "Canvas" => {
                 self.expect_symbol('(')?;
-                let mut columns = None;
-                let mut min_item_width = None;
-                let mut max_item_width = None;
-                let mut max_columns = None;
-                let mut spacing = None;
-                let mut seen = Vec::new();
-                while !self.at_symbol(')') {
-                    let property = self.take_ident("Grid property")?;
-                    if seen.iter().any(|previous| previous == &property) {
-                        return Err(
-                            self.error_here(format!("duplicate Grid property `{property}`"))
-                        );
-                    }
-                    seen.push(property.clone());
-                    self.expect_symbol(':')?;
-                    match property.as_str() {
-                        "columns" => columns = Some(self.take_u32("grid column count")?),
-                        "min_item_width" => {
-                            min_item_width = Some(self.take_u32("minimum Grid item width")?)
-                        }
-                        "max_item_width" => {
-                            max_item_width = Some(self.take_u32("maximum Grid item width")?)
-                        }
-                        "max_columns" => {
-                            max_columns = Some(self.take_u32("maximum Grid column count")?)
-                        }
-                        "spacing" => spacing = Some(self.parse_expression()?),
-                        _ => {
-                            return Err(
-                                self.error_here(format!("unknown Grid property `{property}`"))
-                            );
-                        }
-                    }
-                    if !self.at_symbol(')') {
-                        self.expect_symbol(',')?;
-                    }
-                }
+                let canvas_id = self.take_string("canvas slot ID")?;
                 self.expect_symbol(')')?;
-                let spacing =
-                    spacing.ok_or_else(|| self.error_here("Grid requires a `spacing` property"))?;
-                let mut children = Vec::new();
+                if canvas_id.trim().is_empty() || canvas_id.chars().count() > 128 {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "canvas ID must contain 1–128 characters",
+                    ));
+                }
+                Ok(Widget::Canvas(canvas_id))
+            }
+            "VStack" | "HStack" => {
+                self.expect_symbol('(')?;
+                self.expect_keyword("spacing")?;
+                self.expect_symbol(':')?;
+                let spacing = self.take_u32("stack spacing")?;
+                let align_items = if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("align_items")?;
+                    self.expect_symbol(':')?;
+                    Some(
+                        match self.take_ident("stack cross-axis alignment")?.as_str() {
+                            "start" | "top" | "leading" => CrossAlignment::Start,
+                            "center" => CrossAlignment::Center,
+                            "end" | "bottom" | "trailing" => CrossAlignment::End,
+                            "stretch" => CrossAlignment::Stretch,
+                            "baseline" => CrossAlignment::Baseline,
+                            other => {
+                                return Err(
+                                    self.error_here(format!("unknown stack alignment `{other}`"))
+                                );
+                            }
+                        },
+                    )
+                } else {
+                    None
+                };
+                self.expect_symbol(')')?;
                 self.expect_symbol('{')?;
+                let mut children = Vec::new();
                 while !self.at_symbol('}') {
                     children.push(self.parse_widget()?);
                 }
                 self.expect_symbol('}')?;
-                if let Some(min_item_width) = min_item_width {
-                    if columns.is_some() {
-                        return Err(
-                            self.error_here("Grid cannot combine `columns` with `min_item_width`")
-                        );
-                    }
-                    let max_columns = max_columns.unwrap_or(12);
-                    if min_item_width == 0
-                        || min_item_width > 16_384
-                        || max_columns == 0
-                        || max_columns > 64
-                        || max_item_width
-                            .is_some_and(|width| width < min_item_width || width > 16_384)
-                    {
-                        return Err(self.error_at(
-                            line,
-                            column,
-                            "responsive Grid requires min_item_width 1–16384, max_columns 1–64, and max_item_width >= min_item_width",
-                        ));
-                    }
-                    if let [
-                        Widget::ForEach {
-                            adaptive_grid,
-                            height,
-                            ..
-                        },
-                    ] = children.as_mut_slice()
-                        && height.is_some()
-                    {
-                        *adaptive_grid = Some(super::AdaptiveGridDecl {
-                            min_item_width,
-                            max_item_width,
-                            max_columns,
-                            spacing: spacing.clone(),
-                        });
-                    }
-                    // Keep responsive Grid on the AdaptiveGrid AST/runtime path
-                    // so direct children and virtualized ForEach share sizing.
-                    Ok(Widget::AdaptiveGrid {
-                        min_item_width,
-                        max_item_width,
-                        max_columns,
-                        spacing,
-                        children,
-                    })
-                } else {
-                    let Some(columns) = columns else {
-                        return Err(
-                            self.error_here("Grid requires either `columns` or `min_item_width`")
-                        );
-                    };
-                    if max_item_width.is_some() || max_columns.is_some() {
-                        return Err(self.error_here(
-                            "`max_item_width` and `max_columns` require responsive `min_item_width`",
-                        ));
-                    }
-                    Ok(Widget::Grid {
-                        columns,
-                        spacing,
-                        children,
-                    })
-                }
-            })()),
-            "AdaptiveGrid" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    self.expect_keyword("min_item_width")?;
-                    self.expect_symbol(':')?;
-                    let min_item_width = self.take_u32("minimum adaptive-grid item width")?;
-                    self.expect_symbol(',')?;
-                    self.expect_keyword("max_columns")?;
-                    self.expect_symbol(':')?;
-                    let max_columns = self.take_u32("maximum adaptive-grid column count")?;
-                    self.expect_symbol(',')?;
-                    self.expect_keyword("spacing")?;
-                    self.expect_symbol(':')?;
-                    let spacing = self.parse_expression()?;
-                    let max_item_width = if self.at_symbol(',') {
-                        self.expect_symbol(',')?;
-                        self.expect_keyword("max_item_width")?;
-                        self.expect_symbol(':')?;
-                        Some(self.take_u32("maximum adaptive-grid item width")?)
+                Ok(Widget::Stack {
+                    axis: if kind == "VStack" {
+                        StackAxis::Vertical
                     } else {
-                        None
-                    };
-                    self.expect_symbol(')')?;
-                    self.expect_symbol('{')?;
-                    let mut children = Vec::new();
-                    while !self.at_symbol('}') {
-                        children.push(self.parse_widget()?);
-                    }
-                    self.expect_symbol('}')?;
-                    if let [
-                        Widget::ForEach {
-                            adaptive_grid,
-                            height,
-                            ..
-                        },
-                    ] = children.as_mut_slice()
-                        && height.is_some()
-                    {
-                        *adaptive_grid = Some(super::AdaptiveGridDecl {
-                            min_item_width,
-                            max_item_width,
-                            max_columns,
-                            spacing: spacing.clone(),
-                        });
-                    }
-                    Ok(Widget::AdaptiveGrid {
-                        min_item_width,
-                        max_item_width,
-                        max_columns,
-                        spacing,
-                        children,
-                    })
-                }
-            })()),
-            "GridSpan" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    let mut column = None;
-                    let mut row = None;
-                    let mut columns = None;
-                    let mut rows = None;
-                    loop {
-                        let property = self.take_ident("GridSpan property")?;
-                        self.expect_symbol(':')?;
-                        let value = self.take_u32("GridSpan value")?;
-                        let slot = match property.as_str() {
-                            "column" => &mut column,
-                            "row" => &mut row,
-                            "columns" => &mut columns,
-                            "rows" => &mut rows,
-                            _ => {
-                                return Err(self.error_here(format!(
-                                    "unknown GridSpan property `{property}`"
-                                )));
-                            }
-                        };
-                        if slot.replace(value).is_some() {
-                            return Err(self.error_here(format!(
-                                "GridSpan property `{property}` is repeated"
-                            )));
-                        }
-                        if !self.at_symbol(',') {
-                            break;
-                        }
-                        self.expect_symbol(',')?;
-                    }
-                    self.expect_symbol(')')?;
-                    let columns =
-                        columns.ok_or_else(|| self.error_here("GridSpan requires `columns`"))?;
-                    let rows = rows.ok_or_else(|| self.error_here("GridSpan requires `rows`"))?;
-                    let child = self.parse_widget_block()?;
-                    Ok(Widget::GridSpan {
-                        column,
-                        row,
-                        columns,
-                        rows,
-                        child: Box::new(child),
-                    })
-                }
-            })()),
-            "Center" => Some((|| -> Result<Widget, Diagnostic> {
-                Ok(Widget::Center(self.parse_widget_block_children()?))
-            })()),
-            "PortalAnchor" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    let anchor_id = self.take_string("portal anchor ID")?;
-                    self.expect_symbol(')')?;
-                    let mut children = self.parse_widget_block_children()?;
-                    if children.len() != 1 {
-                        return Err(
-                            self.error_here("PortalAnchor requires exactly one child widget")
-                        );
-                    }
-                    Ok(Widget::PortalAnchor {
-                        anchor_id,
-                        child: Box::new(children.remove(0)),
-                    })
-                }
-            })()),
-            "Portal" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    let anchor_id = self.take_string("portal anchor ID")?;
-                    self.expect_symbol(',')?;
-                    self.expect_keyword("placement")?;
-                    self.expect_symbol(':')?;
-                    let (placement_line, placement_column) = self.location();
-                    let placement = match self.take_ident("portal placement")?.as_str() {
-                        "below" => crate::view::PortalPlacement::Below,
-                        "above" => crate::view::PortalPlacement::Above,
-                        "start" => crate::view::PortalPlacement::Start,
-                        "end" => crate::view::PortalPlacement::End,
-                        _ => {
-                            return Err(self.error_at(
-                                placement_line,
-                                placement_column,
-                                "portal placement must be below, above, start, or end",
-                            ));
-                        }
-                    };
-                    self.expect_symbol(')')?;
-                    let mut children = self.parse_widget_block_children()?;
-                    if children.len() != 1 {
-                        return Err(self.error_here("Portal requires exactly one child widget"));
-                    }
-                    Ok(Widget::Portal {
-                        anchor_id,
-                        placement,
-                        child: Box::new(children.remove(0)),
-                    })
-                }
-            })()),
-            "Card" => {
-                Some((|| -> Result<Widget, Diagnostic> {
-                    if !self.at_symbol('(') {
-                        return Ok(Widget::Card(self.parse_widget_block_children()?));
-                    }
-                    self.expect_symbol('(')?;
-                    let (
-                        mut surface,
-                        mut border,
-                        mut radius,
-                        mut radius_left,
-                        mut radius_right,
-                        mut border_style,
-                        mut elevation,
-                        mut padding,
-                        mut spacing,
-                    ) = (None, None, None, None, None, None, None, None, None);
-                    let mut seen = std::collections::HashSet::new();
-                    while !self.at_symbol(')') {
-                        let (line, column) = self.location();
-                        let property = self.take_ident(
-                            "Card property (surface, border, radius, radius_left, radius_right, border_style, elevation, padding, spacing)",
-                        )?;
-                        if !seen.insert(property.clone()) {
-                            return Err(self.error_at(
-                                line,
-                                column,
-                                format!("duplicate Card property `{property}`"),
-                            ));
-                        }
-                        self.expect_symbol(':')?;
-                        match property.as_str() {
-                            "surface" => surface = Some(self.take_bool("Card surface flag")?),
-                            "border" => border = Some(self.take_bool("Card border flag")?),
-                            "radius" => radius = Some(self.parse_expression()?),
-                            "radius_left" => radius_left = Some(self.parse_expression()?),
-                            "radius_right" => radius_right = Some(self.parse_expression()?),
-                            "elevation" => elevation = Some(self.parse_expression()?),
-                            "padding" => padding = Some(self.parse_expression()?),
-                            "spacing" => spacing = Some(self.parse_expression()?),
-                            "border_style" => {
-                                border_style =
-                                    Some(match self.take_ident("Card border style")?.as_str() {
-                                        "solid" => crate::view::BorderStyle::Solid,
-                                        "dashed" => {
-                                            self.expect_symbol('(')?;
-                                            let dash = self.take_u32("border dash length")? as f32;
-                                            self.expect_symbol(',')?;
-                                            let gap = self.take_u32("border dash gap")? as f32;
-                                            self.expect_symbol(')')?;
-                                            crate::view::BorderStyle::Dashed { dash, gap }
-                                        }
-                                        _ => return Err(self.error_here(
-                                            "Card border_style must be solid or dashed(dash, gap)",
-                                        )),
-                                    });
-                            }
-                            _ => {
-                                return Err(self.error_at(
-                                    line,
-                                    column,
-                                    format!("unknown Card property `{property}`"),
-                                ));
-                            }
-                        }
-                        if !self.at_symbol(')') {
-                            self.expect_symbol(',')?;
-                        }
-                    }
-                    self.expect_symbol(')')?;
-                    Ok(Widget::StyledCard {
-                        children: self.parse_widget_block_children()?,
-                        surface,
-                        border,
-                        radius,
-                        radius_left,
-                        radius_right,
-                        border_style,
-                        elevation,
-                        padding,
-                        spacing,
-                    })
-                })())
+                        StackAxis::Horizontal
+                    },
+                    spacing,
+                    align_items,
+                    children,
+                })
             }
-            "ActionCard" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    let mut action = None;
-                    let mut label = None;
-                    while !self.at_symbol(')') {
-                        let property = self.take_ident("ActionCard property (action, label)")?;
-                        self.expect_symbol(':')?;
-                        match property.as_str() {
-                            "action" => action = Some(self.take_ident("action name")?),
-                            "label" => label = Some(self.take_string("accessible label")?),
-                            _ => {
-                                return Err(self.error_here(format!(
-                                    "unknown ActionCard property `{property}`"
-                                )));
-                            }
-                        }
-                        if !self.at_symbol(')') {
-                            self.expect_symbol(',')?;
-                        }
-                    }
-                    self.expect_symbol(')')?;
-                    let action =
-                        action.ok_or_else(|| self.error_here("ActionCard requires `action`"))?;
-                    let label = label.ok_or_else(|| {
-                        self.error_here("ActionCard requires an accessible `label`")
-                    })?;
-                    Ok(Widget::ActionCard {
-                        action,
-                        label,
-                        children: self.parse_widget_block_children()?,
-                    })
-                }
-            })()),
-            "ActionArea" => Some((|| -> Result<Widget, Diagnostic> {
+            "Wrap" => {
                 self.expect_symbol('(')?;
-                let mut action = None;
-                let mut label = None;
+                self.expect_keyword("item_spacing")?;
+                self.expect_symbol(':')?;
+                let item_spacing = self.take_u32("Wrap item spacing")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("line_spacing")?;
+                self.expect_symbol(':')?;
+                let line_spacing = self.take_u32("Wrap line spacing")?;
+                self.expect_symbol(')')?;
+                let children = self.parse_widget_block_children()?;
+                Ok(Widget::Wrap {
+                    item_spacing,
+                    line_spacing,
+                    children,
+                })
+            }
+            "ZStack" => {
+                let children = self.parse_widget_block_children()?;
+                if children.is_empty() {
+                    return Err(self.error_here("ZStack requires at least one child widget"));
+                }
+                Ok(Widget::ZStack(children))
+            }
+            "Positioned" => {
+                self.expect_symbol('(')?;
+                let (mut top, mut right, mut bottom, mut left) = (None, None, None, None);
                 while !self.at_symbol(')') {
-                    let property = self.take_ident("ActionArea property (action, label)")?;
+                    let (edge_line, edge_column) = self.location();
+                    let edge = self.take_ident("position edge (top, right, bottom, or left)")?;
                     self.expect_symbol(':')?;
-                    match property.as_str() {
-                        "action" => action = Some(self.take_ident("action name")?),
-                        "label" => label = Some(self.take_string("accessible label")?),
-                        _ => {
-                            return Err(self
-                                .error_here(format!("unknown ActionArea property `{property}`")));
-                        }
+                    let offset = self.take_u32("position offset")?;
+                    if offset > 32768 {
+                        return Err(self.error_at(
+                            edge_line,
+                            edge_column,
+                            "position offset must be at most 32768",
+                        ));
                     }
-                    if !self.at_symbol(')') {
+                    let target = match edge.as_str() {
+                        "top" => &mut top,
+                        "right" => &mut right,
+                        "bottom" => &mut bottom,
+                        "left" => &mut left,
+                        _ => {
+                            return Err(self.error_at(
+                                edge_line,
+                                edge_column,
+                                "unknown position edge; expected top, right, bottom, or left",
+                            ));
+                        }
+                    };
+                    if target.replace(offset).is_some() {
+                        return Err(self.error_at(
+                            edge_line,
+                            edge_column,
+                            format!("position edge `{edge}` is repeated"),
+                        ));
+                    }
+                    if self.at_symbol(',') {
                         self.expect_symbol(',')?;
+                    } else if !self.at_symbol(')') {
+                        return Err(self.error_here("expected `,` or `)` after position offset"));
                     }
                 }
                 self.expect_symbol(')')?;
-                let action =
-                    action.ok_or_else(|| self.error_here("ActionArea requires `action`"))?;
-                let label = label
-                    .ok_or_else(|| self.error_here("ActionArea requires an accessible `label`"))?;
+                if top.is_none() && right.is_none() && bottom.is_none() && left.is_none() {
+                    return Err(self.error_here("Positioned requires at least one edge offset"));
+                }
                 let mut children = self.parse_widget_block_children()?;
                 if children.len() != 1 {
-                    return Err(self.error_here("ActionArea requires exactly one child widget"));
+                    return Err(self.error_here("Positioned requires exactly one child widget"));
                 }
-                Ok(Widget::ActionArea {
-                    action,
-                    label,
-                    child: Box::new(children.remove(0)),
+                Ok(Widget::Positioned {
+                    top,
+                    right,
+                    bottom,
+                    left,
+                    child: Box::new(
+                        children
+                            .pop()
+                            .ok_or_else(|| self.error_here("missing Positioned child"))?,
+                    ),
                 })
-            })()),
-            "Overlay" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    let dismiss_action = if self.at_symbol('(') {
-                        self.expect_symbol('(')?;
-                        self.expect_keyword("action")?;
-                        self.expect_symbol(':')?;
-                        let action = self.take_ident("overlay dismissal action")?;
-                        self.expect_symbol(')')?;
-                        Some(action)
-                    } else {
-                        None
-                    };
-                    Ok(Widget::Overlay {
-                        children: self.parse_widget_block_children()?,
-                        dismiss_action,
-                    })
-                }
-            })()),
-            "Padding" => {
-                Some((|| -> Result<Widget, Diagnostic> {
-                    self.expect_symbol('(')?;
-                    // Keep the compact single-value form, while accepting the
-                    // asymmetric forms needed for real menu, row, and card insets.
-                    let first = self.current().clone();
-                    let named = matches!(first.kind, TokenKind::Ident(_))
-                        && self
-                            .tokens
-                            .get(self.cursor + 1)
-                            .is_some_and(|token| token.kind == TokenKind::Symbol(':'));
-                    let (form, values) = if named {
-                        let first_name = self.take_ident("padding direction")?;
-                        self.expect_symbol(':')?;
-                        let first_value = self.parse_expression()?;
-                        self.expect_symbol(',')?;
-                        let second_name = self.take_ident("padding direction")?;
-                        self.expect_symbol(':')?;
-                        let second_value = self.parse_expression()?;
-                        if matches!(first_name.as_str(), "horizontal" | "vertical")
-                            && matches!(second_name.as_str(), "horizontal" | "vertical")
-                            && first_name != second_name
-                        {
-                            let (horizontal, vertical) = if first_name == "horizontal" {
-                                (first_value, second_value)
-                            } else {
-                                (second_value, first_value)
-                            };
-                            (2, vec![horizontal, vertical])
-                        } else {
-                            let edge_index = |name: &str| match name {
-                                "top" => Some(0),
-                                "right" => Some(1),
-                                "bottom" => Some(2),
-                                "left" => Some(3),
-                                _ => None,
-                            };
-                            let mut edges: [Option<Expr>; 4] = [None, None, None, None];
-                            for (name, value) in
-                                [(first_name, first_value), (second_name, second_value)]
-                            {
-                                let Some(index) = edge_index(&name) else {
-                                    return Err(self.error_here(
-                                    "named Padding expects horizontal/vertical or top/right/bottom/left",
-                                ));
-                                };
-                                if edges[index].replace(value).is_some() {
-                                    return Err(
-                                        self.error_here(format!("duplicate Padding edge `{name}`"))
-                                    );
-                                }
-                            }
-                            while self.at_symbol(',') {
-                                self.expect_symbol(',')?;
-                                let name = self.take_ident("padding edge")?;
-                                self.expect_symbol(':')?;
-                                let value = self.parse_expression()?;
-                                let Some(index) = edge_index(&name) else {
-                                    return Err(
-                                        self.error_here(format!("unknown Padding edge `{name}`"))
-                                    );
-                                };
-                                if edges[index].replace(value).is_some() {
-                                    return Err(
-                                        self.error_here(format!("duplicate Padding edge `{name}`"))
-                                    );
-                                }
-                            }
-                            let [Some(top), Some(right), Some(bottom), Some(left)] = edges else {
-                                return Err(self.error_here(
-                                    "four-edge Padding requires top, right, bottom, and left",
-                                ));
-                            };
-                            (4, vec![top, right, bottom, left])
-                        }
-                    } else {
-                        let mut values = vec![self.parse_expression()?];
-                        while self.at_symbol(',') {
-                            self.expect_symbol(',')?;
-                            values.push(self.parse_expression()?);
-                        }
-                        (values.len(), values)
-                    };
-                    self.expect_symbol(')')?;
-                    let child = Box::new(self.parse_widget_block()?);
-                    match form {
-                        1 => {
-                            let [amount] = values.as_slice() else {
-                                return Err(self.error_here("Padding requires one value"));
-                            };
-                            Ok(Widget::Padding {
-                                amount: amount.clone(),
-                                animation: None,
-                                child,
-                            })
-                        }
-                        2 => {
-                            let [horizontal, vertical] = values.as_slice() else {
-                                return Err(self.error_here("Padding requires two values"));
-                            };
-                            Ok(Widget::PaddingXY {
-                                horizontal: horizontal.clone(),
-                                vertical: vertical.clone(),
-                                animation: None,
-                                child,
-                            })
-                        }
-                        4 => {
-                            let [top, right, bottom, left] = values.as_slice() else {
-                                return Err(self.error_here("Padding requires four edge values"));
-                            };
-                            Ok(Widget::PaddingEdges {
-                                top: top.clone(),
-                                right: right.clone(),
-                                bottom: bottom.clone(),
-                                left: left.clone(),
-                                animation: None,
-                                child,
-                            })
-                        }
-                        count => Err(self
-                            .error_here(format!("Padding expects 1, 2, or 4 values, got {count}"))),
-                    }
-                })())
             }
-            "Indent" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    let depth = self.parse_expression()?;
-                    self.expect_symbol(')')?;
-                    let child = self.parse_widget_block()?;
-                    Ok(Widget::Indent {
-                        depth,
-                        child: Box::new(child),
-                    })
+            "SplitPane" => {
+                self.expect_symbol('(')?;
+                let axis_name = self.take_ident("split axis (Horizontal or Vertical)")?;
+                let axis = match axis_name.as_str() {
+                    "Horizontal" => StackAxis::Horizontal,
+                    "Vertical" => StackAxis::Vertical,
+                    _ => return Err(self.error_here("split axis must be Horizontal or Vertical")),
+                };
+                self.expect_symbol(',')?;
+                let binding = self.take_ident("Float ratio binding")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("action")?;
+                self.expect_symbol(':')?;
+                let action = self.take_ident("split ratio change action")?;
+                self.expect_symbol(')')?;
+                let mut children = self.parse_widget_block_children()?;
+                if children.len() != 2 {
+                    return Err(self.error_here("SplitPane requires exactly two child widgets"));
                 }
-            })()),
-            "MaxWidth" => Some((|| -> Result<Widget, Diagnostic> {
+                let second = children
+                    .pop()
+                    .ok_or_else(|| self.error_here("missing second SplitPane child"))?;
+                let first = children
+                    .pop()
+                    .ok_or_else(|| self.error_here("missing first SplitPane child"))?;
+                Ok(Widget::SplitPane {
+                    axis,
+                    binding,
+                    action,
+                    animation: None,
+                    first: Box::new(first),
+                    second: Box::new(second),
+                })
+            }
+            "MultiSplit" => {
+                self.expect_symbol('(')?;
+                let axis = match self
+                    .take_ident("multi-split axis (Horizontal or Vertical)")?
+                    .as_str()
                 {
-                    self.expect_symbol('(')?;
-                    let width = self.take_u32("maximum width")?;
-                    self.expect_symbol(')')?;
-                    let child = self.parse_widget_block()?;
-                    Ok(Widget::MaxWidth {
-                        width,
-                        child: Box::new(child),
-                    })
-                }
-            })()),
-            "MinWidth" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    let width = self.take_u32("minimum width")?;
-                    self.expect_symbol(')')?;
-                    let child = self.parse_widget_block()?;
-                    Ok(Widget::MinWidth {
-                        width,
-                        child: Box::new(child),
-                    })
-                }
-            })()),
-            "Grow" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    let weight = self.take_u32("grow weight")?;
-                    self.expect_symbol(')')?;
-                    let child = self.parse_widget_block()?;
-                    Ok(Widget::Grow {
-                        weight,
-                        child: Box::new(child),
-                    })
-                }
-            })()),
-            "Align" => Some((|| -> Result<Widget, Diagnostic> {
-                {
-                    self.expect_symbol('(')?;
-                    let alignment = match self.take_ident("cross-axis alignment")?.as_str() {
-                        "start" | "top" | "leading" => CrossAlignment::Start,
-                        "center" => CrossAlignment::Center,
-                        "end" | "bottom" | "trailing" => CrossAlignment::End,
-                        "stretch" => CrossAlignment::Stretch,
-                        "baseline" => CrossAlignment::Baseline,
-                        other => {
-                            return Err(self.error_here(format!(
-                            "unknown alignment `{other}`; expected start, center, end, stretch, or baseline"
+                    "Horizontal" => StackAxis::Horizontal,
+                    "Vertical" => StackAxis::Vertical,
+                    _ => {
+                        return Err(
+                            self.error_here("multi-split axis must be Horizontal or Vertical")
+                        );
+                    }
+                };
+                self.expect_symbol(',')?;
+                self.expect_keyword("action")?;
+                self.expect_symbol(':')?;
+                let action = self.take_ident("multi-split divider action")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("ratios")?;
+                self.expect_symbol(':')?;
+                self.expect_symbol('[')?;
+                let mut ratio_bindings = Vec::new();
+                let mut seen_ratios = HashSet::new();
+                while !self.at_symbol(']') {
+                    let binding = self.take_control_binding("Float divider ratio binding")?;
+                    if !seen_ratios.insert(binding.clone()) {
+                        return Err(self.error_here(format!(
+                            "MultiSplit divider ratio binding `{binding}` is repeated"
                         )));
+                    }
+                    ratio_bindings.push(binding);
+                    if self.at_symbol(']') {
+                        break;
+                    }
+                    self.expect_symbol(',')?;
+                }
+                self.expect_symbol(']')?;
+                self.expect_symbol(')')?;
+                let children = self.parse_widget_block_children()?;
+                if children.len() < 2 {
+                    return Err(self.error_here("MultiSplit requires at least two panes"));
+                }
+                if children.len() != ratio_bindings.len() + 1 {
+                    return Err(self.error_here(format!(
+                        "MultiSplit requires one fewer divider ratio than panes (got {} panes and {} ratios)",
+                        children.len(),
+                        ratio_bindings.len()
+                    )));
+                }
+                Ok(Widget::MultiSplit {
+                    axis,
+                    action,
+                    ratio_bindings,
+                    children,
+                })
+            }
+            "AttachedButton" => {
+                self.expect_symbol('(')?;
+                let label = self.take_string("attached button label")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("action")?;
+                self.expect_symbol(':')?;
+                let action = self.take_ident("attached button action")?;
+                self.expect_symbol(')')?;
+                let mut children = self.parse_widget_block_children()?;
+                if children.len() != 1 {
+                    return Err(self.error_here(
+                        "AttachedButton requires exactly one input or content widget",
+                    ));
+                }
+                Ok(Widget::AttachedButton {
+                    label,
+                    action,
+                    child: Box::new(
+                        children
+                            .pop()
+                            .ok_or_else(|| self.error_here("missing AttachedButton child"))?,
+                    ),
+                })
+            }
+            "SettingsSection" => {
+                self.expect_symbol('(')?;
+                let title = self.take_string("settings section title")?;
+                self.expect_symbol(')')?;
+                let children = self.parse_widget_block_children()?;
+                Ok(Widget::SettingsSection { title, children })
+            }
+            "SettingsCard" => {
+                self.expect_symbol('(')?;
+                let title = self.take_string("settings card title")?;
+                self.expect_symbol(')')?;
+                let children = self.parse_widget_block_children()?;
+                Ok(Widget::SettingsCard { title, children })
+            }
+            "SettingsRow" => {
+                self.expect_symbol('(')?;
+                let label = self.take_string("settings row label")?;
+                let mut label_width = 180;
+                if !self.at_symbol(')') {
+                    self.expect_symbol(',')?;
+                    let (property_line, property_column) = self.location();
+                    let property = self.take_ident("SettingsRow property (`label_width`)")?;
+                    if property != "label_width" {
+                        return Err(self.error_at(
+                            property_line,
+                            property_column,
+                            format!("unknown SettingsRow property `{property}`"),
+                        ));
+                    }
+                    self.expect_symbol(':')?;
+                    label_width = self.take_u32("SettingsRow label width")?;
+                    if !(48..=640).contains(&label_width) {
+                        return Err(self.error_at(
+                            property_line,
+                            property_column,
+                            "SettingsRow label_width must be between 48 and 640",
+                        ));
+                    }
+                    if !self.at_symbol(')') {
+                        return Err(self.error_here(
+                            "SettingsRow accepts only one optional `label_width` property",
+                        ));
+                    }
+                }
+                self.expect_symbol(')')?;
+                let children = self.parse_widget_block_children()?;
+                Ok(Widget::SettingsRow {
+                    label,
+                    label_width,
+                    children,
+                })
+            }
+            "Grid" => {
+                self.expect_symbol('(')?;
+                self.expect_keyword("columns")?;
+                self.expect_symbol(':')?;
+                let columns = self.take_u32("grid column count")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("spacing")?;
+                self.expect_symbol(':')?;
+                let spacing = self.take_u32("grid spacing")?;
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let mut children = Vec::new();
+                while !self.at_symbol('}') {
+                    children.push(self.parse_widget()?);
+                }
+                self.expect_symbol('}')?;
+                Ok(Widget::Grid {
+                    columns,
+                    spacing,
+                    children,
+                })
+            }
+            "AdaptiveGrid" => {
+                self.expect_symbol('(')?;
+                self.expect_keyword("min_item_width")?;
+                self.expect_symbol(':')?;
+                let min_item_width = self.take_u32("minimum adaptive-grid item width")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("max_columns")?;
+                self.expect_symbol(':')?;
+                let max_columns = self.take_u32("maximum adaptive-grid column count")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("spacing")?;
+                self.expect_symbol(':')?;
+                let spacing = self.take_u32("adaptive-grid spacing")?;
+                let max_item_width = if self.at_symbol(',') {
+                    self.expect_symbol(',')?;
+                    self.expect_keyword("max_item_width")?;
+                    self.expect_symbol(':')?;
+                    Some(self.take_u32("maximum adaptive-grid item width")?)
+                } else {
+                    None
+                };
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let children = self.parse_widget_block_children_after_open()?;
+                Ok(Widget::AdaptiveGrid {
+                    min_item_width,
+                    max_item_width,
+                    max_columns,
+                    spacing: Expr::Literal(Value::Int(spacing as i64)),
+                    children,
+                })
+            }
+            "GridSpan" => {
+                self.expect_symbol('(')?;
+                let mut column = None;
+                let mut row = None;
+                let mut columns = None;
+                let mut rows = None;
+                loop {
+                    let property = self.take_ident("GridSpan property")?;
+                    self.expect_symbol(':')?;
+                    let value = self.take_u32("GridSpan value")?;
+                    let slot = match property.as_str() {
+                        "column" => &mut column,
+                        "row" => &mut row,
+                        "columns" => &mut columns,
+                        "rows" => &mut rows,
+                        _ => {
+                            return Err(
+                                self.error_here(format!("unknown GridSpan property `{property}`"))
+                            );
                         }
                     };
-                    self.expect_symbol(')')?;
-                    let child = self.parse_widget_block()?;
-                    Ok(Widget::Align {
-                        alignment,
-                        child: Box::new(child),
-                    })
+                    if slot.replace(value).is_some() {
+                        return Err(
+                            self.error_here(format!("GridSpan property `{property}` is repeated"))
+                        );
+                    }
+                    if !self.at_symbol(',') {
+                        break;
+                    }
+                    self.expect_symbol(',')?;
                 }
-            })()),
-            "ScrollView" => Some((|| -> Result<Widget, Diagnostic> {
-                {
+                self.expect_symbol(')')?;
+                let columns =
+                    columns.ok_or_else(|| self.error_here("GridSpan requires `columns`"))?;
+                let rows = rows.ok_or_else(|| self.error_here("GridSpan requires `rows`"))?;
+                let child = self.parse_widget_block()?;
+                Ok(Widget::GridSpan {
+                    column,
+                    row,
+                    columns,
+                    rows,
+                    child: Box::new(child),
+                })
+            }
+            "Center" => Ok(Widget::Center(self.parse_widget_block_children()?)),
+            "Card" | "Surface" => {
+                let (
+                    padding,
+                    spacing,
+                    hover_color,
+                    hover_border_color,
+                    hover_duration_ms,
+                    hover_easing,
+                    hover_elevation,
+                    hover_strength,
+                    hover_scale,
+                    background_color,
+                    border_color,
+                    radius,
+                    border,
+                ) = if self.at_symbol('(') {
                     self.expect_symbol('(')?;
-                    let height = self.parse_expression()?;
-                    let mut follow_binding = None;
-                    let mut scroll_binding = None;
-                    let mut id = None;
-                    while self.at_symbol(',') {
-                        self.advance();
-                        let (option_line, option_column) = self.location();
-                        let option = self.take_ident("ScrollView option")?;
+                    let mut padding = None;
+                    let mut spacing = None;
+                    let mut hover_color = None;
+                    let mut hover_border_color = None;
+                    let mut hover_duration_ms = None;
+                    let mut hover_easing = None;
+                    let mut hover_elevation = None;
+                    let mut hover_strength = None;
+                    let mut hover_scale = None;
+                    let mut background_color = None;
+                    let mut border_color = None;
+                    let mut radius = None;
+                    let mut border = None;
+                    while !self.at_symbol(')') {
+                        let property = self.take_ident("Card property")?;
                         self.expect_symbol(':')?;
-                        let binding = self.take_ident("ScrollView binding")?;
-                        if option == "id" {
-                            if id.replace(binding).is_some() {
-                                return Err(self.error_at(
-                                    option_line,
-                                    option_column,
-                                    "duplicate ScrollView option `id`",
-                                ));
+                        match property.as_str() {
+                            "padding" | "spacing" => {
+                                let value = self.take_u32("Card dimension")?;
+                                if value > 256 {
+                                    return Err(self.error_here(
+                                        "Card padding and spacing must be between 0 and 256",
+                                    ));
+                                }
+                                let slot = if property == "padding" {
+                                    &mut padding
+                                } else {
+                                    &mut spacing
+                                };
+                                if slot.replace(value).is_some() {
+                                    return Err(self.error_here(format!(
+                                        "Card property `{property}` is repeated"
+                                    )));
+                                }
                             }
-                            continue;
-                        }
-                        let target = match option.as_str() {
-                            "follow_bottom" => &mut follow_binding,
-                            "scroll_to" => &mut scroll_binding,
+                            "hover_color" => {
+                                let value = self.take_string("#RRGGBB hover color")?;
+                                if parse_theme_color(&value).is_none() {
+                                    return Err(self
+                                        .error_here("Card hover_color must be a #RRGGBB string"));
+                                }
+                                if hover_color.replace(value).is_some() {
+                                    return Err(
+                                        self.error_here("Card property `hover_color` is repeated")
+                                    );
+                                }
+                            }
+                            "hover_border_color" => {
+                                let value = self.take_string("#RRGGBB hover border color")?;
+                                if parse_theme_color(&value).is_none() {
+                                    return Err(self.error_here(
+                                        "Card hover_border_color must be a #RRGGBB string",
+                                    ));
+                                }
+                                if hover_border_color.replace(value).is_some() {
+                                    return Err(self.error_here(
+                                        "Card property `hover_border_color` is repeated",
+                                    ));
+                                }
+                            }
+                            "hover_duration_ms" => {
+                                let value = self.take_u32("Card hover duration")?;
+                                if !(1..=10_000).contains(&value) {
+                                    return Err(self.error_here(
+                                        "Card hover_duration_ms must be between 1 and 10000",
+                                    ));
+                                }
+                                if hover_duration_ms.replace(value).is_some() {
+                                    return Err(self.error_here(
+                                        "Card property `hover_duration_ms` is repeated",
+                                    ));
+                                }
+                            }
+                            "hover_easing" => {
+                                let (line, column) = self.location();
+                                let easing = match self.take_ident("Card hover easing")?.as_str() {
+                                    "linear" => Easing::Linear,
+                                    "ease_in" => Easing::EaseIn,
+                                    "ease_out" => Easing::EaseOut,
+                                    "ease_in_out" => Easing::EaseInOut,
+                                    "ease_in_out_cubic" => Easing::EaseInOutCubic,
+                                    "ease_out_cubic" => Easing::EaseOutCubic,
+                                    "ease_out_back" => Easing::EaseOutBack,
+                                    _ => {
+                                        return Err(self.error_at(
+                                            line,
+                                            column,
+                                            "hover_easing must be linear, ease_in, ease_out, ease_in_out, ease_in_out_cubic, ease_out_cubic, or ease_out_back",
+                                        ));
+                                    }
+                                };
+                                if hover_easing.replace(easing).is_some() {
+                                    return Err(
+                                        self.error_here("Card property `hover_easing` is repeated")
+                                    );
+                                }
+                            }
+                            "hover_elevation" => {
+                                let value = self.take_f64("Card hover elevation")? as f32;
+                                if !value.is_finite() || !(0.0..=64.0).contains(&value) {
+                                    return Err(self.error_here(
+                                        "Card hover_elevation must be between 0 and 64",
+                                    ));
+                                }
+                                if hover_elevation.replace(value).is_some() {
+                                    return Err(self.error_here(
+                                        "Card property `hover_elevation` is repeated",
+                                    ));
+                                }
+                            }
+                            "background" | "border_color" => {
+                                let value = self.take_string("#RRGGBB surface color")?;
+                                if parse_theme_color(&value).is_none() {
+                                    return Err(self.error_here(format!(
+                                        "Card {property} must be a #RRGGBB string"
+                                    )));
+                                }
+                                let slot = if property == "background" {
+                                    &mut background_color
+                                } else {
+                                    &mut border_color
+                                };
+                                if slot.replace(value).is_some() {
+                                    return Err(self.error_here(format!(
+                                        "Card property `{property}` is repeated"
+                                    )));
+                                }
+                            }
+                            "radius" => {
+                                let value = self.take_f64("surface radius")? as f32;
+                                if !value.is_finite() || !(0.0..=256.0).contains(&value) {
+                                    return Err(
+                                        self.error_here("Card radius must be between 0 and 256")
+                                    );
+                                }
+                                if radius.replace(value).is_some() {
+                                    return Err(
+                                        self.error_here("Card property `radius` is repeated")
+                                    );
+                                }
+                            }
+                            "border" => {
+                                let value = self.take_bool("surface border flag")?;
+                                if border.replace(value).is_some() {
+                                    return Err(
+                                        self.error_here("Card property `border` is repeated")
+                                    );
+                                }
+                            }
+                            "hover_strength" => {
+                                let value = self.take_f64("Card hover strength")? as f32;
+                                if !value.is_finite() || !(0.0..=1.0).contains(&value) {
+                                    return Err(self.error_here(
+                                        "Card hover_strength must be between 0.0 and 1.0",
+                                    ));
+                                }
+                                if hover_strength.replace(value).is_some() {
+                                    return Err(self
+                                        .error_here("Card property `hover_strength` is repeated"));
+                                }
+                            }
+                            "hover_scale" => {
+                                let value = self.take_f64("Card hover scale")? as f32;
+                                if !value.is_finite() || !(0.8..=1.2).contains(&value) {
+                                    return Err(self.error_here(
+                                        "Card hover_scale must be between 0.8 and 1.2",
+                                    ));
+                                }
+                                if hover_scale.replace(value).is_some() {
+                                    return Err(
+                                        self.error_here("Card property `hover_scale` is repeated")
+                                    );
+                                }
+                            }
                             _ => {
-                                return Err(self.error_at(
-                                    option_line,
-                                    option_column,
-                                    format!("unknown ScrollView option `{option}`"),
-                                ));
+                                return Err(
+                                    self.error_here(format!("unknown Card property `{property}`"))
+                                );
                             }
-                        };
-                        if target.replace(binding).is_some() {
-                            return Err(self.error_at(
-                                option_line,
-                                option_column,
-                                format!("duplicate ScrollView option `{option}`"),
-                            ));
+                        }
+                        if !self.at_symbol(')') {
+                            self.expect_symbol(',')?;
                         }
                     }
                     self.expect_symbol(')')?;
-                    self.expect_symbol('{')?;
-                    let mut children = Vec::new();
-                    while !self.at_symbol('}') {
-                        children.push(self.parse_widget()?);
-                    }
-                    self.expect_symbol('}')?;
-                    Ok(Widget::ScrollView {
-                        height,
-                        follow_binding,
-                        scroll_binding,
-                        id,
-                        children,
-                    })
-                }
-            })()),
-            "HorizontalScrollView" => Some((|| -> Result<Widget, Diagnostic> {
+                    (
+                        padding,
+                        spacing,
+                        hover_color,
+                        hover_border_color,
+                        hover_duration_ms,
+                        hover_easing,
+                        hover_elevation,
+                        hover_strength,
+                        hover_scale,
+                        background_color,
+                        border_color,
+                        radius,
+                        border,
+                    )
+                } else {
+                    (
+                        None, None, None, None, None, None, None, None, None, None, None, None,
+                        None,
+                    )
+                };
+                let children = self.parse_widget_block_children()?;
+                if padding.is_some()
+                    || spacing.is_some()
+                    || hover_color.is_some()
+                    || hover_border_color.is_some()
+                    || hover_duration_ms.is_some()
+                    || hover_easing.is_some()
+                    || hover_elevation.is_some()
+                    || hover_strength.is_some()
+                    || hover_scale.is_some()
+                    || background_color.is_some()
+                    || border_color.is_some()
+                    || radius.is_some()
+                    || border.is_some()
                 {
-                    self.expect_symbol('(')?;
-                    let width = self.parse_expression()?;
-                    let mut id = None;
-                    if self.at_symbol(',') {
-                        self.advance();
-                        let (option_line, option_column) = self.location();
-                        let option = self.take_ident("HorizontalScrollView option")?;
-                        if option != "id" {
-                            return Err(self.error_at(
-                                option_line,
-                                option_column,
-                                format!("unknown HorizontalScrollView option `{option}`"),
-                            ));
-                        }
-                        self.expect_symbol(':')?;
-                        id = Some(self.take_ident("HorizontalScrollView id")?);
-                    }
-                    self.expect_symbol(')')?;
-                    let children = self.parse_widget_block_children()?;
-                    Ok(Widget::HorizontalScrollView {
-                        width,
-                        id,
+                    Ok(Widget::CardStyled {
                         children,
+                        padding,
+                        spacing,
+                        hover_color,
+                        hover_border_color,
+                        hover_duration_ms,
+                        hover_easing,
+                        hover_elevation,
+                        hover_strength,
+                        hover_scale,
+                        background_color,
+                        border_color,
+                        radius,
+                        border,
                     })
+                } else {
+                    Ok(Widget::Card(children))
                 }
-            })()),
-            _ => None,
-        }
+            }
+            "Overlay" => {
+                let dismiss_action = if self.at_symbol('(') {
+                    self.expect_symbol('(')?;
+                    self.expect_keyword("action")?;
+                    self.expect_symbol(':')?;
+                    let action = self.take_ident("overlay dismissal action")?;
+                    self.expect_symbol(')')?;
+                    Some(action)
+                } else {
+                    None
+                };
+                Ok(Widget::Overlay {
+                    children: self.parse_widget_block_children()?,
+                    dismiss_action,
+                })
+            }
+            "Padding" => {
+                self.expect_symbol('(')?;
+                let (horizontal, vertical) = self.parse_padding_values()?;
+                self.expect_symbol(')')?;
+                let child = self.parse_widget_block()?;
+                Ok(Widget::PaddingXY {
+                    horizontal,
+                    vertical,
+                    child: Box::new(child),
+                })
+            }
+            "Indent" => {
+                self.expect_symbol('(')?;
+                let depth = self.parse_expression()?;
+                self.expect_symbol(')')?;
+                let child = self.parse_widget_block()?;
+                Ok(Widget::Indent {
+                    depth,
+                    child: Box::new(child),
+                })
+            }
+            "MaxWidth" => {
+                self.expect_symbol('(')?;
+                let width = self.take_u32("maximum width")?;
+                self.expect_symbol(')')?;
+                let child = self.parse_widget_block()?;
+                Ok(Widget::MaxWidth {
+                    width,
+                    child: Box::new(child),
+                })
+            }
+            "MinWidth" => {
+                self.expect_symbol('(')?;
+                let width = self.take_u32("minimum width")?;
+                self.expect_symbol(')')?;
+                let child = self.parse_widget_block()?;
+                Ok(Widget::MinWidth {
+                    width,
+                    child: Box::new(child),
+                })
+            }
+            "Grow" => {
+                self.expect_symbol('(')?;
+                let weight = self.take_u32("grow weight")?;
+                self.expect_symbol(')')?;
+                let child = self.parse_widget_block()?;
+                Ok(Widget::Grow {
+                    weight,
+                    child: Box::new(child),
+                })
+            }
+            "Align" => {
+                self.expect_symbol('(')?;
+                let alignment = match self.take_ident("cross-axis alignment")?.as_str() {
+                    "start" | "top" | "leading" => CrossAlignment::Start,
+                    "center" => CrossAlignment::Center,
+                    "end" | "bottom" | "trailing" => CrossAlignment::End,
+                    "stretch" => CrossAlignment::Stretch,
+                    other => {
+                        return Err(self.error_here(format!(
+                            "unknown alignment `{other}`; expected start, center, end, or stretch"
+                        )));
+                    }
+                };
+                self.expect_symbol(')')?;
+                let child = self.parse_widget_block()?;
+                Ok(Widget::Align {
+                    alignment,
+                    child: Box::new(child),
+                })
+            }
+            _ => return Ok(None),
+        };
+        Ok(Some(widget?))
     }
 }

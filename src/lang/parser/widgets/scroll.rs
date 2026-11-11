@@ -1,0 +1,75 @@
+//! Scroll and slot widget parser.
+
+use super::*;
+
+impl Parser {
+    pub(super) fn parse_scroll_widget(
+        &mut self,
+        kind: &str,
+        line: usize,
+        column: usize,
+        _symbol_token: &Token,
+    ) -> Result<Option<Widget>, Diagnostic> {
+        let widget = match kind {
+            "ScrollView" => {
+                self.expect_symbol('(')?;
+                let height = self.take_u32("scroll view height")?;
+                let mut follow_binding = None;
+                let mut scroll_binding = None;
+                while self.at_symbol(',') {
+                    self.advance();
+                    let (option_line, option_column) = self.location();
+                    let option = self.take_ident("ScrollView option")?;
+                    self.expect_symbol(':')?;
+                    let binding = self.take_ident("ScrollView binding")?;
+                    let target = match option.as_str() {
+                        "follow_bottom" => &mut follow_binding,
+                        "scroll_to" => &mut scroll_binding,
+                        _ => {
+                            return Err(self.error_at(
+                                option_line,
+                                option_column,
+                                format!("unknown ScrollView option `{option}`"),
+                            ));
+                        }
+                    };
+                    if target.replace(binding).is_some() {
+                        return Err(self.error_at(
+                            option_line,
+                            option_column,
+                            format!("duplicate ScrollView option `{option}`"),
+                        ));
+                    }
+                }
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let mut children = Vec::new();
+                while !self.at_symbol('}') {
+                    children.push(self.parse_widget()?);
+                }
+                self.expect_symbol('}')?;
+                Ok(Widget::ScrollView {
+                    height,
+                    follow_binding,
+                    scroll_binding,
+                    children,
+                })
+            }
+            "HorizontalScrollView" => {
+                self.expect_symbol('(')?;
+                let width = self.take_u32("horizontal scroll view width")?;
+                self.expect_symbol(')')?;
+                let children = self.parse_widget_block_children()?;
+                Ok(Widget::HorizontalScrollView { width, children })
+            }
+            "slot" if self.component_slot_allowed => Ok(Widget::Slot),
+            "slot" => Err(self.error_at(
+                line,
+                column,
+                "`slot` is only valid in a component declaration",
+            )),
+            _ => return Ok(None),
+        };
+        Ok(Some(widget?))
+    }
+}
