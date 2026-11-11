@@ -138,10 +138,7 @@ struct ActiveHoverAction {
     exit_deadline: Option<Instant>,
 }
 
-/// Uniform-grid candidate index for pointer interactions. It narrows repeated
-/// hover/press checks to buttons intersecting the pointer's 128px cell while
-/// preserving the original tree order for overlapping targets.
-#[derive(Default)]
+#[derive(Clone)]
 struct OverlayDismissBounds {
     id: ViewId,
     identity: crate::view::NodePath,
