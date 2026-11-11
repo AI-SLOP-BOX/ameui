@@ -1,7 +1,7 @@
 use super::*;
 
 impl WidgetRenderer {
-    pub(super) fn retain_text_caches_for_tree(&mut self, tree: &ViewTree) {
+    pub(crate) fn retain_text_caches_for_tree(&mut self, tree: &ViewTree) {
         fn collect(
             node: &ViewNode,
             ranges: &HashMap<crate::view::NodePath, std::ops::Range<usize>>,
@@ -69,7 +69,7 @@ impl WidgetRenderer {
             .sum();
     }
 
-    pub(super) fn touch_text_buffer(&mut self, key: &(String, u32)) {
+    pub(crate) fn touch_text_buffer(&mut self, key: &(String, u32)) {
         const TEXT_BUFFER_CACHE_CAPACITY: usize = 1024;
         if !self.text_buffers.contains_key(key)
             && self.text_buffers.len() >= TEXT_BUFFER_CACHE_CAPACITY
@@ -87,7 +87,7 @@ impl WidgetRenderer {
             .insert(key.clone(), self.text_buffer_clock);
     }
 
-    pub(super) fn cache_text_measurement(&mut self, key: (String, u32, u32), measured: (f32, f32)) {
+    pub(crate) fn cache_text_measurement(&mut self, key: (String, u32, u32), measured: (f32, f32)) {
         const TEXT_MEASUREMENT_CACHE_LIMIT_BYTES: usize = 8 * 1024 * 1024;
         let entry_bytes = text_measurement_entry_bytes(&key);
         if entry_bytes > TEXT_MEASUREMENT_CACHE_LIMIT_BYTES {
