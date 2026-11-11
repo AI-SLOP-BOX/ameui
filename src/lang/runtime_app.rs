@@ -1,5 +1,3 @@
-//! AmeRuntime integration with the native application lifecycle.
-
 use super::*;
 
 impl crate::app::App for AmeRuntime {
@@ -11,186 +9,41 @@ impl crate::app::App for AmeRuntime {
         self.task_manager = Some(tasks);
     }
 
-    fn layout_direction(&self) -> crate::app::LayoutDirection {
-        self.translation_locale_binding
-            .as_ref()
-            .and_then(|binding| self.states.get(binding))
-            .and_then(|value| match value {
-                Value::String(locale) => Some(locale.as_str()),
-                _ => None,
-            })
-            .filter(|locale| locale_is_right_to_left(locale))
-            .map_or(crate::app::LayoutDirection::LeftToRight, |_| {
-                crate::app::LayoutDirection::RightToLeft
-            })
-    }
-
     fn theme(&self) -> crate::theme::Theme {
-        let mut theme = match self.theme {
-            ThemeMode::Light => crate::theme::Theme::light(),
-            ThemeMode::Dark => crate::theme::Theme::dark(),
-            ThemeMode::Carbon => crate::theme::Theme::carbon_black(),
-            ThemeMode::System if self.system_theme_dark => crate::theme::Theme::dark(),
-            ThemeMode::System => crate::theme::Theme::light(),
-        };
-        if let Some([red, green, blue]) = self.theme_overrides.accent {
-            theme = theme.with_accent(vello::peniko::Color::from_rgb8(red, green, blue));
-        }
-        if let Some([red, green, blue]) = self.theme_overrides.background {
-            theme.background = vello::peniko::Color::from_rgb8(red, green, blue);
-        }
-        if let Some([red, green, blue]) = self.theme_overrides.surface {
-            theme.surface = vello::peniko::Color::from_rgb8(red, green, blue);
-        }
-        if let Some([red, green, blue]) = self.theme_overrides.border {
-            theme.surface_border = vello::peniko::Color::from_rgb8(red, green, blue);
-        }
-        if let Some([red, green, blue]) = self.theme_overrides.text {
-            theme.text = vello::peniko::Color::from_rgb8(red, green, blue);
-        }
-        if let Some([red, green, blue]) = self.theme_overrides.secondary_text {
-            theme.secondary_text = vello::peniko::Color::from_rgb8(red, green, blue);
-        }
-        if let Some([red, green, blue]) = self.theme_overrides.placeholder_text {
-            theme.placeholder_text = vello::peniko::Color::from_rgb8(red, green, blue);
-        }
-        if let Some([red, green, blue]) = self.theme_overrides.input_background {
-            theme.input_background = vello::peniko::Color::from_rgb8(red, green, blue);
-        }
-        if let Some([red, green, blue]) = self.theme_overrides.input_border {
-            theme.input_border = vello::peniko::Color::from_rgb8(red, green, blue);
-        }
-        if let Some(density) = self.theme_overrides.density {
-            theme = theme.with_density(density);
-        }
-        if let Some(value) = self.theme_overrides.spacing_xsmall {
-            theme.spacing.xsmall = value;
-        }
-        if let Some(value) = self.theme_overrides.spacing_small {
-            theme.spacing.small = value;
-        }
-        if let Some(value) = self.theme_overrides.spacing_medium {
-            theme.spacing.medium = value;
-        }
-        if let Some(value) = self.theme_overrides.spacing_large {
-            theme.spacing.large = value;
-        }
-        if let Some(value) = self.theme_overrides.spacing_xlarge {
-            theme.spacing.xlarge = value;
-        }
-        if let Some(value) = self.theme_overrides.spacing_xxlarge {
-            theme.spacing.xxlarge = value;
-        }
-        if let Some(radius) = self.theme_overrides.panel_radius {
-            theme.panel_radius = radius;
-        }
-        if let Some(padding) = self.theme_overrides.panel_padding_x {
-            theme.panel_padding_x = padding;
-        }
-        if let Some(padding) = self.theme_overrides.panel_padding_y {
-            theme.panel_padding_y = padding;
-        }
-        if let Some(radius) = self.theme_overrides.control_radius {
-            theme.control_radius = radius;
-        }
-        if let Some(radius) = self.theme_overrides.input_radius {
-            theme.input_radius = radius;
-        }
-        if let Some(width) = self.theme_overrides.scrollbar_width {
-            theme.scrollbar_width = width;
-        }
-        if let Some(width) = self.theme_overrides.scrollbar_hover_width {
-            theme.scrollbar_hover_width = width;
-        }
-        if let Some(inset) = self.theme_overrides.scrollbar_inset {
-            theme.scrollbar_inset = inset;
-        }
-        if let Some(auto_hide) = self.theme_overrides.scrollbar_auto_hide {
-            theme.scrollbar_auto_hide = auto_hide;
-        }
-        if let Some(delay) = self.theme_overrides.scrollbar_auto_hide_delay_ms {
-            theme.scrollbar_auto_hide_delay_ms = delay;
-        }
-        if let Some(duration) = self.theme_overrides.scrollbar_fade_duration_ms {
-            theme.scrollbar_fade_duration_ms = duration;
-        }
-        if let Some(opacity) = self.theme_overrides.scrollbar_opacity {
-            theme.scrollbar_opacity = opacity;
-        }
-        if let Some(opacity) = self.theme_overrides.scrollbar_hover_opacity {
-            theme.scrollbar_hover_opacity = opacity;
-        }
-        if let Some(scale) = self.theme_overrides.motion_scale {
-            theme = theme.with_motion_scale(scale);
-        }
-        if let Some(size) = self.theme_overrides.body_size {
-            theme.typography.body_size = size;
-        }
-        if let Some(size) = self.theme_overrides.input_size {
-            theme.typography.input_size = size;
-        }
-        if let Some(size) = self.theme_overrides.title_size {
-            theme.typography.title_size = size;
-        }
-        if let Some(size) = self.theme_overrides.caption_size {
-            theme.typography.caption_size = size;
-        }
-        if let Some(size) = self.theme_overrides.button_small_size {
-            theme.typography.button_small_size = size;
-        }
-        if let Some(size) = self.theme_overrides.button_regular_size {
-            theme.typography.button_regular_size = size;
-        }
-        if let Some(size) = self.theme_overrides.button_large_size {
-            theme.typography.button_large_size = size;
-        }
-        if self.accessibility_adaptation.high_contrast {
-            theme = theme.with_high_contrast();
-        }
-        theme
+        self.theme
     }
 
-    fn prefers_reduced_motion(&self) -> bool {
-        self.accessibility_adaptation.reduced_motion
+    fn font_family(&self) -> Option<&str> {
+        self.font_profile
+            .as_ref()
+            .and_then(|profile| profile.default_family.as_deref())
+    }
+
+    fn font_profile(&self) -> Option<&crate::font::FontProfile> {
+        self.font_profile.as_ref()
     }
 
     fn window_config(&self) -> WindowConfig {
         self.window.clone()
     }
 
-    fn content_max_width(&self) -> Option<f32> {
-        self.content_max_width
-    }
-
     fn native_menus(&self) -> Vec<NativeMenu> {
         self.native_menus.clone()
     }
 
-    fn command_registry(&self) -> crate::command::CommandRegistry {
-        AmeRuntime::command_registry(self)
-    }
-
-    fn on_command(&mut self, id: &str) -> bool {
-        match self.dispatch_command_action(id, crate::event::KeyModifiers::default()) {
-            Ok(()) => true,
-            Err(error) => {
-                eprintln!("ame: command `{id}` failed: {error}");
-                false
-            }
-        }
-    }
-
     fn on_native_menu_action(&mut self, id: &str) {
-        if let Err(error) = self.dispatch_command_action(id, crate::event::KeyModifiers::default())
-        {
+        if let Err(error) = self.invoke_action(id) {
             eprintln!("ame: native menu action `{id}` failed: {error}");
         }
     }
 
     fn on_shortcut(&mut self, key: &str, modifiers: crate::event::KeyModifiers) -> bool {
+        if self.pending_shortcut_capture.is_some() {
+            return self.capture_shortcut_key(key, modifiers);
+        }
         let platform = crate::platform::DesktopPlatform::current();
         let key = normalize_shortcut_key(key);
-        let matches_static = |shortcut: &&Shortcut| {
+        let Some(shortcut) = self.shortcuts.iter().find(|shortcut| {
             let expected_control = shortcut.modifiers.control
                 || (shortcut.modifiers.primary
                     && platform != crate::platform::DesktopPlatform::MacOs);
@@ -202,62 +55,23 @@ impl crate::app::App for AmeRuntime {
                 && modifiers.alt == shortcut.modifiers.alt
                 && modifiers.control == expected_control
                 && modifiers.super_key == expected_super
-        };
-        let dynamic = self.shortcuts.iter().find(|shortcut| {
-            let Some(binding) = &shortcut.binding else {
-                return false;
-            };
-            let Some(Value::String(pattern)) = self.states.get(binding) else {
-                return false;
-            };
-            crate::event::Shortcut::parse(pattern)
-                .is_ok_and(|parsed| parsed.matches(&key, modifiers))
-        });
-        let shortcut = dynamic.or_else(|| {
-            self.shortcuts
-                .iter()
-                .filter(|shortcut| shortcut.binding.is_none())
-                .find(matches_static)
-        });
-        let Some(shortcut) = shortcut else {
+        }) else {
             return false;
         };
         let action = shortcut.action.clone();
-        self.dispatch_command_action(&action, modifiers).is_ok()
+        self.invoke_action_with_context(&action, None, None, modifiers)
+            .is_ok()
     }
 
     fn has_global_shortcuts(&self) -> bool {
-        !self.shortcuts.is_empty()
+        !self.shortcuts.is_empty() || self.pending_shortcut_capture.is_some()
     }
 
-    fn exit_requested(&self) -> bool {
-        matches!(self.states.get("exit_requested"), Some(Value::Bool(true)))
-    }
-
-    fn on_close_requested(&mut self) -> bool {
-        self.on_close_action.is_none()
+    fn captures_keyboard_input(&self) -> bool {
+        self.pending_shortcut_capture.is_some()
     }
 
     fn on_frame_metrics(&mut self, metrics: FrameMetrics) {
-        if self.frame_metrics_output
-            && let Some(total_ms) = metrics.input_to_present_ms
-        {
-            eprintln!(
-                "amec input frame={} release_to_present_return={:.2}ms to_redraw_start={:.2}ms redraw_to_present_return={:.2}ms pre_dispatch={:.2}ms app_event={:.2}ms widget_dispatch={:.2}ms frame_work={:.2}ms unaccounted={:.2}ms",
-                metrics.frame_index,
-                total_ms,
-                metrics.input_to_redraw_start_ms.unwrap_or_default(),
-                metrics.redraw_to_present_return_ms.unwrap_or_default(),
-                metrics.input_pre_dispatch_ms.unwrap_or_default(),
-                metrics.input_app_event_ms.unwrap_or_default(),
-                metrics.input_widget_dispatch_ms.unwrap_or_default(),
-                metrics.tree_build_ms
-                    + metrics.ui_record_ms
-                    + metrics.canvas_record_ms
-                    + metrics.gpu_submit_ms,
-                metrics.input_unaccounted_ms().unwrap_or_default(),
-            );
-        }
         if self.frame_metrics_output && metrics.frame_index.is_multiple_of(30) {
             eprintln!(
                 "amec metrics frame={} fps={:.1} interval={:.2}ms tree={:.2}ms ui={:.2}ms canvas={:.2}ms canvas_texture_draws={} canvas_texture_bytes={} canvas_tree_reused={} gpu_submit_cpu={:.2}ms nodes={} cache_text={:.2}MiB cache_image={:.2}MiB cache_assets={:.2}MiB cache_entries={} scenes={} text_buffers={} slow={}",
@@ -291,10 +105,6 @@ impl crate::app::App for AmeRuntime {
         self.layout_inspector_output
     }
 
-    fn show_repaint_flash_overlay(&self) -> bool {
-        self.repaint_flash_output
-    }
-
     fn shared_view_tree(&mut self) -> Option<ViewTree> {
         self.view_tree().ok()
     }
@@ -319,6 +129,14 @@ impl crate::app::App for AmeRuntime {
     }
 
     fn on_event(&mut self, event: &crate::event::AmeEvent) {
+        if let crate::event::AmeEvent::TaskUpdated { task_id } = event
+            && let Some(snapshot) = self
+                .task_manager
+                .as_ref()
+                .and_then(|tasks| tasks.snapshot_by_id(*task_id))
+        {
+            self.update_task_status_bindings(*task_id, &snapshot);
+        }
         if let crate::event::AmeEvent::AppMessage(message) = event
             && let Some(payload) = message.strip_prefix(FILE_DIALOG_COMPLETION_PREFIX)
         {
@@ -330,56 +148,41 @@ impl crate::app::App for AmeRuntime {
                         eprintln!("ame: could not apply file dialog result: {error}");
                     }
                 }
-                Err(error) => eprintln!("ame: invalid file dialog completion message: {error}"),
+                Err(error) => eprintln!("ame: invalid file dialog completion: {error}"),
             }
             return;
         }
-        if let crate::event::AmeEvent::SystemThemeChanged { dark } = event
-            && self.theme == ThemeMode::System
+        if let crate::event::AmeEvent::AppMessage(message) = event
+            && let Some(payload) = message.strip_prefix(FILE_READ_COMPLETION_PREFIX)
         {
-            self.system_theme_dark = *dark;
+            match serde_json::from_str::<FileReadCompletion>(payload) {
+                Ok(completion) => {
+                    let value = Value::Optional(
+                        completion
+                            .content
+                            .map(|content| Box::new(Value::String(content))),
+                    );
+                    if let Err(error) = self.set_binding(&completion.into, value) {
+                        eprintln!("ame: could not apply file read result: {error}");
+                    }
+                }
+                Err(error) => eprintln!("ame: invalid file read completion: {error}"),
+            }
+            return;
         }
-        if matches!(event, crate::event::AmeEvent::CloseRequested)
-            && let Some(action) = self.on_close_action.clone()
+        if let crate::event::AmeEvent::AppMessage(message) = event
+            && let Some(payload) = message.strip_prefix(FILE_WRITE_COMPLETION_PREFIX)
         {
-            self.states
-                .insert("exit_requested".to_owned(), Value::Bool(false));
-            self.invalidate_view_tree();
-            if let Err(error) = self.invoke_action(&action) {
-                eprintln!("ame: close handler `{action}` failed: {error}");
+            match serde_json::from_str::<FileWriteCompletion>(payload) {
+                Ok(completion) => {
+                    let value = Value::Optional(Some(Box::new(Value::Bool(completion.success))));
+                    if let Err(error) = self.set_binding(&completion.status, value) {
+                        eprintln!("ame: could not apply file write status: {error}");
+                    }
+                }
+                Err(error) => eprintln!("ame: invalid file write completion: {error}"),
             }
-        }
-        if let crate::event::AmeEvent::TaskUpdated { task_id } = event
-            && let Some(snapshot) = self
-                .task_manager
-                .as_ref()
-                .and_then(|tasks| tasks.snapshot_by_id(*task_id))
-        {
-            self.update_task_status_bindings(*task_id, &snapshot);
-        }
-        if let crate::event::AmeEvent::Resized { width, height } = event {
-            let mut viewport_changed = false;
-            if self.viewport_width != *width {
-                self.viewport_width = *width;
-                let generation = self
-                    .binding_generations
-                    .entry("__viewport_width".to_owned())
-                    .or_default();
-                *generation = generation.saturating_add(1);
-                viewport_changed = true;
-            }
-            if self.viewport_height != *height {
-                self.viewport_height = *height;
-                let generation = self
-                    .binding_generations
-                    .entry("__viewport_height".to_owned())
-                    .or_default();
-                *generation = generation.saturating_add(1);
-                viewport_changed = true;
-            }
-            if viewport_changed {
-                self.invalidate_view_tree();
-            }
+            return;
         }
         if let crate::event::AmeEvent::Key { modifiers, .. } = event {
             self.current_modifiers = *modifiers;
@@ -391,6 +194,13 @@ impl crate::app::App for AmeRuntime {
         ) {
             self.current_modifiers = crate::event::KeyModifiers::default();
         }
+        if matches!(
+            event,
+            crate::event::AmeEvent::Focused(false) | crate::event::AmeEvent::AppSuspended
+        ) && self.pending_shortcut_capture.is_some()
+        {
+            self.finish_shortcut_capture();
+        }
         if let crate::event::AmeEvent::ActionInvoked {
             target,
             action_id,
@@ -399,103 +209,66 @@ impl crate::app::App for AmeRuntime {
         {
             // Compile-time validation guarantees that declared button actions
             // exist; runtime evaluation can still fail (for example overflow).
-            let identity = self
-                .cached_view_tree_arc()
-                .ok()
-                .and_then(|tree| tree.node(*target).map(|node| node.identity.clone()));
-            if let Some(id) = action_id.strip_prefix("__ame_managed_overlay_dismiss__") {
-                let show_binding = format!("show_{id}");
-                let binding = if matches!(self.states.get(id), Some(Value::Bool(true))) {
-                    Some(id)
-                } else if matches!(self.states.get(&show_binding), Some(Value::Bool(true))) {
-                    Some(show_binding.as_str())
-                } else {
-                    None
-                };
-                if let Some(binding) = binding {
-                    self.states.insert(binding.to_owned(), Value::Bool(false));
-                    let generation = self
-                        .binding_generations
-                        .entry(binding.to_owned())
-                        .or_default();
-                    *generation = generation.saturating_add(1);
-                    self.invalidate_view_tree();
-                }
+            let target_info = self.cached_view_tree_arc().ok().and_then(|tree| {
+                tree.node(*target).map(|node| {
+                    let sort_binding = match &node.kind {
+                        crate::view::ViewKind::Button {
+                            action_id: Some(button_action),
+                            action_value: Some(button_value),
+                            sort_field_binding: Some(field_binding),
+                            sort_descending_binding,
+                            ..
+                        } if button_action == action_id
+                            && matches!(value, Some(ActionValue::Text(value)) if value == button_value) =>
+                        {
+                            Some((
+                                field_binding.clone(),
+                                sort_descending_binding.clone(),
+                                button_value.clone(),
+                            ))
+                        }
+                        _ => None,
+                    };
+                    (node.identity.clone(), sort_binding)
+                })
+            });
+            let identity = target_info.as_ref().map(|(identity, _)| identity.clone());
+            if let Some(group_key) = action_id.strip_prefix(SHORTCUT_GROUP_ACTION_PREFIX) {
+                let state_key = format!("{SHORTCUT_GROUP_COLLAPSED_PREFIX}{group_key}");
+                let collapsed = matches!(self.states.get(&state_key), Some(Value::Bool(true)));
+                self.states.insert(state_key, Value::Bool(!collapsed));
+                self.invalidate_view_tree();
                 return;
             }
-            if let Some(payload) = action_id.strip_prefix("__ame_dock__") {
-                let mut fields = payload.split('|');
-                let (Some(binding), Some(on_change), Some(kind), Some(node), None) = (
-                    fields.next(),
-                    fields.next(),
-                    fields.next(),
-                    fields.next(),
-                    fields.next(),
-                ) else {
+            if let Some(action) = action_id.strip_prefix(SHORTCUT_RESET_ACTION_PREFIX) {
+                self.reset_shortcut_bindings();
+                let _ =
+                    self.invoke_action_with_context(action, None, identity, self.current_modifiers);
+                return;
+            }
+            if let Some(payload) = action_id.strip_prefix(SHORTCUT_RECORD_ACTION_PREFIX) {
+                let Some((binding, action)) = payload.split_once('|') else {
                     return;
                 };
-                let Some(Value::String(serialized)) = self.states.get(binding).cloned() else {
+                let Some(ActionValue::Text(binding_id)) = value.as_ref() else {
                     return;
                 };
-                let layout = if serialized.trim().is_empty() {
-                    self.dock_initial_layouts.get(binding).cloned()
-                } else {
-                    crate::docking::DockLayout::from_json(&serialized).ok()
-                };
-                let Some(mut layout) = layout else { return };
-                let dock_action = match (kind, value.as_ref()) {
-                    ("activate", Some(ActionValue::Text(panel))) => {
-                        Some(crate::docking::DockAction::ActivatePanel {
-                            tab_group: node.to_owned(),
-                            panel: panel.clone(),
-                        })
-                    }
-                    ("resize", Some(ActionValue::Number(ratio))) if ratio.is_finite() => {
-                        Some(crate::docking::DockAction::ResizeSplit {
-                            split: node.to_owned(),
-                            ratio: *ratio as f32,
-                        })
-                    }
-                    ("close", Some(ActionValue::Text(panel))) => {
-                        Some(crate::docking::DockAction::ClosePanel {
-                            panel: panel.clone(),
-                        })
-                    }
-                    ("open", Some(ActionValue::Text(panel))) => {
-                        Some(crate::docking::DockAction::OpenPanel {
-                            tab_group: node.to_owned(),
-                            panel: panel.clone(),
-                        })
-                    }
-                    ("drop", Some(value)) => crate::docking::DockAction::from_drop_event(
-                        &format!("ame.dock.group.{node}"),
-                        value,
-                    ),
-                    _ => None,
-                };
-                let Some(dock_action) = dock_action else {
-                    return;
-                };
-                if layout.apply_action(dock_action).is_err() {
+                if !self.bindings.contains(binding) || !self.host_actions.contains(action) {
                     return;
                 }
-                let Ok(updated) = layout.to_json() else {
-                    return;
-                };
-                if updated == serialized {
-                    return;
-                }
-                self.states
-                    .insert(binding.to_owned(), Value::String(updated.clone()));
-                let generation = self
-                    .binding_generations
-                    .entry(binding.to_owned())
-                    .or_default();
-                *generation = generation.saturating_add(1);
+                self.pending_shortcut_capture = Some(PendingShortcutCapture {
+                    binding: binding.to_owned(),
+                    binding_id: binding_id.clone(),
+                    action: action.to_owned(),
+                });
+                self.states.insert(
+                    SHORTCUT_RECORDING_STATE.to_owned(),
+                    Value::String(binding_id.clone()),
+                );
                 self.invalidate_view_tree();
                 let _ = self.invoke_action_with_context(
-                    on_change,
-                    Some(ActionValue::Text(updated)),
+                    action,
+                    Some(ActionValue::Text(binding_id.clone())),
                     identity,
                     self.current_modifiers,
                 );
@@ -517,6 +290,23 @@ impl crate::app::App for AmeRuntime {
                     });
                 }
             } else {
+                if let Some((field_binding, descending_binding, selected_field)) =
+                    target_info.and_then(|(_, sort_binding)| sort_binding)
+                {
+                    let same_field = matches!(
+                        self.state(&field_binding),
+                        Some(Value::String(current)) if current == &selected_field
+                    );
+                    let _ = self.set_binding(&field_binding, Value::String(selected_field));
+                    if let Some(descending_binding) = descending_binding {
+                        let descending = if same_field {
+                            !matches!(self.state(&descending_binding), Some(Value::Bool(true)))
+                        } else {
+                            false
+                        };
+                        let _ = self.set_binding(&descending_binding, Value::Bool(descending));
+                    }
+                }
                 let _ = self.invoke_action_with_context(
                     action_id,
                     value.clone(),
@@ -528,55 +318,180 @@ impl crate::app::App for AmeRuntime {
     }
 }
 
-impl AmeRuntime {
-    pub(super) fn launch_file_dialog(&mut self, spec: &FileDialogAction) -> Result<(), Diagnostic> {
-        let Some(sender) = self.app_event_sender.clone() else {
-            return Err(self.diagnostic(
-                1,
-                1,
-                "native file dialogs require the desktop runtime".to_owned(),
-            ));
-        };
-        let mut dialog = crate::platform::NativeFileDialog::new();
-        if let Some(title) = &spec.title {
-            dialog = dialog.set_title(title.clone());
-        }
-        if let Some(directory) = &spec.directory {
-            dialog = dialog.set_directory(directory.clone());
-        }
-        if let Some(file_name) = &spec.file_name {
-            dialog = dialog.set_file_name(file_name.clone());
-        }
-        if let Some(filter_name) = &spec.filter_name {
-            let extensions = spec
-                .extensions
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>();
-            dialog = dialog.add_filter(filter_name.clone(), &extensions);
-        }
-        let binding = spec.binding.clone();
-        let complete = move |path: Option<std::path::PathBuf>| {
-            let completion = FileDialogCompletionMessage {
-                binding,
-                path: path.map(|path| path.to_string_lossy().into_owned()),
-            };
-            let Ok(payload) = serde_json::to_string(&completion) else {
-                return;
-            };
-            let _ = sender.send(format!("{FILE_DIALOG_COMPLETION_PREFIX}{payload}"));
-        };
-        match spec.operation {
-            FileDialogOperation::PickFile => dialog.pick_file_async(complete),
-            FileDialogOperation::SaveFile => dialog.save_file_async(complete),
-            FileDialogOperation::PickFolder => dialog.pick_folder_async(complete),
-        }
-        Ok(())
+pub(crate) fn action_value_to_binding(value: &ActionValue, expected_type: Option<AmeType>) -> Option<Value> {
+    match value {
+        ActionValue::Text(value) => match expected_type {
+            Some(AmeType::Int) => value.parse::<i64>().ok().map(Value::Int),
+            Some(AmeType::Float) => value
+                .parse::<f64>()
+                .ok()
+                .filter(|value| value.is_finite())
+                .map(Value::Float),
+            _ => Some(Value::String(value.clone())),
+        },
+        ActionValue::Checked(value) => Some(Value::Bool(*value)),
+        ActionValue::Number(value) if value.is_finite() => match expected_type {
+            Some(AmeType::Int)
+                if value.fract() == 0.0
+                    && *value >= i64::MIN as f64
+                    && *value <= i64::MAX as f64 =>
+            {
+                Some(Value::Int(*value as i64))
+            }
+            Some(AmeType::Float) | None => Some(Value::Float(*value)),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
-#[derive(serde::Serialize)]
-struct FileDialogCompletionMessage {
-    binding: String,
-    path: Option<String>,
+pub(crate) fn normalize_shortcut_key(key: &str) -> String {
+    key.strip_prefix("Named(")
+        .and_then(|key| key.strip_suffix(')'))
+        .unwrap_or(key)
+        .to_owned()
 }
+
+pub(crate) struct PreviewApp {
+    pub(crate) runtime: AmeRuntime,
+    pub(crate) frame_metrics_output: bool,
+    pub(crate) layout_inspector_output: bool,
+    pub(crate) reload_error: Option<String>,
+    pub(crate) receiver: Receiver<Result<AmeRuntime, String>>,
+    pub(crate) revision: crate::state::State<u64>,
+    pub(crate) stop: Arc<AtomicBool>,
+    pub(crate) watch_wake: Sender<notify::Result<notify::Event>>,
+}
+
+impl Drop for PreviewApp {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Release);
+        let _ = self
+            .watch_wake
+            .send(Ok(notify::Event::new(notify::EventKind::Other)));
+    }
+}
+
+impl crate::app::App for PreviewApp {
+    fn theme(&self) -> crate::theme::Theme {
+        crate::app::App::theme(&self.runtime)
+    }
+
+    fn font_family(&self) -> Option<&str> {
+        crate::app::App::font_family(&self.runtime)
+    }
+
+    fn font_data(&self) -> Vec<&[u8]> {
+        crate::app::App::font_data(&self.runtime)
+    }
+
+    fn font_profile(&self) -> Option<&crate::font::FontProfile> {
+        crate::app::App::font_profile(&self.runtime)
+    }
+
+    fn window_config(&self) -> WindowConfig {
+        crate::app::App::window_config(&self.runtime)
+    }
+
+    fn native_menus(&self) -> Vec<NativeMenu> {
+        crate::app::App::native_menus(&self.runtime)
+    }
+
+    fn on_native_menu_action(&mut self, id: &str) {
+        crate::app::App::on_native_menu_action(&mut self.runtime, id);
+    }
+
+    fn scroll_physics(&self) -> crate::platform::ScrollPhysics {
+        crate::app::App::scroll_physics(&self.runtime)
+    }
+
+    fn content_max_width(&self) -> Option<f32> {
+        crate::app::App::content_max_width(&self.runtime)
+    }
+
+    fn set_virtual_list_ranges(&mut self, ranges: &HashMap<String, Range<usize>>) {
+        crate::app::App::set_virtual_list_ranges(&mut self.runtime, ranges);
+    }
+
+    fn on_event(&mut self, event: &crate::event::AmeEvent) {
+        crate::app::App::on_event(&mut self.runtime, event);
+    }
+
+    fn on_shortcut(&mut self, key: &str, modifiers: crate::event::KeyModifiers) -> bool {
+        crate::app::App::on_shortcut(&mut self.runtime, key, modifiers)
+    }
+
+    fn has_global_shortcuts(&self) -> bool {
+        crate::app::App::has_global_shortcuts(&self.runtime)
+    }
+
+    fn on_frame_metrics(&mut self, metrics: FrameMetrics) {
+        self.runtime.frame_metrics_output = self.frame_metrics_output;
+        crate::app::App::on_frame_metrics(&mut self.runtime, metrics);
+    }
+
+    fn show_frame_metrics_overlay(&self) -> bool {
+        self.frame_metrics_output
+    }
+
+    fn show_layout_inspector_overlay(&self) -> bool {
+        self.layout_inspector_output
+    }
+
+    fn development_error_overlay_message(&self) -> Option<&str> {
+        self.reload_error.as_deref()
+    }
+
+    fn shared_view_tree(&mut self) -> Option<ViewTree> {
+        self.try_shared_view_tree().ok().flatten()
+    }
+
+    fn try_shared_view_tree(&mut self) -> Result<Option<ViewTree>, String> {
+        // Reading this state registers the preview as a dependent view so a
+        // successful compile from the watcher requests a fresh frame.
+        let _revision = self.revision.get();
+        while let Ok(reloaded) = self.receiver.try_recv() {
+            match reloaded {
+                Ok(mut runtime) => {
+                    runtime.frame_metrics_output = self.frame_metrics_output;
+                    runtime.layout_inspector_output = self.layout_inspector_output;
+                    self.runtime = runtime;
+                    self.reload_error = None;
+                }
+                Err(diagnostic) => {
+                    eprintln!("{diagnostic}");
+                    self.reload_error = Some(diagnostic);
+                }
+            }
+        }
+        self.runtime
+            .view_tree()
+            .map(Some)
+            .map_err(|error| error.to_string())
+    }
+
+    fn try_shared_view_tree_arc(&mut self) -> Result<Option<Arc<ViewTree>>, String> {
+        // Keep the preview's watcher revision dependency while sharing the
+        // runtime's cached immutable tree with the window loop.
+        let _revision = self.revision.get();
+        while let Ok(reloaded) = self.receiver.try_recv() {
+            match reloaded {
+                Ok(mut runtime) => {
+                    runtime.frame_metrics_output = self.frame_metrics_output;
+                    runtime.layout_inspector_output = self.layout_inspector_output;
+                    self.runtime = runtime;
+                    self.reload_error = None;
+                }
+                Err(diagnostic) => {
+                    eprintln!("{diagnostic}");
+                    self.reload_error = Some(diagnostic);
+                }
+            }
+        }
+        self.runtime
+            .cached_view_tree_arc()
+            .map(Some)
+            .map_err(|error| error.to_string())
+    }
+}
+

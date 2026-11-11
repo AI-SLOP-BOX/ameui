@@ -1,0 +1,774 @@
+use super::*;
+
+#[derive(Clone, Copy)]
+pub(crate) struct ForEachSelectionSpec<'a> {
+    pub(crate) source_id: &'a str,
+    pub(crate) collection: &'a str,
+    pub(crate) item_name: &'a str,
+    pub(crate) key_field: &'a str,
+    pub(crate) filter: Option<&'a Expr>,
+    pub(crate) sort_by: Option<&'a str>,
+    pub(crate) sort_descending: bool,
+    pub(crate) validate_keys: bool,
+}
+
+pub(crate) trait StateLookup {
+    fn get(&self, name: &str) -> Option<&Value>;
+    fn material(&self, _name: &str) -> Option<&MaterialSpec> {
+        None
+    }
+    fn slot_binding(&self) -> Option<(&Widget, &dyn StateLookup)> {
+        None
+    }
+    fn localized(&self, _key: &str) -> Option<String> {
+        None
+    }
+    fn modifier_pressed(&self, _key: ModifierKey) -> bool {
+        false
+    }
+    fn virtual_list_range(&self, _source: &str) -> Option<Range<usize>> {
+        None
+    }
+    fn virtual_list_keys_validated(&self, _source: &str, _key_field: &str) -> bool {
+        false
+    }
+    fn foreach_selection(
+        &self,
+        items: &[Value],
+        spec: ForEachSelectionSpec<'_>,
+    ) -> ForEachSelectionResult;
+    #[allow(clippy::too_many_arguments)]
+    fn tree_visible_indices(
+        &self,
+        _source_id: &str,
+        _collection: &str,
+        items: &[Value],
+        key_field: &str,
+        depth_field: &str,
+        label_field: &str,
+        has_children_field: &str,
+        expanded_field: &str,
+        selected_field: &str,
+    ) -> Result<Arc<[usize]>, String> {
+        compute_tree_visible_indices(
+            items,
+            key_field,
+            depth_field,
+            label_field,
+            has_children_field,
+            expanded_field,
+            selected_field,
+        )
+        .map(Arc::<[usize]>::from)
+    }
+}
+
+pub(crate) struct ActionStateOverlay<'a> {
+    pub(crate) base: &'a HashMap<String, Value>,
+    pub(crate) updates: &'a HashMap<String, Value>,
+    pub(crate) modifiers: crate::event::KeyModifiers,
+}
+
+impl StateLookup for ActionStateOverlay<'_> {
+    fn get(&self, name: &str) -> Option<&Value> {
+        map_value_path(self.updates, name).or_else(|| map_value_path(self.base, name))
+    }
+
+    fn modifier_pressed(&self, key: ModifierKey) -> bool {
+        match key {
+            ModifierKey::Shift => self.modifiers.shift,
+            ModifierKey::Control => self.modifiers.control,
+            ModifierKey::Alt => self.modifiers.alt,
+            ModifierKey::Super => self.modifiers.super_key,
+        }
+    }
+
+    fn foreach_selection(
+        &self,
+        items: &[Value],
+        spec: ForEachSelectionSpec<'_>,
+    ) -> ForEachSelectionResult {
+        compute_foreach_selection(self, items, spec)
+    }
+}
+
+pub(crate) struct RuntimeLookup<'a> {
+    pub(crate) states: &'a HashMap<String, Value>,
+    pub(crate) translations: &'a HashMap<String, HashMap<String, String>>,
+    pub(crate) translation_locale_binding: Option<&'a str>,
+    pub(crate) translation_fallback_locale: Option<&'a str>,
+    pub(crate) materials: &'a HashMap<String, MaterialSpec>,
+    pub(crate) virtual_list_ranges: &'a HashMap<String, Range<usize>>,
+    pub(crate) binding_generations: &'a HashMap<String, u64>,
+    pub(crate) validated_virtual_list_generations: &'a HashMap<(String, String), u64>,
+    pub(crate) tree_visibility_cache: &'a TreeVisibilityCache,
+    pub(crate) foreach_selection_cache: &'a ForEachSelectionCache,
+    pub(crate) virtual_list_source_indices: &'a HashMap<String, usize>,
+    pub(crate) virtual_list_range_cursors: RefCell<HashMap<String, usize>>,
+    pub(crate) reads: RefCell<HashSet<String>>,
+}
+
+impl StateLookup for RuntimeLookup<'_> {
+    fn get(&self, name: &str) -> Option<&Value> {
+        self.reads.borrow_mut().insert(name.to_owned());
+        map_value_path(self.states, name)
+    }
+    fn material(&self, name: &str) -> Option<&MaterialSpec> {
+        self.materials.get(name)
+    }
+    fn localized(&self, key: &str) -> Option<String> {
+        let locale_binding = self.translation_locale_binding?;
+        self.reads.borrow_mut().insert(locale_binding.to_owned());
+        let locale = match self.states.get(locale_binding)? {
+            Value::String(locale) => locale,
+            _ => return None,
+        };
+        self.translations
+            .get(locale)
+            .and_then(|entries| entries.get(key))
+            .or_else(|| {
+                self.translation_fallback_locale
+                    .and_then(|fallback| self.translations.get(fallback))
+                    .and_then(|entries| entries.get(key))
+            })
+            .cloned()
+    }
+    fn virtual_list_range(&self, source: &str) -> Option<Range<usize>> {
+        let index = *self.virtual_list_source_indices.get(source)?;
+        let ordinal = {
+            let mut cursors = self.virtual_list_range_cursors.borrow_mut();
+            let cursor = cursors.entry(source.to_owned()).or_default();
+            let ordinal = *cursor;
+            *cursor = cursor.saturating_add(1);
+            ordinal
+        };
+        self.virtual_list_ranges
+            .get(&virtual_list_source_id(index, ordinal))
+            .cloned()
+            .or_else(|| {
+                (ordinal == 0)
+                    .then(|| self.virtual_list_ranges.get(source).cloned())
+                    .flatten()
+            })
+    }
+    fn virtual_list_keys_validated(&self, source: &str, key_field: &str) -> bool {
+        let generation = self
+            .binding_generations
+            .get(source)
+            .copied()
+            .unwrap_or_default();
+        self.validated_virtual_list_generations
+            .get(&(source.to_owned(), key_field.to_owned()))
+            == Some(&generation)
+    }
+
+    fn foreach_selection(
+        &self,
+        items: &[Value],
+        spec: ForEachSelectionSpec<'_>,
+    ) -> ForEachSelectionResult {
+        let generations = foreach_selection_dependencies(spec)
+            .into_iter()
+            .map(|name| {
+                let generation = self
+                    .binding_generations
+                    .get(&name)
+                    .copied()
+                    .unwrap_or_default();
+                (name, generation)
+            })
+            .collect::<Vec<_>>();
+        if let Some((cached_generations, result)) =
+            self.foreach_selection_cache.borrow().get(spec.source_id)
+            && *cached_generations == generations
+        {
+            return result.clone();
+        }
+        let result = compute_foreach_selection(self, items, spec);
+        self.foreach_selection_cache
+            .borrow_mut()
+            .insert(spec.source_id.to_owned(), (generations, result.clone()));
+        result
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn tree_visible_indices(
+        &self,
+        source_id: &str,
+        collection: &str,
+        items: &[Value],
+        key_field: &str,
+        depth_field: &str,
+        label_field: &str,
+        has_children_field: &str,
+        expanded_field: &str,
+        selected_field: &str,
+    ) -> Result<Arc<[usize]>, String> {
+        let generation = self
+            .binding_generations
+            .get(collection)
+            .copied()
+            .unwrap_or_default();
+        let mut cache = self.tree_visibility_cache.borrow_mut();
+        if let Some((cached_generation, cached_result)) = cache.get(source_id)
+            && *cached_generation == generation
+        {
+            return cached_result.clone();
+        }
+        let result = compute_tree_visible_indices(
+            items,
+            key_field,
+            depth_field,
+            label_field,
+            has_children_field,
+            expanded_field,
+            selected_field,
+        )
+        .map(Arc::<[usize]>::from);
+        cache.insert(source_id.to_owned(), (generation, result.clone()));
+        result
+    }
+}
+
+pub(crate) fn foreach_selection_dependencies(spec: ForEachSelectionSpec<'_>) -> BTreeSet<String> {
+    let mut dependencies = BTreeSet::new();
+    if let Some(filter) = spec.filter {
+        collect_expression_variables(filter, &mut dependencies);
+    }
+    dependencies.retain(|name| {
+        name != spec.item_name
+            && !name
+                .strip_prefix(spec.item_name)
+                .is_some_and(|suffix| suffix.starts_with('.'))
+    });
+    dependencies.insert(spec.collection.to_owned());
+    dependencies
+}
+
+pub(crate) fn collect_expression_variables(expression: &Expr, output: &mut BTreeSet<String>) {
+    match expression {
+        Expr::Variable(name) => {
+            output.insert(name.clone());
+        }
+        Expr::Modifier(_) => {}
+        Expr::Optionalize(value)
+        | Expr::Negate(value)
+        | Expr::Not(value)
+        | Expr::Length(value)
+        | Expr::Count(value) => collect_expression_variables(value, output),
+        Expr::Arithmetic { left, right, .. }
+        | Expr::Compare { left, right, .. }
+        | Expr::Logical { left, right, .. }
+        | Expr::Coalesce { left, right } => {
+            collect_expression_variables(left, output);
+            collect_expression_variables(right, output);
+        }
+        Expr::Conditional {
+            condition,
+            when_true,
+            when_false,
+        } => {
+            collect_expression_variables(condition, output);
+            collect_expression_variables(when_true, output);
+            collect_expression_variables(when_false, output);
+        }
+        Expr::Literal(_) | Expr::EnumCase { .. } | Expr::TypedNull(_) => {}
+    }
+}
+
+pub(crate) fn compute_tree_visible_indices(
+    items: &[Value],
+    key_field: &str,
+    depth_field: &str,
+    label_field: &str,
+    has_children_field: &str,
+    expanded_field: &str,
+    selected_field: &str,
+) -> Result<Vec<usize>, String> {
+    const MAX_TREE_ROWS: usize = 1_000_000;
+    if items.len() > MAX_TREE_ROWS {
+        return Err(format!(
+            "Tree source exceeds the {} row safety limit",
+            MAX_TREE_ROWS
+        ));
+    }
+    let mut visible = Vec::with_capacity(items.len().min(4096));
+    let mut seen_keys = HashSet::with_capacity(items.len());
+    let mut collapsed_depth: Option<usize> = None;
+    for (index, item) in items.iter().enumerate() {
+        let Value::Record(fields) = item else {
+            return Err("Tree source contains a non-record item".to_owned());
+        };
+        let key_value = fields
+            .get(key_field)
+            .ok_or_else(|| format!("Tree row is missing key field `{key_field}`"))?;
+        let key = match key_value {
+            Value::String(value) => StableKey::from(value.clone()),
+            Value::Int(value) => StableKey::from(*value),
+            _ => return Err("ForEach keys must be String or Int record fields".to_owned()),
+        };
+        if !seen_keys.insert(key.clone()) {
+            return Err(format!("Tree contains duplicate key `{key:?}`"));
+        }
+        let Value::Int(depth) = fields
+            .get(depth_field)
+            .ok_or_else(|| format!("Tree row is missing depth field `{depth_field}`"))?
+        else {
+            return Err(format!("Tree depth field `{depth_field}` must be Int"));
+        };
+        if !(0..=64).contains(depth) {
+            return Err("Tree row depth must be between 0 and 64".to_owned());
+        }
+        let depth = *depth as usize;
+        if collapsed_depth.is_some_and(|collapsed| depth > collapsed) {
+            continue;
+        }
+        collapsed_depth = None;
+
+        let Value::String(label) = fields
+            .get(label_field)
+            .ok_or_else(|| format!("Tree row is missing label field `{label_field}`"))?
+        else {
+            return Err(format!("Tree label field `{label_field}` must be String"));
+        };
+        if label.is_empty() || label.chars().count() > 1024 {
+            return Err("Tree labels must contain 1–1024 characters".to_owned());
+        }
+        let read_bool = |field: &str| -> Result<bool, String> {
+            match fields.get(field) {
+                Some(Value::Bool(value)) => Ok(*value),
+                Some(_) => Err(format!("Tree field `{field}` must be Bool")),
+                None => Err(format!("Tree row is missing field `{field}`")),
+            }
+        };
+        let has_children = read_bool(has_children_field)?;
+        let expanded = read_bool(expanded_field)?;
+        let _selected = read_bool(selected_field)?;
+        if has_children && !expanded {
+            collapsed_depth = Some(depth);
+        }
+        visible.push(index);
+    }
+    Ok(visible)
+}
+
+pub(crate) fn compute_foreach_selection(
+    states: &dyn StateLookup,
+    items: &[Value],
+    spec: ForEachSelectionSpec<'_>,
+) -> ForEachSelectionResult {
+    let mut selected: Vec<(usize, Option<&Value>)> = Vec::with_capacity(items.len());
+    for (index, item) in items.iter().enumerate() {
+        if !matches!(item, Value::Record(_)) {
+            return Err(format!(
+                "ForEach source `{}` contains a non-record item",
+                spec.collection
+            ));
+        }
+        let row_states = RecordScope::new(states, spec.item_name, item);
+        if let Some(filter) = spec.filter {
+            match evaluate(filter, &row_states)? {
+                Value::Bool(true) => {}
+                Value::Bool(false) => continue,
+                _ => return Err("ForEach where condition must evaluate to Bool".to_owned()),
+            }
+        }
+        let sort_key = if let Some(sort_field) = spec.sort_by {
+            let Value::Record(fields) = item else {
+                return Err(format!(
+                    "ForEach source `{}` contains a non-record item",
+                    spec.collection
+                ));
+            };
+            let sort_key = fields.get(sort_field).ok_or_else(|| {
+                format!("ForEach sort field `{sort_field}` is missing from an item")
+            })?;
+            if !matches!(
+                sort_key,
+                Value::Int(_) | Value::Float(_) | Value::Bool(_) | Value::String(_)
+            ) {
+                return Err(format!("ForEach sort field `{sort_field}` must be scalar"));
+            }
+            Some(sort_key)
+        } else {
+            None
+        };
+        selected.push((index, sort_key));
+    }
+    if spec.sort_by.is_some() {
+        selected.sort_by(|(_, left), (_, right)| {
+            let order = match (left, right) {
+                (Some(Value::Int(left)), Some(Value::Int(right))) => left.cmp(right),
+                (Some(Value::Float(left)), Some(Value::Float(right))) => left.total_cmp(right),
+                (Some(Value::Bool(left)), Some(Value::Bool(right))) => left.cmp(right),
+                (Some(Value::String(left)), Some(Value::String(right))) => left.cmp(right),
+                _ => std::cmp::Ordering::Equal,
+            };
+            if spec.sort_descending {
+                order.reverse()
+            } else {
+                order
+            }
+        });
+    }
+    if spec.validate_keys {
+        let mut seen = HashSet::with_capacity(selected.len().min(4096));
+        for (index, _) in &selected {
+            let Value::Record(fields) = &items[*index] else {
+                return Err("ForEach source contains a non-record item".to_owned());
+            };
+            let key = match fields.get(spec.key_field) {
+                Some(Value::String(value)) => StableKey::from(value.clone()),
+                Some(Value::Int(value)) => StableKey::from(*value),
+                Some(_) => {
+                    return Err(format!(
+                        "ForEach key `{}` must be String or Int",
+                        spec.key_field
+                    ));
+                }
+                None => {
+                    return Err(format!(
+                        "ForEach key field `{}` is missing from an item",
+                        spec.key_field
+                    ));
+                }
+            };
+            if !seen.insert(key.clone()) {
+                return Err(format!("ForEach contains duplicate key `{key:?}`"));
+            }
+        }
+    }
+    Ok(selected
+        .into_iter()
+        .map(|(index, _)| index)
+        .collect::<Vec<_>>()
+        .into())
+}
+
+pub(crate) fn virtual_list_source_id(source_index: usize, ordinal: usize) -> String {
+    format!("ame-vl-{source_index}-{ordinal}")
+}
+
+pub(crate) fn assign_virtual_list_source_ids(
+    node: &mut crate::view::ViewNode,
+    source_indices: &HashMap<String, usize>,
+    cursors: &mut HashMap<String, usize>,
+) {
+    if let ViewKind::VirtualList { source_id, .. } = &mut node.kind
+        && let Some(source) = source_id.as_ref()
+        && let Some(index) = source_indices.get(source)
+    {
+        let ordinal = cursors.entry(source.clone()).or_default();
+        *source_id = Some(virtual_list_source_id(*index, *ordinal));
+        *ordinal = ordinal.saturating_add(1);
+    }
+    for child in &mut node.children {
+        assign_virtual_list_source_ids(child, source_indices, cursors);
+    }
+}
+
+pub(crate) enum ListBindingValidationError {
+    TypeMismatch,
+    Key(String),
+}
+
+pub(crate) fn validate_list_record_binding(
+    value: &Value,
+    record_fields: &HashMap<String, AmeType>,
+    key_fields: &[String],
+    records: &HashMap<String, HashMap<String, AmeType>>,
+    enum_variants: &HashMap<u32, HashSet<String>>,
+) -> Result<(), ListBindingValidationError> {
+    let Value::List(items) = value else {
+        return Err(ListBindingValidationError::TypeMismatch);
+    };
+    let mut seen_keys: Vec<HashSet<String>> = key_fields
+        .iter()
+        .map(|_| HashSet::with_capacity(items.len().min(4096)))
+        .collect();
+    let mut first_key_error = None;
+    for item in items {
+        let Value::Record(values) = item else {
+            return Err(ListBindingValidationError::TypeMismatch);
+        };
+        if values.len() != record_fields.len()
+            || record_fields.iter().any(|(name, ty)| {
+                values.get(name).is_none_or(|value| {
+                    !value_matches_type(ty, None, value, records, enum_variants)
+                })
+            })
+        {
+            return Err(ListBindingValidationError::TypeMismatch);
+        }
+        for (index, key_field) in key_fields.iter().enumerate() {
+            let Some(value) = values.get(key_field) else {
+                // Record shape validation above normally catches this. Keep a
+                // specific key diagnostic if an inconsistent schema reaches
+                // this path.
+                first_key_error.get_or_insert_with(|| {
+                    format!("VirtualList key field `{key_field}` is missing from an item")
+                });
+                continue;
+            };
+            let key = match value {
+                Value::String(value) => format!("s:{value}"),
+                Value::Int(value) => format!("i:{value}"),
+                _ => {
+                    first_key_error.get_or_insert_with(|| {
+                        format!("VirtualList key `{key_field}` must be String or Int")
+                    });
+                    continue;
+                }
+            };
+            if !seen_keys[index].insert(key.clone()) {
+                first_key_error
+                    .get_or_insert_with(|| format!("VirtualList contains duplicate key `{key}`"));
+            }
+        }
+    }
+    if let Some(message) = first_key_error {
+        return Err(ListBindingValidationError::Key(message));
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_virtual_list_keys(items: &[Value], key_field: &str) -> Result<(), String> {
+    let mut seen = HashSet::with_capacity(items.len().min(4096));
+    for item in items {
+        let Value::Record(fields) = item else {
+            return Err("VirtualList source contains a non-record item".to_owned());
+        };
+        let key = match fields.get(key_field) {
+            Some(Value::String(value)) => format!("s:{value}"),
+            Some(Value::Int(value)) => format!("i:{value}"),
+            Some(_) => {
+                return Err(format!(
+                    "VirtualList key `{key_field}` must be String or Int"
+                ));
+            }
+            None => {
+                return Err(format!(
+                    "VirtualList key field `{key_field}` is missing from an item"
+                ));
+            }
+        };
+        if !seen.insert(key.clone()) {
+            return Err(format!("VirtualList contains duplicate key `{key}`"));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn collect_virtual_list_key_fields(widget: &Widget, output: &mut HashMap<String, Vec<String>>) {
+    if let Widget::VirtualList {
+        collection,
+        key_field,
+        ..
+    }
+    | Widget::Table {
+        collection,
+        key_field,
+        ..
+    } = widget
+    {
+        let fields = output.entry(collection.clone()).or_default();
+        if !fields.contains(key_field) {
+            fields.push(key_field.clone());
+        }
+    }
+    for child in parser::validation_children(widget) {
+        collect_virtual_list_key_fields(child, output);
+    }
+}
+
+pub(crate) fn collect_virtual_tree_sources(widget: &Widget, output: &mut Vec<String>) {
+    if let Widget::Tree { source_id, .. }
+    | Widget::Table { source_id, .. }
+    | Widget::ForEach {
+        source_id,
+        height: Some(_),
+        ..
+    } = widget
+    {
+        output.push(source_id.clone());
+    }
+    for child in parser::validation_children(widget) {
+        collect_virtual_tree_sources(child, output);
+    }
+}
+
+impl StateLookup for HashMap<String, Value> {
+    fn get(&self, name: &str) -> Option<&Value> {
+        map_value_path(self, name)
+    }
+
+    fn foreach_selection(
+        &self,
+        items: &[Value],
+        spec: ForEachSelectionSpec<'_>,
+    ) -> ForEachSelectionResult {
+        compute_foreach_selection(self, items, spec)
+    }
+}
+
+pub(crate) struct ScopedState<'a, 'slot> {
+    pub(crate) parent: &'a dyn StateLookup,
+    pub(crate) local: HashMap<String, Value>,
+    pub(crate) slot: Option<(&'slot Widget, &'a dyn StateLookup)>,
+}
+
+impl<'a, 'slot> ScopedState<'a, 'slot> {
+    pub(crate) fn new(parent: &'a dyn StateLookup) -> Self {
+        Self {
+            parent,
+            local: HashMap::new(),
+            slot: None,
+        }
+    }
+
+    pub(crate) fn insert(&mut self, name: &str, value: Value) {
+        if let Some(existing) = self.local.get_mut(name) {
+            *existing = value;
+        } else {
+            self.local.insert(name.to_owned(), value);
+        }
+    }
+}
+
+impl StateLookup for ScopedState<'_, '_> {
+    fn get(&self, name: &str) -> Option<&Value> {
+        map_value_path(&self.local, name).or_else(|| self.parent.get(name))
+    }
+
+    fn slot_binding(&self) -> Option<(&Widget, &dyn StateLookup)> {
+        self.slot.or_else(|| self.parent.slot_binding())
+    }
+
+    fn localized(&self, key: &str) -> Option<String> {
+        self.parent.localized(key)
+    }
+
+    fn virtual_list_range(&self, source: &str) -> Option<Range<usize>> {
+        self.parent.virtual_list_range(source)
+    }
+
+    fn virtual_list_keys_validated(&self, source: &str, key_field: &str) -> bool {
+        self.parent.virtual_list_keys_validated(source, key_field)
+    }
+
+    fn foreach_selection(
+        &self,
+        items: &[Value],
+        spec: ForEachSelectionSpec<'_>,
+    ) -> ForEachSelectionResult {
+        compute_foreach_selection(self, items, spec)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn tree_visible_indices(
+        &self,
+        source_id: &str,
+        collection: &str,
+        items: &[Value],
+        key_field: &str,
+        depth_field: &str,
+        label_field: &str,
+        has_children_field: &str,
+        expanded_field: &str,
+        selected_field: &str,
+    ) -> Result<Arc<[usize]>, String> {
+        self.parent.tree_visible_indices(
+            source_id,
+            collection,
+            items,
+            key_field,
+            depth_field,
+            label_field,
+            has_children_field,
+            expanded_field,
+            selected_field,
+        )
+    }
+}
+
+/// A row-local lookup that borrows its record instead of copying the record
+/// and every field into a temporary map for each `ForEach`/`VirtualList` row.
+pub(crate) struct RecordScope<'a, S: StateLookup + ?Sized = dyn StateLookup> {
+    pub(crate) parent: &'a S,
+    pub(crate) item_name: &'a str,
+    pub(crate) item: &'a Value,
+}
+
+impl<'a, S: StateLookup + ?Sized> RecordScope<'a, S> {
+    pub(crate) fn new(parent: &'a S, item_name: &'a str, item: &'a Value) -> Self {
+        Self {
+            parent,
+            item_name,
+            item,
+        }
+    }
+}
+
+impl<S: StateLookup + ?Sized> StateLookup for RecordScope<'_, S> {
+    fn get(&self, name: &str) -> Option<&Value> {
+        if name == self.item_name {
+            return Some(self.item);
+        }
+        if let Some(field) = name
+            .strip_prefix(self.item_name)
+            .and_then(|suffix| suffix.strip_prefix('.'))
+            && let Value::Record(fields) = self.item
+            && let Some(value) = record_field_at_path(fields, field)
+        {
+            return Some(value);
+        }
+        self.parent.get(name)
+    }
+
+    fn localized(&self, key: &str) -> Option<String> {
+        self.parent.localized(key)
+    }
+
+    fn virtual_list_range(&self, source: &str) -> Option<Range<usize>> {
+        self.parent.virtual_list_range(source)
+    }
+
+    fn virtual_list_keys_validated(&self, source: &str, key_field: &str) -> bool {
+        self.parent.virtual_list_keys_validated(source, key_field)
+    }
+
+    fn foreach_selection(
+        &self,
+        items: &[Value],
+        spec: ForEachSelectionSpec<'_>,
+    ) -> ForEachSelectionResult {
+        compute_foreach_selection(self, items, spec)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn tree_visible_indices(
+        &self,
+        source_id: &str,
+        collection: &str,
+        items: &[Value],
+        key_field: &str,
+        depth_field: &str,
+        label_field: &str,
+        has_children_field: &str,
+        expanded_field: &str,
+        selected_field: &str,
+    ) -> Result<Arc<[usize]>, String> {
+        self.parent.tree_visible_indices(
+            source_id,
+            collection,
+            items,
+            key_field,
+            depth_field,
+            label_field,
+            has_children_field,
+            expanded_field,
+            selected_field,
+        )
+    }
+}
+

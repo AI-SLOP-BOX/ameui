@@ -1,0 +1,525 @@
+use super::*;
+
+/// configuration. Use [`AmeRuntime::view_tree`] to render and
+/// [`AmeRuntime::invoke_action`] to execute a declared action.
+#[derive(Debug)]
+pub struct AmeRuntime {
+    pub app_name: String,
+    pub window: WindowConfig,
+    pub(crate) edition: AmeEdition,
+    pub(crate) theme: crate::theme::Theme,
+    pub(crate) font_profile: Option<crate::font::FontProfile>,
+    // Retain the selected preset separately because the C ABI reports light/dark
+    // mode even when this runtime also carries per-app token overrides.
+    pub(crate) theme_mode: ThemeMode,
+    pub(crate) states: HashMap<String, Value>,
+    pub(crate) state_types: HashMap<String, AmeType>,
+    pub(crate) bindings: HashSet<String>,
+    pub(crate) default_bindings: HashMap<String, Value>,
+    pub(crate) shortcut_bindings: HashSet<String>,
+    pub(crate) view: Widget,
+    pub(crate) components: HashMap<String, Component>,
+    pub(crate) binding_types: HashMap<String, AmeType>,
+    pub(crate) records: HashMap<String, HashMap<String, AmeType>>,
+    pub(crate) enum_variants: HashMap<u32, HashSet<String>>,
+    pub(crate) enum_names: HashMap<u32, String>,
+    pub(crate) record_names: HashMap<u32, String>,
+    pub(crate) collection_types: HashMap<String, String>,
+    pub(crate) actions: HashMap<String, Vec<ActionStatement>>,
+    pub(crate) command_history: CommandHistory,
+    pub(crate) selection_models: HashMap<String, SelectionModel>,
+    pub(crate) action_metadata: HashMap<String, ActionMetadata>,
+    pub(crate) app_event_sender: Option<crate::app::AppEventSender>,
+    pub(crate) accessibility_adaptation: AccessibilityAdaptation,
+    pub(crate) materials: HashMap<String, MaterialSpec>,
+    pub(crate) settings: HashMap<String, SettingSpec>,
+    pub(crate) window_snap: WindowSnapRules,
+    pub(crate) workspace_restore: WorkspaceRestoreSpec,
+    pub(crate) shortcut_conflict: ShortcutConflictSpec,
+    pub(crate) shortcuts: Vec<Shortcut>,
+    pub(crate) native_menus: Vec<NativeMenu>,
+    pub(crate) translations: HashMap<String, HashMap<String, String>>,
+    pub(crate) translation_locale_binding: Option<String>,
+    pub(crate) translation_fallback_locale: Option<String>,
+    pub(crate) host_actions: HashSet<String>,
+    pub(crate) host_action_types: HashMap<String, AmeType>,
+    pub(crate) drag_value_actions: HashSet<String>,
+    pub(crate) current_modifiers: crate::event::KeyModifiers,
+    pub(crate) pending_actions: Vec<HostAction>,
+    pub(crate) pending_shortcut_capture: Option<PendingShortcutCapture>,
+    pub(crate) virtual_list_ranges: HashMap<String, Range<usize>>,
+    pub(crate) cached_view_tree: RefCell<Option<Arc<ViewTree>>>,
+    // Bindings actually read by the most recently lowered tree. This lets
+    // unrelated host state updates leave a valid tree cached.
+    pub(crate) view_binding_dependencies: RefCell<HashSet<String>>,
+    pub(crate) virtual_list_key_fields: HashMap<String, Vec<String>>,
+    pub(crate) binding_generations: HashMap<String, u64>,
+    pub(crate) binding_spans: HashMap<String, (usize, usize)>,
+    pub(crate) validated_virtual_list_generations: HashMap<(String, String), u64>,
+    pub(crate) tree_visibility_cache: TreeVisibilityCache,
+    pub(crate) foreach_selection_cache: ForEachSelectionCache,
+    pub(crate) virtual_list_source_indices: HashMap<String, usize>,
+    pub(crate) frame_metrics_output: bool,
+    pub(crate) layout_inspector_output: bool,
+    pub(crate) task_manager: Option<crate::task::TaskManager>,
+    pub(crate) symbols: Vec<SymbolOccurrence>,
+    pub(crate) task_status_bindings: HashMap<u64, runtime::tasks::TaskStatusBindings>,
+    pub(crate) task_result_bindings: HashMap<u64, runtime::tasks::TaskResultBinding>,
+    pub(crate) source: String,
+}
+
+impl AmeRuntime {
+    /// Return the current key assignments as a versioned JSON document.
+    /// The object is keyed by `.ame` binding name so hosts can persist it as-is.
+    pub fn export_shortcut_bindings(&self) -> Result<String, Diagnostic> {
+        let mut bindings = std::collections::BTreeMap::new();
+        for name in &self.shortcut_bindings {
+            let Some(Value::String(value)) = self.states.get(name) else {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!("shortcut binding `{name}` is not a String"),
+                ));
+            };
+            bindings.insert(name.clone(), value.clone());
+        }
+        serde_json::to_string(&ShortcutBindingsFile {
+            version: 1,
+            bindings,
+        })
+        .map_err(|error| self.diagnostic(1, 1, format!("could not serialize shortcuts: {error}")))
+    }
+
+    /// Import a versioned JSON document produced by `export_shortcut_bindings`.
+    /// The update is validated in full before any live binding is changed.
+    pub fn import_shortcut_bindings(&mut self, json: &str) -> Result<(), Diagnostic> {
+        let file: ShortcutBindingsFile = serde_json::from_str(json).map_err(|error| {
+            self.diagnostic(1, 1, format!("invalid shortcut settings JSON: {error}"))
+        })?;
+        if file.version != 1 {
+            return Err(self.diagnostic(
+                1,
+                1,
+                format!("unsupported shortcut settings version {}", file.version),
+            ));
+        }
+        for (name, shortcut) in &file.bindings {
+            if !self.shortcut_bindings.contains(name) {
+                return Err(self.diagnostic(1, 1, format!("unknown shortcut binding `{name}`")));
+            }
+            if !shortcut.is_empty() && crate::event::Shortcut::parse(shortcut).is_err() {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!("invalid shortcut `{shortcut}` for binding `{name}`"),
+                ));
+            }
+        }
+        for (name, shortcut) in file.bindings {
+            self.set_binding(&name, Value::String(shortcut))?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn reset_shortcut_bindings(&mut self) {
+        // Reset to the values declared in `.ame`, not empty strings: these are
+        // the author's intended defaults and are captured before host edits.
+        let defaults = self
+            .shortcut_bindings
+            .iter()
+            .filter_map(|name| {
+                self.default_bindings
+                    .get(name)
+                    .cloned()
+                    .map(|value| (name.clone(), value))
+            })
+            .collect::<Vec<_>>();
+        for (name, value) in defaults {
+            let _ = self.set_binding(&name, value);
+        }
+    }
+
+    /// Language edition selected by the project's `ame.toml` manifest.
+    pub fn language_edition(&self) -> AmeEdition {
+        self.edition
+    }
+
+    /// Returns selection model configured for a given target name.
+    pub fn selection_model(&self, target: &str) -> Option<&SelectionModel> {
+        self.selection_models.get(target)
+    }
+
+    /// Returns all registered selection models.
+    pub fn selection_models(&self) -> &HashMap<String, SelectionModel> {
+        &self.selection_models
+    }
+
+    pub fn accessibility_adaptation(&self) -> AccessibilityAdaptation {
+        self.accessibility_adaptation
+    }
+
+    pub fn material(&self, name: &str) -> Option<&MaterialSpec> {
+        self.materials.get(name)
+    }
+
+    pub fn materials(&self) -> &HashMap<String, MaterialSpec> {
+        &self.materials
+    }
+
+    pub fn setting(&self, key: &str) -> Option<&SettingSpec> {
+        self.settings.get(key)
+    }
+
+    pub fn settings(&self) -> &HashMap<String, SettingSpec> {
+        &self.settings
+    }
+
+    pub fn window_snap(&self) -> &WindowSnapRules {
+        &self.window_snap
+    }
+
+    pub fn workspace_restore(&self) -> &WorkspaceRestoreSpec {
+        &self.workspace_restore
+    }
+
+    pub fn shortcut_conflict(&self) -> &ShortcutConflictSpec {
+        &self.shortcut_conflict
+    }
+
+    /// Record a command into undo history.
+    pub fn record_history(&mut self, command_name: &str) {
+        if let Some(meta) = self.action_metadata.get(command_name) {
+            let entry = HistoryEntry {
+                command_name: command_name.to_string(),
+                undo_action: meta.undo_action.clone(),
+                redo_action: meta.redo_action.clone(),
+            };
+            self.command_history.record(entry);
+        }
+    }
+
+    /// Perform automated undo, returning the action to invoke if available.
+    pub fn undo(&mut self) -> Option<String> {
+        let entry = self.command_history.pop_undo()?;
+        entry.undo_action
+    }
+
+    /// Perform automated redo, returning the action to invoke if available.
+    pub fn redo(&mut self) -> Option<String> {
+        let entry = self.command_history.pop_redo()?;
+        entry.redo_action
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.command_history.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.command_history.can_redo()
+    }
+
+    /// Returns action metadata for a given action name.
+    pub fn action_metadata(&self, name: &str) -> Option<&ActionMetadata> {
+        self.action_metadata.get(name)
+    }
+
+    /// Returns all registered action metadata.
+    pub fn actions_metadata(&self) -> &HashMap<String, ActionMetadata> {
+        &self.action_metadata
+    }
+
+    /// Returns list of actions configured for command palette discovery.
+    /// Returns whether this runtime has any registered global shortcuts.
+    pub fn has_shortcuts(&self) -> bool {
+        !self.shortcuts.is_empty()
+    }
+
+    pub fn palette_actions(&self) -> Vec<(&str, &ActionMetadata)> {
+        self.action_metadata
+            .iter()
+            .filter(|(_, meta)| meta.palette)
+            .map(|(name, meta)| (name.as_str(), meta))
+            .collect()
+    }
+
+    pub fn state(&self, name: &str) -> Option<&Value> {
+        self.states.get(name)
+    }
+
+    /// Enable periodic frame timing output for an interactive development preview.
+    pub fn set_frame_metrics_output(&mut self, enabled: bool) {
+        self.frame_metrics_output = enabled;
+    }
+
+    /// Enable layout-bound overlays in an interactive development preview.
+    pub fn set_layout_inspector_output(&mut self, enabled: bool) {
+        self.layout_inspector_output = enabled;
+    }
+
+    /// Exposes declared state values to an embedding host without requiring it
+    /// to inspect the serialized view tree.
+    pub fn states(&self) -> &HashMap<String, Value> {
+        &self.states
+    }
+
+    /// Update a host-owned value bound to the UI. The value must keep the type
+    /// declared by the `.ame` source.
+    pub fn set_binding(&mut self, name: &str, value: Value) -> Result<(), Diagnostic> {
+        let (root_name, nested_path) = name
+            .split_once('.')
+            .map_or((name, None), |(root, path)| (root, Some(path)));
+        let (line, column) = self
+            .binding_spans
+            .get(name)
+            .or_else(|| self.binding_spans.get(root_name))
+            .copied()
+            .unwrap_or((1, 1));
+        if !self.bindings.contains(name) {
+            return Err(self.diagnostic(line, column, format!("unknown binding `{name}`")));
+        }
+        if nested_path.is_some() && !self.bindings.contains(root_name) {
+            return Err(self.diagnostic(
+                line,
+                column,
+                format!("nested binding `{name}` has no host-owned root binding"),
+            ));
+        }
+        // FAST PATH: If the incoming value is identical to the currently stored value,
+        // we can immediately return Ok(()). The existing value has already passed all
+        // type verification, enum checking, and non-finite number checks when it was stored.
+        let previous_value = nested_path
+            .and_then(|path| {
+                self.states
+                    .get(root_name)
+                    .and_then(|root| value_at_path(root, path))
+            })
+            .or_else(|| self.states.get(name));
+        if previous_value == Some(&value) {
+            return Ok(());
+        }
+        let Some(expected) = self.binding_types.get(name) else {
+            return Err(self.diagnostic(
+                line,
+                column,
+                format!("binding `{name}` has no declared type; runtime state is inconsistent"),
+            ));
+        };
+        if contains_non_finite_float(&value) {
+            return Err(self.diagnostic(
+                line,
+                column,
+                format!("binding `{name}` cannot contain a non-finite Float"),
+            ));
+        }
+        if let AmeType::Enum(enum_id) = expected {
+            let is_valid = matches!(&value, Value::String(case)
+                if self.enum_variants.get(enum_id).is_some_and(|variants| variants.contains(case)));
+            if !is_valid {
+                let type_name = self
+                    .enum_names
+                    .get(enum_id)
+                    .map(String::as_str)
+                    .unwrap_or("enum");
+                return Err(self.diagnostic(
+                    line,
+                    column,
+                    format!("binding `{name}` expects a valid `{type_name}` case"),
+                ));
+            }
+        }
+        let item_record = self.collection_types.get(name).map(String::as_str);
+        // JSON has one numeric representation in JavaScript, and encoders in
+        // several hosts serialize an integral Float (for example 1.0) as an
+        // integer token. The declared binding type is authoritative, so accept
+        // a safe integer token for Float fields and normalize it here.
+        let value = normalize_binding_numbers(*expected, item_record, value, &self.records);
+        let value = optionalize(*expected, value);
+        // In case normalization changed the representation, check if the normalized value equals previous value.
+        if previous_value == Some(&value) {
+            return Ok(());
+        }
+        let list_validation = if *expected == AmeType::ListRecord {
+            item_record.and_then(|record_name| {
+                self.records.get(record_name).map(|record_fields| {
+                    let key_fields = self
+                        .virtual_list_key_fields
+                        .get(name)
+                        .map(Vec::as_slice)
+                        .unwrap_or_default();
+                    validate_list_record_binding(
+                        &value,
+                        record_fields,
+                        key_fields,
+                        &self.records,
+                        &self.enum_variants,
+                    )
+                })
+            })
+        } else {
+            None
+        };
+        if let Some(result) = list_validation {
+            if let Err(error) = result {
+                match error {
+                    ListBindingValidationError::TypeMismatch => {
+                        let expected_name = item_record
+                            .map(|item| format!("List<{item}>"))
+                            .unwrap_or_else(|| expected.name().to_owned());
+                        return Err(self.diagnostic(
+                            line,
+                            column,
+                            format!(
+                                "binding `{name}` expects {expected_name}, got {}",
+                                value.type_name()
+                            ),
+                        ));
+                    }
+                    ListBindingValidationError::Key(message) => {
+                        return Err(self.diagnostic(
+                            line,
+                            column,
+                            format!("binding `{name}`: {message}"),
+                        ));
+                    }
+                }
+            }
+        } else if !value_matches_type(
+            expected,
+            item_record,
+            &value,
+            &self.records,
+            &self.enum_variants,
+        ) {
+            let expected_name = item_record
+                .map(|item| format!("List<{item}>"))
+                .unwrap_or_else(|| expected.name().to_owned());
+            return Err(self.diagnostic(
+                line,
+                column,
+                format!(
+                    "binding `{name}` expects {expected_name}, got {}",
+                    value.type_name()
+                ),
+            ));
+        }
+        let generation = self.binding_generations.entry(name.to_owned()).or_default();
+        *generation = generation.saturating_add(1);
+        let generation = *generation;
+        if let Some(key_fields) = self.virtual_list_key_fields.get(name) {
+            for key_field in key_fields {
+                self.validated_virtual_list_generations
+                    .insert((name.to_owned(), key_field.clone()), generation);
+            }
+        }
+        if let Some(path) = nested_path {
+            let Some(mut root) = self.states.get(root_name).cloned() else {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!("nested binding `{name}` has no runtime root value"),
+                ));
+            };
+            if !set_value_at_path(&mut root, path, value) {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!("nested binding path `{name}` no longer matches its record"),
+                ));
+            }
+            self.states.insert(root_name.to_owned(), root);
+        } else {
+            self.states.insert(name.to_owned(), value);
+        }
+        self.invalidate_view_tree_for_bindings(&[name.to_owned()]);
+        Ok(())
+    }
+
+    /// Parser-resolved symbol occurrences for the language server.
+    pub fn symbols(&self) -> &[SymbolOccurrence] {
+        &self.symbols
+    }
+
+    /// Take the next named event emitted by a host action declaration.
+    /// Direct-binding updates remain queued for [`Self::take_pending_event`].
+    pub fn take_pending_action(&mut self) -> Option<String> {
+        let index = self
+            .pending_actions
+            .iter()
+            .position(|event| !event.is_binding_update())?;
+        Some(self.pending_actions.remove(index).name)
+    }
+
+    /// Take a named host event together with its typed control value, if any.
+    pub fn take_pending_event(&mut self) -> Option<HostAction> {
+        if self.pending_actions.is_empty() {
+            None
+        } else {
+            Some(self.pending_actions.remove(0))
+        }
+    }
+
+    /// Launch a minimal desktop preview for this `.ame` program. Applications
+    /// should embed the runtime in their host so host actions can be handled.
+    pub fn run(self) -> Result<(), winit::error::EventLoopError> {
+        crate::app::run(self)
+    }
+
+    /// Launch this `.ame` program from an Android `android_main` entry point.
+    /// The `AndroidApp` handle connects winit to NativeActivity surface and
+    /// lifecycle events.
+    #[cfg(target_os = "android")]
+    pub fn run_android(
+        self,
+        android_app: crate::app::AndroidApp,
+    ) -> Result<(), winit::error::EventLoopError> {
+        crate::app::run_android(android_app, self)
+    }
+
+    /// Launches a native preview and recompiles the source after each saved edit.
+    /// A failed compile is reported to stderr while the last valid UI stays open.
+    pub fn run_with_reload(
+        self,
+        path: impl Into<PathBuf>,
+        initial_source: String,
+    ) -> Result<(), winit::error::EventLoopError> {
+        let path = path.into();
+        let frame_metrics_output = self.frame_metrics_output;
+        let layout_inspector_output = self.layout_inspector_output;
+        crate::app::run_with(move |context| {
+            let revision = context.state(0_u64);
+            let (sender, receiver) = mpsc::channel();
+            let (watch_sender, watch_receiver) = mpsc::channel();
+            let watcher_wake = watch_sender.clone();
+            let stop = Arc::new(AtomicBool::new(false));
+            let watcher_stop = Arc::clone(&stop);
+            let watcher_revision = revision.clone();
+            let watcher_path = path.clone();
+            if let Err(error) = thread::Builder::new()
+                .name("ame-preview-watch".to_owned())
+                .spawn(move || {
+                    watch_source(
+                        watcher_path,
+                        initial_source,
+                        sender,
+                        watcher_wake,
+                        watch_receiver,
+                        watcher_revision,
+                        watcher_stop,
+                    );
+                })
+            {
+                eprintln!("amec preview: could not start file watcher: {error}");
+            }
+            PreviewApp {
+                runtime: self,
+                frame_metrics_output,
+                layout_inspector_output,
+                reload_error: None,
+                receiver,
+                revision,
+                stop,
+                watch_wake: watch_sender,
+            }
+        })
+    }
+}

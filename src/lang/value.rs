@@ -11,7 +11,7 @@ pub enum Value {
     Record(BTreeMap<String, Value>),
 }
 
-pub(super) fn value_at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
+pub(crate) fn value_at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Value> {
     let mut current = value;
     for segment in path.split('.') {
         let Value::Record(fields) = current else {
@@ -22,7 +22,7 @@ pub(super) fn value_at_path<'a>(value: &'a Value, path: &str) -> Option<&'a Valu
     Some(current)
 }
 
-pub(super) fn record_field_at_path<'a>(
+pub(crate) fn record_field_at_path<'a>(
     mut fields: &'a BTreeMap<String, Value>,
     path: &str,
 ) -> Option<&'a Value> {
@@ -40,7 +40,7 @@ pub(super) fn record_field_at_path<'a>(
     None
 }
 
-pub(super) fn set_value_at_path(value: &mut Value, path: &str, replacement: Value) -> bool {
+pub(crate) fn set_value_at_path(value: &mut Value, path: &str, replacement: Value) -> bool {
     let mut segments = path.split('.').peekable();
     let mut current = value;
     while let Some(segment) = segments.next() {
@@ -59,10 +59,7 @@ pub(super) fn set_value_at_path(value: &mut Value, path: &str, replacement: Valu
     false
 }
 
-pub(super) fn map_value_path<'a>(
-    values: &'a HashMap<String, Value>,
-    name: &str,
-) -> Option<&'a Value> {
+pub(crate) fn map_value_path<'a>(values: &'a HashMap<String, Value>, name: &str) -> Option<&'a Value> {
     values.get(name).or_else(|| {
         let (root, path) = name.split_once('.')?;
         value_at_path(values.get(root)?, path)
@@ -70,7 +67,7 @@ pub(super) fn map_value_path<'a>(
 }
 
 impl Value {
-    pub(super) fn type_name(&self) -> &'static str {
+    pub(crate) fn type_name(&self) -> &'static str {
         match self {
             Self::Int(_) => "Int",
             Self::Float(_) => "Float",
@@ -82,7 +79,7 @@ impl Value {
         }
     }
 
-    pub(super) fn display(&self) -> String {
+    pub(crate) fn display(&self) -> String {
         match self {
             Self::Int(value) => value.to_string(),
             Self::Float(value) => value.to_string(),
@@ -97,7 +94,7 @@ impl Value {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum ScalarType {
+pub(crate) enum ScalarType {
     Int,
     Float,
     Bool,
@@ -105,7 +102,7 @@ pub(super) enum ScalarType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum AmeType {
+pub(crate) enum AmeType {
     Int,
     Float,
     Bool,
@@ -116,12 +113,12 @@ pub(super) enum AmeType {
     ListRecord,
 }
 
-pub(super) fn record_schema_key(id: u32) -> String {
+pub(crate) fn record_schema_key(id: u32) -> String {
     format!("\0{id}")
 }
 
 impl AmeType {
-    pub(super) fn from_value(value: &Value) -> Option<Self> {
+    pub(crate) fn from_value(value: &Value) -> Option<Self> {
         Some(match value {
             Value::Int(_) => Self::Int,
             Value::Float(_) => Self::Float,
@@ -142,7 +139,7 @@ impl AmeType {
         })
     }
 
-    pub(super) fn from_name(name: &str) -> Option<Self> {
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
         match name {
             "Int" => Some(Self::Int),
             "Float" => Some(Self::Float),
@@ -156,7 +153,7 @@ impl AmeType {
         }
     }
 
-    pub(super) fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Int => "Int",
             Self::Float => "Float",
@@ -173,7 +170,7 @@ impl AmeType {
     }
 }
 
-pub(super) fn value_matches_type(
+pub(crate) fn value_matches_type(
     expected: &AmeType,
     item_record: Option<&str>,
     value: &Value,
@@ -224,7 +221,7 @@ pub(super) fn value_matches_type(
     }
 }
 
-pub(super) fn scalar_matches(expected: ScalarType, value: &Value) -> bool {
+pub(crate) fn scalar_matches(expected: ScalarType, value: &Value) -> bool {
     match (expected, value) {
         (ScalarType::Int, Value::Int(_))
         | (ScalarType::Bool, Value::Bool(_))
@@ -234,7 +231,7 @@ pub(super) fn scalar_matches(expected: ScalarType, value: &Value) -> bool {
     }
 }
 
-pub(super) fn contains_non_finite_float(value: &Value) -> bool {
+pub(crate) fn contains_non_finite_float(value: &Value) -> bool {
     match value {
         Value::Float(value) => !value.is_finite(),
         Value::Optional(Some(value)) => contains_non_finite_float(value),
@@ -244,7 +241,7 @@ pub(super) fn contains_non_finite_float(value: &Value) -> bool {
     }
 }
 
-pub(super) fn optionalize(expected: AmeType, value: Value) -> Value {
+pub(crate) fn optionalize(expected: AmeType, value: Value) -> Value {
     if let AmeType::Optional(inner) = expected {
         match value {
             Value::Optional(None) => Value::Optional(None),
@@ -257,7 +254,7 @@ pub(super) fn optionalize(expected: AmeType, value: Value) -> Value {
     }
 }
 
-pub(super) fn normalize_binding_numbers(
+pub(crate) fn normalize_binding_numbers(
     expected: AmeType,
     item_record: Option<&str>,
     value: Value,
@@ -325,9 +322,104 @@ pub(super) fn normalize_binding_numbers(
     }
 }
 
-pub(super) fn is_null_literal(expression: &Expr) -> bool {
+pub(crate) fn is_null_literal(expression: &Expr) -> bool {
     matches!(
         expression,
         Expr::Literal(Value::Optional(None)) | Expr::TypedNull(_)
     )
 }
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Expr {
+    Literal(Value),
+    EnumCase {
+        enum_id: u32,
+        value: String,
+    },
+    TypedNull(AmeType),
+    Variable(String),
+    Modifier(ModifierKey),
+    Optionalize(Box<Expr>),
+    Arithmetic {
+        op: ArithmeticOp,
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
+    Negate(Box<Expr>),
+    Compare {
+        op: CompareOp,
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
+    Logical {
+        op: LogicalOp,
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
+    Not(Box<Expr>),
+    Length(Box<Expr>),
+    Count(Box<Expr>),
+    Coalesce {
+        left: Box<Expr>,
+        right: Box<Expr>,
+    },
+    Conditional {
+        condition: Box<Expr>,
+        when_true: Box<Expr>,
+        when_false: Box<Expr>,
+    },
+}
+
+/// Keep recursive type checking and evaluation bounded even for flat operator
+/// chains, which do not consume the parser's syntactic nesting counter.
+pub(crate) fn expression_within_limits(expression: &Expr) -> bool {
+    const MAX_NODES: usize = 32_768;
+    const MAX_DEPTH: usize = 128;
+    let mut pending = vec![(expression, 1usize)];
+    let mut visited = 0usize;
+    while let Some((current, depth)) = pending.pop() {
+        visited += 1;
+        if visited > MAX_NODES || depth > MAX_DEPTH {
+            return false;
+        }
+        match current {
+            Expr::Optionalize(value)
+            | Expr::Negate(value)
+            | Expr::Not(value)
+            | Expr::Length(value)
+            | Expr::Count(value) => pending.push((value, depth + 1)),
+            Expr::Arithmetic { left, right, .. }
+            | Expr::Compare { left, right, .. }
+            | Expr::Logical { left, right, .. }
+            | Expr::Coalesce { left, right } => {
+                pending.push((left, depth + 1));
+                pending.push((right, depth + 1));
+            }
+            Expr::Conditional {
+                condition,
+                when_true,
+                when_false,
+            } => {
+                pending.push((condition, depth + 1));
+                pending.push((when_true, depth + 1));
+                pending.push((when_false, depth + 1));
+            }
+            Expr::Literal(_)
+            | Expr::EnumCase { .. }
+            | Expr::TypedNull(_)
+            | Expr::Variable(_)
+            | Expr::Modifier(_) => {}
+        }
+    }
+    true
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum ModifierKey {
+    Shift,
+    Control,
+    Alt,
+    Super,
+}
+
+

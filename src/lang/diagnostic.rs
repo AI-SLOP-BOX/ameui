@@ -1,4 +1,36 @@
-use unicode_width::UnicodeWidthChar;
+use super::*;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SymbolKind {
+    App,
+    Component,
+    State,
+    Binding,
+    Constant,
+    Action,
+    Function,
+    Record,
+    Enum,
+}
+
+/// UTF-16 source range for one resolved declaration or reference. Lines and
+/// characters are zero-based, matching the Language Server Protocol.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SymbolRange {
+    pub start_line: u32,
+    pub start_character: u32,
+    pub end_line: u32,
+    pub end_character: u32,
+}
+
+/// A parser-resolved symbol occurrence with a stable kind/name identity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SymbolOccurrence {
+    pub name: String,
+    pub kind: SymbolKind,
+    pub range: SymbolRange,
+    pub declaration: bool,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
@@ -40,17 +72,30 @@ impl Diagnostic {
         let source_line = source_text.lines().nth(line_number - 1).unwrap_or("");
         let gutter_width = line_number.to_string().len();
         let caret_column = self.column.saturating_sub(1);
-        let mut caret_prefix = String::new();
-        let mut display_column = 0;
-        for character in source_line.chars().take(caret_column) {
-            let width = if character == '\t' {
-                8 - display_column % 8
+        let mut display_source_line = String::new();
+        let mut display_column = 0usize;
+        for character in source_line.chars() {
+            if character == '\t' {
+                let next_tab_stop = (display_column / 8 + 1) * 8;
+                display_source_line.push_str(&" ".repeat(next_tab_stop - display_column));
+                display_column = next_tab_stop;
             } else {
-                UnicodeWidthChar::width(character).unwrap_or(0)
-            };
-            caret_prefix.push_str(&" ".repeat(width));
-            display_column += width;
+                let width = character.width().unwrap_or(0);
+                display_source_line.push(character);
+                display_column += width;
+            }
         }
+        let caret_display_column =
+            source_line
+                .chars()
+                .take(caret_column)
+                .fold(0usize, |column, character| {
+                    if character == '\t' {
+                        (column / 8 + 1) * 8
+                    } else {
+                        column + character.width().unwrap_or(0)
+                    }
+                });
         let hint = if self.message.starts_with("unknown state")
             || self.message.starts_with("unknown binding")
         {
@@ -73,7 +118,6 @@ impl Diagnostic {
                     "VStack",
                     "HStack",
                     "Grid",
-                    "AdaptiveGrid",
                     "GridSpan",
                     "Card",
                     "Overlay",
@@ -90,16 +134,12 @@ impl Diagnostic {
                     "Align",
                     "Dialog",
                     "ScrollView",
-                    "Divider",
-                    "DividerVertical",
                     "Spacer",
                     "Text",
                     "Title",
                     "Caption",
                     "Button",
                     "TextField",
-                    "SearchInput",
-                    "UnderlineInput",
                     "TextArea",
                     "Checkbox",
                     "Slider",
@@ -161,16 +201,16 @@ impl Diagnostic {
             self.message,
             "",
             line_number,
-            source_line,
+            display_source_line,
             "",
-            caret_prefix,
+            " ".repeat(caret_display_column),
             hint,
             gutter_width = gutter_width,
         )
     }
 }
 
-fn suggest_from_source(message: &str, source_text: &str, declarations: &[&str]) -> Option<String> {
+pub(crate) fn suggest_from_source(message: &str, source_text: &str, declarations: &[&str]) -> Option<String> {
     let unknown = message.split('`').nth(1)?.rsplit('.').next()?;
     let words = source_text
         .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
@@ -182,12 +222,12 @@ fn suggest_from_source(message: &str, source_text: &str, declarations: &[&str]) 
     closest_suggestion(unknown, candidates)
 }
 
-fn suggest_from_list(message: &str, candidates: &[&str]) -> Option<String> {
+pub(crate) fn suggest_from_list(message: &str, candidates: &[&str]) -> Option<String> {
     let unknown = message.split('`').nth(1)?.trim_start_matches('.');
     closest_suggestion(unknown, candidates.iter().copied())
 }
 
-pub(super) fn closest_suggestion<'a>(
+pub(crate) fn closest_suggestion<'a>(
     unknown: &str,
     candidates: impl Iterator<Item = &'a str>,
 ) -> Option<String> {
@@ -198,7 +238,7 @@ pub(super) fn closest_suggestion<'a>(
         .map(|(_, candidate)| candidate.to_owned())
 }
 
-fn edit_distance(left: &str, right: &str) -> usize {
+pub(crate) fn edit_distance(left: &str, right: &str) -> usize {
     let right: Vec<char> = right.chars().collect();
     let mut previous: Vec<usize> = (0..=right.len()).collect();
     for (left_index, left_char) in left.chars().enumerate() {
@@ -215,38 +255,3 @@ fn edit_distance(left: &str, right: &str) -> usize {
 
 impl std::error::Error for Diagnostic {}
 
-#[cfg(test)]
-mod tests {
-    use super::Diagnostic;
-
-    #[test]
-    fn source_caret_uses_tab_stops_and_display_width_for_unicode() {
-        let diagnostic = Diagnostic {
-            source: "main.ame".to_owned(),
-            line: 1,
-            column: 3,
-            message: "unexpected token".to_owned(),
-            related: Vec::new(),
-        };
-
-        let rendered = diagnostic.render_with_source("\t界x");
-        let caret_line = rendered.lines().nth(3).unwrap();
-
-        assert!(caret_line.ends_with("           ^"), "{caret_line:?}");
-    }
-
-    #[test]
-    fn source_diagnostic_suggests_a_nearby_widget_name() {
-        let diagnostic = Diagnostic {
-            source: "main.ame".to_owned(),
-            line: 1,
-            column: 1,
-            message: "unknown widget `Buton`".to_owned(),
-            related: Vec::new(),
-        };
-
-        let rendered = diagnostic.render_with_source("Buton {}");
-
-        assert!(rendered.contains("did you mean `Button`?"));
-    }
-}
