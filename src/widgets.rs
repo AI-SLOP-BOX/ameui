@@ -1270,6 +1270,9 @@ pub(super) mod accessibility;
 pub(super) use accessibility::*;
 #[path = "widgets/hover.rs"]
 pub(crate) mod hover;
+#[path = "widgets/virtual_and_assets.rs"]
+pub(crate) mod virtual_and_assets;
+pub(crate) use virtual_and_assets::*;
 #[path = "widgets/text_helpers.rs"]
 pub(super) mod text_helpers;
 pub(super) use text_helpers::*;
@@ -1980,23 +1983,6 @@ impl WidgetRenderer {
 
     /// Invalidates the render path for one changed image while preserving
     /// unrelated leaf scenes and the existing hit/focus metadata.
-    pub fn invalidate_asset(&mut self, asset: &AssetKey) {
-        let Some(tree) = self.last_painted_tree.as_ref() else {
-            return;
-        };
-        let mut dirty_paths = HashSet::new();
-        collect_matching_asset_paths(&tree.root, asset, &mut Vec::new(), &mut dirty_paths);
-        if dirty_paths.is_empty() {
-            return;
-        }
-        self.node_scene_cache
-            .retain(|path, _| !dirty_paths.contains(path));
-        self.node_scene_recency
-            .retain(|path, _| !dirty_paths.contains(path));
-        self.scene_cache_valid = false;
-        self.asset_only_invalidation = true;
-    }
-
     fn retain_text_caches_for_tree(&mut self, tree: &ViewTree) {
         fn collect(
             node: &ViewNode,
@@ -2127,251 +2113,6 @@ impl WidgetRenderer {
         self.text_measurements.insert(key, measured);
     }
 
-    fn prepare_virtual_ranges(
-        &mut self,
-        root: &ViewNode,
-        states: &mut ViewStateStore,
-    ) -> Result<bool, String> {
-        fn collect(
-            node: &ViewNode,
-            states: &mut ViewStateStore,
-            ranges: &mut HashMap<crate::view::NodePath, std::ops::Range<usize>>,
-            requested: &mut HashMap<String, std::ops::Range<usize>>,
-            heights: &HashMap<(crate::view::NodePath, usize), f32>,
-        ) -> Result<(), String> {
-            if let ViewKind::VirtualList {
-                height,
-                row_height,
-                overscan,
-                total_count,
-                start_index,
-                source_id,
-                grid,
-                variable_height,
-                ..
-            } = &node.kind
-            {
-                let motion = states
-                    .state_for(&node.identity, ScrollMotion::default())
-                    .map_err(|error| error.to_string())?;
-                // Grid virtualization wraps items into resolved columns, so the
-                // scroll extent is rows-of-grid × estimated item height.
-                let columns = grid.as_ref().map_or(1, |spec| {
-                    crate::layout::AdaptiveGridMetrics::resolve(
-                        1200.0,
-                        spec.min_item_width,
-                        spec.max_item_width,
-                        spec.max_columns,
-                        spec.spacing,
-                        1,
-                    )
-                    .map_or(1, |metrics| metrics.columns)
-                });
-                let content_height =
-                    (*total_count as f32 / columns.max(1) as f32).ceil() * *row_height as f32;
-                let max_offset = (content_height - *height as f32).max(0.0);
-                let offset = finite_scroll_offset(motion.get().offset, max_offset);
-                let row_height = *row_height as f32;
-                if *variable_height && grid.is_none() {
-                    // Variable-height rows: measured heights refine the extent,
-                    // unmeasured rows use the declared estimate.
-                    let height_at = |index: usize| -> f32 {
-                        heights
-                            .get(&(node.identity.clone(), index))
-                            .copied()
-                            .unwrap_or(row_height)
-                    };
-                    let mut content_height = 0.0_f32;
-                    for index in 0..*total_count {
-                        content_height += height_at(index);
-                    }
-                    let max_offset = (content_height - *height as f32).max(0.0);
-                    let offset = finite_scroll_offset(motion.get().offset, max_offset);
-                    let viewport_bottom = offset + *height as f32;
-                    let mut global_start = None;
-                    let mut global_end = *total_count;
-                    let mut prefix = 0.0_f32;
-                    for index in 0..*total_count {
-                        let row_height_at = height_at(index);
-                        if global_start.is_none() && prefix + row_height_at > offset {
-                            global_start = Some(index);
-                        }
-                        if global_start.is_some() && prefix >= viewport_bottom {
-                            global_end = index;
-                            break;
-                        }
-                        prefix += row_height_at;
-                    }
-                    let global_start = global_start.unwrap_or_else(|| global_end.saturating_sub(1));
-                    let global_start = global_start.min(*total_count);
-                    let global_end = global_end.max(global_start + 1).min(*total_count);
-                    let global_start = global_start.saturating_sub(*overscan as usize);
-                    let global_end = global_end
-                        .saturating_add(*overscan as usize)
-                        .min(*total_count);
-                    if let Some(source_id) = source_id {
-                        requested.insert(source_id.clone(), global_start..global_end);
-                    }
-                    let local_start = global_start
-                        .saturating_sub(*start_index)
-                        .min(node.children.len());
-                    let local_end = global_end
-                        .saturating_sub(*start_index)
-                        .min(node.children.len());
-                    ranges.insert(node.identity.clone(), local_start.min(local_end)..local_end);
-                    let visible = ranges
-                        .get(&node.identity)
-                        .cloned()
-                        .unwrap_or(0..node.children.len().min(1));
-                    for child in &node.children[visible] {
-                        collect(child, states, ranges, requested, heights)?;
-                    }
-                    return Ok(());
-                }
-                if grid.is_some() {
-                    // One scroll row holds `columns` items: convert grid rows
-                    // to item indices before slicing the window.
-                    let first_row = (offset / row_height).floor() as usize;
-                    let end_row = ((offset + *height as f32) / row_height).ceil() as usize;
-                    let first_item = first_row.saturating_mul(columns.max(1));
-                    let end_item = end_row.saturating_mul(columns.max(1)).max(first_item + 1);
-                    let global_start = first_item
-                        .saturating_sub(*overscan as usize)
-                        .min(*total_count);
-                    let global_end = end_item
-                        .saturating_add(*overscan as usize)
-                        .min(*total_count)
-                        .max(global_start);
-                    if let Some(source_id) = source_id {
-                        requested.insert(source_id.clone(), global_start..global_end);
-                    }
-                    let local_start = global_start
-                        .saturating_sub(*start_index)
-                        .min(node.children.len());
-                    let local_end = global_end
-                        .saturating_sub(*start_index)
-                        .min(node.children.len());
-                    ranges.insert(node.identity.clone(), local_start.min(local_end)..local_end);
-                    let visible = ranges
-                        .get(&node.identity)
-                        .cloned()
-                        .unwrap_or(0..node.children.len().min(1));
-                    for child in &node.children[visible] {
-                        collect(child, states, ranges, requested, heights)?;
-                    }
-                    return Ok(());
-                }
-                let first = (offset / row_height).floor() as usize;
-                let end = ((offset + *height as f32) / row_height).ceil() as usize;
-                let global_start = first.saturating_sub(*overscan as usize).min(*total_count);
-                let global_end = end.saturating_add(*overscan as usize).min(*total_count);
-                if let Some(source_id) = source_id {
-                    requested.insert(source_id.clone(), global_start..global_end);
-                }
-                let local_start = global_start
-                    .saturating_sub(*start_index)
-                    .min(node.children.len());
-                let local_end = global_end
-                    .saturating_sub(*start_index)
-                    .min(node.children.len());
-                ranges.insert(node.identity.clone(), local_start.min(local_end)..local_end);
-                let visible = ranges
-                    .get(&node.identity)
-                    .cloned()
-                    .unwrap_or(0..node.children.len().min(1));
-                for child in &node.children[visible] {
-                    collect(child, states, ranges, requested, heights)?;
-                }
-                return Ok(());
-            }
-            for child in &node.children {
-                collect(child, states, ranges, requested, heights)?;
-            }
-            Ok(())
-        }
-
-        let mut ranges = HashMap::new();
-        let mut requested = HashMap::new();
-        collect(
-            root,
-            states,
-            &mut ranges,
-            &mut requested,
-            &self.virtual_row_heights,
-        )?;
-        let changed = ranges != self.last_virtual_ranges;
-        self.virtual_ranges = ranges.clone();
-        self.last_virtual_ranges = ranges;
-        self.requested_virtual_ranges = requested;
-        Ok(changed)
-    }
-
-    /// Recomputes the ranges needed for the current scroll offsets. The app
-    /// runtime consumes these before producing the next tree snapshot.
-    pub fn requested_virtual_list_ranges(
-        &mut self,
-        states: &mut ViewStateStore,
-    ) -> Result<HashMap<String, std::ops::Range<usize>>, String> {
-        if let Some(tree) = self.last_painted_tree.clone() {
-            self.prepare_virtual_ranges(&tree.root, states)?;
-        }
-        Ok(self.requested_virtual_ranges.clone())
-    }
-
-    pub fn take_asset_requests(&mut self) -> Vec<AssetKey> {
-        std::mem::take(&mut self.pending_asset_requests)
-    }
-
-    /// Reports whether a referenced asset is waiting for its host, decoding,
-    /// ready for painting, or failed to decode.
-    pub fn asset_render_status(&self, asset: &AssetKey) -> AssetRenderStatus {
-        if self.asset_images.keys().any(|key| &key.asset == asset) {
-            AssetRenderStatus::Ready
-        } else if self
-            .asset_decode_failures
-            .iter()
-            .any(|key| &key.asset == asset)
-        {
-            AssetRenderStatus::Failed
-        } else if self
-            .asset_decode_in_flight
-            .iter()
-            .any(|key| &key.asset == asset)
-        {
-            AssetRenderStatus::Loading
-        } else {
-            AssetRenderStatus::Requested
-        }
-    }
-
-    fn cache_asset_image(&mut self, key: AssetRenderKey, image: ImageData) {
-        const MAX_ASSET_CACHE_BYTES: usize = 64 * 1024 * 1024;
-        const MAX_ASSET_CACHE_ENTRIES: usize = 24;
-        let bytes = (key.width as usize)
-            .saturating_mul(key.height as usize)
-            .saturating_mul(4);
-        if bytes > MAX_ASSET_CACHE_BYTES {
-            return;
-        }
-        if self.asset_images.contains_key(&key) {
-            self.asset_image_order.retain(|existing| existing != &key);
-            self.asset_image_order.push_back(key);
-            return;
-        }
-        while self.asset_images.len() >= MAX_ASSET_CACHE_ENTRIES
-            || self.asset_image_bytes.saturating_add(bytes) > MAX_ASSET_CACHE_BYTES
-        {
-            let Some(oldest) = self.asset_image_order.pop_front() else {
-                break;
-            };
-            if self.asset_images.remove(&oldest).is_some() {
-                self.asset_image_bytes = self
-                    .asset_image_bytes
-                    .saturating_sub(oldest.width as usize * oldest.height as usize * 4);
-            }
-        }
-        self.asset_image_bytes = self.asset_image_bytes.saturating_add(bytes);
-        self.asset_image_order.push_back(key.clone());
         self.asset_images.insert(key, image);
     }
 
@@ -2890,30 +2631,6 @@ pub(crate) fn timeline_beat_domain_steps(
     (major, minor)
 }
 
-fn paint_asset_placeholder(
-    scene: &mut Scene,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    theme: &Theme,
-) {
-    let rect = RoundedRect::new(
-        f64::from(x),
-        f64::from(y),
-        f64::from(x + width),
-        f64::from(y + height),
-        6.0,
-    );
-    scene.fill(
-        Fill::NonZero,
-        Affine::IDENTITY,
-        theme.secondary_button,
-        None,
-        &rect,
-    );
-}
-
 fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str {
     use crate::view::ViewKind;
     match kind {
@@ -3115,55 +2832,6 @@ fn inspector_layout_summary(kind: &crate::view::ViewKind) -> Option<String> {
     }
 }
 
-fn paint_asset_error(scene: &mut Scene, x: f32, y: f32, width: f32, height: f32, theme: &Theme) {
-    let rect = RoundedRect::new(
-        f64::from(x),
-        f64::from(y),
-        f64::from(x + width),
-        f64::from(y + height),
-        6.0,
-    );
-    scene.fill(
-        Fill::NonZero,
-        Affine::IDENTITY,
-        theme.destructive_button,
-        None,
-        &rect,
-    );
-}
-
-fn decode_asset_data(
-    asset: &AssetData,
-    width: u32,
-    height: u32,
-    fit: crate::view::ImageFit,
-) -> Result<ImageData, String> {
-    if asset.mime == AssetMime::Svg {
-        let source = std::str::from_utf8(&asset.bytes).map_err(|error| error.to_string())?;
-        return SvgRasterizer::default().rasterize(source, width, height, fit);
-    }
-    use base64::Engine as _;
-    let encoded = base64::engine::general_purpose::STANDARD.encode(&asset.bytes);
-    let uri = format!("data:{};base64,{encoded}", asset.mime.as_str());
-    ImageDecoder::default().decode(&uri, width, height, fit)
-}
-
-fn collect_matching_asset_paths(
-    node: &ViewNode,
-    target: &AssetKey,
-    ancestors: &mut Vec<crate::view::NodePath>,
-    dirty: &mut HashSet<crate::view::NodePath>,
-) {
-    ancestors.push(node.identity.clone());
-    if matches!(&node.kind, ViewKind::AssetImage { asset_id, revision, .. } if asset_id == &target.id && *revision == target.revision)
-    {
-        dirty.extend(ancestors.iter().cloned());
-    }
-    for child in &node.children {
-        collect_matching_asset_paths(child, target, ancestors, dirty);
-    }
-    ancestors.pop();
-}
 
 /// Selects immutable leaves and static container branches for retained scenes.
 /// Interactive and scrolling nodes are excluded because their paint depends on
