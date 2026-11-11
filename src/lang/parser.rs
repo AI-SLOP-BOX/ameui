@@ -82,36 +82,6 @@ mod validation;
 mod app_config;
 pub(crate) use validation::*;
 
-fn supports_text_decoration(widget: &Widget) -> bool {
-    matches!(
-        widget,
-        Widget::Text(_)
-            | Widget::TextExpression(_)
-            | Widget::TextSecondary(_)
-            | Widget::TextExpressionSecondary(_)
-            | Widget::TextAccent(_)
-            | Widget::TextExpressionAccent(_)
-            | Widget::Title(_)
-            | Widget::Caption(_)
-    )
-}
-
-fn text_role_for_decoration(widget: &Widget) -> Option<crate::view::TextRole> {
-    match widget {
-        Widget::Title(_) => Some(crate::view::TextRole::Title),
-        Widget::Caption(_)
-        | Widget::TextSecondary(_)
-        | Widget::TextExpressionSecondary(_)
-        | Widget::TextSecondarySized(..)
-        | Widget::TextExpressionSecondarySized(..) => Some(crate::view::TextRole::Caption),
-        Widget::TextAccent(_)
-        | Widget::TextExpressionAccent(_)
-        | Widget::TextAccentSized(..)
-        | Widget::TextExpressionAccentSized(..) => Some(crate::view::TextRole::Accent),
-        _ => None,
-    }
-}
-
 struct Parser {
     source_name: String,
     tokens: Vec<Token>,
@@ -642,272 +612,39 @@ impl Parser {
         let window = window.ok_or_else(|| self.error_here("missing `window` block"))?;
         let view = view.ok_or_else(|| self.error_here("missing `view` block"))?;
 
-        if let Some(locale_binding) = translation_locale_binding.as_deref()
-            && state_types.get(locale_binding) != Some(&AmeType::String)
-        {
-            return Err(self.error_here(format!(
-                "translations locale `{locale_binding}` must name a String state or binding"
-            )));
-        }
-
-        for template in translations.values().flat_map(|entries| entries.values()) {
-            validate_template(template, &state_types)
-                .map_err(|error| self.validation_error(error.to_string()))?;
-        }
-        let fallback_locale = translation_fallback_locale.as_deref();
-        let templates = translations
-            .values()
-            .flat_map(|entries| entries.values().map(String::as_str))
-            .chain(
-                std::iter::once(&view)
-                    .chain(components.values().map(|component| &component.body))
-                    .flat_map(widget_templates),
-            );
-        for template in templates {
-            for key in localization_references(template) {
-                if translation_locale_binding.is_none() {
-                    return Err(self.error_here(format!(
-                        "localized template `{key}` requires a `translations` block"
-                    )));
-                }
-                if !fallback_locale
-                    .and_then(|locale| translations.get(locale))
-                    .is_some_and(|entries| entries.contains_key(key))
-                {
-                    return Err(self.error_here(format!(
-                        "translation key `{key}` is missing from the fallback locale"
-                    )));
-                }
-            }
-        }
-
-        for shortcut in &shortcuts {
-            if !actions.contains_key(&shortcut.action) {
-                return Err(self.error_here(format!(
-                    "shortcut refers to unknown action `{}`",
-                    shortcut.action
-                )));
-            }
-        }
-
-        let mut native_menu_actions = HashSet::new();
-        for menu in &native_menus {
-            for item in &menu.items {
-                if !actions.contains_key(&item.id) {
-                    return Err(self.error_here(format!(
-                        "native menu item `{}` refers to unknown action `{}`",
-                        item.label, item.id
-                    )));
-                }
-                if !native_menu_actions.insert(item.id.clone()) {
-                    return Err(self.error_here(format!(
-                        "native menu action id `{}` is used more than once",
-                        item.id
-                    )));
-                }
-            }
-        }
-
-        for (collection, record_name) in &collection_types {
-            let Some(fields) = records.get(record_name) else {
-                return Err(self.error_here(format!(
-                    "unknown record type `{record_name}` for `{collection}`"
-                )));
-            };
-            if let Some(value) = states.get(collection)
-                && !value_matches_type(
-                    &AmeType::ListRecord,
-                    Some(record_name),
-                    value,
-                    &records,
-                    &enum_variants,
-                )
-            {
-                return Err(self.error_here(format!(
-                    "initial value for `{collection}` does not match List<{record_name}>"
-                )));
-            }
-            let _ = fields;
-        }
-        for (name, ty) in &state_types {
-            if let AmeType::Record(record_id) = ty
-                && let Some(value) = states.get(name)
-                && !value_matches_type(&ty, None, value, &records, &enum_variants)
-            {
-                return Err(self.error_here(format!(
-                    "initial value for `{name}` does not match record type #{record_id}"
-                )));
-            }
-        }
-
+        self.validate_translations_and_menus(
+            translation_locale_binding.as_deref(),
+            translation_fallback_locale.as_deref(),
+            &translations,
+            &state_types,
+            &view,
+            &components,
+            &shortcuts,
+            &native_menus,
+            &actions,
+        )?;
+        self.validate_state_and_collection_types(
+            &collection_types,
+            &states,
+            &state_types,
+            &records,
+            &enum_variants,
+        )?;
         actions.extend(std::mem::take(&mut self.inline_actions));
         action_lines.extend(std::mem::take(&mut self.inline_action_lines));
 
-        let mut action_diagnostics = Vec::new();
-        // Actions live in a HashMap for fast lookup at runtime. Validate them in
-        // source order so the primary diagnostic stays stable across builds.
-        let mut action_names: Vec<_> = actions.keys().collect();
-        action_names.sort_by_key(|name| action_lines.get(*name).copied().unwrap_or_default());
-        for action_name in action_names {
-            let statements = &actions[action_name];
-            let mut assignments = Vec::new();
-            let mut conditions = Vec::new();
-            collect_action_statements(statements, &mut assignments, &mut conditions);
-            for condition in conditions {
-                match check_expression(condition, &state_types) {
-                    Ok(AmeType::Bool) => {}
-                    Ok(actual) => {
-                        let (line, column) = action_lines[action_name];
-                        action_diagnostics.push(self.error_at(
-                            line,
-                            column,
-                            format!("if condition must be Bool, got {}", actual.name()),
-                        ));
-                    }
-                    Err(message) => {
-                        let (line, column) = action_lines[action_name];
-                        action_diagnostics.push(self.error_at(line, column, message.to_string()));
-                    }
-                }
-            }
-            for statement in assignments {
-                if self.constants.contains_key(&statement.name) {
-                    let (line, column) = action_lines[action_name];
-                    action_diagnostics.push(self.error_at(
-                        line,
-                        column,
-                        format!("cannot assign to immutable constant `{}`", statement.name),
-                    ));
-                    continue;
-                }
-                let Some(expected) = state_types.get(&statement.name) else {
-                    action_diagnostics
-                        .push(self.validation_error(format!("unknown state `{}`", statement.name)));
-                    continue;
-                };
-                let actual = match check_expression(&statement.value, &state_types) {
-                    Ok(actual) => actual,
-                    Err(message) => {
-                        let (line, column) = action_lines[action_name];
-                        action_diagnostics.push(self.error_at(line, column, message.to_string()));
-                        continue;
-                    }
-                };
-                if actual != *expected
-                    && !(matches!(expected, AmeType::Optional(_))
-                        && is_null_literal(&statement.value))
-                    && !matches!(
-                        (expected, actual),
-                        (AmeType::Optional(ScalarType::Int), AmeType::Int)
-                            | (AmeType::Optional(ScalarType::Float), AmeType::Float)
-                            | (AmeType::Optional(ScalarType::Bool), AmeType::Bool)
-                            | (AmeType::Optional(ScalarType::String), AmeType::String)
-                    )
-                {
-                    let (line, column) = action_lines[action_name];
-                    action_diagnostics.push(self.error_at(
-                        line,
-                        column,
-                        format!(
-                            "cannot assign {} to {} state `{}`",
-                            actual.name(),
-                            expected.name(),
-                            statement.name
-                        ),
-                    ));
-                }
-            }
-        }
-        if !action_diagnostics.is_empty() {
-            let mut primary = action_diagnostics.remove(0);
-            primary.related = action_diagnostics;
-            return Err(primary);
-        }
-        if let Err(message) = super::lower::validate_widget(
+        self.validate_actions_and_assignments(&actions, &action_lines, &state_types)?;
+        self.validate_view_and_components(
             &view,
+            &components,
             &state_types,
             &actions,
             &host_actions,
             &mut host_action_types,
             &bindings,
-            &components,
-            &mut Vec::new(),
             &records,
             &collection_types,
-        ) {
-            let mut diagnostics = self.collect_widget_diagnostics(
-                &view,
-                &state_types,
-                &actions,
-                &host_actions,
-                &host_action_types,
-                &bindings,
-                &components,
-                &records,
-                &collection_types,
-            );
-            if diagnostics.is_empty() {
-                diagnostics.push(self.validation_error(message));
-            }
-            if let Some(primary) = diagnostics_into_primary(diagnostics) {
-                return Err(primary);
-            }
-        }
-        let mut component_diagnostics = Vec::new();
-        // Keep validation order deterministic; otherwise which component error
-        // becomes primary can vary with randomized HashMap iteration order.
-        let mut component_names: Vec<_> = components.keys().collect();
-        component_names.sort();
-        for component_name in component_names {
-            let component = &components[component_name];
-            let mut component_types = state_types.clone();
-            for parameter in &component.parameters {
-                if component_types
-                    .insert(parameter.name.clone(), parameter.ty)
-                    .is_some()
-                {
-                    return Err(self.error_here(format!(
-                        "component parameter `{}` shadows app state",
-                        parameter.name
-                    )));
-                }
-            }
-            if let Err(message) = super::lower::validate_widget(
-                &component.body,
-                &component_types,
-                &actions,
-                &host_actions,
-                &mut host_action_types,
-                &bindings,
-                &components,
-                &mut Vec::new(),
-                &records,
-                &collection_types,
-            ) {
-                let mut diagnostics = self.collect_widget_diagnostics(
-                    &component.body,
-                    &component_types,
-                    &actions,
-                    &host_actions,
-                    &host_action_types,
-                    &bindings,
-                    &components,
-                    &records,
-                    &collection_types,
-                );
-                if diagnostics.is_empty() {
-                    diagnostics.push(self.validation_error(message));
-                }
-                component_diagnostics.extend(diagnostics);
-            }
-            if component_diagnostics.len() >= 32 {
-                component_diagnostics.truncate(32);
-                break;
-            }
-        }
-        if let Some(primary) = diagnostics_into_primary(component_diagnostics) {
-            return Err(primary);
-        }
+        )?;
         let mut virtual_list_key_fields = HashMap::new();
         super::collect_virtual_list_key_fields(&view, &mut virtual_list_key_fields);
         for component in components.values() {

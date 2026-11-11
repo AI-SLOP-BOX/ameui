@@ -1,5 +1,36 @@
 //! Widget modifier parsing for the Ame language.
 
+fn supports_text_decoration(widget: &Widget) -> bool {
+    matches!(
+        widget,
+        Widget::Text(_)
+            | Widget::TextExpression(_)
+            | Widget::TextSecondary(_)
+            | Widget::TextExpressionSecondary(_)
+            | Widget::TextAccent(_)
+            | Widget::TextExpressionAccent(_)
+            | Widget::Title(_)
+            | Widget::Caption(_)
+    )
+}
+
+fn text_role_for_decoration(widget: &Widget) -> Option<crate::view::TextRole> {
+    match widget {
+        Widget::Title(_) => Some(crate::view::TextRole::Title),
+        Widget::Caption(_)
+        | Widget::TextSecondary(_)
+        | Widget::TextExpressionSecondary(_)
+        | Widget::TextSecondarySized(..)
+        | Widget::TextExpressionSecondarySized(..) => Some(crate::view::TextRole::Caption),
+        Widget::TextAccent(_)
+        | Widget::TextExpressionAccent(_)
+        | Widget::TextAccentSized(..)
+        | Widget::TextExpressionAccentSized(..) => Some(crate::view::TextRole::Accent),
+        _ => None,
+    }
+}
+
+
 use super::*;
 
 impl Parser {
