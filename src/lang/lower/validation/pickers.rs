@@ -1,0 +1,475 @@
+use super::*;
+
+pub(super) fn validate_pickers(
+    widget: &Widget,
+    state_types: &HashMap<String, AmeType>,
+    actions: &HashMap<String, Vec<ActionStatement>>,
+    host_actions: &HashSet<String>,
+    host_action_types: &mut HashMap<String, AmeType>,
+    bindings: &HashSet<String>,
+    components: &HashMap<String, Component>,
+    component_stack: &mut Vec<String>,
+    records: &HashMap<String, HashMap<String, AmeType>>,
+    collection_types: &HashMap<String, String>,
+) -> Result<bool, String> {
+    match widget {
+        Widget::Stepper {
+            binding,
+            step,
+            min,
+            max,
+            ..
+        } => {
+            match state_types.get(binding) {
+                Some(AmeType::Float) => {}
+                Some(other) => {
+                    return Err(format!(
+                        "Stepper binding `{binding}` must be Float, got {other:?}"
+                    ));
+                }
+                None if bindings.contains(binding) => {}
+                None => return Err(format!("unknown Stepper binding `{binding}`")),
+            }
+            if *step <= 0.0 || !step.is_finite() {
+                return Err("Stepper step must be a positive number".to_owned());
+            }
+            if !min.is_finite() || !max.is_finite() || min > max {
+                return Err("Stepper bounds must be finite with min <= max".to_owned());
+            }
+        }
+        Widget::ColorPicker { binding, .. } => match state_types.get(binding) {
+            Some(AmeType::String) => {}
+            Some(other) => {
+                return Err(format!(
+                    "ColorPicker binding `{binding}` must be String, got {other:?}"
+                ));
+            }
+            None if bindings.contains(binding) => {}
+            None => {
+                return Err(format!("unknown ColorPicker binding `{binding}`"));
+            }
+        },
+        Widget::Slider {
+            binding,
+            min,
+            max,
+            action,
+        } => {
+            validate_control_value_path(binding, AmeType::Float, "Slider", state_types, bindings)?;
+            if !min.is_finite()
+                || !max.is_finite()
+                || min >= max
+                || *min < -(f32::MAX as f64)
+                || *max > f32::MAX as f64
+            {
+                return Err("Slider bounds must be finite f32 values with min < max".to_owned());
+            }
+            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+                return Err(format!("Slider requires a declared host action `{action}`"));
+            }
+            if !is_implicit_binding_action(action) {
+                register_host_action_type(action, AmeType::Float, host_action_types)?;
+            }
+        }
+        Widget::ValueSlider {
+            binding,
+            min,
+            max,
+            unit,
+            precision,
+            action,
+        } => {
+            validate_control_value_path(
+                binding,
+                AmeType::Float,
+                "ValueSlider",
+                state_types,
+                bindings,
+            )?;
+            if !min.is_finite()
+                || !max.is_finite()
+                || min >= max
+                || *min < -(f32::MAX as f64)
+                || *max > f32::MAX as f64
+            {
+                return Err(
+                    "ValueSlider bounds must be finite f32 values with min < max".to_owned(),
+                );
+            }
+            if unit.chars().count() > 16 || *precision > 3 {
+                return Err("ValueSlider unit or precision is invalid".to_owned());
+            }
+            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+                return Err(format!(
+                    "ValueSlider requires a declared host action `{action}`"
+                ));
+            }
+            if !is_implicit_binding_action(action) {
+                register_host_action_type(action, AmeType::Float, host_action_types)?;
+            }
+        }
+        Widget::DragValue {
+            binding,
+            min,
+            max,
+            action,
+        } => {
+            validate_control_value_path(
+                binding,
+                AmeType::Float,
+                "DragValue",
+                state_types,
+                bindings,
+            )?;
+            if !min.is_finite()
+                || !max.is_finite()
+                || min >= max
+                || *min < -(f32::MAX as f64)
+                || *max > f32::MAX as f64
+            {
+                return Err("DragValue bounds must be finite f32 values with min < max".to_owned());
+            }
+            if !host_actions.contains(action) {
+                return Err(format!(
+                    "DragValue requires a declared host action `{action}`"
+                ));
+            }
+            register_host_action_type(action, AmeType::Float, host_action_types)?;
+        }
+        Widget::UnitPicker {
+            value_binding,
+            unit_binding,
+            min,
+            max,
+            value_action,
+            unit_action,
+            options,
+        } => {
+            validate_control_value_path(
+                value_binding,
+                AmeType::Float,
+                "UnitPicker value",
+                state_types,
+                bindings,
+            )?;
+            validate_control_value_path(
+                unit_binding,
+                AmeType::String,
+                "UnitPicker unit",
+                state_types,
+                bindings,
+            )?;
+            if !min.is_finite()
+                || !max.is_finite()
+                || min >= max
+                || *min < -(f32::MAX as f64)
+                || *max > f32::MAX as f64
+            {
+                return Err("UnitPicker bounds must be finite f32 values with min < max".to_owned());
+            }
+            if !host_actions.contains(value_action) {
+                return Err(format!(
+                    "UnitPicker requires a declared value action `{value_action}`"
+                ));
+            }
+            if !host_actions.contains(unit_action) {
+                return Err(format!(
+                    "UnitPicker requires a declared unit action `{unit_action}`"
+                ));
+            }
+            register_host_action_type(value_action, AmeType::Float, host_action_types)?;
+            register_host_action_type(unit_action, AmeType::String, host_action_types)?;
+            if options.is_empty() || options.len() > 64 {
+                return Err("UnitPicker must contain 1–64 unit options".to_owned());
+            }
+            if options
+                .iter()
+                .any(|option| option.label.trim().is_empty() || option.label.chars().count() > 1024)
+            {
+                return Err("UnitPicker labels must contain 1–1024 characters".to_owned());
+            }
+            for option in options {
+                validate_template(&option.label, state_types)?;
+            }
+        }
+        Widget::ColorSwatches { binding, colors } => {
+            validate_control_value_path(
+                binding,
+                AmeType::String,
+                "ColorSwatches",
+                state_types,
+                bindings,
+            )?;
+            if colors.is_empty() || colors.len() > 32 {
+                return Err("ColorSwatches must contain 1–32 colors".to_owned());
+            }
+            let mut seen = HashSet::new();
+            for color in colors {
+                let Some(hex) = color.strip_prefix('#') else {
+                    return Err("ColorSwatches colors must use #RRGGBB".to_owned());
+                };
+                if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+                    return Err("ColorSwatches colors must use #RRGGBB".to_owned());
+                }
+                if !seen.insert(color.to_ascii_uppercase()) {
+                    return Err("ColorSwatches cannot contain duplicate colors".to_owned());
+                }
+            }
+        }
+        Widget::ShortcutEditor {
+            category_binding,
+            search_binding,
+            reset_action,
+            import_action,
+            export_action,
+            categories,
+        } => {
+            validate_control_value_path(
+                category_binding,
+                AmeType::String,
+                "ShortcutEditor category",
+                state_types,
+                bindings,
+            )?;
+            validate_control_value_path(
+                search_binding,
+                AmeType::String,
+                "ShortcutEditor search",
+                state_types,
+                bindings,
+            )?;
+            for action in [reset_action, import_action, export_action] {
+                if !host_actions.contains(action) {
+                    return Err(format!(
+                        "ShortcutEditor requires declared action `{action}`"
+                    ));
+                }
+            }
+            if categories.is_empty() || categories.len() > 64 {
+                return Err("ShortcutEditor must contain 1–64 categories".to_owned());
+            }
+            let mut category_ids = HashSet::new();
+            let mut binding_ids = HashSet::new();
+            for category in categories {
+                if category.id == "all"
+                    || category.label.trim().is_empty()
+                    || !category_ids.insert(&category.id)
+                    || category.groups.is_empty()
+                {
+                    return Err("ShortcutEditor category metadata is invalid".to_owned());
+                }
+                for group in &category.groups {
+                    if group.title.trim().is_empty() || group.bindings.is_empty() {
+                        return Err(
+                            "ShortcutEditor groups need a title and at least one keybinding"
+                                .to_owned(),
+                        );
+                    }
+                    for item in &group.bindings {
+                        if item.id.trim().is_empty()
+                            || item.label.trim().is_empty()
+                            || !binding_ids.insert(&item.id)
+                        {
+                            return Err("ShortcutEditor keybinding metadata is invalid".to_owned());
+                        }
+                        validate_control_value_path(
+                            &item.binding,
+                            AmeType::String,
+                            "ShortcutEditor keybinding",
+                            state_types,
+                            bindings,
+                        )?;
+                        if !host_actions.contains(&item.record_action) {
+                            return Err(format!(
+                                "ShortcutEditor requires declared recording action `{}`",
+                                item.record_action
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        Widget::AdaptiveLabel {
+            full_label,
+            compact_label,
+            breakpoint,
+        } => {
+            if full_label.trim().is_empty()
+                || compact_label.trim().is_empty()
+                || full_label.chars().count() > 256
+                || compact_label.chars().count() > 256
+            {
+                return Err("AdaptiveLabel labels must contain 1–256 characters".to_owned());
+            }
+            if !(96..=2048).contains(breakpoint) {
+                return Err("AdaptiveLabel breakpoint must be between 96 and 2048".to_owned());
+            }
+        }
+        Widget::Tabs {
+            binding,
+            action,
+            tabs,
+        } => {
+            validate_control_value_path(binding, AmeType::String, "Tabs", state_types, bindings)?;
+            if !host_actions.contains(action) {
+                return Err(format!("Tabs requires a declared host action `{action}`"));
+            }
+            register_host_action_type(action, AmeType::String, host_action_types)?;
+            for tab in tabs {
+                validate_template(&tab.label, state_types)?;
+                validate_widget(
+                    &tab.content,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+        }
+        Widget::Select {
+            binding,
+            action,
+            options,
+            searchable: _,
+        } => {
+            validate_control_value_path(binding, AmeType::String, "Select", state_types, bindings)?;
+            for option in options {
+                validate_template(&option.label, state_types)?;
+            }
+            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+                return Err(format!("Select requires a declared host action `{action}`"));
+            }
+            if !is_implicit_binding_action(action) {
+                register_host_action_type(action, AmeType::String, host_action_types)?;
+            }
+            if options
+                .iter()
+                .any(|option| option.label.trim().is_empty() || option.label.chars().count() > 1024)
+            {
+                return Err("Select option labels must contain 1–1024 characters".to_owned());
+            }
+        }
+        Widget::CurveEditor { binding, action } => {
+            validate_control_value_path(
+                binding,
+                AmeType::String,
+                "CurveEditor",
+                state_types,
+                bindings,
+            )?;
+            if !host_actions.contains(action) {
+                return Err(format!(
+                    "CurveEditor requires a declared host action `{action}`"
+                ));
+            }
+            register_host_action_type(action, AmeType::String, host_action_types)?;
+        }
+        Widget::GradientPicker { binding, action } => {
+            validate_control_value_path(
+                binding,
+                AmeType::String,
+                "GradientPicker",
+                state_types,
+                bindings,
+            )?;
+            if !host_actions.contains(action) {
+                return Err(format!(
+                    "GradientPicker requires a declared host action `{action}`"
+                ));
+            }
+            register_host_action_type(action, AmeType::String, host_action_types)?;
+        }
+        Widget::FontPicker { binding, action } => {
+            validate_control_value_path(
+                binding,
+                AmeType::String,
+                "FontPicker",
+                state_types,
+                bindings,
+            )?;
+            if !host_actions.contains(action) {
+                return Err(format!(
+                    "FontPicker requires a declared host action `{action}`"
+                ));
+            }
+            register_host_action_type(action, AmeType::String, host_action_types)?;
+        }
+        Widget::Diff { old, new, mode: _ } => match (old, new) {
+            (DiffSource::Template(old), DiffSource::Template(new)) => {
+                validate_template(old, state_types)?;
+                validate_template(new, state_types)?;
+            }
+            (DiffSource::Expression(old), DiffSource::Expression(new)) => {
+                for expression in [old, new] {
+                    if check_expression(expression, state_types)? == AmeType::ListRecord {
+                        return Err("Diff expressions must produce scalar values".to_owned());
+                    }
+                }
+            }
+            _ => {
+                return Err("Diff sides must both be templates or both be expressions".to_owned());
+            }
+        },
+        Widget::CommandPalette {
+            commands,
+            action,
+            placeholder,
+        } => {
+            if !host_actions.contains(action) {
+                return Err(format!(
+                    "CommandPalette requires a declared host action `{action}`"
+                ));
+            }
+            register_host_action_type(action, AmeType::String, host_action_types)?;
+            if commands.is_empty() || commands.len() > 1024 {
+                return Err("CommandPalette must contain between 1 and 1024 commands".to_owned());
+            }
+            let mut ids = HashSet::new();
+            for command in commands {
+                if command.id.trim().is_empty() || command.id.chars().count() > 256 {
+                    return Err(format!(
+                        "Command `{}` IDs must contain 1–256 characters",
+                        command.id
+                    ));
+                }
+                if command.label.trim().is_empty() || command.label.chars().count() > 1024 {
+                    return Err(format!(
+                        "Command `{}` labels must contain 1–1024 characters",
+                        command.id
+                    ));
+                }
+                if command
+                    .hint
+                    .as_ref()
+                    .is_some_and(|hint| hint.trim().is_empty() || hint.chars().count() > 256)
+                {
+                    return Err(format!(
+                        "Command `{}` hints must contain 1–256 characters",
+                        command.id
+                    ));
+                }
+                if !ids.insert(command.id.clone()) {
+                    return Err(format!(
+                        "CommandPalette has a duplicate command ID `{}`",
+                        command.id
+                    ));
+                }
+            }
+            if let Some(placeholder) = placeholder
+                && placeholder.chars().count() > 256
+            {
+                return Err(
+                    "CommandPalette placeholders must contain at most 256 characters".to_owned(),
+                );
+            }
+        }
+
+        _ => return Ok(false),
+    }
+    Ok(true)
+}

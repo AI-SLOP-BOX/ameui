@@ -1,0 +1,428 @@
+use super::*;
+
+pub(super) fn validate_modifiers(
+    widget: &Widget,
+    state_types: &HashMap<String, AmeType>,
+    actions: &HashMap<String, Vec<ActionStatement>>,
+    host_actions: &HashSet<String>,
+    host_action_types: &mut HashMap<String, AmeType>,
+    bindings: &HashSet<String>,
+    components: &HashMap<String, Component>,
+    component_stack: &mut Vec<String>,
+    records: &HashMap<String, HashMap<String, AmeType>>,
+    collection_types: &HashMap<String, String>,
+) -> Result<bool, String> {
+    match widget {
+        Widget::DragSource {
+            payload,
+            action,
+            child,
+        } => {
+            if !matches!(
+                check_expression(payload, state_types)?,
+                AmeType::String | AmeType::Int
+            ) {
+                return Err("DragSource payload expression must produce String or Int".to_owned());
+            }
+            if !host_actions.contains(action) {
+                return Err(format!(
+                    "DragSource requires a declared host action `{action}`"
+                ));
+            }
+            register_host_action_type(action, AmeType::String, host_action_types)?;
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::DropTarget {
+            action,
+            accepts,
+            preview,
+            child,
+            ..
+        } => {
+            const DROP_CATEGORIES: [&str; 7] = [
+                "file",
+                "image",
+                "audio",
+                "video",
+                "text",
+                "internal",
+                "dock_panel",
+            ];
+            for name in accepts {
+                if !DROP_CATEGORIES.contains(&name.to_ascii_lowercase().as_str()) {
+                    return Err(format!(
+                        "unknown DropTarget accept category `{name}`; expected file, image, audio, video, text, internal, or dock_panel"
+                    ));
+                }
+            }
+            if let Some(preview) = preview
+                && ![
+                    "insertion_marker",
+                    "dock",
+                    "outline",
+                    "highlight",
+                    "ghost",
+                    "none",
+                ]
+                .contains(&preview.as_str())
+            {
+                return Err(format!(
+                    "unknown DropTarget preview `{preview}`; expected insertion_marker, dock, outline, highlight, ghost, or none"
+                ));
+            }
+            if !host_actions.contains(action) {
+                return Err(format!(
+                    "DropTarget requires a declared host action `{action}`"
+                ));
+            }
+            register_host_action_type(action, AmeType::String, host_action_types)?;
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::ContextMenu { items, child } => {
+            for (label, action) in items {
+                validate_template(label, state_types)?;
+                if !host_actions.contains(action) {
+                    return Err(format!(
+                        "ContextMenu requires declared host action `{action}`"
+                    ));
+                }
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::SyncScroll {
+            views,
+            proportional: _,
+            child,
+        } => {
+            let unique = views.iter().collect::<HashSet<_>>();
+            if views.len() < 2
+                || unique.len() != views.len()
+                || views
+                    .iter()
+                    .any(|id| id.trim().is_empty() || id.chars().count() > 128)
+            {
+                return Err(
+                    "SyncScroll requires at least two distinct valid viewport IDs".to_owned(),
+                );
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::HoverAction {
+            enter_action,
+            exit_action,
+            hover_group,
+            child,
+            ..
+        } => {
+            if enter_action.is_none() && exit_action.is_none() {
+                return Err("HoverAction requires an `enter` or `exit` action".to_owned());
+            }
+            for (role, action) in [("enter", enter_action), ("exit", exit_action)] {
+                if let Some(action) = action
+                    && !actions.contains_key(action)
+                    && !host_actions.contains(action)
+                {
+                    return Err(format!("unknown HoverAction {role} action `{action}`"));
+                }
+            }
+            if let Some(group) = hover_group
+                && (group.is_empty() || group.len() > 128)
+            {
+                return Err("HoverAction group must be 1–128 characters".to_owned());
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::Material { child, .. }
+        | Widget::Offset { child, .. }
+        | Widget::PointerLighting { child, .. } => {
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::Tooltip { child, .. }
+        | Widget::FocusScope { child, .. }
+        | Widget::SharedElement { child, .. }
+        | Widget::Transformable { child, .. }
+        | Widget::NotificationToast { child, .. } => {
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::CompositeInput { children, .. } => {
+            for child in children {
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+        }
+        Widget::ManagedOverlay {
+            id,
+            dismiss_action,
+            base,
+            overlay,
+            ..
+        } => {
+            let show_id = format!("show_{id}");
+            let is_bool_state = state_types.get(id) == Some(&AmeType::Bool)
+                || state_types.get(&show_id) == Some(&AmeType::Bool);
+            // A declared non-Bool state is always a mistake. An entirely
+            // unknown overlay id stays valid: the overlay lowers to its base
+            // until the host controls the Bool value at runtime.
+            if !is_bool_state
+                && (state_types.contains_key(id)
+                    || state_types.contains_key(&show_id)
+                    || bindings.contains(id)
+                    || bindings.contains(&show_id))
+            {
+                return Err(format!(
+                    "ManagedOverlay `{id}` requires a Bool state or binding"
+                ));
+            }
+            if let Some(action) = dismiss_action
+                && !actions.contains_key(action)
+                && !host_actions.contains(action)
+            {
+                return Err(format!("unknown ManagedOverlay dismiss action `{action}`"));
+            }
+            validate_widget(
+                base,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+            validate_widget(
+                overlay,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::EmptyState {
+            collection,
+            on_empty,
+            content,
+        } => {
+            if !state_types.contains_key(collection) && !bindings.contains(collection) {
+                return Err(format!("unknown collection `{collection}` in EmptyState"));
+            }
+            validate_widget(
+                on_empty,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+            validate_widget(
+                content,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::EditableText {
+            binding,
+            action,
+            cancel_action,
+            ..
+        } => {
+            if !state_types.contains_key(binding) && !bindings.contains(binding) {
+                return Err(format!("unknown editable text binding `{binding}`"));
+            }
+            if !host_actions.contains(action) && !actions.contains_key(action) {
+                return Err(format!("unknown editable text action `{action}`"));
+            }
+            if let Some(cancel) = cancel_action
+                && !host_actions.contains(cancel)
+                && !actions.contains_key(cancel)
+            {
+                return Err(format!("unknown editable text cancel action `{cancel}`"));
+            }
+        }
+        Widget::AsyncBoundary {
+            binding,
+            loading,
+            error,
+            cancelled,
+            timeout,
+            content,
+        } => {
+            if !state_types.contains_key(binding) && !bindings.contains(binding) {
+                return Err(format!("unknown async status binding `{binding}`"));
+            }
+            validate_widget(
+                loading,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+            if let Some(err_widget) = error {
+                validate_widget(
+                    err_widget,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+            if let Some(canc_widget) = cancelled {
+                validate_widget(
+                    canc_widget,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+            if let Some(tout_widget) = timeout {
+                validate_widget(
+                    tout_widget,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+            validate_widget(
+                content,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+
+        _ => return Ok(false),
+    }
+    Ok(true)
+}
