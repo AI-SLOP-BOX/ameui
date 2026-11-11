@@ -481,7 +481,7 @@ pub(crate) struct DragSourceBounds {
 }
 
 /// `(was_drag, accepted drop, released payload even when rejected)`.
-type DragRelease = (
+pub(crate) type DragRelease = (
     bool,
     Option<(ViewId, String, String, crate::event::DropPosition)>,
     Option<String>,
