@@ -1,6 +1,129 @@
 use super::*;
 
+struct PointerDispatchProfile {
+    samples: u16,
+    total_ms: f64,
+    max_ms: f64,
+    over_budget: u16,
+}
+
+impl PointerDispatchProfile {
+    fn record(&mut self, elapsed_ms: f64) {
+        self.samples += 1;
+        self.total_ms += elapsed_ms;
+        self.max_ms = self.max_ms.max(elapsed_ms);
+        if elapsed_ms > 0.1 {
+            self.over_budget += 1;
+        }
+        if self.samples == 120 {
+            // Aggregate high-frequency pointer events instead of printing in
+            // the hot path, which would distort the latency being measured.
+            eprintln!(
+                "ame-ui pointer dispatch: avg={:.3}ms max={:.3}ms over_0.1ms={}/120",
+                self.total_ms / f64::from(self.samples),
+                self.max_ms,
+                self.over_budget,
+            );
+            *self = Self::default();
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+
 impl<A: App> AmeApplication<A> {
+    fn sync_window_title(&mut self) {
+        let Some(window) = &self.window else {
+            return;
+        };
+        let mut title = self.app.window_config().title;
+        if self.app.window_modified() {
+            title.push_str(" *");
+        }
+        if self.applied_window_title.as_deref() != Some(title.as_str()) {
+            window.set_title(&title);
+            self.accessibility_window_title.clone_from(&title);
+            self.applied_window_title = Some(title);
+        }
+    }
+
+    fn new(app: A, state_context: StateContext, view_state: ViewStateStore) -> Self {
+        let mut widgets = WidgetRenderer::new();
+        widgets.set_scroll_physics(app.scroll_physics());
+        widgets.set_max_content_width(app.content_max_width());
+        for font in app.font_data() {
+            if let Err(error) = widgets.load_font_data(font) {
+                eprintln!("Ame UI ignored an app font that could not be registered: {error}");
+            }
+        }
+        widgets.set_font_family(app.font_family());
+        widgets.set_font_profile(app.font_profile());
+        widgets.set_full_bleed(app.full_bleed_layout());
+        Self {
+            context: RenderContext::new(),
+            window: None,
+            surface: None,
+            accesskit_adapter: None,
+            event_loop_proxy: None,
+            app_event_sender_ready: false,
+            accessibility_active: false,
+            accessibility_window_title: String::new(),
+            pending_surface_size: None,
+            engine: None,
+            pointer_position: None,
+            last_touch_position: None,
+            active_touch: None,
+            #[cfg(target_os = "android")]
+            touch_gestures: AndroidTouchGestures::default(),
+            ime_enabled: false,
+            ime_composing: false,
+            modifiers: KeyModifiers::default(),
+            selecting_text: false,
+            text_drag_origin: None,
+            block_text_selection: false,
+            last_text_click: None,
+            space_pan_active: false,
+            suppress_scroll_stop_click: false,
+            native_pointer_confined: false,
+            canvas_pointer_capture: None,
+            canvas_pointer_focus: None,
+            last_canvas_click: None,
+            last_focused_text: None,
+            app,
+            window_config: None,
+            applied_window_title: None,
+            widgets,
+            actions: ActionRegistry::default(),
+            clipboard: None,
+            state_context,
+            view_state,
+            last_view_tree: None,
+            view_dependencies_complete: false,
+            tracked_view_state_ids: std::collections::HashSet::new(),
+            last_node_count: 0,
+            last_layout_scale_bits: None,
+            last_resize_redraw: None,
+            resize_redraw_due: None,
+            caret_blink_due: None,
+            canvas_redraw_due: None,
+            canvas_only_redraw: false,
+            frame_index: 0,
+            last_presented_frame: None,
+            last_frame_metrics: None,
+            task_manager: None,
+            profile_pointer_dispatch: std::env::var_os("AME_UI_PROFILE_INPUT").is_some(),
+            pointer_dispatch_profile: PointerDispatchProfile::default(),
+            #[cfg(any(target_os = "macos", target_os = "windows"))]
+            native_menu: None,
+            #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+            tray_icon: None,
+        }
+    }
+
+    fn set_event_loop_proxy(&mut self, proxy: EventLoopProxy<RuntimeEvent>) {
+        self.event_loop_proxy = Some(proxy);
+    }
+
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     fn install_system_tray(&mut self) -> Result<(), String> {
         use tray_icon::{
@@ -15,7 +138,7 @@ impl<A: App> AmeApplication<A> {
         let mut items = Vec::with_capacity(config.items.len());
         for item in config.items {
             items.push(MenuItem::with_id(
-                format!("__ame_app_{}____ame_tray__{}", self.app_id, item.id),
+                format!("__ame_tray__{}", item.id),
                 item.label,
                 item.enabled,
                 None,
@@ -28,9 +151,8 @@ impl<A: App> AmeApplication<A> {
             .map_err(|error| format!("failed to create system-tray menu: {error}"))?;
         let icon = Icon::from_rgba(config.icon_rgba, config.icon_width, config.icon_height)
             .map_err(|error| format!("invalid system-tray icon: {error}"))?;
-        self.runtime.tray_icon = Some(
+        self.tray_icon = Some(
             TrayIconBuilder::new()
-                .with_id(format!("ame-app-{}", self.app_id))
                 .with_tooltip(config.tooltip)
                 .with_icon(icon)
                 .with_menu(Box::new(menu))
@@ -55,20 +177,11 @@ impl<A: App> AmeApplication<A> {
         use muda::{IsMenuItem, Menu, MenuItem, Submenu};
         use std::collections::HashSet;
 
-        // macOS exposes one application menu for the whole process. Keep it
-        // attached to the first app instance instead of letting later windows
-        // silently replace the global menu.
-        #[cfg(target_os = "macos")]
-        if self.app_id != 0 {
-            return Ok(());
-        }
-
         let groups = self.app.native_menus();
         if groups.is_empty() {
             return Ok(());
         }
         let mut ids = HashSet::new();
-        let mut accelerators = HashSet::new();
         let menu = Menu::new();
         let mut has_items = false;
         for group in groups {
@@ -92,31 +205,7 @@ impl<A: App> AmeApplication<A> {
                 if !ids.insert(item.id.clone()) {
                     return Err(format!("duplicate native menu action id `{}`", item.id));
                 }
-                let accelerator = item
-                    .shortcut
-                    .as_ref()
-                    .map(crate::app::native_menu_accelerator)
-                    .transpose()?;
-                if let Some(accelerator) = &accelerator
-                    && !accelerators.insert(accelerator.id())
-                {
-                    return Err(format!(
-                        "duplicate native menu accelerator on item `{}`",
-                        item.id
-                    ));
-                }
-                let menu_item = MenuItem::with_id(
-                    format!("__ame_app_{}__{}", self.app_id, item.id),
-                    item.label,
-                    item.enabled,
-                    None,
-                );
-                if let Some(accelerator) = accelerator {
-                    menu_item
-                        .set_key_accelerator(Some(accelerator))
-                        .map_err(|error| format!("failed to set native menu shortcut: {error}"))?;
-                }
-                items.push(menu_item);
+                items.push(MenuItem::with_id(item.id, item.label, item.enabled, None));
             }
             let item_refs: Vec<&dyn IsMenuItem> =
                 items.iter().map(|item| item as &dyn IsMenuItem).collect();
@@ -147,7 +236,7 @@ impl<A: App> AmeApplication<A> {
             unsafe { menu.init_for_hwnd(handle.hwnd.get() as isize) }
                 .map_err(|error| format!("failed to attach native menu: {error}"))?;
         }
-        self.runtime.native_menu = Some(menu);
+        self.native_menu = Some(menu);
         Ok(())
     }
 
@@ -169,8 +258,8 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
-    pub(super) fn initialize(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
-        if self.runtime.window.is_some() {
+    fn initialize(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
+        if self.window.is_some() {
             return Ok(());
         }
 
@@ -195,13 +284,12 @@ impl<A: App> AmeApplication<A> {
                 config.height = max_h;
             }
         }
-        self.runtime.window_config = Some(config.clone());
+        self.window_config = Some(config.clone());
         let window = Arc::new(
             event_loop
                 .create_window(window_attributes(&config).with_visible(false))
                 .map_err(|error| format!("failed to create Ame UI window: {error}"))?,
         );
-        self.app.on_window_ready(&window);
         #[cfg(target_os = "ios")]
         {
             use winit::platform::ios::WindowExtIOS;
@@ -210,21 +298,14 @@ impl<A: App> AmeApplication<A> {
             window.recognize_pan_gesture(true, 2, 2);
         }
         self.install_native_menu(&window)?;
-        #[cfg(feature = "accessibility")]
-        {
-            self.runtime.accesskit_adapter = self.event_loop_proxy.as_ref().map(|proxy| {
-                AccessKitAdapter::with_event_loop_proxy(event_loop, &window, proxy.clone())
-            });
-            self.runtime.accessibility_active = false;
-        }
-        self.runtime.widgets.set_accessibility_enabled(false);
-        #[cfg(feature = "accessibility")]
-        {
-            self.runtime.accessibility_window_title = config.title.clone();
-        }
-        let fullscreen = self.app.window_fullscreen();
-        window.set_fullscreen(fullscreen.then(|| Fullscreen::Borderless(window.current_monitor())));
-        self.runtime.window_fullscreen = fullscreen;
+        self.accesskit_adapter = self.event_loop_proxy.as_ref().map(|proxy| {
+            AccessKitAdapter::with_event_loop_proxy(event_loop, &window, proxy.clone())
+        });
+        self.accessibility_active = false;
+        self.widgets.set_accessibility_enabled(false);
+        self.accessibility_window_title = config.title.clone();
+        window.set_visible(true);
+        window.set_fullscreen(None);
         window.set_maximized(false);
         let _ = window.request_inner_size(LogicalSize::new(config.width, config.height));
         let size = window.inner_size();
@@ -242,41 +323,18 @@ impl<A: App> AmeApplication<A> {
         .map_err(|error| format!("failed to create wgpu surface: {error}"))?;
 
         let device = &self.context.devices[surface.dev_id].device;
-        if std::env::var_os("AME_UI_DIAGNOSTICS").is_some() {
-            let adapter = device.adapter_info();
-            eprintln!(
-                "Ame UI GPU: {} ({:?}, {:?}); Vello CPU fallback disabled",
-                adapter.name, adapter.backend, adapter.device_type
-            );
-        }
         let engine =
             Engine::new(device).map_err(|error| format!("failed to initialize Vello: {error}"))?;
 
         self.install_system_tray()?;
 
         window.request_redraw();
-        self.runtime.window = Some(window.clone());
-        if let Some(theme) = window.theme() {
-            self.app
-                .on_event(&crate::event::AmeEvent::SystemThemeChanged {
-                    dark: theme == winit::window::Theme::Dark,
-                });
-        }
+        self.window = Some(window);
         self.sync_window_title();
-        self.runtime.surface = Some(surface);
-        self.runtime.engine = Some(engine);
-        self.sync_window_runtime_config();
-        if let Some(position) = self.runtime.pending_initial_position.take() {
-            let monitors = window
-                .available_monitors()
-                .map(|monitor| (monitor.position(), monitor.size()));
-            window.set_outer_position(keep_window_reachable(
-                position,
-                window.outer_size(),
-                monitors,
-            ));
-        }
-        window.set_visible(true);
+        self.surface = Some(surface);
+        self.engine = Some(engine);
         Ok(())
     }
 }
+
+

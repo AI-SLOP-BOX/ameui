@@ -1,0 +1,256 @@
+use super::*;
+
+impl<A: App> AmeApplication<A> {
+    pub(crate) fn dispatch_ame_event_keys(&mut self, event_loop: &ActiveEventLoop, event: &AmeEvent) {
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } if key.eq_ignore_ascii_case("r")
+                && modifiers.alt
+                && !self.ime_composing
+                && self.widgets.toggle_focused_password_reveal() =>
+            {
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: false,
+                ..
+            } if key == "Named(Enter)" || key == "Named(Space)" => {
+                self.widgets.release_focused_button();
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat,
+                ..
+            } if key == "Named(Space)" && !self.ime_composing => {
+                if self.widgets.has_text_focus() {
+                    if let Some((id, value)) = self.widgets.insert_text(" ") {
+                        self.notify_text_change(id, value);
+                    }
+                } else if !self.space_pan_active {
+                    self.activate_focused_control_for_key(key, true, *repeat, self.ime_composing);
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                ..
+            } if key == "Named(Enter)" && !self.ime_composing && self.widgets.palette_focused() => {
+                if let Some((id, command_id)) = self.widgets.commit_palette(&mut self.view_state) {
+                    self.notify_palette_selection(id, command_id);
+                }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed,
+                repeat,
+                modifiers,
+            } if should_submit_enter(key, *pressed, *repeat, self.ime_composing) => {
+                if let Some(id) = self.widgets.focused_text_field_id() {
+                    if self.widgets.focused_text_area()
+                        && !crate::platform::DesktopPlatform::current()
+                            .is_primary_modifier(*modifiers)
+                    {
+                        if let Some((id, value)) = self.widgets.insert_text("\n") {
+                            self.notify_text_change(id, value);
+                        }
+                    } else {
+                        self.submit_text(id);
+                    }
+                } else {
+                    self.activate_focused_control_for_key(
+                        key,
+                        *pressed,
+                        *repeat,
+                        self.ime_composing,
+                    );
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat,
+                modifiers,
+                ..
+            } if !self.ime_composing
+                && !repeat
+                && !self.widgets.has_text_focus()
+                && matches!(key.as_str(), "Named(Home)" | "Named(End)") =>
+            {
+                if let Some((id, time)) = self
+                    .widgets
+                    .seek_focused_timeline(&mut self.view_state, key == "Named(Home)")
+                {
+                    self.notify_timeline_scrub(id, time);
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } if !self.ime_composing
+                && !self.widgets.has_text_focus()
+                && matches!(
+                    key.as_str(),
+                    "Named(ArrowLeft)"
+                        | "Named(ArrowDown)"
+                        | "Named(ArrowRight)"
+                        | "Named(ArrowUp)"
+                ) =>
+            {
+                let direction = if matches!(key.as_str(), "Named(ArrowLeft)" | "Named(ArrowDown)") {
+                    -1.0
+                } else {
+                    1.0
+                };
+                if self.widgets.keyboard_drag_active() {
+                    let drop_direction = match key.as_str() {
+                        "Named(ArrowUp)" => -1,
+                        "Named(ArrowDown)" => 1,
+                        _ => 0,
+                    };
+                    if self.widgets.move_keyboard_drag(drop_direction) {
+                        self.widgets.invalidate_paint_cache();
+                        if let Some(window) = &self.window {
+                            window.request_redraw();
+                        }
+                    }
+                } else if matches!(key.as_str(), "Named(ArrowLeft)" | "Named(ArrowRight)")
+                    && let Some((target, action_id, row_key)) =
+                        self.focused_tree_disclosure_action(key)
+                {
+                    // Tree rows are selectable too, so handle disclosure before generic selection arrows.
+                    self.app.on_event(&AmeEvent::ActionInvoked {
+                        target,
+                        action_id,
+                        value: Some(event::ActionValue::Text(row_key)),
+                    });
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if matches!(key.as_str(), "Named(ArrowUp)" | "Named(ArrowDown)")
+                    && let Some((target, value)) = self.widgets.move_focused_selection(
+                        if key == "Named(ArrowUp)" { -1 } else { 1 },
+                        *modifiers,
+                        crate::platform::DesktopPlatform::current(),
+                    )
+                {
+                    self.notify_selection_action(target, value);
+                } else if matches!(key.as_str(), "Named(ArrowUp)" | "Named(ArrowDown)")
+                    && self.widgets.scroll_focused_virtual_neighbor(
+                        if key == "Named(ArrowUp)" { -1 } else { 1 },
+                        *modifiers,
+                        crate::platform::DesktopPlatform::current(),
+                    )
+                {
+                    // Virtual lists only build a viewport-sized row window.
+                    // Reveal the adjacent row and replay this move after the
+                    // redraw has materialized its normal focus/action target.
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if let Some((id, value)) = self.widgets.move_focused_select(direction as i32)
+                {
+                    self.notify_select_change(id, value);
+                } else if let Some((id, value)) = self
+                    .widgets
+                    .adjust_focused_slider(direction, modifiers.shift)
+                {
+                    self.notify_slider_change(id, value);
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if let Some((id, time)) = self.widgets.adjust_focused_timeline(
+                    &mut self.view_state,
+                    direction as f64,
+                    modifiers.shift,
+                ) {
+                    self.notify_timeline_scrub(id, time);
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if let Some((id, ratio)) = self
+                    .widgets
+                    .adjust_focused_split_pane(direction, modifiers.shift)
+                {
+                    self.notify_split_pane_change(id, ratio);
+                } else {
+                    let (dx, dy) = match key.as_str() {
+                        "Named(ArrowLeft)" => (-1, 0),
+                        "Named(ArrowRight)" => (1, 0),
+                        "Named(ArrowUp)" => (0, -1),
+                        "Named(ArrowDown)" => (0, 1),
+                        _ => (0, 0),
+                    };
+                    let moved = self.widgets.move_focus_direction(dx, dy);
+                    let scrolled = !moved
+                        && dy != 0
+                        && self.widgets.scroll_focused_virtual_neighbor(
+                            dy,
+                            *modifiers,
+                            crate::platform::DesktopPlatform::current(),
+                        );
+                    if (moved || scrolled)
+                        && let Some(window) = &self.window
+                    {
+                        window.request_redraw();
+                    }
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } => {
+                if !self.ime_composing
+                    && let Some((id, value)) = self.widgets.edit_key(key, *modifiers)
+                {
+                    self.actions.invoke_text_change(id, value.clone());
+                    self.app.on_event(&AmeEvent::TextFieldChanged(id, value));
+                    if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+                        event::action_invoked(
+                            tree,
+                            id,
+                            event::ActionKind::TextChange,
+                            self.widgets
+                                .focused_text_value()
+                                .map(event::ActionValue::Text),
+                        )
+                    }) {
+                        self.app.on_event(&action);
+                    }
+                }
+            }
+            AmeEvent::Focused(false) => {
+                self.handle_focus_lost();
+            }
+            AmeEvent::Focused(true) => {
+                if let Some(window) = self.window.clone() {
+                    self.sync_ime_cursor_area(&window);
+                    window.request_redraw();
+                }
+            }
+            event @ (AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. }) => {
+                self.deliver_unconsumed_gesture(event);
+            }
+            _ => {}
+        }
+            _ => {}
+        }
+    }
+}

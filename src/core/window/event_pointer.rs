@@ -1,0 +1,554 @@
+use super::*;
+
+impl<A: App> AmeApplication<A> {
+    pub(crate) fn dispatch_ame_event_pointer(&mut self, event_loop: &ActiveEventLoop, event: &AmeEvent) {
+            AmeEvent::PointerDown {
+                button: crate::event::PointerButton::Primary,
+                x,
+                y,
+            } => {
+                self.text_drag_origin = None;
+                self.widgets.end_rating_drag();
+                self.widgets.begin_rating_drag(*x, *y);
+                // Palette clicks (focus query row, activate a command row) and
+                // outside clicks that blur a focused palette are consumed
+                // before button/selection logic runs.
+                let palette_outcome =
+                    self.widgets
+                        .palette_pointer_down(&mut self.view_state, *x, *y);
+                if self.widgets.toggle_password_reveal_at(*x, *y)
+                    || (self.app.show_layout_inspector_overlay()
+                        && self.widgets.select_inspector_at(*x as f32, *y as f32))
+                {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if self.widgets.context_menu_open() {
+                    self.widgets.cancel_pointer_drag();
+                    self.widgets.cancel_button_press();
+                } else if self.widgets.select_menu_contains(*x, *y) {
+                    self.selecting_text = false;
+                    self.widgets.cancel_pointer_drag();
+                    self.widgets.cancel_button_press();
+                } else if self.widgets.begin_curve_drag(*x, *y)
+                    || self
+                        .widgets
+                        .click_curve_canvas(*x, *y)
+                        .is_some_and(|(id, json)| {
+                            self.notify_curve_change(id, json);
+                            true
+                        })
+                    || self.widgets.begin_gradient_drag(*x, *y)
+                    || self
+                        .widgets
+                        .click_gradient_track(*x, *y)
+                        .is_some_and(|(id, css)| {
+                            self.notify_gradient_change(id, css);
+                            true
+                        })
+                {
+                    self.selecting_text = false;
+                    self.widgets.cancel_pointer_drag();
+                    self.widgets.cancel_button_press();
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if let Some((id, family)) = self.widgets.click_font_picker(*x, *y) {
+                    self.selecting_text = false;
+                    self.widgets.cancel_pointer_drag();
+                    self.widgets.cancel_button_press();
+                    self.notify_font_change(id, family);
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if !matches!(palette_outcome, crate::widgets::PalettePointerOutcome::None) {
+                    self.selecting_text = false;
+                    self.widgets.cancel_pointer_drag();
+                    self.widgets.cancel_button_press();
+                    if let crate::widgets::PalettePointerOutcome::Activated(id, command_id) =
+                        palette_outcome
+                    {
+                        self.notify_palette_selection(id, command_id);
+                    }
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else {
+                    self.widgets.begin_overlay_dismiss(*x, *y);
+                    self.widgets.release_focused_button();
+                    let timeline_press =
+                        self.widgets
+                            .begin_timeline_drag(&mut self.view_state, *x, *y);
+                    let mut timeline_drag_started = false;
+                    match timeline_press {
+                        Some(crate::widgets::TimelinePressOutcome::Drag { id, scrub_time }) => {
+                            timeline_drag_started = true;
+                            if let Some(time) = scrub_time {
+                                self.notify_timeline_scrub(id, time);
+                            }
+                        }
+                        Some(crate::widgets::TimelinePressOutcome::MarkerAdd { id, time }) => {
+                            self.notify_timeline_marker_add(id, time);
+                            if let Some(window) = &self.window {
+                                window.request_redraw();
+                            }
+                        }
+                        Some(crate::widgets::TimelinePressOutcome::MarkerDelete { id, index }) => {
+                            self.notify_timeline_marker_delete(id, index);
+                            if let Some(window) = &self.window {
+                                window.request_redraw();
+                            }
+                        }
+                        None => {}
+                    }
+                    let slider_drag_started =
+                        if let Some((id, value)) = self.widgets.begin_slider_drag(*x, *y) {
+                            self.notify_slider_change(id, value);
+                            true
+                        } else {
+                            false
+                        };
+                    let split_drag_started = if !slider_drag_started
+                        && let Some((id, ratio)) = self.widgets.begin_split_pane_drag(*x, *y)
+                    {
+                        self.notify_split_pane_change(id, ratio);
+                        true
+                    } else {
+                        false
+                    };
+                    let pagination_clicked = if !slider_drag_started && !split_drag_started {
+                        self.widgets.click_pagination(*x, *y)
+                    } else {
+                        None
+                    };
+                    if let Some((id, page)) = pagination_clicked {
+                        self.notify_pagination_change(id, page);
+                    }
+                    let accordion_toggled = if pagination_clicked.is_none()
+                        && !slider_drag_started
+                        && !split_drag_started
+                    {
+                        self.widgets.click_accordion(*x, *y)
+                    } else {
+                        false
+                    };
+                    if accordion_toggled && let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                    let stepper_clicked =
+                        if !accordion_toggled && !slider_drag_started && !split_drag_started {
+                            self.widgets.click_stepper(*x, *y)
+                        } else {
+                            None
+                        };
+                    if let Some((id, value)) = stepper_clicked {
+                        self.notify_stepper_change(id, value);
+                    }
+                    let (date_picker_handled, date_picker_repaint) =
+                        if stepper_clicked.is_none() && !slider_drag_started && !split_drag_started
+                        {
+                            match self.widgets.click_date_picker(*x, *y) {
+                                crate::widgets::DatePickOutcome::Picked { id, date } => {
+                                    self.notify_date_change(id, date);
+                                    (true, true)
+                                }
+                                crate::widgets::DatePickOutcome::Navigate {
+                                    identity,
+                                    direction,
+                                } => {
+                                    self.widgets.shift_displayed_month(&identity, direction);
+                                    (true, true)
+                                }
+                                crate::widgets::DatePickOutcome::Repaint => (true, true),
+                                crate::widgets::DatePickOutcome::Missed => (false, false),
+                            }
+                        } else {
+                            (false, false)
+                        };
+                    let pointer_drag_armed = if !accordion_toggled
+                        && stepper_clicked.is_none()
+                        && !slider_drag_started
+                        && !split_drag_started
+                        && !date_picker_handled
+                    {
+                        self.widgets.begin_pointer_drag(*x, *y)
+                    } else {
+                        false
+                    };
+                    let interaction_started = accordion_toggled
+                        || stepper_clicked.is_some()
+                        || timeline_drag_started
+                        || slider_drag_started
+                        || split_drag_started
+                        || pointer_drag_armed;
+                    if date_picker_repaint && let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                    if interaction_started {
+                        self.confine_pointer_for_drag();
+                    }
+                    if split_drag_started {
+                        self.widgets.set_focus_at(*x, *y);
+                        self.selecting_text = false;
+                    } else {
+                        let focus_changed = self.widgets.set_focus_at(*x, *y);
+                        self.selecting_text = self.widgets.has_text_focus();
+                        if self.widgets.focused_text_editable() {
+                            self.text_drag_origin = Some((*x, *y));
+                            self.block_text_selection = self.modifiers.alt
+                                && self.widgets.focused_text_area()
+                                && self.widgets.begin_block_selection(*x, *y);
+                            let click_count = self.track_text_click(*x, *y);
+                            let selected = if self.block_text_selection {
+                                false
+                            } else {
+                                match click_count {
+                                    2 => self.widgets.select_word_at(*x, *y),
+                                    3 => self.widgets.select_line_at(*x, *y),
+                                    _ => false,
+                                }
+                            };
+                            if selected && let Some(window) = &self.window {
+                                window.request_redraw();
+                            }
+                        } else {
+                            self.text_drag_origin = None;
+                            self.last_text_click = None;
+                        }
+                        if let Some(window) = self.window.clone() {
+                            self.sync_ime_cursor_area(&window);
+                            if focus_changed {
+                                window.request_redraw();
+                            }
+                        }
+                        self.widgets.begin_button_press(*x, *y);
+                    }
+                }
+            }
+            AmeEvent::PointerUp {
+                button: crate::event::PointerButton::Primary,
+                x,
+                y,
+            } => {
+                self.release_pointer_after_drag();
+                self.widgets.end_rating_drag();
+                self.text_drag_origin = None;
+                self.block_text_selection = false;
+                let (context_menu_consumed, context_action) =
+                    self.widgets.activate_context_menu_at(*x, *y);
+                if context_menu_consumed {
+                    if let Some((target, action_id)) = context_action {
+                        self.app.on_event(&AmeEvent::ActionInvoked {
+                            target,
+                            action_id,
+                            value: None,
+                        });
+                    }
+                    self.widgets.cancel_button_press();
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else {
+                    self.selecting_text = false;
+                    if let Some((id, Some(time))) =
+                        self.widgets.end_timeline_drag(&mut self.view_state)
+                    {
+                        self.notify_timeline_scrub(id, time);
+                    }
+                    if let Some((id, value)) = self.widgets.end_slider_drag() {
+                        self.notify_slider_release(id, value);
+                    }
+                    self.widgets.end_split_pane_drag();
+                    if self.widgets.active_color_picker().is_some() {
+                        let (changed, id, color) = self.widgets.end_color_picker_drag(*x, *y);
+                        if changed {
+                            self.notify_color_change(id, color);
+                        }
+                    }
+                    let (was_drag, drop_action, dragged_payload) =
+                        self.widgets.end_pointer_drag(*x, *y);
+                    if was_drag {
+                        self.widgets.cancel_button_press();
+                        if let Some((id, action, payload, position)) = drop_action {
+                            self.notify_drop_action(id, action, payload, position);
+                        } else if let Some(payload) = dragged_payload {
+                            // A managed internal drag released outside every
+                            // target: apps may detach it into a floating
+                            // window or discard it.
+                            let scale = self
+                                .window
+                                .as_ref()
+                                .map_or(1.0, |window| window.scale_factor());
+                            let physical_x = (*x * scale).round() as i32;
+                            let physical_y = (*y * scale).round() as i32;
+                            self.app.on_internal_drop_released_outside(
+                                &payload, physical_x, physical_y,
+                            );
+                        }
+                    } else {
+                        if (self.widgets.end_gradient_drag() || self.widgets.end_curve_drag())
+                            && let Some(window) = &self.window
+                        {
+                            window.request_redraw();
+                        }
+                        let menu_hit = self.widgets.select_menu_contains(*x, *y);
+                        let (select_changed, select_value) =
+                            self.widgets.activate_select_at(*x, *y);
+                        if let Some(window) = &self.window
+                            && select_changed
+                        {
+                            self.widgets.invalidate_paint_cache();
+                            window.request_redraw();
+                        }
+                        if let Some((id, value)) = select_value {
+                            self.notify_select_change(id, value);
+                        } else if menu_hit {
+                            self.widgets.cancel_button_press();
+                        } else if let Some((target, value)) = self.widgets.selection_action_at(
+                            *x,
+                            *y,
+                            self.modifiers,
+                            crate::platform::DesktopPlatform::current(),
+                        ) && let Some(action_id) = self
+                            .last_view_tree
+                            .as_ref()
+                            .and_then(|tree| tree.node(target))
+                            .and_then(|node| match &node.kind {
+                                crate::view::ViewKind::Button {
+                                    action_id: Some(action_id),
+                                    ..
+                                } => Some(action_id.clone()),
+                                crate::view::ViewKind::SelectionItem { action_id, .. } => {
+                                    Some(action_id.clone())
+                                }
+                                _ => None,
+                            })
+                        {
+                            self.app.on_event(&AmeEvent::ActionInvoked {
+                                target,
+                                action_id,
+                                value: Some(value),
+                            });
+                            self.widgets.cancel_button_press();
+                        } else if let Some(id) = self.widgets.end_button_press(*x, *y) {
+                            self.activate_control(id, *x, *y);
+                        } else if let Some(id) = self.widgets.end_overlay_dismiss(*x, *y) {
+                            self.activate_overlay_dismiss(id);
+                        }
+                    }
+                }
+            }
+            AmeEvent::TextInput(text) => {
+                if self.widgets.select_search_append(text) {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if self.widgets.palette_focused() {
+                    if self.widgets.palette_append_text(&mut self.view_state, text) {
+                        self.deliver_palette_query();
+                        if let Some(window) = &self.window {
+                            window.request_redraw();
+                        }
+                    }
+                } else if let Some((id, value)) = self.widgets.insert_text(text) {
+                    self.notify_text_change(id, value);
+                }
+            }
+            AmeEvent::ImeCommit(text) => {
+                if self.dispatch_canvas_ime(event) {
+                    return;
+                }
+                if text.is_empty() {
+                    if !self.widgets.palette_clear_preedit() {
+                        self.widgets.cancel_preedit();
+                    }
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                } else if self.widgets.select_search_append(text) {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if self.widgets.palette_focused() {
+                    if self.widgets.palette_append_text(&mut self.view_state, text) {
+                        self.deliver_palette_query();
+                    }
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                } else if let Some((id, value)) = self.widgets.insert_text(text) {
+                    self.notify_text_change(id, value);
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                    }
+                }
+            }
+            AmeEvent::ImePreedit { text, cursor_range } => {
+                if self.dispatch_canvas_ime(event) {
+                    return;
+                }
+                if self.widgets.searchable_select_open() {
+                    // Searchable select queries render preedit inline without
+                    // a caret model; the text preview is enough for v1.
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if self.widgets.palette_focused() {
+                    self.widgets.palette_update_preedit(text);
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                } else if self.widgets.update_preedit(text.clone(), *cursor_range)
+                    && let Some(window) = self.window.clone()
+                {
+                    self.sync_ime_cursor_area(&window);
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                ..
+            } if key == "Named(Escape)" && !self.ime_composing => {
+                let mut cancelled = self.widgets.cancel_keyboard_drag();
+                if let Some((id, value)) = self.widgets.cancel_slider_drag() {
+                    self.notify_slider_change(id, value);
+                    cancelled = true;
+                }
+                if let Some((id, ratio)) = self.widgets.cancel_split_pane_drag() {
+                    self.notify_split_pane_change(id, ratio);
+                    cancelled = true;
+                }
+                if self.text_drag_origin.is_some()
+                    || (self.selecting_text && self.native_pointer_confined)
+                {
+                    self.text_drag_origin = None;
+                    self.block_text_selection = false;
+                    self.selecting_text = false;
+                    cancelled = true;
+                }
+                cancelled |= self.widgets.cancel_pointer_drag();
+                cancelled |= self.widgets.clear_palette_query(&mut self.view_state);
+                cancelled |= self.widgets.close_select_menu();
+                cancelled |= self.widgets.close_context_menu();
+                cancelled |= self.widgets.clear_inspector_selection();
+                if cancelled {
+                    self.widgets.cancel_button_press();
+                    self.release_pointer_after_drag();
+                    self.widgets.invalidate_paint_cache();
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if let Some(id) = self.widgets.active_overlay_dismiss_target() {
+                    self.activate_overlay_dismiss(id);
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                ..
+            } if self.widgets.palette_focused()
+                && !self.ime_composing
+                && (key == "Named(ArrowDown)" || key == "Named(ArrowUp)") =>
+            {
+                let direction = if key == "Named(ArrowDown)" { 1 } else { -1 };
+                self.widgets
+                    .palette_move_selection(&mut self.view_state, direction);
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                ..
+            } if key == "Named(Backspace)" && !self.ime_composing => {
+                if self.widgets.palette_focused() {
+                    if self.widgets.palette_backspace(&mut self.view_state) {
+                        self.deliver_palette_query();
+                    }
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if self.widgets.select_search_backspace()
+                    && let Some(window) = &self.window
+                {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                ..
+            } if self.widgets.context_menu_open()
+                && (key == "Named(ArrowDown)" || key == "Named(ArrowUp)") =>
+            {
+                let direction = if key == "Named(ArrowDown)" { 1 } else { -1 };
+                self.widgets.move_context_menu_selection(direction);
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key, pressed: true, ..
+            } if self.app.show_layout_inspector_overlay()
+                && !self.ime_composing
+                && !self.widgets.has_text_focus()
+                && !self.widgets.context_menu_open()
+                && (key == "Named(ArrowDown)" || key == "Named(ArrowUp)") =>
+            {
+                let direction = if key == "Named(ArrowDown)" { 1 } else { -1 };
+                if self.widgets.move_inspector_selection(direction)
+                    && let Some(window) = &self.window
+                {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                ..
+            } if self.widgets.context_menu_open()
+                && (key == "Named(Enter)" || key == "Named(Space)") =>
+            {
+                if let Some((target, action_id)) = self.widgets.activate_context_menu_selection() {
+                    self.app.on_event(&AmeEvent::ActionInvoked {
+                        target,
+                        action_id,
+                        value: None,
+                    });
+                }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            } if key == "Named(Tab)" => {
+                self.widgets.release_focused_button();
+                if !self.ime_composing
+                    && !self.widgets.keyboard_drag_active()
+                    && self.widgets.move_focus(modifiers.shift)
+                {
+                    self.selecting_text = false;
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
+                    }
+                }
+            }
+            event => self.dispatch_ame_event_keys(event_loop, event),
+        }
+    }
+}

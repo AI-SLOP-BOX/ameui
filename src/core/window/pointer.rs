@@ -1,0 +1,500 @@
+use super::*;
+
+impl<A: App> AmeApplication<A> {
+    fn cancel_canvas_pointer_capture(&mut self) {
+        let Some(capture) = self.canvas_pointer_capture.take() else {
+            return;
+        };
+        self.app.on_canvas_pointer_event(
+            &capture.canvas_id,
+            crate::app::CanvasPointerEvent {
+                phase: crate::app::CanvasPointerPhase::Cancelled,
+                kind: capture.kind,
+                pointer_id: capture.pointer_id,
+                x: capture.last_x,
+                y: capture.last_y,
+                button: None,
+                modifiers: self.modifiers,
+                click_count: 1,
+                space_pressed: self.space_pan_active,
+            },
+        );
+    }
+
+    fn dispatch_canvas_pointer(&mut self, event: &AmeEvent) -> bool {
+        let (phase, x, y, button) = match event {
+            AmeEvent::PointerMoved { x, y } => {
+                (crate::app::CanvasPointerPhase::Moved, *x, *y, None)
+            }
+            AmeEvent::PointerDown { button, x, y } => {
+                (crate::app::CanvasPointerPhase::Down, *x, *y, Some(*button))
+            }
+            AmeEvent::PointerUp { button, x, y } => {
+                (crate::app::CanvasPointerPhase::Up, *x, *y, Some(*button))
+            }
+            _ => return false,
+        };
+        let (kind, pointer_id) = self
+            .active_touch
+            .map_or((crate::app::CanvasPointerKind::Mouse, None), |touch| {
+                (crate::app::CanvasPointerKind::Touch, Some(touch.pointer_id))
+            });
+        let capture = self.canvas_pointer_capture.clone();
+        if let Some(capture) = &capture
+            && (capture.kind != kind || capture.pointer_id != pointer_id)
+        {
+            return false;
+        }
+        let target = if let Some(capture) = &capture {
+            self.widgets
+                .canvas_bounds(&capture.canvas_id)
+                .map(|bounds| (capture.canvas_id.as_str(), bounds))
+        } else {
+            self.widgets.canvas_at(x, y)
+        };
+        let Some((canvas_id, bounds)) = target else {
+            if capture.is_some() {
+                self.cancel_canvas_pointer_capture();
+                return true;
+            }
+            if phase == crate::app::CanvasPointerPhase::Down {
+                // A press outside every canvas slot releases canvas keyboard
+                // focus so global shortcuts and widgets work again.
+                self.release_canvas_focus();
+            }
+            return false;
+        };
+        let canvas_id = canvas_id.to_owned();
+        let local_x = x - f64::from(bounds.x);
+        let local_y = y - f64::from(bounds.y);
+        let click_count = if phase == crate::app::CanvasPointerPhase::Down {
+            self.track_canvas_click(&canvas_id, local_x, local_y)
+        } else {
+            1
+        };
+        let consumed = self.app.on_canvas_pointer_event(
+            &canvas_id,
+            crate::app::CanvasPointerEvent {
+                phase,
+                kind,
+                pointer_id,
+                x: local_x,
+                y: local_y,
+                button,
+                modifiers: self.modifiers,
+                click_count,
+                space_pressed: self.space_pan_active,
+            },
+        );
+        if phase == crate::app::CanvasPointerPhase::Down {
+            if consumed {
+                if self.canvas_pointer_focus.as_deref() != Some(canvas_id.as_str()) {
+                    if let Some(previous) = self.canvas_pointer_focus.take() {
+                        self.app.on_canvas_focus_changed(&previous, false);
+                    }
+                    self.canvas_pointer_focus = Some(canvas_id.clone());
+                    self.app.on_canvas_focus_changed(&canvas_id, true);
+                }
+            } else {
+                // A press that no canvas consumes releases canvas keyboard
+                // focus so global shortcuts and widgets work again.
+                self.release_canvas_focus();
+            }
+        }
+        if phase == crate::app::CanvasPointerPhase::Down && consumed {
+            self.canvas_pointer_capture = Some(CanvasPointerCapture {
+                canvas_id: canvas_id.to_owned(),
+                pointer_id,
+                kind,
+                last_x: local_x,
+                last_y: local_y,
+            });
+        } else if capture.is_some() {
+            if let Some(active) = self.canvas_pointer_capture.as_mut() {
+                active.last_x = local_x;
+                active.last_y = local_y;
+            }
+            if phase == crate::app::CanvasPointerPhase::Up {
+                self.canvas_pointer_capture = None;
+            }
+        }
+        let captured =
+            capture.is_some() || (phase == crate::app::CanvasPointerPhase::Down && consumed);
+        if (consumed || captured)
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
+        }
+        consumed || captured
+    }
+
+    /// Picks the cursor icon for a logical pointer position: a host-declared
+    /// canvas cursor wins inside a canvas slot, otherwise widget cursors and
+    /// the default apply.
+    fn cursor_icon_for_pointer(&mut self, x: f64, y: f64) -> winit::window::CursorIcon {
+        if let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) {
+            let local_x = x - f64::from(bounds.x);
+            let local_y = y - f64::from(bounds.y);
+            if let Some(icon) = self.app.canvas_cursor(canvas_id, local_x, local_y) {
+                return icon;
+            }
+        }
+        self.widgets.cursor_icon_at(x, y)
+    }
+
+    /// Delivers wheel input to a timeline under the pointer before scroll
+    /// containers scroll: plain wheel pans, Ctrl/⌘+wheel zooms in place.
+    fn dispatch_timeline_scroll(&mut self, event: &AmeEvent) -> bool {
+        let AmeEvent::Scroll { delta_x, delta_y } = event else {
+            return false;
+        };
+        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.last_touch_position)
+        else {
+            return false;
+        };
+        let scale = self
+            .window
+            .as_ref()
+            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()));
+        let (x, y) = (pointer_x / scale, pointer_y / scale);
+        let zoom_modifier =
+            self.modifiers.control || self.modifiers.super_key || self.modifiers.alt;
+        let (consumed, nav) = self.widgets.scroll_timeline_at(
+            &mut self.view_state,
+            x,
+            y,
+            *delta_x,
+            *delta_y,
+            zoom_modifier,
+        );
+        if consumed {
+            if let Some((id, zoom, offset)) = nav {
+                self.notify_timeline_navigation(id, zoom, offset);
+            }
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Delivers scroll-wheel input to a canvas under the pointer before any
+    /// scroll container scrolls. Coordinates are slot-local logical pixels.
+    fn dispatch_canvas_scroll(&mut self, event: &AmeEvent) -> bool {
+        let AmeEvent::Scroll { delta_x, delta_y } = event else {
+            return false;
+        };
+        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.last_touch_position)
+        else {
+            return false;
+        };
+        let scale = self
+            .window
+            .as_ref()
+            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()));
+        let (x, y) = (pointer_x / scale, pointer_y / scale);
+        let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) else {
+            return false;
+        };
+        let scroll = crate::app::CanvasScrollEvent {
+            x: x - f64::from(bounds.x),
+            y: y - f64::from(bounds.y),
+            delta_x: *delta_x,
+            delta_y: *delta_y,
+            modifiers: self.modifiers,
+        };
+        let consumed = self.app.on_canvas_scroll(canvas_id, scroll);
+        if consumed && let Some(window) = &self.window {
+            window.request_redraw();
+        }
+        consumed
+    }
+
+    /// Delivers native multi-touch gestures (pinch/pan/rotate) to a canvas at
+    /// the last known pointer position.
+    fn dispatch_canvas_gesture(&mut self, event: &AmeEvent) -> bool {
+        let gesture = match event {
+            AmeEvent::Pinch { delta, phase } => crate::app::CanvasGestureKind::Pinch {
+                delta: *delta,
+                phase: *phase,
+            },
+            AmeEvent::Pan {
+                delta_x,
+                delta_y,
+                phase,
+            } => crate::app::CanvasGestureKind::Pan {
+                delta_x: *delta_x,
+                delta_y: *delta_y,
+                phase: *phase,
+            },
+            AmeEvent::Rotate {
+                delta_degrees,
+                phase,
+            } => crate::app::CanvasGestureKind::Rotate {
+                delta_degrees: *delta_degrees,
+                phase: *phase,
+            },
+            _ => return false,
+        };
+        let Some((pointer_x, pointer_y)) = self.pointer_position.or(self.last_touch_position)
+        else {
+            return false;
+        };
+        let scale = self
+            .window
+            .as_ref()
+            .map_or(1.0, |window| valid_scale_factor(window.scale_factor()));
+        let (x, y) = (pointer_x / scale, pointer_y / scale);
+        let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) else {
+            return false;
+        };
+        let gesture_event = crate::app::CanvasGestureEvent {
+            x: x - f64::from(bounds.x),
+            y: y - f64::from(bounds.y),
+            gesture,
+            modifiers: self.modifiers,
+        };
+        let consumed = self.app.on_canvas_gesture(canvas_id, gesture_event);
+        if consumed && let Some(window) = &self.window {
+            window.request_redraw();
+        }
+        consumed
+    }
+
+    /// Delivers keyboard input to the canvas holding pointer focus, before
+    /// text editing and other widget key handling consume the key.
+    fn dispatch_canvas_key(&mut self, event: &AmeEvent) -> bool {
+        let AmeEvent::Key {
+            key,
+            pressed,
+            repeat,
+            modifiers,
+        } = event
+        else {
+            return false;
+        };
+        let Some(canvas_id) = self.canvas_pointer_focus.clone() else {
+            return false;
+        };
+        if self.widgets.canvas_bounds(&canvas_id).is_none() {
+            // The focused canvas left the tree; drop the stale focus silently.
+            self.release_canvas_focus();
+            return false;
+        }
+        if self.widgets.focused_text_editable() {
+            return false;
+        }
+        let key_event = crate::app::CanvasKeyEvent {
+            key: key.clone(),
+            pressed: *pressed,
+            repeat: *repeat,
+            modifiers: *modifiers,
+        };
+        let consumed = self.app.on_canvas_key_event(&canvas_id, key_event);
+        if consumed && let Some(window) = &self.window {
+            window.request_redraw();
+        }
+        consumed
+    }
+
+    /// Delivers IME composition or committed text to a canvas slot that holds
+    /// pointer focus. Returning `true` consumes the event.
+    fn dispatch_canvas_ime(&mut self, event: &AmeEvent) -> bool {
+        let (ime_event, cancel_preedit) = match event {
+            AmeEvent::ImePreedit { text, cursor_range } => (
+                crate::app::CanvasImeEvent::Preedit {
+                    text: text.clone(),
+                    cursor_range: *cursor_range,
+                },
+                false,
+            ),
+            AmeEvent::ImeCommit(text) => (
+                crate::app::CanvasImeEvent::Commit(text.clone()),
+                text.is_empty(),
+            ),
+            _ => return false,
+        };
+        let Some(canvas_id) = self.canvas_pointer_focus.clone() else {
+            return false;
+        };
+        if self.widgets.canvas_bounds(&canvas_id).is_none() {
+            self.release_canvas_focus();
+            return false;
+        }
+        if self.widgets.focused_text_editable() {
+            return false;
+        }
+        let consumed = self.app.on_canvas_ime_event(&canvas_id, ime_event);
+        if consumed {
+            if cancel_preedit {
+                self.ime_composing = false;
+            }
+            if let Some(window) = self.window.clone() {
+                self.sync_ime_cursor_area(&window);
+                window.request_redraw();
+            }
+        }
+        consumed
+    }
+
+    fn track_text_click(&mut self, x: f64, y: f64) -> u8 {
+        let Some(field_id) = self.widgets.focused_text_field_id() else {
+            self.last_text_click = None;
+            return 1;
+        };
+        let now = Instant::now();
+        let count = self.last_text_click.map_or(1, |previous| {
+            let within_time =
+                now.saturating_duration_since(previous.at) <= Duration::from_millis(500);
+            let dx = x - previous.x;
+            let dy = y - previous.y;
+            let within_distance = dx * dx + dy * dy <= 16.0;
+            if previous.field_id == field_id && within_time && within_distance {
+                if previous.count >= 3 {
+                    1
+                } else {
+                    previous.count + 1
+                }
+            } else {
+                1
+            }
+        });
+        self.last_text_click = Some(TextClickState {
+            at: now,
+            x,
+            y,
+            field_id,
+            count,
+        });
+        count
+    }
+
+    /// Counts consecutive pointer presses on one canvas for double/triple
+    /// click delivery, mirroring the text-field click cadence (500ms and
+    /// 2 logical px between presses).
+    fn track_canvas_click(&mut self, canvas_id: &str, x: f64, y: f64) -> u32 {
+        let now = Instant::now();
+        let count = self.last_canvas_click.as_ref().map_or(1, |previous| {
+            let within_time =
+                now.saturating_duration_since(previous.at) <= Duration::from_millis(500);
+            let dx = x - previous.x;
+            let dy = y - previous.y;
+            let within_distance = dx * dx + dy * dy <= 4.0;
+            if previous.canvas_id == canvas_id && within_time && within_distance {
+                if previous.count >= 3 {
+                    1
+                } else {
+                    previous.count + 1
+                }
+            } else {
+                1
+            }
+        });
+        self.last_canvas_click = Some(CanvasClickState {
+            canvas_id: canvas_id.to_owned(),
+            at: now,
+            x,
+            y,
+            count,
+        });
+        count
+    }
+
+    /// Releases canvas keyboard focus, notifying the host only on a change.
+    fn release_canvas_focus(&mut self) {
+        if let Some(previous) = self.canvas_pointer_focus.take() {
+            self.app.on_canvas_focus_changed(&previous, false);
+            if let Some(window) = &self.window {
+                self.sync_ime_cursor_area(&window.clone());
+            }
+        }
+    }
+
+    fn confine_pointer_for_drag(&mut self) {
+        if self.native_pointer_confined {
+            return;
+        }
+        if let Some(window) = &self.window
+            && window
+                .set_cursor_grab(winit::window::CursorGrabMode::Confined)
+                .is_ok()
+        {
+            self.native_pointer_confined = true;
+        }
+    }
+
+    fn maybe_confine_text_selection(&mut self, x: f64, y: f64) {
+        let Some((start_x, start_y)) = self.text_drag_origin else {
+            return;
+        };
+        if !self.selecting_text || !self.widgets.focused_text_editable() {
+            self.text_drag_origin = None;
+            return;
+        }
+        let dx = x - start_x;
+        let dy = y - start_y;
+        if dx * dx + dy * dy >= 9.0 {
+            self.text_drag_origin = None;
+            self.confine_pointer_for_drag();
+        }
+    }
+
+    fn release_pointer_after_drag(&mut self) {
+        if !self.native_pointer_confined {
+            return;
+        }
+        if let Some(window) = &self.window {
+            let _ = window.set_cursor_grab(winit::window::CursorGrabMode::None);
+        }
+        self.native_pointer_confined = false;
+    }
+
+    fn handle_focus_lost(&mut self) {
+        self.release_pointer_after_drag();
+        self.cancel_canvas_pointer_capture();
+        self.selecting_text = false;
+        self.text_drag_origin = None;
+        self.last_text_click = None;
+        self.space_pan_active = false;
+        self.suppress_scroll_stop_click = false;
+        self.ime_enabled = false;
+        self.ime_composing = false;
+        self.widgets.cancel_preedit();
+        self.widgets.clear_hover();
+        self.widgets.release_focused_button();
+        if let Some((id, value)) = self.widgets.end_slider_drag() {
+            self.notify_slider_release(id, value);
+        }
+        self.widgets.cancel_timeline_drag();
+        self.widgets.end_split_pane_drag();
+        self.widgets.cancel_pointer_drag();
+        if let Some(window) = &self.window {
+            window.set_ime_allowed(false);
+            window.request_redraw();
+        }
+    }
+
+    /// Ends pointer-owned interactions if the platform does not deliver a
+    /// release event before the cursor leaves the window. Pointer confinement
+    /// is best-effort on some window systems, so CursorLeft is a final guard.
+    fn handle_pointer_left(&mut self) {
+        self.release_pointer_after_drag();
+        self.cancel_canvas_pointer_capture();
+        self.selecting_text = false;
+        self.text_drag_origin = None;
+        self.suppress_scroll_stop_click = false;
+        if let Some((id, value)) = self.widgets.end_slider_drag() {
+            self.notify_slider_release(id, value);
+        }
+        self.widgets.cancel_timeline_drag();
+        self.widgets.end_split_pane_drag();
+        self.widgets.cancel_pointer_drag();
+        self.widgets.cancel_button_press();
+        self.widgets.invalidate_paint_cache();
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+    }
+
