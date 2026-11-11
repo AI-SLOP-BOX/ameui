@@ -1,7 +1,7 @@
 use super::*;
+use vello::Scene;
 use vello::kurbo::{Affine, RoundedRect};
 use vello::peniko::{Color, Fill};
-use vello::Scene;
 
 impl WidgetRenderer {
     pub(crate) fn finalize_responsive_branches(

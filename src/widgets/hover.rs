@@ -296,5 +296,4 @@ impl WidgetRenderer {
         }
         changed
     }
-
 }

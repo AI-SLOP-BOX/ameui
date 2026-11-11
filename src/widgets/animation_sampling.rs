@@ -369,5 +369,4 @@ impl WidgetRenderer {
             tween.sample(now)
         }
     }
-
 }

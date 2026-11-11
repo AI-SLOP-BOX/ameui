@@ -723,5 +723,4 @@ impl WidgetRenderer {
         bounds.ratio = ratio;
         Some((bounds.id, ratio))
     }
-
 }

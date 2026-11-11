@@ -572,4 +572,3 @@ pub(crate) struct InspectorPanelBounds {
     pub(crate) row_height: f32,
     pub(crate) visible_rows: usize,
 }
-

@@ -1,6 +1,5 @@
 use super::*;
 
-
 pub(crate) fn contains_timeline(bounds: &TimelineBounds, x: f64, y: f64) -> bool {
     x >= f64::from(bounds.x)
         && y >= f64::from(bounds.y)

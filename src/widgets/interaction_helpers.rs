@@ -212,4 +212,3 @@ pub(crate) fn timeline_beat_domain_steps(
     }
     (major, minor)
 }
-

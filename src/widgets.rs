@@ -507,6 +507,7 @@ pub(crate) mod cache;
 pub(crate) mod target_queries;
 #[path = "widgets/init.rs"]
 pub(crate) mod init;
+pub(crate) use init::*;
 #[path = "widgets/timeline_interaction.rs"]
 pub(crate) mod timeline_interaction;
 pub(crate) use cache::*;

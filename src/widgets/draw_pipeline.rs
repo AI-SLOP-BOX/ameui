@@ -637,5 +637,4 @@ impl WidgetRenderer {
         }
         Ok(())
     }
-
 }

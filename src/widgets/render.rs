@@ -20,7 +20,6 @@ fn markdown_font_size(spans: &[TextSpan], theme: &Theme) -> f32 {
     }
 }
 
-
 fn compact_control_height(font_size: f32) -> f32 {
     // Keep text controls dense at the default 16px body size while allowing
     // larger theme typography enough room for its full line box.
@@ -78,7 +77,6 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         _ => 0.0,
     }
 }
-
 
 impl WidgetRenderer {
     pub(super) fn paint_node(
@@ -2062,9 +2060,7 @@ impl WidgetRenderer {
                     canvas,
                 )?;
             }
-            ViewKind::Checkbox { .. }
-            | ViewKind::TextField { .. }
-            | ViewKind::TextArea { .. } => {
+            ViewKind::Checkbox { .. } | ViewKind::TextField { .. } | ViewKind::TextArea { .. } => {
                 self.paint_input_controls(scene, node, &bounds, x, y, states, theme)?;
             }
             ViewKind::TableColumnTrack { .. } => {}
@@ -2087,8 +2083,6 @@ fn grid_item_placement(
         taffy::prelude::span(span as u16)
     }
 }
-
-
 
 #[path = "render/material.rs"]
 pub(super) mod material;
@@ -2133,16 +2127,16 @@ pub(super) use drop_preview::paint_drop_preview;
 #[path = "render/diagnostics.rs"]
 pub(crate) mod diagnostics;
 
-#[path = "render/input_controls.rs"]
-pub(super) mod input_controls;
 #[path = "render/button.rs"]
 pub(super) mod button;
-#[path = "render/indicators.rs"]
-pub(super) mod indicators;
-#[path = "render/pickers.rs"]
-pub(super) mod pickers;
 #[path = "render/controls_palette.rs"]
 pub(super) mod controls_palette;
 #[path = "render/diff.rs"]
 pub(super) mod diff;
+#[path = "render/indicators.rs"]
+pub(super) mod indicators;
+#[path = "render/input_controls.rs"]
+pub(super) mod input_controls;
+#[path = "render/pickers.rs"]
+pub(super) mod pickers;
 pub use diagnostics::TextRasterDiagnostics;

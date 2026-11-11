@@ -156,4 +156,3 @@ pub(super) fn visible_text_scroll(
     }
     scroll.clamp(0.0, maximum)
 }
-

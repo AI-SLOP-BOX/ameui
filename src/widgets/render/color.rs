@@ -40,4 +40,3 @@ pub(crate) fn hsv_to_rgb(hue: f32, saturation: f32, value: f32) -> [u8; 3] {
     };
     [channel(r), channel(g), channel(b)]
 }
-

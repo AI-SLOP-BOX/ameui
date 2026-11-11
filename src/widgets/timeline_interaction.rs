@@ -710,5 +710,4 @@ impl WidgetRenderer {
         self.invalidate_paint_cache();
         (true, Some((target.id, next.zoom, next.offset)))
     }
-
 }

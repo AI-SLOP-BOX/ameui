@@ -4,10 +4,10 @@ use cosmic_text::{
     Shaping, Style as TextStyle, UnderlineStyle, Weight, Wrap,
 };
 use std::sync::Arc;
-use vello::kurbo::Affine;
-use vello::peniko::{Blob, Color, ImageBrush, ImageData, ImageFormat};
-use vello::peniko::ImageAlphaType;
 use vello::Scene;
+use vello::kurbo::Affine;
+use vello::peniko::ImageAlphaType;
+use vello::peniko::{Blob, Color, ImageBrush, ImageData, ImageFormat};
 
 impl WidgetRenderer {
     #[allow(clippy::too_many_arguments)]

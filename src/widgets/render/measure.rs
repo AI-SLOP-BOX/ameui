@@ -232,9 +232,9 @@ impl WidgetRenderer {
             return *size;
         }
         let font_family = self.font_family.clone();
-        let mut builder = self
-            .parley_layout_cx
-            .ranged_builder(&mut self.parley_font_cx, text, 1.0, true);
+        let mut builder =
+            self.parley_layout_cx
+                .ranged_builder(&mut self.parley_font_cx, text, 1.0, true);
         if let Some(family_name) = font_family.as_deref() {
             builder.push_default(parley::style::FontFamily::named(family_name));
         } else {
@@ -304,9 +304,9 @@ impl WidgetRenderer {
             return *size;
         }
         let font_family = self.font_family.clone();
-        let mut builder = self
-            .parley_layout_cx
-            .ranged_builder(&mut self.parley_font_cx, text, 1.0, true);
+        let mut builder =
+            self.parley_layout_cx
+                .ranged_builder(&mut self.parley_font_cx, text, 1.0, true);
         if let Some(family_name) = font_family.as_deref() {
             builder.push_default(parley::style::FontFamily::named(family_name));
         } else {

@@ -291,7 +291,14 @@ pub(crate) fn paint_asset_placeholder(
     );
 }
 
-pub(crate) fn paint_asset_error(scene: &mut Scene, x: f32, y: f32, width: f32, height: f32, theme: &Theme) {
+pub(crate) fn paint_asset_error(
+    scene: &mut Scene,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    theme: &Theme,
+) {
     let rect = RoundedRect::new(
         f64::from(x),
         f64::from(y),

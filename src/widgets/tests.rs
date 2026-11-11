@@ -2954,7 +2954,8 @@ fn text_overflow_modes_and_canvas_elision() {
     let half_width = full_width / 2.0;
 
     // Visible keeps the whole text unchanged
-    let visible = renderer.fit_text_with_overflow(text, half_width, font_size, TextOverflow::Visible);
+    let visible =
+        renderer.fit_text_with_overflow(text, half_width, font_size, TextOverflow::Visible);
     assert_eq!(visible, text);
 
     // Clip slices to the boundary without an ellipsis
@@ -2963,17 +2964,20 @@ fn text_overflow_modes_and_canvas_elision() {
     assert!(renderer.measure_text(&clip, font_size).0 <= half_width);
 
     // Ellipsis appends '…' at the trailing end
-    let ellipsis = renderer.fit_text_with_overflow(text, half_width, font_size, TextOverflow::Ellipsis);
+    let ellipsis =
+        renderer.fit_text_with_overflow(text, half_width, font_size, TextOverflow::Ellipsis);
     assert!(ellipsis.ends_with('…'));
     assert!(renderer.measure_text(&ellipsis, font_size).0 <= half_width);
 
     // StartEllipsis prepends '…' at the leading start
-    let start_ellipsis = renderer.fit_text_with_overflow(text, half_width, font_size, TextOverflow::StartEllipsis);
+    let start_ellipsis =
+        renderer.fit_text_with_overflow(text, half_width, font_size, TextOverflow::StartEllipsis);
     assert!(start_ellipsis.starts_with('…'));
     assert!(renderer.measure_text(&start_ellipsis, font_size).0 <= half_width);
 
     // CenterEllipsis places '…' in the center
-    let center_ellipsis = renderer.fit_text_with_overflow(text, half_width, font_size, TextOverflow::CenterEllipsis);
+    let center_ellipsis =
+        renderer.fit_text_with_overflow(text, half_width, font_size, TextOverflow::CenterEllipsis);
     assert!(center_ellipsis.contains('…'));
     assert!(!center_ellipsis.starts_with('…'));
     assert!(!center_ellipsis.ends_with('…'));

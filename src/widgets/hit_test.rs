@@ -16,7 +16,10 @@ pub(super) fn contains(bounds: &ButtonBounds, x: f64, y: f64) -> bool {
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
-pub(super) fn drop_target_accepts_internal(accepts: &[crate::view::DropAccept], payload: &str) -> bool {
+pub(super) fn drop_target_accepts_internal(
+    accepts: &[crate::view::DropAccept],
+    payload: &str,
+) -> bool {
     use crate::view::DropAccept;
     accepts.is_empty()
         || accepts.contains(&DropAccept::Internal)
@@ -172,7 +175,13 @@ pub(super) fn drag_source_visible(bounds: &DragSourceBounds) -> bool {
     )
 }
 
-pub(super) fn clipped_bounds_visible(x: f32, y: f32, width: f32, height: f32, clips: &[ClipBounds]) -> bool {
+pub(super) fn clipped_bounds_visible(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    clips: &[ClipBounds],
+) -> bool {
     width > 0.0
         && height > 0.0
         && clips.iter().all(|clip| {

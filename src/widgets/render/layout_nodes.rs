@@ -1743,5 +1743,4 @@ impl WidgetRenderer {
             .insert(identity.clone(), (layout_node, generation));
         Ok(layout_node)
     }
-
 }

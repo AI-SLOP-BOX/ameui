@@ -671,5 +671,4 @@ impl WidgetRenderer {
         );
         scene.pop_layer();
     }
-
 }

@@ -500,4 +500,3 @@ pub(super) fn canvas_item_accesskit_id(view_id: ViewId, item_index: usize) -> ac
             .saturating_add(item_index as u64),
     )
 }
-

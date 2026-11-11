@@ -1,7 +1,7 @@
 use super::*;
+use vello::Scene;
 use vello::kurbo::{Affine, RoundedRect};
 use vello::peniko::Color;
-use vello::Scene;
 
 pub(crate) fn collect_table_focus_paths(
     node: &ViewNode,
@@ -64,4 +64,3 @@ fn collect_table_text_cells(node: &ViewNode, cells: &mut HashSet<crate::view::No
         collect_table_text_cells(child, cells);
     }
 }
-

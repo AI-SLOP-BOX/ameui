@@ -199,11 +199,11 @@ impl Default for WidgetRenderer {
 }
 
 /// Upper bound on cached canvas scenes so hostile trees cannot balloon memory.
-const MAX_CACHED_CANVAS_SCENES: usize = 64;
+pub(crate) const MAX_CACHED_CANVAS_SCENES: usize = 64;
 
 /// A canvas dispatch that never draws and always reports dirty, used by the
 /// no-canvas entry point.
-struct NoCanvasDispatch;
+pub(crate) struct NoCanvasDispatch;
 
 impl crate::app::CanvasSlotDispatch for NoCanvasDispatch {
     fn draw(&mut self, _: &str, _: &mut vello::Scene, _: crate::app::CanvasBounds) {}
