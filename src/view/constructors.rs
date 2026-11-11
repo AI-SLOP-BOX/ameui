@@ -464,7 +464,6 @@ impl View {
     }
 }
 
-
 #[allow(non_snake_case)]
 pub fn VStack(children: impl IntoIterator<Item = View>) -> View {
     View::VStack(children.into_iter().collect())
@@ -593,6 +592,54 @@ pub fn Caption(text: impl ToString) -> View {
 #[allow(non_snake_case)]
 pub fn ProgressBar(percent: u8) -> View {
     View::ProgressBar(percent.min(100))
+}
+
+/// Creates a compact status badge.
+#[allow(non_snake_case)]
+pub fn Badge(text: impl Into<String>) -> BadgeView {
+    BadgeView::new(text)
+}
+
+/// Creates a controlled color picker.
+#[allow(non_snake_case)]
+pub fn ColorPicker(color: impl Into<String>) -> ColorPickerView {
+    ColorPickerView::new(color)
+}
+
+/// Creates a controlled pagination control.
+#[allow(non_snake_case)]
+pub fn Pagination(page: i64, total_pages: i64) -> PaginationView {
+    PaginationView::new(page, total_pages)
+}
+
+/// Creates a collapsible section.
+#[allow(non_snake_case)]
+pub fn Accordion(header: impl Into<String>, body: impl Into<View>) -> AccordionView {
+    AccordionView::new(header, body)
+}
+
+/// Creates a numeric stepper.
+#[allow(non_snake_case)]
+pub fn Stepper(value: f32, step: f32, min: f32, max: f32) -> StepperView {
+    StepperView::new(value, step, min, max)
+}
+
+/// Creates a controlled date picker.
+#[allow(non_snake_case)]
+pub fn DatePicker(date: impl Into<String>) -> DatePickerView {
+    DatePickerView::new(date)
+}
+
+/// Creates a controlled slider for the supplied inclusive range.
+#[allow(non_snake_case)]
+pub fn Slider(value: f32, range: std::ops::RangeInclusive<f32>) -> SliderView {
+    SliderView::new(value, *range.start(), *range.end())
+}
+
+/// Creates a numeric editor with pointer scrubbing for the supplied range.
+#[allow(non_snake_case)]
+pub fn DragValue(value: f32, range: std::ops::RangeInclusive<f32>) -> DragValueView {
+    DragValueView::new(value, *range.start(), *range.end())
 }
 
 /// Displays SVG markup at a fixed logical-pixel size.

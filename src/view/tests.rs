@@ -27,6 +27,18 @@ fn current_view_tree_version_matches_latest_schema_filename() {
 }
 
 #[test]
+fn control_constructors_remain_available_through_view_module() {
+    let _ = view::Badge("New");
+    let _ = view::ColorPicker("#336699");
+    let _ = view::Pagination(1, 3);
+    let _ = view::Accordion("Details", View::Text("Body".to_owned()));
+    let _ = view::Stepper(1.0, 0.5, 0.0, 5.0);
+    let _ = view::DatePicker("2026-11-11");
+    let _ = view::Slider(0.5, 0.0..=1.0);
+    let _ = view::DragValue(0.5, 0.0..=1.0);
+}
+
+#[test]
 fn built_tree_matches_current_json_schema_and_round_trips() {
     let tree = View::VStack(vec![
             View::HStack(vec![View::Text("Horizontal".to_owned())]),
