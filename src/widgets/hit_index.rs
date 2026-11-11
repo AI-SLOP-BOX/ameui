@@ -2,11 +2,11 @@ use super::*;
 
 #[derive(Default)]
 pub(crate) struct ButtonHitIndex {
-    cells: HashMap<(i32, i32), Vec<usize>>,
-    oversized: Vec<usize>,
-    by_identity: HashMap<crate::view::NodePath, usize>,
-    by_id: HashMap<ViewId, usize>,
-    indexed_len: Option<usize>,
+    pub(crate) cells: HashMap<(i32, i32), Vec<usize>>,
+    pub(crate) oversized: Vec<usize>,
+    pub(crate) by_identity: HashMap<crate::view::NodePath, usize>,
+    pub(crate) by_id: HashMap<ViewId, usize>,
+    pub(crate) indexed_len: Option<usize>,
 }
 
 /// Reusable uniform-grid index for non-button pointer targets. Bounds are
