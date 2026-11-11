@@ -1,313 +1,276 @@
-//! Declaration, window, command, and component parsing.
-
 use super::*;
 
 impl Parser {
-    pub(super) fn parse_selection_model(
-        &mut self,
-    ) -> Result<(String, super::super::SelectionModel), Diagnostic> {
-        let target_name = self.take_ident("selection target name")?;
+    pub(super) fn parse_font_profile(&mut self) -> Result<crate::font::FontProfile, Diagnostic> {
         self.expect_symbol('{')?;
-        let mut model = super::super::SelectionModel::default();
+        let mut profile = crate::font::FontProfile::default();
+        let mut seen = HashSet::new();
         while !self.at_symbol('}') {
-            let key = self.take_ident("selection option")?;
+            let (line, column) = self.location();
+            let key = self
+                .take_ident("font script or `default`")?
+                .to_ascii_lowercase();
+            if !seen.insert(key.clone()) {
+                return Err(self.error_at(
+                    line,
+                    column,
+                    format!("duplicate font profile entry `{key}`"),
+                ));
+            }
             self.expect_symbol(':')?;
-            match key.as_str() {
+            let family = self.take_string("font family")?;
+            if family.trim().is_empty()
+                || family.len() > 128
+                || family.chars().any(char::is_control)
+            {
+                return Err(self.error_at(
+                    line,
+                    column,
+                    "font family must be a non-empty name of at most 128 bytes",
+                ));
+            }
+            if key == "default" {
+                profile.default_family = Some(family);
+                self.expect_symbol(';')?;
+                continue;
+            }
+            let script = match key.as_str() {
+                "latin" => crate::font::FontScript::Latin,
+                "japanese" | "ja" => crate::font::FontScript::Japanese,
+                "chinese" | "han" | "zh" => crate::font::FontScript::Chinese,
+                "korean" | "ko" => crate::font::FontScript::Korean,
+                "arabic" | "ar" => crate::font::FontScript::Arabic,
+                "hebrew" | "he" => crate::font::FontScript::Hebrew,
+                "cyrillic" => crate::font::FontScript::Cyrillic,
+                "greek" => crate::font::FontScript::Greek,
+                "devanagari" => crate::font::FontScript::Devanagari,
+                "thai" => crate::font::FontScript::Thai,
+                _ => {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        format!("unknown font script `{key}`"),
+                    ));
+                }
+            };
+            if profile.scripts.contains_key(&script) {
+                return Err(self.error_at(
+                    line,
+                    column,
+                    format!("font script `{key}` is configured more than once"),
+                ));
+            }
+            let height_per_mille = if self.at_symbol(';') {
+                1000
+            } else {
+                self.expect_keyword("height")?;
+                self.expect_symbol(':')?;
+                let ratio = self.take_f64("font height ratio")?;
+                if !(0.5..=2.0).contains(&ratio) {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "font height ratio must be between 0.5 and 2.0",
+                    ));
+                }
+                (ratio * 1000.0).round() as u16
+            };
+            self.expect_symbol(';')?;
+            profile.scripts.insert(
+                script,
+                crate::font::FontFaceSpec {
+                    family,
+                    height_per_mille,
+                },
+            );
+        }
+        self.expect_symbol('}')?;
+        Ok(profile)
+    }
+
+    pub(super) fn parse_theme_block(&mut self) -> Result<(ThemeMode, crate::theme::Theme), Diagnostic> {
+        enum Override {
+            Number(String, f64),
+            Color(String, String),
+            Density(crate::theme::UiDensity),
+        }
+
+        self.expect_symbol('{')?;
+        let mut dark = false;
+        let mut mode_seen = false;
+        let mut seen = HashSet::new();
+        let mut overrides = Vec::new();
+        while !self.at_symbol('}') {
+            let (line, column) = self.location();
+            let field = self.take_ident("theme token")?;
+            if !seen.insert(field.clone()) {
+                return Err(self.error_at(
+                    line,
+                    column,
+                    format!("duplicate theme token `{field}`"),
+                ));
+            }
+            self.expect_symbol(':')?;
+            match field.as_str() {
                 "mode" => {
-                    model.mode = match self.take_ident("selection mode")?.as_str() {
-                        "single" => super::super::SelectionMode::Single,
-                        "multiple" => super::super::SelectionMode::Multiple,
-                        _ => {
-                            return Err(
-                                self.error_here("selection mode must be `single` or `multiple`")
-                            );
-                        }
-                    };
-                }
-                "keyboard_nav" => model.keyboard_nav = self.take_bool("keyboard_nav")?,
-                "range_key_shift" => model.range_key_shift = self.take_bool("range_key_shift")?,
-                "toggle_key_primary" => {
-                    model.toggle_key_primary = self.take_bool("toggle_key_primary")?;
-                }
-                _ => return Err(self.error_here(format!("unknown selection option `{key}`"))),
-            }
-            if self.at_symbol(';') {
-                self.advance();
-            }
-        }
-        self.expect_symbol('}')?;
-        Ok((target_name, model))
-    }
-
-    pub(super) fn parse_accessibility_adaptation(
-        &mut self,
-        accessibility: &mut super::super::AccessibilityAdaptation,
-    ) -> Result<(), Diagnostic> {
-        self.expect_symbol('{')?;
-        while !self.at_symbol('}') {
-            let key = self.take_ident("accessibility adaptation option")?;
-            self.expect_symbol(':')?;
-            match key.as_str() {
-                "high_contrast" => {
-                    accessibility.high_contrast = self.take_bool("high_contrast")?;
-                }
-                "reduced_motion" => {
-                    accessibility.reduced_motion = self.take_bool("reduced_motion")?;
-                }
-                other => {
-                    return Err(self.error_here(format!(
-                        "unknown accessibility option `{other}`; expected `high_contrast` or `reduced_motion`"
-                    )));
-                }
-            }
-            if self.at_symbol(';') {
-                self.advance();
-            }
-        }
-        self.expect_symbol('}')?;
-        Ok(())
-    }
-
-    pub(super) fn parse_material(
-        &mut self,
-    ) -> Result<(String, super::super::MaterialSpec), Diagnostic> {
-        let material_name = self.take_ident("material name")?;
-        self.expect_symbol('{')?;
-        let mut spec = super::super::MaterialSpec::default();
-        while !self.at_symbol('}') {
-            let property_line = self.current().line;
-            let property_column = self.current().column;
-            let property = self.take_ident("material property")?;
-            self.expect_symbol(':')?;
-            match property.as_str() {
-                "tint" => {
-                    let line = self.current().line;
-                    let column = self.current().column;
-                    let [red, green, blue] = self.take_theme_color(line, column)?;
-                    spec.tint = Some([
-                        f32::from(red) / 255.0,
-                        f32::from(green) / 255.0,
-                        f32::from(blue) / 255.0,
-                        0.55,
-                    ]);
-                }
-                "kind" => {
-                    let kind_name = self.take_ident(
-                        "material kind (e.g. liquid_glass, bloom, neumorphic, mesh_gradient)",
-                    )?;
-                    spec.kind = match kind_name.as_str() {
-                        "liquid_glass" | "glass" => super::super::MaterialKind::LiquidGlass,
-                        "neumorphic" | "soft" => super::super::MaterialKind::Neumorphic,
-                        "bloom" | "neon" => super::super::MaterialKind::Bloom,
-                        "mesh_gradient" | "mesh" => super::super::MaterialKind::MeshGradient,
-                        "iridescent" | "hologram" => super::super::MaterialKind::Iridescent,
-                        "liquid_shape" | "liquid" => super::super::MaterialKind::LiquidShape,
-                        "grain" | "noise" => super::super::MaterialKind::Grain,
-                        "gradient_border" => super::super::MaterialKind::GradientBorder,
+                    mode_seen = true;
+                    dark = match self.take_ident("theme mode")?.as_str() {
+                        "light" => false,
+                        "dark" => true,
                         other => {
                             return Err(self.error_at(
-                                property_line,
-                                property_column,
-                                format!(
-                                    "material kind `{other}` is not supported by the native renderer yet"
-                                ),
+                                line,
+                                column,
+                                format!("unknown theme mode `{other}`; expected light or dark"),
                             ));
                         }
                     };
-                    if matches!(spec.kind, super::super::MaterialKind::Grain) {
-                        return Err(self.error_at(
-                            property_line,
-                            property_column,
-                            "material kind `grain` is not implemented by the native renderer yet",
-                        ));
-                    }
                 }
-                "blur" => {
-                    spec.blur = self.take_u32("blur")? as f32;
-                    if spec.blur > 0.0 {
-                        return Err(self.error_at(
-                            property_line,
-                            property_column,
-                            "material property `blur` is not implemented by the native renderer yet",
-                        ));
-                    }
+                "panel_radius" | "control_radius" | "input_radius" | "panel_padding_x"
+                | "panel_padding_y" | "body_font_size" | "title_font_size"
+                | "caption_font_size" => {
+                    overrides.push(Override::Number(field, self.take_f64("theme number")?));
                 }
-                "refraction" => {
-                    spec.refraction = self.take_u32("refraction percent")? as f32 / 100.0;
-                    if spec.refraction > 0.0 {
-                        return Err(self.error_at(
-                            property_line,
-                            property_column,
-                            "material property `refraction` is not implemented by the native renderer yet",
-                        ));
-                    }
+                "density" => {
+                    let density = match self.take_ident("theme density")?.as_str() {
+                        "compact" => crate::theme::UiDensity::Compact,
+                        "standard" => crate::theme::UiDensity::Standard,
+                        "comfortable" => crate::theme::UiDensity::Comfortable,
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown theme density `{other}`; expected compact, standard, or comfortable"
+                            )));
+                        }
+                    };
+                    overrides.push(Override::Density(density));
                 }
-                "specular_border" | "border" => {
-                    spec.specular_border = self.take_u32("specular_border")? as f32;
+                "background" | "surface" | "surface_border" | "text" | "secondary_text"
+                | "placeholder_text" | "input_background" | "input_border" | "accent" => {
+                    overrides.push(Override::Color(
+                        field,
+                        self.take_string("#RRGGBB theme color")?,
+                    ));
                 }
-                "iridescence" => spec.iridescence = self.take_u32("iridescence")? as f32 / 100.0,
-                "intensity" => spec.intensity = self.take_u32("intensity")? as f32 / 100.0,
-                "radius" => spec.radius = self.take_u32("radius")? as f32,
-                "elevation" => spec.elevation = self.take_u32("elevation")? as f32,
-                "light_angle" => spec.light_angle = self.take_u32("light_angle")? as f32,
-                "roughness" => spec.roughness = self.take_u32("roughness")? as f32 / 100.0,
-                "grain_density" | "grain" => {
-                    spec.grain_density = self.take_u32("grain_density")? as f32 / 100.0;
-                    if spec.grain_density > 0.0 {
-                        return Err(self.error_at(
-                            property_line,
-                            property_column,
-                            "material property `grain_density` is not implemented by the native renderer yet",
-                        ));
-                    }
-                }
-                "border_width" => spec.border_width = self.take_u32("border_width")? as f32,
                 _ => {
-                    return Err(self.error_here(format!("unknown material property `{property}`")));
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        format!("unknown theme token `{field}`"),
+                    ));
                 }
             }
-            if self.at_symbol(';') {
-                self.advance();
-            }
+            self.expect_symbol(';')?;
         }
         self.expect_symbol('}')?;
-        if !spec.is_valid() {
-            return Err(self.error_here("material values must stay within their supported ranges"));
-        }
-        Ok((material_name, spec))
-    }
 
-    pub(super) fn parse_setting(&mut self) -> Result<super::super::SettingSpec, Diagnostic> {
-        let key = self.take_ident("setting key")?;
-        self.expect_symbol(':')?;
-        let ty = self.take_declared_scalar_type("setting type")?;
-        let mut label = None;
-        let mut min = None;
-        let mut max = None;
-        let mut default_value = None;
-
-        if matches!(&self.current().kind, TokenKind::Ident(word) if word == "in") {
-            self.advance();
-            let min_value = self.parse_literal()?;
-            self.expect_symbol('.')?;
-            self.expect_symbol('.')?;
-            let max_value = self.parse_literal()?;
-            min = match min_value {
-                super::super::Value::Float(value) => Some(value),
-                super::super::Value::Int(value) => Some(value as f64),
-                _ => None,
-            };
-            max = match max_value {
-                super::super::Value::Float(value) => Some(value),
-                super::super::Value::Int(value) => Some(value as f64),
-                _ => None,
-            };
-        }
-
-        if self.at_symbol('=') {
-            self.advance();
-            default_value = Some(self.parse_literal()?);
-        }
-
-        if self.at_symbol('{') {
-            self.advance();
-            while !self.at_symbol('}') {
-                let property = self.take_ident("setting property")?;
-                self.expect_symbol(':')?;
-                match property.as_str() {
-                    "label" => label = Some(self.take_string("setting label")?),
-                    _ => {
-                        return Err(
-                            self.error_here(format!("unknown setting property `{property}`"))
-                        );
+        let mut theme = if mode_seen && dark {
+            crate::theme::Theme::dark()
+        } else {
+            crate::theme::Theme::light()
+        };
+        for override_value in overrides {
+            match override_value {
+                Override::Density(density) => theme = theme.with_density(density),
+                Override::Number(field, value) => {
+                    let (minimum, maximum) = match field.as_str() {
+                        "panel_radius" | "control_radius" | "input_radius" => (0.0, 32.0),
+                        "panel_padding_x" | "panel_padding_y" => (0.0, 128.0),
+                        "title_font_size" => (8.0, 72.0),
+                        "body_font_size" | "caption_font_size" => (8.0, 32.0),
+                        _ => unreachable!("all theme numeric tokens were classified"),
+                    };
+                    if !(minimum..=maximum).contains(&value) {
+                        return Err(self.error_here(format!(
+                            "theme token `{field}` must be between {minimum} and {maximum}"
+                        )));
+                    }
+                    match field.as_str() {
+                        "panel_radius" => theme.panel_radius = value,
+                        "control_radius" => theme.control_radius = value,
+                        "input_radius" => theme.input_radius = value,
+                        "panel_padding_x" => theme.panel_padding_x = value,
+                        "panel_padding_y" => theme.panel_padding_y = value,
+                        "body_font_size" => theme.body_font_size = value as f32,
+                        "title_font_size" => theme.title_font_size = value as f32,
+                        "caption_font_size" => theme.caption_font_size = value as f32,
+                        _ => unreachable!("theme number field was validated while parsing"),
                     }
                 }
-                if self.at_symbol(';') {
-                    self.advance();
+                Override::Color(field, value) => {
+                    let color = parse_theme_color(&value).ok_or_else(|| {
+                        self.error_here(format!("theme color `{field}` must be a #RRGGBB string"))
+                    })?;
+                    match field.as_str() {
+                        "background" => theme.background = color,
+                        "surface" => theme.surface = color,
+                        "surface_border" => theme.surface_border = color,
+                        "text" => theme.text = color,
+                        "secondary_text" => theme.secondary_text = color,
+                        "placeholder_text" => theme.placeholder_text = color,
+                        "input_background" => theme.input_background = color,
+                        "input_border" => theme.input_border = color,
+                        // Derive hover/pressed/focus colors from the accent instead
+                        // of leaving related semantic tokens inconsistent.
+                        "accent" => theme = theme.with_accent(color),
+                        _ => unreachable!("theme color field was validated while parsing"),
+                    }
                 }
             }
-            self.expect_symbol('}')?;
-        } else if self.at_symbol(';') {
-            self.advance();
         }
-
-        Ok(super::super::SettingSpec {
-            key,
-            ty_name: format!("{ty:?}"),
-            label,
-            min,
-            max,
-            default_value,
-        })
+        Ok((
+            if dark {
+                ThemeMode::Dark
+            } else {
+                ThemeMode::Light
+            },
+            theme,
+        ))
     }
 
-    pub(super) fn parse_window_snap(
-        &mut self,
-        rules: &mut super::super::WindowSnapRules,
-    ) -> Result<(), Diagnostic> {
-        self.expect_symbol('{')?;
-        while !self.at_symbol('}') {
-            let property = self.take_ident("window_snap property")?;
+    /// Shared parser for Padding blocks and `.padding(...)` so both forms have
+    /// identical shorthand, axis defaults, duplicate checks, and diagnostics.
+    pub(super) fn parse_padding_values(&mut self) -> Result<(u32, u32), Diagnostic> {
+        let first = self.current().clone();
+        let named = matches!(first.kind, TokenKind::Ident(_))
+            && self
+                .tokens
+                .get(self.cursor + 1)
+                .is_some_and(|token| token.kind == TokenKind::Symbol(':'));
+        if !named {
+            let amount = self.take_u32("padding amount")?;
+            return Ok((amount, amount));
+        }
+
+        let mut horizontal = None;
+        let mut vertical = None;
+        while !self.at_symbol(')') {
+            let (line, column) = self.location();
+            let axis = self.take_ident("padding axis")?;
             self.expect_symbol(':')?;
-            match property.as_str() {
-                "snap_to" => {
-                    self.expect_symbol('[')?;
-                    while !self.at_symbol(']') {
-                        rules.snap_to.push(self.take_ident("snap target")?);
-                        if self.at_symbol(',') {
-                            self.advance();
-                        } else {
-                            break;
-                        }
-                    }
-                    self.expect_symbol(']')?;
+            let value = self.take_u32("padding")?;
+            let slot = match axis.as_str() {
+                "horizontal" => &mut horizontal,
+                "vertical" => &mut vertical,
+                _ => {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "Padding accepts `horizontal` and `vertical`",
+                    ));
                 }
-                "gap" => rules.gap = self.take_u32("snap gap")?,
-                other => {
-                    return Err(self.error_here(format!("unknown window_snap option `{other}`")));
-                }
+            };
+            if slot.replace(value).is_some() {
+                return Err(self.error_at(
+                    line,
+                    column,
+                    format!("duplicate Padding axis `{axis}`"),
+                ));
             }
-            if self.at_symbol(';') {
-                self.advance();
-            }
-        }
-        self.expect_symbol('}')
-    }
-
-    pub(super) fn parse_workspace_restore(
-        &mut self,
-        restore: &mut super::super::WorkspaceRestoreSpec,
-    ) -> Result<(), Diagnostic> {
-        self.expect_symbol('{')?;
-        while !self.at_symbol('}') {
-            let property = self.take_ident("workspace property")?;
-            self.expect_symbol(':')?;
-            match property.as_str() {
-                "persist" => {
-                    self.expect_symbol('[')?;
-                    while !self.at_symbol(']') {
-                        restore.persist_items.push(self.take_ident("persist item")?);
-                        if self.at_symbol(',') {
-                            self.advance();
-                        } else {
-                            break;
-                        }
-                    }
-                    self.expect_symbol(']')?;
-                }
-                "restore" => {
-                    let trigger = self.take_ident("restore trigger (e.g. on_launch)")?;
-                    restore.restore_on_launch = trigger == "on_launch";
-                }
-                other => {
-                    return Err(self.error_here(format!("unknown workspace option `{other}`")));
-                }
-            }
-            if self.at_symbol(';') {
-                self.advance();
+            if !self.at_symbol(')') {
+                self.expect_symbol(',')?;
             }
         }
-        self.expect_symbol('}')
+        Ok((horizontal.unwrap_or(0), vertical.unwrap_or(0)))
     }
 
     pub(super) fn parse_window(&mut self) -> Result<WindowConfig, Diagnostic> {
@@ -396,7 +359,6 @@ impl Parser {
             height: f64::from(height),
             min_width: f64::from(min_width),
             min_height: f64::from(min_height),
-            max_size: None,
             titlebar_hidden: titlebar_hidden.unwrap_or(false),
             transparent: transparent.unwrap_or(false),
             always_on_top: always_on_top.unwrap_or(false),
@@ -422,15 +384,6 @@ impl Parser {
                     "native menu labels must contain 1–256 characters",
                 ));
             }
-            let shortcut = if matches!(
-                &self.current().kind,
-                TokenKind::Ident(keyword) if keyword == "shortcut"
-            ) {
-                self.advance();
-                Some(self.take_string("native menu shortcut")?)
-            } else {
-                None
-            };
             self.expect_keyword("action")?;
             let action_id = self.take_ident("native menu action name")?;
             self.expect_symbol(';')?;
@@ -441,17 +394,7 @@ impl Parser {
                     format!("duplicate native menu action `{action_id}`"),
                 ));
             }
-            let mut item = NativeMenuItem::new(action_id, label);
-            if let Some(shortcut) = shortcut {
-                item = item.shortcut(&shortcut).map_err(|error| {
-                    self.error_at(
-                        line,
-                        column,
-                        format!("invalid native menu shortcut: {error}"),
-                    )
-                })?;
-            }
-            items.push(item);
+            items.push(NativeMenuItem::new(action_id, label));
             if items.len() > 64 {
                 return Err(self.error_at(line, column, "native menus support at most 64 items"));
             }
@@ -465,11 +408,11 @@ impl Parser {
 
     pub(super) fn parse_state(
         &mut self,
-        kind: super::SymbolKind,
+        symbol_kind: super::SymbolKind,
     ) -> Result<(String, AmeType, Value, Option<String>), Diagnostic> {
         let symbol_token = self.current().clone();
         let name = self.take_ident("state name")?;
-        self.record_symbol(&name, kind, &symbol_token, true);
+        self.record_symbol(&name, symbol_kind, &symbol_token, true);
         let (declared_type, item_type) = if self.at_symbol(':') {
             self.advance();
             let type_name = self.take_ident("state type")?;
@@ -680,434 +623,6 @@ impl Parser {
             key: key_str.to_string(),
             modifiers,
             action: action_name.to_string(),
-            binding: None,
         })
-    }
-
-    pub(super) fn parse_action_declaration(
-        &mut self,
-        _action_name: &str,
-    ) -> Result<(Option<super::ActionMetadata>, Vec<Assignment>), Diagnostic> {
-        if self.at_symbol(';') {
-            self.advance();
-            return Ok((None, Vec::new()));
-        }
-        self.expect_symbol('{')?;
-        // Check if this block defines metadata or statement assignments
-        // Metadata fields: shortcut, palette, context_menu, label, description
-        let mut meta = super::ActionMetadata::default();
-        let mut has_meta = false;
-        let mut statements = Vec::new();
-        let mut file_dialog_operation = None;
-        let mut file_dialog_binding = None;
-        let mut file_dialog_title = None;
-        let mut file_dialog_filter = None;
-        let mut file_dialog_extensions = Vec::new();
-        let mut file_dialog_directory = None;
-        let mut file_dialog_file_name = None;
-
-        self.allow_modifier_expressions = true;
-        let prev = self.allow_modifier_expressions;
-
-        while !self.at_symbol('}') {
-            // Peek next token to determine if metadata option or assignment
-            let is_meta_field = if let TokenKind::Ident(ref id) = self.current().kind {
-                matches!(
-                    id.as_str(),
-                    "shortcut"
-                        | "palette"
-                        | "context_menu"
-                        | "label"
-                        | "description"
-                        | "undo"
-                        | "redo"
-                        | "file_dialog"
-                        | "bind"
-                        | "title"
-                        | "filter"
-                        | "extensions"
-                        | "directory"
-                        | "file_name"
-                )
-            } else {
-                false
-            };
-
-            if is_meta_field
-                && self
-                    .tokens
-                    .get(self.cursor + 1)
-                    .map(|t| t.kind == TokenKind::Symbol(':'))
-                    .unwrap_or(false)
-            {
-                let key = self.take_ident("metadata key")?;
-                self.expect_symbol(':')?;
-                has_meta = true;
-                match key.as_str() {
-                    "shortcut" => {
-                        let sc = self.take_string("shortcut specification")?;
-                        meta.shortcut = Some(sc);
-                    }
-                    "label" => {
-                        let lbl = self.take_string("action label")?;
-                        meta.label = Some(lbl);
-                    }
-                    "description" => {
-                        let desc = self.take_string("action description")?;
-                        meta.description = Some(desc);
-                    }
-                    "undo" => {
-                        let undo_act = self.take_ident("undo action name")?;
-                        meta.undo_action = Some(undo_act);
-                    }
-                    "redo" => {
-                        let redo_act = self.take_ident("redo action name")?;
-                        meta.redo_action = Some(redo_act);
-                    }
-                    "palette" => {
-                        meta.palette = self.take_bool("palette")?;
-                    }
-                    "context_menu" => {
-                        meta.context_menu = self.take_bool("context_menu")?;
-                    }
-                    "file_dialog" => {
-                        file_dialog_operation =
-                            Some(match self.take_ident("file dialog operation")?.as_str() {
-                                "pick_file" => super::FileDialogOperation::PickFile,
-                                "save_file" => super::FileDialogOperation::SaveFile,
-                                "pick_folder" => super::FileDialogOperation::PickFolder,
-                                _ => {
-                                    return Err(self.error_here(
-                                        "file_dialog must be pick_file, save_file, or pick_folder",
-                                    ));
-                                }
-                            });
-                    }
-                    "bind" => {
-                        file_dialog_binding = Some(self.take_path("file dialog result binding")?)
-                    }
-                    "title" => file_dialog_title = Some(self.take_string("file dialog title")?),
-                    "filter" => {
-                        file_dialog_filter = Some(self.take_string("file dialog filter name")?)
-                    }
-                    "extensions" => {
-                        let extensions = self.take_string("comma-separated file extensions")?;
-                        file_dialog_extensions = extensions
-                            .split(',')
-                            .map(|extension| extension.trim().trim_start_matches('.').to_owned())
-                            .filter(|extension| !extension.is_empty())
-                            .collect();
-                        if file_dialog_extensions.iter().any(|extension| {
-                            !extension.bytes().all(|byte| {
-                                byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
-                            })
-                        }) {
-                            return Err(self.error_here("file dialog extensions must contain only ASCII letters, digits, `_`, or `-`"));
-                        }
-                    }
-                    "directory" => {
-                        file_dialog_directory = Some(self.take_string("initial directory")?)
-                    }
-                    "file_name" => {
-                        file_dialog_file_name = Some(self.take_string("default file name")?)
-                    }
-                    _ => unreachable!(),
-                }
-                // Semicolon is optional in metadata blocks
-                if self.at_symbol(';') {
-                    self.advance();
-                }
-            } else {
-                statements.push(self.parse_assignment()?);
-            }
-        }
-        self.expect_symbol('}')?;
-        self.allow_modifier_expressions = prev;
-        if let Some(operation) = file_dialog_operation {
-            if !statements.is_empty() {
-                return Err(self.error_here("native file dialog actions may contain metadata only"));
-            }
-            let binding = file_dialog_binding.ok_or_else(|| {
-                self.error_here("file_dialog action requires `bind: result_path`")
-            })?;
-            if matches!(
-                operation,
-                super::FileDialogOperation::PickFile | super::FileDialogOperation::SaveFile
-            ) && (file_dialog_filter.is_some() != !file_dialog_extensions.is_empty())
-            {
-                return Err(self.error_here("file filters require both `filter` and `extensions`"));
-            }
-            if matches!(operation, super::FileDialogOperation::PickFolder)
-                && (file_dialog_filter.is_some() || !file_dialog_extensions.is_empty())
-            {
-                return Err(self.error_here("pick_folder does not accept file filters"));
-            }
-            meta.file_dialog = Some(super::FileDialogAction {
-                operation,
-                binding,
-                title: file_dialog_title,
-                filter_name: file_dialog_filter,
-                extensions: file_dialog_extensions,
-                directory: file_dialog_directory,
-                file_name: file_dialog_file_name,
-            });
-        } else if file_dialog_binding.is_some()
-            || file_dialog_title.is_some()
-            || file_dialog_filter.is_some()
-            || !file_dialog_extensions.is_empty()
-            || file_dialog_directory.is_some()
-            || file_dialog_file_name.is_some()
-        {
-            return Err(self.error_here("file dialog options require `file_dialog: ...`"));
-        }
-        Ok((if has_meta { Some(meta) } else { None }, statements))
-    }
-
-    pub(super) fn parse_action_body_after_open(&mut self) -> Result<Vec<Assignment>, Diagnostic> {
-        let previous = self.allow_modifier_expressions;
-        self.allow_modifier_expressions = true;
-        let mut statements = Vec::new();
-        let result = (|| {
-            while !self.at_symbol('}') {
-                statements.push(self.parse_assignment()?);
-            }
-            self.expect_symbol('}')?;
-            Ok(statements)
-        })();
-        self.allow_modifier_expressions = previous;
-        result
-    }
-
-    pub(super) fn parse_assignment(&mut self) -> Result<Assignment, Diagnostic> {
-        let name = self.take_ident("state name")?;
-        let value = if self.at_symbol('=') {
-            self.advance();
-            self.parse_expression()?
-        } else if self.current().kind == TokenKind::PlusEqual {
-            self.advance();
-            Expr::Arithmetic {
-                op: ArithmeticOp::Add,
-                left: Box::new(Expr::Variable(name.clone())),
-                right: Box::new(self.parse_expression()?),
-            }
-        } else {
-            return Err(self.error_here("expected `=` or `+=` after state name"));
-        };
-        self.expect_symbol(';')?;
-        Ok(Assignment { name, value })
-    }
-
-    pub(super) fn parse_component(&mut self) -> Result<Component, Diagnostic> {
-        self.expect_symbol('(')?;
-        let mut parameters = Vec::new();
-        let mut names = HashSet::new();
-        if !self.at_symbol(')') {
-            loop {
-                let (line, column) = self.location();
-                let name = self.take_ident("component parameter")?;
-                if !names.insert(name.clone()) {
-                    return Err(self.error_at(
-                        line,
-                        column,
-                        format!("duplicate component parameter `{name}`"),
-                    ));
-                }
-                self.expect_symbol(':')?;
-                let ty = self.take_declared_scalar_type("component parameter type")?;
-                parameters.push(ComponentParameter { name, ty });
-                if !self.at_symbol(',') {
-                    break;
-                }
-                self.advance();
-            }
-        }
-        self.expect_symbol(')')?;
-        let previous_types = std::mem::take(&mut self.visible_types);
-        self.visible_types = previous_types.clone();
-        for parameter in &parameters {
-            self.visible_types
-                .insert(parameter.name.clone(), parameter.ty);
-        }
-        self.expect_symbol('{')?;
-        let previous_slot_allowed = std::mem::replace(&mut self.component_slot_allowed, true);
-        let parsed_children = self.parse_widget_block_children_after_open();
-        self.component_slot_allowed = previous_slot_allowed;
-        self.visible_types = previous_types;
-        let children = parsed_children?;
-        let body = Widget::Stack {
-            axis: StackAxis::Vertical,
-            spacing: Expr::Literal(Value::Int(0)),
-            children,
-        };
-        let slot_count = count_slots(&body);
-        if slot_count > 1 {
-            return Err(self.error_here("a component may declare only one default `slot`"));
-        }
-        Ok(Component {
-            parameters,
-            has_children_slot: slot_count == 1,
-            body,
-        })
-    }
-
-    pub(super) fn parse_function(&mut self) -> Result<PureFunction, Diagnostic> {
-        self.expect_symbol('(')?;
-        let mut parameters = Vec::new();
-        let mut names = HashSet::new();
-        if !self.at_symbol(')') {
-            loop {
-                let (line, column) = self.location();
-                let name = self.take_ident("function parameter")?;
-                if !names.insert(name.clone()) {
-                    return Err(self.error_at(
-                        line,
-                        column,
-                        format!("duplicate parameter `{name}`"),
-                    ));
-                }
-                self.expect_symbol(':')?;
-                let ty = self.take_declared_scalar_type("function parameter type")?;
-                if ty == AmeType::ListRecord {
-                    return Err(self.error_here("functions currently accept scalar parameters"));
-                }
-                parameters.push(ComponentParameter { name, ty });
-                if !self.at_symbol(',') {
-                    break;
-                }
-                self.advance();
-            }
-        }
-        self.expect_symbol(')')?;
-        self.expect_symbol(':')?;
-        let result_type = self.take_declared_scalar_type("function return type")?;
-        if result_type == AmeType::ListRecord {
-            return Err(self.error_here("functions currently return scalar values"));
-        }
-        self.expect_symbol('{')?;
-        let previous_types = std::mem::take(&mut self.visible_types);
-        self.visible_types
-            .extend(self.constants.keys().filter_map(|name| {
-                previous_types
-                    .get(name)
-                    .copied()
-                    .map(|ty| (name.clone(), ty))
-            }));
-        for parameter in &parameters {
-            self.visible_types
-                .insert(parameter.name.clone(), parameter.ty);
-        }
-        let parsed_body = self.parse_expression();
-        let body_result = parsed_body.and_then(|body| {
-            self.expect_symbol('}')?;
-            Ok(body)
-        });
-        self.visible_types = previous_types;
-        let mut body = body_result?;
-        if is_null_literal(&body) && matches!(result_type, AmeType::Optional(_)) {
-            body = Expr::TypedNull(result_type);
-        }
-        let mut function_types = self
-            .constants
-            .keys()
-            .filter_map(|name| {
-                self.visible_types
-                    .get(name)
-                    .copied()
-                    .map(|ty| (name.clone(), ty))
-            })
-            .collect::<HashMap<_, _>>();
-        function_types.extend(
-            parameters
-                .iter()
-                .map(|parameter| (parameter.name.clone(), parameter.ty)),
-        );
-        let actual = check_expression(&body, &function_types)
-            .map_err(|message| self.error_here(format!("invalid function body: {message}")))?;
-        if actual != result_type
-            && !(matches!(result_type, AmeType::Optional(_)) && is_null_literal(&body))
-        {
-            return Err(self.error_here(format!(
-                "function body returns {}, but `{}` was declared",
-                actual.name(),
-                result_type.name()
-            )));
-        }
-        Ok(PureFunction { parameters, body })
-    }
-
-    pub(super) fn parse_dock_layout(
-        &mut self,
-        depth: usize,
-    ) -> Result<crate::docking::DockLayout, Diagnostic> {
-        if depth >= 64 {
-            return Err(self.error_here("DockSpace initial layout exceeds 64 split levels"));
-        }
-        let constructor = self.take_ident("DockTabs or DockSplit")?;
-        match constructor.as_str() {
-            "DockTabs" => {
-                self.expect_symbol('(')?;
-                self.expect_keyword("id")?;
-                self.expect_symbol(':')?;
-                let id = self.take_string("dock tab-group ID")?;
-                let active = if self.at_symbol(',') {
-                    self.advance();
-                    self.expect_keyword("active")?;
-                    self.expect_symbol(':')?;
-                    Some(self.take_string("active dock panel ID")?)
-                } else {
-                    None
-                };
-                self.expect_symbol(')')?;
-                self.expect_symbol('{')?;
-                let mut panels = Vec::new();
-                while !self.at_symbol('}') {
-                    self.expect_keyword("DockTab")?;
-                    self.expect_symbol('(')?;
-                    panels.push(self.take_string("dock panel ID")?);
-                    self.expect_symbol(')')?;
-                    if self.at_symbol(',') {
-                        self.advance();
-                    }
-                }
-                self.expect_symbol('}')?;
-                crate::docking::DockLayout::tabs(id, panels, active)
-                    .map_err(|error| self.error_here(format!("invalid DockTabs: {error}")))
-            }
-            "DockSplit" => {
-                self.expect_symbol('(')?;
-                self.expect_keyword("id")?;
-                self.expect_symbol(':')?;
-                let id = self.take_string("dock split ID")?;
-                self.expect_symbol(',')?;
-                self.expect_keyword("axis")?;
-                self.expect_symbol(':')?;
-                let axis = match self
-                    .take_ident("horizontal or vertical split axis")?
-                    .as_str()
-                {
-                    "horizontal" => crate::view::StackAxis::Horizontal,
-                    "vertical" => crate::view::StackAxis::Vertical,
-                    _ => {
-                        return Err(
-                            self.error_here("DockSplit axis must be horizontal or vertical")
-                        );
-                    }
-                };
-                self.expect_symbol(',')?;
-                self.expect_keyword("ratio")?;
-                self.expect_symbol(':')?;
-                let ratio = self.take_f64("split ratio")? as f32;
-                self.expect_symbol(')')?;
-                self.expect_symbol('{')?;
-                let first = self.parse_dock_layout(depth + 1)?;
-                let second = self.parse_dock_layout(depth + 1)?;
-                self.expect_symbol('}')?;
-                crate::docking::DockLayout::split(id, axis, ratio, first, second)
-                    .map_err(|error| self.error_here(format!("invalid DockSplit: {error}")))
-            }
-            other => Err(self.error_here(format!(
-                "unknown DockSpace layout node `{other}`; expected DockTabs or DockSplit"
-            ))),
-        }
     }
 }
