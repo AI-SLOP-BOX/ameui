@@ -481,7 +481,6 @@ pub use constructors::*;
 pub use controls::*;
 pub use diff::*;
 pub use kind::*;
-pub use modifiers::*;
 pub use navigation::*;
 pub use paths::*;
 pub use registry::*;
@@ -495,6 +494,7 @@ mod diff;
 mod kind;
 #[path = "view/macros.rs"]
 mod macros;
+#[path = "view/modifiers.rs"]
 mod modifiers;
 mod navigation;
 mod paths;
