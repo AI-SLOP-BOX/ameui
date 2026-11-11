@@ -263,6 +263,8 @@ impl WidgetRenderer {
         }
         self.asset_image_bytes = self.asset_image_bytes.saturating_add(bytes);
         self.asset_image_order.push_back(key.clone());
+        self.asset_images.insert(key, image);
+    }
 }
 
 pub(crate) fn paint_asset_placeholder(
