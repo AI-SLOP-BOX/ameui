@@ -1,5 +1,6 @@
 use super::*;
 
+#[derive(Default)]
 pub(crate) struct ButtonHitIndex {
     cells: HashMap<(i32, i32), Vec<usize>>,
     oversized: Vec<usize>,
