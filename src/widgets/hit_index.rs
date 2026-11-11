@@ -218,5 +218,3 @@ impl ButtonHitIndex {
         self.by_id.get(&id).copied()
     }
 }
-
-#[derive(Clone)]
