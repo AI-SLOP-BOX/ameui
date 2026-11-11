@@ -222,5 +222,3 @@ pub(crate) fn collect_cacheable_scene_paths(
     let _ = walk(node, virtual_ranges, &mut paths);
     paths
 }
-
-#[cfg(test)]
