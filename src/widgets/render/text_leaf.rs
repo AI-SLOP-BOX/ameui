@@ -1,0 +1,230 @@
+use super::*;
+
+impl WidgetRenderer {
+    pub(super) fn paint_text_or_progress(
+        &mut self,
+        scene: &mut Scene,
+        node: &ViewNode,
+        bounds: &crate::layout::LayoutBox,
+        x: f32,
+        y: f32,
+        states: &mut ViewStateStore,
+        theme: &Theme,
+    ) -> Result<bool, String> {
+        match &node.kind {
+            ViewKind::Markdown { spans } => {
+                self.draw_markdown(
+                    scene,
+                    spans,
+                    x + 1.0,
+                    y,
+                    bounds.size.width,
+                    bounds.size.height,
+                    markdown_font_size(spans, theme),
+                    theme,
+                );
+                Ok(true)
+            }
+            ViewKind::Text(text)
+            | ViewKind::SelectableText(text)
+            | ViewKind::Title(text)
+            | ViewKind::Caption(text)
+            | ViewKind::TextSized { text, .. }
+            | ViewKind::TextWeighted { text, .. } => {
+                let (font_size, color) = match &node.kind {
+                    ViewKind::Title(_) => (theme.title_font_size, theme.text),
+                    ViewKind::Caption(_) => (theme.caption_font_size, theme.secondary_text),
+                    ViewKind::TextSized { size, role, .. } => (
+                        *size as f32,
+                        match role {
+                            TextRole::Caption => theme.secondary_text,
+                            TextRole::Low => theme.placeholder_text,
+                            TextRole::Accent => theme.accent,
+                            TextRole::Body | TextRole::Title => theme.text,
+                        },
+                    ),
+                    ViewKind::TextWeighted { size, role, .. } => (
+                        *size as f32,
+                        match role {
+                            TextRole::Caption => theme.secondary_text,
+                            TextRole::Low => theme.placeholder_text,
+                            TextRole::Accent => theme.accent,
+                            TextRole::Body | TextRole::Title => theme.text,
+                        },
+                    ),
+                    _ => (theme.body_font_size, theme.text),
+                };
+                let selectable = matches!(node.kind, ViewKind::SelectableText(_));
+                let table_cell = self.table_cell_paths.contains(&node.identity)
+                    && self
+                        .active_scroll_paths
+                        .iter()
+                        .any(|path| self.table_virtual_list_paths.contains(path));
+                if selectable && !self.preserve_interaction_metadata {
+                    let editor = states
+                        .state_for(&node.identity, TextEditorState::default())
+                        .map_err(|error| error.to_string())?;
+                    editor.update(|state| state.synchronize_controlled_value(text));
+                    let editor_value = editor.get();
+                    let (start, end) = selection_range(&editor_value, text);
+                    if self.focused_text_field.as_ref() == Some(&node.identity) && start < end {
+                        let left = self.measure_text(&text[..start], theme.body_font_size).0;
+                        let selected = self
+                            .measure_text(&text[start..end], theme.body_font_size)
+                            .0
+                            .max(1.0);
+                        let line_height = theme.body_font_size * 1.35;
+                        let line_top = y + (bounds.size.height - line_height) * 0.5;
+                        let rect = Rect::new(
+                            f64::from(x + 1.0 + left),
+                            f64::from(line_top),
+                            f64::from(x + 1.0 + left + selected),
+                            f64::from(line_top + line_height),
+                        );
+                        scene.fill(
+                            Fill::NonZero,
+                            Affine::IDENTITY,
+                            theme.selection,
+                            None,
+                            &rect,
+                        );
+                    }
+                    self.text_field_bounds.push(TextFieldBounds {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        value: text.clone(),
+                        multiline: false,
+                        editable: false,
+                        password: false,
+                        allow_reveal: false,
+                        font_size: theme.body_font_size,
+                        editor,
+                        x: x - 11.0,
+                        y,
+                        width: bounds.size.width + 22.0,
+                        height: bounds.size.height,
+                        clips: self.active_clips.clone(),
+                    });
+                    self.focus_order.push(FocusTarget {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        is_text_field: true,
+                        is_slider: false,
+                        is_split_pane: false,
+                        is_drag_source: false,
+                        is_timeline: false,
+                    });
+                }
+                if table_cell && !self.preserve_interaction_metadata {
+                    self.table_cell_bounds.push(TableCellBounds {
+                        identity: node.identity.clone(),
+                        x,
+                        y,
+                        width: bounds.size.width,
+                        height: bounds.size.height,
+                    });
+                    self.focus_order.push(FocusTarget {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        is_text_field: false,
+                        is_slider: false,
+                        is_split_pane: false,
+                        is_drag_source: false,
+                        is_timeline: false,
+                    });
+                }
+                if let ViewKind::TextWeighted { weight, .. } = &node.kind {
+                    let style = match *weight {
+                        TextWeight::Regular => TextSpanStyle::Plain,
+                        TextWeight::Medium => TextSpanStyle::Medium,
+                        TextWeight::Semibold => TextSpanStyle::Semibold,
+                        TextWeight::Bold => TextSpanStyle::Strong,
+                    };
+                    self.draw_styled_text_with_scroll(
+                        scene,
+                        &[TextSpan {
+                            text: text.clone(),
+                            style,
+                            role: None,
+                            target: None,
+                            letter_spacing: None,
+                            font_family: None,
+                            font_scale_per_mille: None,
+                        }],
+                        x + 1.0,
+                        y,
+                        bounds.size.width,
+                        bounds.size.height,
+                        font_size,
+                        color,
+                        Wrap::WordOrGlyph,
+                        Scroll::default(),
+                        None,
+                        Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+                            bounds.size.height * self.scale_factor,
+                        ))),
+                    );
+                } else {
+                    self.draw_text(
+                        scene,
+                        text,
+                        x + 1.0,
+                        y,
+                        bounds.size.width,
+                        bounds.size.height,
+                        font_size,
+                        color,
+                        if selectable || bounds.size.width <= font_size * 4.0 {
+                            Wrap::None
+                        } else {
+                            Wrap::WordOrGlyph
+                        },
+                    );
+                }
+                if table_cell && self.focused_button.as_ref() == Some(&node.identity) {
+                    paint_table_cell_focus_ring(
+                        scene,
+                        x,
+                        y,
+                        bounds.size.width,
+                        bounds.size.height,
+                        theme.focus_ring,
+                    );
+                }
+                Ok(true)
+            }
+            ViewKind::ProgressBar { value } => {
+                let width = bounds.size.width.max(0.0);
+                let height = bounds.size.height.max(1.0);
+                let radius = f64::from(height.min(width) / 2.0);
+                let track = RoundedRect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + width),
+                    f64::from(y + height),
+                    radius,
+                );
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    theme.secondary_button,
+                    None,
+                    &track,
+                );
+                let fill_width = width * f32::from((*value).min(100)) / 100.0;
+                if fill_width > 0.0 {
+                    let fill = RoundedRect::new(
+                        f64::from(x),
+                        f64::from(y),
+                        f64::from(x + fill_width),
+                        f64::from(y + height),
+                        f64::from(height.min(fill_width) / 2.0),
+                    );
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &fill);
+                }
+                Ok(true)
+            }
+            _ => Ok(false),
+        }
+    }
+}
