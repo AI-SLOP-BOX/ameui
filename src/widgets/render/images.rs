@@ -7,7 +7,7 @@ impl WidgetRenderer {
         node: &ViewNode,
         x: f32,
         y: f32,
-        bounds: &taffy::Layout,
+        bounds: &crate::layout::LayoutBox,
         assets: &AssetStore,
         theme: &Theme,
     ) -> Result<(), String> {
