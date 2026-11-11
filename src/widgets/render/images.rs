@@ -1,0 +1,150 @@
+use super::*;
+
+impl WidgetRenderer {
+    pub(super) fn paint_image_or_svg(
+        &mut self,
+        scene: &mut Scene,
+        node: &ViewNode,
+        x: f32,
+        y: f32,
+        bounds: &taffy::Layout,
+        assets: &AssetStore,
+        theme: &Theme,
+    ) -> Result<(), String> {
+        match &node.kind {
+            ViewKind::Svg {
+                source,
+                width,
+                height,
+                fit,
+            } => {
+                let scale = self.scale_factor;
+                let pixel_width = ((*width as f32 * scale).ceil() as u32).max(1);
+                let pixel_height = ((*height as f32 * scale).ceil() as u32).max(1);
+                let image =
+                    self.svg_rasterizer
+                        .rasterize(source, pixel_width, pixel_height, *fit)?;
+                let transform = Affine::translate((f64::from(x), f64::from(y)))
+                    * Affine::scale(1.0 / f64::from(scale));
+                scene.draw_image(&ImageBrush::new(image), transform);
+            }
+            ViewKind::Image {
+                source,
+                width,
+                height,
+                fit,
+            } => {
+                let scale = self.scale_factor;
+                let pixel_width = ((*width as f32 * scale).ceil() as u32).max(1);
+                let pixel_height = ((*height as f32 * scale).ceil() as u32).max(1);
+                let animated = self.image_decoder.decode_animated_frame(
+                    source,
+                    pixel_width,
+                    pixel_height,
+                    *fit,
+                )?;
+                let image = if let Some(image) = animated {
+                    self.active_animated_images = true;
+                    image
+                } else {
+                    self.image_decoder
+                        .decode(source, pixel_width, pixel_height, *fit)?
+                };
+                let transform = Affine::translate((f64::from(x), f64::from(y)))
+                    * Affine::scale(1.0 / f64::from(scale));
+                scene.draw_image(&ImageBrush::new(image), transform);
+            }
+            ViewKind::AssetImage {
+                asset_id,
+                revision,
+                width,
+                height,
+                fit,
+            } => {
+                let key = AssetKey {
+                    id: asset_id.clone(),
+                    revision: *revision,
+                };
+                match assets.get(&key) {
+                    Some(Ok(asset)) => {
+                        let pixel_width =
+                            ((*width as f32 * self.scale_factor).ceil() as u32).max(1);
+                        let pixel_height =
+                            ((*height as f32 * self.scale_factor).ceil() as u32).max(1);
+                        let render_key = AssetRenderKey {
+                            asset: key,
+                            width: pixel_width,
+                            height: pixel_height,
+                            fit: *fit,
+                        };
+                        if let Some(image) = self.asset_images.get(&render_key) {
+                            self.asset_image_order
+                                .retain(|existing| existing != &render_key);
+                            self.asset_image_order.push_back(render_key.clone());
+                            let transform = Affine::translate((f64::from(x), f64::from(y)))
+                                * Affine::scale(1.0 / f64::from(self.scale_factor));
+                            scene.draw_image(&ImageBrush::new(image.clone()), transform);
+                        } else {
+                            if !self.asset_decode_in_flight.contains(&render_key)
+                                && !self.asset_decode_failures.contains(&render_key)
+                                && self.asset_decode_in_flight.len() < 4
+                            {
+                                self.asset_decode_in_flight.insert(render_key.clone());
+                                let sender = self.asset_decode_sender.clone();
+                                let wake = state_context.clone();
+                                let asset = asset.clone();
+                                let asset_key = render_key.asset.clone();
+                                let worker_key = render_key.clone();
+                                let job = Box::new(move || {
+                                    let result = decode_asset_data(
+                                        &asset,
+                                        worker_key.width,
+                                        worker_key.height,
+                                        worker_key.fit,
+                                    );
+                                    if sender.send((worker_key, result)).is_ok() {
+                                        wake.asset_ready(asset_key);
+                                    }
+                                });
+                                if self.asset_decode_pool.submit(job).is_err() {
+                                    self.asset_decode_in_flight.remove(&render_key);
+                                    self.asset_decode_failures.insert(render_key.clone());
+                                }
+                            }
+                            if self.asset_decode_failures.contains(&render_key) {
+                                paint_asset_error(
+                                    scene,
+                                    x,
+                                    y,
+                                    *width as f32,
+                                    *height as f32,
+                                    theme,
+                                );
+                            } else {
+                                paint_asset_placeholder(
+                                    scene,
+                                    x,
+                                    y,
+                                    *width as f32,
+                                    *height as f32,
+                                    theme,
+                                );
+                            }
+                        }
+                    }
+                    Some(Err(_)) => {
+                        paint_asset_error(scene, x, y, *width as f32, *height as f32, theme)
+                    }
+                    None => {
+                        if self.requested_assets.insert(key.clone()) {
+                            self.pending_asset_requests.push(key);
+                        }
+                        paint_asset_placeholder(scene, x, y, *width as f32, *height as f32, theme);
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
