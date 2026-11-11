@@ -1,0 +1,330 @@
+use super::*;
+
+impl WidgetRenderer {
+    pub fn adjust_focused_timeline(
+        &mut self,
+        states: &mut ViewStateStore,
+        direction: f64,
+        coarse: bool,
+    ) -> Option<(ViewId, f64)> {
+        let identity = self.focused_timeline.as_ref()?.clone();
+        let index = self
+            .timeline_bounds
+            .iter()
+            .position(|bounds| bounds.identity == identity)?;
+        let (id, duration, width, playhead, bounds_zoom, bounds_offset, header_indent, bounds_axis) = {
+            let bounds = self.timeline_bounds.get(index)?;
+            if bounds.disabled {
+                return None;
+            }
+            (
+                bounds.id,
+                bounds.duration,
+                bounds.width,
+                bounds.playhead,
+                bounds.zoom,
+                bounds.offset,
+                bounds.header_indent,
+                bounds.axis,
+            )
+        };
+        let timeline_w = (width - header_indent).max(0.0);
+        let navigation = self.timeline_navigation(
+            states,
+            &identity,
+            duration,
+            timeline_w,
+            bounds_zoom,
+            bounds_offset,
+        );
+        // One keyboard step is one rendered ruler subdivision, or a whole major
+        // bar/tick with the coarse modifier.
+        let (_, min_major_px) = self.timeline_ruler_metrics();
+        let (major, minor) = match bounds_axis {
+            crate::view::TimelineTimeAxis::Beats {
+                bpm,
+                numerator,
+                denominator,
+            } => {
+                let sec_per_beat = 60.0 / bpm.max(1.0);
+                let sec_per_measure =
+                    sec_per_beat * (numerator as f64) * (4.0 / denominator as f64);
+                let px_per_measure = sec_per_measure * f64::from(navigation.zoom);
+                let measures_step = if px_per_measure >= min_major_px {
+                    1.0
+                } else {
+                    (min_major_px / px_per_measure.max(1.0)).ceil()
+                };
+                let major_step = sec_per_measure * measures_step;
+                let beat_step = if px_per_measure >= min_major_px * 2.0 {
+                    sec_per_beat
+                } else {
+                    major_step
+                };
+                (major_step, beat_step)
+            }
+            crate::view::TimelineTimeAxis::BeatsDomain {
+                numerator,
+                denominator,
+            } => timeline_beat_domain_steps(navigation.zoom, min_major_px, numerator, denominator),
+            crate::view::TimelineTimeAxis::Seconds => {
+                let step = timeline_major_tick_step(navigation.zoom, min_major_px);
+                (step, step / 5.0)
+            }
+        };
+        let step = if coarse { major } else { minor };
+        let next = (playhead + direction.signum() * step).clamp(0.0, duration);
+        if next == playhead {
+            return None;
+        }
+        // Keep the playhead inside the visible window: scroll minimally when
+        // a step crosses an edge, leaving the offset alone otherwise.
+        let visible = f64::from(timeline_w) / f64::from(navigation.zoom);
+        let max_offset = (duration - visible).max(0.0);
+        let offset = if next < navigation.offset {
+            next
+        } else if next > navigation.offset + visible {
+            next - visible
+        } else {
+            navigation.offset
+        }
+        .clamp(0.0, max_offset);
+        if offset != navigation.offset
+            && let Ok(motion) = states
+                .state_for(&identity, crate::view::TimelineNavigation::default())
+                .map_err(|error| error.to_string())
+        {
+            motion.set(crate::view::TimelineNavigation {
+                zoom: navigation.zoom,
+                offset,
+            });
+        }
+        if let Some(bounds) = self.timeline_bounds.get_mut(index) {
+            bounds.playhead = next;
+        }
+        self.invalidate_paint_cache();
+        Some((id, next))
+    }
+
+    pub fn adjust_focused_slider(&mut self, direction: f32, coarse: bool) -> Option<(ViewId, f32)> {
+        let identity = self.focused_slider.as_ref()?;
+        let index = self.slider_identity_index.index_of(
+            self.slider_bounds.len(),
+            |index| self.slider_bounds[index].identity.clone(),
+            identity,
+        )?;
+        let bounds = self
+            .slider_bounds
+            .get_mut(index)
+            .filter(|bounds| !bounds.disabled)?;
+        let step = (bounds.max - bounds.min) * if coarse { 0.1 } else { 0.01 };
+        let value = (bounds.value + step * direction.signum()).clamp(bounds.min, bounds.max);
+        if value == bounds.value {
+            return None;
+        }
+        bounds.value = value;
+        Some((bounds.id, value))
+    }
+
+    /// Returns the topmost button containing a point in logical pixels.
+    /// The mutable borrow is needed because the first query after a rendered
+    /// layout lazily prepares the spatial index.
+    pub fn button_at(&mut self, x: f64, y: f64) -> Option<ViewId> {
+        let index = self
+            .button_hit_index
+            .candidates(&self.button_bounds, x, y)
+            .into_iter()
+            .rev()
+            .find(|index| {
+                self.button_bounds
+                    .get(*index)
+                    .is_some_and(|bounds| !bounds.disabled && contains(bounds, x, y))
+            })?;
+        self.button_bounds.get(index).map(|bounds| bounds.id)
+    }
+
+    /// Returns a button's logical-pixel rectangle from the most recent layout.
+    pub fn button_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
+        self.button_bounds
+            .iter()
+            .find(|bounds| bounds.id == id)
+            .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+    }
+
+    /// Returns the focused built-in button and its logical-pixel rectangle.
+    /// Returns focused button geometry using the lazy identity index.
+    /// A mutable borrow is needed when this frame has not built the index yet.
+    pub fn focused_button_bounds(&mut self) -> Option<(ViewId, [f32; 4])> {
+        let identity = self.focused_button.as_ref()?;
+        let index = self
+            .button_hit_index
+            .index_of(&self.button_bounds, identity)?;
+        let bounds = self.button_bounds.get(index)?;
+        Some((bounds.id, [bounds.x, bounds.y, bounds.width, bounds.height]))
+    }
+
+    /// Builds a portable selection intent for a selectable button at a point.
+    pub fn selection_action_at(
+        &mut self,
+        x: f64,
+        y: f64,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> Option<(ViewId, crate::event::ActionValue)> {
+        let selection_index = self
+            .selection_hit_index
+            .candidates(
+                self.selection_bounds.len(),
+                |index| {
+                    let bounds = &self.selection_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .find(|index| {
+                self.selection_bounds
+                    .get(*index)
+                    .is_some_and(|bounds| contains_selection(bounds, x, y))
+            });
+        if let Some(bounds) = selection_index.and_then(|index| self.selection_bounds.get(index)) {
+            let id = bounds.id;
+            let group = bounds.group.clone();
+            let key = bounds.key.clone();
+            return self.selection_action_for_data(id, group, key, modifiers, platform);
+        }
+        let id = self
+            .button_hit_index
+            .candidates(&self.button_bounds, x, y)
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.button_bounds.get(index))
+            .find(|bounds| {
+                !bounds.disabled
+                    && bounds.selection_group.is_some()
+                    && bounds.selection_key.is_some()
+                    && contains(bounds, x, y)
+            })?
+            .id;
+        self.selection_action_for(id, modifiers, platform)
+    }
+
+    pub fn selection_action_for(
+        &mut self,
+        id: ViewId,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> Option<(ViewId, crate::event::ActionValue)> {
+        let index = self
+            .button_hit_index
+            .index_for_id(&self.button_bounds, id)?;
+        let bounds = self.button_bounds.get(index)?;
+        if bounds.disabled || bounds.selection_group.is_none() {
+            return None;
+        }
+        let group = bounds.selection_group.clone()?;
+        let key = bounds.selection_key.clone()?;
+        self.selection_action_for_data(id, group, key, modifiers, platform)
+    }
+
+    fn selection_action_for_data(
+        &mut self,
+        id: ViewId,
+        group: String,
+        key: String,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> Option<(ViewId, crate::event::ActionValue)> {
+        let (mode, anchor_key) = if modifiers.shift {
+            (
+                crate::event::SelectionMode::Extend,
+                self.selection_anchors
+                    .get(&group)
+                    .cloned()
+                    .or_else(|| Some(key.clone())),
+            )
+        } else if platform.is_primary_modifier(modifiers) {
+            self.selection_anchors.insert(group.clone(), key.clone());
+            (crate::event::SelectionMode::Toggle, None)
+        } else {
+            self.selection_anchors.insert(group.clone(), key.clone());
+            (crate::event::SelectionMode::Replace, None)
+        };
+        Some((
+            id,
+            crate::event::ActionValue::Selection {
+                group,
+                key,
+                mode,
+                anchor_key,
+            },
+        ))
+    }
+
+    /// Returns a slider's logical-pixel rectangle from the latest layout.
+    /// A color picker's bounds in logical coordinates: `[x, y, width, height]`.
+    pub fn color_picker_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
+        self.color_picker_bounds
+            .iter()
+            .find(|bounds| bounds.id == id)
+            .map(|bounds| {
+                [
+                    bounds.area_x,
+                    bounds.area_y,
+                    bounds.area_width,
+                    bounds.area_height,
+                ]
+            })
+    }
+
+    pub fn slider_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
+        self.slider_bounds
+            .iter()
+            .find(|bounds| bounds.id == id)
+            .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+    }
+
+    pub fn last_frame_stages(&self) -> FrameStages {
+        self.last_frame_stages
+    }
+
+    pub fn interactive_center(&mut self, id: ViewId) -> Option<(f64, f64)> {
+        let center = if let Some(bounds) = self.selection_bounds.iter().find(|b| b.id == id) {
+            visible_interaction_center(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.height,
+                &bounds.clips,
+            )
+        } else {
+            let bounds = self
+                .button_bounds
+                .iter()
+                .find(|bounds| bounds.id == id && !bounds.disabled)?;
+            visible_interaction_center(
+                bounds.x,
+                bounds.y,
+                bounds.width,
+                bounds.height,
+                &bounds.clips,
+            )
+        }?;
+
+        let topmost_selection = self
+            .selection_bounds
+            .iter()
+            .rev()
+            .find(|bounds| contains_selection(bounds, center.0, center.1))
+            .map(|bounds| bounds.id);
+        if topmost_selection == Some(id) {
+            return Some(center);
+        }
+        if topmost_selection.is_none() && self.button_at(center.0, center.1) == Some(id) {
+            return Some(center);
+        }
+        None
+    }
+}
