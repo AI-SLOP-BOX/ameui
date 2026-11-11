@@ -99,28 +99,28 @@ pub(crate) const CURVE_EDITOR_DEFAULT_HEIGHT: f32 = 160.0;
 pub(crate) const CURVE_EDITOR_MIN_HEIGHT: f32 = 96.0;
 /// Interaction geometry for a curve editor slot.
 #[derive(Clone)]
-struct CurveEditorBounds {
-    id: ViewId,
-    identity: crate::view::NodePath,
-    points: Vec<crate::view::CurvePoint>,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    clips: Vec<ClipBounds>,
+pub(crate) struct CurveEditorBounds {
+    pub(crate) id: ViewId,
+    pub(crate) identity: crate::view::NodePath,
+    pub(crate) points: Vec<crate::view::CurvePoint>,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) clips: Vec<ClipBounds>,
 }
 /// Interaction geometry for a gradient picker slot.
 #[derive(Clone)]
-struct GradientPickerBounds {
-    id: ViewId,
-    identity: crate::view::NodePath,
-    angle: u16,
-    stops: Vec<crate::view::GradientStop>,
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-    clips: Vec<ClipBounds>,
+pub(crate) struct GradientPickerBounds {
+    pub(crate) id: ViewId,
+    pub(crate) identity: crate::view::NodePath,
+    pub(crate) angle: u16,
+    pub(crate) stops: Vec<crate::view::GradientStop>,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) clips: Vec<ClipBounds>,
 }
 
 /// Layout constants for the font picker rows.
