@@ -476,6 +476,12 @@ impl std::error::Error for UnsupportedViewTreeVersion {}
 
 #[path = "view/builder.rs"]
 mod builder;
+#[path = "view/leaves.rs"]
+mod leaves;
+#[path = "view/validate.rs"]
+mod validate;
+#[path = "view/validate_details.rs"]
+mod validate_details;
 
 pub use constructors::*;
 pub use controls::*;
