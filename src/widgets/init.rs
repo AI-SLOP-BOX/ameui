@@ -1,0 +1,459 @@
+use super::*;
+
+impl Default for WidgetRenderer {
+    fn default() -> Self {
+        let (asset_decode_sender, asset_decode_receiver) = mpsc::channel();
+        let asset_decode_pool = AssetDecodePool::new(4);
+        Self {
+            theme: Theme::default(),
+            font_family: None,
+            font_profile: None,
+            max_content_width: Some(1240.0),
+            font_system: FontSystem::new(),
+            swash_cache: SwashCache::new(),
+            parley_font_cx: parley::FontContext::default(),
+            parley_layout_cx: parley::LayoutContext::new(),
+            button_bounds: Vec::new(),
+            card_bounds: Vec::new(),
+            button_hit_index: ButtonHitIndex::default(),
+            text_field_hit_index: RectHitIndex::default(),
+            scroll_hit_index: RectHitIndex::default(),
+            overlay_hit_index: RectHitIndex::default(),
+            split_pane_hit_index: RectHitIndex::default(),
+            split_pane_identity_index: IdentityIndex::default(),
+            scroll_identity_index: IdentityIndex::default(),
+            drag_source_hit_index: RectHitIndex::default(),
+            drag_source_identity_index: IdentityIndex::default(),
+            drop_target_hit_index: RectHitIndex::default(),
+            drop_target_identity_index: IdentityIndex::default(),
+            text_field_identity_index: IdentityIndex::default(),
+            inspector_hit_index: RectHitIndex::default(),
+            canvas_hit_index: RectHitIndex::default(),
+            canvas_by_id: HashMap::new(),
+            slider_hit_index: RectHitIndex::default(),
+            slider_identity_index: IdentityIndex::default(),
+            date_picker_hit_index: RectHitIndex::default(),
+            stepper_hit_index: RectHitIndex::default(),
+            pagination_hit_index: RectHitIndex::default(),
+            color_picker_hit_index: RectHitIndex::default(),
+            color_picker_identity_index: IdentityIndex::default(),
+            select_hit_index: RectHitIndex::default(),
+            select_identity_index: IdentityIndex::default(),
+            selection_hit_index: RectHitIndex::default(),
+            hovered_button_identities: HashSet::new(),
+            hovered_card: None,
+            hover_action_bounds: Vec::new(),
+            active_hover_actions: HashMap::new(),
+            pending_hover_actions: Vec::new(),
+            card_hover_tweens: HashMap::new(),
+            hovered_rating_values: HashMap::new(),
+            rating_drag_group: None,
+            rating_drag_value: None,
+            tooltip_hover_since: None,
+            visible_tooltip: None,
+            overlay_dismiss_bounds: Vec::new(),
+            pending_overlay_dismiss: None,
+            modal_focus_returns: Vec::new(),
+            painted_modal_paths: Vec::new(),
+            slider_bounds: Vec::new(),
+            color_picker_bounds: Vec::new(),
+            accordion_expanded: HashMap::new(),
+            stepper_bounds: Vec::new(),
+            timeline_bounds: Vec::new(),
+            active_timeline: None,
+            last_timeline_press: None,
+            date_picker_bounds: Vec::new(),
+            accordion_bounds: Vec::new(),
+            pagination_bounds: Vec::new(),
+            select_bounds: Vec::new(),
+            context_menu_bounds: Vec::new(),
+            palette_bounds: Vec::new(),
+            font_picker_bounds: Vec::new(),
+            gradient_picker_bounds: Vec::new(),
+            active_gradient_drag: None,
+            curve_editor_bounds: Vec::new(),
+            active_curve_drag: None,
+            font_picker_cache: None,
+            select_search_query: String::new(),
+            select_menu_cursor: 0,
+            active_palette: None,
+            palette_preedit: String::new(),
+            virtual_row_heights: HashMap::new(),
+            canvas_bounds: Vec::new(),
+            canvas_scene_cache: HashMap::new(),
+            canvas_scenes_reused: 0,
+            selection_bounds: Vec::new(),
+            table_cell_bounds: Vec::new(),
+            table_virtual_list_paths: HashSet::new(),
+            table_cell_paths: HashSet::new(),
+            split_pane_bounds: Vec::new(),
+            active_split_pane: None,
+            split_pane_drag_origin: None,
+            split_pane_tweens: HashMap::new(),
+            opacity_tweens: HashMap::new(),
+            scale_tweens: HashMap::new(),
+            frame_tweens: HashMap::new(),
+            drag_source_bounds: Vec::new(),
+            drop_target_bounds: Vec::new(),
+            pending_pointer_drag: None,
+            external_file_drag: None,
+            keyboard_drag: None,
+            open_select: None,
+            open_context_menu: None,
+            select_menu_scroll: 0,
+            text_field_bounds: Vec::new(),
+            focus_order: Vec::new(),
+            scroll_bounds: Vec::new(),
+            pending_virtual_navigation: None,
+            active_clips: Vec::new(),
+            inspector_enabled: false,
+            accessibility_enabled: false,
+            inspector_nodes: Vec::new(),
+            inspector_pointer: None,
+            paint_transform: Affine::IDENTITY,
+            last_frame_stages: FrameStages::default(),
+            pointer_position: None,
+            inspector_hovered: None,
+            inspector_selected: None,
+            inspector_scroll: 0,
+            inspector_panel: None,
+            inspector_visible_rows: Vec::new(),
+            active_scroll_paths: Vec::new(),
+            scale_factor: 1.0,
+            viewport_insets: crate::view::EdgeInsets::default(),
+            followup_redraw_requested: false,
+            text_wrap_width: 1.0,
+            text_measurements: HashMap::new(),
+            text_measurement_order: VecDeque::new(),
+            text_measurement_cache_bytes: 0,
+            text_buffers: HashMap::new(),
+            text_buffer_recency: HashMap::new(),
+            text_buffer_clock: 0,
+            text_images: HashMap::new(),
+            text_image_cache_bytes: 0,
+            text_image_recency: HashMap::new(),
+            text_image_clock: 0,
+            focused_text_field: None,
+            caret_visible: true,
+            focused_button: None,
+            focused_slider: None,
+            focused_timeline: None,
+            focused_split_pane: None,
+            focused_drag_source: None,
+            pressed_button: None,
+            active_slider: None,
+            slider_drag_origin: None,
+            active_color_picker: None,
+            keyboard_pressed_button: None,
+            layout_nodes: HashMap::new(),
+            retained_layout_nodes: HashMap::new(),
+            layout_walk_generation: 0,
+            virtual_ranges: HashMap::new(),
+            last_virtual_ranges: HashMap::new(),
+            requested_virtual_ranges: HashMap::new(),
+            virtual_content_nodes: HashMap::new(),
+            virtual_leading_nodes: HashMap::new(),
+            virtual_trailing_nodes: HashMap::new(),
+            layout_tree: LayoutTree::new(),
+            layout_tree_valid: true,
+            layout_shell: None,
+            layout_root: None,
+            cached_scene: Scene::new(),
+            scene_cache_valid: false,
+            last_painted_tree: None,
+            last_painted_viewport: None,
+            last_painted_scale_bits: None,
+            last_painted_theme: None,
+            svg_rasterizer: SvgRasterizer::default(),
+            image_decoder: ImageDecoder::default(),
+            active_animated_images: false,
+            requested_assets: HashSet::new(),
+            pending_asset_requests: Vec::new(),
+            asset_decode_sender,
+            asset_decode_receiver,
+            asset_decode_pool,
+            asset_images: HashMap::new(),
+            asset_image_order: VecDeque::new(),
+            asset_image_bytes: 0,
+            asset_decode_in_flight: HashSet::new(),
+            asset_decode_failures: HashSet::new(),
+            cacheable_scene_paths: HashSet::new(),
+            active_asset_keys: Arc::new(HashSet::new()),
+            node_scene_cache: HashMap::new(),
+            node_scene_recency: HashMap::new(),
+            node_scene_clock: 0,
+            #[cfg(test)]
+            retained_scene_hits: 0,
+            asset_only_invalidation: false,
+            preserve_interaction_metadata: false,
+            last_scroll_event: None,
+            scroll_axis_lock: None,
+            last_drag_autoscroll_tick: None,
+            last_animation_tick: None,
+            animation_time_override: None,
+            full_bleed: false,
+            scroll_physics: crate::platform::ScrollPhysics::current().normalized(),
+            selection_anchors: HashMap::new(),
+        }
+    }
+}
+
+/// Upper bound on cached canvas scenes so hostile trees cannot balloon memory.
+const MAX_CACHED_CANVAS_SCENES: usize = 64;
+
+/// A canvas dispatch that never draws and always reports dirty, used by the
+/// no-canvas entry point.
+struct NoCanvasDispatch;
+
+impl crate::app::CanvasSlotDispatch for NoCanvasDispatch {
+    fn draw(&mut self, _: &str, _: &mut vello::Scene, _: crate::app::CanvasBounds) {}
+}
+
+impl WidgetRenderer {
+    pub fn set_full_bleed(&mut self, full_bleed: bool) {
+        if self.full_bleed != full_bleed {
+            self.full_bleed = full_bleed;
+            // The mode changes available layout bounds and paint origin; a
+            // retained layout from the previous mode would preserve stale
+            // offsets until some unrelated resize or tree change occurs.
+            self.layout_tree_valid = false;
+            self.invalidate_paint_cache();
+        }
+    }
+
+    pub(crate) fn set_viewport_insets(&mut self, insets: crate::view::EdgeInsets) {
+        let insets = crate::view::EdgeInsets {
+            top: insets.top.min(32768),
+            right: insets.right.min(32768),
+            bottom: insets.bottom.min(32768),
+            left: insets.left.min(32768),
+        };
+        if self.viewport_insets != insets {
+            self.viewport_insets = insets;
+            self.last_painted_viewport = None;
+            self.invalidate_paint_cache();
+        }
+    }
+
+    pub(crate) fn take_followup_redraw_request(&mut self) -> bool {
+        std::mem::take(&mut self.followup_redraw_requested)
+    }
+
+    pub(crate) fn cursor_icon_at(&mut self, x: f64, y: f64) -> winit::window::CursorIcon {
+        if let Some(identity) = &self.active_split_pane
+            && let Some(index) = self.split_pane_identity_index.index_of(
+                self.split_pane_bounds.len(),
+                |index| self.split_pane_bounds[index].identity.clone(),
+                identity,
+            )
+            && let Some(bounds) = self.split_pane_bounds.get(index)
+        {
+            return if bounds.axis == crate::view::StackAxis::Horizontal {
+                winit::window::CursorIcon::EwResize
+            } else {
+                winit::window::CursorIcon::NsResize
+            };
+        }
+        if self.active_slider.is_some() {
+            return winit::window::CursorIcon::EwResize;
+        }
+        if self.pointer_drag_active() {
+            return winit::window::CursorIcon::Grabbing;
+        }
+        let split = self
+            .split_pane_hit_index
+            .candidates(
+                self.split_pane_bounds.len(),
+                |index| {
+                    let bounds = &self.split_pane_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.split_pane_bounds.get(index))
+            .find(|bounds| split_divider_contains(bounds, x, y));
+        if let Some(bounds) = split {
+            return if bounds.axis == crate::view::StackAxis::Horizontal {
+                winit::window::CursorIcon::EwResize
+            } else {
+                winit::window::CursorIcon::NsResize
+            };
+        }
+        let text_field_hovered = self
+            .text_field_hit_index
+            .candidates(
+                self.text_field_bounds.len(),
+                |index| {
+                    let bounds = &self.text_field_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.text_field_bounds.get(index))
+            .any(|bounds| bounds.editable && contains_field(bounds, x, y));
+        if text_field_hovered {
+            return winit::window::CursorIcon::Text;
+        }
+        let button_hovered = self
+            .button_hit_index
+            .candidates(&self.button_bounds, x, y)
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.button_bounds.get(index))
+            .any(|bounds| !bounds.disabled && contains(bounds, x, y));
+        let select_hovered = self
+            .select_hit_index
+            .candidates(
+                self.select_bounds.len(),
+                |index| {
+                    let bounds = &self.select_bounds[index];
+                    [bounds.x, bounds.y, bounds.width, bounds.height]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.select_bounds.get(index))
+            .any(|bounds| !bounds.disabled && contains_select(bounds, x, y));
+        if button_hovered || select_hovered {
+            return winit::window::CursorIcon::Pointer;
+        }
+        winit::window::CursorIcon::Default
+    }
+
+    /// Return the topmost visible canvas slot under a logical pointer position.
+    /// The mutable borrow allows lazy construction of the current-layout index.
+    pub fn canvas_at(&mut self, x: f64, y: f64) -> Option<(&str, crate::app::CanvasBounds)> {
+        if !x.is_finite() || !y.is_finite() {
+            return None;
+        }
+        let index = self
+            .canvas_hit_index
+            .candidates(
+                self.canvas_bounds.len(),
+                |index| {
+                    let (_, bounds) = &self.canvas_bounds[index];
+                    [
+                        bounds.clip_x,
+                        bounds.clip_y,
+                        bounds.clip_width,
+                        bounds.clip_height,
+                    ]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .find(|index| {
+                self.canvas_bounds.get(*index).is_some_and(|(_, bounds)| {
+                    x >= f64::from(bounds.clip_x)
+                        && y >= f64::from(bounds.clip_y)
+                        && x < f64::from(bounds.clip_x + bounds.clip_width)
+                        && y < f64::from(bounds.clip_y + bounds.clip_height)
+                })
+            })?;
+        self.canvas_bounds
+            .get(index)
+            .map(|(id, bounds)| (id.as_str(), *bounds))
+    }
+
+    /// Find current rendered bounds for a captured canvas identifier.
+    pub fn canvas_bounds(&self, canvas_id: &str) -> Option<crate::app::CanvasBounds> {
+        let index = *self.canvas_by_id.get(canvas_id)?;
+        self.canvas_bounds.get(index).map(|(_, bounds)| *bounds)
+    }
+
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Set the app's scroll feel. Values are bounded to safe runtime ranges.
+    pub fn set_scroll_physics(&mut self, physics: crate::platform::ScrollPhysics) {
+        self.scroll_physics = physics.normalized();
+    }
+
+    /// Set the centered content width cap. `None` lets desktop workspaces use
+    /// every available logical pixel in the native window.
+    pub fn set_max_content_width(&mut self, max_width: Option<f32>) {
+        self.max_content_width = max_width.filter(|width| width.is_finite() && *width > 0.0);
+    }
+
+    /// Set a custom font family for built-in widgets. Passing `None` restores the system default.
+    pub fn set_font_family(&mut self, font_family: Option<impl Into<String>>) {
+        let new_font = font_family.map(Into::into);
+        if self.font_family != new_font {
+            self.font_family = new_font;
+            self.text_measurements.clear();
+            self.text_measurement_order.clear();
+            self.text_measurement_cache_bytes = 0;
+            self.text_buffers.clear();
+            self.text_images.clear();
+            self.text_image_cache_bytes = 0;
+            self.invalidate_paint_cache();
+        }
+    }
+
+    /// Set script-specific family and visual height rules for text shaping.
+    pub fn set_font_profile(&mut self, profile: Option<&crate::font::FontProfile>) {
+        let profile = profile.cloned();
+        if self.font_profile != profile {
+            self.font_profile = profile;
+            self.text_measurements.clear();
+            self.text_measurement_order.clear();
+            self.text_measurement_cache_bytes = 0;
+            self.text_buffers.clear();
+            self.text_images.clear();
+            self.text_image_cache_bytes = 0;
+            self.invalidate_paint_cache();
+        }
+    }
+
+    /// Register an app-owned TTF/OTF file in this renderer's font database.
+    /// Layout and raster caches are cleared because the new face can change
+    /// both glyph selection and measured text dimensions.
+    pub fn load_font_data(&mut self, data: &[u8]) -> Result<usize, String> {
+        if data.is_empty() {
+            return Err("font data is empty".to_owned());
+        }
+        let before = self.font_system.db().faces().count();
+        self.font_system.db_mut().load_font_data(data.to_vec());
+        let font_infos = self
+            .parley_font_cx
+            .collection
+            .register_fonts(data.to_vec().into(), None);
+        let loaded = self.font_system.db().faces().count().saturating_sub(before);
+        if loaded == 0 && font_infos.is_empty() {
+            return Err("font data contains no readable font faces".to_owned());
+        }
+        self.text_measurements.clear();
+        self.text_measurement_order.clear();
+        self.text_measurement_cache_bytes = 0;
+        self.text_buffers.clear();
+        self.text_buffer_recency.clear();
+        self.text_images.clear();
+        self.text_image_recency.clear();
+        self.text_image_cache_bytes = 0;
+        self.invalidate_paint_cache();
+        Ok(loaded)
+    }
+
+    /// Returns the text attributes using the configured font family.
+    pub fn font_attrs(&self) -> Attrs<'_> {
+        ui_font_attrs_with(self.font_family.as_deref())
+    }
+
+    /// Invalidates the retained widget display list after input or state changes.
+    pub fn invalidate_paint_cache(&mut self) {
+        self.scene_cache_valid = false;
+        self.asset_only_invalidation = false;
+    }
+}
+
