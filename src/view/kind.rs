@@ -1,0 +1,494 @@
+use super::*;
+
+/// A tree node with a transient event ID and a structural state identity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViewNode {
+    /// Preorder ID used to route events in this particular built tree.
+    pub id: ViewId,
+    /// Structural identity used to retain view-local state across rebuilds.
+    pub identity: NodePath,
+    /// Runtime-local state reads performed while this node's declarative expression ran.
+    #[serde(skip)]
+    pub dependencies: Vec<StateId>,
+    pub kind: ViewKind,
+    /// Optional semantic role and spoken text for assistive technologies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accessibility: Option<AccessibilityProperties>,
+    pub children: Vec<ViewNode>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AccessibilityProperties {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<AccessibilityRole>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live: Option<AccessibilityLive>,
+}
+
+/// The accessibility live-region announcement level for dynamic text:
+/// screen readers announce polite updates without interrupting and
+/// assertive updates immediately; `Off` silences announcements.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessibilityLive {
+    Off,
+    Polite,
+    Assertive,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccessibilityRole {
+    Group,
+    Heading,
+    Button,
+    Checkbox,
+    TextField,
+    TextArea,
+    Slider,
+    Select,
+    Image,
+    Status,
+}
+
+/// Transient ID. Use `ViewNode::identity` for state associated with a view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ViewId(pub u64);
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", content = "value", rename_all = "snake_case")]
+#[serde(deny_unknown_fields)]
+pub enum ViewKind {
+    Canvas {
+        canvas_id: String,
+    },
+    DragSource {
+        action_id: String,
+        payload: String,
+    },
+    DropTarget {
+        action_id: String,
+        #[serde(default)]
+        accepts: Vec<DropAccept>,
+        #[serde(default)]
+        preview: DropPreview,
+    },
+    ContextMenu {
+        items: Vec<ContextMenuItem>,
+    },
+    VStack,
+    HStack,
+    Stack {
+        axis: StackAxis,
+        spacing: u32,
+    },
+    AlignedStack {
+        axis: StackAxis,
+        spacing: u32,
+        align_items: CrossAlignment,
+    },
+    Wrap {
+        item_spacing: u32,
+        line_spacing: u32,
+    },
+    ZStack,
+    Positioned {
+        top: Option<u32>,
+        right: Option<u32>,
+        bottom: Option<u32>,
+        left: Option<u32>,
+    },
+    Offset {
+        x: i32,
+        y: i32,
+    },
+    SplitPane {
+        axis: StackAxis,
+        ratio: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animation: Option<AnimationSpec>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    Opacity {
+        opacity: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animation: Option<AnimationSpec>,
+    },
+    Material {
+        spec: MaterialSpec,
+    },
+    PointerLighting {
+        #[serde(default)]
+        enabled: bool,
+    },
+    HoverAction {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        enter_action_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exit_action_id: Option<String>,
+        #[serde(default)]
+        exit_delay_ms: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_group_id: Option<String>,
+    },
+    Scale {
+        factor: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animation: Option<AnimationSpec>,
+    },
+    Grid {
+        columns: u32,
+        spacing: u32,
+    },
+    AdaptiveGrid {
+        spec: AdaptiveGridSpec,
+    },
+    Responsive {
+        breakpoint: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        regular_breakpoint: Option<u32>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        has_compact: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        has_regular: bool,
+    },
+    GridSpan {
+        column: Option<u32>,
+        row: Option<u32>,
+        columns: u32,
+        rows: u32,
+    },
+    VirtualList {
+        height: u32,
+        row_height: u32,
+        overscan: u32,
+        total_count: usize,
+        start_index: usize,
+        source_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        grid: Option<AdaptiveGridSpec>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        variable_height: bool,
+    },
+    Center,
+    Overlay {
+        dismiss_action_id: Option<String>,
+    },
+    Card,
+    CardStyled {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        padding: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        spacing: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_border_color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_duration_ms: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_easing: Option<Easing>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_elevation: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_strength: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hover_scale: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        background_color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        border_color: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        radius: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        border: Option<bool>,
+    },
+    Spacer,
+    ScrollView {
+        height: u32,
+        #[serde(default, skip_serializing_if = "is_false")]
+        auto_height: bool,
+        #[serde(default)]
+        follow_bottom: bool,
+        #[serde(default)]
+        scroll_to: Option<i64>,
+    },
+    SyncScroll {
+        views: Vec<String>,
+        proportional: bool,
+    },
+    HorizontalScrollView {
+        width: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+    },
+    Frame {
+        width: Option<u32>,
+        height: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        animation: Option<AnimationSpec>,
+    },
+    RelativeFrame {
+        height: f32,
+        min_height: Option<u32>,
+        max_height: Option<u32>,
+    },
+    Grow {
+        weight: u32,
+    },
+    TableColumnTrack {
+        index: u32,
+        width: Option<u32>,
+        header: bool,
+    },
+    Aligned {
+        alignment: CrossAlignment,
+    },
+    MaxWidth {
+        width: u32,
+    },
+    LayoutLimits {
+        min_width: Option<u32>,
+        max_width: Option<u32>,
+        min_height: Option<u32>,
+        max_height: Option<u32>,
+    },
+    Padding {
+        insets: EdgeInsets,
+    },
+    ForEach,
+    Conditional {
+        branch: ConditionalBranch,
+    },
+    Text(String),
+    SelectableText(String),
+    Markdown {
+        spans: Vec<TextSpan>,
+    },
+    Title(String),
+    Caption(String),
+    TextSized {
+        text: String,
+        size: u32,
+        role: TextRole,
+    },
+    TextWeighted {
+        text: String,
+        size: u32,
+        role: TextRole,
+        weight: TextWeight,
+    },
+    ProgressBar {
+        value: u8,
+    },
+    Slider {
+        value: f32,
+        min: f32,
+        max: f32,
+        #[serde(default)]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    ColorPicker {
+        color: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    DatePicker {
+        date: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    Stepper {
+        value: f32,
+        step: f32,
+        min: f32,
+        max: f32,
+        #[serde(default)]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    Accordion {
+        header: String,
+        #[serde(default)]
+        expanded: bool,
+    },
+    Pagination {
+        page: i64,
+        total_pages: i64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    Badge {
+        text: String,
+        #[serde(default)]
+        tone: BadgeTone,
+    },
+    Timeline {
+        playhead: f64,
+        duration: f64,
+        height: u32,
+        #[serde(
+            default = "default_timeline_ruler_height",
+            skip_serializing_if = "is_default_ruler_height"
+        )]
+        ruler_height: u32,
+        #[serde(default, skip_serializing_if = "is_zero_u32")]
+        header_indent: u32,
+        #[serde(default, skip_serializing_if = "is_default_axis")]
+        axis: TimelineTimeAxis,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        zoom: Option<f32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        offset: Option<f64>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        markers: Vec<TimelineMarkerSpec>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        loop_region: Option<(f64, f64)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selection: Option<(f64, f64)>,
+        #[serde(default)]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    Select {
+        selected: String,
+        options: Vec<SelectOption>,
+        #[serde(default)]
+        disabled: bool,
+        // Omit false so existing non-searchable Select trees retain their wire shape.
+        #[serde(default, skip_serializing_if = "is_false")]
+        searchable: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    CommandPalette {
+        commands: Vec<CommandEntry>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        placeholder: Option<String>,
+    },
+    Diff {
+        rows: Vec<DiffRow>,
+        #[serde(default)]
+        mode: DiffMode,
+    },
+    FontPicker {
+        selected: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    GradientPicker {
+        angle: u16,
+        stops: Vec<GradientStop>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    CurveEditor {
+        points: Vec<CurvePoint>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    Svg {
+        source: String,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    },
+    Image {
+        source: String,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    },
+    AssetImage {
+        asset_id: String,
+        revision: u64,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    },
+    Button {
+        label: String,
+        /// Optional built-in Ame icon rendered beside (or instead of) the label.
+        /// When the label equals the icon name the button is icon-only and the
+        /// label doubles as the accessible name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        icon_name: Option<String>,
+        tone: ButtonTone,
+        size: ButtonSize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tooltip: Option<String>,
+        #[serde(default)]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        loading: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_value: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selection_group: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selection_key: Option<String>,
+        #[serde(default)]
+        selected: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sort_field_binding: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sort_descending_binding: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        swatch_color: Option<String>,
+    },
+    SelectionItem {
+        group: String,
+        key: String,
+        action_id: String,
+        selected: bool,
+    },
+    Checkbox {
+        label: String,
+        checked: bool,
+        #[serde(default)]
+        indeterminate: bool,
+        #[serde(default)]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
+    TextField {
+        value: String,
+        placeholder: String,
+        invalid: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        password: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
+        allow_reveal: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        change_action_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        submit_action_id: Option<String>,
+    },
+    TextArea {
+        value: String,
+        placeholder: String,
+        height: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        change_action_id: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        submit_action_id: Option<String>,
+    },
+}
+
+

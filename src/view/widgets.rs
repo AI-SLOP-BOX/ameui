@@ -1,0 +1,521 @@
+use super::*;
+
+/// A Rust button declaration. Its callback stays outside the shared UI tree.
+pub struct ButtonView {
+    pub(crate) label: String,
+    pub(crate) icon_name: Option<String>,
+    pub(crate) content: Option<Box<View>>,
+    pub(crate) tone: ButtonTone,
+    pub(crate) size: ButtonSize,
+    pub(crate) tooltip: Option<String>,
+    pub(crate) disabled: bool,
+    pub(crate) loading: bool,
+    pub(crate) action_id: Option<String>,
+    pub(crate) action_value: Option<String>,
+    pub(crate) selection_group: Option<String>,
+    pub(crate) selection_key: Option<String>,
+    pub(crate) selected: bool,
+    pub(crate) sort_field_binding: Option<String>,
+    pub(crate) sort_descending_binding: Option<String>,
+    pub(crate) swatch_color: Option<String>,
+    pub(crate) on_press: Option<Box<dyn FnMut(PressEvent)>>,
+}
+
+/// A numeric field with −/+ buttons bound to a Float state.
+pub struct StepperView {
+    pub(crate) value: f32,
+    pub(crate) step: f32,
+    pub(crate) min: f32,
+    pub(crate) max: f32,
+    pub(crate) disabled: bool,
+    pub(crate) action_id: Option<String>,
+    pub(crate) on_change: Option<Box<dyn FnMut(f32)>>,
+}
+
+impl StepperView {
+    pub fn new(value: f32, step: f32, min: f32, max: f32) -> Self {
+        Self {
+            value,
+            step: if step.is_finite() && step > 0.0 {
+                step
+            } else {
+                1.0
+            },
+            min: min.min(max),
+            max,
+            disabled: false,
+            action_id: None,
+            on_change: None,
+        }
+    }
+
+    /// Names the change action in the language-neutral tree.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    /// Receives each adjusted value while buttons are pressed.
+    pub fn on_change(mut self, action: impl FnMut(f32) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+
+    /// Prevents pointer and keyboard activation while staying visible.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+}
+
+/// Page controls bound to an Int `page` state (1-based) and a total count.
+/// ◀/▶ buttons deliver `page-1`/`page+1` values through the binding-update
+/// pipeline; the indicator shows `page / total`.
+pub struct PaginationView {
+    pub(crate) page: i64,
+    pub(crate) total_pages: i64,
+    pub(crate) action_id: Option<String>,
+}
+
+impl PaginationView {
+    pub fn new(page: i64, total_pages: i64) -> Self {
+        Self {
+            page,
+            total_pages: total_pages.max(1),
+            action_id: None,
+        }
+    }
+
+    /// Names the change action in the language-neutral tree.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+}
+
+/// A collapsible section: clicking the header toggles the body. The open
+/// state is node-scoped, so sibling sections stay independent.
+pub struct AccordionView {
+    pub(crate) header: String,
+    pub(crate) body: Box<View>,
+    pub(crate) expanded: bool,
+}
+
+impl AccordionView {
+    pub fn new(header: impl Into<String>, body: impl Into<View>) -> Self {
+        Self {
+            header: header.into(),
+            body: Box::new(body.into()),
+            expanded: false,
+        }
+    }
+
+    /// Opens the section by default.
+    pub fn expanded(mut self, expanded: bool) -> Self {
+        self.expanded = expanded;
+        self
+    }
+}
+
+
+/// A compact status pill for counts, labels, and states.
+pub struct BadgeView {
+    pub(crate) text: String,
+    pub(crate) tone: BadgeTone,
+}
+
+impl BadgeView {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            tone: BadgeTone::default(),
+        }
+    }
+
+    /// Selects the badge's semantic treatment.
+    pub fn tone(mut self, tone: BadgeTone) -> Self {
+        self.tone = tone;
+        self
+    }
+}
+
+/// A month calendar bound to an ISO `YYYY-MM-DD` String state.
+pub struct DatePickerView {
+    pub(crate) date: String,
+    pub(crate) action_id: Option<String>,
+    pub(crate) on_change: Option<Box<dyn FnMut(String)>>,
+}
+
+impl DatePickerView {
+    pub fn new(date: impl Into<String>) -> Self {
+        Self {
+            date: date.into(),
+            action_id: None,
+            on_change: None,
+        }
+    }
+
+    /// Names the change action in the language-neutral tree.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    /// Receives each selected `YYYY-MM-DD` value.
+    pub fn on_change(mut self, action: impl FnMut(String) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+}
+
+/// Parses `YYYY-MM-DD` into `(year, month 1-12, day 1-31)` with real
+/// calendar validation (month lengths, leap years).
+pub fn parse_iso_date(date: &str) -> Option<(i32, u32, u32)> {
+    let mut parts = date.split('-');
+    let year: i32 = parts.next()?.parse().ok()?;
+    let month: u32 = parts.next()?.parse().ok()?;
+    let day: u32 = parts.next()?.parse().ok()?;
+    if parts.next().is_some() || !(1..=12).contains(&month) || year.abs() > 999_999 {
+        return None;
+    }
+    let days_in_month = days_in_month(year, month);
+    if !(1..=days_in_month).contains(&day) {
+        return None;
+    }
+    Some((year, month, day))
+}
+
+/// Number of days in `month` (1-12) of `year`, honoring leap years.
+pub fn days_in_month(year: i32, month: u32) -> u32 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if is_leap_year(year) => 29,
+        2 => 28,
+        _ => 0,
+    }
+}
+
+/// Gregorian leap-year rule.
+pub fn is_leap_year(year: i32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+/// Formats `(year, month, day)` as `YYYY-MM-DD` (zero-padded).
+pub fn iso_date(year: i32, month: u32, day: u32) -> String {
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// A hue/saturation/value color picker bound to a `#RRGGBB` String state.
+pub struct ColorPickerView {
+    pub(crate) color: String,
+    pub(crate) action_id: Option<String>,
+    pub(crate) on_change: Option<Box<dyn FnMut(String)>>,
+}
+
+impl ColorPickerView {
+    pub fn new(color: impl Into<String>) -> Self {
+        Self {
+            color: color.into(),
+            action_id: None,
+            on_change: None,
+        }
+    }
+
+    /// Names the change action in the language-neutral tree.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    /// Receives each picked `#RRGGBB` value while the pointer drags.
+    pub fn on_change(mut self, action: impl FnMut(String) + 'static) -> Self {
+        self.on_change = Some(Box::new(action));
+        self
+    }
+}
+
+/// A page in a controlled tab view. Only the selected page is placed in the
+/// built tree; its keyed identity prevents state from migrating between pages.
+pub struct TabPage {
+    pub(crate) id: String,
+    pub(crate) label: String,
+    pub(crate) content: View,
+}
+
+impl TabPage {
+    pub fn new(id: impl Into<String>, label: impl Into<String>, content: impl Into<View>) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            content: content.into(),
+        }
+    }
+}
+
+/// Builds a tab bar and its selected page from portable button actions.
+pub struct TabsView {
+    pub(crate) selected: String,
+    pub(crate) action_id: String,
+    pub(crate) pages: Vec<TabPage>,
+}
+
+impl TabsView {
+    pub fn new(selected: impl Into<String>, action_id: impl Into<String>) -> Self {
+        Self {
+            selected: selected.into(),
+            action_id: action_id.into(),
+            pages: Vec::new(),
+        }
+    }
+
+    pub fn page(mut self, page: TabPage) -> Self {
+        self.pages.push(page);
+        self
+    }
+
+    pub fn into_view(self) -> Result<View, String> {
+        if self.action_id.is_empty() || self.pages.is_empty() {
+            return Err("TabsView requires an action ID and at least one page".to_owned());
+        }
+        let mut ids = HashSet::new();
+        for page in &self.pages {
+            if page.id.is_empty()
+                || page.id.len() > 128
+                || !page
+                    .id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
+            {
+                return Err("tab IDs must be 1–128 ASCII letters, digits, `_`, or `-`".to_owned());
+            }
+            if !ids.insert(page.id.as_str()) {
+                return Err(format!("duplicate tab ID `{}`", page.id));
+            }
+        }
+        let active_index = self
+            .pages
+            .iter()
+            .position(|page| page.id == self.selected)
+            .ok_or_else(|| format!("selected tab `{}` does not exist", self.selected))?;
+        let buttons = self
+            .pages
+            .iter()
+            .map(|page| {
+                let button = ButtonView::new(&page.label)
+                    .small()
+                    .action_id(&self.action_id)
+                    .action_value(&page.id);
+                View::Button(if page.id == self.selected {
+                    button.primary()
+                } else {
+                    button.secondary()
+                })
+            })
+            .collect();
+        let active = self
+            .pages
+            .into_iter()
+            .nth(active_index)
+            .ok_or_else(|| "selected tab disappeared while building TabsView".to_owned())?;
+        Ok(View::Stack {
+            axis: StackAxis::Vertical,
+            spacing: 12,
+            children: vec![
+                View::Stack {
+                    axis: StackAxis::Horizontal,
+                    spacing: 6,
+                    children: buttons,
+                },
+                View::ForEach(vec![(StableKey::String(self.selected), active.content)]),
+            ],
+        })
+    }
+}
+
+/// Semantic treatment for a compact status badge.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BadgeTone {
+    #[default]
+    Neutral,
+    Primary,
+    Destructive,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonTone {
+    #[default]
+    Primary,
+    Secondary,
+    Destructive,
+    /// Transparent surface with restrained hover and pressed overlays.
+    Ghost,
+    /// Reveals icon or label on hover/focus over artwork without covering it.
+    Overlay,
+}
+
+/// A compact, standard, or prominent button density.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonSize {
+    Small,
+    #[default]
+    Regular,
+    Large,
+}
+
+impl ButtonView {
+    pub fn new(label: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            icon_name: None,
+            content: None,
+            tone: ButtonTone::Primary,
+            size: ButtonSize::Regular,
+            tooltip: None,
+            disabled: false,
+            loading: false,
+            action_id: None,
+            action_value: None,
+            selection_group: None,
+            selection_key: None,
+            selected: false,
+            sort_field_binding: None,
+            sort_descending_binding: None,
+            swatch_color: None,
+            on_press: None,
+        }
+    }
+
+    pub fn primary(mut self) -> Self {
+        self.tone = ButtonTone::Primary;
+        self
+    }
+
+    pub fn secondary(mut self) -> Self {
+        self.tone = ButtonTone::Secondary;
+        self
+    }
+
+    pub fn destructive(mut self) -> Self {
+        self.tone = ButtonTone::Destructive;
+        self
+    }
+
+    /// Uses a transparent surface with a restrained hover and pressed overlay.
+    pub fn ghost(mut self) -> Self {
+        self.tone = ButtonTone::Ghost;
+        self
+    }
+
+    /// Reveals an icon or label on hover/focus over artwork without covering it.
+    pub fn overlay(mut self) -> Self {
+        self.tone = ButtonTone::Overlay;
+        self
+    }
+
+    pub fn small(mut self) -> Self {
+        self.size = ButtonSize::Small;
+        self
+    }
+
+    pub fn large(mut self) -> Self {
+        self.size = ButtonSize::Large;
+        self
+    }
+
+    /// Shows a built-in Ame icon beside the label. Passing the icon name as
+    /// the label renders an icon-only button whose accessible name is the
+    /// icon identity. Unknown names fail tree validation.
+    pub fn icon(mut self, name: impl Into<String>) -> Self {
+        self.icon_name = Some(name.into());
+        self
+    }
+
+    /// Replaces the visible label with an arbitrary presentational view while
+    /// keeping `label` as the button's accessible name. The child should not
+    /// contain independent interactive controls; the button owns the hit target.
+    pub fn content(mut self, content: impl Into<View>) -> Self {
+        self.content = Some(Box::new(content.into()));
+        self
+    }
+
+    /// Shows a delayed hover tooltip for this button.
+    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+        self.tooltip = Some(text.into());
+        self
+    }
+
+    /// Prevents pointer and keyboard activation while keeping the button visible.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Keeps the button's measured size while showing a spinner and blocking
+    /// activation until the owner clears the in-flight state.
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
+        self
+    }
+
+    pub fn on_press(mut self, action: impl FnMut(PressEvent) + 'static) -> Self {
+        self.on_press = Some(Box::new(action));
+        self
+    }
+
+    /// Names this action in the language-neutral tree for non-Rust frontends.
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    /// Attaches a portable string payload to the named button action.
+    pub fn action_value(mut self, value: impl Into<String>) -> Self {
+        self.action_value = Some(value.into());
+        self
+    }
+
+    /// Updates the active table sort bindings when this column action fires.
+    /// The optional direction binding toggles when the same column is chosen again.
+    pub fn table_sort_binding(
+        mut self,
+        field_binding: impl Into<String>,
+        descending_binding: Option<String>,
+    ) -> Self {
+        self.sort_field_binding = Some(field_binding.into());
+        self.sort_descending_binding = descending_binding;
+        self
+    }
+
+    /// Turns this action button into a circular palette swatch.
+    pub fn color_swatch(mut self, color: impl Into<String>, selected: bool) -> Self {
+        self.swatch_color = Some(color.into());
+        self.selected = selected;
+        self
+    }
+
+    /// Makes this button part of a host-controlled multi-selection group.
+    /// Selection changes are emitted as a complete list of stable keys.
+    pub fn selectable(
+        mut self,
+        group: impl Into<String>,
+        key: impl Into<String>,
+        selected: bool,
+    ) -> Self {
+        self.selection_group = Some(group.into());
+        self.selection_key = Some(key.into());
+        self.selected = selected;
+        self
+    }
+}
+
+impl From<ButtonView> for View {
+    fn from(button: ButtonView) -> Self {
+        Self::Button(button)
+    }
+}
+
+

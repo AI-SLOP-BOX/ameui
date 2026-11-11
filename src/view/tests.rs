@@ -628,7 +628,7 @@ fn opacity_declarative_and_macro_builds() {
     let built = View::from(view_fade).build().expect("fade_in builds");
     validate_schema(&built.tree);
 
-    let v = view! {
+    let v = crate::view! {
         VStack {
             Opacity(0.5, animate: (250, Easing::EaseOut)) {
                 Text("Animated Opacity")
