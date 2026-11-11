@@ -1,0 +1,257 @@
+use super::*;
+
+pub(super) fn lower_inputs(
+    widget: &Widget,
+    states: &dyn StateLookup,
+    components: &HashMap<String, Component>,
+    component_stack: &mut Vec<String>,
+) -> Result<Option<View>, String> {
+    let view = match widget {
+        Widget::Button {
+            label,
+            action,
+            tone,
+            size,
+            tooltip,
+            disabled,
+            loading,
+            icon_name,
+            content,
+        } => {
+            let is_disabled = match disabled {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("Button disabled expression must be Bool".to_owned()),
+                },
+                None => false,
+            };
+            let is_loading = match loading {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("Button loading expression must be Bool".to_owned()),
+                },
+                None => false,
+            };
+            let mut button = ButtonView::new(render_template(label, states)?)
+                .action_id(action)
+                .disabled(is_disabled)
+                .loading(is_loading);
+            if let Some(icon_name) = icon_name {
+                button = button.icon(icon_name);
+            }
+            let button = button;
+            let button = if let Some(content) = content {
+                button.content(lower_widget(content, states, components, component_stack)?)
+            } else {
+                button
+            };
+            let button = if let Some(tooltip) = tooltip {
+                button.tooltip(tooltip)
+            } else {
+                button
+            };
+            let button = match tone {
+                ButtonTone::Primary => button.primary(),
+                ButtonTone::Secondary => button.secondary(),
+                ButtonTone::Destructive => button.destructive(),
+                ButtonTone::Ghost => button.ghost(),
+                ButtonTone::Overlay => button.overlay(),
+            };
+            let button = match size {
+                ButtonSize::Small => button.small(),
+                ButtonSize::Regular => button,
+                ButtonSize::Large => button.large(),
+            };
+            View::Button(button)
+        }
+        Widget::TextField {
+            binding,
+            placeholder,
+            action,
+            submit_action,
+            invalid,
+            password,
+            allow_reveal,
+        } => {
+            let value = states
+                .get(binding)
+                .ok_or_else(|| format!("unknown binding `{binding}`"))?;
+            let Value::String(value) = value else {
+                return Err(format!("TextField binding `{binding}` must be String"));
+            };
+            let invalid = match invalid {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("TextField invalid expression must be Bool".to_owned()),
+                },
+                None => false,
+            };
+            let password = match password {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("TextField password option must be Bool".to_owned()),
+                },
+                None => false,
+            };
+            let allow_reveal = match allow_reveal {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("TextField allow_reveal option must be Bool".to_owned()),
+                },
+                None => false,
+            };
+            if allow_reveal && !password {
+                return Err("TextField allow_reveal requires password: true".to_owned());
+            }
+            let mut field = TextFieldView::new(value, render_template(placeholder, states)?)
+                .change_action_id(action)
+                .invalid(invalid)
+                .password(password)
+                .allow_reveal(allow_reveal);
+            if let Some(submit_action) = submit_action {
+                field = field.submit_action_id(submit_action.clone());
+            }
+            View::TextField(field)
+        }
+        Widget::FormField {
+            label,
+            error_binding,
+            child,
+        } => {
+            let mut children = vec![
+                View::Caption(label.clone()),
+                lower_widget(child, states, components, component_stack)?,
+            ];
+            if let Some(binding) = error_binding {
+                match states.get(binding) {
+                    Some(Value::String(message)) if !message.trim().is_empty() => {
+                        children.push(View::Caption(message.clone()));
+                    }
+                    Some(Value::String(_)) => {}
+                    Some(_) => {
+                        return Err(format!(
+                            "FormField error binding `{binding}` must be String"
+                        ));
+                    }
+                    None => {
+                        return Err(format!("FormField error binding `{binding}` is missing"));
+                    }
+                }
+            }
+            View::VStack(children)
+        }
+        Widget::TextArea {
+            binding,
+            placeholder,
+            height,
+            action,
+            submit_action,
+        } => {
+            let value = states
+                .get(binding)
+                .ok_or_else(|| format!("unknown binding `{binding}`"))?;
+            let Value::String(value) = value else {
+                return Err(format!("TextArea binding `{binding}` must be String"));
+            };
+            let mut area = TextAreaView::new(value, render_template(placeholder, states)?)
+                .height(*height)
+                .change_action_id(action);
+            if let Some(submit_action) = submit_action {
+                area = area.submit_action_id(submit_action.clone());
+            }
+            View::TextArea(area)
+        }
+        Widget::Svg {
+            source,
+            width,
+            height,
+        } => View::Svg {
+            source: source.clone(),
+            width: *width,
+            height: *height,
+            fit: ImageFit::Contain,
+        },
+        Widget::Icon { name, size, color } => View::Svg {
+            source: if let Some(color) = color {
+                crate::icons::svg_with_color(name, *size, color)?
+            } else {
+                crate::icons::svg(name, *size)
+                    .ok_or_else(|| format!("unknown Ame icon `{name}`"))?
+            },
+            width: *size,
+            height: *size,
+            fit: ImageFit::Contain,
+        },
+        Widget::Image {
+            source,
+            width,
+            height,
+        } => View::Image {
+            source: source.clone(),
+            width: *width,
+            height: *height,
+            fit: ImageFit::Cover,
+        },
+        Widget::AssetImage {
+            asset_id,
+            revision,
+            width,
+            height,
+        } => View::AssetImage {
+            asset_id: asset_id.clone(),
+            revision: *revision,
+            width: *width,
+            height: *height,
+            fit: ImageFit::Cover,
+        },
+        Widget::Checkbox {
+            label,
+            binding,
+            mixed,
+            action,
+        } => {
+            let value = states
+                .get(binding)
+                .ok_or_else(|| format!("unknown binding `{binding}`"))?;
+            let Value::Bool(value) = value else {
+                return Err(format!("Checkbox binding `{binding}` must be Bool"));
+            };
+            let indeterminate = mixed
+                .as_ref()
+                .map(|expression| evaluate(expression, states))
+                .transpose()?
+                .map(|value| match value {
+                    Value::Bool(value) => Ok(value),
+                    _ => Err("Checkbox `mixed` expression must be Bool".to_owned()),
+                })
+                .transpose()?
+                .unwrap_or(false);
+            View::Checkbox(
+                CheckboxView::new(render_template(label, states)?, *value)
+                    .indeterminate(indeterminate)
+                    .action_id(action),
+            )
+        }
+        Widget::Rating {
+            binding,
+            max,
+            action,
+        } => {
+            let value = states
+                .get(binding)
+                .ok_or_else(|| format!("unknown binding `{binding}`"))?;
+            let Value::Int(value) = value else {
+                return Err(format!("Rating binding `{binding}` must be Int"));
+            };
+            if !(0..=i64::from(*max)).contains(value) {
+                return Err(format!(
+                    "Rating binding `{binding}` must be between 0 and {max}"
+                ));
+            }
+            crate::view::Rating(*value as u8, *max, action.clone())
+        }
+
+        _ => return Ok(None),
+    };
+    Ok(Some(view))
+}

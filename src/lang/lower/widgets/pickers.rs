@@ -1,0 +1,564 @@
+use super::*;
+
+pub(super) fn lower_pickers(
+    widget: &Widget,
+    states: &dyn StateLookup,
+    components: &HashMap<String, Component>,
+    component_stack: &mut Vec<String>,
+) -> Result<Option<View>, String> {
+    let view = match widget {
+        Widget::Stepper {
+            binding,
+            step,
+            min,
+            max,
+            action,
+        } => {
+            let Some(Value::Float(value)) = states.get(binding) else {
+                return Err(format!("Stepper binding `{binding}` must be Float"));
+            };
+            if !value.is_finite() || *value < *min || *value > *max {
+                return Err(format!(
+                    "Stepper binding `{binding}` must be finite and within [{min}, {max}]"
+                ));
+            }
+            if !step.is_finite() || *step <= 0.0 {
+                return Err("Stepper step must be a positive number".to_owned());
+            }
+            let action = action
+                .clone()
+                .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
+            View::Stepper(
+                StepperView::new(*value as f32, *step as f32, *min as f32, *max as f32)
+                    .action_id(action),
+            )
+        }
+        Widget::ColorPicker { binding, action } => {
+            let Some(Value::String(color)) = states.get(binding) else {
+                return Err(format!("ColorPicker binding `{binding}` must be String"));
+            };
+            if !crate::view::is_valid_hex_color(color) {
+                return Err(format!("ColorPicker binding `{binding}` must use #RRGGBB"));
+            }
+            let action = action
+                .clone()
+                .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
+            View::ColorPicker(crate::view::ColorPickerView::new(color.clone()).action_id(action))
+        }
+        Widget::Slider {
+            binding,
+            min,
+            max,
+            action,
+        } => {
+            let Some(Value::Float(value)) = states.get(binding) else {
+                return Err(format!("Slider binding `{binding}` must be Float"));
+            };
+            if !value.is_finite() || *value < *min || *value > *max {
+                return Err(format!(
+                    "Slider binding `{binding}` must be finite and within [{min}, {max}]"
+                ));
+            }
+            View::Slider(SliderView::new(*value as f32, *min as f32, *max as f32).action_id(action))
+        }
+        Widget::ValueSlider {
+            binding,
+            min,
+            max,
+            unit,
+            precision,
+            action,
+        } => {
+            let Some(Value::Float(value)) = states.get(binding) else {
+                return Err(format!("ValueSlider binding `{binding}` must be Float"));
+            };
+            if !value.is_finite() || *value < *min || *value > *max {
+                return Err(format!(
+                    "ValueSlider binding `{binding}` must be finite and within [{min}, {max}]"
+                ));
+            }
+            // Derive the percentage from the declared range so non-zero minima still read correctly.
+            let ratio = ((*value - min) / (max - min)).clamp(0.0, 1.0);
+            let percent = (ratio * 100.0).round() as u32;
+            let decimals = usize::from(*precision);
+            let value_text = format!("{value:.decimals$}");
+            let mut labels = vec![View::Text(format!("{percent}%"))];
+            if !unit.is_empty() {
+                labels.push(View::Caption(format!(
+                    "{value_text} / {max:.decimals$} {unit}"
+                )));
+            }
+            View::Stack {
+                axis: StackAxis::Horizontal,
+                spacing: 12,
+                children: vec![
+                    // Keep a useful track length when the settings row is measured from
+                    // intrinsic content; the dynamic value labels stay beside the control.
+                    View::Slider(
+                        SliderView::new(*value as f32, *min as f32, *max as f32).action_id(action),
+                    )
+                    .frame(Some(160), None),
+                    View::AlignedStack {
+                        axis: StackAxis::Vertical,
+                        spacing: 2,
+                        children: labels,
+                        align_items: crate::view::CrossAlignment::End,
+                    },
+                ],
+            }
+        }
+        Widget::DragValue {
+            binding,
+            min,
+            max,
+            action,
+        } => {
+            let Some(Value::Float(value)) = states.get(binding) else {
+                return Err(format!("DragValue binding `{binding}` must be Float"));
+            };
+            if !value.is_finite() || *value < *min || *value > *max {
+                return Err(format!(
+                    "DragValue binding `{binding}` must be finite and within [{min}, {max}]"
+                ));
+            }
+            DragValueView::new(*value as f32, *min as f32, *max as f32)
+                .action_id(action)
+                .into()
+        }
+        Widget::UnitPicker {
+            value_binding,
+            unit_binding,
+            min,
+            max,
+            value_action,
+            unit_action,
+            options,
+        } => {
+            let Some(Value::Float(value)) = states.get(value_binding) else {
+                return Err(format!(
+                    "UnitPicker value binding `{value_binding}` must be Float"
+                ));
+            };
+            if !value.is_finite() || *value < *min || *value > *max {
+                return Err(format!(
+                    "UnitPicker value `{value_binding}` must be finite and within [{min}, {max}]"
+                ));
+            }
+            let Some(Value::String(selected)) = states.get(unit_binding) else {
+                return Err(format!(
+                    "UnitPicker unit binding `{unit_binding}` must be String"
+                ));
+            };
+            let localized = options
+                .iter()
+                .map(|option| {
+                    Ok(crate::view::SelectOption::new(
+                        &option.id,
+                        render_template(&option.label, states)?,
+                    ))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            let selected_id = if options.iter().any(|option| option.id == *selected) {
+                selected.clone()
+            } else {
+                let matches = localized
+                    .iter()
+                    .filter(|option| option.label == *selected)
+                    .collect::<Vec<_>>();
+                match matches.as_slice() {
+                    [option] => option.id.clone(),
+                    [] => {
+                        return Err(format!(
+                            "UnitPicker unit `{selected}` is not an option ID or label"
+                        ));
+                    }
+                    _ => return Err(format!("UnitPicker label `{selected}` is ambiguous")),
+                }
+            };
+            View::Stack {
+                axis: StackAxis::Horizontal,
+                spacing: 8,
+                children: vec![
+                    DragValueView::new(*value as f32, *min as f32, *max as f32)
+                        .action_id(value_action)
+                        .into(),
+                    View::Select(SelectView::new(selected_id, localized).action_id(unit_action)),
+                ],
+            }
+        }
+        Widget::ColorSwatches { binding, colors } => {
+            let Some(Value::String(selected)) = states.get(binding) else {
+                return Err(format!("ColorSwatches binding `{binding}` must be String"));
+            };
+            View::Stack {
+                axis: StackAxis::Horizontal,
+                spacing: 8,
+                children: colors
+                    .iter()
+                    .map(|color| {
+                        crate::view::ButtonView::new(format!("Color {color}"))
+                            .small()
+                            .action_id(format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"))
+                            .action_value(color)
+                            .color_swatch(color, selected.eq_ignore_ascii_case(color))
+                            .into()
+                    })
+                    .collect(),
+            }
+        }
+        Widget::ShortcutEditor {
+            category_binding,
+            search_binding,
+            reset_action,
+            import_action,
+            export_action,
+            categories,
+        } => {
+            let Some(Value::String(selected_category)) = states.get(category_binding) else {
+                return Err(format!(
+                    "ShortcutEditor category `{category_binding}` must be String"
+                ));
+            };
+            let Some(Value::String(search_value)) = states.get(search_binding) else {
+                return Err(format!(
+                    "ShortcutEditor search `{search_binding}` must be String"
+                ));
+            };
+            let search = search_value.trim().to_lowercase();
+            // Parse through the shared shortcut grammar so `Primary+S` and its
+            // platform-specific spelling produce the same conflict identity.
+            let assigned = categories
+                .iter()
+                .flat_map(|category| &category.groups)
+                .flat_map(|group| &group.bindings)
+                .filter_map(|item| match states.get(&item.binding) {
+                    Some(Value::String(value)) if !value.trim().is_empty() => {
+                        crate::event::Shortcut::parse(value.trim())
+                            .ok()
+                            .map(|shortcut| (item.id.as_str(), shortcut))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>();
+            let all_button = if selected_category == "all" {
+                ButtonView::new("All").primary()
+            } else {
+                ButtonView::new("All").secondary()
+            };
+            let mut navigation = vec![
+                all_button
+                    .action_id(format!(
+                        "{IMPLICIT_BINDING_ACTION_PREFIX}{category_binding}"
+                    ))
+                    .action_value("all")
+                    .into(),
+            ];
+            for category in categories {
+                let button = if selected_category.as_str() == category.id {
+                    ButtonView::new(&category.label).primary()
+                } else {
+                    ButtonView::new(&category.label).secondary()
+                };
+                navigation.push(
+                    button
+                        .action_id(format!(
+                            "{IMPLICIT_BINDING_ACTION_PREFIX}{category_binding}"
+                        ))
+                        .action_value(&category.id)
+                        .into(),
+                );
+            }
+            let mut content = vec![
+                TextFieldView::new(search_value, "Search shortcuts")
+                    .change_action_id(format!("{IMPLICIT_BINDING_ACTION_PREFIX}{search_binding}"))
+                    .into(),
+            ];
+            let mut visible_count = 0usize;
+            for category in categories.iter().filter(|category| {
+                selected_category == "all" || selected_category.as_str() == category.id
+            }) {
+                for (group_index, group) in category.groups.iter().enumerate() {
+                    let matching = group
+                        .bindings
+                        .iter()
+                        .filter_map(|item| {
+                            let Some(Value::String(shortcut)) = states.get(&item.binding) else {
+                                return None;
+                            };
+                            let searchable = format!("{} {} {}", group.title, item.label, shortcut)
+                                .to_lowercase();
+                            if !search.is_empty() && !searchable.contains(&search) {
+                                None
+                            } else {
+                                Some((item, shortcut.as_str()))
+                            }
+                        })
+                        .collect::<Vec<_>>();
+                    if matching.is_empty() {
+                        continue;
+                    }
+                    visible_count += matching.len();
+                    let group_key = format!("{}::{group_index}::{}", category.id, group.title);
+                    let collapsed = search.is_empty()
+                        && matches!(
+                            states.get(&format!("{SHORTCUT_GROUP_COLLAPSED_PREFIX}{group_key}")),
+                            Some(Value::Bool(true))
+                        );
+                    let mut group_views = vec![
+                        ButtonView::new(format!(
+                            "{} {}",
+                            if collapsed { "▸" } else { "▾" },
+                            group.title
+                        ))
+                        .secondary()
+                        .action_id(format!("{SHORTCUT_GROUP_ACTION_PREFIX}{group_key}"))
+                        .into(),
+                    ];
+                    if !collapsed {
+                        for (item, shortcut) in matching {
+                            let recording = matches!(
+                                states.get(SHORTCUT_RECORDING_STATE),
+                                Some(Value::String(binding_id)) if binding_id == &item.id
+                            );
+                            let assigned_key = crate::event::Shortcut::parse(shortcut.trim()).ok();
+                            let conflict = assigned_key.as_ref().is_some_and(|assigned_key| {
+                                assigned.iter().any(|(other_id, other_key)| {
+                                    *other_id != item.id && other_key == assigned_key
+                                })
+                            });
+                            let mut row = vec![
+                                View::Text(item.label.clone()).grow(1),
+                                ButtonView::new(if recording {
+                                    "Press a key…"
+                                } else if shortcut.trim().is_empty() {
+                                    "Press a key"
+                                } else {
+                                    shortcut
+                                })
+                                .secondary()
+                                // The runtime owns capture so raw native key presses cannot leak to other shortcuts.
+                                .action_id(format!(
+                                    "{SHORTCUT_RECORD_ACTION_PREFIX}{}|{}",
+                                    item.binding, item.record_action
+                                ))
+                                .action_value(&item.id)
+                                .into(),
+                            ];
+                            if conflict {
+                                row.push(View::Caption("Conflict".to_owned()));
+                            }
+                            group_views.push(View::HStack(row));
+                        }
+                    }
+                    content.push(View::Card(group_views));
+                }
+            }
+            if visible_count == 0 {
+                content.push(View::Caption("No shortcuts found".to_owned()));
+            }
+            content.push(View::HStack(vec![
+                ButtonView::new("Reset all")
+                    .secondary()
+                    // Runtime reset restores the `.ame` defaults; the suffix
+                    // still dispatches the host hook for persistence/UI feedback.
+                    .action_id(format!("{SHORTCUT_RESET_ACTION_PREFIX}{reset_action}"))
+                    .into(),
+                ButtonView::new("Import…")
+                    .secondary()
+                    .action_id(import_action)
+                    .into(),
+                ButtonView::new("Export…")
+                    .secondary()
+                    .action_id(export_action)
+                    .into(),
+            ]));
+            View::HStack(vec![
+                View::VStack(navigation).frame(Some(152), None),
+                View::VStack(content).grow(1),
+            ])
+        }
+        Widget::AdaptiveLabel {
+            full_label,
+            compact_label,
+            breakpoint,
+        } => View::Responsive {
+            breakpoint: *breakpoint,
+            regular_breakpoint: None,
+            compact: Some(Box::new(View::Text(compact_label.clone()))),
+            regular: None,
+            wide: Box::new(View::Text(full_label.clone())),
+        },
+        Widget::Select {
+            binding,
+            action,
+            options,
+            searchable,
+        } => {
+            let Some(Value::String(selected)) = states.get(binding) else {
+                return Err(format!("Select binding `{binding}` must be String"));
+            };
+            let localized_options = options
+                .iter()
+                .map(|option| {
+                    Ok(crate::view::SelectOption::new(
+                        &option.id,
+                        render_template(&option.label, states)?,
+                    ))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            // IDs remain canonical because actions return IDs. For projects
+            // whose initial state stores the visible label, accept only one
+            // exact label match rather than silently picking among duplicates.
+            let selected_id = if options.iter().any(|option| option.id == *selected) {
+                selected.clone()
+            } else {
+                let label_matches = localized_options
+                    .iter()
+                    .filter(|option| option.label == *selected)
+                    .collect::<Vec<_>>();
+                match label_matches.as_slice() {
+                    [option] => option.id.clone(),
+                    [] => {
+                        return Err(format!(
+                            "Select value `{selected}` matches neither an option ID nor a label"
+                        ));
+                    }
+                    _ => {
+                        return Err(format!(
+                            "Select label `{selected}` is ambiguous; initialize the binding with an option ID"
+                        ));
+                    }
+                }
+            };
+            View::Select(
+                SelectView::new(selected_id, localized_options)
+                    .action_id(action)
+                    .searchable(*searchable),
+            )
+        }
+        Widget::FontPicker { binding, action } => {
+            let Some(Value::String(selected)) = states.get(binding) else {
+                return Err(format!("FontPicker binding `{binding}` must be String"));
+            };
+            View::FontPicker(
+                crate::view::FontPickerView::new(selected.clone()).action_id(action.clone()),
+            )
+        }
+        Widget::CurveEditor { binding, action } => {
+            let Some(Value::String(json)) = states.get(binding) else {
+                return Err(format!("CurveEditor binding `{binding}` must be String"));
+            };
+            let points = crate::view::parse_curve_json(json).ok_or_else(|| {
+                format!(
+                    "CurveEditor binding `{binding}` must hold a canonical [[x, y], ...] JSON array with pinned endpoints"
+                )
+            })?;
+            View::CurveEditor(crate::view::CurveEditorView::new(points).action_id(action.clone()))
+        }
+        Widget::GradientPicker { binding, action } => {
+            let Some(Value::String(css)) = states.get(binding) else {
+                return Err(format!("GradientPicker binding `{binding}` must be String"));
+            };
+            let (angle, stops) = crate::view::parse_gradient_css(css).ok_or_else(|| {
+                format!(
+                    "GradientPicker binding `{binding}` must hold a canonical linear-gradient(...) string"
+                )
+            })?;
+            View::GradientPicker(
+                crate::view::GradientPickerView::new(stops)
+                    .angle(angle)
+                    .action_id(action.clone()),
+            )
+        }
+        Widget::Diff { old, new, mode } => {
+            let resolve = |source: &DiffSource| -> Result<String, String> {
+                match source {
+                    DiffSource::Template(template) => {
+                        render_template(template, states).map_err(|error| error.to_string())
+                    }
+                    DiffSource::Expression(expression) => {
+                        Ok(evaluate(expression, states)?.display())
+                    }
+                }
+            };
+            let old_text = resolve(old)?;
+            let new_text = resolve(new)?;
+            let rows = crate::view::compute_diff_rows(&old_text, &new_text)?;
+            View::Diff(crate::view::DiffView {
+                rows,
+                mode: mode.unwrap_or_default(),
+            })
+        }
+        Widget::CommandPalette {
+            commands,
+            action,
+            placeholder,
+        } => {
+            let mut palette = crate::view::CommandPaletteView::new(
+                commands
+                    .iter()
+                    .map(|command| {
+                        let mut entry = crate::view::CommandEntry::new(
+                            command.id.clone(),
+                            command.label.clone(),
+                        );
+                        if let Some(hint) = &command.hint {
+                            entry = entry.with_hint(hint.clone());
+                        }
+                        entry
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .action_id(action.clone());
+            if let Some(placeholder) = placeholder {
+                palette = palette.placeholder(placeholder.clone());
+            }
+            View::CommandPalette(palette)
+        }
+        Widget::Tabs {
+            binding,
+            action,
+            tabs,
+        } => {
+            let Some(Value::String(selected)) = states.get(binding) else {
+                return Err(format!("Tabs selection `{binding}` must be String"));
+            };
+            let active = tabs
+                .iter()
+                .find(|tab| &tab.id == selected)
+                .ok_or_else(|| format!("Tabs selection `{selected}` does not match any tab ID"))?;
+            let buttons = tabs
+                .iter()
+                .map(|tab| {
+                    let button = ButtonView::new(render_template(&tab.label, states)?)
+                        .small()
+                        .action_id(action)
+                        .action_value(&tab.id);
+                    Ok(View::Button(if tab.id == *selected {
+                        button.primary()
+                    } else {
+                        button.secondary()
+                    }))
+                })
+                .collect::<Result<Vec<_>, String>>()?;
+            View::Stack {
+                axis: StackAxis::Vertical,
+                spacing: 12,
+                children: vec![
+                    View::Stack {
+                        axis: StackAxis::Horizontal,
+                        spacing: 6,
+                        children: buttons,
+                    },
+                    View::ForEach(vec![(
+                        StableKey::String(selected.clone()),
+                        lower_widget(&active.content, states, components, component_stack)?,
+                    )]),
+                ],
+            }
+        }
+
+        _ => return Ok(None),
+    };
+    Ok(Some(view))
+}

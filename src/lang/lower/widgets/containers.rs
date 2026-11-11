@@ -1,0 +1,479 @@
+use super::*;
+
+pub(super) fn lower_containers(
+    widget: &Widget,
+    states: &dyn StateLookup,
+    components: &HashMap<String, Component>,
+    component_stack: &mut Vec<String>,
+) -> Result<Option<View>, String> {
+    let view = match widget {
+        Widget::Canvas(canvas_id) => View::canvas(canvas_id.clone()),
+        Widget::Slot => {
+            let (slot, slot_states) = states.slot_binding().ok_or_else(|| {
+                "`slot` is only valid inside a component with children".to_owned()
+            })?;
+            lower_widget(slot, slot_states, components, component_stack)?
+        }
+        Widget::Stack {
+            axis,
+            spacing,
+            align_items,
+            children,
+        } => {
+            let children = children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<_, _>>()?;
+            if let Some(align_items) = align_items {
+                View::AlignedStack {
+                    axis: *axis,
+                    spacing: *spacing,
+                    align_items: *align_items,
+                    children,
+                }
+            } else {
+                View::Stack {
+                    axis: *axis,
+                    spacing: *spacing,
+                    children,
+                }
+            }
+        }
+        Widget::Wrap {
+            item_spacing,
+            line_spacing,
+            children,
+        } => View::Wrap {
+            item_spacing: *item_spacing,
+            line_spacing: *line_spacing,
+            children: children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<_, _>>()?,
+        },
+        Widget::ZStack(children) => View::ZStack(
+            children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<_, _>>()?,
+        ),
+        Widget::Positioned {
+            top,
+            right,
+            bottom,
+            left,
+            child,
+        } => View::Positioned {
+            top: *top,
+            right: *right,
+            bottom: *bottom,
+            left: *left,
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
+        Widget::SplitPane {
+            axis,
+            binding,
+            action,
+            animation,
+            first,
+            second,
+        } => {
+            let Some(Value::Float(ratio)) = states.get(binding) else {
+                return Err(format!("SplitPane ratio binding `{binding}` must be Float"));
+            };
+            View::SplitPane {
+                axis: *axis,
+                ratio: *ratio as f32,
+                animation: *animation,
+                action_id: Some(action.clone()),
+                on_change: None,
+                first: Box::new(lower_widget(first, states, components, component_stack)?),
+                second: Box::new(lower_widget(second, states, components, component_stack)?),
+            }
+        }
+        Widget::MultiSplit {
+            axis,
+            action,
+            ratio_bindings,
+            children,
+        } => {
+            let mut weights = Vec::with_capacity(children.len());
+            let mut remaining = 1.0_f64;
+            for binding in ratio_bindings {
+                let Some(Value::Float(ratio)) = states.get(binding) else {
+                    return Err(format!(
+                        "MultiSplit divider binding `{binding}` must be Float"
+                    ));
+                };
+                if !ratio.is_finite() || !(0.05..=0.95).contains(ratio) {
+                    return Err(format!(
+                        "MultiSplit divider binding `{binding}` must be between 0.05 and 0.95"
+                    ));
+                }
+                weights.push((remaining * ratio) as f32);
+                remaining *= 1.0 - ratio;
+            }
+            weights.push(remaining as f32);
+            let panes = children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<Vec<_>, _>>()?;
+            crate::view::multi_split_pane_with_action(
+                *axis,
+                panes,
+                weights.clone(),
+                Some(action.clone()),
+                |_, _| {},
+            )
+            .map_err(|error| format!("invalid MultiSplit: {error}"))?
+        }
+        Widget::Opacity {
+            binding,
+            animation,
+            child,
+        } => {
+            let Some(Value::Float(opacity)) = states.get(binding) else {
+                return Err(format!("opacity binding `{binding}` must be Float"));
+            };
+            View::Opacity {
+                opacity: *opacity as f32,
+                animation: *animation,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::Scale {
+            factor,
+            animation,
+            child,
+        } => {
+            let Value::Float(factor) = evaluate(factor, states)? else {
+                return Err("Scale factor must evaluate to Float".to_owned());
+            };
+            if !factor.is_finite() || !(0.01..=100.0).contains(&factor) {
+                return Err("Scale factor must be finite and between 0.01 and 100".to_owned());
+            }
+            View::Scale {
+                factor: factor as f32,
+                animation: *animation,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::AdaptiveGrid {
+            min_item_width,
+            max_item_width,
+            max_columns,
+            spacing,
+            children,
+        } => {
+            let spacing = match evaluate(spacing, states)? {
+                Value::Int(value) => value as u32,
+                Value::Float(value) if value.is_finite() && (0.0..=256.0).contains(&value) => {
+                    value as u32
+                }
+                _ => return Err("AdaptiveGrid spacing must be a number 0-256".to_owned()),
+            };
+            let spec = crate::view::AdaptiveGridSpec {
+                min_item_width: *min_item_width,
+                max_item_width: *max_item_width,
+                max_columns: *max_columns,
+                spacing,
+            };
+            if !spec.is_valid() {
+                return Err("AdaptiveGrid parameters are outside the supported ranges".to_owned());
+            }
+            View::adaptive_grid(
+                spec,
+                children
+                    .iter()
+                    .map(|child| lower_widget(child, states, components, component_stack))
+                    .collect::<Result<Vec<_>, _>>()?,
+            )
+        }
+        Widget::Grid {
+            columns,
+            spacing,
+            children,
+        } => View::grid(
+            *columns,
+            *spacing,
+            children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<Vec<_>, _>>()?,
+        ),
+        Widget::SettingsRow {
+            label,
+            label_width,
+            children,
+        } => {
+            let controls = children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<Vec<_>, _>>()?;
+            // One shared label track aligns controls across sibling settings
+            // rows, while Grow lets each control area use the remaining width.
+            View::HStack(vec![
+                View::Text(label.clone()).frame(Some(*label_width), None),
+                View::HStack(controls).grow(1),
+            ])
+        }
+        Widget::SettingsSection { title, children } => {
+            let mut section = vec![View::Caption(title.clone())];
+            for child in children {
+                section.push(
+                    lower_widget(child, states, components, component_stack)?.padding_insets(
+                        crate::view::EdgeInsets {
+                            top: 0,
+                            right: 0,
+                            bottom: 0,
+                            left: 12,
+                        },
+                    ),
+                );
+            }
+            View::VStack(section)
+        }
+        Widget::AttachedButton {
+            label,
+            action,
+            child,
+        } => {
+            let input = lower_widget(child, states, components, component_stack)?.grow(1);
+            let button = View::Button(ButtonView::new(label).action_id(action).secondary());
+            // A zero-gap horizontal group keeps the trailing browse action
+            // adjacent to its field while preserving normal focus and input nodes.
+            View::Stack {
+                axis: StackAxis::Horizontal,
+                spacing: 0,
+                children: vec![input, button],
+            }
+        }
+        Widget::SettingsCard { title, children } => {
+            let mut content = Vec::with_capacity(children.len() + 1);
+            content.push(View::Caption(title.clone()));
+            for child in children {
+                content.push(lower_widget(child, states, components, component_stack)?);
+            }
+            View::CardStyled {
+                children: vec![View::Stack {
+                    axis: StackAxis::Vertical,
+                    spacing: 12,
+                    children: content,
+                }],
+                padding: Some(16),
+                spacing: Some(12),
+                hover_color: None,
+                hover_border_color: None,
+                hover_duration_ms: None,
+                hover_easing: None,
+                hover_elevation: None,
+                hover_strength: None,
+                hover_scale: None,
+                background_color: None,
+                border_color: None,
+                radius: None,
+                border: None,
+            }
+        }
+        Widget::GridSpan {
+            column,
+            row,
+            columns,
+            rows,
+            child,
+        } => View::grid_item(
+            *column,
+            *row,
+            *columns,
+            *rows,
+            lower_widget(child, states, components, component_stack)?,
+        ),
+        Widget::Center(children) => View::Center(
+            children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<_, _>>()?,
+        ),
+        Widget::Card(children) => View::Card(
+            children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<_, _>>()?,
+        ),
+        Widget::CardStyled {
+            children,
+            padding,
+            spacing,
+            hover_color,
+            hover_border_color,
+            hover_duration_ms,
+            hover_easing,
+            hover_elevation,
+            hover_strength,
+            hover_scale,
+            background_color,
+            border_color,
+            radius,
+            border,
+        } => View::CardStyled {
+            children: children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<_, _>>()?,
+            padding: *padding,
+            spacing: *spacing,
+            hover_color: hover_color.clone(),
+            hover_border_color: hover_border_color.clone(),
+            hover_duration_ms: *hover_duration_ms,
+            hover_easing: *hover_easing,
+            hover_elevation: *hover_elevation,
+            hover_strength: *hover_strength,
+            hover_scale: *hover_scale,
+            background_color: background_color.clone(),
+            border_color: border_color.clone(),
+            radius: *radius,
+            border: *border,
+        },
+        Widget::Overlay {
+            children,
+            dismiss_action,
+        } => {
+            if children.len() != 2 {
+                return Err("Overlay requires exactly two children: base and foreground".to_owned());
+            }
+            let base = lower_widget(&children[0], states, components, component_stack)?;
+            let foreground = lower_widget(&children[1], states, components, component_stack)?;
+            match dismiss_action {
+                Some(action) => View::overlay_with_dismissal(base, foreground, action),
+                None => View::overlay(base, foreground),
+            }
+        }
+        Widget::PaddingXY {
+            horizontal,
+            vertical,
+            child,
+        } => View::Padding {
+            insets: EdgeInsets::vertical_horizontal(*vertical, *horizontal),
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
+        Widget::Indent { depth, child } => {
+            let Value::Int(depth) = evaluate(depth, states)? else {
+                return Err("Indent depth must evaluate to Int".to_owned());
+            };
+            let left = depth.clamp(0, 64) as u32 * 16;
+            View::Padding {
+                insets: EdgeInsets {
+                    left,
+                    ..EdgeInsets::default()
+                },
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::MaxWidth { width, child } => View::MaxWidth {
+            width: *width,
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
+        Widget::Frame {
+            width,
+            height,
+            animation,
+            child,
+        } => View::Frame {
+            width: *width,
+            height: *height,
+            animation: *animation,
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
+        Widget::RelativeFrame {
+            height,
+            min_height,
+            max_height,
+            child,
+        } => {
+            let height = match evaluate(height, states)? {
+                Value::Int(value) => value as f32,
+                Value::Float(value) => value as f32,
+                _ => return Err("RelativeFrame height must evaluate to a number".to_owned()),
+            };
+            if !height.is_finite() || !(0.0..=4.0).contains(&height) {
+                return Err("RelativeFrame height must be a finite fraction from 0 to 4".to_owned());
+            }
+            View::relative_height(
+                lower_widget(child, states, components, component_stack)?,
+                height,
+                *min_height,
+                *max_height,
+            )
+        }
+        Widget::MinWidth { width, child } => View::LayoutLimits {
+            min_width: Some(*width),
+            max_width: None,
+            min_height: None,
+            max_height: None,
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
+        Widget::Grow { weight, child } => View::Grow {
+            weight: *weight,
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
+        Widget::Align { alignment, child } => View::Aligned {
+            alignment: *alignment,
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
+        Widget::Dialog {
+            open,
+            action,
+            base,
+            content,
+        } => {
+            let base = lower_widget(base, states, components, component_stack)?;
+            match evaluate(open, states)? {
+                Value::Bool(false) => base,
+                Value::Bool(true) => {
+                    let content = lower_widget(content, states, components, component_stack)?;
+                    View::overlay_with_dismissal(base, content, action)
+                }
+                _ => return Err("Dialog open condition must evaluate to Bool".to_owned()),
+            }
+        }
+        Widget::ScrollView {
+            height,
+            follow_binding,
+            scroll_binding,
+            children,
+        } => {
+            let follow_bottom = match follow_binding.as_ref().and_then(|name| states.get(name)) {
+                Some(Value::Bool(value)) => *value,
+                Some(_) => return Err("ScrollView follow binding must be Bool".to_owned()),
+                None if follow_binding.is_some() => {
+                    return Err("ScrollView follow binding is missing".to_owned());
+                }
+                None => false,
+            };
+            let scroll_to = match scroll_binding.as_ref().and_then(|name| states.get(name)) {
+                Some(Value::Int(value)) => Some(*value),
+                Some(_) => return Err("ScrollView scroll_to binding must be Int".to_owned()),
+                None if scroll_binding.is_some() => {
+                    return Err("ScrollView scroll_to binding is missing".to_owned());
+                }
+                None => None,
+            };
+            let lowered_children = children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<Vec<_>, _>>()?;
+            crate::view::controlled_scroll_view(*height, follow_bottom, scroll_to, lowered_children)
+        }
+        Widget::HorizontalScrollView { width, children } => View::HorizontalScrollView {
+            width: *width,
+            children: children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<_, _>>()?,
+        },
+        Widget::Spacer => View::Spacer,
+
+        _ => return Ok(None),
+    };
+    Ok(Some(view))
+}

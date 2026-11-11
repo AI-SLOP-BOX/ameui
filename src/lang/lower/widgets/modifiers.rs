@@ -1,0 +1,264 @@
+use super::*;
+
+pub(super) fn lower_modifiers(
+    widget: &Widget,
+    states: &dyn StateLookup,
+    components: &HashMap<String, Component>,
+    component_stack: &mut Vec<String>,
+) -> Result<Option<View>, String> {
+    let view = match widget {
+        Widget::DragSource {
+            payload,
+            action,
+            child,
+        } => {
+            let payload = super::evaluate(payload, states)?;
+            if !matches!(payload, Value::String(_) | Value::Int(_)) {
+                return Err("DragSource payload must be String or Int".to_owned());
+            }
+            View::drag_source(
+                action.clone(),
+                payload.display(),
+                lower_widget(child, states, components, component_stack)?,
+            )
+        }
+        Widget::DropTarget {
+            action,
+            accepts,
+            preview,
+            child,
+        } => {
+            let mut accepted = Vec::new();
+            for name in accepts {
+                let category = match name.as_str() {
+                    "file" | "File" => crate::view::DropAccept::File,
+                    "image" | "Image" => crate::view::DropAccept::Image,
+                    "audio" | "Audio" => crate::view::DropAccept::Audio,
+                    "video" | "Video" => crate::view::DropAccept::Video,
+                    "text" | "Text" => crate::view::DropAccept::Text,
+                    "internal" | "Internal" => crate::view::DropAccept::Internal,
+                    "dock_panel" | "DockPanel" => crate::view::DropAccept::DockPanel,
+                    other => {
+                        return Err(format!(
+                            "unknown DropTarget accept category `{other}`; expected file, image, audio, video, text, internal, or dock_panel"
+                        ));
+                    }
+                };
+                if !accepted.contains(&category) {
+                    accepted.push(category);
+                }
+            }
+            let preview_style = match preview.as_deref() {
+                None | Some("") => crate::view::DropPreview::default(),
+                Some("insertion_marker") => crate::view::DropPreview::InsertionMarker,
+                Some("dock") => crate::view::DropPreview::Dock,
+                Some("outline") => crate::view::DropPreview::Outline,
+                Some("highlight") => crate::view::DropPreview::Highlight,
+                Some("ghost") => crate::view::DropPreview::Ghost,
+                Some("none") => crate::view::DropPreview::None,
+                Some(other) => {
+                    return Err(format!(
+                        "unknown DropTarget preview `{other}`; expected insertion_marker, dock, outline, highlight, ghost, or none"
+                    ));
+                }
+            };
+            View::drop_target_for(
+                action.clone(),
+                accepted,
+                preview_style,
+                lower_widget(child, states, components, component_stack)?,
+            )
+        }
+        Widget::ContextMenu { items, child } => View::context_menu(
+            lower_widget(child, states, components, component_stack)?,
+            items
+                .iter()
+                .map(|(label, action)| {
+                    Ok(crate::view::ContextMenuItem::new(
+                        action,
+                        render_template(label, states)?,
+                    ))
+                })
+                .collect::<Result<Vec<_>, String>>()?,
+        ),
+        Widget::SyncScroll {
+            views,
+            proportional,
+            child,
+        } => View::sync_scroll(
+            views.clone(),
+            *proportional,
+            lower_widget(child, states, components, component_stack)?,
+        ),
+        Widget::Offset { x, y, child } => {
+            let offset_x = match evaluate(x, states)? {
+                Value::Int(value) => value as i32,
+                Value::Float(value) => value as i32,
+                _ => return Err("Offset x must evaluate to a number".to_owned()),
+            };
+            let offset_y = match evaluate(y, states)? {
+                Value::Int(value) => value as i32,
+                Value::Float(value) => value as i32,
+                _ => return Err("Offset y must evaluate to a number".to_owned()),
+            };
+            View::Offset {
+                x: offset_x.clamp(-32_768, 32_768),
+                y: offset_y.clamp(-32_768, 32_768),
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::HoverAction {
+            enter_action,
+            exit_action,
+            exit_delay_ms,
+            hover_group,
+            child,
+        } => {
+            let child_view = lower_widget(child, states, components, component_stack)?;
+            if enter_action.is_none() && exit_action.is_none() {
+                return Err("HoverAction requires an `enter` or `exit` action".to_owned());
+            }
+            child_view.on_hover(
+                enter_action.clone(),
+                exit_action.clone(),
+                *exit_delay_ms,
+                hover_group.clone(),
+            )
+        }
+        Widget::Material { material, child } => {
+            let Some(spec) = states.material(material) else {
+                return Err(format!("unknown material `{material}`"));
+            };
+            View::Material {
+                spec: spec.clone(),
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::Tooltip { .. } => {
+            return Err(
+                "Tooltip is only supported as a Button modifier; standalone Tooltip rendering is not implemented yet"
+                    .to_owned(),
+            );
+        }
+        Widget::FocusScope { .. } => {
+            return Err("FocusScope is not implemented by the Ame runtime yet".to_owned());
+        }
+        Widget::SharedElement { .. } => {
+            return Err("SharedElement is not implemented by the Ame runtime yet".to_owned());
+        }
+        Widget::PointerLighting { enabled, child } => View::PointerLighting {
+            enabled: *enabled,
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
+        Widget::Transformable { .. } => {
+            return Err("Transformable is not implemented by the Ame runtime yet".to_owned());
+        }
+        Widget::NotificationToast { .. } => {
+            return Err("NotificationToast is not implemented by the Ame runtime yet".to_owned());
+        }
+        Widget::ManagedOverlay {
+            id,
+            modal,
+            dismiss_action,
+            base,
+            overlay,
+            ..
+        } => {
+            let is_active = match states.get(id) {
+                Some(Value::Bool(b)) => *b,
+                _ => match states.get(&format!("show_{id}")) {
+                    Some(Value::Bool(b)) => *b,
+                    _ => false,
+                },
+            };
+            let base_view = lower_widget(base, states, components, component_stack)?;
+            if is_active {
+                let content = lower_widget(overlay, states, components, component_stack)?;
+                let action_id = dismiss_action
+                    .clone()
+                    .unwrap_or_else(|| format!("__ame_managed_overlay_dismiss__{id}"));
+                if *modal {
+                    View::overlay_with_dismissal(base_view, content, action_id)
+                } else {
+                    View::overlay(base_view, content)
+                }
+            } else {
+                base_view
+            }
+        }
+        Widget::CompositeInput { label, children } => {
+            let mut views = Vec::with_capacity(children.len() + 1);
+            if !label.is_empty() {
+                views.push(View::Text(label.clone()));
+            }
+            for c in children {
+                views.push(lower_widget(c, states, components, component_stack)?);
+            }
+            View::HStack(views)
+        }
+        Widget::EmptyState {
+            collection,
+            on_empty,
+            content,
+        } => {
+            let is_empty = match states.get(collection) {
+                Some(Value::List(items)) => items.is_empty(),
+                _ => false,
+            };
+            if is_empty {
+                lower_widget(on_empty, states, components, component_stack)?
+            } else {
+                lower_widget(content, states, components, component_stack)?
+            }
+        }
+        Widget::EditableText {
+            binding, action, ..
+        } => {
+            let current = states.get(binding).map(|v| v.display()).unwrap_or_default();
+            View::TextField(
+                crate::view::TextFieldView::new(binding, current).change_action_id(action),
+            )
+        }
+        Widget::AsyncBoundary {
+            binding,
+            loading,
+            error,
+            cancelled,
+            timeout,
+            content,
+        } => {
+            // Evaluates loading/error/cancelled/timeout/content based on status binding if present
+            if let Some(val) = states.get(binding) {
+                let status_str = val.display();
+                if status_str == "loading" {
+                    lower_widget(loading, states, components, component_stack)?
+                } else if status_str == "error" && error.is_some() {
+                    lower_widget(error.as_ref().unwrap(), states, components, component_stack)?
+                } else if (status_str == "cancelled" || status_str == "canceled")
+                    && cancelled.is_some()
+                {
+                    lower_widget(
+                        cancelled.as_ref().unwrap(),
+                        states,
+                        components,
+                        component_stack,
+                    )?
+                } else if status_str == "timeout" && timeout.is_some() {
+                    lower_widget(
+                        timeout.as_ref().unwrap(),
+                        states,
+                        components,
+                        component_stack,
+                    )?
+                } else {
+                    lower_widget(content, states, components, component_stack)?
+                }
+            } else {
+                lower_widget(content, states, components, component_stack)?
+            }
+        }
+
+        _ => return Ok(None),
+    };
+    Ok(Some(view))
+}
