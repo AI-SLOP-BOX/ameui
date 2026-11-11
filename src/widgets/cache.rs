@@ -131,7 +131,6 @@ impl WidgetRenderer {
         self.text_measurements.insert(key, measured);
     }
 }
-}
 
 pub(crate) fn collect_cacheable_scene_paths(
     node: &ViewNode,
