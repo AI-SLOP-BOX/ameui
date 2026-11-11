@@ -1915,7 +1915,7 @@ impl WidgetRenderer {
                 self.paint_select_or_palette(scene, node, &bounds, x, y, states, theme)?;
             }
             ViewKind::Svg { .. } | ViewKind::Image { .. } | ViewKind::AssetImage { .. } => {
-                self.paint_image_or_svg(scene, node, x, y, &bounds, assets, theme)?;
+                self.paint_image_or_svg(scene, node, x, y, &bounds, assets, state_context, theme)?;
             }
             ViewKind::Button { .. } => {
                 self.paint_button(

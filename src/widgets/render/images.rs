@@ -9,6 +9,7 @@ impl WidgetRenderer {
         y: f32,
         bounds: &crate::layout::LayoutBox,
         assets: &AssetStore,
+        state_context: &StateContext,
         theme: &Theme,
     ) -> Result<(), String> {
         match &node.kind {
