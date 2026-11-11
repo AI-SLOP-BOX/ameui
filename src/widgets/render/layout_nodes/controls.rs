@@ -1,65 +1,13 @@
 use super::super::*;
 
 impl WidgetRenderer {
-    pub(super) fn create_leaf_or_control_layout(
+    pub(super) fn create_control_layout_node(
         &mut self,
         layout: &mut LayoutTree,
         node: &ViewNode,
         parent_is_horizontal: bool,
     ) -> Result<Option<taffy::NodeId>, String> {
-        let layout_node = match &node.kind {
-            ViewKind::Text(text)
-            | ViewKind::SelectableText(text)
-            | ViewKind::Title(text)
-            | ViewKind::Caption(text)
-            | ViewKind::TextSized { text, .. }
-            | ViewKind::TextWeighted { text, .. } => {
-                let font_size = match &node.kind {
-                    ViewKind::Title(_) => self.theme.title_font_size,
-                    ViewKind::Caption(_) => self.theme.caption_font_size,
-                    ViewKind::TextSized { size, .. } => *size as f32,
-                    ViewKind::TextWeighted { size, .. } => *size as f32,
-                    _ => self.theme.body_font_size,
-                };
-                let (width, height) = if matches!(node.kind, ViewKind::SelectableText(_)) {
-                    self.measure_text(text, font_size)
-                } else {
-                    self.measure_text_wrapped_weighted(
-                        text,
-                        font_size,
-                        self.text_wrap_width,
-                        text_weight(&node.kind),
-                    )
-                };
-                let flex_shrink = if parent_is_horizontal { 0.0 } else { 1.0 };
-                let min_width = if parent_is_horizontal {
-                    length(width)
-                } else {
-                    length(0.0)
-                };
-                self.upsert_layout_node(
-                    layout,
-                    node,
-                    FlexStyle {
-                        size: LayoutSize {
-                            width: length(width),
-                            height: length(height),
-                        },
-                        min_size: LayoutSize {
-                            width: min_width,
-                            height: length(height),
-                        },
-                        max_size: LayoutSize {
-                            width: taffy::style::LengthPercentageAuto::percent(1.0),
-                            height: taffy::style::LengthPercentageAuto::auto(),
-                        },
-                        flex_shrink,
-                        ..Default::default()
-                    },
-                    &[],
-                    parent_is_horizontal,
-                )?
-            }
+        let node_id = match &node.kind {
             ViewKind::Markdown { spans } => {
                 let text = markdown_plain_text(spans);
                 let spacing = spans
@@ -101,7 +49,7 @@ impl WidgetRenderer {
                     },
                     &[],
                     parent_is_horizontal,
-                )?
+                )
             }
             ViewKind::ProgressBar { .. } => self.upsert_layout_node(
                 layout,
@@ -111,24 +59,25 @@ impl WidgetRenderer {
                         width: taffy::style::Dimension::auto(),
                         height: length(8.0),
                     },
-                    min_size: LayoutSize {
-                        width: length(0.0),
-                        height: length(8.0),
-                    },
                     flex_grow: 1.0,
+                    flex_shrink: 1.0,
                     ..Default::default()
                 },
                 &[],
                 parent_is_horizontal,
-            )?,
+            ),
             ViewKind::Canvas { .. } => self.upsert_layout_node(
                 layout,
                 node,
                 FlexStyle {
                     size: LayoutSize {
-                        width: taffy::style::Dimension::percent(1.0),
-                        height: taffy::style::Dimension::percent(1.0),
+                        width: taffy::style::Dimension::auto(),
+                        height: taffy::style::Dimension::auto(),
                     },
+                    // Canvases have no intrinsic size: they take their slot
+                    // from an explicit frame, flex grow, or the parent's
+                    // definite height. A minimum height here would override
+                    // smaller declared frames and distort host textures.
                     min_size: LayoutSize {
                         width: length(0.0),
                         height: length(0.0),
@@ -139,7 +88,7 @@ impl WidgetRenderer {
                 },
                 &[],
                 parent_is_horizontal,
-            )?,
+            ),
             ViewKind::Timeline { height, .. } => self.upsert_layout_node(
                 layout,
                 node,
@@ -149,97 +98,102 @@ impl WidgetRenderer {
                         height: length(*height as f32),
                     },
                     min_size: LayoutSize {
-                        width: length(0.0),
+                        width: length(120.0),
                         height: length(*height as f32),
                     },
-                    flex_grow: 1.0,
                     flex_shrink: 0.0,
                     ..Default::default()
                 },
                 &[],
                 parent_is_horizontal,
-            )?,
+            ),
             ViewKind::CurveEditor { .. } => self.upsert_layout_node(
                 layout,
                 node,
                 FlexStyle {
                     size: LayoutSize {
                         width: taffy::style::Dimension::percent(1.0),
-                        height: length(180.0),
+                        height: length(crate::widgets::CURVE_EDITOR_DEFAULT_HEIGHT),
                     },
                     min_size: LayoutSize {
-                        width: length(0.0),
-                        height: length(180.0),
+                        width: length(220.0),
+                        height: length(crate::widgets::CURVE_EDITOR_MIN_HEIGHT),
                     },
                     flex_grow: 1.0,
-                    flex_shrink: 0.0,
+                    flex_shrink: 1.0,
                     ..Default::default()
                 },
                 &[],
                 parent_is_horizontal,
-            )?,
+            ),
             ViewKind::GradientPicker { .. } => self.upsert_layout_node(
                 layout,
                 node,
                 FlexStyle {
                     size: LayoutSize {
                         width: taffy::style::Dimension::percent(1.0),
-                        height: length(120.0),
+                        height: length(crate::widgets::GRADIENT_PICKER_HEIGHT),
                     },
                     min_size: LayoutSize {
-                        width: length(0.0),
-                        height: length(120.0),
+                        width: length(220.0),
+                        height: length(crate::widgets::GRADIENT_PICKER_HEIGHT),
                     },
                     flex_grow: 1.0,
-                    flex_shrink: 0.0,
+                    flex_shrink: 1.0,
                     ..Default::default()
                 },
                 &[],
                 parent_is_horizontal,
-            )?,
+            ),
             ViewKind::FontPicker { .. } => self.upsert_layout_node(
                 layout,
                 node,
                 FlexStyle {
                     size: LayoutSize {
                         width: taffy::style::Dimension::percent(1.0),
-                        height: length(150.0),
+                        height: length(
+                            crate::widgets::FONT_PICKER_MAX_ROWS as f32
+                                * crate::widgets::FONT_PICKER_ROW_HEIGHT,
+                        ),
                     },
                     min_size: LayoutSize {
-                        width: length(0.0),
-                        height: length(150.0),
+                        width: length(220.0),
+                        height: length(crate::widgets::FONT_PICKER_ROW_HEIGHT * 3.0),
                     },
                     flex_grow: 1.0,
-                    flex_shrink: 0.0,
+                    flex_shrink: 1.0,
                     ..Default::default()
                 },
                 &[],
                 parent_is_horizontal,
-            )?,
+            ),
             ViewKind::Diff { rows, .. } => {
-                let estimated_height = (rows.len().max(1) * 22 + 8) as f32;
+                let row_height = compact_control_height(self.theme.body_font_size);
                 self.upsert_layout_node(
                     layout,
                     node,
                     FlexStyle {
                         size: LayoutSize {
                             width: taffy::style::Dimension::percent(1.0),
-                            height: length(estimated_height),
+                            height: length(8.0 + row_height * rows.len() as f32),
                         },
                         min_size: LayoutSize {
-                            width: length(0.0),
-                            height: length(estimated_height),
+                            width: length(320.0),
+                            height: length(8.0 + row_height * rows.len() as f32),
                         },
                         flex_grow: 1.0,
-                        flex_shrink: 0.0,
+                        flex_shrink: 1.0,
                         ..Default::default()
                     },
                     &[],
                     parent_is_horizontal,
-                )?
+                )
             }
             ViewKind::DatePicker { .. } => {
-                let (width, height) = (168.0, 36.0);
+                // Header row (nav buttons + label) plus a six-week day grid:
+                // 7 columns of 30px cells with 4px insets.
+                let width = 4.0 + 7.0 * 32.0 + 4.0;
+                let height = 30.0 + 24.0 + 6.0 * 30.0 + 4.0;
                 self.upsert_layout_node(
                     layout,
                     node,
@@ -248,119 +202,107 @@ impl WidgetRenderer {
                             width: length(width),
                             height: length(height),
                         },
-                        min_size: LayoutSize {
-                            width: length(width),
-                            height: length(height),
-                        },
                         flex_shrink: 0.0,
                         ..Default::default()
                     },
                     &[],
                     parent_is_horizontal,
-                )?
+                )
             }
             ViewKind::Badge { text, tone: _ } => {
-                let (width, height) = self.measure_text(text, 11.0);
-                let badge_width = width + 14.0;
-                let badge_height = (height + 4.0).max(18.0);
+                let font_size = self.theme.caption_font_size;
+                let (text_width, text_height) = self.measure_text(text, font_size);
+                let height = 22.0f32.max(text_height + 8.0);
                 self.upsert_layout_node(
                     layout,
                     node,
                     FlexStyle {
                         size: LayoutSize {
-                            width: length(badge_width),
-                            height: length(badge_height),
-                        },
-                        min_size: LayoutSize {
-                            width: length(badge_width),
-                            height: length(badge_height),
+                            width: length(text_width + 16.0),
+                            height: length(height),
                         },
                         flex_shrink: 0.0,
                         ..Default::default()
                     },
                     &[],
                     parent_is_horizontal,
-                )?
+                )
             }
             ViewKind::Pagination { .. } => {
-                let (width, height) = (220.0, 32.0);
+                // ◀ page/total ▶ on a compact 32px row.
                 self.upsert_layout_node(
                     layout,
                     node,
                     FlexStyle {
+                        flex_direction: taffy::FlexDirection::Row,
                         size: LayoutSize {
-                            width: length(width),
-                            height: length(height),
-                        },
-                        min_size: LayoutSize {
-                            width: length(width),
-                            height: length(height),
+                            width: length(168.0),
+                            height: length(32.0),
                         },
                         flex_shrink: 0.0,
                         ..Default::default()
                     },
                     &[],
                     parent_is_horizontal,
-                )?
+                )
             }
             ViewKind::Accordion { expanded, .. } => {
-                let header_height = 36.0;
-                let children = if *expanded {
-                    node.children
-                        .iter()
-                        .map(|child| self.create_layout_node_in_parent(layout, child, false))
-                        .collect::<Result<Vec<_>, _>>()?
-                } else {
-                    Vec::new()
-                };
+                // The header row; the body (child slot 0) is hidden via
+                // display when the node-scoped state says collapsed.
+                let child_layout =
+                    self.create_layout_node_in_parent(layout, &node.children[0], false)?;
+                let expanded_now = self
+                    .accordion_expanded
+                    .get(&node.identity)
+                    .copied()
+                    .unwrap_or(*expanded);
+                layout.set_display(
+                    child_layout,
+                    if expanded_now {
+                        taffy::style::Display::Flex
+                    } else {
+                        taffy::style::Display::None
+                    },
+                )?;
                 self.upsert_layout_node(
                     layout,
                     node,
                     FlexStyle {
                         flex_direction: taffy::FlexDirection::Column,
-                        align_items: taffy::AlignItems::STRETCH,
                         size: LayoutSize {
                             width: taffy::style::Dimension::percent(1.0),
-                            height: if *expanded {
-                                taffy::style::Dimension::auto()
-                            } else {
-                                length(header_height)
-                            },
-                        },
-                        min_size: LayoutSize {
-                            width: length(0.0),
-                            height: length(header_height),
+                            height: taffy::style::Dimension::auto(),
                         },
                         flex_shrink: 0.0,
                         ..Default::default()
                     },
-                    &children,
+                    &[child_layout],
                     parent_is_horizontal,
-                )?
+                )
             }
             ViewKind::Stepper { .. } => {
-                let (width, height) = (112.0, 32.0);
+                // [-] [value] [+] on one 28px row; the value segment flexes.
                 self.upsert_layout_node(
                     layout,
                     node,
                     FlexStyle {
+                        flex_direction: taffy::FlexDirection::Row,
                         size: LayoutSize {
-                            width: length(width),
-                            height: length(height),
-                        },
-                        min_size: LayoutSize {
-                            width: length(width),
-                            height: length(height),
+                            width: length(168.0),
+                            height: length(28.0),
                         },
                         flex_shrink: 0.0,
                         ..Default::default()
                     },
                     &[],
                     parent_is_horizontal,
-                )?
+                )
             }
             ViewKind::ColorPicker { .. } => {
-                let (width, height) = (96.0, 32.0);
+                // Fixed presentation: a 196x148 saturation/value field, a 12px
+                // hue bar, and 8px gutters, plus 4px border padding.
+                let width = 204.0;
+                let height = 4.0 + 148.0 + 8.0 + 12.0;
                 self.upsert_layout_node(
                     layout,
                     node,
@@ -369,16 +311,12 @@ impl WidgetRenderer {
                             width: length(width),
                             height: length(height),
                         },
-                        min_size: LayoutSize {
-                            width: length(width),
-                            height: length(height),
-                        },
                         flex_shrink: 0.0,
                         ..Default::default()
                     },
                     &[],
                     parent_is_horizontal,
-                )?
+                )
             }
             ViewKind::Slider { .. } => self.upsert_layout_node(
                 layout,
@@ -386,70 +324,76 @@ impl WidgetRenderer {
                 FlexStyle {
                     size: LayoutSize {
                         width: taffy::style::Dimension::auto(),
-                        height: length(24.0),
+                        height: length(32.0),
                     },
                     min_size: LayoutSize {
-                        width: length(0.0),
-                        height: length(24.0),
+                        width: length(96.0),
+                        height: length(32.0),
                     },
                     flex_grow: 1.0,
+                    flex_shrink: 1.0,
                     ..Default::default()
                 },
                 &[],
                 parent_is_horizontal,
-            )?,
+            ),
             ViewKind::Select { .. } => self.upsert_layout_node(
                 layout,
                 node,
                 FlexStyle {
                     size: LayoutSize {
                         width: taffy::style::Dimension::auto(),
-                        height: length(32.0),
+                        height: length(compact_control_height(self.theme.body_font_size)),
                     },
                     min_size: LayoutSize {
-                        width: length(0.0),
-                        height: length(32.0),
+                        width: length(144.0),
+                        height: length(compact_control_height(self.theme.body_font_size)),
                     },
                     flex_grow: 1.0,
+                    flex_shrink: 1.0,
                     ..Default::default()
                 },
                 &[],
                 parent_is_horizontal,
-            )?,
+            ),
             ViewKind::CommandPalette { .. } => self.upsert_layout_node(
                 layout,
                 node,
                 FlexStyle {
                     size: LayoutSize {
-                        width: taffy::style::Dimension::percent(1.0),
-                        height: length(320.0),
+                        width: taffy::style::Dimension::auto(),
+                        height: length(crate::widgets::palette_default_height()),
                     },
                     min_size: LayoutSize {
-                        width: length(0.0),
-                        height: length(320.0),
+                        width: length(320.0),
+                        height: length(crate::widgets::palette_min_height()),
                     },
                     flex_grow: 1.0,
-                    flex_shrink: 0.0,
+                    flex_shrink: 1.0,
                     ..Default::default()
                 },
                 &[],
                 parent_is_horizontal,
-            )?,
+            ),
             ViewKind::Spacer => self.upsert_layout_node(
                 layout,
                 node,
                 FlexStyle {
-                    flex_grow: 1.0,
-                    flex_shrink: 1.0,
+                    size: LayoutSize {
+                        width: taffy::style::Dimension::auto(),
+                        height: taffy::style::Dimension::auto(),
+                    },
                     min_size: LayoutSize {
                         width: length(0.0),
                         height: length(0.0),
                     },
+                    flex_grow: 1.0,
+                    flex_shrink: 1.0,
                     ..Default::default()
                 },
                 &[],
                 parent_is_horizontal,
-            )?,
+            ),
             ViewKind::Svg { width, height, .. }
             | ViewKind::Image { width, height, .. }
             | ViewKind::AssetImage { width, height, .. } => self.upsert_layout_node(
@@ -460,170 +404,150 @@ impl WidgetRenderer {
                         width: length(*width as f32),
                         height: length(*height as f32),
                     },
+                    flex_shrink: 0.0,
+                    ..Default::default()
+                },
+                &[],
+                parent_is_horizontal,
+            ),
+            ViewKind::Button {
+                swatch_color: Some(_),
+                ..
+            } => self.upsert_layout_node(
+                layout,
+                node,
+                FlexStyle {
+                    size: LayoutSize {
+                        width: length(32.0),
+                        height: length(32.0),
+                    },
                     min_size: LayoutSize {
-                        width: length(*width as f32),
-                        height: length(*height as f32),
+                        width: length(32.0),
+                        height: length(32.0),
+                    },
+                    max_size: LayoutSize {
+                        width: taffy::style::LengthPercentageAuto::length(32.0),
+                        height: taffy::style::LengthPercentageAuto::length(32.0),
                     },
                     flex_shrink: 0.0,
                     ..Default::default()
                 },
                 &[],
                 parent_is_horizontal,
-            )?,
-            ViewKind::Button {
-                variant: ButtonVariant::Icon,
-                size,
-                ..
-            } => {
-                let dimension = match size {
-                    ButtonSize::Small => 28.0,
-                    ButtonSize::Medium => 36.0,
-                    ButtonSize::Large => 44.0,
-                };
-                self.upsert_layout_node(
-                    layout,
-                    node,
-                    FlexStyle {
-                        size: LayoutSize {
-                            width: length(dimension),
-                            height: length(dimension),
-                        },
-                        min_size: LayoutSize {
-                            width: length(dimension),
-                            height: length(dimension),
-                        },
-                        flex_shrink: 0.0,
-                        ..Default::default()
-                    },
-                    &[],
-                    parent_is_horizontal,
-                )?
-            }
+            ),
             ViewKind::Button { label, size, .. } if !node.children.is_empty() => {
-                let padding_y = match size {
-                    ButtonSize::Small => 8.0,
-                    ButtonSize::Medium => 10.0,
-                    ButtonSize::Large => 14.0,
+                let density = self.theme.density.scale() as f32;
+                let (_, horizontal_padding, min_height, vertical_padding) = match size {
+                    ButtonSize::Small => (0.75, 20.0 * density, 28.0 * density, 8.0 * density),
+                    ButtonSize::Regular => (0.875, 28.0 * density, 36.0 * density, 12.0 * density),
+                    ButtonSize::Large => (1.0, 36.0 * density, 44.0 * density, 16.0 * density),
                 };
                 let children = node
                     .children
                     .iter()
                     .map(|child| self.create_layout_node_in_parent(layout, child, true))
                     .collect::<Result<Vec<_>, _>>()?;
-                let (label_w, label_h) = self.measure_button_text(label, *size);
-                let text_node = layout.upsert(
-                    None,
-                    FlexStyle {
-                        size: LayoutSize {
-                            width: length(label_w),
-                            height: length(label_h),
-                        },
-                        min_size: LayoutSize {
-                            width: length(label_w),
-                            height: length(label_h),
-                        },
-                        flex_shrink: 0.0,
-                        ..Default::default()
-                    },
-                    &[],
-                )?;
-                let mut all_children = Vec::with_capacity(children.len() + 1);
-                all_children.push(text_node);
-                all_children.extend(children);
                 self.upsert_layout_node(
                     layout,
                     node,
                     FlexStyle {
                         flex_direction: taffy::FlexDirection::Row,
-                        align_items: taffy::AlignItems::Center,
-                        gap: taffy::geometry::Size {
-                            width: length(6.0),
-                            height: length(0.0),
-                        },
-                        padding: taffy::geometry::Rect {
-                            left: length(12.0),
-                            right: length(12.0),
-                            top: length(padding_y),
-                            bottom: length(padding_y),
+                        size: LayoutSize {
+                            width: taffy::style::Dimension::auto(),
+                            height: taffy::style::Dimension::auto(),
                         },
                         min_size: LayoutSize {
-                            width: length(label_w + 24.0),
-                            height: length(label_h + padding_y * 2.0),
+                            width: length(0.0),
+                            height: length(min_height),
+                        },
+                        align_items: taffy::AlignItems::CENTER,
+                        justify_content: taffy::JustifyContent::CENTER,
+                        padding: taffy::geometry::Rect {
+                            left: taffy::style::LengthPercentage::length(horizontal_padding / 2.0),
+                            right: taffy::style::LengthPercentage::length(horizontal_padding / 2.0),
+                            top: taffy::style::LengthPercentage::length(vertical_padding / 2.0),
+                            bottom: taffy::style::LengthPercentage::length(vertical_padding / 2.0),
                         },
                         flex_shrink: 0.0,
                         ..Default::default()
                     },
-                    &all_children,
+                    &children,
                     parent_is_horizontal,
-                )?
+                )
             }
             ViewKind::Button {
                 label,
-                variant,
                 size,
+                icon_name,
                 ..
             } => {
-                let (font_size, padding_x, padding_y) = match size {
-                    ButtonSize::Small => (11.0, 10.0, 6.0),
-                    ButtonSize::Medium => (self.theme.body_font_size, 14.0, 8.0),
-                    ButtonSize::Large => (15.0, 18.0, 12.0),
+                // These size ratios preserve the built-in scale at the default
+                // 16px body token while letting custom themes scale button text.
+                // Density scales control dimensions; typography stays put.
+                let density = self.theme.density.scale() as f32;
+                let (font_scale, horizontal_padding, min_height, vertical_padding): (
+                    f32,
+                    f32,
+                    f32,
+                    f32,
+                ) = match size {
+                    ButtonSize::Small => (0.75, 20.0 * density, 28.0 * density, 8.0 * density),
+                    ButtonSize::Regular => (0.875, 28.0 * density, 36.0 * density, 12.0 * density),
+                    ButtonSize::Large => (1.0, 36.0 * density, 44.0 * density, 16.0 * density),
                 };
-                let (text_w, text_h) = self.measure_text(label, font_size);
-                let (min_w, min_h) = match variant {
-                    ButtonVariant::Icon => {
-                        let dim = match size {
-                            ButtonSize::Small => 28.0,
-                            ButtonSize::Medium => 36.0,
-                            ButtonSize::Large => 44.0,
-                        };
-                        (dim, dim)
-                    }
-                    _ => (text_w + padding_x * 2.0, text_h + padding_y * 2.0),
+                let font_size = self.theme.body_font_size * font_scale;
+                let height = min_height.max(font_size * 1.35 + vertical_padding);
+                let has_visible_label =
+                    !label.is_empty() && icon_name.as_deref() != Some(label.as_str());
+                let icon_size = (height * 0.58).clamp(15.0, 24.0);
+                let icon_gap = 8.0;
+                let width = if icon_name.is_some() && !has_visible_label {
+                    // Icon-only buttons square off around the glyph.
+                    (icon_size + horizontal_padding * 0.75).max(height)
+                } else if icon_name.is_some() {
+                    let (text_width, _) = self.measure_text(label, font_size);
+                    icon_size + icon_gap + text_width + horizontal_padding
+                } else {
+                    let (text_width, _) = self.measure_text(label, font_size);
+                    text_width + horizontal_padding
                 };
                 self.upsert_layout_node(
                     layout,
                     node,
                     FlexStyle {
                         size: LayoutSize {
-                            width: length(min_w),
-                            height: length(min_h),
-                        },
-                        min_size: LayoutSize {
-                            width: length(min_w),
-                            height: length(min_h),
+                            width: length(width),
+                            height: length(height),
                         },
                         flex_shrink: 0.0,
                         ..Default::default()
                     },
                     &[],
                     parent_is_horizontal,
-                )?
+                )
             }
             ViewKind::Checkbox { label, .. } => {
-                let (width, height) = self.measure_text(label, self.theme.body_font_size);
-                let total_width = 18.0 + 8.0 + width;
-                let total_height = height.max(18.0);
+                let font_size = self.theme.body_font_size;
+                let (text_width, _) = self.measure_text(label, font_size);
                 self.upsert_layout_node(
                     layout,
                     node,
                     FlexStyle {
                         size: LayoutSize {
-                            width: length(total_width),
-                            height: length(total_height),
-                        },
-                        min_size: LayoutSize {
-                            width: length(total_width),
-                            height: length(total_height),
+                            width: length(text_width + 42.0),
+                            height: length(compact_control_height(font_size)),
                         },
                         flex_shrink: 0.0,
                         ..Default::default()
                     },
                     &[],
                     parent_is_horizontal,
-                )?
+                )
             }
             ViewKind::TextField { .. } => {
-                let min_height = (self.theme.body_font_size * 1.35 + 16.0).max(36.0);
+                // Share Select and Checkbox's compact line-box height so a
+                // settings row does not grow just because it contains an input.
+                let min_height = compact_control_height(self.theme.body_font_size);
                 self.upsert_layout_node(
                     layout,
                     node,
@@ -642,7 +566,7 @@ impl WidgetRenderer {
                     },
                     &[],
                     parent_is_horizontal,
-                )?
+                )
             }
             ViewKind::TextArea { height, .. } => self.upsert_layout_node(
                 layout,
@@ -662,9 +586,10 @@ impl WidgetRenderer {
                 },
                 &[],
                 parent_is_horizontal,
-            )?,
+            ),
             _ => return Ok(None),
-        };
-        Ok(Some(layout_node))
+        }?;
+        self.layout_nodes.insert(node.id, node_id);
+        Ok(Some(node_id))
     }
 }
