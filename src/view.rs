@@ -493,6 +493,8 @@ mod constructors;
 mod controls;
 mod diff;
 mod kind;
+#[path = "view/macros.rs"]
+mod macros;
 mod modifiers;
 mod navigation;
 mod paths;
