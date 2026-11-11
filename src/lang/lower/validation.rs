@@ -1,5 +1,8 @@
 //! Semantic validation of AST widgets prior to lowering.
 
+// These dispatch helpers share the same explicit validation context.
+#![allow(clippy::too_many_arguments)]
+
 use super::*;
 
 #[path = "validation/containers.rs"]
