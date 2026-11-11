@@ -229,7 +229,7 @@ impl WidgetRenderer {
         self.selection_action_for_data(id, group, key, modifiers, platform)
     }
 
-    fn selection_action_for_data(
+    pub(crate) fn selection_action_for_data(
         &mut self,
         id: ViewId,
         group: String,
