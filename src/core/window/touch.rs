@@ -1,35 +1,26 @@
-use super::*;
-
-struct TextClickState {
-    at: Instant,
-    x: f64,
-    y: f64,
-    field_id: crate::view::ViewId,
-    count: u8,
-}
 
 /// Derives platform-neutral two-finger gestures from Android touch points.
 /// The first touch still drives the existing widget pointer path; these events
 /// are an additional app-level stream for canvases and other custom surfaces.
 #[cfg(target_os = "android")]
 #[derive(Default)]
-struct AndroidTouchGestures {
-    points: HashMap<u64, (f64, f64)>,
-    previous: Option<TouchGestureSample>,
+pub(crate) struct AndroidTouchGestures {
+    pub(crate) points: HashMap<u64, (f64, f64)>,
+    pub(crate) previous: Option<TouchGestureSample>,
 }
 
 #[cfg(target_os = "android")]
 #[derive(Clone, Copy)]
-struct TouchGestureSample {
-    center_x: f64,
-    center_y: f64,
-    distance: f64,
-    angle: f64,
+pub(crate) struct TouchGestureSample {
+    pub(crate) center_x: f64,
+    pub(crate) center_y: f64,
+    pub(crate) distance: f64,
+    pub(crate) angle: f64,
 }
 
 #[cfg(target_os = "android")]
 impl AndroidTouchGestures {
-    fn update(
+    pub(crate) fn update(
         &mut self,
         id: u64,
         phase: winit::event::TouchPhase,
@@ -121,7 +112,7 @@ impl AndroidTouchGestures {
         events
     }
 
-    fn phase_events(phase: crate::event::TouchPhase) -> Vec<AmeEvent> {
+    pub(crate) fn phase_events(phase: crate::event::TouchPhase) -> Vec<AmeEvent> {
         vec![
             AmeEvent::Pinch { delta: 0.0, phase },
             AmeEvent::Pan {
@@ -136,12 +127,11 @@ impl AndroidTouchGestures {
         ]
     }
 
-    fn clear(&mut self) -> bool {
+    pub(crate) fn clear(&mut self) -> bool {
         let was_active = self.previous.take().is_some();
         self.points.clear();
         was_active
     }
 }
 
-#[derive(Clone)]
 

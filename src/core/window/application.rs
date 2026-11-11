@@ -1,14 +1,15 @@
 use super::*;
 
-struct PointerDispatchProfile {
-    samples: u16,
-    total_ms: f64,
-    max_ms: f64,
-    over_budget: u16,
+#[derive(Default)]
+pub(crate) struct PointerDispatchProfile {
+    pub(crate) samples: u16,
+    pub(crate) total_ms: f64,
+    pub(crate) max_ms: f64,
+    pub(crate) over_budget: u16,
 }
 
 impl PointerDispatchProfile {
-    fn record(&mut self, elapsed_ms: f64) {
+    pub(crate) fn record(&mut self, elapsed_ms: f64) {
         self.samples += 1;
         self.total_ms += elapsed_ms;
         self.max_ms = self.max_ms.max(elapsed_ms);
@@ -29,10 +30,8 @@ impl PointerDispatchProfile {
     }
 }
 
-#[derive(Clone, Copy)]
-
 impl<A: App> AmeApplication<A> {
-    fn sync_window_title(&mut self) {
+    pub(crate) fn sync_window_title(&mut self) {
         let Some(window) = &self.window else {
             return;
         };
@@ -47,7 +46,7 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
-    fn new(app: A, state_context: StateContext, view_state: ViewStateStore) -> Self {
+    pub(crate) fn new(app: A, state_context: StateContext, view_state: ViewStateStore) -> Self {
         let mut widgets = WidgetRenderer::new();
         widgets.set_scroll_physics(app.scroll_physics());
         widgets.set_max_content_width(app.content_max_width());
@@ -120,12 +119,12 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
-    fn set_event_loop_proxy(&mut self, proxy: EventLoopProxy<RuntimeEvent>) {
+    pub(crate) fn set_event_loop_proxy(&mut self, proxy: EventLoopProxy<RuntimeEvent>) {
         self.event_loop_proxy = Some(proxy);
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-    fn install_system_tray(&mut self) -> Result<(), String> {
+    pub(crate) fn install_system_tray(&mut self) -> Result<(), String> {
         use tray_icon::{
             Icon, TrayIconBuilder,
             menu::{IsMenuItem, Menu, MenuItem},
@@ -164,7 +163,7 @@ impl<A: App> AmeApplication<A> {
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-    fn install_system_tray(&mut self) -> Result<(), String> {
+    pub(crate) fn install_system_tray(&mut self) -> Result<(), String> {
         if self.app.system_tray().is_some() {
             Err("system-tray icons are available only on desktop platforms".to_owned())
         } else {
@@ -173,7 +172,7 @@ impl<A: App> AmeApplication<A> {
     }
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    fn install_native_menu(&mut self, _window: &Window) -> Result<(), String> {
+    pub(crate) fn install_native_menu(&mut self, _window: &Window) -> Result<(), String> {
         use muda::{IsMenuItem, Menu, MenuItem, Submenu};
         use std::collections::HashSet;
 
@@ -241,7 +240,7 @@ impl<A: App> AmeApplication<A> {
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-    fn install_native_menu(&mut self, _window: &Window) -> Result<(), String> {
+    pub(crate) fn install_native_menu(&mut self, _window: &Window) -> Result<(), String> {
         if self.app.native_menus().is_empty() {
             Ok(())
         } else {
@@ -250,7 +249,7 @@ impl<A: App> AmeApplication<A> {
     }
 
     #[cfg(target_os = "linux")]
-    fn install_native_menu(&mut self, _window: &Window) -> Result<(), String> {
+    pub(crate) fn install_native_menu(&mut self, _window: &Window) -> Result<(), String> {
         if self.app.native_menus().is_empty() {
             Ok(())
         } else {
@@ -258,7 +257,7 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
-    fn initialize(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
+    pub(crate) fn initialize(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
         if self.window.is_some() {
             return Ok(());
         }

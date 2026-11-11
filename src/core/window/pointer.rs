@@ -1,7 +1,7 @@
 use super::*;
 
 impl<A: App> AmeApplication<A> {
-    fn cancel_canvas_pointer_capture(&mut self) {
+    pub(crate) fn cancel_canvas_pointer_capture(&mut self) {
         let Some(capture) = self.canvas_pointer_capture.take() else {
             return;
         };
@@ -21,7 +21,7 @@ impl<A: App> AmeApplication<A> {
         );
     }
 
-    fn dispatch_canvas_pointer(&mut self, event: &AmeEvent) -> bool {
+    pub(crate) fn dispatch_canvas_pointer(&mut self, event: &AmeEvent) -> bool {
         let (phase, x, y, button) = match event {
             AmeEvent::PointerMoved { x, y } => {
                 (crate::app::CanvasPointerPhase::Moved, *x, *y, None)
@@ -131,7 +131,7 @@ impl<A: App> AmeApplication<A> {
     /// Picks the cursor icon for a logical pointer position: a host-declared
     /// canvas cursor wins inside a canvas slot, otherwise widget cursors and
     /// the default apply.
-    fn cursor_icon_for_pointer(&mut self, x: f64, y: f64) -> winit::window::CursorIcon {
+    pub(crate) fn cursor_icon_for_pointer(&mut self, x: f64, y: f64) -> winit::window::CursorIcon {
         if let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) {
             let local_x = x - f64::from(bounds.x);
             let local_y = y - f64::from(bounds.y);
@@ -144,7 +144,7 @@ impl<A: App> AmeApplication<A> {
 
     /// Delivers wheel input to a timeline under the pointer before scroll
     /// containers scroll: plain wheel pans, Ctrl/⌘+wheel zooms in place.
-    fn dispatch_timeline_scroll(&mut self, event: &AmeEvent) -> bool {
+    pub(crate) fn dispatch_timeline_scroll(&mut self, event: &AmeEvent) -> bool {
         let AmeEvent::Scroll { delta_x, delta_y } = event else {
             return false;
         };
@@ -182,7 +182,7 @@ impl<A: App> AmeApplication<A> {
 
     /// Delivers scroll-wheel input to a canvas under the pointer before any
     /// scroll container scrolls. Coordinates are slot-local logical pixels.
-    fn dispatch_canvas_scroll(&mut self, event: &AmeEvent) -> bool {
+    pub(crate) fn dispatch_canvas_scroll(&mut self, event: &AmeEvent) -> bool {
         let AmeEvent::Scroll { delta_x, delta_y } = event else {
             return false;
         };
@@ -214,7 +214,7 @@ impl<A: App> AmeApplication<A> {
 
     /// Delivers native multi-touch gestures (pinch/pan/rotate) to a canvas at
     /// the last known pointer position.
-    fn dispatch_canvas_gesture(&mut self, event: &AmeEvent) -> bool {
+    pub(crate) fn dispatch_canvas_gesture(&mut self, event: &AmeEvent) -> bool {
         let gesture = match event {
             AmeEvent::Pinch { delta, phase } => crate::app::CanvasGestureKind::Pinch {
                 delta: *delta,
@@ -265,7 +265,7 @@ impl<A: App> AmeApplication<A> {
 
     /// Delivers keyboard input to the canvas holding pointer focus, before
     /// text editing and other widget key handling consume the key.
-    fn dispatch_canvas_key(&mut self, event: &AmeEvent) -> bool {
+    pub(crate) fn dispatch_canvas_key(&mut self, event: &AmeEvent) -> bool {
         let AmeEvent::Key {
             key,
             pressed,
@@ -301,7 +301,7 @@ impl<A: App> AmeApplication<A> {
 
     /// Delivers IME composition or committed text to a canvas slot that holds
     /// pointer focus. Returning `true` consumes the event.
-    fn dispatch_canvas_ime(&mut self, event: &AmeEvent) -> bool {
+    pub(crate) fn dispatch_canvas_ime(&mut self, event: &AmeEvent) -> bool {
         let (ime_event, cancel_preedit) = match event {
             AmeEvent::ImePreedit { text, cursor_range } => (
                 crate::app::CanvasImeEvent::Preedit {
@@ -339,7 +339,7 @@ impl<A: App> AmeApplication<A> {
         consumed
     }
 
-    fn track_text_click(&mut self, x: f64, y: f64) -> u8 {
+    pub(crate) fn track_text_click(&mut self, x: f64, y: f64) -> u8 {
         let Some(field_id) = self.widgets.focused_text_field_id() else {
             self.last_text_click = None;
             return 1;
@@ -374,7 +374,7 @@ impl<A: App> AmeApplication<A> {
     /// Counts consecutive pointer presses on one canvas for double/triple
     /// click delivery, mirroring the text-field click cadence (500ms and
     /// 2 logical px between presses).
-    fn track_canvas_click(&mut self, canvas_id: &str, x: f64, y: f64) -> u32 {
+    pub(crate) fn track_canvas_click(&mut self, canvas_id: &str, x: f64, y: f64) -> u32 {
         let now = Instant::now();
         let count = self.last_canvas_click.as_ref().map_or(1, |previous| {
             let within_time =
@@ -403,7 +403,7 @@ impl<A: App> AmeApplication<A> {
     }
 
     /// Releases canvas keyboard focus, notifying the host only on a change.
-    fn release_canvas_focus(&mut self) {
+    pub(crate) fn release_canvas_focus(&mut self) {
         if let Some(previous) = self.canvas_pointer_focus.take() {
             self.app.on_canvas_focus_changed(&previous, false);
             if let Some(window) = &self.window {
@@ -412,7 +412,7 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
-    fn confine_pointer_for_drag(&mut self) {
+    pub(crate) fn confine_pointer_for_drag(&mut self) {
         if self.native_pointer_confined {
             return;
         }
@@ -425,7 +425,7 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
-    fn maybe_confine_text_selection(&mut self, x: f64, y: f64) {
+    pub(crate) fn maybe_confine_text_selection(&mut self, x: f64, y: f64) {
         let Some((start_x, start_y)) = self.text_drag_origin else {
             return;
         };
@@ -441,7 +441,7 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
-    fn release_pointer_after_drag(&mut self) {
+    pub(crate) fn release_pointer_after_drag(&mut self) {
         if !self.native_pointer_confined {
             return;
         }
@@ -451,7 +451,7 @@ impl<A: App> AmeApplication<A> {
         self.native_pointer_confined = false;
     }
 
-    fn handle_focus_lost(&mut self) {
+    pub(crate) fn handle_focus_lost(&mut self) {
         self.release_pointer_after_drag();
         self.cancel_canvas_pointer_capture();
         self.selecting_text = false;
@@ -479,7 +479,7 @@ impl<A: App> AmeApplication<A> {
     /// Ends pointer-owned interactions if the platform does not deliver a
     /// release event before the cursor leaves the window. Pointer confinement
     /// is best-effort on some window systems, so CursorLeft is a final guard.
-    fn handle_pointer_left(&mut self) {
+    pub(crate) fn handle_pointer_left(&mut self) {
         self.release_pointer_after_drag();
         self.cancel_canvas_pointer_capture();
         self.selecting_text = false;
@@ -498,3 +498,4 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
+}

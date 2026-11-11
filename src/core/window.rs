@@ -32,7 +32,7 @@ use crate::state::{StateContext, ViewStateStore};
 use crate::view::{ActionRegistry, PressEvent};
 use crate::widgets::WidgetRenderer;
 
-fn find_tree_disclosure(
+pub(crate) fn find_tree_disclosure(
     node: &crate::view::ViewNode,
     key: &str,
     expected_label: &str,
@@ -53,7 +53,7 @@ fn find_tree_disclosure(
         .find_map(|child| find_tree_disclosure(child, key, expected_label))
 }
 
-fn find_tree_disclosure_for_focus(
+pub(crate) fn find_tree_disclosure_for_focus(
     node: &crate::view::ViewNode,
     focused: crate::view::ViewId,
     key: &str,
@@ -104,107 +104,115 @@ impl From<AccessKitEvent> for RuntimeEvent {
     }
 }
 
-trait ClipboardAccess {
+pub(crate) trait ClipboardAccess {
     fn get_text(&mut self) -> Result<Option<String>, String>;
     fn set_text(&mut self, text: String) -> Result<(), String>;
 }
 
 
-struct AmeApplication<A> {
-    context: RenderContext,
-    window: Option<Arc<Window>>,
-    surface: Option<RenderSurface<'static>>,
-    accesskit_adapter: Option<AccessKitAdapter>,
-    event_loop_proxy: Option<EventLoopProxy<RuntimeEvent>>,
-    app_event_sender_ready: bool,
-    accessibility_active: bool,
-    accessibility_window_title: String,
-    pending_surface_size: Option<PhysicalSize<u32>>,
-    engine: Option<Engine>,
-    pointer_position: Option<(f64, f64)>,
+pub(crate) struct AmeApplication<A> {
+    pub(crate) context: RenderContext,
+    pub(crate) window: Option<Arc<Window>>,
+    pub(crate) surface: Option<RenderSurface<'static>>,
+    pub(crate) accesskit_adapter: Option<AccessKitAdapter>,
+    pub(crate) event_loop_proxy: Option<EventLoopProxy<RuntimeEvent>>,
+    pub(crate) app_event_sender_ready: bool,
+    pub(crate) accessibility_active: bool,
+    pub(crate) accessibility_window_title: String,
+    pub(crate) pending_surface_size: Option<PhysicalSize<u32>>,
+    pub(crate) engine: Option<Engine>,
+    pub(crate) pointer_position: Option<(f64, f64)>,
     /// Last known touch position in logical pixels. Wheel and gesture events
     /// carry no position, so touch-first platforms (iOS, Android) deliver
     /// them at this location.
-    last_touch_position: Option<(f64, f64)>,
-    active_touch: Option<ActiveTouch>,
+    pub(crate) last_touch_position: Option<(f64, f64)>,
+    pub(crate) active_touch: Option<ActiveTouch>,
     #[cfg(target_os = "android")]
-    touch_gestures: AndroidTouchGestures,
-    ime_enabled: bool,
-    ime_composing: bool,
-    modifiers: KeyModifiers,
-    selecting_text: bool,
-    text_drag_origin: Option<(f64, f64)>,
-    block_text_selection: bool,
-    last_text_click: Option<TextClickState>,
-    space_pan_active: bool,
-    suppress_scroll_stop_click: bool,
-    native_pointer_confined: bool,
-    canvas_pointer_capture: Option<CanvasPointerCapture>,
-    canvas_pointer_focus: Option<String>,
-    last_canvas_click: Option<CanvasClickState>,
-    last_focused_text: Option<crate::view::NodePath>,
-    app: A,
-    window_config: Option<WindowConfig>,
-    applied_window_title: Option<String>,
-    widgets: WidgetRenderer,
-    actions: ActionRegistry,
-    clipboard: Option<Box<dyn ClipboardAccess>>,
-    state_context: StateContext,
-    view_state: ViewStateStore,
-    last_view_tree: Option<Arc<crate::view::ViewTree>>,
-    view_dependencies_complete: bool,
-    tracked_view_state_ids: std::collections::HashSet<crate::state::StateId>,
-    last_node_count: usize,
-    last_layout_scale_bits: Option<u32>,
-    last_resize_redraw: Option<Instant>,
-    resize_redraw_due: Option<Instant>,
-    caret_blink_due: Option<Instant>,
-    canvas_redraw_due: Option<Instant>,
-    canvas_only_redraw: bool,
-    frame_index: u64,
-    last_presented_frame: Option<Instant>,
-    last_frame_metrics: Option<FrameMetrics>,
-    task_manager: Option<crate::task::TaskManager>,
-    profile_pointer_dispatch: bool,
-    pointer_dispatch_profile: PointerDispatchProfile,
+    pub(crate) touch_gestures: AndroidTouchGestures,
+    pub(crate) ime_enabled: bool,
+    pub(crate) ime_composing: bool,
+    pub(crate) modifiers: KeyModifiers,
+    pub(crate) selecting_text: bool,
+    pub(crate) text_drag_origin: Option<(f64, f64)>,
+    pub(crate) block_text_selection: bool,
+    pub(crate) last_text_click: Option<TextClickState>,
+    pub(crate) space_pan_active: bool,
+    pub(crate) suppress_scroll_stop_click: bool,
+    pub(crate) native_pointer_confined: bool,
+    pub(crate) canvas_pointer_capture: Option<CanvasPointerCapture>,
+    pub(crate) canvas_pointer_focus: Option<String>,
+    pub(crate) last_canvas_click: Option<CanvasClickState>,
+    pub(crate) last_focused_text: Option<crate::view::NodePath>,
+    pub(crate) app: A,
+    pub(crate) window_config: Option<WindowConfig>,
+    pub(crate) applied_window_title: Option<String>,
+    pub(crate) widgets: WidgetRenderer,
+    pub(crate) actions: ActionRegistry,
+    pub(crate) clipboard: Option<Box<dyn ClipboardAccess>>,
+    pub(crate) state_context: StateContext,
+    pub(crate) view_state: ViewStateStore,
+    pub(crate) last_view_tree: Option<Arc<crate::view::ViewTree>>,
+    pub(crate) view_dependencies_complete: bool,
+    pub(crate) tracked_view_state_ids: std::collections::HashSet<crate::state::StateId>,
+    pub(crate) last_node_count: usize,
+    pub(crate) last_layout_scale_bits: Option<u32>,
+    pub(crate) last_resize_redraw: Option<Instant>,
+    pub(crate) resize_redraw_due: Option<Instant>,
+    pub(crate) caret_blink_due: Option<Instant>,
+    pub(crate) canvas_redraw_due: Option<Instant>,
+    pub(crate) canvas_only_redraw: bool,
+    pub(crate) frame_index: u64,
+    pub(crate) last_presented_frame: Option<Instant>,
+    pub(crate) last_frame_metrics: Option<FrameMetrics>,
+    pub(crate) task_manager: Option<crate::task::TaskManager>,
+    pub(crate) profile_pointer_dispatch: bool,
+    pub(crate) pointer_dispatch_profile: PointerDispatchProfile,
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    native_menu: Option<muda::Menu>,
+    pub(crate) native_menu: Option<muda::Menu>,
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-    tray_icon: Option<tray_icon::TrayIcon>,
+    pub(crate) tray_icon: Option<tray_icon::TrayIcon>,
 }
 
 #[derive(Clone, Copy)]
-struct ActiveTouch {
-    pointer_id: u64,
-    start_x: f64,
-    start_y: f64,
-    last_x: f64,
-    last_y: f64,
-    move_delta_x: f64,
-    move_delta_y: f64,
-    scroll_candidate: bool,
-    scrolling: bool,
-    scroll_claimed: bool,
+pub(crate) struct ActiveTouch {
+    pub(crate) pointer_id: u64,
+    pub(crate) start_x: f64,
+    pub(crate) start_y: f64,
+    pub(crate) last_x: f64,
+    pub(crate) last_y: f64,
+    pub(crate) move_delta_x: f64,
+    pub(crate) move_delta_y: f64,
+    pub(crate) scroll_candidate: bool,
+    pub(crate) scrolling: bool,
+    pub(crate) scroll_claimed: bool,
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy)]
+pub(crate) struct TextClickState {
+    pub(crate) at: Instant,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) field_id: crate::view::ViewId,
+    pub(crate) count: u8,
+}
 
-struct CanvasPointerCapture {
-    canvas_id: String,
-    pointer_id: Option<u64>,
-    kind: crate::app::CanvasPointerKind,
-    last_x: f64,
-    last_y: f64,
+#[derive(Clone)]
+pub(crate) struct CanvasPointerCapture {
+    pub(crate) canvas_id: String,
+    pub(crate) pointer_id: Option<u64>,
+    pub(crate) kind: crate::app::CanvasPointerKind,
+    pub(crate) last_x: f64,
+    pub(crate) last_y: f64,
 }
 
 /// Bridges the renderer's canvas slots to the app: draws dirty slots and
 /// reports cached-scene reuse for clean ones.
-struct RuntimeCanvasDispatch<'a, 'b, 'c, A: App> {
-    app: &'a mut A,
-    context: &'a mut CanvasContext<'b>,
-    viewport: Viewport,
-    tree: &'c crate::view::ViewTree,
-    record_ms: &'a mut f64,
+pub(crate) struct RuntimeCanvasDispatch<'a, 'b, 'c, A: App> {
+    pub(crate) app: &'a mut A,
+    pub(crate) context: &'a mut CanvasContext<'b>,
+    pub(crate) viewport: Viewport,
+    pub(crate) tree: &'c crate::view::ViewTree,
+    pub(crate) record_ms: &'a mut f64,
 }
 
 impl<A: App> crate::app::CanvasSlotDispatch for RuntimeCanvasDispatch<'_, '_, '_, A> {
@@ -232,16 +240,16 @@ impl<A: App> crate::app::CanvasSlotDispatch for RuntimeCanvasDispatch<'_, '_, '_
 }
 
 /// Consecutive canvas click tracking for double/triple click delivery.
-struct CanvasClickState {
-    canvas_id: String,
-    at: Instant,
-    x: f64,
-    y: f64,
-    count: u32,
+pub(crate) struct CanvasClickState {
+    pub(crate) canvas_id: String,
+    pub(crate) at: Instant,
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+    pub(crate) count: u32,
 }
 
 
-fn render_failure_frame(
+pub(crate) fn render_failure_frame(
     context: &RenderContext,
     surface: &mut RenderSurface<'static>,
     engine: &mut Engine,
@@ -270,7 +278,7 @@ fn render_failure_frame(
     }
 }
 
-fn next_resize_redraw(last_frame: Option<Instant>, now: Instant) -> Instant {
+pub(crate) fn next_resize_redraw(last_frame: Option<Instant>, now: Instant) -> Instant {
     // Keep live resizing responsive on 60 Hz displays while still collapsing
     // the much higher frequency stream of native resize notifications.
     const RESIZE_FRAME_INTERVAL: std::time::Duration = std::time::Duration::from_millis(16);
@@ -278,7 +286,7 @@ fn next_resize_redraw(last_frame: Option<Instant>, now: Instant) -> Instant {
 }
 
 #[cfg(any(test, target_os = "macos", target_os = "windows", target_os = "linux"))]
-fn validate_system_tray_config(config: &crate::app::SystemTrayConfig) -> Result<(), String> {
+pub(crate) fn validate_system_tray_config(config: &crate::app::SystemTrayConfig) -> Result<(), String> {
     if config.tooltip.trim().is_empty() {
         return Err("system-tray tooltip cannot be empty".to_owned());
     }
@@ -316,7 +324,7 @@ fn validate_system_tray_config(config: &crate::app::SystemTrayConfig) -> Result<
     Ok(())
 }
 
-fn window_attributes(config: &WindowConfig) -> WindowAttributes {
+pub(crate) fn window_attributes(config: &WindowConfig) -> WindowAttributes {
     Window::default_attributes()
         .with_title(config.title.clone())
         .with_decorations(!config.titlebar_hidden)
@@ -332,7 +340,7 @@ fn window_attributes(config: &WindowConfig) -> WindowAttributes {
         .with_min_inner_size(LogicalSize::new(config.min_width, config.min_height))
 }
 
-fn to_logical_event(event: &AmeEvent, source: &WindowEvent, scale_factor: f64) -> AmeEvent {
+pub(crate) fn to_logical_event(event: &AmeEvent, source: &WindowEvent, scale_factor: f64) -> AmeEvent {
     let scale_factor = valid_scale_factor(scale_factor);
     match event {
         AmeEvent::Resized { width, height } => AmeEvent::Resized {
@@ -412,7 +420,7 @@ fn to_logical_event(event: &AmeEvent, source: &WindowEvent, scale_factor: f64) -
     }
 }
 
-fn valid_scale_factor(scale_factor: f64) -> f64 {
+pub(crate) fn valid_scale_factor(scale_factor: f64) -> f64 {
     if scale_factor.is_finite() && scale_factor > 0.0 {
         scale_factor
     } else {
@@ -420,7 +428,7 @@ fn valid_scale_factor(scale_factor: f64) -> f64 {
     }
 }
 
-fn logical_size(physical_width: u32, physical_height: u32, scale_factor: f64) -> (u32, u32) {
+pub(crate) fn logical_size(physical_width: u32, physical_height: u32, scale_factor: f64) -> (u32, u32) {
     let scale_factor = valid_scale_factor(scale_factor);
     const MAX_LOGICAL_WINDOW_DIMENSION: f64 = 32_768.0;
     (
@@ -433,7 +441,7 @@ fn logical_size(physical_width: u32, physical_height: u32, scale_factor: f64) ->
     )
 }
 
-fn next_ime_composition_state(current: bool, event: &winit::event::Ime) -> bool {
+pub(crate) fn next_ime_composition_state(current: bool, event: &winit::event::Ime) -> bool {
     match event {
         winit::event::Ime::Preedit(text, _) => !text.is_empty(),
         winit::event::Ime::Commit(_) | winit::event::Ime::Disabled => false,
@@ -441,7 +449,7 @@ fn next_ime_composition_state(current: bool, event: &winit::event::Ime) -> bool 
     }
 }
 
-fn should_submit_enter(key: &str, pressed: bool, repeat: bool, ime_composing: bool) -> bool {
+pub(crate) fn should_submit_enter(key: &str, pressed: bool, repeat: bool, ime_composing: bool) -> bool {
     key == "Named(Enter)" && pressed && !repeat && !ime_composing
 }
 
@@ -480,7 +488,7 @@ pub fn run_with_android<A: App + 'static>(
     run_on_event_loop(event_loop, app_factory)
 }
 
-fn run_on_event_loop<A: App + 'static>(
+pub(crate) fn run_on_event_loop<A: App + 'static>(
     event_loop: EventLoop<RuntimeEvent>,
     app_factory: impl FnOnce(&StateContext) -> A,
 ) -> Result<(), winit::error::EventLoopError> {
@@ -520,6 +528,10 @@ fn run_on_event_loop<A: App + 'static>(
     event_loop.run_app(&mut application)
 }
 
+use application::PointerDispatchProfile;
+#[cfg(target_os = "android")]
+use touch::AndroidTouchGestures;
+
 mod actions;
 mod application;
 mod clipboard;
@@ -532,5 +544,5 @@ mod pointer;
 mod touch;
 
 #[cfg(test)]
-#[path = "tests.rs"]
+#[path = "window/tests.rs"]
 mod tests;

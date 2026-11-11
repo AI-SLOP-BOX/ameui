@@ -1,7 +1,7 @@
 use super::*;
 
 impl<A: App> AmeApplication<A> {
-    fn handle_ame_event(&mut self, event_loop: &ActiveEventLoop, event: &AmeEvent) {
+    pub(crate) fn handle_ame_event(&mut self, event_loop: &ActiveEventLoop, event: &AmeEvent) {
         let is_pointer = matches!(
             event,
             AmeEvent::PointerMoved { .. }
@@ -20,7 +20,7 @@ impl<A: App> AmeApplication<A> {
             .record(started.elapsed().as_secs_f64() * 1000.0);
     }
 
-    fn handle_ame_event_inner(&mut self, event_loop: &ActiveEventLoop, event: &AmeEvent) {
+    pub(crate) fn handle_ame_event_inner(&mut self, event_loop: &ActiveEventLoop, event: &AmeEvent) {
         if !matches!(event, AmeEvent::RedrawRequested) {
             // Any intervening input/state event must rebuild the app view;
             // a pending canvas tick may not hide newly changed UI state.

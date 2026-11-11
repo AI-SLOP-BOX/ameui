@@ -1,10 +1,10 @@
 use super::*;
 
-struct SystemClipboard(arboard::Clipboard);
+pub(crate) struct SystemClipboard(arboard::Clipboard);
 
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 impl SystemClipboard {
-    fn new() -> Result<Self, String> {
+    pub(crate) fn new() -> Result<Self, String> {
         arboard::Clipboard::new()
             .map(Self)
             .map_err(|error| error.to_string())
@@ -27,11 +27,11 @@ impl ClipboardAccess for SystemClipboard {
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
-struct SystemClipboard;
+pub(crate) struct SystemClipboard;
 
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 impl SystemClipboard {
-    fn new() -> Result<Self, String> {
+    pub(crate) fn new() -> Result<Self, String> {
         Ok(Self)
     }
 }
@@ -48,14 +48,14 @@ impl ClipboardAccess for SystemClipboard {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ClipboardCommand {
+pub(crate) enum ClipboardCommand {
     Copy,
     Cut,
     Paste,
 }
 
 
-fn clipboard_command(
+pub(crate) fn clipboard_command(
     key: &str,
     modifiers: KeyModifiers,
     platform: crate::platform::DesktopPlatform,
@@ -71,5 +71,4 @@ fn clipboard_command(
     }
 }
 
-#[cfg(test)]
 

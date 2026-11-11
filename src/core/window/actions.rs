@@ -1,13 +1,15 @@
 use super::*;
+use super::clipboard::{clipboard_command, ClipboardCommand, SystemClipboard};
 
-    fn deliver_unconsumed_gesture(&mut self, event: &AmeEvent) {
+impl<A: App> AmeApplication<A> {
+    pub(crate) fn deliver_unconsumed_gesture(&mut self, event: &AmeEvent) {
         self.app.on_event(event);
         if let Some(window) = &self.window {
             window.request_redraw();
         }
     }
 
-    fn focused_tree_disclosure_action(
+    pub(crate) fn focused_tree_disclosure_action(
         &mut self,
         key: &str,
     ) -> Option<(crate::view::ViewId, String, String)> {
@@ -36,7 +38,7 @@ use super::*;
         Some((target, action_id, row_key.clone()))
     }
 
-    fn notify_selection_action(&mut self, target: crate::view::ViewId, value: event::ActionValue) {
+    pub(crate) fn notify_selection_action(&mut self, target: crate::view::ViewId, value: event::ActionValue) {
         let action_id = self
             .last_view_tree
             .as_ref()
@@ -61,7 +63,7 @@ use super::*;
         }
     }
 
-    fn handle_clipboard_event(&mut self, event: &AmeEvent) -> bool {
+    pub(crate) fn handle_clipboard_event(&mut self, event: &AmeEvent) -> bool {
         if self.ime_composing {
             return false;
         }
@@ -77,7 +79,7 @@ use super::*;
         self.handle_clipboard_shortcut(key, *modifiers)
     }
 
-    fn handle_accessibility_action(&mut self, request: accesskit::ActionRequest) {
+    pub(crate) fn handle_accessibility_action(&mut self, request: accesskit::ActionRequest) {
         use accesskit::{Action, ActionData};
         if request.target.0 & (1_u64 << 63) != 0 {
             let Some(raw_id) = (request.target.0 & !(1_u64 << 63)).checked_sub(1) else {
@@ -170,7 +172,7 @@ use super::*;
         }
     }
 
-    fn handle_clipboard_shortcut(&mut self, key: &str, modifiers: KeyModifiers) -> bool {
+    pub(crate) fn handle_clipboard_shortcut(&mut self, key: &str, modifiers: KeyModifiers) -> bool {
         let Some(command) =
             clipboard_command(key, modifiers, crate::platform::DesktopPlatform::current())
         else {
@@ -224,7 +226,7 @@ use super::*;
         true
     }
 
-    fn clipboard_set_text(&mut self, text: String) -> Result<(), String> {
+    pub(crate) fn clipboard_set_text(&mut self, text: String) -> Result<(), String> {
         if self.clipboard.is_none() {
             self.clipboard = Some(Box::new(SystemClipboard::new()?));
         }
@@ -234,7 +236,7 @@ use super::*;
             .set_text(text)
     }
 
-    fn clipboard_get_text(&mut self) -> Result<Option<String>, String> {
+    pub(crate) fn clipboard_get_text(&mut self) -> Result<Option<String>, String> {
         if self.clipboard.is_none() {
             self.clipboard = Some(Box::new(SystemClipboard::new()?));
         }
@@ -244,7 +246,7 @@ use super::*;
             .get_text()
     }
 
-    fn notify_text_change(&mut self, id: crate::view::ViewId, value: String) {
+    pub(crate) fn notify_text_change(&mut self, id: crate::view::ViewId, value: String) {
         self.actions.invoke_text_change(id, value.clone());
         self.app.on_event(&AmeEvent::TextFieldChanged(id, value));
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
@@ -261,7 +263,7 @@ use super::*;
         }
     }
 
-    fn notify_stepper_change(&mut self, id: crate::view::ViewId, value: f32) {
+    pub(crate) fn notify_stepper_change(&mut self, id: crate::view::ViewId, value: f32) {
         self.actions.invoke_stepper_change(id, value);
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
             event::action_invoked(
@@ -275,7 +277,7 @@ use super::*;
         }
     }
 
-    fn notify_pagination_change(&mut self, id: crate::view::ViewId, page: i64) {
+    pub(crate) fn notify_pagination_change(&mut self, id: crate::view::ViewId, page: i64) {
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
             event::action_invoked(
                 tree,
@@ -288,7 +290,7 @@ use super::*;
         }
     }
 
-    fn notify_date_change(&mut self, id: crate::view::ViewId, date: String) {
+    pub(crate) fn notify_date_change(&mut self, id: crate::view::ViewId, date: String) {
         self.actions.invoke_date_change(id, date.clone());
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
             event::action_invoked(
@@ -302,7 +304,7 @@ use super::*;
         }
     }
 
-    fn notify_color_change(&mut self, id: crate::view::ViewId, color: String) {
+    pub(crate) fn notify_color_change(&mut self, id: crate::view::ViewId, color: String) {
         self.actions.invoke_color_change(id, color.clone());
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
             event::action_invoked(
@@ -319,14 +321,14 @@ use super::*;
     /// Delivers the one-per-gesture slider commit (drag release or keyboard
     /// step) to the host's Rust callback. The binding update path is not
     /// re-fired: every intermediate value already updated the binding.
-    fn notify_slider_release(&mut self, id: crate::view::ViewId, value: f32) {
+    pub(crate) fn notify_slider_release(&mut self, id: crate::view::ViewId, value: f32) {
         self.actions.invoke_slider_release(id, value);
     }
 
     /// Fires text-field `on_focus_change` callbacks when the focused field
     /// changed since the previous event, covering click, keyboard, and
     /// tree-removal transitions.
-    fn notify_text_focus_transitions(&mut self) {
+    pub(crate) fn notify_text_focus_transitions(&mut self) {
         let current = self.widgets.focused_text_field_identity().cloned();
         if current == self.last_focused_text {
             return;
@@ -346,7 +348,7 @@ use super::*;
 
     /// Delivers a timeline scrub to the Rust callback and the language-neutral
     /// action path; implicit binding actions update the Float playhead state.
-    fn notify_timeline_scrub(&mut self, id: crate::view::ViewId, time: f64) {
+    pub(crate) fn notify_timeline_scrub(&mut self, id: crate::view::ViewId, time: f64) {
         self.actions.invoke_timeline_scrub(id, time);
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
             event::action_invoked(
@@ -361,39 +363,39 @@ use super::*;
     }
 
     /// Delivers timeline navigation (zoom and pan offset) to attached Rust callbacks.
-    fn notify_timeline_navigation(&mut self, id: crate::view::ViewId, zoom: f32, offset: f64) {
+    pub(crate) fn notify_timeline_navigation(&mut self, id: crate::view::ViewId, zoom: f32, offset: f64) {
         self.actions.invoke_timeline_zoom(id, zoom);
         self.actions.invoke_timeline_pan(id, offset);
         self.actions.invoke_timeline_navigation(id, zoom, offset);
     }
 
     /// Delivers a marker flag drag to the host's `on_marker_move` callback.
-    fn notify_timeline_marker_move(&mut self, id: crate::view::ViewId, index: usize, time: f64) {
+    pub(crate) fn notify_timeline_marker_move(&mut self, id: crate::view::ViewId, index: usize, time: f64) {
         self.actions.invoke_timeline_marker_move(id, index, time);
     }
 
     /// Delivers a ruler double-click add request to the host's `on_marker_add`.
-    fn notify_timeline_marker_add(&mut self, id: crate::view::ViewId, time: f64) {
+    pub(crate) fn notify_timeline_marker_add(&mut self, id: crate::view::ViewId, time: f64) {
         self.actions.invoke_timeline_marker_add(id, time);
     }
 
     /// Delivers a marker flag double-click delete request to `on_marker_delete`.
-    fn notify_timeline_marker_delete(&mut self, id: crate::view::ViewId, index: usize) {
+    pub(crate) fn notify_timeline_marker_delete(&mut self, id: crate::view::ViewId, index: usize) {
         self.actions.invoke_timeline_marker_delete(id, index);
     }
 
     /// Delivers a loop region drag (resize or move) to `on_loop_region_change`.
-    fn notify_timeline_loop_change(&mut self, id: crate::view::ViewId, start: f64, end: f64) {
+    pub(crate) fn notify_timeline_loop_change(&mut self, id: crate::view::ViewId, start: f64, end: f64) {
         self.actions.invoke_timeline_loop_change(id, start, end);
     }
 
     /// Delivers a selection range drag (resize or move) to `on_selection_change`.
-    fn notify_timeline_selection_change(&mut self, id: crate::view::ViewId, start: f64, end: f64) {
+    pub(crate) fn notify_timeline_selection_change(&mut self, id: crate::view::ViewId, start: f64, end: f64) {
         self.actions
             .invoke_timeline_selection_change(id, start, end);
     }
 
-    fn notify_slider_change(&mut self, id: crate::view::ViewId, value: f32) {
+    pub(crate) fn notify_slider_change(&mut self, id: crate::view::ViewId, value: f32) {
         self.actions.invoke_slider_change(id, value);
         self.app
             .on_event(&AmeEvent::SliderChanged { target: id, value });
@@ -409,7 +411,7 @@ use super::*;
         }
     }
 
-    fn notify_split_pane_change(&mut self, id: crate::view::ViewId, ratio: f32) {
+    pub(crate) fn notify_split_pane_change(&mut self, id: crate::view::ViewId, ratio: f32) {
         self.widgets.invalidate_paint_cache();
         self.actions.invoke_split_pane_change(id, ratio);
         self.app
@@ -430,7 +432,7 @@ use super::*;
     }
 
     /// Dispatches queued hover enter/exit actions to the app.
-    fn notify_hover_actions(&mut self) {
+    pub(crate) fn notify_hover_actions(&mut self) {
         for (target, action_id) in self.widgets.take_hover_actions() {
             self.app.on_event(&AmeEvent::ActionInvoked {
                 target,
@@ -440,7 +442,7 @@ use super::*;
         }
     }
 
-    fn notify_named_action(
+    pub(crate) fn notify_named_action(
         &mut self,
         target: crate::view::ViewId,
         action_id: String,
@@ -453,7 +455,7 @@ use super::*;
         });
     }
 
-    fn notify_drop_action(
+    pub(crate) fn notify_drop_action(
         &mut self,
         target: crate::view::ViewId,
         action_id: String,
@@ -467,7 +469,7 @@ use super::*;
         });
     }
 
-    fn notify_select_change(&mut self, id: crate::view::ViewId, value: String) {
+    pub(crate) fn notify_select_change(&mut self, id: crate::view::ViewId, value: String) {
         self.widgets.invalidate_paint_cache();
         self.actions.invoke_select_change(id, value.clone());
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
@@ -487,7 +489,7 @@ use super::*;
 
     /// Delivers a curve edit to `on_change` and the declared action as the
     /// canonical JSON points string.
-    fn notify_curve_change(&mut self, id: crate::view::ViewId, json: String) {
+    pub(crate) fn notify_curve_change(&mut self, id: crate::view::ViewId, json: String) {
         self.widgets.invalidate_paint_cache();
         self.actions.invoke_curve_change(id, json.clone());
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
@@ -507,7 +509,7 @@ use super::*;
 
     /// Delivers a gradient edit to `on_change` and the declared action as
     /// the canonical CSS string.
-    fn notify_gradient_change(&mut self, id: crate::view::ViewId, css: String) {
+    pub(crate) fn notify_gradient_change(&mut self, id: crate::view::ViewId, css: String) {
         self.widgets.invalidate_paint_cache();
         self.actions.invoke_gradient_change(id, css.clone());
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
@@ -526,7 +528,7 @@ use super::*;
     }
 
     /// Delivers a chosen font family to `on_change` and the declared action.
-    fn notify_font_change(&mut self, id: crate::view::ViewId, family: String) {
+    pub(crate) fn notify_font_change(&mut self, id: crate::view::ViewId, family: String) {
         self.widgets.invalidate_paint_cache();
         self.actions.invoke_font_change(id, family.clone());
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
@@ -545,12 +547,12 @@ use super::*;
     }
 
     /// Delivers a command palette query edit to the host's `on_query` callback.
-    fn notify_palette_query(&mut self, id: crate::view::ViewId, query: String) {
+    pub(crate) fn notify_palette_query(&mut self, id: crate::view::ViewId, query: String) {
         self.actions.invoke_palette_query(id, query);
     }
 
     /// Reads the focused palette's query and delivers it to `on_query`.
-    fn deliver_palette_query(&mut self) {
+    pub(crate) fn deliver_palette_query(&mut self) {
         if let Some((id, query)) = self.widgets.focused_palette_query(&mut self.view_state) {
             self.notify_palette_query(id, query);
         }
@@ -558,7 +560,7 @@ use super::*;
 
     /// Delivers a chosen command to `on_change` and the declared action with
     /// the command's stable id as the text value.
-    fn notify_palette_selection(&mut self, id: crate::view::ViewId, command_id: String) {
+    pub(crate) fn notify_palette_selection(&mut self, id: crate::view::ViewId, command_id: String) {
         self.widgets.invalidate_paint_cache();
         self.actions
             .invoke_palette_selection(id, command_id.clone());
@@ -577,7 +579,7 @@ use super::*;
         }
     }
 
-    fn submit_text(&mut self, id: crate::view::ViewId) {
+    pub(crate) fn submit_text(&mut self, id: crate::view::ViewId) {
         self.actions.invoke_text_submit(id);
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
             event::action_invoked(
@@ -594,3 +596,4 @@ use super::*;
     }
 
 
+}

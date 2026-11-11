@@ -1,4 +1,5 @@
 use super::*;
+use super::clipboard::{clipboard_command, ClipboardCommand};
 
     use crate::{
         event::{AmeEvent, KeyModifiers},

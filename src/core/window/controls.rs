@@ -1,6 +1,7 @@
 use super::*;
 
-    fn activate_control(&mut self, id: crate::view::ViewId, x: f64, y: f64) {
+impl<A: App> AmeApplication<A> {
+    pub(crate) fn activate_control(&mut self, id: crate::view::ViewId, x: f64, y: f64) {
         let kind = self
             .last_view_tree
             .as_ref()
@@ -72,7 +73,7 @@ use super::*;
         }
     }
 
-    fn activate_overlay_dismiss(&mut self, id: crate::view::ViewId) {
+    pub(crate) fn activate_overlay_dismiss(&mut self, id: crate::view::ViewId) {
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
             event::action_invoked(tree, id, event::ActionKind::OverlayDismiss, None)
         }) {
@@ -80,7 +81,7 @@ use super::*;
         }
     }
 
-    fn activate_focused_control_for_key(
+    pub(crate) fn activate_focused_control_for_key(
         &mut self,
         key: &str,
         pressed: bool,
@@ -149,7 +150,7 @@ use super::*;
         should_activate
     }
 
-    fn canvas_ime_active(&self) -> bool {
+    pub(crate) fn canvas_ime_active(&self) -> bool {
         let Some(canvas_id) = &self.canvas_pointer_focus else {
             return false;
         };
@@ -159,7 +160,7 @@ use super::*;
         self.app.canvas_ime_cursor_area(canvas_id).is_some()
     }
 
-    fn sync_ime_cursor_area(&mut self, window: &Window) {
+    pub(crate) fn sync_ime_cursor_area(&mut self, window: &Window) {
         let text_focused = self.widgets.focused_text_editable();
         let canvas_focused = !text_focused && self.canvas_ime_active();
         let focused = text_focused || canvas_focused;
@@ -192,7 +193,7 @@ use super::*;
 }
 
 impl<A: App> AmeApplication<A> {
-    fn schedule_resize_redraw(&mut self, event_loop: &ActiveEventLoop) {
+    pub(crate) fn schedule_resize_redraw(&mut self, event_loop: &ActiveEventLoop) {
         // Coalesce live-resize events so expensive layout and GPU work stays
         // bounded while the pointer is moving along the window edge.
         let now = Instant::now();

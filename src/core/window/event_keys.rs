@@ -1,7 +1,8 @@
 use super::*;
 
 impl<A: App> AmeApplication<A> {
-    pub(crate) fn dispatch_ame_event_keys(&mut self, event_loop: &ActiveEventLoop, event: &AmeEvent) {
+    pub(crate) fn dispatch_ame_event_keys(&mut self, _event_loop: &ActiveEventLoop, event: &AmeEvent) {
+        match event {
             AmeEvent::Key {
                 key,
                 pressed: true,
@@ -248,8 +249,6 @@ impl<A: App> AmeApplication<A> {
             event @ (AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. }) => {
                 self.deliver_unconsumed_gesture(event);
             }
-            _ => {}
-        }
             _ => {}
         }
     }
