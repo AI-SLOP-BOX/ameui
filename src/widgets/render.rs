@@ -505,251 +505,18 @@ impl WidgetRenderer {
             });
         }
         match &node.kind {
-            ViewKind::Canvas { canvas_id } => {
-                let (clip_x, clip_y, clip_width, clip_height) = self.active_clips.iter().fold(
-                    (x, y, bounds.size.width, bounds.size.height),
-                    |(left, top, width, height), clip| {
-                        let right = (left + width).min(clip.x + clip.width);
-                        let bottom = (top + height).min(clip.y + clip.height);
-                        let next_left = left.max(clip.x);
-                        let next_top = top.max(clip.y);
-                        (
-                            next_left,
-                            next_top,
-                            (right - next_left).max(0.0),
-                            (bottom - next_top).max(0.0),
-                        )
-                    },
-                );
-                if clip_width > 0.0 && clip_height > 0.0 {
-                    let canvas_bounds = crate::app::CanvasBounds {
-                        x,
-                        y,
-                        width: bounds.size.width,
-                        height: bounds.size.height,
-                        clip_x,
-                        clip_y,
-                        clip_width,
-                        clip_height,
-                        scale_factor: self.scale_factor,
-                    };
-                    let index = self.canvas_bounds.len();
-                    self.canvas_by_id.insert(canvas_id.clone(), index);
-                    self.canvas_bounds.push((canvas_id.clone(), canvas_bounds));
-                    let clip_rect = Rect::new(
-                        f64::from(clip_x),
-                        f64::from(clip_y),
-                        f64::from(clip_x + clip_width),
-                        f64::from(clip_y + clip_height),
-                    );
-                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-                    let dirty = canvas.scene_dirty(canvas_id);
-                    let cache_hit = !dirty
-                        && self
-                            .canvas_scene_cache
-                            .get(canvas_id)
-                            .is_some_and(|(cached_bounds, _)| cached_bounds == &canvas_bounds);
-                    if cache_hit {
-                        let (_, cached_scene) = &self.canvas_scene_cache[canvas_id];
-                        scene.append(cached_scene, None);
-                        self.canvas_scenes_reused += 1;
-                    } else {
-                        let mut slot_scene = vello::Scene::new();
-                        canvas.draw(canvas_id, &mut slot_scene, canvas_bounds);
-                        if self.canvas_scene_cache.len() >= MAX_CACHED_CANVAS_SCENES
-                            && !self.canvas_scene_cache.contains_key(canvas_id)
-                        {
-                            // Bound the cache; drop one arbitrary stale entry.
-                            if let Some(stale) = self.canvas_scene_cache.keys().next().cloned() {
-                                self.canvas_scene_cache.remove(&stale);
-                            }
-                        }
-                        self.canvas_scene_cache
-                            .insert(canvas_id.clone(), (canvas_bounds, slot_scene.clone()));
-                        scene.append(&slot_scene, None);
-                    }
-                    scene.pop_layer();
-                }
-            }
-            ViewKind::Overlay { dismiss_action_id } => {
-                let [base, foreground] = node.children.as_slice() else {
-                    return Err("overlay requires exactly a base and foreground child".to_owned());
-                };
-                if dismiss_action_id.is_some() {
-                    self.painted_modal_paths.push(node.identity.clone());
-                    if !self
-                        .modal_focus_returns
-                        .iter()
-                        .any(|(identity, _)| identity == &node.identity)
-                    {
-                        let focused_target = self
-                            .focused_text_field
-                            .as_ref()
-                            .map(|identity| (identity, 0_u8))
-                            .or_else(|| self.focused_button.as_ref().map(|identity| (identity, 1)))
-                            .or_else(|| self.focused_slider.as_ref().map(|identity| (identity, 2)))
-                            .or_else(|| {
-                                self.focused_split_pane
-                                    .as_ref()
-                                    .map(|identity| (identity, 3))
-                            })
-                            .or_else(|| {
-                                self.focused_drag_source
-                                    .as_ref()
-                                    .map(|identity| (identity, 4))
-                            })
-                            .map(|(identity, kind)| crate::widgets::ModalFocusTarget {
-                                identity: identity.clone(),
-                                is_text_field: kind == 0,
-                                is_slider: kind == 2,
-                                is_split_pane: kind == 3,
-                                is_drag_source: kind == 4,
-                                is_timeline: false,
-                            });
-                        self.modal_focus_returns
-                            .push((node.identity.clone(), focused_target));
-                    }
-                }
-                self.paint_node(
+            ViewKind::Canvas { .. } | ViewKind::Overlay { .. } => {
+                self.paint_viewport_container(
                     scene,
                     layout,
-                    base,
+                    node,
+                    &bounds,
+                    x,
+                    y,
                     states,
                     theme,
                     assets,
                     state_context,
-                    x,
-                    y,
-                    canvas,
-                )?;
-                let scrim = Rect::new(
-                    f64::from(x),
-                    f64::from(y),
-                    f64::from(x + bounds.size.width),
-                    f64::from(y + bounds.size.height),
-                );
-                scene.fill(
-                    Fill::NonZero,
-                    Affine::IDENTITY,
-                    // Keep the modal scrim at the documented 55% dim level so
-                    // foreground contrast stays consistent across dialogs.
-                    Color::from_rgba8(0, 0, 0, 140),
-                    None,
-                    &scrim,
-                );
-                // A modal layer replaces the base layer's hit targets and tab
-                // order, so clicks and keyboard navigation cannot pass behind it.
-                if !self.preserve_interaction_metadata {
-                    self.canvas_bounds.clear();
-                    self.canvas_by_id.clear();
-                    self.canvas_hit_index.invalidate();
-                    self.button_bounds.clear();
-                    self.slider_bounds.clear();
-                    self.select_bounds.clear();
-                    self.open_select = None;
-                    self.context_menu_bounds.clear();
-                    self.open_context_menu = None;
-                    self.text_field_bounds.clear();
-                    self.focus_order.clear();
-                    self.scroll_bounds.clear();
-                    self.overlay_dismiss_bounds.clear();
-                    if dismiss_action_id.is_some() {
-                        // The centered foreground wraps the dialog in an auto
-                        // scroll region so long content stays scrollable; the
-                        // dismiss target must be the dialog itself, not the
-                        // full-width scroll row.
-                        let mut content = foreground.children.first().ok_or_else(|| {
-                            "overlay foreground is missing its centered content".to_owned()
-                        })?;
-                        // Walk past the scroll region and the centering grow
-                        // spacers to the dialog itself.
-                        loop {
-                            let next = match &content.kind {
-                                crate::view::ViewKind::ScrollView { .. }
-                                | crate::view::ViewKind::HorizontalScrollView { .. } => content
-                                    .children
-                                    .iter()
-                                    .find(|child| {
-                                        !matches!(
-                                            child.kind,
-                                            crate::view::ViewKind::Grow { .. }
-                                                | crate::view::ViewKind::Spacer
-                                        )
-                                    })
-                                    .or_else(|| content.children.first()),
-                                crate::view::ViewKind::Grow { .. }
-                                | crate::view::ViewKind::Aligned { .. } => {
-                                    content.children.iter().find(|child| {
-                                        !matches!(child.kind, crate::view::ViewKind::Spacer)
-                                    })
-                                }
-                                _ => None,
-                            };
-                            let Some(next) = next else {
-                                break;
-                            };
-                            content = next;
-                        }
-                        let content_node =
-                            *self.layout_nodes.get(&content.id).ok_or_else(|| {
-                                format!("missing overlay content layout node for {:?}", content.id)
-                            })?;
-                        let content_bounds = layout.layout(content_node)?;
-                        // Layout locations are parent-relative; the descent
-                        // above crosses nested wrappers, so accumulate the
-                        // ancestor offsets to reach absolute dialog bounds.
-                        fn descend_offset(
-                            renderer: &mut WidgetRenderer,
-                            node: &crate::view::ViewNode,
-                            layout: &crate::layout::LayoutTree,
-                            target: crate::view::ViewId,
-                            offset: (f32, f32),
-                        ) -> Option<(f32, f32)> {
-                            let node_id = *renderer.layout_nodes.get(&node.id)?;
-                            let bounds = layout.layout(node_id).ok()?;
-                            let next = (offset.0 + bounds.location.x, offset.1 + bounds.location.y);
-                            if node.id == target {
-                                return Some(next);
-                            }
-                            for child in &node.children {
-                                if let Some(found) =
-                                    descend_offset(renderer, child, layout, target, next)
-                                {
-                                    return Some(found);
-                                }
-                            }
-                            None
-                        }
-                        let (offset_x, offset_y) =
-                            descend_offset(self, foreground, layout, content.id, (0.0, 0.0))
-                                .ok_or_else(|| {
-                                    "overlay content node is missing from the foreground tree"
-                                        .to_owned()
-                                })?;
-                        self.overlay_dismiss_bounds.push(OverlayDismissBounds {
-                            id: node.id,
-                            identity: node.identity.clone(),
-                            x,
-                            y,
-                            width: bounds.size.width,
-                            height: bounds.size.height,
-                            content_x: x + offset_x,
-                            content_y: y + offset_y,
-                            content_width: content_bounds.size.width,
-                            content_height: content_bounds.size.height,
-                        });
-                    }
-                }
-                self.paint_node(
-                    scene,
-                    layout,
-                    foreground,
-                    states,
-                    theme,
-                    assets,
-                    state_context,
-                    x,
-                    y,
                     canvas,
                 )?;
             }
@@ -770,175 +537,22 @@ impl WidgetRenderer {
                     canvas,
                 )?;
             }
-            ViewKind::SplitPane { axis, .. } => {
-                let first = node
-                    .children
-                    .first()
-                    .ok_or_else(|| "split pane is missing its first pane".to_owned())?;
-                let first_bounds = layout.layout(self.layout_nodes[&first.id])?;
-                if !self.preserve_interaction_metadata
-                    && let ViewKind::SplitPane { ratio, .. } = &node.kind
-                {
-                    self.split_pane_bounds.push(super::SplitPaneBounds {
-                        id: node.id,
-                        identity: node.identity.clone(),
-                        axis: *axis,
-                        ratio: *ratio,
-                        x,
-                        y,
-                        width: bounds.size.width,
-                        height: bounds.size.height,
-                        clips: self.active_clips.clone(),
-                    });
-                    self.focus_order.push(FocusTarget {
-                        id: node.id,
-                        identity: node.identity.clone(),
-                        is_text_field: false,
-                        is_slider: false,
-                        is_split_pane: true,
-                        is_drag_source: false,
-                        is_timeline: false,
-                    });
-                }
-                for child in &node.children {
-                    let child_bounds = layout.layout(self.layout_nodes[&child.id])?;
-                    let clip = ClipBounds {
-                        x: x + child_bounds.location.x,
-                        y: y + child_bounds.location.y,
-                        width: child_bounds.size.width,
-                        height: child_bounds.size.height,
-                    };
-                    let clip_rect = Rect::new(
-                        f64::from(clip.x),
-                        f64::from(clip.y),
-                        f64::from(clip.x + clip.width),
-                        f64::from(clip.y + clip.height),
-                    );
-                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
-                    self.active_clips.push(clip);
-                    self.paint_node(
-                        scene,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y,
-                        canvas,
-                    )?;
-                    self.active_clips.pop();
-                    scene.pop_layer();
-                }
-                let divider = if *axis == StackAxis::Horizontal {
-                    Rect::new(
-                        f64::from(x + first_bounds.location.x + first_bounds.size.width - 3.0),
-                        f64::from(y),
-                        f64::from(x + first_bounds.location.x + first_bounds.size.width + 3.0),
-                        f64::from(y + bounds.size.height),
-                    )
-                } else {
-                    Rect::new(
-                        f64::from(x),
-                        f64::from(y + first_bounds.location.y + first_bounds.size.height - 3.0),
-                        f64::from(x + bounds.size.width),
-                        f64::from(y + first_bounds.location.y + first_bounds.size.height + 3.0),
-                    )
-                };
-                let divider_color = if self.focused_split_pane.as_ref() == Some(&node.identity) {
-                    theme.accent
-                } else {
-                    theme.surface_border
-                };
-                scene.fill(
-                    Fill::NonZero,
-                    Affine::IDENTITY,
-                    divider_color,
-                    None,
-                    &divider,
-                );
-            }
-            ViewKind::Material { spec } => {
-                let child = node
-                    .children
-                    .first()
-                    .ok_or_else(|| "material view is missing its child".to_owned())?;
-                // Shadows and glow sit behind the child so its own surface
-                // stays crisp; tint, mesh, and border highlights read on top.
-                self.paint_material_backdrop(
+            ViewKind::SplitPane { .. }
+            | ViewKind::Material { .. }
+            | ViewKind::PointerLighting { .. } => {
+                self.paint_viewport_container(
                     scene,
-                    spec,
+                    layout,
+                    node,
+                    &bounds,
                     x,
                     y,
-                    bounds.size.width,
-                    bounds.size.height,
-                );
-                for child in &node.children {
-                    self.paint_node(
-                        scene,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y,
-                        canvas,
-                    )?;
-                }
-                self.paint_material_overlay(
-                    scene,
-                    spec,
-                    x,
-                    y,
-                    bounds.size.width,
-                    bounds.size.height,
-                );
-                let _ = child;
-            }
-            ViewKind::PointerLighting { enabled } => {
-                for child in &node.children {
-                    self.paint_node(
-                        scene,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
-                        x,
-                        y,
-                        canvas,
-                    )?;
-                }
-                if *enabled && let Some((pointer_x, pointer_y)) = self.pointer_position {
-                    let px = pointer_x as f32;
-                    let py = pointer_y as f32;
-                    if px >= x
-                        && py >= y
-                        && px <= x + bounds.size.width
-                        && py <= y + bounds.size.height
-                    {
-                        let radius =
-                            (bounds.size.width.max(bounds.size.height) * 0.45).clamp(80.0, 260.0);
-                        let gradient = vello::peniko::Gradient::new_radial((px, py), radius)
-                            .with_stops([
-                                (0.0, Color::from_rgba8(255, 244, 214, 92)),
-                                (0.45, Color::from_rgba8(255, 240, 205, 34)),
-                                (1.0, Color::from_rgba8(255, 240, 205, 0)),
-                            ]);
-                        let panel = RoundedRect::new(
-                            f64::from(x),
-                            f64::from(y),
-                            f64::from(x + bounds.size.width),
-                            f64::from(y + bounds.size.height),
-                            theme.panel_radius.min(24.0),
-                        );
-                        scene.fill(Fill::NonZero, Affine::IDENTITY, &gradient, None, &panel);
-                    }
-                }
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                )?;
             }
             ViewKind::VStack
             | ViewKind::HStack
@@ -1130,9 +744,11 @@ pub(super) mod indicators;
 pub(super) mod input_controls;
 #[path = "render/pickers.rs"]
 pub(super) mod pickers;
+#[path = "render/scroll.rs"]
+pub(super) mod scroll;
 #[path = "render/stacks.rs"]
 pub(super) mod stacks;
 #[path = "render/text_leaf.rs"]
 pub(super) mod text_leaf;
-#[path = "render/scroll.rs"]
-pub(super) mod scroll;
+#[path = "render/viewport_containers.rs"]
+pub(super) mod viewport_containers;
