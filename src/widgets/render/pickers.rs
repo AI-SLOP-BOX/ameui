@@ -9,7 +9,6 @@ impl WidgetRenderer {
         bounds: &LayoutBox,
         x: f32,
         y: f32,
-        states: &mut ViewStateStore,
         theme: &Theme,
     ) -> Result<bool, String> {
         match &node.kind {

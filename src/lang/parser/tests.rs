@@ -1,6 +1,5 @@
-use super::*;
+use super::parse;
 use crate::lang::Value;
-    use super::*;
 
     #[test]
     fn parse_composite_input_materials_and_shortcut_conflicts() {

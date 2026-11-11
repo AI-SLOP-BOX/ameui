@@ -7,7 +7,7 @@ impl WidgetRenderer {
         node: &ViewNode,
         x: f32,
         y: f32,
-        bounds: &crate::layout::LayoutBox,
+        _bounds: &crate::layout::LayoutBox,
         assets: &AssetStore,
         state_context: &StateContext,
         theme: &Theme,

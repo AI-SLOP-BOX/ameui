@@ -635,7 +635,7 @@ impl WidgetRenderer {
             | ViewKind::GradientPicker { .. }
             | ViewKind::CurveEditor { .. }
             | ViewKind::FontPicker { .. } => {
-                self.paint_pickers_and_sliders(scene, node, &bounds, x, y, states, theme)?;
+                self.paint_pickers_and_sliders(scene, node, &bounds, x, y, theme)?;
             }
             ViewKind::Diff { rows, mode } => {
                 self.paint_diff_node(scene, &bounds, x, y, theme, rows, mode);

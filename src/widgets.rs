@@ -11,15 +11,18 @@ use std::{
 
 use cosmic_text::{
     Attrs, Buffer, Color as TextColor, Cursor, Ellipsize, EllipsizeHeightLimit, Family, FontSystem,
-    Metrics, Scroll, Shaping, Style as TextStyle, SwashCache, UnderlineStyle, Weight, Wrap,
+    Metrics, Scroll, Shaping, SwashCache, Wrap,
 };
 use unicode_script::{Script, UnicodeScript};
 use unicode_segmentation::UnicodeSegmentation;
 use vello::{
     Scene,
     kurbo::{Affine, Rect, RoundedRect},
-    peniko::{Blob, Color, Fill, ImageAlphaType, ImageBrush, ImageData, ImageFormat},
+    peniko::{Color, Fill, ImageBrush, ImageData},
 };
+
+#[cfg(test)]
+use vello::peniko::{Blob, ImageAlphaType, ImageFormat};
 
 #[cfg(target_os = "macos")]
 pub const DEFAULT_UI_FONT_FAMILY: &str = "Hiragino Sans";
@@ -475,7 +478,7 @@ pub(crate) mod bounds;
 pub(crate) use bounds::*;
 #[path = "widgets/accessibility.rs"]
 pub(super) mod accessibility;
-pub(super) use accessibility::*;
+
 #[path = "widgets/hover.rs"]
 pub(crate) mod hover;
 #[path = "widgets/interaction_helpers.rs"]
@@ -486,7 +489,7 @@ pub(crate) mod virtual_and_assets;
 pub(crate) use virtual_and_assets::*;
 #[path = "widgets/text_helpers.rs"]
 pub(super) mod text_helpers;
-pub(super) use text_helpers::*;
+use text_helpers::*;
 #[path = "widgets/control_interactions.rs"]
 pub(crate) mod control_interactions;
 #[path = "widgets/drag_drop.rs"]
@@ -500,7 +503,7 @@ pub(crate) mod hit_index;
 pub(crate) use hit_index::*;
 #[path = "widgets/hit_test.rs"]
 pub(super) mod hit_test;
-pub(super) use hit_test::*;
+use hit_test::*;
 #[path = "widgets/cache.rs"]
 pub(crate) mod cache;
 #[path = "widgets/target_queries.rs"]

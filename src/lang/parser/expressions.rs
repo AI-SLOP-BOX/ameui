@@ -8,10 +8,19 @@ impl Parser {
         if self.recursion_depth >= MAX_PARSE_DEPTH {
             return Err(self.error_here("parser nesting exceeds the 128-level limit"));
         }
+        let check_limits = self.expression_parse_depth == 0;
+        self.expression_parse_depth += 1;
         self.recursion_depth += 1;
         let result = self.parse_expression_inner();
         self.recursion_depth -= 1;
-        result
+        self.expression_parse_depth -= 1;
+        match result {
+            Ok(expression) if check_limits && !expression_within_limits(&expression) => {
+                Err(self
+                    .error_here("expression exceeds the 32,768-node or 128-level nesting limit"))
+            }
+            result => result,
+        }
     }
 
     pub(super) fn parse_expression_inner(&mut self) -> Result<Expr, Diagnostic> {
@@ -38,6 +47,11 @@ impl Parser {
                 } else {
                     &when_true
                 };
+                if !expression_within_limits(value_branch) {
+                    return Err(self.error_here(
+                        "expression exceeds the 32,768-node or 128-level nesting limit",
+                    ));
+                }
                 if let Ok(value_type) = check_expression(value_branch, &self.visible_types) {
                     let optional_type = match value_type {
                         AmeType::Optional(_) => Some(value_type),
@@ -106,6 +120,11 @@ impl Parser {
             let right_is_null = is_null_literal(&right);
             if left_is_null ^ right_is_null {
                 let value_branch = if left_is_null { &right } else { &expression };
+                if !expression_within_limits(value_branch) {
+                    return Err(self.error_here(
+                        "expression exceeds the 32,768-node or 128-level nesting limit",
+                    ));
+                }
                 if let Ok(AmeType::Optional(inner)) =
                     check_expression(value_branch, &self.visible_types)
                 {
@@ -280,78 +299,6 @@ impl Parser {
                         Expr::Length(Box::new(value))
                     });
                 }
-                if name == "ViewportWidth" && self.at_symbol('(') {
-                    self.advance();
-                    self.expect_symbol(')')?;
-                    return Ok(Expr::ViewportWidth);
-                }
-                if name == "ViewportHeight" && self.at_symbol('(') {
-                    self.advance();
-                    self.expect_symbol(')')?;
-                    return Ok(Expr::ViewportHeight);
-                }
-                if name == "Spacing" && self.at_symbol('(') {
-                    self.advance();
-                    let token = self.take_ident("spacing token")?;
-                    self.expect_symbol(')')?;
-                    return Ok(Expr::Spacing(match token.as_str() {
-                        "xsmall" => super::SpacingToken::Xsmall,
-                        "small" => super::SpacingToken::Small,
-                        "medium" => super::SpacingToken::Medium,
-                        "large" => super::SpacingToken::Large,
-                        "xlarge" => super::SpacingToken::Xlarge,
-                        "xxlarge" => super::SpacingToken::Xxlarge,
-                        _ => {
-                            return Err(self.error_here(format!(
-                                "unknown spacing token `{token}`; expected xsmall, small, medium, large, xlarge, or xxlarge"
-                            )));
-                        }
-                    }));
-                }
-                if name == "Clamp" && self.at_symbol('(') {
-                    self.advance();
-                    let value = self.parse_expression()?;
-                    self.expect_symbol(',')?;
-                    let min = self.parse_expression()?;
-                    self.expect_symbol(',')?;
-                    let max = self.parse_expression()?;
-                    self.expect_symbol(')')?;
-                    return Ok(Expr::Clamp([Box::new(value), Box::new(min), Box::new(max)]));
-                }
-                if name == "ResponsiveLength" && self.at_symbol('(') {
-                    self.advance();
-                    let reference_value = self.parse_expression()?;
-                    self.expect_symbol(',')?;
-                    let reference_extent = self.parse_expression()?;
-                    self.expect_symbol(',')?;
-                    let min = self.parse_expression()?;
-                    self.expect_symbol(',')?;
-                    let max = self.parse_expression()?;
-                    self.expect_symbol(')')?;
-                    return Ok(Expr::ResponsiveLength([
-                        Box::new(reference_value),
-                        Box::new(reference_extent),
-                        Box::new(min),
-                        Box::new(max),
-                    ]));
-                }
-                if name == "ResponsiveHeight" && self.at_symbol('(') {
-                    self.advance();
-                    let reference_value = self.parse_expression()?;
-                    self.expect_symbol(',')?;
-                    let reference_extent = self.parse_expression()?;
-                    self.expect_symbol(',')?;
-                    let min = self.parse_expression()?;
-                    self.expect_symbol(',')?;
-                    let max = self.parse_expression()?;
-                    self.expect_symbol(')')?;
-                    return Ok(Expr::ResponsiveHeight([
-                        Box::new(reference_value),
-                        Box::new(reference_extent),
-                        Box::new(min),
-                        Box::new(max),
-                    ]));
-                }
                 if self.at_symbol('(') {
                     return self.parse_function_call(&name);
                 }
@@ -507,6 +454,11 @@ impl Parser {
                         break;
                     }
                     self.advance();
+                    // A trailing comma before the closing bracket is accepted,
+                    // matching JSON5 and every mainstream systems language.
+                    if self.at_symbol(']') {
+                        break;
+                    }
                 }
             }
             self.expect_symbol(']')?;
@@ -529,6 +481,9 @@ impl Parser {
                         break;
                     }
                     self.advance();
+                    if self.at_symbol('}') {
+                        break;
+                    }
                 }
             }
             self.expect_symbol('}')?;
@@ -539,4 +494,5 @@ impl Parser {
             _ => Err(self.error_here("state initial value must be a literal")),
         }
     }
+
 }

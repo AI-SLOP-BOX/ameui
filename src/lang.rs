@@ -3700,7 +3700,8 @@ pub fn compile_with_edition(
     // before the language's explicit nesting limit is reached. Keep small
     // snippets zero-thread and parse larger files on a bounded, known-size stack.
     const LARGE_SOURCE_THRESHOLD: usize = 16 * 1024;
-    const PARSER_STACK_SIZE: usize = 8 * 1024 * 1024;
+    // Large imported apps parse root declarations and deferred component bodies together.
+    const PARSER_STACK_SIZE: usize = 16 * 1024 * 1024;
     if source.len() < LARGE_SOURCE_THRESHOLD {
         return parser::parse_with_edition(source_name, source, edition);
     }
@@ -3741,7 +3742,7 @@ pub fn compile_file(path: impl AsRef<std::path::Path>) -> Result<AmeRuntime, Dia
     let mut active = HashSet::new();
     let mut total_bytes = 0usize;
     let expanded = expand_ame_file(path, true, &mut visited, &mut active, &mut total_bytes)?;
-    parser::parse_with_edition(path.display().to_string(), &expanded.text, edition).map_err(
+    compile_with_edition(path.display().to_string(), &expanded.text, edition).map_err(
         |mut diagnostic| {
             let flattened_line = diagnostic.line;
             remap_expanded_diagnostic(&mut diagnostic, &expanded.locations);
@@ -5181,6 +5182,49 @@ app OptionalEverywhere {
             &runtime.view_tree().unwrap().root,
             "From module"
         ));
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[test]
+    fn compile_file_imported_component_foreach_resolves_later_root_record_binding() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let directory = std::env::temp_dir().join(format!(
+            "ame-import-foreach-root-types-test-{}-{nonce}",
+            std::process::id()
+        ));
+        let components = directory.join("components");
+        std::fs::create_dir_all(&components).unwrap();
+        std::fs::write(
+            components.join("recent_rows.ame"),
+            r#"component RecentRows() { ForEach(recent_project_items, project, key: id) { Text("{project.name}") } }"#,
+        )
+        .unwrap();
+        let root = directory.join("main.ame");
+        std::fs::write(
+            &root,
+            r#"import "components/recent_rows.ame";
+app ImportedRecentProjects {
+  window { title: "Recent projects" size: 640, 480 min_size: 400, 300 }
+  record RecentProject { id: Int; name: String; }
+  bind recent_project_items: List<RecentProject> = [
+    { id: 7, name: "AmeUI" }
+  ];
+  view { RecentRows() }
+}"#,
+        )
+        .unwrap();
+        let runtime = compile_file(&root).unwrap();
+        fn contains_text(node: &crate::view::ViewNode, expected: &str) -> bool {
+            matches!(&node.kind, crate::view::ViewKind::Text(text) if text == expected)
+                || node
+                    .children
+                    .iter()
+                    .any(|child| contains_text(child, expected))
+        }
+        assert!(contains_text(&runtime.view_tree().unwrap().root, "AmeUI"));
         std::fs::remove_dir_all(directory).unwrap();
     }
 
