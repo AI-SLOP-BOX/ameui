@@ -1,0 +1,227 @@
+use super::*;
+
+impl WidgetRenderer {
+    pub(super) fn retain_text_caches_for_tree(&mut self, tree: &ViewTree) {
+        fn collect(
+            node: &ViewNode,
+            ranges: &HashMap<crate::view::NodePath, std::ops::Range<usize>>,
+            active: &mut HashSet<String>,
+        ) {
+            match &node.kind {
+                ViewKind::Text(text)
+                | ViewKind::SelectableText(text)
+                | ViewKind::Title(text)
+                | ViewKind::Caption(text)
+                | ViewKind::TextSized { text, .. }
+                | ViewKind::TextWeighted { text, .. } => {
+                    active.insert(text.clone());
+                }
+                ViewKind::Markdown { spans } => {
+                    active.insert(markdown_plain_text(spans));
+                    active.insert(markdown_cache_signature(spans));
+                }
+                ViewKind::Button { label, .. } | ViewKind::Checkbox { label, .. } => {
+                    active.insert(label.clone());
+                }
+                ViewKind::Select { options, .. } => {
+                    active.extend(options.iter().map(|option| option.label.clone()));
+                }
+                ViewKind::TextField {
+                    value, placeholder, ..
+                }
+                | ViewKind::TextArea {
+                    value, placeholder, ..
+                } => {
+                    active.insert(value.clone());
+                    active.insert(placeholder.clone());
+                }
+                _ => {}
+            }
+            if matches!(node.kind, ViewKind::VirtualList { .. }) {
+                let range = ranges
+                    .get(&node.identity)
+                    .cloned()
+                    .unwrap_or(0..node.children.len().min(1));
+                for child in &node.children[range] {
+                    collect(child, ranges, active);
+                }
+            } else {
+                for child in &node.children {
+                    collect(child, ranges, active);
+                }
+            }
+        }
+
+        let mut active = HashSet::new();
+        collect(&tree.root, &self.virtual_ranges, &mut active);
+        self.text_buffers
+            .retain(|(text, _), _| active.contains(text) || text.starts_with("markdown:"));
+        self.text_buffer_recency
+            .retain(|key, _| self.text_buffers.contains_key(key));
+        self.text_measurements
+            .retain(|(text, _, _), _| active.contains(text));
+        self.text_measurement_order
+            .retain(|key| self.text_measurements.contains_key(key));
+        self.text_measurement_cache_bytes = self
+            .text_measurements
+            .keys()
+            .map(text_measurement_entry_bytes)
+            .sum();
+    }
+
+    pub(super) fn touch_text_buffer(&mut self, key: &(String, u32)) {
+        const TEXT_BUFFER_CACHE_CAPACITY: usize = 1024;
+        if !self.text_buffers.contains_key(key)
+            && self.text_buffers.len() >= TEXT_BUFFER_CACHE_CAPACITY
+            && let Some(oldest) = self
+                .text_buffer_recency
+                .iter()
+                .min_by_key(|(_, used_at)| *used_at)
+                .map(|(key, _)| key.clone())
+        {
+            self.text_buffers.remove(&oldest);
+            self.text_buffer_recency.remove(&oldest);
+        }
+        self.text_buffer_clock = self.text_buffer_clock.wrapping_add(1);
+        self.text_buffer_recency
+            .insert(key.clone(), self.text_buffer_clock);
+    }
+
+    pub(super) fn cache_text_measurement(&mut self, key: (String, u32, u32), measured: (f32, f32)) {
+        const TEXT_MEASUREMENT_CACHE_LIMIT_BYTES: usize = 8 * 1024 * 1024;
+        let entry_bytes = text_measurement_entry_bytes(&key);
+        if entry_bytes > TEXT_MEASUREMENT_CACHE_LIMIT_BYTES {
+            return;
+        }
+
+        let replacing_bytes = self
+            .text_measurements
+            .get_key_value(&key)
+            .map(|(existing, _)| text_measurement_entry_bytes(existing))
+            .unwrap_or(0);
+        let mut target_bytes = self
+            .text_measurement_cache_bytes
+            .saturating_sub(replacing_bytes)
+            .saturating_add(entry_bytes);
+        let mut replaced_key_was_queued = false;
+        while target_bytes > TEXT_MEASUREMENT_CACHE_LIMIT_BYTES {
+            let Some(oldest) = self.text_measurement_order.pop_front() else {
+                break;
+            };
+            if oldest == key {
+                replaced_key_was_queued = true;
+                continue;
+            }
+            if let Some((removed, _)) = self.text_measurements.remove_entry(&oldest) {
+                let removed_bytes = text_measurement_entry_bytes(&removed);
+                target_bytes = target_bytes.saturating_sub(removed_bytes);
+                self.text_measurement_cache_bytes = self
+                    .text_measurement_cache_bytes
+                    .saturating_sub(removed_bytes);
+            }
+        }
+
+        if replacing_bytes == 0 || replaced_key_was_queued {
+            self.text_measurement_order.push_back(key.clone());
+        }
+        self.text_measurement_cache_bytes = self
+            .text_measurement_cache_bytes
+            .saturating_sub(replacing_bytes)
+            .saturating_add(entry_bytes);
+        self.text_measurements.insert(key, measured);
+    }
+}
+}
+
+pub(crate) fn collect_cacheable_scene_paths(
+    node: &ViewNode,
+    virtual_ranges: &HashMap<crate::view::NodePath, std::ops::Range<usize>>,
+) -> HashSet<crate::view::NodePath> {
+    const MAX_RETAINED_BRANCH_NODES: usize = 128;
+    fn walk(
+        node: &ViewNode,
+        virtual_ranges: &HashMap<crate::view::NodePath, std::ops::Range<usize>>,
+        paths: &mut HashSet<crate::view::NodePath>,
+    ) -> Option<usize> {
+        if matches!(&node.kind, ViewKind::Image { source, .. } if source.starts_with("data:image/gif;base64,"))
+        {
+            // A cached leaf or ancestor would freeze the first frame into the
+            // retained scene; keep the whole containing branch live instead.
+            return None;
+        }
+        if node.children.is_empty() {
+            let is_cacheable = matches!(
+                node.kind,
+                ViewKind::Text(_)
+                    | ViewKind::SelectableText(_)
+                    | ViewKind::TextSized { .. }
+                    | ViewKind::TextWeighted { .. }
+                    | ViewKind::Title(_)
+                    | ViewKind::Caption(_)
+                    | ViewKind::ProgressBar { .. }
+                    | ViewKind::Svg { .. }
+                    | ViewKind::Image { .. }
+                    | ViewKind::AssetImage { .. }
+            );
+            if is_cacheable {
+                paths.insert(node.identity.clone());
+                return Some(1);
+            }
+            return None;
+        }
+
+        let is_static_container = matches!(
+            node.kind,
+            ViewKind::VStack
+                | ViewKind::HStack
+                | ViewKind::Stack { .. }
+                | ViewKind::AlignedStack { .. }
+                | ViewKind::Wrap { .. }
+                | ViewKind::Grid { .. }
+                | ViewKind::Center
+                | ViewKind::Card
+                | ViewKind::CardStyled { .. }
+                | ViewKind::Frame { .. }
+                | ViewKind::RelativeFrame { .. }
+                | ViewKind::Grow { .. }
+                | ViewKind::Aligned { .. }
+                | ViewKind::MaxWidth { .. }
+                | ViewKind::LayoutLimits { .. }
+                | ViewKind::Padding { .. }
+                | ViewKind::ForEach
+                | ViewKind::Conditional { .. }
+        );
+        let children = if matches!(node.kind, ViewKind::VirtualList { .. }) {
+            let range = virtual_ranges
+                .get(&node.identity)
+                .cloned()
+                .unwrap_or(0..node.children.len().min(1));
+            &node.children[range]
+        } else {
+            &node.children
+        };
+        let mut subtree_size = 1usize;
+        let mut cacheable = is_static_container;
+        for child in children {
+            match walk(child, virtual_ranges, paths) {
+                Some(child_size) => {
+                    subtree_size = subtree_size.saturating_add(child_size);
+                    cacheable &= subtree_size <= MAX_RETAINED_BRANCH_NODES;
+                }
+                None => cacheable = false,
+            }
+        }
+        if cacheable && !children.is_empty() {
+            paths.insert(node.identity.clone());
+            Some(subtree_size)
+        } else {
+            None
+        }
+    }
+
+    let mut paths = HashSet::new();
+    let _ = walk(node, virtual_ranges, &mut paths);
+    paths
+}
+
+#[cfg(test)]
