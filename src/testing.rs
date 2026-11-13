@@ -1360,6 +1360,24 @@ pub struct PaintedNode {
     pub label: String,
 }
 
+/// Accessibility action to invoke on a node. The variants mirror the
+/// subset of accesskit actions that the native window runtime handles for
+/// screen readers, so a headless test can drive the same path.
+#[derive(Debug, Clone, PartialEq)]
+pub enum AccessibilityAction {
+    /// Give the node keyboard focus.
+    Focus,
+    /// Activate the node: press a button, toggle a checkbox, open a select
+    /// or confirm a selection item.
+    Click,
+    /// Increase a slider by one step.
+    Increment,
+    /// Decrease a slider by one step.
+    Decrement,
+    /// Replace a text field's contents (read by screen readers as SetValue).
+    SetValue(String),
+}
+
 fn find_view_node(node: &crate::view::ViewNode, id: ViewId) -> Option<&crate::view::ViewNode> {
     if node.id == id {
         return Some(node);
@@ -1548,6 +1566,122 @@ impl<A: App> UiTestHarness<A> {
         draw_result?;
         restore_result?;
         Ok(nodes)
+    }
+
+    /// Invoke an accessibility action on one node, mirroring the native
+    /// runtime's handling: focus moves keyboard focus, click activates
+    /// buttons/checkboxes/selects/selection items at the node's center,
+    /// increment/decrement step a slider, and SetValue replaces the text
+    /// field's contents. Returns `false` when the node does not exist or
+    /// the action does not apply to its kind.
+    pub fn invoke_accessibility_action(
+        &mut self,
+        id: ViewId,
+        action: AccessibilityAction,
+    ) -> Result<bool, UiTestError> {
+        self.renderer.set_accessibility_enabled(true);
+        let draw_result = self.draw_current();
+        let result = self.invoke_accessibility_action_inner(id, action);
+        self.renderer.set_accessibility_enabled(false);
+        let restore_result = self.draw_current();
+        draw_result?;
+        restore_result?;
+        result
+    }
+
+    fn invoke_accessibility_action_inner(
+        &mut self,
+        id: ViewId,
+        action: AccessibilityAction,
+    ) -> Result<bool, UiTestError> {
+        let kind = self.tree.node(id).map(|node| node.kind.clone());
+        let Some(kind) = kind else {
+            return Ok(false);
+        };
+        match action {
+            AccessibilityAction::Focus => Ok(self.renderer.focus_accessibility_node(id)),
+            AccessibilityAction::Click => {
+                let Some((x, y)) = self.renderer.accessibility_node_center(id) else {
+                    return Ok(false);
+                };
+                match kind {
+                    crate::view::ViewKind::Button { disabled: true, .. }
+                    | crate::view::ViewKind::Checkbox { disabled: true, .. } => Ok(false),
+                    crate::view::ViewKind::Button { .. }
+                    | crate::view::ViewKind::Checkbox { .. } => {
+                        self.click(x, y)?;
+                        Ok(true)
+                    }
+                    crate::view::ViewKind::Select { .. } => {
+                        let (changed, value) = self.renderer.activate_select_at(x, y);
+                        if let Some((target, value)) = value {
+                            self.renderer.invalidate_paint_cache();
+                            self.actions.invoke_select_change(target, value.clone());
+                            if let Some(action) = crate::event::action_invoked(
+                                &self.tree,
+                                target,
+                                crate::event::ActionKind::SelectChange,
+                                Some(crate::event::ActionValue::Text(value)),
+                            ) {
+                                self.app.on_event(&action);
+                            }
+                        }
+                        if changed {
+                            self.rebuild()?;
+                        }
+                        Ok(changed)
+                    }
+                    crate::view::ViewKind::SelectionItem { action_id, key, .. } => {
+                        self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                            target: id,
+                            action_id,
+                            value: Some(crate::event::ActionValue::Text(key.clone())),
+                        });
+                        Ok(true)
+                    }
+                    _ => Ok(false),
+                }
+            }
+            AccessibilityAction::Increment | AccessibilityAction::Decrement => {
+                let crate::view::ViewKind::Slider {
+                    value, min, max, ..
+                } = kind
+                else {
+                    return Ok(false);
+                };
+                let direction = if action == AccessibilityAction::Increment {
+                    1.0
+                } else {
+                    -1.0
+                };
+                let step = ((max - min) / 100.0).max(f32::EPSILON);
+                let next = (value + direction * step).clamp(min, max);
+                self.notify_slider_change(id, next);
+                self.actions.invoke_slider_release(id, next);
+                self.rebuild()?;
+                Ok(true)
+            }
+            AccessibilityAction::SetValue(text) => {
+                // Only text inputs accept a text replacement; the native
+                // runtime is equally unconditional, but a harness that
+                // reports success must not dispatch a change for nodes that
+                // cannot represent it.
+                if !matches!(
+                    kind,
+                    crate::view::ViewKind::TextField { .. }
+                        | crate::view::ViewKind::TextArea { .. }
+                ) {
+                    return Ok(false);
+                }
+                if !self.renderer.focus_accessibility_node(id) {
+                    return Ok(false);
+                }
+                self.renderer.cancel_preedit();
+                self.notify_text_change(id, text);
+                self.rebuild()?;
+                Ok(true)
+            }
+        }
     }
 }
 
@@ -2206,6 +2340,108 @@ impl<A: App> UiTestHarness<A> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    #[test]
+    fn accessibility_action_click_activates_the_button_like_the_native_runtime() {
+        use crate::app::Viewport;
+        use crate::view::{ButtonView, View};
+
+        struct ClickApp(Rc<RefCell<Vec<String>>>);
+        impl crate::app::App for ClickApp {
+            fn view(&mut self) -> View {
+                View::Button(ButtonView::new("Press me").action_id("press"))
+            }
+
+            fn on_event(&mut self, event: &crate::event::AmeEvent) {
+                if let crate::event::AmeEvent::ActionInvoked { action_id, .. } = event {
+                    self.0.borrow_mut().push(action_id.clone());
+                }
+            }
+        }
+
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let mut harness = UiTestHarness::new(
+            ClickApp(Rc::clone(&events)),
+            Viewport {
+                width: 320,
+                height: 200,
+            },
+        )
+        .expect("harness must build");
+        let button = harness.find_button("Press me").expect("button must exist");
+        let invoked = harness
+            .invoke_accessibility_action(button, AccessibilityAction::Click)
+            .expect("invoke must not fail");
+        assert!(invoked);
+        assert_eq!(events.borrow().as_slice(), ["press"]);
+    }
+
+    #[test]
+    fn accessibility_action_rejects_mismatched_node_kinds() {
+        use crate::app::Viewport;
+        use crate::view::{ButtonView, View};
+
+        struct KindApp;
+        impl crate::app::App for KindApp {
+            fn view(&mut self) -> View {
+                View::Button(ButtonView::new("Press me"))
+            }
+        }
+
+        let mut harness = UiTestHarness::new(
+            KindApp,
+            Viewport {
+                width: 320,
+                height: 200,
+            },
+        )
+        .expect("harness must build");
+        let button = harness.find_button("Press me").expect("button must exist");
+        let invoked = harness
+            .invoke_accessibility_action(button, AccessibilityAction::SetValue("nope".to_owned()))
+            .expect("invoke must not fail");
+        assert!(!invoked);
+    }
+
+    #[test]
+    fn accessibility_action_set_value_replaces_a_text_field() {
+        use crate::app::Viewport;
+        use crate::view::{TextFieldView, View};
+
+        struct TextApp(Rc<RefCell<Vec<String>>>);
+        impl crate::app::App for TextApp {
+            fn view(&mut self) -> View {
+                let events = Rc::clone(&self.0);
+                View::TextField(TextFieldView::new("alpha", "hint").on_change(move |text| {
+                    events.borrow_mut().push(text);
+                }))
+            }
+        }
+
+        let events = Rc::new(RefCell::new(Vec::new()));
+        let mut harness = UiTestHarness::new(
+            TextApp(Rc::clone(&events)),
+            Viewport {
+                width: 320,
+                height: 200,
+            },
+        )
+        .expect("harness must build");
+        fn find_text_field(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+            if matches!(node.kind, crate::view::ViewKind::TextField { .. }) {
+                return Some(node.id);
+            }
+            node.children.iter().find_map(find_text_field)
+        }
+        let text = find_text_field(&harness.tree().root).expect("text field must exist");
+        let invoked = harness
+            .invoke_accessibility_action(text, AccessibilityAction::SetValue("beta".to_owned()))
+            .expect("invoke must not fail");
+        assert!(invoked);
+        assert_eq!(events.borrow().as_slice(), ["beta"]);
+    }
 
     #[test]
     fn painted_nodes_reports_labels_and_rects_for_settled_builds() {
