@@ -752,7 +752,7 @@ impl WidgetRenderer {
                             .clamp(-bounds.size.height * 0.5, bounds.size.height * 0.5);
                         (
                             dx / bounds.size.width * 0.5 * *amplitude_rad,
-                            dy / bounds.size.height * 0.5 * *amplitude_rad as f32,
+                            dy / bounds.size.height * 0.5 * *amplitude_rad,
                         )
                     }
                     None => (0.0_f32, 0.0_f32),
