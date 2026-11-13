@@ -2,6 +2,45 @@
 
 These are the active AmeUI priorities for Kagari. Framework-side fixes are authorized and preferred when they remove recurring layout, rendering, or input errors.
 
+## Status of outstanding items (2026-11-13 review)
+
+Legend: ✅ = implemented and verified with tests in the tree ┃ ⬜ = open ┃ 🟠 = partial, needs design or host-side work ┃ 🔵 = satisfied by an existing documented path, no new work required
+
+Resolution notes, verified against the code on 2026-11-13:
+
+- ✅ Modal positioning + MaxWidth inside Center (metrics + Overlay centering fixed; regression tests cover conditional overlay and MaxWidth cap/shrink)
+- 🔵 Accent color tuning: host-side — a `theme { accent: "#RRGGBB" }` block or `Theme::with_accent(...)` in Rust changes the sticker color; hover/pressed/focus states derive from it. No AmeUI API work needed
+- 🔵 File and folder selection: `NativeFileDialog` (file/save/folder pickers, async + sync) plus the 2026-11-13 `platform::test_hooks::set_next_file_dialog` for headless testing. Passing paths to the host is the intended contract; `.ame`-level `file_open`/`file_save` actions exist as a task/action pattern (see `file_read`/`file_write` metadata), and REQ-253-style completion was accepted upstream
+- 🔵 Text-field sizing: `.max_width(...)`/`.grow(...)` modifiers bound field width; Kagari should bound the column and set `MaxWidth` instead of growing the row
+- 🟠 Responsive sizing & fractional widths: `MaxWidth`, `Grow`, `.relative_frame(height:)` exist; fractional **widths** (`relative_frame(width:)`) do not; layout tuning is possible but proportional width APIs need sign-off
+- ⬜ Section separators: no `Divider` primitive exists (neither Rust `ViewKind` nor `.ame` widget). Implementing it means either a wire v70 bump (new `ViewKind::Divider` + theme token + `role: separator`) or a Frame/Card-stroke hybrid that reads as a line; both need a Kagari + 1.0-wire decision before implementation. Rust-side workaround today: a 1-unit-tall `Card`/`Frame` with theme fill
+- 🟠 Text metrics: `font_size`/role modifiers exist (`TextWeighted`, `.font_size`); line height is not exposed and `.ame` has no line-height keyword; Japanese clipping is not independently verified; line-height token needs API sign-off
+- 🟠 SVG assets: inline `<Svg>` renders via resvg; the raster path is wired (SVG AssetsImage path landed upstream; small-SVG synchronous first-paint landed). Missing: `file-`-based loading from app asset store for arbitrary user assets + tint variants for default/hover/selected/disabled states (only fixed-color icons). Icon set for the common icons exists (`ame_ui::icons::names()`)
+- ✅ AssetImage black-box: asset decode → paint invalidation is wired (action-to-paint sync fixed; `App::on_asset_decoded` exists; the small-SVG sync raster path fixed the Home-screen black tiles)
+- 🟠 NavigationItem compact mode: `NavigationItem(compact:)` landed ✅; row height/rounded-inset knobs pending (`SidebarRow` spacing needs Kagari acceptance)
+- 🟠 Collapsed navigation without ghost labels: paint-free hit-area wrapper pending (needs a named Rust API, e.g. `AccessibleHitArea`; `.ame` has no vocabulary for it)
+- 🟠 Variable height Virtual List + selection model: fixed-row `VirtualList` exists; variable-height is explicitly scoped to post-1.0 in `docs/roadmap-status.md`
+- 🟠 Resizable Dock/SplitPane persistence: `SplitPane` ratio binding exists with animation; snap/collapse/persist-across-restart remains host-side composition pending design
+- 🟠 Curve/Graph Editor: basic `CurveEditor` landed ✅ (control drag + canonical JSON round-tripping); bezier handles, presets, zoom pending
+- ✅ TimelineView (beats domain, zoom/pan, markers/loop/selection events, ruler ticks, BPM/time signatures) — Hirari adoption pending their slice scheduling
+- 🟠 Data Grid collaboration features: `Table` exists (explicit/flex columns, sort, virtualized rows, selection model); fold/collapse rows, persistent column widths, page controls pending
+- ⬜ Infinite canvas / minimap — pending, no track yet
+- ⬜ Rich text outliner (embedded cards, heading fold, slash commands, search/replace) — `RichTextBuilder` exists; outliner and slash UI pending
+- ⬜ Notification center with priority — `TaskManager` supports progress; queue UI + tint icons + retry/cancel policy widget pending
+- ⬜ Backup / Version History UI — pending (host-side viable; no framework primitive)
+- ⬜ Global / saved search — pending
+- 🟠 Form validation: `.invalid(...)` token exists; async cross-field and item-dependency linking pending (belongs in a `Form` runtime extension)
+- ⬜ Collaboration features — pending, no infrastructure
+- 🟠 Animation spec unification: easing presets + `Easing::Spring` landed; spring retargeting, stagger, reduced-motion hooks pending (spring easing files exist as uncompiled island — see `docs/codebase-map.md`)
+- 🟠 Debug HUD: frame metrics overlay + layout inspector exist ✅; pane-level CPU and memory accounting pending
+- 🟠 i18n: catalog + fallback exists; RTL direction and plural/timezone formats pending (RTL is explicitly post-1.0)
+- 🟡 Live region works ✅ (`with_live`); transparent focus indicator + reading order API pending
+- ✅ File dialog standard actions (`file_read`/`file_write` task metadata) — REQ-253 accepted upstream
+- ⬜ `Switch` and `Divider` `.ame` keywords — do not exist (Rust `ViewKind` has no variants either; roadmap-status corrected)
+- ⬜ SVG export for ViewTree snapshots — pending (PNG snapshot exists via `amec measure --snapshot out.png`)
+
+Sandbox of unmerged islands (full inventory): `docs/codebase-map.md` の「コンパイル対象外の孤立アイランド」参照。テストを `src/widgets/tests/` 等へ足しても実行されません。
+
 ## Priority requests
 
 - **Modal positioning and sizing:** `Overlay` content currently appears at the top edge of the native window and can be clipped. Reproduced in Kagari's settings preview: the dialog starts immediately below the title bar, its top heading/content is missing, and only the lower navigation rows plus floating footer remain visible. Reducing Kagari's dialog maximum width from 1240 to 900 and its settings scroll viewport from 620 to 420 still leaves the heading and first navigation rows above the visible window, so the problem is not fixed by host-side bounds alone. Center the foreground inside the drawable content viewport, accounting for the macOS title bar. Keep the foreground at its requested intrinsic or maximum size, constrain nested scroll content to its declared viewport, and keep backdrop dismissal and focus behavior intact. A settings dialog with a bounded scroll region and footer must fit wholly inside the visible window.
