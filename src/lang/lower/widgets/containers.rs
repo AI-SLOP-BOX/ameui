@@ -472,6 +472,7 @@ pub(super) fn lower_containers(
                 .collect::<Result<_, _>>()?,
         },
         Widget::Spacer => View::Spacer,
+        Widget::Divider => crate::view::Divider(),
 
         _ => return Ok(None),
     };

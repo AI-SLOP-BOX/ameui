@@ -530,6 +530,40 @@ app TestApp {
 }
 
 #[test]
+fn parse_divider_lowers_to_one_pixel_separator() {
+    let src = r#"
+app DividerDemo {
+  window { title: "Divider" size: 640, 480 min_size: 400, 300 }
+  view {
+    VStack(spacing: 8) {
+      Text("before")
+      Divider
+      Text("after")
+    }
+  }
+}
+"#;
+    let runtime = parse("divider.ame".into(), src).expect("Divider should parse");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_divider(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(
+            node.kind,
+            crate::view::ViewKind::Frame {
+                height: Some(1),
+                ..
+            }
+        ) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_divider)
+    }
+    assert!(
+        find_divider(&tree.root).is_some(),
+        "Divider lowers to a 1-logical-pixel Frame segment"
+    );
+}
+
+#[test]
 fn parse_offset_modifier_lower_to_view_tree() {
     let src = r#"
 app OffsetDemo {

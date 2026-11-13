@@ -135,7 +135,7 @@ component     = "component" identifier "(" [parameter ("," parameter)*] ")"
                 "{" widget* "}"
 parameter     = identifier ":" type
 widget        = primary-widget {modifier}
-primary-widget = stack | wrap | grid | grid-span | card | overlay | padding | indent | tree | max-width | align | scroll-view | spacer | text | markdown | selectable-text | title-widget | caption
+primary-widget = stack | wrap | grid | grid-span | card | overlay | padding | indent | tree | max-width | align | scroll-view | spacer | divider | text | markdown | selectable-text | title-widget | caption
                 | button | text-field | text-area | checkbox | slider | tabs | icon | svg | conditional | component-call | for-each
 modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".padding" "(" "horizontal:" integer "," "vertical:" integer ")"
@@ -229,6 +229,7 @@ form-field    = "FormField" "(" string ["," "error" ":" identifier] ")" "{" widg
 horizontal-scroll-view = "HorizontalScrollView" "(" integer ")" "{" widget* "}"
 context-menu = widget ".context_menu()" "{" ("Item" "(" string "," "action:" identifier ")")+ "}"
 spacer        = "Spacer"
+divider       = "Divider"
 text          = "Text" "(" (template ["," "size" ":" integer] | expression) ")"
 selectable-text = "SelectableText" "(" (template | expression) ")"
 markdown      = "Markdown" "(" template ")"
@@ -521,7 +522,12 @@ can opt into key bindings through `App::on_shortcut`.
   are carried in the shared tree; the renderer styles links but does not launch
   them automatically. Markdown is inline only; block syntax and nested markup
   are not interpreted.
-- `TextArea(binding, placeholder, height, action: changed)` follows the same
+- `Divider` paints a full-width, 1-logical-pixel horizontal separator line in
+  the theme's border color. It takes no arguments, expands across the parent's
+  main-axis width, and carries no interaction. Combine with vertical spacing
+  (`VStack(spacing:)` or `Padding`) as needed. It lowers to a fixed-height frame
+  with a bordered, zero-radius child, so it is visible to hosts but not focusable.
+  `TextArea(binding, placeholder, height, action: changed)` follows the same
   controlled String binding and typed host event contract as `TextField`, while
   requesting a fixed logical-pixel editor height. `ScrollView(height)` and
   `Spacer` lower to shared-tree layout primitives; `Grow(weight) { ... }`

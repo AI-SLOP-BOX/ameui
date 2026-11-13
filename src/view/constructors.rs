@@ -519,6 +519,20 @@ pub fn Spacer() -> View {
     View::Spacer
 }
 
+/// A full-width horizontal separator line rendered in the theme's border
+/// color. The line is visual-only (it carries no layout beyond its 1-logical-
+/// pixel height) and intended for separating dashboard sections and table
+/// regions in VStack-like containers.
+#[allow(non_snake_case)]
+pub fn Divider() -> View {
+    View::Frame {
+        width: None,
+        height: Some(1),
+        animation: None,
+        child: Box::new(View::Card(Vec::new())),
+    }
+}
+
 /// Constrains a child to the available width up to a maximum logical-pixel width.
 #[allow(non_snake_case)]
 pub fn MaxWidth(width: u32, child: View) -> View {

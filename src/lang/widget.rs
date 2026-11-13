@@ -197,6 +197,7 @@ pub(crate) enum Widget {
         children: Vec<Widget>,
     },
     Spacer,
+    Divider,
     Text(String),
     Markdown(String),
     SelectableText(String),

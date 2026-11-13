@@ -2983,3 +2983,54 @@ fn text_overflow_modes_and_canvas_elision() {
     assert!(!center_ellipsis.ends_with('…'));
     assert!(renderer.measure_text(&center_ellipsis, font_size).0 <= half_width);
 }
+
+#[test]
+fn divider_expands_to_parent_width_with_one_pixel_height() {
+    let tree = View::VStack(vec![
+        View::Text("before".to_owned()),
+        crate::view::Divider(),
+        View::Text("after".to_owned()),
+    ])
+    .build()
+    .expect("divider tree builds")
+    .tree;
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 400,
+                height: 300,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("divider renders");
+    fn find_divider(node: &ViewNode) -> Option<ViewId> {
+        if matches!(
+            node.kind,
+            ViewKind::Frame {
+                height: Some(1),
+                ..
+            }
+        ) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_divider)
+    }
+    let divider = find_divider(&tree.root).expect("divider node exists");
+    let bounds = renderer
+        .layout_tree
+        .layout(renderer.layout_nodes[&divider])
+        .expect("divider bounds");
+    assert_eq!(bounds.size.height, 1.0);
+    assert!(
+        bounds.size.width >= 300.0,
+        "divider expands toward parent width, got {}",
+        bounds.size.width
+    );
+}

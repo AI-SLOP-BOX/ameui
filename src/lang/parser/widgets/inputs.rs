@@ -12,6 +12,7 @@ impl Parser {
     ) -> Result<Option<Widget>, Diagnostic> {
         let widget = match kind {
             "Spacer" => Ok(Widget::Spacer),
+            "Divider" => Ok(Widget::Divider),
             "ProgressBar" => {
                 self.expect_symbol('(')?;
                 let value = if matches!(&self.tokens[self.cursor].kind, TokenKind::Int(_)) {
