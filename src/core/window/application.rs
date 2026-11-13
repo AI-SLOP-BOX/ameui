@@ -108,6 +108,8 @@ impl<A: App> AmeApplication<A> {
             caret_blink_due: None,
             canvas_redraw_due: None,
             canvas_only_redraw: false,
+            event_entry_instant: Instant::now(),
+            pending_input_releases: Default::default(),
             frame_index: 0,
             last_presented_frame: None,
             last_frame_metrics: None,

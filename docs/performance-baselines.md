@@ -7,11 +7,14 @@ count, and workload when comparing future runs.
 The native `FrameMetrics` HUD and `AME_UI_DIAGNOSTICS=1` output group primary
 pointer releases that arrive before the next successful frame. `input_release_count`
 shows how many clicks are included; end-to-end latency starts at the first
-release, while callback and widget dispatch values sum the synchronous work for
-the group. This preserves the oldest click's wait when the event loop is busy.
-`redraw_wait` and `present_overhead` help distinguish scheduling delay from
-render work, but presentation timing does not include physical display scanout
-or completed GPU execution.
+release, while `dispatch` sums the synchronous work of the grouped releases.
+This preserves the oldest click's wait when the event loop is busy.
+`redraw_wait` (release-to-redraw) and `present_overhead` (redraw-to-present
+minus measured frame work) help distinguish scheduling delay from render work,
+but presentation timing does not include physical display scanout or completed
+GPU execution. The `app`/`widget` callback segmentation and surface-acquire
+retries are not instrumented (both read as `None`); only grouping, synchronous
+dispatch, and the end-to-end spans are wired.
 
 ## macOS Apple M4, 2026-10-30
 

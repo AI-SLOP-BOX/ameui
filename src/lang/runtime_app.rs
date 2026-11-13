@@ -94,6 +94,18 @@ impl crate::app::App for AmeRuntime {
                 metrics.cache.text_buffers,
                 metrics.slow_frame,
             );
+            if let Some(count) = metrics.input_release_count {
+                eprintln!(
+                    "amec metrics input frame={} count={} dispatch={:.3}ms pre_dispatch={:.3}ms to_present={:.3}ms redraw_to_present={:.3}ms unaccounted={:.3}ms",
+                    metrics.frame_index,
+                    count,
+                    metrics.input_dispatch_ms.unwrap_or(0.0),
+                    metrics.input_pre_dispatch_ms.unwrap_or(0.0),
+                    metrics.input_to_present_ms.unwrap_or(0.0),
+                    metrics.redraw_to_present_return_ms.unwrap_or(0.0),
+                    metrics.input_unaccounted_ms().unwrap_or(0.0),
+                );
+            }
         }
     }
 

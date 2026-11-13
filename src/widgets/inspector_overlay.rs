@@ -530,7 +530,7 @@ impl WidgetRenderer {
         let status = if metrics.frame_index == 0 {
             "Waiting for next frame".to_owned()
         } else {
-            format!(
+            let mut status = format!(
                 "{} nodes  ·  {}",
                 metrics.node_count,
                 if metrics.slow_frame {
@@ -538,7 +538,16 @@ impl WidgetRenderer {
                 } else {
                     "OK"
                 }
-            )
+            );
+            if let Some(count) = metrics.input_release_count {
+                if let Some(dispatch) = metrics.input_dispatch_ms {
+                    let wait = metrics.input_to_redraw_wait_ms().unwrap_or(0.0);
+                    status.push_str(&format!(
+                        "  ·  input {count}× {dispatch:.2}ms dispatch · {wait:.2}ms wait"
+                    ));
+                }
+            }
+            status
         };
         let cache_payload = format!(
             "CACHE  TEXT {:.1}  ·  IMAGE {:.1}  ·  ASSET {:.1} MiB",

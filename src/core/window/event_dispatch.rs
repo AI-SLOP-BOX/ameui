@@ -26,6 +26,9 @@ impl<A: App> AmeApplication<A> {
         event_loop: &ActiveEventLoop,
         event: &AmeEvent,
     ) {
+        if matches!(event, AmeEvent::RedrawRequested) {
+            self.pending_input_releases.note_redraw_started();
+        }
         if !matches!(event, AmeEvent::RedrawRequested) {
             // Any intervening input/state event must rebuild the app view;
             // a pending canvas tick may not hide newly changed UI state.
@@ -631,6 +634,7 @@ impl<A: App> AmeApplication<A> {
                     self.last_presented_frame = Some(presented_at);
                     self.frame_index = self.frame_index.saturating_add(1);
                     let cache = self.widgets.cache_metrics();
+                    self.pending_input_releases.note_presented();
                     let metrics = FrameMetrics {
                         frame_index: self.frame_index,
                         frames_per_second: if frame_interval_ms > 0.0 {
@@ -647,6 +651,15 @@ impl<A: App> AmeApplication<A> {
                         canvas_scenes_reused,
                         canvas_texture_bytes_referenced,
                         gpu_submit_ms,
+                        input_dispatch_ms: self.pending_input_releases.dispatch_ms,
+                        input_pre_dispatch_ms: self.pending_input_releases.pre_dispatch_ms,
+                        input_release_count: self.pending_input_releases.count,
+                        input_app_event_ms: None,
+                        input_widget_dispatch_ms: None,
+                        input_to_present_ms: self.pending_input_releases.to_present_ms,
+                        input_to_redraw_start_ms: self.pending_input_releases.to_redraw_start_ms,
+                        redraw_to_present_return_ms: self.pending_input_releases.redraw_to_present_return_ms,
+                        surface_retry_count: None,
                         node_count,
                         cache,
                         slow_frame: frame_interval_ms > 16.67
@@ -655,6 +668,7 @@ impl<A: App> AmeApplication<A> {
                     };
                     self.app.on_frame_metrics(metrics);
                     self.last_frame_metrics = Some(metrics);
+                    self.pending_input_releases.reset();
                     if metrics.frame_index == 1
                         && self.app.show_frame_metrics_overlay()
                         && let Some(window) = &self.window

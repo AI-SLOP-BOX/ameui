@@ -172,6 +172,8 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) caret_blink_due: Option<Instant>,
     pub(crate) canvas_redraw_due: Option<Instant>,
     pub(crate) canvas_only_redraw: bool,
+    pub(crate) event_entry_instant: Instant,
+    pub(crate) pending_input_releases: PendingInputReleaseStats,
     pub(crate) frame_index: u64,
     pub(crate) last_presented_frame: Option<Instant>,
     pub(crate) last_frame_metrics: Option<FrameMetrics>,
@@ -197,6 +199,59 @@ pub(crate) struct ActiveTouch {
     pub(crate) scroll_candidate: bool,
     pub(crate) scrolling: bool,
     pub(crate) scroll_claimed: bool,
+}
+
+/// One-frame window of primary pointer releases pending their first present
+/// after the release; used to populate `FrameMetrics` latency fields in the
+/// RedrawRequested path.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct PendingInputReleaseStats {
+    pub(crate) started: Option<Instant>,
+    pub(crate) count: Option<u32>,
+    pub(crate) dispatch_ms: Option<f64>,
+    pub(crate) pre_dispatch_ms: Option<f64>,
+    pub(crate) to_present_ms: Option<f64>,
+    pub(crate) to_redraw_start_ms: Option<f64>,
+    pub(crate) redraw_started: Option<Instant>,
+    pub(crate) redraw_to_present_return_ms: Option<f64>,
+}
+
+impl PendingInputReleaseStats {
+    pub(crate) fn record_release(&mut self, started: Instant, pre_dispatch_ms: f64, dispatch_ms: f64) {
+        let first = self.started.unwrap_or(started);
+        self.started = Some(first);
+        self.count = Some(self.count.unwrap_or(0) + 1);
+        self.dispatch_ms = Some(self.dispatch_ms.unwrap_or(0.0) + dispatch_ms);
+        self.pre_dispatch_ms = Some(self.pre_dispatch_ms.unwrap_or(0.0) + pre_dispatch_ms);
+    }
+
+    /// Redraw callback began; freeze the release-to-redraw span.
+    pub(crate) fn note_redraw_started(&mut self) {
+        let redraw_started = Instant::now();
+        self.redraw_started = Some(redraw_started);
+        if let Some(started) = self.started {
+            self.to_redraw_start_ms = Some(
+                redraw_started.saturating_duration_since(started).as_secs_f64() * 1000.0,
+            );
+        }
+    }
+
+    /// Called when a frame is presented; freeze the spans that end here.
+    pub(crate) fn note_presented(&mut self) {
+        let now = Instant::now();
+        if let Some(started) = self.started {
+            self.to_present_ms = Some(now.saturating_duration_since(started).as_secs_f64() * 1000.0);
+        }
+        if let Some(redraw_started) = self.redraw_started {
+            self.redraw_to_present_return_ms = Some(
+                now.saturating_duration_since(redraw_started).as_secs_f64() * 1000.0,
+            );
+        }
+    }
+
+    pub(crate) fn reset(&mut self) {
+        *self = Self::default();
+    }
 }
 
 #[derive(Clone, Copy)]

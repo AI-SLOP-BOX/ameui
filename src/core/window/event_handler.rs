@@ -343,6 +343,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         window_id: WindowId,
         event: WindowEvent,
     ) {
+        self.event_entry_instant = Instant::now();
         if self
             .window
             .as_ref()

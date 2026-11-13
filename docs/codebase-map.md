@@ -96,7 +96,8 @@ flowchart LR
 | `src/docking.rs`、`src/docking/group.rs`、`src/docking/view.rs` | `docking.rs`は永続レイアウトと単一ワークスペースの移動／分割／閉じる操作、`docking/group.rs`は複数ウィンドウ間転送・空になった窓のライフサイクル、`docking/view.rs`はタブ・再オープン選択・閉じるボタン・分割ペインのViewTree構築 | IDE型ワークスペースの状態／操作や表示を直すとき |
 | `src/command.rs`、`src/navigation.rs` | Command Registry、画面履歴スタック。NavigationStackはRoute値とは独立した履歴エントリIDも提供し、同じRouteの再pushやreplaceでもViewキーを衝突させない | メニュー／ショートカットや画面履歴を扱うとき |
 | `src/task.rs`、`src/task/executor.rs`、`src/undo.rs` | `task.rs`はTaskの状態・キャンセル・Scopeを管理し、完了済みで外部ハンドルのないキー付きリクエスト登録を次回要求時に整理する。`task/executor.rs`は有界キューとワーカースレッドを担当。Undoは`undo.rs`。`examples/task_search.rs`と`.ame`側に検索・進捗・期限・画面用Scopeの実例 | アプリ共通タスクの状態や実行基盤、編集履歴を直すとき |
-| `src/testing.rs`、`src/testing/` | `testing.rs`はヘッドレス操作ハーネス（リサイズ時も`view_with_state_and_viewport`で現在の論理サイズを渡す）と公開計測型（表示ラベルとアクセシビリティ名は別々に保持）、`testing/measurement.rs`は配置中心・文字インク・オーバーフロー・クリップ診断、`testing/snapshot.rs`はPNG保存と画像差分 | ウィンドウを開かず操作・見た目を検証するとき |
+| `src/testing.rs`、`src/testing/snapshot.rs` | `testing.rs`はヘッドレス操作ハーネス（リサイズ時も`view_with_state_and_viewport`で現在の論理サイズを渡す）と公開計測型（表示ラベルとアクセシビリティ名は別々に保持）、`testing/snapshot.rs`はPNG保存と画像差分 | ウィンドウを開かず操作・見た目を検証するとき |
+| `src/testing/snapshot_tests.rs`、`src/testing/measurement.rs` | **未コンパイルの孤立アイランド**(`mod`参照なし)。66+12件のビジュアル計測・snapshotテストが現行APIへ未移植(`TypographyTokens`/`AnimatedPositionedSpec`等、未マージ機能のテストを含む)。移植は大規模プロジェクトとして保留 | 未マージsnapshotテストの参照時のみ |
 | `src/main.rs` | Todoサンプルアプリ | フレームワークAPIの利用例。コア実装場所ではない |
 
 ## 機能を変更するときの追い方
@@ -124,7 +125,7 @@ flowchart LR
 
 ### 見た目や速度を計測
 
-ウィンドウなしの画面構造・操作確認は`UiTestHarness`（`src/testing.rs`）、PNG差分や複数サイズの視覚確認は`src/testing/snapshot_tests.rs`、要素のレイアウト・文字の位置・アニメーション計測は`src/bin/amec/measure.rs`と`src/bin/amec/measure/assertions.rs`から追います。実際のウィンドウ挙動やOS依存は、これらだけでは完了判定できません。
+ウィンドウなしの画面構造・操作確認は`UiTestHarness`（`src/testing.rs`）、複数サイズの視覚確認とPNG出力は`amec measure --snapshot`、要素のレイアウト・文字の位置・アニメーション計測は`src/bin/amec/measure.rs`と`src/bin/amec/measure/assertions.rs`から追います。実際のウィンドウ挙動やOS依存は、これらだけでは完了判定できません。
 
 ## いまの分割状態について
 

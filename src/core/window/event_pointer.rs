@@ -235,6 +235,11 @@ impl<A: App> AmeApplication<A> {
                 x,
                 y,
             } => {
+                let release_started = Instant::now();
+                let pre_dispatch_ms = release_started
+                    .saturating_duration_since(self.event_entry_instant)
+                    .as_secs_f64()
+                    * 1000.0;
                 self.release_pointer_after_drag();
                 self.widgets.end_rating_drag();
                 self.text_drag_origin = None;
@@ -342,6 +347,11 @@ impl<A: App> AmeApplication<A> {
                         }
                     }
                 }
+                self.pending_input_releases.record_release(
+                    release_started,
+                    pre_dispatch_ms,
+                    release_started.elapsed().as_secs_f64() * 1000.0,
+                );
             }
             AmeEvent::TextInput(text) => {
                 if self.widgets.select_search_append(text) {
