@@ -158,6 +158,81 @@ pub(super) fn lower_containers(
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
+        Widget::Haze {
+            amplitude_rad,
+            frequency_hz,
+            child,
+        } => {
+            if !amplitude_rad.is_finite() || !(0.0..=0.6).contains(amplitude_rad) {
+                return Err("Haze amplitude must be in [0, 0.6] radians".to_owned());
+            }
+            if !frequency_hz.is_finite() || !(0.02..=4.0).contains(frequency_hz) {
+                return Err("Haze frequency must be in [0.02, 4] Hz".to_owned());
+            }
+            View::Haze {
+                amplitude_rad: *amplitude_rad as f32,
+                frequency_hz: *frequency_hz as f32,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::Glow { child } => View::Glow {
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
+        Widget::Float { amplitude, child } => {
+            if !amplitude.is_finite() || !(0.0..=4.0).contains(amplitude) {
+                return Err("Float amplitude must be in [0, 4]".to_owned());
+            }
+            View::Float {
+                amplitude: *amplitude as f32,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::Tilt {
+            amplitude_rad,
+            child,
+        } => {
+            if !amplitude_rad.is_finite() || !(0.0..=0.3).contains(amplitude_rad) {
+                return Err("Tilt amplitude must be in [0, 0.3] radians".to_owned());
+            }
+            View::Tilt {
+                amplitude_rad: *amplitude_rad as f32,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::Orbit {
+            revolutions_per_second,
+            child,
+        } => {
+            if !revolutions_per_second.is_finite() || !(0.02..=4.0).contains(revolutions_per_second)
+            {
+                return Err("Orbit rate must be in [0.02, 4] rev/s".to_owned());
+            }
+            View::Orbit {
+                revolutions_per_second: *revolutions_per_second as f32,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::Radiate { duration_ms, child } => {
+            if *duration_ms == 0 || *duration_ms > 10_000 {
+                return Err("Radiate duration must be in (0, 10000] ms".to_owned());
+            }
+            View::Radiate {
+                duration_ms: *duration_ms,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::Typewriter {
+            chars_per_second,
+            child,
+        } => {
+            if !chars_per_second.is_finite() || !(0.1..=400.0).contains(chars_per_second) {
+                return Err("Typewriter speed must be in [0.1, 400] chars/s".to_owned());
+            }
+            View::Typewriter {
+                chars_per_second: *chars_per_second as f32,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
         Widget::Reveal { duration_ms, child } => View::Reveal {
             duration_ms: *duration_ms,
             child: Box::new(lower_widget(child, states, components, component_stack)?),

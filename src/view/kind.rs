@@ -158,6 +158,41 @@ pub enum ViewKind {
         /// Milliseconds from mount to fully visible.
         duration_ms: u32,
     },
+    /// Heat-haze displacement: the subtree wobbles with slow sinusoidal skew,
+    /// the classic “heat rising” distortion.
+    Haze {
+        /// Maximum skew in radians applied at the peak of the cycle.
+        amplitude_rad: f32,
+        /// Full oscillation cycles per second.
+        frequency_hz: f32,
+    },
+    /// Pulsing halo following the pointer or the clock.
+    Glow {},
+    /// A hovering card with a breathing drop shadow.
+    Float {
+        /// Depth multiplier of the shadow oscillation.
+        amplitude: f32,
+    },
+    /// A card that leans toward the pointer, the print-emulated tilt.
+    Tilt {
+        /// Maximum skew in radians toward the pointer.
+        amplitude_rad: f32,
+    },
+    /// Children revolve around the wrapper center — a ferris wheel of content.
+    Orbit {
+        /// Revolutions per second.
+        revolutions_per_second: f32,
+    },
+    /// Children fly out from the wrapper center toward their layout slots.
+    Radiate {
+        /// Milliseconds from mount to fully deployed.
+        duration_ms: u32,
+    },
+    /// Char-by-char reveal with a blinking caret. Typewriter feel.
+    Typewriter {
+        /// Characters revealed per second.
+        chars_per_second: f32,
+    },
     HoverAction {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         enter_action_id: Option<String>,

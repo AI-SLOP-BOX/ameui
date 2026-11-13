@@ -63,6 +63,34 @@ pub(crate) enum Widget {
         duration_ms: u32,
         child: Box<Widget>,
     },
+    Haze {
+        amplitude_rad: f64,
+        frequency_hz: f64,
+        child: Box<Widget>,
+    },
+    Glow {
+        child: Box<Widget>,
+    },
+    Tilt {
+        amplitude_rad: f64,
+        child: Box<Widget>,
+    },
+    Float {
+        amplitude: f64,
+        child: Box<Widget>,
+    },
+    Orbit {
+        revolutions_per_second: f64,
+        child: Box<Widget>,
+    },
+    Radiate {
+        duration_ms: u32,
+        child: Box<Widget>,
+    },
+    Typewriter {
+        chars_per_second: f64,
+        child: Box<Widget>,
+    },
     Shimmer {
         duration_ms: u32,
         child: Box<Widget>,

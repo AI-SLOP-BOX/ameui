@@ -163,6 +163,13 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".pendulum" ["(" ["frequency_hz:" integer] ["," "amplitude_rad:" number] ["," "damping_seconds:" number] ")"] // hanging swing
                 | ".border_tracer" ["(" ["speed:" number] ")"] // light chases the edge
                 | ".reveal" ["(" ["duration_ms:" integer] ")"] // left-to-right wipe
+                | ".haze" "(" ")" // heat-haze displacement
+                | ".glow" "(" ")" // pulsing halo
+                | ".float" "(" ")" // floating card with breathing shadow
+                | ".tilt" "(" ")" // pointer-following card tilt
+                | ".orbit" "(" ")" // ferris-wheel rotation
+                | ".radiate" "(" ")" // children fly out from the center
+                | ".typewriter" "(" ")" // char-by-char text reveal with caret
                 | ".offset" "(" expression "," expression ")" // shifts paint and hit bounds; siblings keep their slots
                 | ".on_hover" "(" ["enter:" identifier ","] ["exit:" identifier ","]
                   ["exit_delay_ms:" integer ","] ["group:" identifier] ")" // pointer enter/exit actions
@@ -1244,6 +1251,15 @@ can opt into key bindings through `App::on_shortcut`.
   subtree continuously (clockwise, 0.6 cycles/sec). `.border_tracer(speed: 1.4)`
   sets the pace. Paint-only. See
   [`examples/border_tracer.ame`](../examples/border_tracer.ame).
+- `.haze()` bends the subtree with slow sinusoidal skew, the “heat rising”
+  displacement. `amplitude_rad`/`frequency_hz` are wired in the Rust API via
+  `.haze()`.
+- `.glow()` draws a pulsing halo behind the subtree born from theme accent tint.
+- `.float()` gives the subtree a breathing drop shadow and a gentle vertical lift.
+- `.tilt()` rotates the subtree toward the pointer like a print-emulated card.
+- `.orbit()` revolves the subtree around its own center (ferris wheel).
+- `.radiate()` deploys children from the wrapper center toward their slots on mount.
+- `.typewriter()` reveals the subtree one character at a time with a trailing caret.
 - `.reveal()` wipes the subtree in from the left (900 ms by default);
   `.reveal(duration_ms: 600)` sets the sweep. Any subtree works — titles,
   images, buttons — matching the mockist “text discovers itself” pop.

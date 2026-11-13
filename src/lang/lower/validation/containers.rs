@@ -605,6 +605,49 @@ pub(super) fn validate_containers(
                 collection_types,
             )?;
         }
+        Widget::Haze {
+            amplitude_rad,
+            frequency_hz,
+            child,
+        } => {
+            if !(0.0..=0.6).contains(amplitude_rad) {
+                return Err("Haze amplitude must be in [0, 0.6] radians".to_owned());
+            }
+            if !(0.02..=4.0).contains(frequency_hz) {
+                return Err("Haze frequency must be in [0.02, 4] Hz".to_owned());
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+        Widget::Glow { child }
+        | Widget::Float { child, .. }
+        | Widget::Tilt { child, .. }
+        | Widget::Orbit { child, .. }
+        | Widget::Radiate { child, .. }
+        | Widget::Typewriter { child, .. } => {
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
         Widget::BorderTracer { speed, child } => {
             if !(0.0..=16.0).contains(speed) {
                 return Err("Border tracer speed must be in [0, 16] cycles per second".to_owned());

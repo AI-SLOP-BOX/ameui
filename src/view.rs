@@ -185,6 +185,34 @@ pub enum View {
         duration_ms: u32,
         child: Box<View>,
     },
+    Haze {
+        amplitude_rad: f32,
+        frequency_hz: f32,
+        child: Box<View>,
+    },
+    Glow {
+        child: Box<View>,
+    },
+    Float {
+        amplitude: f32,
+        child: Box<View>,
+    },
+    Tilt {
+        amplitude_rad: f32,
+        child: Box<View>,
+    },
+    Orbit {
+        revolutions_per_second: f32,
+        child: Box<View>,
+    },
+    Radiate {
+        duration_ms: u32,
+        child: Box<View>,
+    },
+    Typewriter {
+        chars_per_second: f32,
+        child: Box<View>,
+    },
     /// Fires named actions when the pointer enters or exits the subtree.
     /// A shared `hover_group_id` keeps the whole group "entered" while any
     /// member is hovered, and `exit_delay_ms` delays the exit action.

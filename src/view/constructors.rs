@@ -440,6 +440,63 @@ impl View {
         }
     }
 
+    /// Heat-haze displacement on the subtree: slow sinusoidal skew like heat rising.
+    pub fn haze(self) -> Self {
+        Self::Haze {
+            amplitude_rad: 0.055,
+            frequency_hz: 0.35,
+            child: Box::new(self),
+        }
+    }
+
+    /// Pulsing halo behind the subtree — a “glow breathing” emphasis wrapper.
+    pub fn glow(self) -> Self {
+        Self::Glow {
+            child: Box::new(self),
+        }
+    }
+
+    /// Oscillating drop shadow plus a subtle vertical lift — the floating-card effect.
+    pub fn float(self) -> Self {
+        Self::Float {
+            amplitude: 1.0,
+            child: Box::new(self),
+        }
+    }
+
+    /// Tilt the subtree toward the pointer — a print-emulated 3D card feel.
+    pub fn tilt(self) -> Self {
+        Self::Tilt {
+            amplitude_rad: 0.075,
+            child: Box::new(self),
+        }
+    }
+
+    /// Orbits the children collectively around the wrapper center — a ferris wheel
+    /// of content.
+    pub fn orbit(self) -> Self {
+        Self::Orbit {
+            revolutions_per_second: 0.35,
+            child: Box::new(self),
+        }
+    }
+
+    /// Children fly out from the wrapper center toward their layout slots on mount.
+    pub fn radiate(self) -> Self {
+        Self::Radiate {
+            duration_ms: 750,
+            child: Box::new(self),
+        }
+    }
+
+    /// Character-by-character reveal with a blinking caret — typewriter feel.
+    pub fn typewriter(self) -> Self {
+        Self::Typewriter {
+            chars_per_second: 45.0,
+            child: Box::new(self),
+        }
+    }
+
     /// Reveals the subtree left to right, like a curtain being drawn.
     /// Ideal for text pop-ins and staggered entrances.
     pub fn reveal(self) -> Self {

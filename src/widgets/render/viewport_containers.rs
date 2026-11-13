@@ -417,16 +417,24 @@ impl WidgetRenderer {
                 let cx = f64::from(x) + panel_width * 0.5;
                 let cy = f64::from(y) + panel_height * 0.5;
                 let amplitude = panel_width.min(panel_height) * 0.16;
+                // Metaball oscillation: each blob slides around a different
+                // orbit and swells periodically. The middle blob is the
+                // merger: it swells widest as its orbit crosses the others,
+                // borrowing amplitude to create the "fusing/splitting" look.
+                let shared = elapsed * 0.32;
+                let merger = (shared * 1.35).sin();
                 let seeds = [
-                    (0.0_f64, 0.0_f64, Color::from_rgba8(86, 145, 255, 150)),
-                    (2.1, 3.7, Color::from_rgba8(151, 95, 255, 150)),
+                    (0.0_f64, 1.0_f64, Color::from_rgba8(86, 145, 255, 150)),
+                    (2.1, 3.7, Color::from_rgba8(151, 95, 255, 155)),
                     (4.2, 6.6, Color::from_rgba8(64, 214, 208, 150)),
                 ];
-                for (phase, radius_offset, color) in seeds {
-                    let t = elapsed * 0.32 + phase;
+                for (index, (phase, radius_offset, color)) in seeds.into_iter().enumerate() {
+                    let t = shared + phase;
+                    let merge_boost = if index == 1 { 1.0 + 0.38 * merger } else { 1.0 };
                     let bx = cx + amplitude * t.sin();
                     let by = cy + amplitude * 0.72 * t.cos();
-                    let r = blob_radius * (1.0 + 0.16 * (t * 0.9 + radius_offset).sin());
+                    let r =
+                        blob_radius * merge_boost * (1.0 + 0.17 * (t * 0.9 + radius_offset).sin());
                     let rect = vello::kurbo::Rect::new(bx - r, by - r, bx + r, by + r);
                     scene.draw_blurred_rounded_rect(Affine::IDENTITY, rect, color, r, sigma);
                 }
@@ -590,6 +598,308 @@ impl WidgetRenderer {
                         f64::from(y) + (f64::from(bounds.size.height) - caret_height as f64) * 0.5,
                         f64::from(x) + f64::from(reveal_width) + 1.0,
                         f64::from(y) + (f64::from(bounds.size.height) + caret_height as f64) * 0.5,
+                        1.0,
+                    );
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &caret);
+                } else {
+                    for child in &node.children {
+                        self.paint_node(
+                            scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                }
+                Ok(true)
+            }
+            ViewKind::Haze {
+                amplitude_rad,
+                frequency_hz,
+            } => {
+                // Heat-haze displacement: skew the subtree back and forth by a
+                // small angle following a slow sinusoid, the "heat rising"
+                // distortion.
+                static HAZE_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = HAZE_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f64();
+                let theta = *amplitude_rad as f64
+                    * (2.0 * std::f64::consts::PI * *frequency_hz as f64 * elapsed).sin();
+                let cx = f64::from(x + bounds.size.width * 0.5);
+                let cy = f64::from(y + bounds.size.height * 0.5);
+                let transform = vello::kurbo::Affine::translate((cx, cy))
+                    * vello::kurbo::Affine::new([1.0, theta.tan(), 0.0, 1.0, 0.0, 0.0])
+                    * vello::kurbo::Affine::translate((-cx, -cy));
+                let mut scene_child = Scene::new();
+                for child in &node.children {
+                    self.paint_node(
+                        &mut scene_child,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                scene.append(&scene_child, Some(transform));
+                Ok(true)
+            }
+            ViewKind::Glow {} => {
+                // Pulsing halo behind the subtree — a "breathing glow".
+                static GLOW_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = GLOW_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f64();
+                let pulse = 0.55 + 0.45 * (2.0 * std::f64::consts::PI * 0.9 * elapsed).sin();
+                let alpha = (140.0 * pulse).round() as u8;
+                let card_rect = vello::kurbo::Rect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + bounds.size.width),
+                    f64::from(y + bounds.size.height),
+                );
+                scene.draw_blurred_rounded_rect(
+                    Affine::IDENTITY,
+                    card_rect,
+                    Color::from_rgba8(125, 175, 255, alpha),
+                    theme.panel_radius.min(18.0) as f64,
+                    22.0,
+                );
+                for child in &node.children {
+                    self.paint_node(
+                        scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                Ok(true)
+            }
+            ViewKind::Float { amplitude } => {
+                // A hovering-card float: shadow breaths, content lifts a few px.
+                static FLOAT_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = FLOAT_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f64();
+                let period = 2.6;
+                let phase = (elapsed % period) / period;
+                let lift = *amplitude as f64 * (phase * 2.0 * std::f64::consts::PI).sin();
+                let shadow_alpha =
+                    (90.0 + 70.0 * (phase * 2.0 * std::f64::consts::PI).cos().abs()) as u8;
+                let dy = (-lift).round() as i32;
+                let shadow_rect = vello::kurbo::Rect::new(
+                    f64::from(x),
+                    f64::from(y) + 6.0,
+                    f64::from(x + bounds.size.width),
+                    f64::from(y + bounds.size.height) + 6.0,
+                );
+                scene.draw_blurred_rounded_rect(
+                    Affine::IDENTITY,
+                    shadow_rect,
+                    Color::from_rgba8(0, 0, 0, shadow_alpha),
+                    theme.panel_radius.min(18.0) as f64,
+                    14.0,
+                );
+                let y_shift = y + dy as f32;
+                for child in &node.children {
+                    self.paint_node(
+                        scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y_shift,
+                        canvas,
+                    )?;
+                }
+                Ok(true)
+            }
+            ViewKind::Tilt { amplitude_rad } => {
+                // Card leans toward the pointer — a print-emulated 3D tilt.
+                let tilt = match self.pointer_position {
+                    Some((pointer_x, pointer_y)) => {
+                        let cx = x + bounds.size.width * 0.5;
+                        let cy = y + bounds.size.height * 0.5;
+                        let dx = (pointer_x as f32 - cx)
+                            .clamp(-bounds.size.width * 0.5, bounds.size.width * 0.5);
+                        let dy = (pointer_y as f32 - cy)
+                            .clamp(-bounds.size.height * 0.5, bounds.size.height * 0.5);
+                        (
+                            dx / bounds.size.width * 0.5 * *amplitude_rad as f32,
+                            dy / bounds.size.height * 0.5 * *amplitude_rad as f32,
+                        )
+                    }
+                    None => (0.0_f32, 0.0_f32),
+                };
+                let cx = f64::from(x + bounds.size.width * 0.5);
+                let cy = f64::from(y + bounds.size.height * 0.5);
+                let transform = vello::kurbo::Affine::translate((cx, cy))
+                    * vello::kurbo::Affine::new([1.0, tilt.1 as f64, tilt.0 as f64, 1.0, 0.0, 0.0])
+                    * vello::kurbo::Affine::translate((-cx, -cy));
+                let mut scene_child = Scene::new();
+                for child in &node.children {
+                    self.paint_node(
+                        &mut scene_child,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                scene.append(&scene_child, Some(transform));
+                Ok(true)
+            }
+            ViewKind::Orbit {
+                revolutions_per_second,
+            } => {
+                // Ferris wheel: the subtree revolves around its own center.
+                let cx = f64::from(x + bounds.size.width * 0.5);
+                let cy = f64::from(y + bounds.size.height * 0.5);
+                static ORBIT_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = ORBIT_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f64();
+                let angle = 2.0 * std::f64::consts::PI * *revolutions_per_second as f64 * elapsed;
+                let transform = vello::kurbo::Affine::translate((cx, cy))
+                    * vello::kurbo::Affine::rotate(angle)
+                    * vello::kurbo::Affine::translate((-cx, -cy));
+                let mut scene_child = Scene::new();
+                for child in &node.children {
+                    self.paint_node(
+                        &mut scene_child,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                scene.append(&scene_child, Some(transform));
+                Ok(true)
+            }
+            ViewKind::Radiate { duration_ms } => {
+                // Children fly out from the center toward their layout slots.
+                static RADIATE_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = RADIATE_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f32()
+                    * 1000.0;
+                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let eased = 1.0 - (1.0 - progress).powi(3);
+                let cx = x + bounds.size.width * 0.5;
+                let cy = y + bounds.size.height * 0.5;
+                for child in &node.children {
+                    let layout_node = *self
+                        .layout_nodes
+                        .get(&child.id)
+                        .expect("layout node for radiated child");
+                    let child_bounds = layout.layout(layout_node)?;
+                    let child_center_x = f64::from(x)
+                        + child_bounds.location.x as f64
+                        + child_bounds.size.width as f64 * 0.5;
+                    let child_center_y = f64::from(y)
+                        + child_bounds.location.y as f64
+                        + child_bounds.size.height as f64 * 0.5;
+                    let offset_x = (cx as f64 - child_center_x) * (1.0 - eased as f64);
+                    let offset_y = (cy as f64 - child_center_y) * (1.0 - eased as f64);
+                    let transform = vello::kurbo::Affine::translate((offset_x, offset_y));
+                    let mut scene_child = Scene::new();
+                    self.paint_node(
+                        &mut scene_child,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                    scene.append(&scene_child, Some(transform));
+                }
+                Ok(true)
+            }
+            ViewKind::Typewriter { chars_per_second } => {
+                // Char-by-char left-to-right reveal, stepped by elapsed time.
+                static TYPEWRITER_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = TYPEWRITER_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f64();
+                let width = bounds.size.width.max(1.0);
+                let chars_done = (elapsed * *chars_per_second as f64).floor() as i32;
+                let pixels_per_char = 10.0_f32;
+                let reveal_width = (chars_done.max(0) as f32) * pixels_per_char;
+                let progress = (reveal_width / width).clamp(0.0, 1.0);
+                if progress < 1.0 {
+                    let clip_rect = vello::kurbo::Rect::new(
+                        f64::from(x),
+                        f64::from(y),
+                        f64::from(x) + f64::from(width * progress),
+                        f64::from(y + bounds.size.height),
+                    );
+                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    for child in &node.children {
+                        self.paint_node(
+                            scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                    scene.pop_layer();
+                    let caret = vello::kurbo::RoundedRect::new(
+                        f64::from(x) + f64::from(width * progress) - 1.0,
+                        f64::from(y + bounds.size.height * 0.5) - 8.0,
+                        f64::from(x) + f64::from(width * progress) + 1.0,
+                        f64::from(y + bounds.size.height * 0.5) + 8.0,
                         1.0,
                     );
                     scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &caret);

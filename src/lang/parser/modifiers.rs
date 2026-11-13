@@ -366,6 +366,69 @@ impl Parser {
                 };
                 continue;
             }
+            if modifier == "haze" {
+                self.expect_symbol('(')?;
+                self.expect_symbol(')')?;
+                widget = Widget::Haze {
+                    amplitude_rad: 0.055,
+                    frequency_hz: 0.35,
+                    child: Box::new(widget),
+                };
+                continue;
+            }
+            if modifier == "glow" {
+                self.expect_symbol('(')?;
+                self.expect_symbol(')')?;
+                widget = Widget::Glow {
+                    child: Box::new(widget),
+                };
+                continue;
+            }
+            if modifier == "float" {
+                self.expect_symbol('(')?;
+                self.expect_symbol(')')?;
+                widget = Widget::Float {
+                    amplitude: 1.0,
+                    child: Box::new(widget),
+                };
+                continue;
+            }
+            if modifier == "tilt" {
+                self.expect_symbol('(')?;
+                self.expect_symbol(')')?;
+                widget = Widget::Tilt {
+                    amplitude_rad: 0.075,
+                    child: Box::new(widget),
+                };
+                continue;
+            }
+            if modifier == "orbit" {
+                self.expect_symbol('(')?;
+                self.expect_symbol(')')?;
+                widget = Widget::Orbit {
+                    revolutions_per_second: 0.35,
+                    child: Box::new(widget),
+                };
+                continue;
+            }
+            if modifier == "radiate" {
+                self.expect_symbol('(')?;
+                self.expect_symbol(')')?;
+                widget = Widget::Radiate {
+                    duration_ms: 750,
+                    child: Box::new(widget),
+                };
+                continue;
+            }
+            if modifier == "typewriter" {
+                self.expect_symbol('(')?;
+                self.expect_symbol(')')?;
+                widget = Widget::Typewriter {
+                    chars_per_second: 45.0,
+                    child: Box::new(widget),
+                };
+                continue;
+            }
             if modifier == "reveal" {
                 // Left-to-right reveal: `.reveal()` draws the subtree in 900 ms;
                 // `.reveal(duration_ms: 600)` sets the sweep explicitly.

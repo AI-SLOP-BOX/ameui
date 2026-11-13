@@ -170,6 +170,13 @@ impl WidgetRenderer {
             | ViewKind::Liquid { .. }
             | ViewKind::Pendulum { .. }
             | ViewKind::BorderTracer { .. }
+            | ViewKind::Haze { .. }
+            | ViewKind::Glow { .. }
+            | ViewKind::Float { .. }
+            | ViewKind::Tilt { .. }
+            | ViewKind::Orbit { .. }
+            | ViewKind::Radiate { .. }
+            | ViewKind::Typewriter { .. }
             | ViewKind::Reveal { .. }
             | ViewKind::Material { .. }
             | ViewKind::PointerLighting { .. }
