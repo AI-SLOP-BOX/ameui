@@ -70,7 +70,7 @@ pub struct NativeMenuItem {
     pub shortcut: Option<crate::event::Shortcut>,
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(crate) fn native_menu_accelerator(
     shortcut: &crate::event::Shortcut,
 ) -> Result<muda::accelerator::KeyAccelerator, String> {
@@ -129,7 +129,7 @@ impl NativeMenuItem {
     /// `Primary+S`, `Ctrl+Shift+P`, or `F5`.
     pub fn shortcut(mut self, pattern: &str) -> Result<Self, String> {
         let shortcut = crate::event::Shortcut::parse(pattern)?;
-        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        #[cfg(any(target_os = "macos", target_os = "windows"))]
         native_menu_accelerator(&shortcut)?;
         self.shortcut = Some(shortcut);
         Ok(self)
