@@ -82,12 +82,12 @@ test result: ok. 1 passed
 # - 修正後の code motion: SIGSEGV (real audio device opens after cfg(test) split) — 後に `new_offline` へ
 ```
 
-## 依頼まとめ
+## 依頼まとめ（2026-11-13 以降に実装済み）
 
-- E-1 [Middle] `painted_nodes` 相当の公開 API で、どのノードがどこに何のラベルで描かれたかを読む
-- E-2 [Middle] `UiTestHarness` に単純な色/矩形アサート helper を追加
-- E-3 [Low-Mid] `invoke_accessibility_action` でアクセシブルアクションを発火できるように
-- E-4 [Low] `test_hooks` で次のネイティブのファイルダイアログ結果を注入できるように
-- E-5 [Optional] test_mode フラグ（全権が欲しいのなら）
+- E-1 [Middle] ✅ `UiTestHarness::painted_nodes()` — `(id, [x, y, w, h], label)` を返す。`cargo test --lib testing::tests::painted_nodes_reports_labels_and_rects_for_settled_builds` 緑。
+- E-2 [Middle] ✅ `UiTestHarness::pixel_at` / `uniform_rect` / `distinct_pixel` — `UiTestError::Assertion` を追加。`testing::tests::pixel_helpers_*` 2件緑。
+- E-3 [Low-Mid] ✅ `UiTestHarness::invoke_accessibility_action(id, AccessibilityAction)` — `Focus` / `Click` / `Increment` / `Decrement` / `SetValue`。ネイティブランタイムと同じ分岐を踏む。`testing::tests::accessibility_action_*` 3件緑。
+- E-4 [Low] ✅ `ame_ui::platform::test_hooks::set_next_file_dialog` / `set_next_save_dialog` / `set_next_folder_dialog` / `clear()` — 次回のネイティブダイアログを一発で差し替える。`platform::tests::test_hooks_inject_scripted_file_results` 緑。
+- E-5 [Optional] 却下（設計上の理由）— test モードフラグは hirari 固有の判断（オーディオデバイスを開かない offline core）を AmeUI に持ち込むことになる。Hirari 側の `cfg(test)` 分岐で完結させるべきで、AmeUI の公開 API には載せない。E-1〜E-4 が揃ったので、この設計に吸い上げ直す必要もない。
 
 これらが揃えば、Hirari は「ユーザーが作成してファイルを保存してアプリケーションをリロードし、キャンバス上に音符が再生される」を GUI E2E として CI で担保できる。
