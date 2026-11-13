@@ -131,7 +131,7 @@ impl<A: App> UiTestHarness<A> {
                 | crate::view::ViewKind::Opacity { animation, .. }
                 | crate::view::ViewKind::Frame { animation, .. }
                 | crate::view::ViewKind::RelativeFrame { animation, .. }
-                | crate::view::ViewKind::Padding { animation, .. } => *animation,
+                | crate::view::ViewKind::Padding { animation, .. } => animation.clone(),
                 _ => None,
             };
             let hover_action = match &node.kind {

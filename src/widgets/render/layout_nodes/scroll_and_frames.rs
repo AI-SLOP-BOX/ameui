@@ -206,7 +206,7 @@ impl WidgetRenderer {
                             width.map(|value| value as f32),
                             height.map(|value| value as f32),
                         ],
-                        *animation,
+                        animation.clone(),
                     );
                     (
                         sampled[0].map(|value| value.round().max(0.0) as u32),

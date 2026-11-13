@@ -564,6 +564,85 @@ app DividerDemo {
 }
 
 #[test]
+fn spring_and_keyframe_easings_parse() {
+    let src = r#"
+app SpringDemo {
+  window { title: "Spring" size: 640, 480 min_size: 400, 300 }
+  bind hot: Bool = true;
+  bind fade: Float = 1.0;
+  view {
+    VStack(spacing: 8) {
+      Text("spring").scale(1.0).animate(duration_ms: 300, easing: spring(400))
+      Text("keyframes").opacity(fade).animate(duration_ms: 300, easing: ease_out, keyframes: [(0, 0.0), (80, 1.5), (300, 1.0)])
+    }
+  }
+  action noop;
+}
+"#;
+    let parsed = parse("spring.ame".into(), src);
+    assert!(
+        parsed.is_ok(),
+        "spring and keyframe easings should parse: {:?}",
+        parsed.err()
+    );
+
+    let invalid = src.replace("spring(400)", "spring(2000)");
+    let err = parse("spring.ame".into(), &invalid).unwrap_err();
+    assert!(
+        err.message.contains("spring damping"),
+        "expected spring damping diagnostic, got: {}",
+        err.message
+    );
+
+    let over_duration = src.replace("(300, 1.0)", "(999, 1.0)");
+    let err = parse("spring.ame".into(), &over_duration).unwrap_err();
+    assert!(
+        err.message.contains("exceeds the animation duration"),
+        "expected duration diagnostic, got: {}",
+        err.message
+    );
+}
+
+#[test]
+fn keyframe_easing_is_reachable_from_ame() {
+    let src = r#"
+app SpringSlice {
+  window { title: "Spring" size: 640, 480 min_size: 400, 300 }
+  bind hot: Bool = true;
+  view {
+    VStack(spacing: 8) {
+      Text("badge").scale(1.0).animate(duration_ms: 240, easing: spring(600))
+    }
+  }
+  action noop;
+}
+"#;
+    let runtime = parse("spring_slice.ame".into(), src).expect("spring easing parses");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_text(node: &crate::view::ViewNode) -> Option<&crate::view::ViewNode> {
+        if matches!(&node.kind, crate::view::ViewKind::Scale { .. }) {
+            return Some(node);
+        }
+        node.children.iter().find_map(find_text)
+    }
+    let scale = find_text(&tree.root).expect("scale node must exist");
+    match &scale.kind {
+        crate::view::ViewKind::Scale { animation, .. } => {
+            assert!(matches!(
+                animation,
+                Some(crate::view::AnimationSpec {
+                    easing: crate::view::Easing::Spring {
+                        damping_ratio_milli: 600
+                    },
+                    ..
+                })
+            ));
+        }
+        _ => panic!("expected scale node"),
+    }
+}
+
+#[test]
 fn parse_offset_modifier_lower_to_view_tree() {
     let src = r#"
 app OffsetDemo {

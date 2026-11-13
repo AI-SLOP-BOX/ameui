@@ -76,11 +76,89 @@ pub fn rgb_to_hex(rgb: [u8; 3]) -> String {
 }
 
 /// Timing for animating a controlled layout value when its target changes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AnimationSpec {
     pub duration_ms: u32,
     pub easing: Easing,
+    /// Optional custom easing curve as (time_ms, fraction) control points
+    /// inside `[0, duration_ms]`. When non-empty, the easing field is used
+    /// only as a segment easing for keys that have no expression, and the
+    /// sample output is a fraction in `[0, 1]` (or beyond, for overshoot
+    /// keyframes) interpolated through these control points.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub keyframes: Vec<Keyframe>,
+}
+
+/// One control point of a custom animation curve. Values are fractions of
+/// the property's `from -> to` range, so a value of `1.4` overshoots the
+/// target before settling, matching the behavior of `EaseOutBack`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Keyframe {
+    /// Milliseconds from animation start.
+    pub at_ms: u32,
+    pub value: f32,
+    /// Easing for the segment ending at this keyframe; falls back to the
+    /// spec's `easing` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub easing: Option<Easing>,
+}
+
+impl AnimationSpec {
+    /// Build a spec with a custom keyframed easing curve.
+    pub fn with_keyframes(
+        duration_ms: u32,
+        default_easing: Easing,
+        keyframes: Vec<Keyframe>,
+    ) -> Self {
+        let mut spec = Self {
+            duration_ms: duration_ms.clamp(1, 10_000),
+            easing: default_easing,
+            keyframes,
+        };
+        spec.keyframes.sort_by_key(|key| key.at_ms);
+        spec
+    }
+
+    /// Sample the custom keyframed curve at normalized progress `t`.
+    /// Returns the fraction of the `from -> to` range to apply. When no
+    /// keyframes are configured, `None` is returned and the caller uses
+    /// `easing` instead.
+    pub(crate) fn sample_keyframes(&self, progress: f32) -> Option<f32> {
+        if self.keyframes.is_empty() {
+            return None;
+        }
+        let progress = progress.clamp(0.0, 1.0);
+        let total_ms = self.duration_ms as f32;
+        let at_ms = progress * total_ms;
+        let keys = &self.keyframes;
+        let value_at = |fraction_ms: f32| -> f32 {
+            if fraction_ms <= keys[0].at_ms as f32 {
+                // Before the first key: hold its value (кривa starts at 0
+                // only when at_ms == 0, matching caller expectations for
+                // pop-in curves that declare an early peak).
+                return keys[0].value;
+            }
+            if fraction_ms >= keys[keys.len() - 1].at_ms as f32 {
+                return keys[keys.len() - 1].value;
+            }
+            for segment in keys.windows(2) {
+                let [from, to] = segment else { continue };
+                let start = from.at_ms as f32;
+                let end = to.at_ms as f32;
+                if fraction_ms < start || fraction_ms > end {
+                    continue;
+                }
+                let width = (end - start).max(f32::EPSILON);
+                let local = ((fraction_ms - start) / width).clamp(0.0, 1.0);
+                let segment_easing = to.easing.unwrap_or(self.easing);
+                let eased = apply_easing(segment_easing, local);
+                return from.value + (to.value - from.value) * eased;
+            }
+            keys[keys.len() - 1].value
+        };
+        Some(value_at(at_ms))
+    }
 }
 /// Payload categories that a drop target can accept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -114,6 +192,69 @@ impl AnimationSpec {
         Self {
             duration_ms: duration_ms.clamp(1, 10_000),
             easing,
+            keyframes: Vec::new(),
+        }
+    }
+}
+
+/// Sample an `Easing` curve at normalized progress in `[0, 1]`. The `Spring`
+/// variant is a damped second-order step response normalized to land exactly
+/// on the target at `t = 1`.
+pub(crate) fn apply_easing(easing: Easing, progress: f32) -> f32 {
+    let progress = progress.clamp(0.0, 1.0);
+    match easing {
+        Easing::Linear => progress,
+        Easing::EaseIn => progress * progress,
+        Easing::EaseOut => 1.0 - (1.0 - progress) * (1.0 - progress),
+        Easing::EaseInOut => {
+            if progress < 0.5 {
+                2.0 * progress * progress
+            } else {
+                1.0 - (-2.0 * progress + 2.0).powi(2) / 2.0
+            }
+        }
+        Easing::EaseInOutCubic => {
+            if progress < 0.5 {
+                4.0 * progress.powi(3)
+            } else {
+                1.0 - (-2.0 * progress + 2.0).powi(3) / 2.0
+            }
+        }
+        Easing::EaseOutCubic => 1.0 - (1.0 - progress).powi(3),
+        Easing::EaseOutBack => {
+            let overshoot = 1.70158;
+            1.0 + (overshoot + 1.0) * (progress - 1.0).powi(3)
+                + overshoot * (progress - 1.0).powi(2)
+        }
+        Easing::Spring {
+            damping_ratio_milli,
+        } => {
+            fn response(t: f32, damping: f32) -> f32 {
+                let omega = 7.0;
+                if damping < 0.999 {
+                    let damped_omega = omega * (1.0 - damping * damping).sqrt();
+                    1.0 - (-damping * omega * t).exp()
+                        * ((damped_omega * t).cos()
+                            + damping / (1.0 - damping * damping).sqrt() * (damped_omega * t).sin())
+                } else if damping <= 1.001 {
+                    1.0 - (-omega * t).exp() * (1.0 + omega * t)
+                } else {
+                    let root = (damping * damping - 1.0).sqrt();
+                    let slow = -omega * (damping - root);
+                    let fast = -omega * (damping + root);
+                    1.0 + (slow * (fast * t).exp() - fast * (slow * t).exp()) / (fast - slow)
+                }
+            }
+            let damping = damping_ratio_milli as f32 / 1000.0;
+            if damping <= f32::EPSILON {
+                return progress;
+            }
+            let end = response(1.0, damping);
+            if end.abs() > f32::EPSILON {
+                response(progress, damping) / end
+            } else {
+                progress
+            }
         }
     }
 }
@@ -128,6 +269,13 @@ pub enum Easing {
     EaseInOutCubic,
     EaseOutCubic,
     EaseOutBack,
+    /// Damped spring, normalized to land exactly on the target at the
+    /// configured duration. `damping_ratio_milli` is the damping ratio in
+    /// milli-units: 400 = underdamped (slight overshoot), 1000 = critically
+    /// damped (no overshoot), 1200 = overdamped (no overshoot, slow ease).
+    Spring {
+        damping_ratio_milli: u32,
+    },
 }
 
 /// Alignment of a view on its parent's cross axis (horizontal in a vertical
@@ -489,4 +637,140 @@ pub enum ImageFit {
     Cover,
     /// Fill the frame exactly, allowing the image aspect ratio to change.
     Fill,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn linear_easing_is_identity() {
+        assert_eq!(apply_easing(Easing::Linear, 0.0), 0.0);
+        assert_eq!(apply_easing(Easing::Linear, 0.25), 0.25);
+        assert_eq!(apply_easing(Easing::Linear, 1.0), 1.0);
+    }
+
+    #[test]
+    fn spring_settles_exactly_on_target() {
+        for damping in [250u32, 400, 650, 900, 1000, 1200] {
+            let value = apply_easing(
+                Easing::Spring {
+                    damping_ratio_milli: damping,
+                },
+                1.0,
+            );
+            assert!(
+                (value - 1.0).abs() < 1e-6,
+                "spring({damping}) must settle at exactly 1.0, got {value}"
+            );
+        }
+    }
+
+    #[test]
+    fn underdamped_spring_overshoots() {
+        let under = apply_easing(
+            Easing::Spring {
+                damping_ratio_milli: 400,
+            },
+            0.35,
+        );
+        assert!(
+            under > 1.0,
+            "underdamped spring should overshoot past 1.0 mid-transition"
+        );
+    }
+
+    #[test]
+    fn critically_damped_spring_does_not_overshoot() {
+        for t in [0.2, 0.5, 0.75, 0.9] {
+            let value = apply_easing(
+                Easing::Spring {
+                    damping_ratio_milli: 1000,
+                },
+                t,
+            );
+            assert!(
+                value <= 1.0 + f32::EPSILON,
+                "critical spring must not overshoot, got {value} at {t}"
+            );
+        }
+    }
+
+    #[test]
+    fn keyframes_override_the_easing_curve() {
+        let spec = AnimationSpec::with_keyframes(
+            200,
+            Easing::Linear,
+            vec![
+                Keyframe {
+                    at_ms: 0,
+                    value: 0.0,
+                    easing: None,
+                },
+                Keyframe {
+                    at_ms: 100,
+                    value: 2.0,
+                    easing: None,
+                },
+                Keyframe {
+                    at_ms: 200,
+                    value: 1.0,
+                    easing: None,
+                },
+            ],
+        );
+        assert_eq!(spec.sample_keyframes(0.0), Some(0.0));
+        assert_eq!(spec.sample_keyframes(0.5), Some(2.0));
+        assert_eq!(spec.sample_keyframes(1.0), Some(1.0));
+        assert_eq!(spec.sample_keyframes(0.25), Some(1.0));
+    }
+
+    #[test]
+    fn empty_keyframes_fall_back_to_easing() {
+        let spec = AnimationSpec::new(100, Easing::EaseOut);
+        assert_eq!(spec.sample_keyframes(0.5), None);
+    }
+
+    #[test]
+    fn keyframes_hold_endpoints() {
+        let spec = AnimationSpec::with_keyframes(
+            100,
+            Easing::Linear,
+            vec![
+                Keyframe {
+                    at_ms: 20,
+                    value: 0.5,
+                    easing: None,
+                },
+                Keyframe {
+                    at_ms: 80,
+                    value: 1.5,
+                    easing: None,
+                },
+            ],
+        );
+        assert_eq!(spec.sample_keyframes(0.0), Some(0.5));
+        assert_eq!(spec.sample_keyframes(1.0), Some(1.5));
+    }
+
+    #[test]
+    fn keyframes_are_sorted_by_time() {
+        let spec = AnimationSpec::with_keyframes(
+            100,
+            Easing::Linear,
+            vec![
+                Keyframe {
+                    at_ms: 80,
+                    value: 0.8,
+                    easing: None,
+                },
+                Keyframe {
+                    at_ms: 20,
+                    value: 0.2,
+                    easing: None,
+                },
+            ],
+        );
+        assert!(spec.keyframes.windows(2).all(|w| w[0].at_ms <= w[1].at_ms));
+    }
 }

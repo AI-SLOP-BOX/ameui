@@ -379,7 +379,7 @@ struct SplitPaneTween {
     from: f32,
     started: Instant,
     duration: std::time::Duration,
-    easing: crate::view::Easing,
+    animation: crate::view::AnimationSpec,
 }
 
 type OpacityTween = SplitPaneTween;
@@ -399,7 +399,7 @@ struct FrameTween {
     from: [Option<f32>; 2],
     started: Instant,
     duration: std::time::Duration,
-    easing: crate::view::Easing,
+    animation: crate::view::AnimationSpec,
 }
 
 impl FrameTween {
@@ -407,31 +407,10 @@ impl FrameTween {
         let progress = (now.duration_since(self.started).as_secs_f32()
             / self.duration.as_secs_f32())
         .clamp(0.0, 1.0);
-        let eased = match self.easing {
-            crate::view::Easing::Linear => progress,
-            crate::view::Easing::EaseIn => progress * progress,
-            crate::view::Easing::EaseOut => 1.0 - (1.0 - progress) * (1.0 - progress),
-            crate::view::Easing::EaseInOut => {
-                if progress < 0.5 {
-                    2.0 * progress * progress
-                } else {
-                    1.0 - (-2.0 * progress + 2.0).powi(2) / 2.0
-                }
-            }
-            crate::view::Easing::EaseInOutCubic => {
-                if progress < 0.5 {
-                    4.0 * progress.powi(3)
-                } else {
-                    1.0 - (-2.0 * progress + 2.0).powi(3) / 2.0
-                }
-            }
-            crate::view::Easing::EaseOutCubic => 1.0 - (1.0 - progress).powi(3),
-            crate::view::Easing::EaseOutBack => {
-                let overshoot = 1.70158;
-                1.0 + (overshoot + 1.0) * (progress - 1.0).powi(3)
-                    + overshoot * (progress - 1.0).powi(2)
-            }
-        };
+        let eased = self
+            .animation
+            .sample_keyframes(progress)
+            .unwrap_or_else(|| crate::view::apply_easing(self.animation.easing, progress));
         std::array::from_fn(|index| match (self.from[index], self.target[index]) {
             (Some(from), Some(target)) => Some(from + (target - from) * eased),
             (_, target) => target,
@@ -444,31 +423,10 @@ impl SplitPaneTween {
         let progress = (now.duration_since(self.started).as_secs_f32()
             / self.duration.as_secs_f32())
         .clamp(0.0, 1.0);
-        let eased = match self.easing {
-            crate::view::Easing::Linear => progress,
-            crate::view::Easing::EaseIn => progress * progress,
-            crate::view::Easing::EaseOut => 1.0 - (1.0 - progress) * (1.0 - progress),
-            crate::view::Easing::EaseInOut => {
-                if progress < 0.5 {
-                    2.0 * progress * progress
-                } else {
-                    1.0 - (-2.0 * progress + 2.0).powi(2) / 2.0
-                }
-            }
-            crate::view::Easing::EaseInOutCubic => {
-                if progress < 0.5 {
-                    4.0 * progress.powi(3)
-                } else {
-                    1.0 - (-2.0 * progress + 2.0).powi(3) / 2.0
-                }
-            }
-            crate::view::Easing::EaseOutCubic => 1.0 - (1.0 - progress).powi(3),
-            crate::view::Easing::EaseOutBack => {
-                let overshoot = 1.70158;
-                1.0 + (overshoot + 1.0) * (progress - 1.0).powi(3)
-                    + overshoot * (progress - 1.0).powi(2)
-            }
-        };
+        let eased = self
+            .animation
+            .sample_keyframes(progress)
+            .unwrap_or_else(|| crate::view::apply_easing(self.animation.easing, progress));
         self.from + (self.target - self.from) * eased
     }
 }

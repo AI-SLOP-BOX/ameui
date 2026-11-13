@@ -171,7 +171,7 @@ impl WidgetRenderer {
             let bounds = layout.layout(layout_node)?;
             let x = parent_x + bounds.location.x;
             let y = parent_y + bounds.location.y;
-            let alpha = self.sample_opacity(&node.identity, *opacity, *animation);
+            let alpha = self.sample_opacity(&node.identity, *opacity, animation.clone());
             let clip = Rect::new(
                 f64::from(x),
                 f64::from(y),
@@ -212,7 +212,7 @@ impl WidgetRenderer {
             let bounds = layout.layout(layout_node)?;
             let x = parent_x + bounds.location.x;
             let y = parent_y + bounds.location.y;
-            let sampled_factor = self.sample_scale(&node.identity, *factor, *animation);
+            let sampled_factor = self.sample_scale(&node.identity, *factor, animation.clone());
 
             // Paint the subtree in isolation so one affine transform covers every
             // primitive (including text and custom canvas output) consistently.

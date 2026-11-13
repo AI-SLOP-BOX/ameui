@@ -178,8 +178,12 @@ multi-split   = "MultiSplit" "(" ("Horizontal" | "Vertical") ","
                 "action" ":" identifier "," "ratios" ":" "[" identifier {"," identifier} "]" ")"
                 "{" widget widget+ "}"
 animation-options = "duration_ms:" integer "," "easing:" easing-name
+                ["," "keyframes:" "[" keyframe {"," keyframe} "]"]
 easing-name     = "linear" | "ease_in" | "ease_out" | "ease_in_out"
                 | "ease_in_out_cubic" | "ease_out_cubic" | "ease_out_back"
+                | "spring" "(" integer ")"
+keyframe        = "(" integer "," number ["," keyframe-easing] ")"
+keyframe-easing = "linear" | "ease_out" | "ease_out_cubic" | "ease_out_back"
 grid          = "Grid" "(" "columns" ":" integer "," "spacing" ":" integer ")"
 grid-span     = "GridSpan" "(" ["column" ":" integer ","] ["row" ":" integer ","] "columns" ":" integer "," "rows" ":" integer ")" "{" widget "}"
 color-picker  = "ColorPicker" "(" identifier ["," "action" ":" identifier] ")"
@@ -654,7 +658,24 @@ can opt into key bindings through `App::on_shortcut`.
   interpolated point, and every edit emits the full JSON string through the
   action (and the Rust `on_change` callback). The host writes the accepted
   JSON back to the binding; invalid strings fail lowering with a diagnostic.
-  Easing presets can be expressed as canned point lists.
+  Spring easings and keyframed curves are available for every animation
+  target (SplitPane ratios, opacity, frame size, scale). `easing: spring(400)`
+  selects a damped-spring curve; the argument is the damping ratio as an
+  integer in 100–1000 (400 is underdamped and visibly overshoots, 1000 is
+  critically damped with no overshoot). Spring curves always settle exactly
+  on the target at the end of the transition. Custom curves are written as
+  `.animate(duration_ms: 320, easing: ease_out, keyframes: [(0, 0.0), (90, 1.35), (320, 1.0)])`;
+  each `(at_ms, value)` pair is a time in milliseconds inside the declared
+  duration and a fraction of the property's from->to range (values outside
+  `[0, 1]` overshoot the target, mirroring `EaseOutBack`). Keyframe values
+  interpolate through their segment easing (default or an optional third
+  element per key, for example `(0, 0.0, ease_out)`); keys need not span the
+  full duration — values before the first key hold the first key's value and
+  values after the last key hold the last key's value. Keyframes override the
+  spring/ease curve for the whole transition when present. A 60 fps UI can
+  also stagger keyframes across siblings by scheduling later `duration_ms`
+  values or by delaying bindings; per-child start delays are not a `.ame`
+  primitive.
   `SplitPane(Horizontal, inspector_ratio, action: inspector_resized) { ... }.animate(duration_ms: 250, easing: ease_out)`
   takes exactly two children and a Float binding in the range 0.05–0.95. Drag
   the divider to emit the new numeric ratio; the host accepts it by updating

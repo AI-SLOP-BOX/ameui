@@ -1782,31 +1782,7 @@ impl AnimationProgress {
     /// Builds a progress value from an eased time fraction without a specific
     /// sampled property (used by size tweens whose axes animate separately).
     pub(crate) fn default_eased(easing: crate::view::Easing, time_fraction: f32) -> Self {
-        let eased_fraction = match easing {
-            crate::view::Easing::Linear => time_fraction,
-            crate::view::Easing::EaseIn => time_fraction * time_fraction,
-            crate::view::Easing::EaseOut => 1.0 - (1.0 - time_fraction) * (1.0 - time_fraction),
-            crate::view::Easing::EaseInOut => {
-                if time_fraction < 0.5 {
-                    2.0 * time_fraction * time_fraction
-                } else {
-                    1.0 - (-2.0 * time_fraction + 2.0).powi(2) / 2.0
-                }
-            }
-            crate::view::Easing::EaseInOutCubic => {
-                if time_fraction < 0.5 {
-                    4.0 * time_fraction.powi(3)
-                } else {
-                    1.0 - (-2.0 * time_fraction + 2.0).powi(3) / 2.0
-                }
-            }
-            crate::view::Easing::EaseOutCubic => 1.0 - (1.0 - time_fraction).powi(3),
-            crate::view::Easing::EaseOutBack => {
-                let overshoot = 1.70158;
-                1.0 + (overshoot + 1.0) * (time_fraction - 1.0).powi(3)
-                    + overshoot * (time_fraction - 1.0).powi(2)
-            }
-        };
+        let eased_fraction = crate::view::apply_easing(easing, time_fraction);
         Self {
             property: "size",
             elapsed_ms: 0,
@@ -1902,7 +1878,7 @@ impl<A: App> UiTestHarness<A> {
             let animation = match &node.kind {
                 crate::view::ViewKind::Scale { animation, .. }
                 | crate::view::ViewKind::Opacity { animation, .. }
-                | crate::view::ViewKind::SplitPane { animation, .. } => *animation,
+                | crate::view::ViewKind::SplitPane { animation, .. } => animation.clone(),
                 _ => None,
             };
             let animation_progress = harness
@@ -1988,7 +1964,7 @@ impl<A: App> UiTestHarness<A> {
                     .and_then(|properties| properties.name.clone()),
                 geometry,
                 visual_bounds: visual_bounds.get(&node.id).copied(),
-                animation: animation.or(inherited_animation),
+                animation: animation.clone().or(inherited_animation.clone()),
                 animation_progress,
                 adaptive_grid,
             });
@@ -1996,7 +1972,7 @@ impl<A: App> UiTestHarness<A> {
                 visit(
                     harness,
                     child,
-                    animation.or(inherited_animation),
+                    animation.clone().or(inherited_animation.clone()),
                     animation_progress,
                     next_bounds,
                     next_alignment_reference,

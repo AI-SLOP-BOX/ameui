@@ -140,7 +140,7 @@ impl WidgetRenderer {
                 ..
             } => {
                 let horizontal = *axis == StackAxis::Horizontal;
-                let ratio = self.sample_split_pane_ratio(&node.identity, *ratio, *animation);
+                let ratio = self.sample_split_pane_ratio(&node.identity, *ratio, animation.clone());
                 let children = node
                     .children
                     .iter()

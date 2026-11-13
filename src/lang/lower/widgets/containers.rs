@@ -84,7 +84,7 @@ pub(super) fn lower_containers(
             View::SplitPane {
                 axis: *axis,
                 ratio: *ratio as f32,
-                animation: *animation,
+                animation: animation.clone(),
                 action_id: Some(action.clone()),
                 on_change: None,
                 first: Box::new(lower_widget(first, states, components, component_stack)?),
@@ -137,7 +137,7 @@ pub(super) fn lower_containers(
             };
             View::Opacity {
                 opacity: *opacity as f32,
-                animation: *animation,
+                animation: animation.clone(),
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
@@ -154,7 +154,7 @@ pub(super) fn lower_containers(
             }
             View::Scale {
                 factor: factor as f32,
-                animation: *animation,
+                animation: animation.clone(),
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
@@ -381,7 +381,7 @@ pub(super) fn lower_containers(
         } => View::Frame {
             width: *width,
             height: *height,
-            animation: *animation,
+            animation: animation.clone(),
             child: Box::new(lower_widget(child, states, components, component_stack)?),
         },
         Widget::RelativeFrame {

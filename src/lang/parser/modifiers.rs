@@ -184,36 +184,150 @@ impl Parser {
                     "ease_in_out_cubic" => Easing::EaseInOutCubic,
                     "ease_out_cubic" => Easing::EaseOutCubic,
                     "ease_out_back" => Easing::EaseOutBack,
+                    "spring" => {
+                        // Damping is attached as `spring(damping)` and parsed below.
+                        Easing::Spring {
+                            damping_ratio_milli: 450,
+                        }
+                    }
                     _ => {
                         return Err(self.error_at(
                             easing_line,
                             easing_column,
-                            "easing must be linear, ease_in, ease_out, ease_in_out, ease_in_out_cubic, ease_out_cubic, or ease_out_back",
+                            "easing must be linear, ease_in, ease_out, ease_in_out, ease_in_out_cubic, ease_out_cubic, ease_out_back, or spring(damping)",
                         ));
                     }
+                };
+                let easing = if self.at_symbol('(') {
+                    // Only spelled as `spring(damping)`.
+                    self.expect_symbol('(')?;
+                    let damping = self.take_u32("spring damping ratio (100–1000)")?;
+                    self.expect_symbol(')')?;
+                    if !(100..=1000).contains(&damping) {
+                        return Err(self.error_here("spring damping must be between 100 and 1000"));
+                    }
+                    Easing::Spring {
+                        damping_ratio_milli: damping,
+                    }
+                } else {
+                    easing
+                };
+                // Optional custom easing curve: keyframes: [(at_ms, value), ...]
+                let keyframes = if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("keyframes")?;
+                    self.expect_symbol(':')?;
+                    self.expect_symbol('[')?;
+                    let mut keys = Vec::new();
+                    if !self.at_symbol(']') {
+                        loop {
+                            self.expect_symbol('(')?;
+                            let at_ms = self.take_u32("keyframe time in milliseconds")?;
+                            if at_ms > duration_ms {
+                                return Err(self.error_here(format!(
+                                    "keyframe time {at_ms} exceeds the animation duration {duration_ms}"
+                                )));
+                            }
+                            self.expect_symbol(',')?;
+                            let value = self.parse_expression()?;
+                            let value = match value {
+                                Expr::Literal(crate::lang::Value::Int(value)) => value as f32,
+                                Expr::Literal(crate::lang::Value::Float(value)) => value as f32,
+                                Expr::Negate(inner) => match *inner {
+                                    Expr::Literal(crate::lang::Value::Int(value)) => {
+                                        -(value as f32)
+                                    }
+                                    Expr::Literal(crate::lang::Value::Float(value)) => {
+                                        -(value as f32)
+                                    }
+                                    _ => {
+                                        return Err(self.error_here(
+                                            "keyframe value must be a numeric literal",
+                                        ));
+                                    }
+                                },
+                                _ => {
+                                    return Err(
+                                        self.error_here("keyframe value must be a numeric literal")
+                                    );
+                                }
+                            };
+                            let key_easing = if self.at_symbol(',') {
+                                self.advance();
+                                match self.take_ident("keyframe easing")?.as_str() {
+                                    "linear" => Some(Easing::Linear),
+                                    "ease_out" => Some(Easing::EaseOut),
+                                    "ease_out_cubic" => Some(Easing::EaseOutCubic),
+                                    "ease_out_back" => Some(Easing::EaseOutBack),
+                                    other => {
+                                        return Err(self.error_here(format!(
+                                            "unknown keyframe easing `{other}`"
+                                        )));
+                                    }
+                                }
+                            } else {
+                                None
+                            };
+                            self.expect_symbol(')')?;
+                            keys.push(crate::view::Keyframe {
+                                at_ms,
+                                value,
+                                easing: key_easing,
+                            });
+                            if self.at_symbol(',') {
+                                self.advance();
+                                // trailing comma allowed before `]`
+                                if self.at_symbol(']') {
+                                    break;
+                                }
+                            } else {
+                                break;
+                            }
+                        }
+                    }
+                    self.expect_symbol(']')?;
+                    keys
+                } else {
+                    Vec::new()
                 };
                 self.expect_symbol(')')?;
                 match &mut widget {
                     Widget::SplitPane { animation, .. } if animation.is_none() => {
-                        *animation = Some(AnimationSpec::new(duration_ms, easing));
+                        *animation = Some(AnimationSpec::with_keyframes(
+                            duration_ms,
+                            easing,
+                            keyframes.clone(),
+                        ));
                     }
                     Widget::SplitPane { .. } => {
                         return Err(self.error_at(line, column, "`.animate(...)` is repeated"));
                     }
                     Widget::Opacity { animation, .. } if animation.is_none() => {
-                        *animation = Some(AnimationSpec::new(duration_ms, easing));
+                        *animation = Some(AnimationSpec::with_keyframes(
+                            duration_ms,
+                            easing,
+                            keyframes.clone(),
+                        ));
                     }
                     Widget::Opacity { .. } => {
                         return Err(self.error_at(line, column, "`.animate(...)` is repeated"));
                     }
                     Widget::Scale { animation, .. } if animation.is_none() => {
-                        *animation = Some(AnimationSpec::new(duration_ms, easing));
+                        *animation = Some(AnimationSpec::with_keyframes(
+                            duration_ms,
+                            easing,
+                            keyframes.clone(),
+                        ));
                     }
                     Widget::Scale { .. } => {
                         return Err(self.error_at(line, column, "`.animate(...)` is repeated"));
                     }
                     Widget::Frame { animation, .. } if animation.is_none() => {
-                        *animation = Some(AnimationSpec::new(duration_ms, easing));
+                        *animation = Some(AnimationSpec::with_keyframes(
+                            duration_ms,
+                            easing,
+                            keyframes.clone(),
+                        ));
                     }
                     Widget::Frame { .. } => {
                         return Err(self.error_at(line, column, "`.animate(...)` is repeated"));

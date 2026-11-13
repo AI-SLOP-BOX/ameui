@@ -35,7 +35,7 @@ impl WidgetRenderer {
                 duration_ms: u64::try_from(tween.duration.as_millis()).unwrap_or(u64::MAX),
                 time_fraction,
                 eased_fraction: tween.sample(now),
-                easing: tween.easing,
+                easing: tween.animation.easing,
             })
         }
 
@@ -68,11 +68,11 @@ impl WidgetRenderer {
                         duration_ms: u64::try_from(tween.duration.as_millis()).unwrap_or(u64::MAX),
                         time_fraction,
                         eased_fraction: crate::testing::AnimationProgress::default_eased(
-                            tween.easing,
+                            tween.animation.easing,
                             time_fraction,
                         )
                         .eased_fraction,
-                        easing: tween.easing,
+                        easing: tween.animation.easing,
                     })
                 })
             })
@@ -109,7 +109,7 @@ impl WidgetRenderer {
                 from,
                 started: now,
                 duration: std::time::Duration::from_millis(u64::from(duration_ms)),
-                easing,
+                animation: crate::view::AnimationSpec::new(duration_ms, easing),
             },
         );
     }
@@ -174,7 +174,7 @@ impl WidgetRenderer {
                     from,
                     started: now,
                     duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    easing: animation.easing,
+                    animation: animation.clone(),
                 },
             );
         } else if !self.opacity_tweens.contains_key(identity) {
@@ -185,7 +185,7 @@ impl WidgetRenderer {
                     from: target,
                     started: now,
                     duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    easing: animation.easing,
+                    animation: animation.clone(),
                 },
             );
         }
@@ -228,7 +228,7 @@ impl WidgetRenderer {
                     from,
                     started: now,
                     duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    easing: animation.easing,
+                    animation: animation.clone(),
                 },
             );
         } else if !self.frame_tweens.contains_key(identity) {
@@ -239,7 +239,7 @@ impl WidgetRenderer {
                     from: target,
                     started: now,
                     duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    easing: animation.easing,
+                    animation: animation.clone(),
                 },
             );
         }
@@ -285,7 +285,7 @@ impl WidgetRenderer {
                     from,
                     started: now,
                     duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    easing: animation.easing,
+                    animation: animation.clone(),
                 },
             );
         } else if !self.scale_tweens.contains_key(identity) {
@@ -296,7 +296,7 @@ impl WidgetRenderer {
                     from: target,
                     started: now,
                     duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    easing: animation.easing,
+                    animation: animation.clone(),
                 },
             );
         }
@@ -343,7 +343,7 @@ impl WidgetRenderer {
                     from,
                     started: now,
                     duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    easing: animation.easing,
+                    animation: animation.clone(),
                 },
             );
         } else if !self.split_pane_tweens.contains_key(identity) {
@@ -354,7 +354,7 @@ impl WidgetRenderer {
                     from: target,
                     started: now,
                     duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    easing: animation.easing,
+                    animation: animation.clone(),
                 },
             );
         }
