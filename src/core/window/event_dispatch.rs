@@ -658,7 +658,9 @@ impl<A: App> AmeApplication<A> {
                         input_widget_dispatch_ms: None,
                         input_to_present_ms: self.pending_input_releases.to_present_ms,
                         input_to_redraw_start_ms: self.pending_input_releases.to_redraw_start_ms,
-                        redraw_to_present_return_ms: self.pending_input_releases.redraw_to_present_return_ms,
+                        redraw_to_present_return_ms: self
+                            .pending_input_releases
+                            .redraw_to_present_return_ms,
                         surface_retry_count: None,
                         node_count,
                         cache,

@@ -217,7 +217,12 @@ pub(crate) struct PendingInputReleaseStats {
 }
 
 impl PendingInputReleaseStats {
-    pub(crate) fn record_release(&mut self, started: Instant, pre_dispatch_ms: f64, dispatch_ms: f64) {
+    pub(crate) fn record_release(
+        &mut self,
+        started: Instant,
+        pre_dispatch_ms: f64,
+        dispatch_ms: f64,
+    ) {
         let first = self.started.unwrap_or(started);
         self.started = Some(first);
         self.count = Some(self.count.unwrap_or(0) + 1);
@@ -231,7 +236,10 @@ impl PendingInputReleaseStats {
         self.redraw_started = Some(redraw_started);
         if let Some(started) = self.started {
             self.to_redraw_start_ms = Some(
-                redraw_started.saturating_duration_since(started).as_secs_f64() * 1000.0,
+                redraw_started
+                    .saturating_duration_since(started)
+                    .as_secs_f64()
+                    * 1000.0,
             );
         }
     }
@@ -240,12 +248,12 @@ impl PendingInputReleaseStats {
     pub(crate) fn note_presented(&mut self) {
         let now = Instant::now();
         if let Some(started) = self.started {
-            self.to_present_ms = Some(now.saturating_duration_since(started).as_secs_f64() * 1000.0);
+            self.to_present_ms =
+                Some(now.saturating_duration_since(started).as_secs_f64() * 1000.0);
         }
         if let Some(redraw_started) = self.redraw_started {
-            self.redraw_to_present_return_ms = Some(
-                now.saturating_duration_since(redraw_started).as_secs_f64() * 1000.0,
-            );
+            self.redraw_to_present_return_ms =
+                Some(now.saturating_duration_since(redraw_started).as_secs_f64() * 1000.0);
         }
     }
 

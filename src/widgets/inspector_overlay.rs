@@ -539,13 +539,13 @@ impl WidgetRenderer {
                     "OK"
                 }
             );
-            if let Some(count) = metrics.input_release_count {
-                if let Some(dispatch) = metrics.input_dispatch_ms {
-                    let wait = metrics.input_to_redraw_wait_ms().unwrap_or(0.0);
-                    status.push_str(&format!(
-                        "  ·  input {count}× {dispatch:.2}ms dispatch · {wait:.2}ms wait"
-                    ));
-                }
+            if let Some(count) = metrics.input_release_count
+                && let Some(dispatch) = metrics.input_dispatch_ms
+            {
+                let wait = metrics.input_to_redraw_wait_ms().unwrap_or(0.0);
+                status.push_str(&format!(
+                    "  ·  input {count}× {dispatch:.2}ms dispatch · {wait:.2}ms wait"
+                ));
             }
             status
         };
