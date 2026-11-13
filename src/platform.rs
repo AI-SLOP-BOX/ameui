@@ -167,6 +167,81 @@ impl FileDialogFilter {
     }
 }
 
+/// Test-only one-shot overrides for the file and folder dialogs.
+///
+/// Setting an override makes the next matching native dialog return the
+/// scripted result instead of prompting the user. Overrides are consumed
+/// once: a second call without setting the override again uses the real
+/// dialog. Intended for headless UI tests where blocking on a human-driven
+/// dialog is not possible; do not rely on these in production code.
+///
+/// Tests that exercise dialogs in parallel within one process should set
+/// their scripted result immediately before triggering the action that
+/// opens the dialog.
+pub mod test_hooks {
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    static NEXT_FILE: Mutex<Option<PathBuf>> = Mutex::new(None);
+    static NEXT_SAVE: Mutex<Option<PathBuf>> = Mutex::new(None);
+    static NEXT_FOLDER: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+    /// Next `pick_file` (or `pick_file_async`) returns `path` without prompting.
+    pub fn set_next_file_dialog(path: impl Into<PathBuf>) {
+        *NEXT_FILE
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = Some(path.into());
+    }
+
+    /// Next `save_file` (or `save_file_async`) returns `path` without prompting.
+    pub fn set_next_save_dialog(path: impl Into<PathBuf>) {
+        *NEXT_SAVE
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = Some(path.into());
+    }
+
+    /// Next `pick_folder` (or `pick_folder_async`) returns `path` without prompting.
+    pub fn set_next_folder_dialog(path: impl Into<PathBuf>) {
+        *NEXT_FOLDER
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = Some(path.into());
+    }
+
+    /// Clear every scripted override. Useful between tests sharing a process.
+    pub fn clear() {
+        *NEXT_FILE
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = None;
+        *NEXT_SAVE
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = None;
+        *NEXT_FOLDER
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = None;
+    }
+
+    pub(crate) fn take_file() -> Option<PathBuf> {
+        NEXT_FILE
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .take()
+    }
+
+    pub(crate) fn take_save() -> Option<PathBuf> {
+        NEXT_SAVE
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .take()
+    }
+
+    pub(crate) fn take_folder() -> Option<PathBuf> {
+        NEXT_FOLDER
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .take()
+    }
+}
+
 /// Platform-native file picker and saver dialog.
 #[derive(Debug, Default, Clone)]
 pub struct NativeFileDialog {
@@ -236,6 +311,9 @@ impl NativeFileDialog {
 
     /// Synchronously prompts the user to select an existing file.
     pub fn pick_file(&self) -> Option<std::path::PathBuf> {
+        if let Some(path) = test_hooks::take_file() {
+            return Some(path);
+        }
         #[cfg(target_os = "macos")]
         {
             let mut script = String::from("choose file");
@@ -354,6 +432,9 @@ impl NativeFileDialog {
 
     /// Synchronously prompts the user to select an existing directory/folder.
     pub fn pick_folder(&self) -> Option<std::path::PathBuf> {
+        if let Some(path) = test_hooks::take_folder() {
+            return Some(path);
+        }
         #[cfg(target_os = "macos")]
         {
             let mut script = String::from("choose folder");
@@ -437,6 +518,9 @@ impl NativeFileDialog {
 
     /// Synchronously prompts the user for a destination file path.
     pub fn save_file(&self) -> Option<std::path::PathBuf> {
+        if let Some(path) = test_hooks::take_save() {
+            return Some(path);
+        }
         #[cfg(target_os = "macos")]
         {
             let mut script = String::from("choose file name");
@@ -830,6 +914,30 @@ mod tests {
         assert_eq!(dialog.filters.len(), 1);
         assert_eq!(dialog.filters[0].name, "JSON Files");
         assert_eq!(dialog.filters[0].extensions, vec!["json".to_string()]);
+    }
+
+    #[test]
+    fn test_hooks_inject_scripted_file_results() {
+        use std::path::PathBuf;
+        test_hooks::clear();
+        test_hooks::set_next_file_dialog(PathBuf::from("/tmp/scripted-open.ame"));
+        assert_eq!(
+            NativeFileDialog::new().pick_file(),
+            Some(PathBuf::from("/tmp/scripted-open.ame"))
+        );
+        // One-shot: the override is consumed.
+        assert_eq!(test_hooks::take_file(), None);
+        test_hooks::set_next_save_dialog(PathBuf::from("/tmp/scripted-save.ameproj"));
+        assert_eq!(
+            NativeFileDialog::new().save_file(),
+            Some(PathBuf::from("/tmp/scripted-save.ameproj"))
+        );
+        test_hooks::set_next_folder_dialog(PathBuf::from("/tmp/scripted-folder"));
+        assert_eq!(
+            NativeFileDialog::new().pick_folder(),
+            Some(PathBuf::from("/tmp/scripted-folder"))
+        );
+        test_hooks::clear();
     }
 
     #[test]
