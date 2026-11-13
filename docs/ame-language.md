@@ -162,6 +162,7 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".liquid" "(" ")" // animated gooey surface
                 | ".pendulum" ["(" ["frequency_hz:" integer] ["," "amplitude_rad:" number] ["," "damping_seconds:" number] ")"] // hanging swing
                 | ".border_tracer" ["(" ["speed:" number] ")"] // light chases the edge
+                | ".reveal" ["(" ["duration_ms:" integer] ")"] // left-to-right wipe
                 | ".offset" "(" expression "," expression ")" // shifts paint and hit bounds; siblings keep their slots
                 | ".on_hover" "(" ["enter:" identifier ","] ["exit:" identifier ","]
                   ["exit_delay_ms:" integer ","] ["group:" identifier] ")" // pointer enter/exit actions
@@ -1243,6 +1244,10 @@ can opt into key bindings through `App::on_shortcut`.
   subtree continuously (clockwise, 0.6 cycles/sec). `.border_tracer(speed: 1.4)`
   sets the pace. Paint-only. See
   [`examples/border_tracer.ame`](../examples/border_tracer.ame).
+- `.reveal()` wipes the subtree in from the left (900 ms by default);
+  `.reveal(duration_ms: 600)` sets the sweep. Any subtree works — titles,
+  images, buttons — matching the mockist “text discovers itself” pop.
+  See [`examples/reveal.ame`](../examples/reveal.ame).
 - `.offset(x, y)` shifts a widget's painted and hit-test bounds by the given
   logical pixels without reflowing its siblings; the flow slot is unchanged.
 - `.on_hover(enter: show, exit: hide, exit_delay_ms: 420, group: "panel")`

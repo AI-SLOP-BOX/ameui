@@ -366,6 +366,35 @@ impl Parser {
                 };
                 continue;
             }
+            if modifier == "reveal" {
+                // Left-to-right reveal: `.reveal()` draws the subtree in 900 ms;
+                // `.reveal(duration_ms: 600)` sets the sweep explicitly.
+                let duration_ms = if self.at_symbol('(') {
+                    self.advance();
+                    if self.at_symbol(')') {
+                        self.advance();
+                        900
+                    } else {
+                        self.expect_keyword("duration_ms")?;
+                        self.expect_symbol(':')?;
+                        let value = self.take_u32("reveal duration in milliseconds")?;
+                        self.expect_symbol(')')?;
+                        value
+                    }
+                } else {
+                    900
+                };
+                if duration_ms == 0 || duration_ms > 10_000 {
+                    return Err(
+                        self.error_here("reveal duration must be in (0, 10000] milliseconds")
+                    );
+                }
+                widget = Widget::Reveal {
+                    duration_ms,
+                    child: Box::new(widget),
+                };
+                continue;
+            }
             if modifier == "border_tracer" {
                 // A bright band that chases the rounded border. `.border_tracer()`
                 // uses speed 0.6; `.border_tracer(speed: 1.4)` sets it in cycles/sec.

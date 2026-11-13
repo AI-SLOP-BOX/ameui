@@ -440,6 +440,23 @@ impl View {
         }
     }
 
+    /// Reveals the subtree left to right, like a curtain being drawn.
+    /// Ideal for text pop-ins and staggered entrances.
+    pub fn reveal(self) -> Self {
+        Self::Reveal {
+            duration_ms: 900,
+            child: Box::new(self),
+        }
+    }
+
+    /// Left-to-right reveal with an explicit duration.
+    pub fn reveal_with(self, duration_ms: u32) -> Self {
+        Self::Reveal {
+            duration_ms,
+            child: Box::new(self),
+        }
+    }
+
     /// Sweeps a bright band along the rounded border of the subtree
     /// continuously. Clockwise perimeter chase.
     pub fn border_tracer(self) -> Self {

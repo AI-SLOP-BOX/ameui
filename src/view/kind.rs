@@ -153,6 +153,11 @@ pub enum ViewKind {
         /// Sweep speed in cycles per second.
         speed: f32,
     },
+    /// Left-to-right wipe reveal for text and images.
+    Reveal {
+        /// Milliseconds from mount to fully visible.
+        duration_ms: u32,
+    },
     HoverAction {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         enter_action_id: Option<String>,

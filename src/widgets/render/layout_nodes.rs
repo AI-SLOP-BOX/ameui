@@ -170,6 +170,7 @@ impl WidgetRenderer {
             | ViewKind::Liquid { .. }
             | ViewKind::Pendulum { .. }
             | ViewKind::BorderTracer { .. }
+            | ViewKind::Reveal { .. }
             | ViewKind::Material { .. }
             | ViewKind::PointerLighting { .. }
             | ViewKind::HoverAction { .. } => {

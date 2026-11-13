@@ -154,6 +154,9 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         ViewKind::BorderTracer { speed } if !speed.is_finite() || !(0.0..=16.0).contains(speed) => {
             return Err("border tracer speed must be finite and in [0, 16]".to_owned());
         }
+        ViewKind::Reveal { duration_ms } if *duration_ms == 0 || *duration_ms > 10_000 => {
+            return Err("reveal duration must be in (0, 10000] milliseconds".to_owned());
+        }
         ViewKind::Pendulum {
             frequency_hz,
             amplitude_rad,

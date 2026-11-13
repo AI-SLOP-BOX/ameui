@@ -548,6 +548,69 @@ impl WidgetRenderer {
                 );
                 Ok(true)
             }
+            ViewKind::Reveal { duration_ms } => {
+                // Left-to-right wipe reveal. All content paints on the first
+                // frame after mount; the clip reveals it gradually.
+                static REVEAL_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = REVEAL_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f32()
+                    * 1000.0;
+                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let reveal_width = bounds.size.width * progress;
+                if progress < 1.0 {
+                    let clip_rect = vello::kurbo::Rect::new(
+                        f64::from(x),
+                        f64::from(y),
+                        f64::from(x) + f64::from(reveal_width),
+                        f64::from(y + bounds.size.height),
+                    );
+                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    for child in &node.children {
+                        self.paint_node(
+                            scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                    scene.pop_layer();
+                    // Caret at the reveal edge.
+                    let caret_height = bounds.size.height.min(24.0);
+                    let caret = vello::kurbo::RoundedRect::new(
+                        f64::from(x) + f64::from(reveal_width) - 1.0,
+                        f64::from(y) + (f64::from(bounds.size.height) - caret_height as f64) * 0.5,
+                        f64::from(x) + f64::from(reveal_width) + 1.0,
+                        f64::from(y) + (f64::from(bounds.size.height) + caret_height as f64) * 0.5,
+                        1.0,
+                    );
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &caret);
+                } else {
+                    for child in &node.children {
+                        self.paint_node(
+                            scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                }
+                Ok(true)
+            }
             ViewKind::Shimmer { duration_ms } => {
                 // A translucent diagonal band sweeps across the subtree for
                 // as long as the widget exists. The sweep is purely visual,

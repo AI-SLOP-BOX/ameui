@@ -3244,3 +3244,38 @@ fn border_tracer_modifier_installs_a_border_tracer_node_in_the_tree() {
     }
     assert!(find_tracer(&tree.root).is_some());
 }
+
+#[test]
+fn reveal_modifier_installs_a_reveal_node_in_the_tree() {
+    use crate::view::{ButtonView, View};
+
+    let tree = View::HStack(vec![
+        View::Button(ButtonView::new("Enter").action_id("enter")).reveal(),
+    ])
+    .build()
+    .expect("reveal tree builds")
+    .tree;
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 200,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("reveal renders");
+    fn find_reveal(node: &ViewNode) -> Option<ViewId> {
+        if matches!(node.kind, ViewKind::Reveal { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_reveal)
+    }
+    assert!(find_reveal(&tree.root).is_some());
+}

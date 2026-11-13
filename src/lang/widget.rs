@@ -59,6 +59,10 @@ pub(crate) enum Widget {
         speed: f64,
         child: Box<Widget>,
     },
+    Reveal {
+        duration_ms: u32,
+        child: Box<Widget>,
+    },
     Shimmer {
         duration_ms: u32,
         child: Box<Widget>,

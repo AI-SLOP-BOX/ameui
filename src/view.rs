@@ -180,6 +180,11 @@ pub enum View {
         speed: f32,
         child: Box<View>,
     },
+    /// Left-to-right wipe reveal for text and images.
+    Reveal {
+        duration_ms: u32,
+        child: Box<View>,
+    },
     /// Fires named actions when the pointer enters or exits the subtree.
     /// A shared `hover_group_id` keeps the whole group "entered" while any
     /// member is hovered, and `exit_delay_ms` delays the exit action.
