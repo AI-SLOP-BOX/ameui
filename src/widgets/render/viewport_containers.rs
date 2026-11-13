@@ -677,7 +677,7 @@ impl WidgetRenderer {
                     Affine::IDENTITY,
                     card_rect,
                     Color::from_rgba8(125, 175, 255, alpha),
-                    theme.panel_radius.min(18.0) as f64,
+                    theme.panel_radius.min(18.0),
                     22.0,
                 );
                 for child in &node.children {
@@ -720,7 +720,7 @@ impl WidgetRenderer {
                     Affine::IDENTITY,
                     shadow_rect,
                     Color::from_rgba8(0, 0, 0, shadow_alpha),
-                    theme.panel_radius.min(18.0) as f64,
+                    theme.panel_radius.min(18.0),
                     14.0,
                 );
                 let y_shift = y + dy as f32;
@@ -751,7 +751,7 @@ impl WidgetRenderer {
                         let dy = (pointer_y as f32 - cy)
                             .clamp(-bounds.size.height * 0.5, bounds.size.height * 0.5);
                         (
-                            dx / bounds.size.width * 0.5 * *amplitude_rad as f32,
+                            dx / bounds.size.width * 0.5 * *amplitude_rad,
                             dy / bounds.size.height * 0.5 * *amplitude_rad as f32,
                         )
                     }
