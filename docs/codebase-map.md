@@ -146,3 +146,25 @@ flowchart LR
 `NavigationStack`の操作例は`examples/navigation_stack.rs`です。型付きRouteを作り、`State<NavigationStack<Route>>`に保持し、ボタンから`push`・`back`・`forward`・パンくず移動を呼び出します。実行は`cargo run --example navigation_stack`、例の動作確認は`cargo test --example navigation_stack`です。
 
 新しい公開機能を加えたら、コアAPIだけでなく、利用側からどう組み立てるかが分かる小さな例も`examples/`へ置き、このコードマップからリンクしてください。Rust専用機能か`.ame`からも使える機能かを例と説明に明記します。
+
+
+## コンパイル対象外の孤立アイランド（2026-11 追記）
+
+以下は `mod` / `#[path]` から到達できず、**コンパイルに含まれないファイル**。削除すると未マージ機能（spring easing、FocusPolicy、variable-height virtualization、旧Scroll/Inspectorモデル等）の参照実装を失うため、
+チームの移行判断まで保持する。**ここにテストや実装を追加しても実行・反映されません。**
+
+- `src/window.rs` — 分割前の `src/core/window.rs` の旧重複（603行版がコンパイル対象）
+- `src/lang/source.rs` — ソース読み込み/watcherの旧実装（`src/lang/compile.rs` 側に統合済みか未検証）
+- `src/widgets/scroll.rs` — 旧ScrollBounds/SyncScrollモデルの実装（`widgets/render/scroll.rs`・`interactions/scrolling.rs` 等がコンパイル対象。`src/widgets/interactions/scrolling.rs` 自身も未コンパイル）
+- `src/widgets/assets.rs` — 旧アセット管理（`virtual_and_assets.rs` 等がコンパイル対象）
+- `src/widgets/frame.rs` — 旧Frame描画
+- `src/widgets/animation.rs` — 旧アニメーション状態/ easing 曲線
+- `src/widgets/configuration.rs` — 旧WidgetRenderer設定（`init.rs` に統合済みか未検証）
+- `src/widgets/interaction_state.rs`, `src/widgets/text_state.rs`, `src/widgets/inspector_state.rs` — 旧状態構造体
+- `src/widgets/interactions.rs` と `src/widgets/interactions/*.rs` — 旧 interaction 群（spring easing / FocusPolicy 等の未マージ機能を含む可能性）
+- `src/widgets/text_edit/cursor.rs`, `selection.rs`, `state.rs` — text_edit.rs内包の移動前コピー
+- `src/widgets/inspector.rs`, `src/widgets/inspector/metrics.rs`, `overlay.rs` — 未マージInspector実装
+- `src/widgets/tests/` 配下全て（`inspector.rs`, `assets.rs`, `text_edit.rs`, `rendering_controls.rs`, `layout*`, `interactions*`）— 未マージテスト群。`text_edit.rs` 21件・`assets.rs` 6件は `tests.rs` へ移植済みで、残りは未マージ機能依存か現行APIへ未適合
+- `src/testing/snapshot_tests.rs`, `src/testing/measurement.rs` — 未マージsnapshot/計測テスト（現行API未適合を確認済み）
+- `src/app/metrics.rs` — 2026-11-13に解消（FrameMetrics拡張としてコンパイル対象へ統合）
+- `src/app/window_config.rs` — 2026-11-13に解消（`app/config.rs` へ移植）
