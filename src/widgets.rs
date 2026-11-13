@@ -694,6 +694,7 @@ pub struct WidgetRenderer {
     preserve_interaction_metadata: bool,
     last_scroll_event: Option<Instant>,
     scroll_axis_lock: Option<ScrollAxisLock>,
+
     last_drag_autoscroll_tick: Option<Instant>,
     last_animation_tick: Option<Instant>,
     // An injected clock keeps animations and delayed tooltip display

@@ -142,6 +142,7 @@ impl Parser {
                             spec.grain_density = self.take_u32("grain_density")? as f32 / 100.0
                         }
                         "border_width" => spec.border_width = self.take_u32("border_width")? as f32,
+                        "drift" => spec.drift = self.take_u32("drift")? as f32 / 100.0,
                         _ => {
                             return Err(
                                 self.error_here(format!("unknown material property `{prop}`"))

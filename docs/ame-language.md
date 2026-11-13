@@ -1214,9 +1214,12 @@ can opt into key bindings through `App::on_shortcut`.
   `bloom`, `neumorphic`, `mesh_gradient`, `iridescent`, and `gradient_border`,
   each with its own numeric properties (`blur`, `refraction`, `intensity`,
   `radius`, `elevation`, `light_angle`, `specular_border`, `iridescence`,
-  `roughness`, `border_width`). Values outside their supported ranges, or
-  combinations the renderer does not implement yet (backdrop blur sampling,
+  `roughness`, `border_width`, `drift`). Values outside their supported ranges,
+  or combinations the renderer does not implement yet (backdrop blur sampling,
   grain, custom kinds), fail compilation instead of rendering silently.
+  `drift:` is 0–100 and applies to `mesh_gradient` only; setting it makes the
+  four gradient spots orbit the panel surface organically in real time.
+  See [`examples/animated_mesh_gradient.ame`](../examples/animated_mesh_gradient.ame).
 - `.pointer_lighting(true)` adds a soft radial highlight that follows the
   pointer while it is over the widget.
 - `.offset(x, y)` shifts a widget's painted and hit-test bounds by the given

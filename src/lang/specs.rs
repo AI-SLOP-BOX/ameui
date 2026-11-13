@@ -132,6 +132,16 @@ pub struct MaterialSpec {
     pub roughness: f32,
     pub grain_density: f32,
     pub border_width: f32,
+    /// Amplitude of molecule drift for `MeshGradient` materials. `0` keeps
+    /// the static four-point layout the engine has had since the initial
+    /// release. `(0, 1]` enables a slow, organic rotation of the control
+    /// points driven by the renderer clock.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub drift: f32,
+}
+
+fn is_zero(value: &f32) -> bool {
+    *value == 0.0
 }
 
 impl Default for MaterialSpec {
@@ -150,6 +160,7 @@ impl Default for MaterialSpec {
             roughness: 0.0,
             grain_density: 0.0,
             border_width: 0.0,
+            drift: 0.0,
         }
     }
 }
@@ -168,6 +179,7 @@ impl MaterialSpec {
             self.roughness,
             self.grain_density,
             self.border_width,
+            self.drift,
         ]
         .into_iter()
         .all(f32::is_finite);
@@ -183,6 +195,7 @@ impl MaterialSpec {
             && (0.0..=1.0).contains(&self.roughness)
             && (0.0..=1.0).contains(&self.grain_density)
             && (0.0..=16.0).contains(&self.border_width)
+            && (0.0..=1.0).contains(&self.drift)
             && self.tint.is_none_or(|rgba| {
                 rgba.into_iter()
                     .all(|value| value.is_finite() && (0.0..=1.0).contains(&value))

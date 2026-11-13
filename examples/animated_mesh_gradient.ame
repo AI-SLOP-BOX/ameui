@@ -1,0 +1,31 @@
+app AnimatedMesh {
+  window {
+    title: "Animated Mesh Gradient"
+    size: 720, 400
+    min_size: 480, 240
+  }
+  theme dark;
+
+  material HighlightMesh {
+    kind: mesh_gradient
+    drift: 55
+    intensity: 55
+    radius: 12
+  }
+  action poke {}
+
+  view {
+    HStack(spacing: 0) {
+      Card {
+        VStack(spacing: 16) {
+          Title("Material with drift")
+          Text("The four gradient spots drift around the surface organically.")
+        }
+        .padding(24)
+      }
+      .material(HighlightMesh)
+      .frame(width: 320, height: 240)
+    }
+    .padding(24)
+  }
+}

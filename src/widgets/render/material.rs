@@ -166,12 +166,36 @@ impl WidgetRenderer {
             &panel,
         );
         if valid_geometry && matches!(spec.kind, crate::view::MaterialKind::MeshGradient) {
-            let spots = [
+            // Control points orbit the surface slowly with the renderer's
+            // animation clock when `drift` is non-zero; `drift` scales both
+            // the rotation arc and a gentle breathing radius so subtle values
+            // feel organic rather than busy.
+            let mut spots = [
                 (0.22_f32, 0.25_f32, [255_u8, 111_u8, 170_u8]),
                 (0.78, 0.23, [82, 220, 238]),
                 (0.31, 0.78, [181, 126, 255]),
                 (0.82, 0.76, [255, 190, 96]),
             ];
+            if spec.drift > 0.0 {
+                static MESH_GRADIENT_EPOCH: std::sync::OnceLock<Instant> =
+                    std::sync::OnceLock::new();
+                let epoch = MESH_GRADIENT_EPOCH.get_or_init(Instant::now);
+                let now = self.animation_now();
+                let elapsed = now.saturating_duration_since(*epoch).as_secs_f32();
+                let drift = spec.drift.clamp(0.0, 1.0);
+                let angle = drift * 0.55 * (elapsed * 0.45).sin();
+                let wobble = 1.0 + 0.08 * drift * (elapsed * 0.7).cos();
+                let (sin_a, cos_a) = angle.sin_cos();
+                // Rotate all spots around the panel centre.
+                for spot in &mut spots {
+                    let dx = spot.0 - 0.5;
+                    let dy = spot.1 - 0.5;
+                    let rx = dx * cos_a - dy * sin_a;
+                    let ry = dx * sin_a + dy * cos_a;
+                    spot.0 = 0.5 + rx * wobble;
+                    spot.1 = 0.5 + ry * wobble;
+                }
+            }
             let spot_radius = width.max(height) * 0.78;
             let alpha = (source_alpha.clamp(0.0, 1.0) * intensity * 255.0).round() as u8;
             for (cx, cy, accent) in spots {
