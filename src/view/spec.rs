@@ -88,6 +88,11 @@ pub struct AnimationSpec {
     /// keyframes) interpolated through these control points.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub keyframes: Vec<Keyframe>,
+    /// Milliseconds to hold the starting value before the transition runs.
+    /// Combined with identical durations across siblings it produces
+    /// staggered starts (see `examples/stagger.ame`).
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub delay_ms: u32,
 }
 
 /// One control point of a custom animation curve. Values are fractions of
@@ -115,6 +120,7 @@ impl AnimationSpec {
             duration_ms: duration_ms.clamp(1, 10_000),
             easing: default_easing,
             keyframes,
+            delay_ms: 0,
         };
         spec.keyframes.sort_by_key(|key| key.at_ms);
         spec
@@ -187,13 +193,32 @@ pub enum DropPreview {
     None,
 }
 
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
 impl AnimationSpec {
     pub fn new(duration_ms: u32, easing: Easing) -> Self {
         Self {
             duration_ms: duration_ms.clamp(1, 10_000),
             easing,
             keyframes: Vec::new(),
+            delay_ms: 0,
         }
+    }
+
+    /// Animation that holds the starting value for `delay_ms` before running.
+    pub fn with_delay(duration_ms: u32, easing: Easing, delay_ms: u32) -> Self {
+        let mut spec = Self::new(duration_ms, easing);
+        spec.delay_ms = delay_ms.min(10_000);
+        spec
+    }
+
+    /// Builder variant of `AnimationSpec::new` with a start delay.
+    #[must_use]
+    pub fn with_delay_ms(mut self, delay_ms: u32) -> Self {
+        self.delay_ms = delay_ms.min(10_000);
+        self
     }
 }
 

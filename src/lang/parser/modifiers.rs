@@ -213,6 +213,25 @@ impl Parser {
                     easing
                 };
                 // Optional custom easing curve: keyframes: [(at_ms, value), ...]
+                let delay_ms = if self.at_symbol(',')
+                    && matches!(&self.tokens.get(self.cursor + 1), Some(token)
+                        if matches!(&token.kind, crate::lang::parser::TokenKind::Ident(name) if name == "delay_ms"))
+                    && matches!(&self.tokens.get(self.cursor + 2), Some(token)
+                        if matches!(&token.kind, crate::lang::parser::TokenKind::Symbol(':')))
+                {
+                    self.advance(); // ','
+                    self.advance(); // 'delay_ms'
+                    self.expect_symbol(':')?;
+                    let delay = self.take_u32("animation delay in milliseconds")?;
+                    if delay > 10_000 {
+                        return Err(
+                            self.error_here("animation delay must be at most 10,000 ms")
+                        );
+                    }
+                    Some(delay)
+                } else {
+                    None
+                };
                 let keyframes = if self.at_symbol(',') {
                     self.advance();
                     self.expect_keyword("keyframes")?;
@@ -293,41 +312,37 @@ impl Parser {
                 self.expect_symbol(')')?;
                 match &mut widget {
                     Widget::SplitPane { animation, .. } if animation.is_none() => {
-                        *animation = Some(AnimationSpec::with_keyframes(
-                            duration_ms,
-                            easing,
-                            keyframes.clone(),
-                        ));
+                        *animation = Some(
+                            AnimationSpec::with_keyframes(duration_ms, easing, keyframes.clone())
+                                .with_delay_ms(delay_ms.unwrap_or(0)),
+                        );
                     }
                     Widget::SplitPane { .. } => {
                         return Err(self.error_at(line, column, "`.animate(...)` is repeated"));
                     }
                     Widget::Opacity { animation, .. } if animation.is_none() => {
-                        *animation = Some(AnimationSpec::with_keyframes(
-                            duration_ms,
-                            easing,
-                            keyframes.clone(),
-                        ));
+                        *animation = Some(
+                            AnimationSpec::with_keyframes(duration_ms, easing, keyframes.clone())
+                                .with_delay_ms(delay_ms.unwrap_or(0)),
+                        );
                     }
                     Widget::Opacity { .. } => {
                         return Err(self.error_at(line, column, "`.animate(...)` is repeated"));
                     }
                     Widget::Scale { animation, .. } if animation.is_none() => {
-                        *animation = Some(AnimationSpec::with_keyframes(
-                            duration_ms,
-                            easing,
-                            keyframes.clone(),
-                        ));
+                        *animation = Some(
+                            AnimationSpec::with_keyframes(duration_ms, easing, keyframes.clone())
+                                .with_delay_ms(delay_ms.unwrap_or(0)),
+                        );
                     }
                     Widget::Scale { .. } => {
                         return Err(self.error_at(line, column, "`.animate(...)` is repeated"));
                     }
                     Widget::Frame { animation, .. } if animation.is_none() => {
-                        *animation = Some(AnimationSpec::with_keyframes(
-                            duration_ms,
-                            easing,
-                            keyframes.clone(),
-                        ));
+                        *animation = Some(
+                            AnimationSpec::with_keyframes(duration_ms, easing, keyframes.clone())
+                                .with_delay_ms(delay_ms.unwrap_or(0)),
+                        );
                     }
                     Widget::Frame { .. } => {
                         return Err(self.error_at(line, column, "`.animate(...)` is repeated"));

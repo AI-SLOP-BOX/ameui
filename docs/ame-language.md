@@ -178,7 +178,7 @@ multi-split   = "MultiSplit" "(" ("Horizontal" | "Vertical") ","
                 "action" ":" identifier "," "ratios" ":" "[" identifier {"," identifier} "]" ")"
                 "{" widget widget+ "}"
 animation-options = "duration_ms:" integer "," "easing:" easing-name
-                ["," "keyframes:" "[" keyframe {"," keyframe} "]"]
+                ["," "delay_ms:" integer] ["," "keyframes:" "[" keyframe {"," keyframe} "]"]
 easing-name     = "linear" | "ease_in" | "ease_out" | "ease_in_out"
                 | "ease_in_out_cubic" | "ease_out_cubic" | "ease_out_back"
                 | "spring" "(" integer ")"

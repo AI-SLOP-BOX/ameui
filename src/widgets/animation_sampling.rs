@@ -24,10 +24,12 @@ impl WidgetRenderer {
             if tween.from == tween.target {
                 return None;
             }
-            let elapsed = now.saturating_duration_since(tween.started);
-            if elapsed >= tween.duration {
+            let raw_elapsed = now.saturating_duration_since(tween.started);
+            let delay = std::time::Duration::from_millis(u64::from(tween.animation.delay_ms));
+            if raw_elapsed >= tween.duration + delay {
                 return None;
             }
+            let elapsed = raw_elapsed.saturating_sub(delay);
             let time_fraction = elapsed.as_secs_f32() / tween.duration.as_secs_f32();
             Some(crate::testing::AnimationProgress {
                 property,
@@ -57,10 +59,13 @@ impl WidgetRenderer {
                     if tween.from == tween.target {
                         return None;
                     }
-                    let elapsed = now.saturating_duration_since(tween.started);
-                    if elapsed >= tween.duration {
+                    let raw_elapsed = now.saturating_duration_since(tween.started);
+                    let delay =
+                        std::time::Duration::from_millis(u64::from(tween.animation.delay_ms));
+                    if raw_elapsed >= tween.duration + delay {
                         return None;
                     }
+                    let elapsed = raw_elapsed.saturating_sub(delay);
                     let time_fraction = elapsed.as_secs_f32() / tween.duration.as_secs_f32();
                     Some(crate::testing::AnimationProgress {
                         property: "size",

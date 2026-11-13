@@ -404,9 +404,10 @@ struct FrameTween {
 
 impl FrameTween {
     fn sample(&self, now: Instant) -> [Option<f32>; 2] {
-        let progress = (now.duration_since(self.started).as_secs_f32()
-            / self.duration.as_secs_f32())
-        .clamp(0.0, 1.0);
+        let elapsed = now.saturating_duration_since(self.started).saturating_sub(
+            std::time::Duration::from_millis(u64::from(self.animation.delay_ms)),
+        );
+        let progress = (elapsed.as_secs_f32() / self.duration.as_secs_f32()).clamp(0.0, 1.0);
         let eased = self
             .animation
             .sample_keyframes(progress)
@@ -420,9 +421,10 @@ impl FrameTween {
 
 impl SplitPaneTween {
     fn sample(&self, now: Instant) -> f32 {
-        let progress = (now.duration_since(self.started).as_secs_f32()
-            / self.duration.as_secs_f32())
-        .clamp(0.0, 1.0);
+        let elapsed = now.saturating_duration_since(self.started).saturating_sub(
+            std::time::Duration::from_millis(u64::from(self.animation.delay_ms)),
+        );
+        let progress = (elapsed.as_secs_f32() / self.duration.as_secs_f32()).clamp(0.0, 1.0);
         let eased = self
             .animation
             .sample_keyframes(progress)

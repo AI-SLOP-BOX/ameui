@@ -1,0 +1,22 @@
+app StaggerExample {
+  window {
+    title: "Staggered entrance"
+    size: 480, 360
+    min_size: 320, 240
+  }
+  bind fade: Float = 1.0;
+  action noop;
+  action toggle {}
+
+  view {
+    VStack(spacing: 12) {
+      Text("One").opacity(fade).animate(duration_ms: 280, easing: spring(400), delay_ms: 0, keyframes: [(0, 0.0), (80, 1.4), (280, 1.0)])
+      Text("Two").opacity(fade).animate(duration_ms: 280, easing: spring(400), delay_ms: 80, keyframes: [(0, 0.0), (80, 1.4), (280, 1.0)])
+      Text("Three").opacity(fade).animate(duration_ms: 280, easing: spring(400), delay_ms: 160, keyframes: [(0, 0.0), (80, 1.4), (280, 1.0)])
+      Text("Four").opacity(fade).animate(duration_ms: 280, easing: spring(400), delay_ms: 240, keyframes: [(0, 0.0), (80, 1.4), (280, 1.0)])
+    }
+    .padding(24)
+  }
+
+  action print_spacer {}
+}
