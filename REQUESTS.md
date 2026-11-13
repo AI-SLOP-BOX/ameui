@@ -31,7 +31,8 @@ Resolution notes, verified against the code on 2026-11-13:
 - ⬜ Global / saved search — pending
 - 🟠 Form validation: `.invalid(...)` token exists; async cross-field and item-dependency linking pending (belongs in a `Form` runtime extension)
 - ⬜ Collaboration features — pending, no infrastructure
-- 🟠 Animation spec unification: easing presets + `Easing::Spring` landed; spring retargeting, stagger, reduced-motion hooks pending (spring easing files exist as uncompiled island — see `docs/codebase-map.md`)
+- ✅ Animation engine: spring easing + keyframed curves + per-tween start delay landed (2026-11-13). `.ame`: `easing: spring(damping)` (100–1000), `keyframes: [(at_ms, value[, keyframe-easing]), ...]`, `delay_ms:` in `.animate(...)`. Rust: `view::AnimationSpec::with_keyframes`, `view::Keyframe`, frame/opacity/scale/SplitPane samplers all honor keyframes and delays. Stagger via `delay_ms` across siblings. `.ame` example: `examples/stagger.ame`; motion token demo at `examples/motion_tokens.ame`.
+- 🟠 Animation backlog: text number transition, arbitrary path motion, magnetic cursor attraction, animated material blur, clip/rounded-rect animation, motion trail, reduced-motion hooks, arc/sequence/spring retarget composition, procedural oscillation — need dedicated design sessions; documented here honestly instead of stubbed.
 - 🟠 Debug HUD: frame metrics overlay + layout inspector exist ✅; pane-level CPU and memory accounting pending
 - 🟠 i18n: catalog + fallback exists; RTL direction and plural/timezone formats pending (RTL is explicitly post-1.0)
 - 🟡 Live region works ✅ (`with_live`); transparent focus indicator + reading order API pending
@@ -182,7 +183,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - **プラグイン/拡張スロット**: カスタムドロワー、ウィジェット拡張、設定ページ拡張。Kagari 専用でなくてカスタム可な構造として。
 - **マルチウィンドウ/ポップアウト**: タブの tear-off、別窓ピンマネキン、ディープリンク・ファイル紐づけ。GIS や医療の複数モニタでも効く。
 - **設定プロファイル同期 / 権限ロール**: ユーザーごとのレイアウト保存、役割による出し分け。共有 workstation でも使える。
-- **アニメーション一貫仕様**: spring physics、stagger、reduced-motion 配慮、触覚フィードバックの hooks。UI モーションの一般則として。
+- **アニメーション一貫仕様**: ✅ spring physics（`spring(damping)`、400 超でオーバーシュートする減衰ばね、duration 端で厳密に target に収束）と ✅ stagger（`delay_ms` + `examples/stagger.ame`）は 2026-11-13 に実装済み。reduced-motion 配慮と触覚フィードバックの hooks は未着手。UI モーションの一般則も README で言及していない。
 - **デバッグ HUD の一般化**: FPS / メモリ / pane 別 CPU、レイアウト inspector を公式機能に。すでにある `amec preview --metrics --inspect` を拡張する形で。
 - **i18n 深掘り**: RTL レイアウト方向、複数・時差・数値フォーマット、フォントフォールバック宣言。医療/行政/GIS でもすぐ要る区分。
 
