@@ -714,7 +714,7 @@ app ShimDemo {
   }
 }
 "#;
-    let mut runtime = parse("shim.ame".into(), src).expect("shimmer should parse");
+    let runtime = parse("shim.ame".into(), src).expect("shimmer should parse");
     let tree = runtime.view_tree().expect("tree lowers");
     fn count_shimmer(node: &crate::view::ViewNode) -> usize {
         let here = usize::from(matches!(node.kind, crate::view::ViewKind::Shimmer { .. }));
@@ -723,6 +723,7 @@ app ShimDemo {
     assert_eq!(count_shimmer(&tree.root), 2);
 }
 
+#[test]
 fn parse_offset_modifier_lower_to_view_tree() {
     let src = r#"
 app OffsetDemo {

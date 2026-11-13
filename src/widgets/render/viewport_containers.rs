@@ -403,8 +403,7 @@ impl WidgetRenderer {
                 // A translucent diagonal band sweeps across the subtree for
                 // as long as the widget exists. The sweep is purely visual,
                 // so layout and hit-testing are untouched.
-                static SHIMMER_EPOCH: std::sync::OnceLock<Instant> =
-                    std::sync::OnceLock::new();
+                static SHIMMER_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
                 let epoch = SHIMMER_EPOCH.get_or_init(Instant::now);
                 let now = self.animation_now();
                 let elapsed = (now.saturating_duration_since(*epoch)).as_millis() as f32;

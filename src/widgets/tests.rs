@@ -3109,11 +3109,12 @@ fn scale_wraps_child_and_keeps_layout_slot() {
 fn shimmer_modifier_installs_a_shimmer_node_in_the_tree() {
     use crate::view::{ButtonView, View};
 
-    let tree = View::HStack(vec![View::Button(ButtonView::new("Loading").action_id("noop"))
-        .shimmer()])
-        .build()
-        .expect("shimmer tree builds")
-        .tree;
+    let tree = View::HStack(vec![
+        View::Button(ButtonView::new("Loading").action_id("noop")).shimmer(),
+    ])
+    .build()
+    .expect("shimmer tree builds")
+    .tree;
     let mut renderer = WidgetRenderer::new();
     let context = StateContext::default();
     let mut states = context.view_state_store();
