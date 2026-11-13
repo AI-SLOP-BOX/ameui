@@ -157,6 +157,11 @@ pub enum View {
         enabled: bool,
         child: Box<View>,
     },
+    /// A continuous shimmer band for loading-state placeholders.
+    Shimmer {
+        duration_ms: u32,
+        child: Box<View>,
+    },
     /// Fires named actions when the pointer enters or exits the subtree.
     /// A shared `hover_group_id` keeps the whole group "entered" while any
     /// member is hovered, and `exit_delay_ms` delays the exit action.

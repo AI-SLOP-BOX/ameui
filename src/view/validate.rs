@@ -173,6 +173,7 @@ impl ViewTree {
                 | ViewKind::Offset { .. }
                 | ViewKind::Scale { .. }
                 | ViewKind::Magnify { .. }
+                | ViewKind::Shimmer { .. }
                 | ViewKind::Material { .. }
                 | ViewKind::PointerLighting { .. }
                 | ViewKind::HoverAction { .. } => (true, Some(1)),
@@ -231,6 +232,7 @@ impl ViewTree {
                     | ViewKind::DropTarget { .. }
                     | ViewKind::ContextMenu { .. }
                     | ViewKind::SelectionItem { .. }
+                    | ViewKind::Shimmer { .. }
             ) && node.children.len() != 1
             {
                 return Err(format!(

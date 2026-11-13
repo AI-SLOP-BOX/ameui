@@ -158,6 +158,7 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".animate" "(" "duration_ms:" integer "," "easing:" ("linear" | "ease_in" | "ease_out" | "ease_in_out") ")" // SplitPane, opacity, and scale wrappers
                 | ".material" "(" identifier ")"      // wraps the current widget in a declared material
                 | ".pointer_lighting" "(" ["true" | "false"] ")" // pointer-following highlight
+                | ".shimmer" ["(" ["duration_ms:" integer] ")"] // skeleton loading band
                 | ".offset" "(" expression "," expression ")" // shifts paint and hit bounds; siblings keep their slots
                 | ".on_hover" "(" ["enter:" identifier ","] ["exit:" identifier ","]
                   ["exit_delay_ms:" integer ","] ["group:" identifier] ")" // pointer enter/exit actions
@@ -1222,6 +1223,10 @@ can opt into key bindings through `App::on_shortcut`.
   See [`examples/animated_mesh_gradient.ame`](../examples/animated_mesh_gradient.ame).
 - `.pointer_lighting(true)` adds a soft radial highlight that follows the
   pointer while it is over the widget.
+- `.shimmer()` sweeps a translucent diagonal highlight across the subtree
+  continuously (default 1,800 ms); `.shimmer(duration_ms: 2400)` sets the
+  cycle. The band is paint-only and intended for skeleton/loading
+  placeholders. See [`examples/shimmer.ame`](../examples/shimmer.ame).
 - `.offset(x, y)` shifts a widget's painted and hit-test bounds by the given
   logical pixels without reflowing its siblings; the flow slot is unchanged.
 - `.on_hover(enter: show, exit: hide, exit_delay_ms: 420, group: "panel")`

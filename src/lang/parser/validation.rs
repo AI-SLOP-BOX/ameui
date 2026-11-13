@@ -140,7 +140,8 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         Widget::SplitPane { first, second, .. } => vec![first, second],
         Widget::Opacity { child, .. }
         | Widget::Scale { child, .. }
-        | Widget::Magnify { child, .. } => {
+        | Widget::Magnify { child, .. }
+        | Widget::Shimmer { child, .. } => {
             vec![child]
         }
         Widget::PaddingXY { child, .. }

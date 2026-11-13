@@ -128,6 +128,11 @@ pub enum ViewKind {
         #[serde(default)]
         enabled: bool,
     },
+    /// A diagonal band that sweeps across the subtree continuously,
+    /// signalling that the content is a loading placeholder.
+    Shimmer {
+        duration_ms: u32,
+    },
     HoverAction {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         enter_action_id: Option<String>,

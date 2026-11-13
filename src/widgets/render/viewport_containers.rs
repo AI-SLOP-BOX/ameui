@@ -399,6 +399,52 @@ impl WidgetRenderer {
                 let _ = child;
                 Ok(true)
             }
+            ViewKind::Shimmer { duration_ms } => {
+                // A translucent diagonal band sweeps across the subtree for
+                // as long as the widget exists. The sweep is purely visual,
+                // so layout and hit-testing are untouched.
+                static SHIMMER_EPOCH: std::sync::OnceLock<Instant> =
+                    std::sync::OnceLock::new();
+                let epoch = SHIMMER_EPOCH.get_or_init(Instant::now);
+                let now = self.animation_now();
+                let elapsed = (now.saturating_duration_since(*epoch)).as_millis() as f32;
+                let phase = (elapsed % *duration_ms as f32) / *duration_ms as f32;
+                // Center travels slightly beyond the node on both sides.
+                let cx = x + bounds.size.width * (phase * 1.6 - 0.3);
+                let band = bounds.size.width * 0.34;
+                let gradient = vello::peniko::Gradient::new_linear(
+                    (cx - band, y),
+                    (cx + band, y + bounds.size.height),
+                )
+                .with_stops([
+                    (0.0, Color::from_rgba8(255, 255, 255, 0)),
+                    (0.5, Color::from_rgba8(255, 255, 255, 110)),
+                    (1.0, Color::from_rgba8(255, 255, 255, 0)),
+                ]);
+                for child in &node.children {
+                    self.paint_node(
+                        scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                let panel = RoundedRect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + bounds.size.width),
+                    f64::from(y + bounds.size.height),
+                    12.0,
+                );
+                scene.fill(Fill::NonZero, Affine::IDENTITY, &gradient, None, &panel);
+                Ok(true)
+            }
             ViewKind::PointerLighting { enabled } => {
                 for child in &node.children {
                     self.paint_node(

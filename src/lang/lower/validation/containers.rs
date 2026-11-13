@@ -560,6 +560,23 @@ pub(super) fn validate_containers(
                 collection_types,
             )?;
         }
+        Widget::Shimmer { duration_ms, child } => {
+            if *duration_ms == 0 || *duration_ms > 10_000 {
+                return Err("shimmer duration must be in (0, 10000] milliseconds".to_owned());
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
         Widget::Magnify {
             max_scale,
             radius,

@@ -430,6 +430,25 @@ impl View {
         OpacityView::new(opacity, self)
     }
 
+    /// Sweeps a translucent diagonal highlight across the subtree
+    /// continuously. Intended for skeleton/loading placeholders; the effect
+    /// is paint-only and layout-preserving.
+    pub fn shimmer(self) -> Self {
+        Self::Shimmer {
+            duration_ms: 1_800,
+            child: Box::new(self),
+        }
+    }
+
+    /// Sweeps a translucent diagonal highlight across the subtree
+    /// continuously with an explicit duration.
+    pub fn shimmer_with(self, duration_ms: u32) -> Self {
+        Self::Shimmer {
+            duration_ms,
+            child: Box::new(self),
+        }
+    }
+
     /// Continuously magnifies the subtree based on pointer proximity.
     /// `max_scale` is the scale at the pointer position and `radius` is the
     /// falloff radius (measured in logical pixels from the node center).

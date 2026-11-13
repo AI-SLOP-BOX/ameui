@@ -148,6 +148,11 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         {
             return Err("scale factor must be finite and between 0.01 and 100".to_owned());
         }
+        ViewKind::Shimmer { duration_ms }
+            if *duration_ms == 0 || *duration_ms > 10_000 =>
+        {
+            return Err("shimmer duration must be in (0, 10000] milliseconds".to_owned());
+        }
         ViewKind::Magnify { max_scale, radius }
             if !max_scale.is_finite()
                 || !(1.0..=8.0).contains(max_scale)

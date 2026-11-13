@@ -701,6 +701,28 @@ app DockBad {
 }
 
 #[test]
+fn shimmer_modifier_parses() {
+    let src = r#"
+app ShimDemo {
+  window { title: "Shim" size: 640, 480 min_size: 400, 300 }
+  action noop;
+  view {
+    VStack(spacing: 8) {
+      Card { Text("placeholder") }.shimmer()
+      Card { Text("other") }.shimmer(duration_ms: 2400)
+    }
+  }
+}
+"#;
+    let mut runtime = parse("shim.ame".into(), src).expect("shimmer should parse");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn count_shimmer(node: &crate::view::ViewNode) -> usize {
+        let here = usize::from(matches!(node.kind, crate::view::ViewKind::Shimmer { .. }));
+        here + node.children.iter().map(count_shimmer).sum::<usize>()
+    }
+    assert_eq!(count_shimmer(&tree.root), 2);
+}
+
 fn parse_offset_modifier_lower_to_view_tree() {
     let src = r#"
 app OffsetDemo {

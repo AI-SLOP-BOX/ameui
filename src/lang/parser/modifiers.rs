@@ -366,6 +366,36 @@ impl Parser {
                 };
                 continue;
             }
+            if modifier == "shimmer" {
+                // Skeleton loading placeholder band. `.shimmer()` sweeps a
+                // highlight down-right; `.shimmer(duration_ms: 1800)` sets
+                // the sweep cycle in milliseconds.
+                let duration_ms = if self.at_symbol('(') {
+                    self.advance();
+                    if self.at_symbol(')') {
+                        self.advance();
+                        1_800
+                    } else {
+                        self.expect_keyword("duration_ms")?;
+                        self.expect_symbol(':')?;
+                        let value = self.take_u32("shimmer duration in milliseconds")?;
+                        self.expect_symbol(')')?;
+                        if value == 0 || value > 10_000 {
+                            return Err(self.error_here(
+                                "shimmer duration must be in (0, 10000] milliseconds",
+                            ));
+                        }
+                        value
+                    }
+                } else {
+                    1_800
+                };
+                widget = Widget::Shimmer {
+                    duration_ms,
+                    child: Box::new(widget),
+                };
+                continue;
+            }
             if modifier == "dock" {
                 // Dock-style magnification: the subtree grows as the pointer
                 // approaches its center, like the macOS Dock. Signature:

@@ -3104,3 +3104,37 @@ fn scale_wraps_child_and_keeps_layout_slot() {
     }
     assert!(find_scale(&tree.root).is_some());
 }
+
+#[test]
+fn shimmer_modifier_installs_a_shimmer_node_in_the_tree() {
+    use crate::view::{ButtonView, View};
+
+    let tree = View::HStack(vec![View::Button(ButtonView::new("Loading").action_id("noop"))
+        .shimmer()])
+        .build()
+        .expect("shimmer tree builds")
+        .tree;
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 200,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("shimmer renders");
+    fn find_shimmer(node: &ViewNode) -> Option<ViewId> {
+        if matches!(node.kind, ViewKind::Shimmer { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_shimmer)
+    }
+    assert!(find_shimmer(&tree.root).is_some());
+}
