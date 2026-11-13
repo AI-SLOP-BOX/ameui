@@ -177,6 +177,16 @@ impl ViewTree {
                 | ViewKind::Liquid { .. }
                 | ViewKind::Pendulum { .. }
                 | ViewKind::BorderTracer { .. }
+                | ViewKind::MotionBlur { .. }
+                | ViewKind::PageCurl { .. }
+                | ViewKind::Chain { .. }
+                | ViewKind::Collision { .. }
+                | ViewKind::Flocking { .. }
+                | ViewKind::HeightReveal { .. }
+                | ViewKind::Minimize { .. }
+                | ViewKind::RollingNumber { .. }
+                | ViewKind::ChartLine { .. }
+                | ViewKind::ProgressMorph { .. }
                 | ViewKind::Haze { .. }
                 | ViewKind::Glow { .. }
                 | ViewKind::Float { .. }
@@ -247,6 +257,16 @@ impl ViewTree {
                     | ViewKind::Liquid { .. }
                     | ViewKind::Pendulum { .. }
                     | ViewKind::BorderTracer { .. }
+                    | ViewKind::MotionBlur { .. }
+                    | ViewKind::PageCurl { .. }
+                    | ViewKind::Chain { .. }
+                    | ViewKind::Collision { .. }
+                    | ViewKind::Flocking { .. }
+                    | ViewKind::HeightReveal { .. }
+                    | ViewKind::Minimize { .. }
+                    | ViewKind::RollingNumber { .. }
+                    | ViewKind::ChartLine { .. }
+                    | ViewKind::ProgressMorph { .. }
                     | ViewKind::Haze { .. }
                     | ViewKind::Glow { .. }
                     | ViewKind::Float { .. }

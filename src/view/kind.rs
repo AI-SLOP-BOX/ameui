@@ -193,6 +193,56 @@ pub enum ViewKind {
         /// Characters revealed per second.
         chars_per_second: f32,
     },
+    /// Directional motion-blur: paints the subtree with a horizontal
+    /// short-trail ghost profile, the look of rapid travel.
+    MotionBlur {
+        /// Ghost spread in logical pixels.
+        spread: f32,
+    },
+    /// Paper-curl peel at the top-left corner — the page corner folds back.
+    PageCurl {
+        /// Degrees peeled back at rest (0..90).
+        peel_deg: f32,
+    },
+    /// Beaten-by-the-chain motion: children sway phase-offset like a chain.
+    Chain {
+        /// Drive frequency in hertz.
+        frequency_hz: f32,
+    },
+    /// Bounce a child off its container floor with squash on impact.
+    Collision {
+        /// Impact frequency in hertz.
+        frequency_hz: f32,
+    },
+    /// Flocking of many small dots around a wandering attractor.
+    Flocking {},
+    /// Vertical reveal that grows the clip from the top downward.
+    HeightReveal {
+        /// Milliseconds to fully expand.
+        duration_ms: u32,
+    },
+    /// Dock-to-corner shrink: the subtree shrinks into a low dock slot.
+    Minimize {
+        /// Milliseconds for the shrink.
+        duration_ms: u32,
+    },
+    /// Odometer-style rolling digits for an integer binding.
+    RollingNumber {
+        /// Integer value to display.
+        value: i64,
+        /// Milliseconds of roll on change.
+        duration_ms: u32,
+    },
+    /// A line chart that draws itself left-to-right on mount.
+    ChartLine {
+        /// Milliseconds to finish drawing.
+        duration_ms: u32,
+    },
+    /// Auto-progress bar that morphs into a checkmark at 100%.
+    ProgressMorph {
+        /// Milliseconds for the bar to fill.
+        duration_ms: u32,
+    },
     HoverAction {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         enter_action_id: Option<String>,

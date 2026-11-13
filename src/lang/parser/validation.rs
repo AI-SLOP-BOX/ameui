@@ -151,6 +151,16 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::Orbit { child, .. }
         | Widget::Radiate { child, .. }
         | Widget::Typewriter { child, .. }
+        | Widget::MotionBlur { child, .. }
+        | Widget::PageCurl { child, .. }
+        | Widget::Chain { child, .. }
+        | Widget::Collision { child, .. }
+        | Widget::Flocking { child, .. }
+        | Widget::HeightReveal { child, .. }
+        | Widget::Minimize { child, .. }
+        | Widget::RollingNumber { child, .. }
+        | Widget::ChartLine { child, .. }
+        | Widget::ProgressMorph { child, .. }
         | Widget::Reveal { child, .. }
         | Widget::Shimmer { child, .. } => {
             vec![child]

@@ -91,6 +91,46 @@ pub(crate) enum Widget {
         chars_per_second: f64,
         child: Box<Widget>,
     },
+    MotionBlur {
+        spread: f64,
+        child: Box<Widget>,
+    },
+    PageCurl {
+        peel_deg: f64,
+        child: Box<Widget>,
+    },
+    Chain {
+        frequency_hz: f64,
+        child: Box<Widget>,
+    },
+    Collision {
+        frequency_hz: f64,
+        child: Box<Widget>,
+    },
+    Flocking {
+        child: Box<Widget>,
+    },
+    HeightReveal {
+        duration_ms: u32,
+        child: Box<Widget>,
+    },
+    Minimize {
+        duration_ms: u32,
+        child: Box<Widget>,
+    },
+    RollingNumber {
+        value: i64,
+        duration_ms: u32,
+        child: Box<Widget>,
+    },
+    ChartLine {
+        duration_ms: u32,
+        child: Box<Widget>,
+    },
+    ProgressMorph {
+        duration_ms: u32,
+        child: Box<Widget>,
+    },
     Shimmer {
         duration_ms: u32,
         child: Box<Widget>,

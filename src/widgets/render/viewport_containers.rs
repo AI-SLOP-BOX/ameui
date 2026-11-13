@@ -921,6 +921,531 @@ impl WidgetRenderer {
                 }
                 Ok(true)
             }
+            ViewKind::MotionBlur { spread } => {
+                // Ghost blur: paint the subtree several times offset by a
+                // few pixels with diminishing alpha — reads as speed.
+                static MB_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = MB_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f64();
+                let phase = (elapsed * 2.1).fract();
+                let offset = ((phase - 0.5) * 2.0) as f32 * *spread;
+                let mut ghost_scene = Scene::new();
+                for child in &node.children {
+                    self.paint_node(
+                        &mut ghost_scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                // Vello's Scene::append cannot modulate alpha, so the smear is
+                // two reduced-offset ghost copies under a crisp front copy.
+                for scale in [0.45_f32, 0.22, 0.0] {
+                    let transform =
+                        vello::kurbo::Affine::translate((f64::from(offset * scale), 0.0));
+                    scene.append(&ghost_scene, Some(transform));
+                }
+                Ok(true)
+            }
+            ViewKind::PageCurl { peel_deg } => {
+                // A corner folds inward across the top-left of the card.
+                static PC_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = PC_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f64();
+                let oscillation = (elapsed * 0.9).sin() * 0.5 + 0.5;
+                // Deeper peel (larger peel_deg) reaches further into the card.
+                let reach = 0.35 + (f64::from(*peel_deg) / 80.0).clamp(0.05, 1.0) * 0.65;
+                let size = (bounds.size.width.max(bounds.size.height)
+                    * 0.28
+                    * (0.55 + (0.45 * oscillation * reach) as f32))
+                    .clamp(24.0, 240.0);
+                let fold_x = x + size;
+                let fold_y = y + size;
+                for child in &node.children {
+                    self.paint_node(
+                        scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                let triangle = vello::kurbo::BezPath::from_vec(vec![
+                    vello::kurbo::PathEl::MoveTo((f64::from(x), f64::from(y)).into()),
+                    vello::kurbo::PathEl::LineTo((f64::from(fold_x), f64::from(y)).into()),
+                    vello::kurbo::PathEl::LineTo((f64::from(x), f64::from(fold_y)).into()),
+                    vello::kurbo::PathEl::ClosePath,
+                ]);
+                let gradient = vello::peniko::Gradient::new_linear(
+                    (f64::from(x), f64::from(y)),
+                    (f64::from(fold_x), f64::from(fold_y)),
+                )
+                .with_stops([
+                    (0.0_f32, Color::from_rgba8(40, 44, 54, 230)),
+                    (0.55_f32, Color::from_rgba8(210, 215, 228, 240)),
+                    (1.0_f32, Color::from_rgba8(150, 156, 178, 190)),
+                ]);
+                scene.fill(Fill::NonZero, Affine::IDENTITY, &gradient, None, &triangle);
+                let shadow = vello::kurbo::BezPath::from_vec(vec![
+                    vello::kurbo::PathEl::MoveTo((f64::from(x + 6.0), f64::from(y + 6.0)).into()),
+                    vello::kurbo::PathEl::LineTo((f64::from(x + size), f64::from(y + 6.0)).into()),
+                    vello::kurbo::PathEl::LineTo((f64::from(x + 6.0), f64::from(y + size)).into()),
+                    vello::kurbo::PathEl::ClosePath,
+                ]);
+                let shadow_gradient = vello::peniko::Gradient::new_linear(
+                    (f64::from(x + 6.0), f64::from(y + 6.0)),
+                    (f64::from(x + size), f64::from(y + size)),
+                )
+                .with_stops([
+                    (0.0_f32, Color::from_rgba8(0, 0, 0, 120)),
+                    (1.0_f32, Color::from_rgba8(0, 0, 0, 0)),
+                ]);
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    &shadow_gradient,
+                    None,
+                    &shadow,
+                );
+                Ok(true)
+            }
+            ViewKind::Chain { frequency_hz } => {
+                // Each linked child swings under the influence of its parent.
+                static CHAIN_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = CHAIN_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f64();
+                let omega = 2.0 * std::f64::consts::PI * f64::from(*frequency_hz);
+                for (index, child) in node.children.iter().enumerate() {
+                    let phase = index as f64 * 0.55;
+                    let theta = 0.16 * (omega * elapsed - phase).sin();
+                    let child_bounds_node = self.layout_nodes.get(&child.id).copied();
+                    if let Some(layout_node) = child_bounds_node {
+                        let child_bounds = layout.layout(layout_node)?;
+                        let anchor_x = f64::from(x)
+                            + child_bounds.location.x as f64
+                            + child_bounds.size.width as f64 * 0.5;
+                        let anchor_y = f64::from(y) + child_bounds.location.y as f64;
+                        let transform = vello::kurbo::Affine::translate((anchor_x, anchor_y))
+                            * vello::kurbo::Affine::rotate(theta)
+                            * vello::kurbo::Affine::translate((-anchor_x, -anchor_y));
+                        let mut child_scene = Scene::new();
+                        self.paint_node(
+                            &mut child_scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                        scene.append(&child_scene, Some(transform));
+                    } else {
+                        self.paint_node(
+                            scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                }
+                Ok(true)
+            }
+            ViewKind::Collision { frequency_hz } => {
+                // A child bounces against the container floor with squash on impact.
+                static COL_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = COL_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f64();
+                let omega = 2.0 * std::f64::consts::PI * f64::from(*frequency_hz);
+                let bounce = (omega * elapsed).sin().abs();
+                let fall = (1.0 - bounce) * f64::from(bounds.size.height) * 0.25;
+                let squash = 1.0 - bounce * 0.12;
+                for child in &node.children {
+                    let mut child_scene = Scene::new();
+                    self.paint_node(
+                        &mut child_scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                    let transform = vello::kurbo::Affine::translate((0.0, fall))
+                        * vello::kurbo::Affine::scale_non_uniform(1.0 / squash, squash);
+                    scene.append(&child_scene, Some(transform));
+                }
+                Ok(true)
+            }
+            ViewKind::Flocking {} => {
+                // A wandering flock of dots: four particles share one wander
+                // target, each leading the next free flight.
+                static FLOCK_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = FLOCK_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f64();
+                let center_x = x + bounds.size.width * 0.5;
+                let center_y = y + bounds.size.height * 0.5;
+                let target_x = (elapsed * 0.5).sin() * f64::from(bounds.size.width * 0.34);
+                let target_y = (elapsed * 0.8).cos() * f64::from(bounds.size.height * 0.28);
+                let particle_offsets =
+                    [(0.0_f64, 0.0_f64), (26.0, 8.0), (-22.0, 14.0), (8.0, -18.0)];
+                for child in &node.children {
+                    let mut child_scene = Scene::new();
+                    self.paint_node(
+                        &mut child_scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                    scene.append(&child_scene, None);
+                }
+                for (offset_x, offset_y) in particle_offsets {
+                    let dot = vello::kurbo::Circle::new(
+                        (
+                            f64::from(center_x) + target_x + offset_x,
+                            f64::from(center_y) + target_y + offset_y,
+                        ),
+                        4.0,
+                    );
+                    scene.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        Color::from_rgba8(160, 210, 255, 220),
+                        None,
+                        &dot,
+                    );
+                }
+                Ok(true)
+            }
+            ViewKind::HeightReveal { duration_ms } => {
+                // Top-to-bottom wipe — matches Expanding accordion panel edges.
+                static HR_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = HR_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f32()
+                    * 1000.0;
+                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let visible_height = bounds.size.height * progress;
+                if progress < 1.0 {
+                    let clip_rect = vello::kurbo::Rect::new(
+                        f64::from(x),
+                        f64::from(y),
+                        f64::from(x + bounds.size.width),
+                        f64::from(y) + f64::from(visible_height),
+                    );
+                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    for child in &node.children {
+                        self.paint_node(
+                            scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                    scene.pop_layer();
+                } else {
+                    for child in &node.children {
+                        self.paint_node(
+                            scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
+                }
+                Ok(true)
+            }
+            ViewKind::Minimize { duration_ms } => {
+                // The subtree shrinks into the bottom-centre dock slot and
+                // fades out.
+                static MIN_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = MIN_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f32()
+                    * 1000.0;
+                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let eased = 1.0 - (1.0 - progress).powi(3);
+                let scale = 1.0 - eased * 0.82;
+                let cy = y + bounds.size.height;
+                let tx = f64::from(x) + f64::from(bounds.size.width) * 0.5;
+                let transform = vello::kurbo::Affine::translate((tx, f64::from(cy)))
+                    * vello::kurbo::Affine::scale(scale as f64)
+                    * vello::kurbo::Affine::translate((-tx, -f64::from(cy)));
+                let mut child_scene = Scene::new();
+                for child in &node.children {
+                    self.paint_node(
+                        &mut child_scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                scene.append(&child_scene, Some(transform));
+                Ok(true)
+            }
+            ViewKind::RollingNumber { value, duration_ms } => {
+                // Counts from 0 toward `value` on mount with an ease-out
+                // curve, painted as an odometer-style pill badge in the
+                // top-right corner. A live binding source is not plumbed yet —
+                // `.ame` cannot express one, so the value is fixed per view.
+                static RN_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = RN_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f32()
+                    * 1000.0;
+                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let eased = f64::from(1.0 - (1.0 - progress).powi(3));
+                let shown = ((*value as f64) * eased).round() as i64;
+                for child in &node.children {
+                    self.paint_node(
+                        scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                let pill_height = 20.0_f32;
+                let pill_width = bounds.size.width.clamp(48.0, 120.0);
+                let pill_x = f64::from(x + bounds.size.width - pill_width);
+                let pill_y = f64::from(y);
+                let pill = vello::kurbo::RoundedRect::new(
+                    pill_x,
+                    pill_y,
+                    pill_x + f64::from(pill_width),
+                    pill_y + f64::from(pill_height),
+                    f64::from(pill_height) * 0.5,
+                );
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    Color::from_rgba8(24, 28, 38, 235),
+                    None,
+                    &pill,
+                );
+                let text = shown.to_string();
+                let (text_width, text_height) = self.measure_text(&text, 11.0);
+                let inset = (pill_width - text_width).max(2.0) * 0.5;
+                let text_x = pill_x as f32 + inset;
+                let text_y = pill_y as f32 + (pill_height - text_height).max(0.0) * 0.5;
+                self.draw_text(
+                    scene,
+                    &text,
+                    text_x,
+                    text_y,
+                    text_width + 2.0,
+                    pill_height,
+                    11.0,
+                    Color::from_rgba8(140, 235, 185, 255),
+                    Wrap::None,
+                );
+                Ok(true)
+            }
+            ViewKind::ChartLine { duration_ms } => {
+                // A glowing polyline that draws itself left-to-right on mount.
+                static CL_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = CL_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f32()
+                    * 1000.0;
+                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let width_f = bounds.size.width * progress;
+                let base_y = y + bounds.size.height * 0.7;
+                let points: Vec<(f64, f64)> = (0..=24)
+                    .map(|i| {
+                        let t = i as f32 / 24.0;
+                        let px = f64::from(x) + f64::from(bounds.size.width) * f64::from(t);
+                        let py = f64::from(base_y)
+                            - (f64::from(bounds.size.height) * 0.55)
+                                * f64::from((t * 3.4 * std::f32::consts::PI).sin()).abs();
+                        (px, py)
+                    })
+                    .collect();
+                let path = vello::kurbo::BezPath::from_vec({
+                    let mut commands = Vec::with_capacity(points.len() + 1);
+                    for (i, (px, py)) in points.into_iter().enumerate() {
+                        if i == 0 {
+                            commands.push(vello::kurbo::PathEl::MoveTo((px, py).into()));
+                        } else {
+                            commands.push(vello::kurbo::PathEl::LineTo((px, py).into()));
+                        }
+                    }
+                    commands
+                });
+                let gradient = vello::peniko::Gradient::new_linear(
+                    (f64::from(x), f64::from(base_y)),
+                    (
+                        f64::from(x) + f64::from(bounds.size.width),
+                        f64::from(base_y),
+                    ),
+                )
+                .with_stops([
+                    (0.0_f32, Color::from_rgba8(90, 220, 160, 230)),
+                    (1.0_f32, Color::from_rgba8(90, 220, 255, 200)),
+                ]);
+                if width_f < bounds.size.width {
+                    let clip_rect = vello::kurbo::Rect::new(
+                        f64::from(x) - 4.0,
+                        f64::from(y) - 16.0,
+                        f64::from(x + width_f) + 4.0,
+                        f64::from(y + bounds.size.height) + 16.0,
+                    );
+                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(2.5),
+                        Affine::IDENTITY,
+                        &gradient,
+                        None,
+                        &path,
+                    );
+                    scene.pop_layer();
+                } else {
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(2.5),
+                        Affine::IDENTITY,
+                        &gradient,
+                        None,
+                        &path,
+                    );
+                }
+                Ok(true)
+            }
+            ViewKind::ProgressMorph { duration_ms } => {
+                // Bar fills to full, then morphs into a confirmation check.
+                static PM_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = PM_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f32()
+                    * 1000.0;
+                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let bar_height = 8.0_f64;
+                let bar_y = f64::from(y + bounds.size.height * 0.5) - bar_height * 0.5;
+                if progress < 1.0 {
+                    let bg = vello::kurbo::RoundedRect::new(
+                        f64::from(x),
+                        bar_y,
+                        f64::from(x + bounds.size.width),
+                        bar_y + bar_height,
+                        4.0,
+                    );
+                    scene.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        Color::from_rgba8(255, 255, 255, 30),
+                        None,
+                        &bg,
+                    );
+                    let fill_width = f64::from(bounds.size.width) * (progress as f64);
+                    let fg = vello::kurbo::RoundedRect::new(
+                        f64::from(x),
+                        bar_y,
+                        f64::from(x) + fill_width,
+                        bar_y + bar_height,
+                        4.0,
+                    );
+                    scene.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        Color::from_rgba8(80, 220, 140, 240),
+                        None,
+                        &fg,
+                    );
+                } else {
+                    let check_size = bounds.size.height.min(bounds.size.width).max(28.0) * 0.55;
+                    let cx = f64::from(x + bounds.size.width * 0.5);
+                    let cy = f64::from(y + bounds.size.height * 0.5);
+                    let s = check_size as f64;
+                    let path = vello::kurbo::BezPath::from_vec(vec![
+                        vello::kurbo::PathEl::MoveTo((cx - s * 0.42, cy + s * 0.05).into()),
+                        vello::kurbo::PathEl::LineTo((cx - s * 0.1, cy + s * 0.36).into()),
+                        vello::kurbo::PathEl::LineTo((cx + s * 0.46, cy - s * 0.28).into()),
+                    ]);
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(4.5),
+                        Affine::IDENTITY,
+                        Color::from_rgba8(80, 220, 140, 255),
+                        None,
+                        &path,
+                    );
+                }
+                Ok(true)
+            }
             ViewKind::Shimmer { duration_ms } => {
                 // A translucent diagonal band sweeps across the subtree for
                 // as long as the widget exists. The sweep is purely visual,

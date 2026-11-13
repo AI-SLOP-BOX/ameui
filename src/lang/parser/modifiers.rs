@@ -429,6 +429,66 @@ impl Parser {
                 };
                 continue;
             }
+            if matches!(
+                modifier.as_str(),
+                "motion_blur"
+                    | "page_curl"
+                    | "chain"
+                    | "collide"
+                    | "flock"
+                    | "height_reveal"
+                    | "minimize"
+                    | "progress_morph"
+                    | "chart_line"
+                    | "rolling_number",
+            ) {
+                self.expect_symbol('(')?;
+                self.expect_symbol(')')?;
+                widget = match modifier.as_str() {
+                    "motion_blur" => Widget::MotionBlur {
+                        spread: 6.0,
+                        child: Box::new(widget),
+                    },
+                    "page_curl" => Widget::PageCurl {
+                        peel_deg: 34.0,
+                        child: Box::new(widget),
+                    },
+                    "chain" => Widget::Chain {
+                        frequency_hz: 1.6,
+                        child: Box::new(widget),
+                    },
+                    "collide" => Widget::Collision {
+                        frequency_hz: 1.1,
+                        child: Box::new(widget),
+                    },
+                    "flock" => Widget::Flocking {
+                        child: Box::new(widget),
+                    },
+                    "height_reveal" => Widget::HeightReveal {
+                        duration_ms: 420,
+                        child: Box::new(widget),
+                    },
+                    "minimize" => Widget::Minimize {
+                        duration_ms: 680,
+                        child: Box::new(widget),
+                    },
+                    "progress_morph" => Widget::ProgressMorph {
+                        duration_ms: 1_400,
+                        child: Box::new(widget),
+                    },
+                    "chart_line" => Widget::ChartLine {
+                        duration_ms: 1_100,
+                        child: Box::new(widget),
+                    },
+                    "rolling_number" => Widget::RollingNumber {
+                        value: 0,
+                        duration_ms: 650,
+                        child: Box::new(widget),
+                    },
+                    other => unreachable!("{other}"),
+                };
+                continue;
+            }
             if modifier == "reveal" {
                 // Left-to-right reveal: `.reveal()` draws the subtree in 900 ms;
                 // `.reveal(duration_ms: 600)` sets the sweep explicitly.

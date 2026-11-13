@@ -542,6 +542,86 @@ impl View {
         }
     }
 
+    /// Directional motion-blur ghost of the subtree — reads as speed.
+    pub fn motion_blur(self) -> Self {
+        Self::MotionBlur {
+            spread: 6.0,
+            child: Box::new(self),
+        }
+    }
+
+    /// A corner peel on the card — page-curl hint toward the viewer.
+    pub fn page_curl(self) -> Self {
+        Self::PageCurl {
+            peel_deg: 34.0,
+            child: Box::new(self),
+        }
+    }
+
+    /// Children sway phase-offset like links of a chain.
+    pub fn chain(self) -> Self {
+        Self::Chain {
+            frequency_hz: 1.6,
+            child: Box::new(self),
+        }
+    }
+
+    /// Bounce a child against its container floor with squash on impact.
+    pub fn collide(self) -> Self {
+        Self::Collision {
+            frequency_hz: 1.1,
+            child: Box::new(self),
+        }
+    }
+
+    /// Boids-style wandering flock of dots painted inside the wrapper.
+    pub fn flock(self) -> Self {
+        Self::Flocking {
+            child: Box::new(self),
+        }
+    }
+
+    /// Reveals the subtree top-to-bottom, ideal for accordion panels.
+    pub fn height_reveal(self) -> Self {
+        Self::HeightReveal {
+            duration_ms: 420,
+            child: Box::new(self),
+        }
+    }
+
+    /// Soul-shrink the subtree into a bottom dock slot — minimize to dock.
+    pub fn minimize(self) -> Self {
+        Self::Minimize {
+            duration_ms: 680,
+            child: Box::new(self),
+        }
+    }
+
+    /// Odometer-style rolling digits from `value`.
+    pub fn rolling_number(self, value: i64) -> Self {
+        Self::RollingNumber {
+            value,
+            duration_ms: 650,
+            child: Box::new(self),
+        }
+    }
+
+    /// A glowing polyline draws itself left-to-right.
+    pub fn chart_line(self) -> Self {
+        Self::ChartLine {
+            duration_ms: 1_100,
+            child: Box::new(self),
+        }
+    }
+
+    /// Bar fills over `duration_ms` then morphs into a confirmation check.
+    pub fn progress_morph(self) -> Self {
+        Self::ProgressMorph {
+            duration_ms: 1_400,
+            child: Box::new(self),
+        }
+    }
+
     /// Sweeps a translucent diagonal highlight across the subtree
     /// continuously with an explicit duration.
     pub fn shimmer_with(self, duration_ms: u32) -> Self {

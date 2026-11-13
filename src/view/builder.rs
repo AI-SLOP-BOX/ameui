@@ -438,6 +438,162 @@ pub(crate) fn build_node(
                 &identity.child_slot(0),
             )?],
         ),
+        View::MotionBlur { spread, child } => (
+            ViewKind::MotionBlur { spread },
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
+        View::PageCurl { peel_deg, child } => {
+            if !peel_deg.is_finite() || !(0.0..=80.0).contains(&peel_deg) {
+                return Err(ViewBuildError::InvalidTree(
+                    "page curl peel_deg must be in [0, 80]".to_owned(),
+                ));
+            }
+            (
+                ViewKind::PageCurl { peel_deg },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
+        View::Chain {
+            frequency_hz,
+            child,
+        } => {
+            if !frequency_hz.is_finite() || !(0.1..=8.0).contains(&frequency_hz) {
+                return Err(ViewBuildError::InvalidTree(
+                    "chain frequency must be finite and in [0.1, 8] Hz".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Chain { frequency_hz },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
+        View::Collision {
+            frequency_hz,
+            child,
+        } => {
+            if !frequency_hz.is_finite() || !(0.05..=8.0).contains(&frequency_hz) {
+                return Err(ViewBuildError::InvalidTree(
+                    "collision frequency must be finite and in [0.05, 8] Hz".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Collision { frequency_hz },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
+        View::Flocking { child } => (
+            ViewKind::Flocking {},
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
+        View::HeightReveal { duration_ms, child } => {
+            if duration_ms == 0 || duration_ms > 10_000 {
+                return Err(ViewBuildError::InvalidTree(
+                    "height reveal must be in (0, 10000] milliseconds".to_owned(),
+                ));
+            }
+            (
+                ViewKind::HeightReveal { duration_ms },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
+        View::Minimize { duration_ms, child } => {
+            if duration_ms == 0 || duration_ms > 10_000 {
+                return Err(ViewBuildError::InvalidTree(
+                    "minimize duration must be in (0, 10000] milliseconds".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Minimize { duration_ms },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
+        View::RollingNumber {
+            value,
+            duration_ms,
+            child,
+        } => {
+            if duration_ms == 0 || duration_ms > 10_000 {
+                return Err(ViewBuildError::InvalidTree(
+                    "rolling number duration must be in (0, 10000] milliseconds".to_owned(),
+                ));
+            }
+            (
+                ViewKind::RollingNumber { value, duration_ms },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
+        View::ChartLine { duration_ms, child } => {
+            if duration_ms == 0 || duration_ms > 10_000 {
+                return Err(ViewBuildError::InvalidTree(
+                    "chart line duration must be in (0, 10000] milliseconds".to_owned(),
+                ));
+            }
+            (
+                ViewKind::ChartLine { duration_ms },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
+        View::ProgressMorph { duration_ms, child } => {
+            if duration_ms == 0 || duration_ms > 10_000 {
+                return Err(ViewBuildError::InvalidTree(
+                    "progress morph duration must be in (0, 10000] milliseconds".to_owned(),
+                ));
+            }
+            (
+                ViewKind::ProgressMorph { duration_ms },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
         View::Haze {
             amplitude_rad,
             frequency_hz,

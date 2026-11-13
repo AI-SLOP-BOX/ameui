@@ -233,6 +233,96 @@ pub(super) fn lower_containers(
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
+        Widget::MotionBlur { spread, child } => View::MotionBlur {
+            spread: *spread as f32,
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
+        Widget::PageCurl { peel_deg, child } => {
+            if !(0.0..=80.0).contains(peel_deg) {
+                return Err("Page curl peel_deg must be in [0, 80]".to_owned());
+            }
+            View::PageCurl {
+                peel_deg: *peel_deg as f32,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::Chain {
+            frequency_hz,
+            child,
+        } => {
+            if !(0.1..=8.0).contains(frequency_hz) {
+                return Err("Chain frequency must be in [0.1, 8] Hz".to_owned());
+            }
+            View::Chain {
+                frequency_hz: *frequency_hz as f32,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::Collision {
+            frequency_hz,
+            child,
+        } => {
+            if !(0.05..=8.0).contains(frequency_hz) {
+                return Err("Collision frequency must be in [0.05, 8] Hz".to_owned());
+            }
+            View::Collision {
+                frequency_hz: *frequency_hz as f32,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::Flocking { child } => View::Flocking {
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
+        Widget::HeightReveal { duration_ms, child } => {
+            if *duration_ms == 0 || *duration_ms > 10_000 {
+                return Err("Height reveal duration must be in (0, 10000] ms".to_owned());
+            }
+            View::HeightReveal {
+                duration_ms: *duration_ms,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::Minimize { duration_ms, child } => {
+            if *duration_ms == 0 || *duration_ms > 10_000 {
+                return Err("Minimize duration must be in (0, 10000] ms".to_owned());
+            }
+            View::Minimize {
+                duration_ms: *duration_ms,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::RollingNumber {
+            value,
+            duration_ms,
+            child,
+        } => {
+            if *duration_ms == 0 || *duration_ms > 10_000 {
+                return Err("Rolling number duration must be in (0, 10000] ms".to_owned());
+            }
+            View::RollingNumber {
+                value: *value,
+                duration_ms: *duration_ms,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::ChartLine { duration_ms, child } => {
+            if *duration_ms == 0 || *duration_ms > 10_000 {
+                return Err("Chart line duration must be in (0, 10000] ms".to_owned());
+            }
+            View::ChartLine {
+                duration_ms: *duration_ms,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
+        Widget::ProgressMorph { duration_ms, child } => {
+            if *duration_ms == 0 || *duration_ms > 10_000 {
+                return Err("Progress morph duration must be in (0, 10000] ms".to_owned());
+            }
+            View::ProgressMorph {
+                duration_ms: *duration_ms,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
         Widget::Reveal { duration_ms, child } => View::Reveal {
             duration_ms: *duration_ms,
             child: Box::new(lower_widget(child, states, components, component_stack)?),

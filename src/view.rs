@@ -213,6 +213,46 @@ pub enum View {
         chars_per_second: f32,
         child: Box<View>,
     },
+    MotionBlur {
+        spread: f32,
+        child: Box<View>,
+    },
+    PageCurl {
+        peel_deg: f32,
+        child: Box<View>,
+    },
+    Chain {
+        frequency_hz: f32,
+        child: Box<View>,
+    },
+    Collision {
+        frequency_hz: f32,
+        child: Box<View>,
+    },
+    Flocking {
+        child: Box<View>,
+    },
+    HeightReveal {
+        duration_ms: u32,
+        child: Box<View>,
+    },
+    Minimize {
+        duration_ms: u32,
+        child: Box<View>,
+    },
+    RollingNumber {
+        value: i64,
+        duration_ms: u32,
+        child: Box<View>,
+    },
+    ChartLine {
+        duration_ms: u32,
+        child: Box<View>,
+    },
+    ProgressMorph {
+        duration_ms: u32,
+        child: Box<View>,
+    },
     /// Fires named actions when the pointer enters or exits the subtree.
     /// A shared `hover_group_id` keeps the whole group "entered" while any
     /// member is hovered, and `exit_delay_ms` delays the exit action.

@@ -154,6 +154,41 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         ViewKind::BorderTracer { speed } if !speed.is_finite() || !(0.0..=16.0).contains(speed) => {
             return Err("border tracer speed must be finite and in [0, 16]".to_owned());
         }
+        ViewKind::MotionBlur { spread } if *spread <= 0.0 || *spread > 64.0 => {
+            return Err("motion blur spread must be in (0, 64]".to_owned());
+        }
+        ViewKind::PageCurl { peel_deg }
+            if !peel_deg.is_finite() || !(0.0..=80.0).contains(peel_deg) =>
+        {
+            return Err("page curl peel_deg must be in [0, 80]".to_owned());
+        }
+        ViewKind::Chain { frequency_hz }
+            if !frequency_hz.is_finite() || !(0.1..=8.0).contains(frequency_hz) =>
+        {
+            return Err("chain frequency must be in [0.1, 8] Hz".to_owned());
+        }
+        ViewKind::Collision { frequency_hz }
+            if !frequency_hz.is_finite() || !(0.05..=8.0).contains(frequency_hz) =>
+        {
+            return Err("collision frequency must be in [0.05, 8] Hz".to_owned());
+        }
+        ViewKind::HeightReveal { duration_ms } if *duration_ms == 0 || *duration_ms > 10_000 => {
+            return Err("height reveal duration must be in (0, 10000] milliseconds".to_owned());
+        }
+        ViewKind::Minimize { duration_ms } if *duration_ms == 0 || *duration_ms > 10_000 => {
+            return Err("minimize duration must be in (0, 10000] milliseconds".to_owned());
+        }
+        ViewKind::RollingNumber { duration_ms, .. }
+            if *duration_ms == 0 || *duration_ms > 10_000 =>
+        {
+            return Err("rolling number duration must be in (0, 10000] milliseconds".to_owned());
+        }
+        ViewKind::ChartLine { duration_ms } if *duration_ms == 0 || *duration_ms > 10_000 => {
+            return Err("chart line duration must be in (0, 10000] milliseconds".to_owned());
+        }
+        ViewKind::ProgressMorph { duration_ms } if *duration_ms == 0 || *duration_ms > 10_000 => {
+            return Err("progress morph duration must be in (0, 10000] milliseconds".to_owned());
+        }
         ViewKind::Reveal { duration_ms } if *duration_ms == 0 || *duration_ms > 10_000 => {
             return Err("reveal duration must be in (0, 10000] milliseconds".to_owned());
         }
