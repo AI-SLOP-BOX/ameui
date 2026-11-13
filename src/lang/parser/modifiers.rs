@@ -224,9 +224,7 @@ impl Parser {
                     self.expect_symbol(':')?;
                     let delay = self.take_u32("animation delay in milliseconds")?;
                     if delay > 10_000 {
-                        return Err(
-                            self.error_here("animation delay must be at most 10,000 ms")
-                        );
+                        return Err(self.error_here("animation delay must be at most 10,000 ms"));
                     }
                     Some(delay)
                 } else {
