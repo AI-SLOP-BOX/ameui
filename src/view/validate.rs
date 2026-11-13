@@ -176,6 +176,7 @@ impl ViewTree {
                 | ViewKind::Shimmer { .. }
                 | ViewKind::Liquid { .. }
                 | ViewKind::Pendulum { .. }
+                | ViewKind::BorderTracer { .. }
                 | ViewKind::Material { .. }
                 | ViewKind::PointerLighting { .. }
                 | ViewKind::HoverAction { .. } => (true, Some(1)),
@@ -237,6 +238,7 @@ impl ViewTree {
                     | ViewKind::Shimmer { .. }
                     | ViewKind::Liquid { .. }
                     | ViewKind::Pendulum { .. }
+                    | ViewKind::BorderTracer { .. }
             ) && node.children.len() != 1
             {
                 return Err(format!(

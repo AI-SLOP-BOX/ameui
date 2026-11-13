@@ -641,6 +641,7 @@ impl WidgetRenderer {
             | ViewKind::Shimmer { .. }
             | ViewKind::Liquid { .. }
             | ViewKind::Pendulum { .. }
+            | ViewKind::BorderTracer { .. }
             | ViewKind::HoverAction { .. }
             | ViewKind::SyncScroll { .. }
             | ViewKind::AdaptiveGrid { .. }

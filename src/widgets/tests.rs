@@ -3209,3 +3209,38 @@ fn pendulum_modifier_installs_a_pendulum_node_in_the_tree() {
     }
     assert!(find_pendulum(&tree.root).is_some());
 }
+
+#[test]
+fn border_tracer_modifier_installs_a_border_tracer_node_in_the_tree() {
+    use crate::view::{ButtonView, View};
+
+    let tree = View::HStack(vec![
+        View::Button(ButtonView::new("Trace").action_id("trace")).border_tracer(),
+    ])
+    .build()
+    .expect("tracer tree builds")
+    .tree;
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 200,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("tracer renders");
+    fn find_tracer(node: &ViewNode) -> Option<ViewId> {
+        if matches!(node.kind, ViewKind::BorderTracer { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_tracer)
+    }
+    assert!(find_tracer(&tree.root).is_some());
+}

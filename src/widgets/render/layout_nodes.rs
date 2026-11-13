@@ -169,6 +169,7 @@ impl WidgetRenderer {
             | ViewKind::Magnify { .. }
             | ViewKind::Liquid { .. }
             | ViewKind::Pendulum { .. }
+            | ViewKind::BorderTracer { .. }
             | ViewKind::Material { .. }
             | ViewKind::PointerLighting { .. }
             | ViewKind::HoverAction { .. } => {

@@ -55,6 +55,10 @@ pub(crate) enum Widget {
         damping_seconds: f64,
         child: Box<Widget>,
     },
+    BorderTracer {
+        speed: f64,
+        child: Box<Widget>,
+    },
     Shimmer {
         duration_ms: u32,
         child: Box<Widget>,

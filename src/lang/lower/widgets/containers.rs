@@ -158,6 +158,10 @@ pub(super) fn lower_containers(
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
+        Widget::BorderTracer { speed, child } => View::BorderTracer {
+            speed: *speed as f32,
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
         Widget::Pendulum {
             frequency_hz,
             amplitude_rad,

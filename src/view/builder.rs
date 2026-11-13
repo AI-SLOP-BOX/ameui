@@ -438,6 +438,15 @@ pub(crate) fn build_node(
                 &identity.child_slot(0),
             )?],
         ),
+        View::BorderTracer { speed, child } => (
+            ViewKind::BorderTracer { speed },
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
         View::Pendulum {
             frequency_hz,
             amplitude_rad,

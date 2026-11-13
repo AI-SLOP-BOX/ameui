@@ -486,6 +486,68 @@ impl WidgetRenderer {
                 scene.append(&child_scene, Some(transform));
                 Ok(true)
             }
+            ViewKind::BorderTracer { speed } => {
+                // A bright band runs clockwise around the rounded rectangle
+                // outline continuously — the “light chases the border” look.
+                static TRACER_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = TRACER_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f64();
+                let cycle = std::f64::consts::TAU;
+                let phase = (*speed as f64 * cycle * elapsed).rem_euclid(cycle) / cycle;
+                let bright = Color::from_rgba8(190, 235, 255, 220);
+                let soft = Color::from_rgba8(130, 205, 255, 0);
+                let dim = Color::from_rgba8(70, 130, 220, 80);
+                let gradient = vello::peniko::Gradient::new_linear(
+                    (
+                        f64::from(x) - f64::from(bounds.size.width) * 0.4,
+                        f64::from(y),
+                    ),
+                    (
+                        f64::from(x) + f64::from(bounds.size.width) * 1.4,
+                        f64::from(y) + f64::from(bounds.size.height) * 0.6,
+                    ),
+                )
+                .with_stops([
+                    (0.0_f32, dim),
+                    (0.20_f32, soft),
+                    ((phase as f32).min(0.81), bright),
+                    (((phase + 0.09) as f32).min(0.9), soft),
+                    (1.0_f32, dim),
+                ]);
+                for child in &node.children {
+                    self.paint_node(
+                        scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                let radius = theme.panel_radius.min(18.0);
+                let ring = vello::kurbo::RoundedRect::new(
+                    f64::from(x) + 1.0,
+                    f64::from(y) + 1.0,
+                    f64::from(x) + f64::from(bounds.size.width) - 1.0,
+                    f64::from(y) + f64::from(bounds.size.height) - 1.0,
+                    f64::from(radius),
+                );
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(2.0),
+                    Affine::IDENTITY,
+                    &gradient,
+                    None,
+                    &ring,
+                );
+                Ok(true)
+            }
             ViewKind::Shimmer { duration_ms } => {
                 // A translucent diagonal band sweeps across the subtree for
                 // as long as the widget exists. The sweep is purely visual,

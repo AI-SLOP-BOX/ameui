@@ -161,6 +161,7 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".shimmer" ["(" ["duration_ms:" integer] ")"] // skeleton loading band
                 | ".liquid" "(" ")" // animated gooey surface
                 | ".pendulum" ["(" ["frequency_hz:" integer] ["," "amplitude_rad:" number] ["," "damping_seconds:" number] ")"] // hanging swing
+                | ".border_tracer" ["(" ["speed:" number] ")"] // light chases the edge
                 | ".offset" "(" expression "," expression ")" // shifts paint and hit bounds; siblings keep their slots
                 | ".on_hover" "(" ["enter:" identifier ","] ["exit:" identifier ","]
                   ["exit_delay_ms:" integer ","] ["group:" identifier] ")" // pointer enter/exit actions
@@ -1238,6 +1239,10 @@ can opt into key bindings through `App::on_shortcut`.
   (1.1 Hz, 0.28 rad, 2.4 s damping). Tune with
   `.pendulum(frequency_hz: 1.4, amplitude_rad: 0.32, damping_seconds: 3.0)`.
   See [`examples/pendulum.ame`](../examples/pendulum.ame).
+- `.border_tracer()` runs a bright band around the rounded border of the
+  subtree continuously (clockwise, 0.6 cycles/sec). `.border_tracer(speed: 1.4)`
+  sets the pace. Paint-only. See
+  [`examples/border_tracer.ame`](../examples/border_tracer.ame).
 - `.offset(x, y)` shifts a widget's painted and hit-test bounds by the given
   logical pixels without reflowing its siblings; the flow slot is unchanged.
 - `.on_hover(enter: show, exit: hide, exit_delay_ms: 420, group: "panel")`

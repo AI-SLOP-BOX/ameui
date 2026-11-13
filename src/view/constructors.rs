@@ -440,6 +440,15 @@ impl View {
         }
     }
 
+    /// Sweeps a bright band along the rounded border of the subtree
+    /// continuously. Clockwise perimeter chase.
+    pub fn border_tracer(self) -> Self {
+        Self::BorderTracer {
+            speed: 0.6,
+            child: Box::new(self),
+        }
+    }
+
     /// Swings the subtree around its top edge with damped sinusoidal motion,
     /// settling at rest like a hanging pendulum.
     pub fn pendulum(self) -> Self {

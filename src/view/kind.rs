@@ -147,6 +147,12 @@ pub enum ViewKind {
         /// Damping time-constant in seconds.
         damping_seconds: f32,
     },
+    /// A highlight band that sweeps along the rounded border of the wrapper
+    /// continuously — the "light runs around the edge" treatment.
+    BorderTracer {
+        /// Sweep speed in cycles per second.
+        speed: f32,
+    },
     HoverAction {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         enter_action_id: Option<String>,

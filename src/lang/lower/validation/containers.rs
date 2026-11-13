@@ -588,6 +588,23 @@ pub(super) fn validate_containers(
                 collection_types,
             )?;
         }
+        Widget::BorderTracer { speed, child } => {
+            if !(0.0..=16.0).contains(speed) {
+                return Err("Border tracer speed must be in [0, 16] cycles per second".to_owned());
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
         Widget::Liquid { child } => {
             validate_widget(
                 child,

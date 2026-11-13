@@ -1,0 +1,20 @@
+app BorderTracerExample {
+  window { title: "Border Tracer" size: 480, 280 min_size: 320, 200 }
+  theme dark;
+
+  view {
+    VStack(spacing: 16) {
+      Title("Tracer")
+      Card {
+        VStack(spacing: 8) {
+          Text("Light chases the perimeter")
+          Text("after mount")
+        }
+        .padding(20)
+      }
+      .frame(width: 240, height: 110)
+      .border_tracer()
+    }
+    .padding(24)
+  }
+}

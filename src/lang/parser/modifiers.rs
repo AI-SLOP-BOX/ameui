@@ -366,6 +366,40 @@ impl Parser {
                 };
                 continue;
             }
+            if modifier == "border_tracer" {
+                // A bright band that chases the rounded border. `.border_tracer()`
+                // uses speed 0.6; `.border_tracer(speed: 1.4)` sets it in cycles/sec.
+                let speed = if self.at_symbol('(') {
+                    self.advance();
+                    if self.at_symbol(')') {
+                        self.advance();
+                        0.6_f64
+                    } else {
+                        self.expect_keyword("speed")?;
+                        self.expect_symbol(':')?;
+                        let value = match self.parse_expression()? {
+                            Expr::Literal(crate::lang::Value::Int(value)) => value as f64,
+                            Expr::Literal(crate::lang::Value::Float(value)) => value,
+                            _ => {
+                                return Err(self
+                                    .error_here("border tracer speed must be a numeric literal"));
+                            }
+                        };
+                        self.expect_symbol(')')?;
+                        value
+                    }
+                } else {
+                    0.6_f64
+                };
+                if !speed.is_finite() || !(0.0..=16.0).contains(&speed) {
+                    return Err(self.error_here("border tracer speed must be in [0, 16]"));
+                }
+                widget = Widget::BorderTracer {
+                    speed,
+                    child: Box::new(widget),
+                };
+                continue;
+            }
             if modifier == "pendulum" {
                 // Swings the subtree around its top edge with damped sinusoidal
                 // motion, settling at rest. `.pendulum()` applies defaults;

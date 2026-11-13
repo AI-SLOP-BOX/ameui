@@ -768,6 +768,28 @@ app PendDemo {
 }
 
 #[test]
+fn border_tracer_modifier_parses_and_lowers() {
+    let src = r#"
+app BtDemo {
+  window { title: "Bt" size: 640, 360 min_size: 480, 240 }
+  action noop_action;
+  view {
+    Card { Text("tracer") }.border_tracer()
+  }
+}
+"#;
+    let mut runtime = parse("bt.ame".into(), src).expect("border_tracer modifier parses");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_tracer(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, crate::view::ViewKind::BorderTracer { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_tracer)
+    }
+    assert!(find_tracer(&tree.root).is_some());
+}
+
+#[test]
 fn parse_offset_modifier_lower_to_view_tree() {
     let src = r#"
 app OffsetDemo {

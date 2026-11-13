@@ -39,6 +39,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::Shimmer { .. } => "Shimmer",
         ViewKind::Liquid { .. } => "Liquid",
         ViewKind::Pendulum { .. } => "Pendulum",
+        ViewKind::BorderTracer { .. } => "BorderTracer",
         ViewKind::Grid { .. } => "Grid",
         ViewKind::Responsive { .. } => "Responsive",
         ViewKind::GridSpan { .. } => "GridSpan",
