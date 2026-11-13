@@ -438,6 +438,41 @@ pub(crate) fn build_node(
                 &identity.child_slot(0),
             )?],
         ),
+        View::Pendulum {
+            frequency_hz,
+            amplitude_rad,
+            damping_seconds,
+            child,
+        } => {
+            if !frequency_hz.is_finite() || !(0.02..=8.0).contains(&frequency_hz) {
+                return Err(ViewBuildError::InvalidTree(
+                    "pendulum frequency must be finite and between 0.02 and 8 Hz".to_owned(),
+                ));
+            }
+            if !amplitude_rad.is_finite() || !(0.0..=1.2).contains(&amplitude_rad) {
+                return Err(ViewBuildError::InvalidTree(
+                    "pendulum amplitude must be finite and between 0 and 1.2 radians".to_owned(),
+                ));
+            }
+            if !damping_seconds.is_finite() || damping_seconds <= 0.0 {
+                return Err(ViewBuildError::InvalidTree(
+                    "pendulum damping must be finite and greater than zero".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Pendulum {
+                    frequency_hz,
+                    amplitude_rad,
+                    damping_seconds,
+                },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
         View::AdaptiveGrid { spec, children } => {
             if !spec.is_valid() {
                 return Err(ViewBuildError::InvalidTree(

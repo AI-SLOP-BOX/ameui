@@ -560,6 +560,34 @@ pub(super) fn validate_containers(
                 collection_types,
             )?;
         }
+        Widget::Pendulum {
+            frequency_hz,
+            amplitude_rad,
+            damping_seconds,
+            child,
+        } => {
+            if !(0.02..=8.0).contains(frequency_hz) {
+                return Err("Pendulum frequency must be in [0.02, 8] Hz".to_owned());
+            }
+            if !(0.0..=1.2).contains(amplitude_rad) {
+                return Err("Pendulum amplitude must be in [0, 1.2] rad".to_owned());
+            }
+            if *damping_seconds <= 0.0 {
+                return Err("Pendulum damping must be greater than zero".to_owned());
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
         Widget::Liquid { child } => {
             validate_widget(
                 child,

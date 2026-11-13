@@ -366,6 +366,54 @@ impl Parser {
                 };
                 continue;
             }
+            if modifier == "pendulum" {
+                // Swings the subtree around its top edge with damped sinusoidal
+                // motion, settling at rest. `.pendulum()` applies defaults;
+                // `.pendulum(frequency_hz: 1.4, amplitude_rad: 0.3, damping_seconds: 2.0)`
+                // tunes the motion.
+                let mut frequency_hz = 1.1_f64;
+                let mut amplitude_rad = 0.28_f64;
+                let mut damping_seconds = 2.4_f64;
+                if self.at_symbol('(') {
+                    self.advance();
+                    while !self.at_symbol(')') {
+                        let field = self.take_ident("pendulum option")?;
+                        self.expect_symbol(':')?;
+                        let value = match self.parse_expression()? {
+                            Expr::Literal(crate::lang::Value::Int(value)) => value as f64,
+                            Expr::Literal(crate::lang::Value::Float(value)) => value,
+                            _ => {
+                                return Err(
+                                    self.error_here("pendulum options must be numeric literals")
+                                );
+                            }
+                        };
+                        match field.as_str() {
+                            "frequency_hz" => frequency_hz = value,
+                            "amplitude_rad" => amplitude_rad = value,
+                            "damping_seconds" => damping_seconds = value,
+                            other => {
+                                return Err(
+                                    self.error_here(format!("unknown pendulum option `{other}`"))
+                                );
+                            }
+                        }
+                        if self.at_symbol(',') {
+                            self.advance();
+                        } else {
+                            break;
+                        }
+                    }
+                    self.expect_symbol(')')?;
+                }
+                widget = Widget::Pendulum {
+                    frequency_hz,
+                    amplitude_rad,
+                    damping_seconds,
+                    child: Box::new(widget),
+                };
+                continue;
+            }
             if modifier == "liquid" {
                 // Animated gooey surface behind the subtree. Renders three
                 // blurred blobs of the same hue that fuse visually as they

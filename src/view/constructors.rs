@@ -440,6 +440,17 @@ impl View {
         }
     }
 
+    /// Swings the subtree around its top edge with damped sinusoidal motion,
+    /// settling at rest like a hanging pendulum.
+    pub fn pendulum(self) -> Self {
+        Self::Pendulum {
+            frequency_hz: 1.1,
+            amplitude_rad: 0.28,
+            damping_seconds: 2.4,
+            child: Box::new(self),
+        }
+    }
+
     /// Renders an organic liquid surface behind the subtree. The surface
     /// slowly breathes against the panel with drifting blobs.
     pub fn liquid(self) -> Self {

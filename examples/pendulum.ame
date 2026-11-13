@@ -1,0 +1,20 @@
+app PendulumExample {
+  window { title: "Pendulum" size: 480, 320 min_size: 320, 240 }
+  theme dark;
+
+  view {
+    VStack(spacing: 24) {
+      Title("Hanging ornament")
+      Card {
+        VStack(spacing: 8) {
+          Text("Pendulum")
+          Text("Settles back to rest after a few swings.")
+        }
+        .padding(20)
+      }
+      .frame(width: 220)
+      .pendulum(frequency_hz: 1.2, amplitude_rad: 0.3, damping_seconds: 2.0)
+    }
+    .padding(24)
+  }
+}

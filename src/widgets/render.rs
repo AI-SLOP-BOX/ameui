@@ -640,6 +640,7 @@ impl WidgetRenderer {
             | ViewKind::Magnify { .. }
             | ViewKind::Shimmer { .. }
             | ViewKind::Liquid { .. }
+            | ViewKind::Pendulum { .. }
             | ViewKind::HoverAction { .. }
             | ViewKind::SyncScroll { .. }
             | ViewKind::AdaptiveGrid { .. }

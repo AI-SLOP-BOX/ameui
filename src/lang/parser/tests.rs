@@ -745,6 +745,29 @@ app LiquidDemo {
     assert!(find_liquid(&tree.root).is_some());
 }
 
+#[test]
+fn pendulum_modifier_parses_and_lowers() {
+    let src = r#"
+app PendDemo {
+  window { title: "Pend" size: 640, 360 min_size: 480, 240 }
+  action noop_action;
+  view {
+    Card { Text("ornament") }.pendulum(frequency_hz: 1.5, amplitude_rad: 0.35, damping_seconds: 3.0)
+  }
+}
+"#;
+    let mut runtime = parse("pend.ame".into(), src).expect("pendulum modifier parses");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_pendulum(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, crate::view::ViewKind::Pendulum { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_pendulum)
+    }
+    assert!(find_pendulum(&tree.root).is_some());
+}
+
+#[test]
 fn parse_offset_modifier_lower_to_view_tree() {
     let src = r#"
 app OffsetDemo {

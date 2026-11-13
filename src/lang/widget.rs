@@ -49,6 +49,12 @@ pub(crate) enum Widget {
     Liquid {
         child: Box<Widget>,
     },
+    Pendulum {
+        frequency_hz: f64,
+        amplitude_rad: f64,
+        damping_seconds: f64,
+        child: Box<Widget>,
+    },
     Shimmer {
         duration_ms: u32,
         child: Box<Widget>,

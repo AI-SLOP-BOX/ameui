@@ -166,6 +166,14 @@ pub enum View {
     Liquid {
         child: Box<View>,
     },
+    /// Pendulum physics for hanging ornaments: the subtree swings around
+    /// its top edge with damped sinusoidal motion, coming to rest.
+    Pendulum {
+        frequency_hz: f32,
+        amplitude_rad: f32,
+        damping_seconds: f32,
+        child: Box<View>,
+    },
     /// Fires named actions when the pointer enters or exits the subtree.
     /// A shared `hover_group_id` keeps the whole group "entered" while any
     /// member is hovered, and `exit_delay_ms` delays the exit action.

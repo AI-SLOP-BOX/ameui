@@ -151,6 +151,22 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         ViewKind::Shimmer { duration_ms } if *duration_ms == 0 || *duration_ms > 10_000 => {
             return Err("shimmer duration must be in (0, 10000] milliseconds".to_owned());
         }
+        ViewKind::Pendulum {
+            frequency_hz,
+            amplitude_rad,
+            damping_seconds,
+        } if !frequency_hz.is_finite()
+            || !(0.02..=8.0).contains(frequency_hz)
+            || !amplitude_rad.is_finite()
+            || !(0.0..=1.2).contains(amplitude_rad)
+            || !damping_seconds.is_finite()
+            || *damping_seconds <= 0.0 =>
+        {
+            return Err(
+                "pendulum frequency must be in [0.02, 8] Hz, amplitude in [0, 1.2] rad, damping > 0"
+                    .to_owned(),
+            );
+        }
         ViewKind::Magnify { max_scale, radius }
             if !max_scale.is_finite()
                 || !(1.0..=8.0).contains(max_scale)

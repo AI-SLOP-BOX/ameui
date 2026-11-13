@@ -137,6 +137,16 @@ pub enum ViewKind {
     /// slowly and fuse visually against the panel, the organic look requested
     /// for hero surfaces and section backgrounds.
     Liquid {},
+    /// Pendulum physics for hanging ornaments: the subtree swings around
+    /// its top edge with damped sinusoidal motion, coming to rest.
+    Pendulum {
+        /// Frequency in hertz.
+        frequency_hz: f32,
+        /// Initial angular amplitude in radians.
+        amplitude_rad: f32,
+        /// Damping time-constant in seconds.
+        damping_seconds: f32,
+    },
     HoverAction {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         enter_action_id: Option<String>,

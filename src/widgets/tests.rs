@@ -3174,3 +3174,38 @@ fn liquid_modifier_installs_a_liquid_node_in_the_tree() {
     }
     assert!(find_liquid(&tree.root).is_some());
 }
+
+#[test]
+fn pendulum_modifier_installs_a_pendulum_node_in_the_tree() {
+    use crate::view::{ButtonView, View};
+
+    let tree = View::HStack(vec![
+        View::Button(ButtonView::new("Pend").action_id("pend")).pendulum(),
+    ])
+    .build()
+    .expect("pendulum tree builds")
+    .tree;
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 200,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("pendulum renders");
+    fn find_pendulum(node: &ViewNode) -> Option<ViewId> {
+        if matches!(node.kind, ViewKind::Pendulum { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_pendulum)
+    }
+    assert!(find_pendulum(&tree.root).is_some());
+}

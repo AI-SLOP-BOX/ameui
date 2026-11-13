@@ -446,6 +446,46 @@ impl WidgetRenderer {
                 }
                 Ok(true)
             }
+            ViewKind::Pendulum {
+                frequency_hz,
+                amplitude_rad,
+                damping_seconds,
+            } => {
+                // Hanging pendulum: the subtree rotates around its top-centre
+                // with a damped cosine, settling at rest.
+                static PENDULUM_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = PENDULUM_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f64();
+                let envelope = (-elapsed / *damping_seconds as f64).exp();
+                let theta = *amplitude_rad as f64
+                    * envelope
+                    * (2.0 * std::f64::consts::PI * *frequency_hz as f64 * elapsed).cos();
+                let anchor_x = f64::from(x + bounds.size.width * 0.5);
+                let anchor_y = f64::from(y);
+                let transform = vello::kurbo::Affine::translate((anchor_x, anchor_y))
+                    * vello::kurbo::Affine::rotate(theta)
+                    * vello::kurbo::Affine::translate((-anchor_x, -anchor_y));
+                let mut child_scene = Scene::new();
+                for child in &node.children {
+                    self.paint_node(
+                        &mut child_scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                scene.append(&child_scene, Some(transform));
+                Ok(true)
+            }
             ViewKind::Shimmer { duration_ms } => {
                 // A translucent diagonal band sweeps across the subtree for
                 // as long as the widget exists. The sweep is purely visual,

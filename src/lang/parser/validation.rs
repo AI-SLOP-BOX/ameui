@@ -142,6 +142,7 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::Scale { child, .. }
         | Widget::Magnify { child, .. }
         | Widget::Liquid { child, .. }
+        | Widget::Pendulum { child, .. }
         | Widget::Shimmer { child, .. } => {
             vec![child]
         }
