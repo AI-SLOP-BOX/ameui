@@ -109,7 +109,6 @@ app LazyRows {
 }
 
 #[test]
-#[test]
 fn set_binding_fast_path_accepts_identical_values_and_still_rejects_bad_types() {
     let source = r#"
 app FastBinding {
@@ -140,6 +139,37 @@ app FastBinding {
     assert!(runtime.set_binding("missing", Value::Int(1)).is_err());
 }
 
+#[test]
+fn select_binding_rejects_values_without_a_matching_option() {
+    let source = r#"
+app RegionPicker {
+  window { title: "Region" size: 640, 480 min_size: 400, 300 }
+  bind region: String = "jp";
+  view {
+    Select(region) {
+      Option("jp", "Japan")
+      Option("kr", "Korea")
+    }
+  }
+}
+"#;
+    let mut runtime = compile("region_picker.ame", source).unwrap();
+    // A host write that leaves the option list cannot render would fail
+    // lowering and blank the window; the binding must stay on the last
+    // valid value instead.
+    assert!(
+        runtime
+            .set_binding("region", Value::String("Atlantis".to_owned()))
+            .is_err()
+    );
+    assert!(matches!(runtime.states().get("region"), Some(Value::String(value)) if value == "jp"));
+    runtime
+        .set_binding("region", Value::String("kr".to_owned()))
+        .unwrap();
+    assert!(matches!(runtime.states().get("region"), Some(Value::String(value)) if value == "kr"));
+}
+
+#[test]
 fn progress_bar_reads_typed_integer_bindings_and_rejects_invalid_literals() {
     let source = r#"
 app RenderProgress {

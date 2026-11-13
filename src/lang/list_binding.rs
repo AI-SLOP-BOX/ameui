@@ -584,6 +584,29 @@ pub(crate) fn collect_virtual_list_key_fields(
     }
 }
 
+/// Records the declared option IDs of every `Select`/`DropdownButton` so the
+/// runtime can reject host writes that would leave the binding on a value
+/// the widget cannot represent (see AmeRuntime::set_binding).
+pub(crate) fn collect_select_option_ids(
+    widget: &Widget,
+    output: &mut HashMap<String, Vec<String>>,
+) {
+    if let Widget::Select {
+        binding, options, ..
+    } = widget
+    {
+        let ids = output.entry(binding.clone()).or_default();
+        for option in options {
+            if !ids.contains(&option.id) {
+                ids.push(option.id.clone());
+            }
+        }
+    }
+    for child in parser::validation_children(widget) {
+        collect_select_option_ids(child, output);
+    }
+}
+
 pub(crate) fn collect_virtual_tree_sources(widget: &Widget, output: &mut Vec<String>) {
     if let Widget::Tree { source_id, .. }
     | Widget::Table { source_id, .. }

@@ -652,6 +652,8 @@ impl Parser {
         )?;
         let mut virtual_list_key_fields = HashMap::new();
         super::collect_virtual_list_key_fields(&view, &mut virtual_list_key_fields);
+        let mut select_option_ids = HashMap::new();
+        super::collect_select_option_ids(&view, &mut select_option_ids);
         for component in components.values() {
             super::collect_virtual_list_key_fields(&component.body, &mut virtual_list_key_fields);
         }
@@ -707,6 +709,7 @@ impl Parser {
             view,
             components,
             binding_types,
+            select_option_ids,
             records,
             enum_variants,
             enum_names: self.enum_names,

@@ -20,6 +20,7 @@ pub struct AmeRuntime {
     pub(crate) view: Widget,
     pub(crate) components: HashMap<String, Component>,
     pub(crate) binding_types: HashMap<String, AmeType>,
+    pub(crate) select_option_ids: HashMap<String, Vec<String>>,
     pub(crate) records: HashMap<String, HashMap<String, AmeType>>,
     pub(crate) enum_variants: HashMap<u32, HashSet<String>>,
     pub(crate) enum_names: HashMap<u32, String>,
@@ -282,6 +283,19 @@ impl AmeRuntime {
                 line,
                 column,
                 format!("nested binding `{name}` has no host-owned root binding"),
+            ));
+        }
+        // A host write that leaves a Select binding on a value the widget
+        // cannot represent would fail tree lowering and blank the whole
+        // window; reject it here so the last valid binding is retained.
+        if let Some(allowed) = self.select_option_ids.get(name)
+            && let Value::String(value) = &value
+            && !allowed.iter().any(|id| id == value)
+        {
+            return Err(self.diagnostic(
+                line,
+                column,
+                format!("binding `{name}` value `{value}` is not one of its Select options"),
             ));
         }
         // FAST PATH: If the incoming value is identical to the currently stored value,
