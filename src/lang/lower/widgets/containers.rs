@@ -158,6 +158,9 @@ pub(super) fn lower_containers(
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
+        Widget::Liquid { child } => View::Liquid {
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
         Widget::Shimmer { duration_ms, child } => View::Shimmer {
             duration_ms: *duration_ms,
             child: Box::new(lower_widget(child, states, components, component_stack)?),

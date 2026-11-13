@@ -366,6 +366,17 @@ impl Parser {
                 };
                 continue;
             }
+            if modifier == "liquid" {
+                // Animated gooey surface behind the subtree. Renders three
+                // blurred blobs of the same hue that fuse visually as they
+                // drift. `.liquid()` takes no arguments.
+                self.expect_symbol('(')?;
+                self.expect_symbol(')')?;
+                widget = Widget::Liquid {
+                    child: Box::new(widget),
+                };
+                continue;
+            }
             if modifier == "shimmer" {
                 // Skeleton loading placeholder band. `.shimmer()` sweeps a
                 // highlight down-right; `.shimmer(duration_ms: 1800)` sets

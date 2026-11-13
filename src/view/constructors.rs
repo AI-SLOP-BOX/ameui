@@ -440,6 +440,14 @@ impl View {
         }
     }
 
+    /// Renders an organic liquid surface behind the subtree. The surface
+    /// slowly breathes against the panel with drifting blobs.
+    pub fn liquid(self) -> Self {
+        Self::Liquid {
+            child: Box::new(self),
+        }
+    }
+
     /// Sweeps a translucent diagonal highlight across the subtree
     /// continuously with an explicit duration.
     pub fn shimmer_with(self, duration_ms: u32) -> Self {

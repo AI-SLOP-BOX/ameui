@@ -133,6 +133,10 @@ pub enum ViewKind {
     Shimmer {
         duration_ms: u32,
     },
+    /// Animated gooey liquid surface: several same-hue blurred blobs drift
+    /// slowly and fuse visually against the panel, the organic look requested
+    /// for hero surfaces and section backgrounds.
+    Liquid {},
     HoverAction {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         enter_action_id: Option<String>,

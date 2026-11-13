@@ -429,6 +429,15 @@ pub(crate) fn build_node(
                 &identity.child_slot(0),
             )?],
         ),
+        View::Liquid { child } => (
+            ViewKind::Liquid {},
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
         View::AdaptiveGrid { spec, children } => {
             if !spec.is_valid() {
                 return Err(ViewBuildError::InvalidTree(

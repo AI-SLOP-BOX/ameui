@@ -399,6 +399,53 @@ impl WidgetRenderer {
                 let _ = child;
                 Ok(true)
             }
+            ViewKind::Liquid {} => {
+                // Organic gooey liquid surface: three same-hue, heavily
+                // blurred blobs drift slowly with the animation clock. Same
+                // colour + heavy blur makes neighbouring circles fuse into a
+                // single liquid puddle.
+                static LIQUID_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+                let epoch = LIQUID_EPOCH.get_or_init(Instant::now);
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*epoch)
+                    .as_secs_f64();
+                let panel_width = f64::from(bounds.size.width);
+                let panel_height = f64::from(bounds.size.height);
+                let blob_radius = (panel_width.min(panel_height) * 0.19).clamp(24.0, 180.0);
+                let sigma = blob_radius * 0.62;
+                let cx = f64::from(x) + panel_width * 0.5;
+                let cy = f64::from(y) + panel_height * 0.5;
+                let amplitude = panel_width.min(panel_height) * 0.16;
+                let seeds = [
+                    (0.0_f64, 0.0_f64, Color::from_rgba8(86, 145, 255, 150)),
+                    (2.1, 3.7, Color::from_rgba8(151, 95, 255, 150)),
+                    (4.2, 6.6, Color::from_rgba8(64, 214, 208, 150)),
+                ];
+                for (phase, radius_offset, color) in seeds {
+                    let t = elapsed * 0.32 + phase;
+                    let bx = cx + amplitude * t.sin();
+                    let by = cy + amplitude * 0.72 * t.cos();
+                    let r = blob_radius * (1.0 + 0.16 * (t * 0.9 + radius_offset).sin());
+                    let rect = vello::kurbo::Rect::new(bx - r, by - r, bx + r, by + r);
+                    scene.draw_blurred_rounded_rect(Affine::IDENTITY, rect, color, r, sigma);
+                }
+                for child in &node.children {
+                    self.paint_node(
+                        scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                Ok(true)
+            }
             ViewKind::Shimmer { duration_ms } => {
                 // A translucent diagonal band sweeps across the subtree for
                 // as long as the widget exists. The sweep is purely visual,

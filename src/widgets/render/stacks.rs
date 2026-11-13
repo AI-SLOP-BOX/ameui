@@ -45,6 +45,7 @@ impl WidgetRenderer {
             | ViewKind::Scale { .. }
             | ViewKind::Magnify { .. }
             | ViewKind::Shimmer { .. }
+            | ViewKind::Liquid { .. }
             | ViewKind::HoverAction { .. }
             | ViewKind::SyncScroll { .. }
             | ViewKind::AdaptiveGrid { .. }

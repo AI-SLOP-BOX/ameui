@@ -3139,3 +3139,38 @@ fn shimmer_modifier_installs_a_shimmer_node_in_the_tree() {
     }
     assert!(find_shimmer(&tree.root).is_some());
 }
+
+#[test]
+fn liquid_modifier_installs_a_liquid_node_in_the_tree() {
+    use crate::view::{ButtonView, View};
+
+    let tree = View::HStack(vec![
+        View::Button(ButtonView::new("Keep").action_id("keep")).liquid(),
+    ])
+    .build()
+    .expect("liquid tree builds")
+    .tree;
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 200,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("liquid renders");
+    fn find_liquid(node: &ViewNode) -> Option<ViewId> {
+        if matches!(node.kind, ViewKind::Liquid { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_liquid)
+    }
+    assert!(find_liquid(&tree.root).is_some());
+}

@@ -159,6 +159,7 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".material" "(" identifier ")"      // wraps the current widget in a declared material
                 | ".pointer_lighting" "(" ["true" | "false"] ")" // pointer-following highlight
                 | ".shimmer" ["(" ["duration_ms:" integer] ")"] // skeleton loading band
+                | ".liquid" "(" ")" // animated gooey surface
                 | ".offset" "(" expression "," expression ")" // shifts paint and hit bounds; siblings keep their slots
                 | ".on_hover" "(" ["enter:" identifier ","] ["exit:" identifier ","]
                   ["exit_delay_ms:" integer ","] ["group:" identifier] ")" // pointer enter/exit actions
@@ -1227,6 +1228,10 @@ can opt into key bindings through `App::on_shortcut`.
   continuously (default 1,800 ms); `.shimmer(duration_ms: 2400)` sets the
   cycle. The band is paint-only and intended for skeleton/loading
   placeholders. See [`examples/shimmer.ame`](../examples/shimmer.ame).
+- `.liquid()` renders an animated gooey surface behind the subtree — three
+  same-hue blurred blobs drifting and fusing against the panel, the
+  organic-hero look. Paint-only, no layout impact. See
+  [`examples/liquid.ame`](../examples/liquid.ame).
 - `.offset(x, y)` shifts a widget's painted and hit-test bounds by the given
   logical pixels without reflowing its siblings; the flow slot is unchanged.
 - `.on_hover(enter: show, exit: hide, exit_delay_ms: 420, group: "panel")`

@@ -46,6 +46,9 @@ pub(crate) enum Widget {
         animation: Option<AnimationSpec>,
         child: Box<Widget>,
     },
+    Liquid {
+        child: Box<Widget>,
+    },
     Shimmer {
         duration_ms: u32,
         child: Box<Widget>,

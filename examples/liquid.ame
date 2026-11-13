@@ -1,0 +1,19 @@
+app LiquidExample {
+  window { title: "Liquid" size: 720, 360 min_size: 480, 240 }
+  theme dark;
+
+  view {
+    Card {
+      VStack(spacing: 16) {
+        Title("Liquid")
+        Text("A gooey surface drifting behind the content.")
+        Button("Hello", action: noop)
+      }
+      .padding(32)
+    }
+    .frame(width: 360, height: 180)
+    .liquid()
+  }
+
+  action noop {}
+}

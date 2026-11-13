@@ -174,6 +174,7 @@ impl ViewTree {
                 | ViewKind::Scale { .. }
                 | ViewKind::Magnify { .. }
                 | ViewKind::Shimmer { .. }
+                | ViewKind::Liquid { .. }
                 | ViewKind::Material { .. }
                 | ViewKind::PointerLighting { .. }
                 | ViewKind::HoverAction { .. } => (true, Some(1)),
@@ -233,6 +234,7 @@ impl ViewTree {
                     | ViewKind::ContextMenu { .. }
                     | ViewKind::SelectionItem { .. }
                     | ViewKind::Shimmer { .. }
+                    | ViewKind::Liquid { .. }
             ) && node.children.len() != 1
             {
                 return Err(format!(
