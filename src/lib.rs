@@ -4,10 +4,12 @@ pub mod app;
 pub mod asset;
 pub mod canvas;
 pub mod clipboard;
+pub mod command;
 pub mod core;
 pub mod docking;
 pub mod event;
 pub mod font;
+pub mod form;
 pub mod icons;
 pub mod image;
 pub mod lang;
@@ -20,6 +22,9 @@ pub mod svg;
 pub mod task;
 pub mod testing;
 pub mod theme;
+// Crate-private atomic file replacement shared by state persistence.
+pub(crate) mod atomic_file;
+pub mod undo;
 pub mod view;
 pub mod widgets;
 
@@ -28,7 +33,7 @@ pub use app::{
     CanvasGestureKind, CanvasImeEvent, CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent,
     CanvasPointerKind, CanvasPointerPhase, CanvasPointerSample, CanvasScrollEvent,
     CanvasTextVAlign, CanvasTexture, FrameMetrics, NativeMenu, NativeMenuItem, SystemTrayConfig,
-    TrayMenuItem,
+    TrayMenuItem, WindowPlacement, WindowRuntimeConfig,
 };
 pub use clipboard::{Clipboard, ClipboardImage};
 pub use event::{KeyModifiers, Shortcut, StylusPointerPhase};

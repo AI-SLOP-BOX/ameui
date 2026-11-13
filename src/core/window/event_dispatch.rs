@@ -280,18 +280,39 @@ impl<A: App> AmeApplication<A> {
                         {
                             self.app.set_virtual_list_ranges(&ranges);
                         }
-                        let shared_tree = match self.app.try_shared_view_tree_arc() {
-                            Ok(tree) => tree,
-                            Err(error) => {
-                                render_failure_frame(
-                                    &self.context,
-                                    surface,
-                                    engine,
-                                    &format!("failed to build shared view tree: {error}"),
-                                );
-                                return;
-                            }
-                        };
+                        let shared_tree =
+                            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                self.app.try_shared_view_tree_arc()
+                            })) {
+                                Ok(Ok(tree)) => tree,
+                                Ok(Err(error)) => {
+                                    render_failure_frame(
+                                        &self.context,
+                                        surface,
+                                        engine,
+                                        &format!("failed to build shared view tree: {error}"),
+                                    );
+                                    return;
+                                }
+                                Err(panic_payload) => {
+                                    let message = if let Some(s) =
+                                        panic_payload.downcast_ref::<&str>()
+                                    {
+                                        s.to_string()
+                                    } else if let Some(s) = panic_payload.downcast_ref::<String>() {
+                                        s.clone()
+                                    } else {
+                                        "unknown panic in shared view tree".to_string()
+                                    };
+                                    render_failure_frame(
+                                        &self.context,
+                                        surface,
+                                        engine,
+                                        &format!("panic in shared view tree: {message}"),
+                                    );
+                                    return;
+                                }
+                            };
                         if let Some(tree) = shared_tree {
                             // Foreign ViewTrees do not carry proof that every
                             // `State::get` read was captured by `track_view`.

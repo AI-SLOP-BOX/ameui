@@ -239,7 +239,7 @@ progress-bar  = "ProgressBar" "(" (integer | identifier) ")"
 button        = "Button" "(" template ")" "{" assignment* "}"
               | "Button" "(" template "," "action" ":" identifier
                 ("," button-option)* ")" ["{" widget+ "}"]
-button-option = "tone" ":" ("primary" | "secondary" | "destructive")
+button-option = "tone" ":" ("primary" | "secondary" | "destructive" | "ghost" | "overlay")
               | "size" ":" ("small" | "regular" | "large")
               | "disabled" ":" expression
               | "loading" ":" expression

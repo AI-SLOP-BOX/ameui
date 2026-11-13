@@ -31,10 +31,10 @@ pub struct PersistentStateContext {
 }
 
 impl PersistentStateContext {
-    pub(super) fn new(
-        state_context: StateContext,
-        app_id: &str,
-    ) -> Result<Self, PersistentStateError> {
+    /// Creates a context rooted at the platform configuration directory
+    /// for `app_id` (macOS Application Support, Windows APPDATA, or
+    /// Linux XDG_CONFIG_HOME / ~/.config). The directory is created on first save.
+    pub fn new(state_context: StateContext, app_id: &str) -> Result<Self, PersistentStateError> {
         validate_component("application ID", app_id)?;
         let base = config_directory()?;
         Ok(Self {
@@ -119,7 +119,9 @@ where
         write_json_atomically(&self.path, &value)?;
         *current = value;
         drop(current);
-        self.state.invalidator.notify();
+        self.state
+            .invalidator
+            .notify(self.state.id, self.state.dependency_tracked);
         Ok(())
     }
 
@@ -139,7 +141,9 @@ where
         write_json_atomically(&self.path, &next)?;
         *current = next;
         drop(current);
-        self.state.invalidator.notify();
+        self.state
+            .invalidator
+            .notify(self.state.id, self.state.dependency_tracked);
         Ok(true)
     }
 

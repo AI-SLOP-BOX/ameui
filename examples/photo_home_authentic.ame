@@ -1,14 +1,16 @@
 app PhotoStudioHomeAuthentic {
-  content_max_width: none;
+  // Hosts can lift the default 1240 px content cap through
+  // `App::content_max_width()`; the presentation language has no app-level
+  // declaration for it yet.
   window {
     title: "Amethyst Creative Studio 2026"
     size: 1240, 800
     min_size: 960, 640
   }
-  theme carbon {
+  theme {
+    mode: dark;
     density: compact;
-    caption_size: 11;
-    button_small_size: 12;
+    caption_font_size: 11;
     background: "#1a1a1a";
     surface: "#262626";
     secondary_text: "#808080";
@@ -64,24 +66,22 @@ app PhotoStudioHomeAuthentic {
       // =========================================================================
       HStack(spacing: 0) {
         Responsive(breakpoint: 780) {
-          narrow: Padding(4, 8) {
+          narrow: Padding(horizontal: 4, vertical: 8) {
             VStack(spacing: 14) {
-              Padding(5, 0) {
+              Padding(horizontal: 5, vertical: 0) {
                 Button("", action: new_file_action, tone: primary, size: small, icon: "add")
               }
-              Padding(5, 0) {
+              Padding(horizontal: 5, vertical: 0) {
                 Button("", action: open_file_action, tone: ghost, size: small, icon: "folder_open")
               }
-              Divider(1)
               HStack(spacing: 2) {
                 Svg("<svg xmlns='http://www.w3.org/2000/svg' width='3' height='20' viewBox='0 0 3 20'><rect width='3' height='20' rx='1.5' fill='#31a8ff'/></svg>", 3, 20)
                 Button("", action: dummy_action, tone: secondary, size: small, icon: "home")
               }
-              Padding(5, 0) {
+              Padding(horizontal: 5, vertical: 0) {
                 Button("", action: dummy_action, tone: ghost, size: small, icon: "light")
               }
-              Divider(1)
-              Padding(5, 0) {
+              Padding(horizontal: 5, vertical: 0) {
                 VStack(spacing: 14) {
                   Button("", action: dummy_action, tone: ghost, size: small, icon: "folder")
                   Button("", action: dummy_action, tone: ghost, size: small, icon: "environment")
@@ -100,7 +100,6 @@ app PhotoStudioHomeAuthentic {
                 Button("新規ファイル", action: new_file_action, tone: primary, size: regular)
                 Button("開く", action: open_file_action, tone: ghost, size: small)
               }
-              Divider(1)
               VStack(spacing: 2) {
                 HStack(spacing: 8) {
                   Svg("<svg xmlns='http://www.w3.org/2000/svg' width='3' height='20' viewBox='0 0 3 20'><rect width='3' height='20' rx='1.5' fill='#31a8ff'/></svg>", 3, 20)

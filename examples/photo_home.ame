@@ -57,10 +57,9 @@ app PhotoStudioHome {
         Padding(16) {
           VStack(spacing: 20) {
             // App Branding Logo & Title
-            HStack(spacing: 10) {
-              Badge("v2.0") {
-                Chip("PS Studio")
-              }
+            VStack(spacing: 2) {
+              Title("PS Studio")
+              Caption("v2.0")
             }
 
             VStack(spacing: 8) {
@@ -97,7 +96,7 @@ app PhotoStudioHome {
             Title("Home")
             Spacer
             TextField(search_text, "Search recent cloud files...", action: search_changed)
-            Chip("Pro Plan: Active")
+            Caption("Pro Plan: Active")
           }
 
           // Preset Quick Start Templates
@@ -115,7 +114,7 @@ app PhotoStudioHome {
                     VStack(spacing: 8) {
                       Title("{preset.name}")
                       Caption("{preset.dimensions}")
-                      Chip("{preset.ratio}")
+                      Caption("{preset.ratio}")
                     }
                   }
                 }
@@ -128,7 +127,7 @@ app PhotoStudioHome {
             HStack(spacing: 12) {
               Title("Recent Documents")
               Spacer
-              Chip("Filter: Recent")
+              Caption("Filter: Recent")
               Button("Manage", action: dummy_action, tone: secondary)
             }
 

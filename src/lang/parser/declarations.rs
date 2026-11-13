@@ -361,6 +361,7 @@ impl Parser {
             height: f64::from(height),
             min_width: f64::from(min_width),
             min_height: f64::from(min_height),
+            max_size: None,
             titlebar_hidden: titlebar_hidden.unwrap_or(false),
             transparent: transparent.unwrap_or(false),
             always_on_top: always_on_top.unwrap_or(false),

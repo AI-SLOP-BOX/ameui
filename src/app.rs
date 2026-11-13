@@ -39,6 +39,7 @@ pub use canvas_events::{
 };
 pub use config::{
     NativeMenu, NativeMenuItem, SystemTrayConfig, TrayMenuItem, Viewport, WindowConfig,
+    WindowPlacement, WindowRuntimeConfig,
 };
 pub use traits::{App, CanvasSlotDispatch, ClosureCanvasDispatch};
 

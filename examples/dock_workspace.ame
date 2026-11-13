@@ -1,63 +1,64 @@
+// A dock-style workspace built from the primitives that exist today:
+// `SplitPane` for the resizable divider and `Tabs` for the tabbed panels.
+// A dedicated declarative `DockSpace` DSL is tracked in REQUESTS.md but is
+// not implemented; hosts that need detachable panels use the Rust
+// `docking::DockWorkspaceGroup` API instead.
 app DockWorkspaceDemo {
   window { title: "AmeUI Dock Workspace" size: 1280, 800 min_size: 720, 480 }
-  // Empty means the inline layout is used on first launch. The host can later
-  // restore a non-empty DockLayout JSON string saved from workspace_changed.
-  state workspace: String = "";
+  bind scene_ratio: Float = 0.72;
   bind selected_object: String = "";
-
-  // An empty action is emitted to the embedding host with the updated layout JSON.
-  action workspace_changed {}
+  bind active_main: String = "scene";
+  bind active_side: String = "inspector";
 
   view {
     VStack(spacing: 12) {
       HStack(spacing: 12) {
         VStack(spacing: 4) {
           Title("Dock Workspace")
-          Text("Drag a tab into another panel, or resize the divider.").secondary()
+          Text("Resize the divider, or switch tabs in either panel.").secondary()
         }
         Spacer
         Text("AmeUI").accent()
       }.padding(horizontal: 24, vertical: 16)
 
-      DockSpace(layout: workspace, action: workspace_changed, initial: DockSplit(id: "root_split", axis: horizontal, ratio: 0.72) {
-        DockTabs(id: "main_tabs", active: "scene") {
-          DockTab("scene")
-          DockTab("assets")
-        }
-        DockTabs(id: "inspector_tabs", active: "inspector") {
-          DockTab("inspector")
-        }
-      }) {
-        DockPanel("scene", "Scene") {
-          VStack(spacing: 12) {
-            Title("Scene")
-            Text("A resizable work surface for your editor.").secondary()
-            Card {
-              VStack(spacing: 8) {
-                Text("Canvas workspace")
-                Text("The active dock panel owns its content.").secondary()
+      SplitPane(Horizontal, scene_ratio, action: workspace_resized) {
+        Tabs(active_main, action: main_tab_changed) {
+          Tab("scene", "Scene") {
+            VStack(spacing: 12) {
+              Title("Scene")
+              Text("A resizable work surface for your editor.").secondary()
+              Card {
+                VStack(spacing: 8) {
+                  Text("Canvas workspace")
+                  Text("The active dock panel owns its content.").secondary()
+                }
               }
-            }
-          }.padding(24)
+            }.padding(24)
+          }
+          Tab("assets", "Assets") {
+            VStack(spacing: 12) {
+              Title("Assets")
+              Text("This panel can be tabbed or docked beside Scene.").secondary()
+              Button("Import asset", action: import_asset)
+            }.padding(24)
+          }
         }
-        DockPanel("assets", "Assets") {
-          VStack(spacing: 12) {
-            Title("Assets")
-            Text("This panel can be tabbed or docked beside Scene.").secondary()
-            Button("Import asset", action: import_asset)
-          }.padding(24)
-        }
-        DockPanel("inspector", "Inspector") {
-          VStack(spacing: 12) {
-            Title("Inspector")
-            Text("Properties and tools stay in a separate panel.").secondary()
-            TextField(bind: selected_object, "Selected object", action: selection_changed)
-          }.padding(20)
+        Tabs(active_side, action: side_tab_changed) {
+          Tab("inspector", "Inspector") {
+            VStack(spacing: 12) {
+              Title("Inspector")
+              Text("Properties and tools stay in a separate panel.").secondary()
+              TextField(selected_object, "Selected object", action: selection_changed)
+            }.padding(20)
+          }
         }
       }.grow(1)
     }
   }
 
+  action workspace_resized {}
+  action main_tab_changed {}
+  action side_tab_changed {}
   action import_asset {}
   action selection_changed {}
 }

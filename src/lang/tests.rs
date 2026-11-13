@@ -109,6 +109,37 @@ app LazyRows {
 }
 
 #[test]
+#[test]
+fn set_binding_fast_path_accepts_identical_values_and_still_rejects_bad_types() {
+    let source = r#"
+app FastBinding {
+  window { title: "Fast" size: 640, 480 min_size: 400, 300 }
+  bind progress: Int = 15;
+  view { ProgressBar(progress) }
+}
+"#;
+    let mut runtime = compile("fast_binding.ame", source).unwrap();
+    runtime.set_binding("progress", Value::Int(64)).unwrap();
+    // Identical value again: accepted without revalidating, same as before.
+    runtime.set_binding("progress", Value::Int(64)).unwrap();
+    assert!(matches!(
+        runtime.view_tree().unwrap().root.kind,
+        crate::view::ViewKind::ProgressBar { value: 64 }
+    ));
+    // A changed value of the wrong type is still rejected with diagnostics.
+    assert!(
+        runtime
+            .set_binding("progress", Value::String("nope".to_owned()))
+            .is_err()
+    );
+    assert!(matches!(
+        runtime.view_tree().unwrap().root.kind,
+        crate::view::ViewKind::ProgressBar { value: 64 }
+    ));
+    // Unknown bindings are still rejected.
+    assert!(runtime.set_binding("missing", Value::Int(1)).is_err());
+}
+
 fn progress_bar_reads_typed_integer_bindings_and_rejects_invalid_literals() {
     let source = r#"
 app RenderProgress {

@@ -472,6 +472,10 @@ impl State<bool> {
     }
 }
 
+#[path = "state/persistence.rs"]
+mod persistence;
+pub use persistence::{PersistentState, PersistentStateContext, PersistentStateError};
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -56,12 +56,11 @@ flowchart LR
 | `src/widgets/text_edit/cursor.rs` | Grapheme単位のカーソル移動、選択範囲、IME合成位置 | 日本語・絵文字・選択範囲の境界を直すとき |
 | `src/widgets/assets.rs` | ViewTree内アセットの収集、保持シーンのキャッシュ対象選別、共有画像デコードワーカー、保留キューの件数／バイト上限、デコード結果キャッシュ。待機登録と空き枠通知を同期 | 画像やSVGが読み込まれない／更新されないとき |
 | `src/widgets/accessibility.rs` | AccessKitのツリーと操作。`Tooltip`説明文の継承、Statusのライブリージョン、Rust/`.ame`のTableと`.ame Tree`の階層レベル・選択・展開状態を通知。`.ame`の名前・説明は状態テンプレートに対応 | スクリーンリーダーやアクセシビリティを直すとき |
-| `src/widgets/inspector.rs` | Inspector操作、選択中ノードの診断表示、再描画・アクセシビリティ表示の接続 | Inspector全体の表示や操作経路を追うとき |
-| `src/widgets/inspector/geometry.rs` | Inspector用の余白・中心座標・ノード名・レイアウト要約 | 要素の重心やサイズ診断の計算を直すとき |
-| `src/widgets/inspector/metrics.rs` | フレーム計測値と入力イベント計測値のオーバーレイ描画 | 描画時間・イベント待ち時間の表示を直すとき |
-| `src/widgets/inspector/overlay.rs` | 選択要素の矩形・中心・余白・寸法・モーション情報を表示するInspectorオーバーレイ | Inspectorの画面上の診断表示を直すとき |
+| `src/widgets/bounds.rs`、`src/widgets/inspector_helpers.rs`、`src/widgets/inspector_overlay.rs` | コンパイル対象のInspector実装。診断ノードの余白・中心座標・選択・再描画Flash・診断オーバーレイ描画 | Inspectorの診断表示を直すとき |
+| `src/widgets/inspector.rs`、`src/widgets/inspector/geometry.rs`、`src/widgets/inspector/metrics.rs`、`src/widgets/inspector/overlay.rs`、`src/widgets/inspector_state.rs` | **未コンパイルの孤立アイランド**(`mod`参照なし)。配線は試みたが現行APIとの乖離が大きく戻されている。削除は`リクエスト.md`の「未マージ機能の孤立ファイル群」の扱いに従い、個別に判断すること | 未マージInspector実装の参照時のみ |
 | `src/widgets/render/node_paint/material.rs` | Materialの半透明パネル、Bloom光彩、Neumorphic影、輪郭ハイライトのVello描画 | Materialのプリセット効果や描画命令を直すとき |
-| `src/widgets/tests.rs`、`src/widgets/tests/` | 描画・Inspector・入力・レイアウト・アセットの回帰テスト群。レイアウトは`layout/split_pane.rs`、`scroll.rs`、`sizing.rs`、`virtual_list.rs`、`variable_height.rs`、`adaptive_grid.rs`などの領域別に分類し、操作テストは`interactions/`以下のaccessibility・animation・DnD・focus・scrolling等に分ける | ウィジェットの挙動を修正し、対応する回帰テストを探すとき |
+| `src/widgets/tests.rs` | コンパイル対象の回帰テスト群(~290件) | ウィジェットの挙動を修正し、対応する回帰テストを探すとき |
+| `src/widgets/tests/` | **未コンパイルの孤立テスト群**(`mod`参照なし)。`layout/`・`interactions/`はspring easing・FocusPolicy・RichTextBuilder等の未マージ機能をテストしており、現行APIへの移植は大規模プロジェクト。`text_edit.rs`/`assets.rs`の大部分も`tests.rs`へ移植済み。配線は試みたが戻されている | 未マージ機能の回帰テスト参照時のみ。`mod`未接続のため、ここにテストを足しても実行されない点に注意 |
 | `src/core/engine.rs` | GPU・Vello描画基盤 | デバイス、サーフェス、フレーム描画を追うとき |
 | `src/core/window.rs` | 1ウィンドウ分の`AmeApplication`と`WindowRuntimeState`、共通操作（アクセシビリティ操作を含む）の実装入口 | OSイベントの結果がWidgetRenderer・ActionRegistry・Appへどう届くか追うとき |
 | `src/core/window/app_handler.rs` | `winit::ApplicationHandler`実装。イベントループの待機、再描画、ネイティブイベントの受け口 | OSイベントを受けた直後の分岐や再描画予約を追うとき |

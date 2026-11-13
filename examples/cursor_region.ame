@@ -1,3 +1,8 @@
+// Cursor regions: hovering a canvas slot lets the host declare the pointer
+// icon per region. The host implements `App::canvas_cursor(canvas_id, x, y)`
+// (see docs/custom-canvas.md); `.ame` itself has no declarative cursor
+// modifier yet, so pointer icons for arbitrary widgets are not wired into
+// the presentation language.
 app CursorRegionExample {
   window {
     title: "Cursor Regions"
@@ -9,17 +14,17 @@ app CursorRegionExample {
 
   view {
     VStack(spacing: 12) {
-      Text("Move the pointer over each region")
+      Text("Canvas cursor icons are provided by the host for Canvas slots.")
       HStack(spacing: 12) {
         Card {
           Text("Canvas tool: crosshair")
-        }.padding(20).cursor(crosshair)
+        }.padding(20)
 
         Card {
           Text("Pan tool: grab")
-        }.padding(20).cursor(grab)
+        }.padding(20)
       }
-      Button("Clickable pointer", action: unused_action).cursor(pointer)
+      Button("Clickable pointer", action: unused_action)
     }
   }
 }

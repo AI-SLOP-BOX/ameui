@@ -523,7 +523,7 @@ app TestApp {
     let err = parse("test.ame".into(), invalid_option_src).unwrap_err();
     assert!(
         err.message
-            .contains("button options are `tone`, `size`, `disabled`, and `loading`"),
+            .contains("button options are `tone`, `size`, `disabled`, `loading`, and `icon`"),
         "Expected options diagnostic, got: {}",
         err.message
     );

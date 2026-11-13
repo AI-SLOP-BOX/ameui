@@ -1351,6 +1351,15 @@ pub struct PaintClip {
     pub visible_bounds: [f32; 4],
 }
 
+/// One painted node recorded by the inspector with its painted bounds and
+/// the string the renderer drew into the node (empty for non-text nodes).
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct PaintedNode {
+    pub id: ViewId,
+    pub bounds: [f32; 4],
+    pub label: String,
+}
+
 fn find_view_node(node: &crate::view::ViewNode, id: ViewId) -> Option<&crate::view::ViewNode> {
     if node.id == id {
         return Some(node);
@@ -1520,6 +1529,25 @@ impl<A: App> UiTestHarness<A> {
         draw_result?;
         restore_result?;
         Ok(clips)
+    }
+
+    /// Nodes painted on the most recent frame while accessibility capture
+    /// was on. Bounds are in logical viewport coordinates and the label is
+    /// the exact text the renderer drew (empty for non-text nodes).
+    pub fn painted_nodes(&mut self) -> Result<Vec<PaintedNode>, UiTestError> {
+        self.renderer.set_accessibility_enabled(true);
+        let draw_result = self.draw_current();
+        let nodes = self
+            .renderer
+            .measured_paint_nodes()
+            .into_iter()
+            .map(|(id, bounds, label)| PaintedNode { id, bounds, label })
+            .collect();
+        self.renderer.set_accessibility_enabled(false);
+        let restore_result = self.draw_current();
+        draw_result?;
+        restore_result?;
+        Ok(nodes)
     }
 }
 
@@ -2172,5 +2200,30 @@ impl<A: App> UiTestHarness<A> {
                 })
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn painted_nodes_reports_labels_and_rects_for_settled_builds() {
+        let viewport = crate::app::Viewport {
+            width: 800,
+            height: 600,
+        };
+        let app = ViewPreviewApp {
+            make_view: || crate::view::View::Text("HEADLESS_PROBE_TARGET".to_owned()),
+        };
+        let mut harness = UiTestHarness::new(app, viewport).expect("harness must build");
+        let nodes = harness.painted_nodes().expect("painted nodes must report");
+        assert!(
+            nodes
+                .iter()
+                .any(|node| node.label.contains("HEADLESS_PROBE_TARGET"))
+        );
+        assert!(nodes.iter().all(|node| node.bounds[2] > 0.0));
+        assert!(nodes.iter().all(|node| node.bounds[3] > 0.0));
     }
 }

@@ -1,88 +1,53 @@
+// Responsive shell: a workspace layout that reacts to bound state.
+// Width-query expressions (ViewportWidth) are not yet part of the .ame
+// expression language; hosts that need width-driven layouts serve them
+// through `App::viewport_insets()` / `.ame` `AdaptiveGrid`, or compute the
+// selection host-side and toggle a binding. This example demonstrates the
+// supported primitives: a host-toggled binding, `If` branches, fixed frames,
+// and grow weights.
 app ResponsiveShell {
-  // This is a full desktop workspace: let its resizable panes use the whole
-  // client width instead of the default centered 1240 px content cap.
-  content_max_width: none;
+  // Hosts can lift the default 1240 px content cap through
+  // `App::content_max_width()`; the presentation language has no app-level
+  // declaration for it yet.
   window {
-    title: "Responsive Shell Metrics"
+    title: "Responsive Shell"
     size: 1440, 900
     min_size: 480, 360
   }
 
-  fn compactLayout(): Bool { ViewportWidth() < 600 }
-  fn sidebarFraction(is_open: Bool): Float {
-    is_open
-      ? (compactLayout() ? 0.167 : (ViewportWidth() < 1200 ? 0.208 : 0.172))
-      : 0.056
-  }
-  fn contentHeight(): Int { ViewportHeight() < 600 ? 360 : ResponsiveHeight(680, 900, 420, 760) }
-  // Toggle this panel at desktop widths to inspect sibling reflow and motion
-  // with `amec measure`; at compact widths the rail remains a fixed 80 px.
   bind sidebar_open: Bool = true;
   action toggle_sidebar { sidebar_open = !sidebar_open; }
-  // Shared, bounded viewport metrics modeled on the rules used in Yureru:
-  // tighter gutters on small windows, then a capped desktop scale.
-  fn pageInset(): Int {
-    ViewportWidth() < 600
-      ? Clamp((ViewportWidth() * 45 + 500) / 1000, 12, 20)
-      : (ViewportWidth() < 1000
-          ? Clamp((ViewportWidth() * 25 + 500) / 1000, 20, 28)
-          : Clamp((ViewportWidth() * 22 + 500) / 1000, 28, 48))
-  }
 
   theme dark;
 
   view {
     HStack(spacing: 0) {
-      Card {
-        VStack(spacing: 12) {
-          If(sidebar_open) {
-            If(compactLayout()) {
-              Text("A").font_size(22)
-            } else {
-              VStack(spacing: 12) {
-                Text("Ame").font_size(22)
-                Divider(1)
-                Text("Library")
-                Text("Workspace")
-                Text("Settings")
-              }
-            }
-          } else {
-            Text("A").font_size(22)
-          }
-          If(sidebar_open && !compactLayout() && ViewportWidth() >= 1100) {
-            Button("Toggle sidebar", action: toggle_sidebar)
-          } else {
-            IconButton("arrow_left", action: toggle_sidebar, tone: secondary, size: small)
-          }
-        }
-      }
-      .relative_frame(width: sidebarFraction(sidebar_open), min_width: 80, max_width: 340)
-      .animate(preset: panel)
-      .accessible(role: group, name: "Navigation sidebar")
-
-      VStack(spacing: 20) {
-          Text("Workspace")
-          .font_size(30)
+      If(sidebar_open) {
         Card {
           VStack(spacing: 12) {
-            Text("Bounded-height inspector.")
-            Text("Resize and inspect.")
+            Text("Ame").font_size(22)
+            Text("Library")
+            Text("Workspace")
+            Text("Settings")
+            Button("Toggle sidebar", action: toggle_sidebar, tone: secondary, size: small)
           }
-        }
-        .relative_frame(height: 0.5, min_height: 180, max_height: 420)
-        .animate(preset: content)
-        .accessible(
-          role: group,
-          name: "Bounded-height inspector panel",
-          description: "A panel whose height follows its workspace and stays within bounds."
-        )
+        }.frame(width: 240)
       }
-      .frame(height: contentHeight())
-      .padding(
-        horizontal: pageInset(),
-        vertical: 24
-      )
+
+      Card {
+        VStack(spacing: 12) {
+          Text("Workspace").font_size(30)
+          Card {
+            VStack(spacing: 12) {
+              Text("Bounded-height inspector.")
+              Text("Toggle the sidebar to watch sibling reflow.")
+            }
+          }
+          .relative_frame(height: 360, min_height: 180, max_height: 420)
+        }
+        .padding(24)
+        .grow(1)
+      }
     }
   }
 }
