@@ -1243,6 +1243,9 @@ pub enum UiTestError {
     Layout(String),
     /// GPU setup, rendering, or readback failed while capturing a snapshot.
     Render(String),
+    /// A pixel-level assertion failed (see `pixel_at`, `uniform_rect`,
+    /// `distinct_pixel`).
+    Assertion(String),
 }
 
 impl std::fmt::Display for UiTestError {
@@ -1251,6 +1254,7 @@ impl std::fmt::Display for UiTestError {
             Self::Build(error) => write!(formatter, "view build failed: {error}"),
             Self::Layout(error) => write!(formatter, "headless layout failed: {error}"),
             Self::Render(error) => write!(formatter, "headless render failed: {error}"),
+            Self::Assertion(message) => write!(formatter, "{message}"),
         }
     }
 }
@@ -1587,6 +1591,68 @@ impl<A: App> UiTestHarness<A> {
         draw_result?;
         restore_result?;
         result
+    }
+
+    /// Sample the snapshot pixel at a logical-pixel position. Coordinates
+    /// outside the viewport are clamped to the edge, matching how the
+    /// renderer clips content.
+    pub fn pixel_at(&mut self, x: f32, y: f32) -> Result<[u8; 4], UiTestError> {
+        let snapshot = self.capture_snapshot()?;
+        let scale = self.scale_factor;
+        let px = ((x * scale).floor().max(0.0) as u32).min(snapshot.width().saturating_sub(1));
+        let py = ((y * scale).floor().max(0.0) as u32).min(snapshot.height().saturating_sub(1));
+        Ok(snapshot.get_pixel(px, py).0)
+    }
+
+    /// Sample every pixel in the logical rectangle `[x, y, width, height)`.
+    /// Returns the shared color when all sampled pixels agree; otherwise an
+    /// error naming the first disagreeing pixel. Sampling steps are aligned
+    /// to physical pixels, so the rectangle is exact.
+    pub fn uniform_rect(
+        &mut self,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+    ) -> Result<[u8; 4], UiTestError> {
+        let snapshot = self.capture_snapshot()?;
+        let scale = self.scale_factor;
+        let left = (x * scale).floor().max(0.0) as u32;
+        let top = (y * scale).floor().max(0.0) as u32;
+        let right = ((x + width) * scale).ceil().max(0.0) as u32;
+        let bottom = ((y + height) * scale).ceil().max(0.0) as u32;
+        let right = right.min(snapshot.width());
+        let bottom = bottom.min(snapshot.height());
+        let mut first = None;
+        for py in top..bottom {
+            for px in left..right {
+                let pixel = snapshot.get_pixel(px, py).0;
+                match first {
+                    None => first = Some(pixel),
+                    Some(expected) if pixel != expected => {
+                        return Err(UiTestError::Assertion(format!(
+                            "uniform_rect mismatch at ({px}, {py}): expected {expected:?}, found {pixel:?}"
+                        )));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        first.ok_or_else(|| UiTestError::Assertion("uniform_rect sampled no pixels".to_owned()))
+    }
+
+    /// Assert that two logical pixel positions differ by at least one
+    /// channel. Useful for verifying that distinct elements painted at
+    /// those positions are actually distinguishable.
+    pub fn distinct_pixel(&mut self, a: (f32, f32), b: (f32, f32)) -> Result<(), UiTestError> {
+        let pa = self.pixel_at(a.0, a.1)?;
+        let pb = self.pixel_at(b.0, b.1)?;
+        if pa == pb {
+            return Err(UiTestError::Assertion(format!(
+                "distinct_pixel expected different colors at {a:?} and {b:?}, both were {pa:?}"
+            )));
+        }
+        Ok(())
     }
 
     fn invoke_accessibility_action_inner(
@@ -2441,6 +2507,92 @@ mod tests {
             .expect("invoke must not fail");
         assert!(invoked);
         assert_eq!(events.borrow().as_slice(), ["beta"]);
+    }
+
+    #[test]
+    fn pixel_helpers_read_back_the_committed_frame() {
+        use crate::app::Viewport;
+        use crate::view::View;
+
+        struct SolidApp;
+        impl crate::app::App for SolidApp {
+            fn view(&mut self) -> View {
+                crate::view::Svg(
+                    "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='48'><rect width='64' height='48' fill='#FF0000'/></svg>"
+                        .to_owned(),
+                    64,
+                    48,
+                )
+            }
+        }
+
+        let mut harness = UiTestHarness::new(
+            SolidApp,
+            Viewport {
+                width: 64,
+                height: 48,
+            },
+        )
+        .expect("harness must build");
+        harness
+            .set_full_bleed(true)
+            .expect("full bleed must enable");
+        assert_eq!(
+            harness.pixel_at(32.0, 24.0).expect("pixel must read"),
+            [255, 0, 0, 255]
+        );
+        assert_eq!(
+            harness
+                .uniform_rect(0.0, 0.0, 64.0, 48.0)
+                .expect("red rect must be uniform"),
+            [255, 0, 0, 255]
+        );
+        // Same-color samples are rejected, different ones accepted.
+        assert!(harness.distinct_pixel((1.0, 1.0), (32.0, 24.0)).is_err());
+    }
+
+    #[test]
+    fn pixel_helpers_report_mismatches() {
+        use crate::app::Viewport;
+        use crate::view::View;
+
+        struct HalvesApp;
+        impl crate::app::App for HalvesApp {
+            fn view(&mut self) -> View {
+                crate::view::Svg(
+                    "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='48'><rect width='32' height='48' fill='#FF0000'/><rect x='32' width='32' height='48' fill='#0000FF'/></svg>"
+                        .to_owned(),
+                    64,
+                    48,
+                )
+            }
+        }
+
+        let mut harness = UiTestHarness::new(
+            HalvesApp,
+            Viewport {
+                width: 64,
+                height: 48,
+            },
+        )
+        .expect("harness must build");
+        harness
+            .set_full_bleed(true)
+            .expect("full bleed must enable");
+        harness
+            .uniform_rect(0.0, 0.0, 64.0, 48.0)
+            .expect_err("mixed rect must not be uniform");
+        harness
+            .distinct_pixel((1.0, 24.0), (33.0, 24.0))
+            .expect("red vs blue halves must differ");
+        assert_eq!(
+            harness.pixel_at(1.0, 24.0).expect("pixel must read"),
+            [255, 0, 0, 255]
+        );
+        assert_eq!(
+            harness.pixel_at(33.0, 24.0).expect("pixel must read"),
+            [0, 0, 255, 255]
+        );
     }
 
     #[test]
