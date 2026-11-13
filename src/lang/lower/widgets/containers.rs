@@ -158,6 +158,29 @@ pub(super) fn lower_containers(
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
+        Widget::Magnify {
+            max_scale,
+            radius,
+            child,
+        } => {
+            let Value::Float(max_scale) = evaluate(max_scale, states)? else {
+                return Err("Magnify max_scale must evaluate to Float".to_owned());
+            };
+            let Value::Float(radius) = evaluate(radius, states)? else {
+                return Err("Magnify radius must evaluate to Float".to_owned());
+            };
+            if !max_scale.is_finite() || !(1.0..=8.0).contains(&max_scale) {
+                return Err("Magnify max_scale must be finite and between 1.0 and 8.0".to_owned());
+            }
+            if !radius.is_finite() || radius <= 0.0 || radius > 32_768.0 {
+                return Err("Magnify radius must be finite and in (0, 32768]".to_owned());
+            }
+            View::Magnify {
+                max_scale: max_scale as f32,
+                radius: radius as f32,
+                child: Box::new(lower_widget(child, states, components, component_stack)?),
+            }
+        }
         Widget::AdaptiveGrid {
             min_item_width,
             max_item_width,

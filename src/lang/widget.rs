@@ -46,6 +46,11 @@ pub(crate) enum Widget {
         animation: Option<AnimationSpec>,
         child: Box<Widget>,
     },
+    Magnify {
+        max_scale: Expr,
+        radius: Expr,
+        child: Box<Widget>,
+    },
     Grid {
         columns: u32,
         spacing: u32,

@@ -699,6 +699,12 @@ can opt into key bindings through `App::on_shortcut`.
   value, so rapid hover updates do not restart from a stale factor.
   See [`examples/scale.ame`](../examples/scale.ame) for a complete binding-driven
   example.
+  `IconButton(...).dock(max_scale: 1.8, radius: 120)` magnifies the wrapped
+  subtree as the pointer approaches its center, which is the desktop dock
+  pattern. `max_scale` is the zoom applied at the pointer position (in
+  `[1.0, 8.0]`); `radius` is the proximity radius in logical pixels. The
+  layout slot and hit area do not change, matching `.scale(...)`.
+  See [`examples/dock_magnify.ame`](../examples/dock_magnify.ame).
   `HorizontalScrollView(900) { ... }` creates a clipped 900-logical-pixel-wide
   viewport. It scrolls horizontally from trackpad input, horizontal wheel
   events, or Shift+wheel and uses the same platform-specific momentum rules as

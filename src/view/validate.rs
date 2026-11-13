@@ -172,6 +172,7 @@ impl ViewTree {
                 | ViewKind::Opacity { .. }
                 | ViewKind::Offset { .. }
                 | ViewKind::Scale { .. }
+                | ViewKind::Magnify { .. }
                 | ViewKind::Material { .. }
                 | ViewKind::PointerLighting { .. }
                 | ViewKind::HoverAction { .. } => (true, Some(1)),
@@ -225,6 +226,7 @@ impl ViewTree {
                     | ViewKind::Padding { .. }
                     | ViewKind::Opacity { .. }
                     | ViewKind::Scale { .. }
+                    | ViewKind::Magnify { .. }
                     | ViewKind::DragSource { .. }
                     | ViewKind::DropTarget { .. }
                     | ViewKind::ContextMenu { .. }

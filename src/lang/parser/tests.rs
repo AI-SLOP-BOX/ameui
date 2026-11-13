@@ -643,6 +643,64 @@ app SpringSlice {
 }
 
 #[test]
+fn dock_magnification_parses_and_lowers() {
+    let src = r#"
+app DockDemo {
+  window { title: "Dock" size: 640, 360 min_size: 480, 240 }
+  bind zoom: Float = 1.8;
+  view {
+    VStack(spacing: 8) {
+      HStack(spacing: 8) {
+        IconButton("play", action: noop_action)
+          .dock(max_scale: zoom, radius: 120.0)
+      }
+    }
+  }
+  action noop_action;
+}
+"#;
+    let runtime = parse("dock.ame".into(), src).expect("dock modifier should parse");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_magnify(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, crate::view::ViewKind::Magnify { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_magnify)
+    }
+    let id = find_magnify(&tree.root).expect("magnify node must exist");
+    let node = tree.node(id).expect("magnify node exists");
+    match &node.kind {
+        crate::view::ViewKind::Magnify { max_scale, radius } => {
+            assert!((max_scale - 1.8).abs() < 1e-6);
+            assert!((radius - 120.0).abs() < 1e-6);
+        }
+        other => panic!("expected magnify node, got {other:?}"),
+    }
+}
+
+#[test]
+fn dock_rejects_invalid_arguments() {
+    let bad = r#"
+app DockBad {
+  window { title: "Dock" size: 640, 360 min_size: 480, 240 }
+  view {
+    VStack(spacing: 8) {
+      IconButton("play", action: noop_action)
+        .dock(max_scale: 0.5, radius: 120.0)
+    }
+  }
+  action noop_action;
+}
+"#;
+    let err = parse("dock_bad.ame".into(), bad).unwrap_err();
+    assert!(
+        err.message.contains("max_scale"),
+        "expected max_scale diagnostic, got: {}",
+        err.message
+    );
+}
+
+#[test]
 fn parse_offset_modifier_lower_to_view_tree() {
     let src = r#"
 app OffsetDemo {

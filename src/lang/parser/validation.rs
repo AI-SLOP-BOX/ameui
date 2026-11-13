@@ -138,7 +138,11 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::ContextMenu { child: body, .. } => vec![body],
         Widget::Positioned { child: body, .. } => vec![body],
         Widget::SplitPane { first, second, .. } => vec![first, second],
-        Widget::Opacity { child, .. } | Widget::Scale { child, .. } => vec![child],
+        Widget::Opacity { child, .. }
+        | Widget::Scale { child, .. }
+        | Widget::Magnify { child, .. } => {
+            vec![child]
+        }
         Widget::PaddingXY { child, .. }
         | Widget::Indent { child, .. }
         | Widget::MaxWidth { child, .. }

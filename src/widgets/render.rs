@@ -200,6 +200,74 @@ impl WidgetRenderer {
             scene.pop_layer();
             return result;
         }
+        if let ViewKind::Magnify { max_scale, radius } = &node.kind {
+            let child = node
+                .children
+                .first()
+                .ok_or_else(|| "magnify view is missing its child".to_owned())?;
+            let layout_node = *self
+                .layout_nodes
+                .get(&node.id)
+                .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
+            let bounds = layout.layout(layout_node)?;
+            let x = parent_x + bounds.location.x;
+            let y = parent_y + bounds.location.y;
+            let cx = bounds.size.width * 0.5;
+            let cy = bounds.size.height * 0.5;
+            let factor = match self.pointer_position {
+                Some((pointer_x, pointer_y)) => {
+                    let dx = pointer_x as f32 - (x + cx);
+                    let dy = pointer_y as f32 - (y + cy);
+                    let distance = (dx * dx + dy * dy).sqrt();
+                    if distance >= *radius {
+                        1.0
+                    } else {
+                        let t = (distance / radius.max(f32::EPSILON)).clamp(0.0, 1.0);
+                        // Smoothstep-like falloff: 1 at the center, 0 at the edge.
+                        let weight = (1.0 - t * t) * (1.0 - t * t);
+                        1.0 + (max_scale - 1.0) * weight
+                    }
+                }
+                None => 1.0,
+            };
+            if (factor - 1.0).abs() < f32::EPSILON {
+                // No magnification to apply — reuse the unscaled paint path so
+                // the child scene is not composited twice.
+                return self.paint_node_uncached(
+                    scene,
+                    layout,
+                    node,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    parent_x,
+                    parent_y,
+                    canvas,
+                );
+            }
+            let mut child_scene = Scene::new();
+            let center_transform = Affine::translate((f64::from(x + cx), f64::from(y + cy)))
+                * Affine::scale(f64::from(factor))
+                * Affine::translate((-f64::from(x + cx), -f64::from(y + cy)));
+            let previous_transform = self.paint_transform;
+            self.paint_transform = previous_transform * center_transform;
+            self.paint_node(
+                &mut child_scene,
+                layout,
+                child,
+                states,
+                theme,
+                assets,
+                state_context,
+                x,
+                y,
+                canvas,
+            )?;
+            self.paint_transform = previous_transform;
+            scene.append(&child_scene, Some(center_transform));
+            return Ok(());
+        }
         if let ViewKind::Scale { factor, animation } = &node.kind {
             let child = node
                 .children
@@ -217,18 +285,6 @@ impl WidgetRenderer {
             // Paint the subtree in isolation so one affine transform covers every
             // primitive (including text and custom canvas output) consistently.
             let mut child_scene = Scene::new();
-            self.paint_node(
-                &mut child_scene,
-                layout,
-                child,
-                states,
-                theme,
-                assets,
-                state_context,
-                x,
-                y,
-                canvas,
-            )?;
             let center = (
                 f64::from(x + bounds.size.width * 0.5),
                 f64::from(y + bounds.size.height * 0.5),
@@ -581,6 +637,7 @@ impl WidgetRenderer {
             | ViewKind::Opacity { .. }
             | ViewKind::Offset { .. }
             | ViewKind::Scale { .. }
+            | ViewKind::Magnify { .. }
             | ViewKind::HoverAction { .. }
             | ViewKind::SyncScroll { .. }
             | ViewKind::AdaptiveGrid { .. }

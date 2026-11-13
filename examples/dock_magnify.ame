@@ -1,0 +1,30 @@
+app DockMagnify {
+  window {
+    title: "Dock Magnification"
+    size: 720, 220
+    min_size: 480, 160
+  }
+  theme dark;
+
+  bind magnification: Float = 1.8;
+  bind hover_radius: Float = 120.0;
+  action pick {}
+
+  view {
+    VStack(spacing: 24) {
+      Title("Hover over the icons")
+      HStack(spacing: 16) {
+        IconButton("play", action: pick, tone: primary, size: large)
+          .dock(max_scale: magnification, radius: hover_radius)
+        IconButton("play", action: pick, tone: secondary, size: large)
+          .dock(max_scale: magnification, radius: hover_radius)
+        IconButton("play", action: pick, tone: destructive, size: large)
+          .dock(max_scale: magnification, radius: hover_radius)
+        IconButton("play", action: pick, tone: ghost, size: large)
+          .dock(max_scale: magnification, radius: hover_radius)
+      }
+    }
+    .padding(32)
+    .grow(1)
+  }
+}

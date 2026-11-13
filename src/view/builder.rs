@@ -420,26 +420,6 @@ pub(crate) fn build_node(
                 &identity.child_slot(0),
             )?],
         ),
-        View::Scale {
-            factor,
-            animation,
-            child,
-        } => {
-            if !factor.is_finite() || !(0.01..=100.0).contains(&factor) {
-                return Err(ViewBuildError::InvalidTree(
-                    "scale factor must be finite and between 0.01 and 100".to_owned(),
-                ));
-            }
-            (
-                ViewKind::Scale { factor, animation },
-                vec![build_node(
-                    *child,
-                    next_id,
-                    actions,
-                    &identity.child_slot(0),
-                )?],
-            )
-        }
         View::AdaptiveGrid { spec, children } => {
             if !spec.is_valid() {
                 return Err(ViewBuildError::InvalidTree(

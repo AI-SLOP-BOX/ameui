@@ -560,6 +560,39 @@ pub(super) fn validate_containers(
                 collection_types,
             )?;
         }
+        Widget::Magnify {
+            max_scale,
+            radius,
+            child,
+        } => {
+            if check_expression(max_scale, state_types)? != AmeType::Float {
+                return Err("Magnify max_scale must have type Float".to_owned());
+            }
+            if check_expression(radius, state_types)? != AmeType::Float {
+                return Err("Magnify radius must have type Float".to_owned());
+            }
+            if matches!(max_scale, Expr::Literal(Value::Float(value)) if !value.is_finite() || !(1.0..=8.0).contains(value))
+            {
+                return Err("Magnify max_scale must be between 1.0 and 8.0".to_owned());
+            }
+            if matches!(radius, Expr::Literal(Value::Float(value)) if !value.is_finite() || *value <= 0.0 || *value > 32_768.0)
+            {
+                return Err("Magnify radius must be in (0, 32768]".to_owned());
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
+
         Widget::SettingsRow {
             label,
             label_width,

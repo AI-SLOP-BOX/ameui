@@ -148,6 +148,17 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         {
             return Err("scale factor must be finite and between 0.01 and 100".to_owned());
         }
+        ViewKind::Magnify { max_scale, radius }
+            if !max_scale.is_finite()
+                || !(1.0..=8.0).contains(max_scale)
+                || !radius.is_finite()
+                || *radius <= 0.0
+                || *radius > 32_768.0 =>
+        {
+            return Err(
+                "magnify max_scale must be in [1, 8] and radius must be in (0, 32768]".to_owned(),
+            );
+        }
         ViewKind::Positioned {
             top,
             right,

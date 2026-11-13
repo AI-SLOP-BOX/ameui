@@ -35,6 +35,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::SplitPane { .. } => "SplitPane",
         ViewKind::Opacity { .. } => "Opacity",
         ViewKind::Scale { .. } => "Scale",
+        ViewKind::Magnify { .. } => "Magnify",
         ViewKind::Grid { .. } => "Grid",
         ViewKind::Responsive { .. } => "Responsive",
         ViewKind::GridSpan { .. } => "GridSpan",

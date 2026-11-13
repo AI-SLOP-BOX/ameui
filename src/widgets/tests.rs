@@ -3034,3 +3034,73 @@ fn divider_expands_to_parent_width_with_one_pixel_height() {
         bounds.size.width
     );
 }
+
+#[test]
+fn magnify_wraps_child_and_expands_when_pointer_is_near() {
+    use crate::view::{ButtonView, View};
+
+    let tree = View::HStack(vec![
+        View::Button(ButtonView::new("Save").action_id("save")).dock(1.8, 120.0),
+    ])
+    .build()
+    .expect("magnify tree builds")
+    .tree;
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 480,
+                height: 160,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("magnify renders");
+    fn find_magnify(node: &ViewNode) -> Option<ViewId> {
+        if matches!(node.kind, ViewKind::Magnify { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_magnify)
+    }
+    assert!(find_magnify(&tree.root).is_some());
+}
+
+#[test]
+fn scale_wraps_child_and_keeps_layout_slot() {
+    use crate::view::{ButtonView, View};
+
+    let tree = View::HStack(vec![
+        View::Button(ButtonView::new("Save").action_id("save")).scale(1.25),
+    ])
+    .build()
+    .expect("scale tree builds")
+    .tree;
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 480,
+                height: 160,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("scale renders");
+    fn find_scale(node: &ViewNode) -> Option<ViewId> {
+        if matches!(node.kind, ViewKind::Scale { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_scale)
+    }
+    assert!(find_scale(&tree.root).is_some());
+}

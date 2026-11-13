@@ -166,6 +166,7 @@ impl WidgetRenderer {
             }
             ViewKind::Opacity { .. }
             | ViewKind::Scale { .. }
+            | ViewKind::Magnify { .. }
             | ViewKind::Material { .. }
             | ViewKind::PointerLighting { .. }
             | ViewKind::HoverAction { .. } => {

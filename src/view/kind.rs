@@ -143,6 +143,14 @@ pub enum ViewKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         animation: Option<AnimationSpec>,
     },
+    /// Cursor-proximity magnification, for dock-style hover effects. The
+    /// subtree scale is recomputed each frame from the distance between the
+    /// pointer and this node's center: fully zoomed at/near the center, the
+    /// identity scale outside `radius`. The layout slot is unchanged.
+    Magnify {
+        max_scale: f32,
+        radius: f32,
+    },
     Grid {
         columns: u32,
         spacing: u32,

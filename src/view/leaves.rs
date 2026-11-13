@@ -9,6 +9,51 @@ pub(super) fn build_leaves(
     identity: &NodePath,
 ) -> Result<(ViewKind, Vec<ViewNode>), ViewBuildError> {
     Ok(match view {
+        View::Scale {
+            factor,
+            animation,
+            child,
+        } => {
+            if !factor.is_finite() || !(0.01..=100.0).contains(&factor) {
+                return Err(ViewBuildError::InvalidTree(
+                    "scale factor must be finite and between 0.01 and 100".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Scale { factor, animation },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
+        View::Magnify {
+            max_scale,
+            radius,
+            child,
+        } => {
+            if !max_scale.is_finite() || !(1.0..=8.0).contains(&max_scale) {
+                return Err(ViewBuildError::InvalidTree(
+                    "magnify max_scale must be finite and between 1.0 and 8.0".to_owned(),
+                ));
+            }
+            if !radius.is_finite() || radius <= 0.0 || radius > 32_768.0 {
+                return Err(ViewBuildError::InvalidTree(
+                    "magnify radius must be finite and in (0, 32768]".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Magnify { max_scale, radius },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
         View::Padding { insets, child } => (
             ViewKind::Padding { insets },
             vec![build_node(

@@ -43,6 +43,7 @@ impl WidgetRenderer {
             | ViewKind::Opacity { .. }
             | ViewKind::Offset { .. }
             | ViewKind::Scale { .. }
+            | ViewKind::Magnify { .. }
             | ViewKind::HoverAction { .. }
             | ViewKind::SyncScroll { .. }
             | ViewKind::AdaptiveGrid { .. }

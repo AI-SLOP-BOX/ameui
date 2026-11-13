@@ -366,6 +366,28 @@ impl Parser {
                 };
                 continue;
             }
+            if modifier == "dock" {
+                // Dock-style magnification: the subtree grows as the pointer
+                // approaches its center, like the macOS Dock. Signature:
+                //   .dock(max_scale: Float, radius: Float)
+                // `max_scale` is the zoomed size at the pointer position;
+                // `radius` is the proximity falloff radius around the node.
+                self.expect_symbol('(')?;
+                self.expect_keyword("max_scale")?;
+                self.expect_symbol(':')?;
+                let max_scale = self.parse_expression()?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("radius")?;
+                self.expect_symbol(':')?;
+                let radius = self.parse_expression()?;
+                self.expect_symbol(')')?;
+                widget = Widget::Magnify {
+                    max_scale,
+                    radius,
+                    child: Box::new(widget),
+                };
+                continue;
+            }
             self.expect_symbol('(')?;
             match modifier.as_str() {
                 "italic" | "underline" => {

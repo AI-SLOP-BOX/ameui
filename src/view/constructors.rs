@@ -430,6 +430,17 @@ impl View {
         OpacityView::new(opacity, self)
     }
 
+    /// Continuously magnifies the subtree based on pointer proximity.
+    /// `max_scale` is the scale at the pointer position and `radius` is the
+    /// falloff radius (measured in logical pixels from the node center).
+    pub fn dock(self, max_scale: f32, radius: f32) -> Self {
+        Self::Magnify {
+            max_scale,
+            radius,
+            child: Box::new(self),
+        }
+    }
+
     /// Scales this subtree around its center while leaving sibling layout unchanged.
     pub fn scale(self, factor: f32) -> Self {
         Self::Scale {
