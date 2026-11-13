@@ -64,6 +64,8 @@ impl<A: App> AmeApplication<A> {
             surface: None,
             accesskit_adapter: None,
             event_loop_proxy: None,
+            #[cfg(target_os = "macos")]
+            stylus_monitor: None,
             app_event_sender_ready: false,
             accessibility_active: false,
             accessibility_window_title: String::new(),
@@ -335,5 +337,3 @@ impl<A: App> AmeApplication<A> {
         Ok(())
     }
 }
-
-

@@ -1,5 +1,6 @@
 use super::*;
 
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
 pub(crate) struct SystemClipboard(arboard::Clipboard);
 
 #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
@@ -54,7 +55,6 @@ pub(crate) enum ClipboardCommand {
     Paste,
 }
 
-
 pub(crate) fn clipboard_command(
     key: &str,
     modifiers: KeyModifiers,
@@ -70,5 +70,3 @@ pub(crate) fn clipboard_command(
         _ => None,
     }
 }
-
-

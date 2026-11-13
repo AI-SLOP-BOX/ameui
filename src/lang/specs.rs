@@ -372,5 +372,3 @@ pub(crate) struct Shortcut {
     pub modifiers: ShortcutModifiers,
     pub action: String,
 }
-
-

@@ -1,3 +1,6 @@
+// Renderer phase helpers receive explicit per-frame context from their caller.
+#![allow(clippy::too_many_arguments)]
+
 use super::*;
 
 fn card_hover_color(value: Option<&str>) -> Option<Color> {

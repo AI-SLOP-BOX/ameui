@@ -64,22 +64,22 @@ fn insert_record_binding_paths(
 #[path = "parser/lexer.rs"]
 mod lexer;
 use lexer::*;
-#[path = "parser/declarations.rs"]
-mod declarations;
 #[path = "parser/actions.rs"]
 mod actions;
+#[path = "parser/app_config.rs"]
+mod app_config;
+#[path = "parser/declarations.rs"]
+mod declarations;
 #[path = "parser/expressions.rs"]
 mod expressions;
 #[path = "parser/modifiers.rs"]
 mod modifiers;
-#[path = "parser/widgets.rs"]
-mod widgets;
 #[path = "parser/reader.rs"]
 mod reader;
 #[path = "parser/validation.rs"]
 mod validation;
-#[path = "parser/app_config.rs"]
-mod app_config;
+#[path = "parser/widgets.rs"]
+mod widgets;
 pub(crate) use validation::*;
 
 struct Parser {
@@ -220,7 +220,7 @@ impl Parser {
         })
     }
 
-    fn new(source_name: String, tokens: Vec<Token>) -> Self {
+    pub(crate) fn new(source_name: String, tokens: Vec<Token>) -> Self {
         Self {
             source_name,
             tokens,
@@ -581,7 +581,12 @@ impl Parser {
                         translation_locale_binding: &mut translation_locale_binding,
                         translation_fallback_locale: &mut translation_fallback_locale,
                     };
-                    if !self.parse_app_config_declaration(declaration.as_str(), &mut config_ctx, line, column)? {
+                    if !self.parse_app_config_declaration(
+                        declaration.as_str(),
+                        &mut config_ctx,
+                        line,
+                        column,
+                    )? {
                         return Err(self.error_at(
                             line,
                             column,
@@ -669,7 +674,7 @@ impl Parser {
                 continue;
             };
             for key_field in key_fields {
-                super::validate_virtual_list_keys(&items, key_field).map_err(|message| {
+                super::validate_virtual_list_keys(items, key_field).map_err(|message| {
                     self.validation_error(format!("binding `{collection}`: {message}"))
                 })?;
             }

@@ -198,7 +198,12 @@ impl Parser {
         self.error_here(message)
     }
 
-    pub(super) fn error_at(&self, line: usize, column: usize, message: impl Into<String>) -> Diagnostic {
+    pub(super) fn error_at(
+        &self,
+        line: usize,
+        column: usize,
+        message: impl Into<String>,
+    ) -> Diagnostic {
         Diagnostic {
             source: self.source_name.clone(),
             line,

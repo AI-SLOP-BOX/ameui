@@ -117,7 +117,6 @@ impl AccordionView {
     }
 }
 
-
 /// A compact status pill for counts, labels, and states.
 pub struct BadgeView {
     pub(crate) text: String,
@@ -517,5 +516,3 @@ impl From<ButtonView> for View {
         Self::Button(button)
     }
 }
-
-

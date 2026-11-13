@@ -1,0 +1,437 @@
+use super::*;
+
+use super::canvas_text::{
+    canvas_text_system, elide_canvas_text_with_overflow, measure_canvas_text, rasterize_canvas_text,
+};
+
+/// Logical-pixel geometry for a host-rendered canvas slot.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CanvasBounds {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+    pub clip_x: f32,
+    pub clip_y: f32,
+    pub clip_width: f32,
+    pub clip_height: f32,
+    pub scale_factor: f32,
+}
+
+/// A GPU texture registered with one Vello renderer for Canvas use.
+/// The source texture is copied GPU-to-GPU into that renderer's atlas when sampled.
+#[derive(Debug)]
+pub struct CanvasTexture {
+    image: vello::peniko::ImageData,
+}
+
+impl CanvasTexture {
+    /// Dimensions of the registered texture in physical pixels.
+    pub fn size(&self) -> (u32, u32) {
+        (self.image.width, self.image.height)
+    }
+
+    /// The Vello image resource to draw into the scene.
+    pub fn image_data(&self) -> &vello::peniko::ImageData {
+        &self.image
+    }
+}
+
+/// Vertical placement of a text line box inside a host canvas rectangle,
+/// used by `CanvasContext::draw_text_in_rect`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CanvasTextVAlign {
+    /// The line box's top edge sits at the rectangle's top (draw_text behavior).
+    #[default]
+    Top,
+    /// The line box is centered in the rectangle.
+    Center,
+    /// The line box's bottom edge sits at the rectangle's bottom.
+    Bottom,
+}
+
+/// GPU access available while an application records a Canvas slot.
+/// Textures must be created from this context's device to share the renderer.
+pub struct CanvasContext<'a> {
+    device: &'a vello::wgpu::Device,
+    queue: &'a vello::wgpu::Queue,
+    engine: &'a mut crate::core::engine::Engine,
+    theme: &'a crate::theme::Theme,
+    texture_draws: Cell<usize>,
+    texture_bytes_referenced: Cell<usize>,
+}
+
+impl<'a> CanvasContext<'a> {
+    /// Build a canvas context for a custom renderer using its own Vello engine.
+    pub fn new(
+        device: &'a vello::wgpu::Device,
+        queue: &'a vello::wgpu::Queue,
+        engine: &'a mut crate::core::engine::Engine,
+        theme: &'a crate::theme::Theme,
+        app_fonts: &[&[u8]],
+    ) -> Self {
+        canvas_text_system()
+            .lock()
+            .expect("canvas text system lock must not be poisoned")
+            .ensure_fonts(app_fonts);
+        Self {
+            device,
+            queue,
+            engine,
+            theme,
+            texture_draws: Cell::new(0),
+            texture_bytes_referenced: Cell::new(0),
+        }
+    }
+
+    /// The theme Ame is currently painting with, so host canvases can follow
+    /// accent and surface colors instead of hard-coding RGB values.
+    pub fn theme(&self) -> &crate::theme::Theme {
+        self.theme
+    }
+
+    /// Measures a single-line text run in logical pixels at this canvas slot's
+    /// scale factor. Returns `(width, height)` where height covers the full
+    /// line box (about 1.35× the font size, matching built-in text). Pass the
+    /// same `family` as `draw_text` so measurement matches the painted glyphs.
+    pub fn measure_text(
+        &self,
+        text: &str,
+        font_size: f32,
+        bounds: &CanvasBounds,
+        family: Option<&str>,
+    ) -> (f32, f32) {
+        let scale = f64::from(bounds.scale_factor).max(0.1) as f32;
+        let (width_px, height_px) = measure_canvas_text(text, (font_size * scale).max(1.0), family);
+        (width_px as f32 / scale, height_px as f32 / scale)
+    }
+
+    /// Elides `text` with a trailing `…` so it fits `max_width` logical
+    /// pixels at `font_size`, measured with the same font `draw_text` uses.
+    /// Returns the text unchanged when it fits, an empty string for
+    /// non-positive widths, and at least `…` when nothing else fits.
+    pub fn elide_text(
+        &self,
+        text: &str,
+        max_width: f32,
+        font_size: f32,
+        bounds: &CanvasBounds,
+        family: Option<&str>,
+    ) -> String {
+        self.elide_text_with_overflow(
+            text,
+            max_width,
+            font_size,
+            bounds,
+            family,
+            crate::view::TextOverflow::Ellipsis,
+        )
+    }
+
+    pub fn elide_text_with_overflow(
+        &self,
+        text: &str,
+        max_width: f32,
+        font_size: f32,
+        bounds: &CanvasBounds,
+        family: Option<&str>,
+        overflow: crate::view::TextOverflow,
+    ) -> String {
+        let scale = f64::from(bounds.scale_factor).max(0.1) as f32;
+        elide_canvas_text_with_overflow(
+            text,
+            max_width * scale,
+            (font_size * scale).max(1.0),
+            family,
+            overflow,
+        )
+    }
+
+    /// Draws a single-line text run into a Canvas scene at logical canvas
+    /// coordinates. `x`/`y` place the top-left of the line box; `font_size`
+    /// is in logical pixels. Glyphs rasterize at the slot's scale factor so
+    /// they stay crisp on HiDPI, and the renderer's slot clip already bounds
+    /// the output. Pass `family: None` for the default UI font.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_text(
+        &self,
+        scene: &mut vello::Scene,
+        bounds: &CanvasBounds,
+        text: &str,
+        x: f64,
+        y: f64,
+        font_size: f32,
+        color: vello::peniko::Color,
+        family: Option<&str>,
+    ) {
+        let scale = f64::from(bounds.scale_factor).max(0.1);
+        let physical_size = (font_size * scale as f32).max(1.0);
+        let rgba = color.to_rgba8().to_u8_array();
+        let Some((width_px, height_px, pixels)) =
+            rasterize_canvas_text(text, physical_size, rgba, family)
+        else {
+            return;
+        };
+        let image = ImageData {
+            data: Blob::new(Arc::new(pixels.into_boxed_slice())),
+            format: ImageFormat::Rgba8,
+            alpha_type: ImageAlphaType::Alpha,
+            width: width_px,
+            height: height_px,
+        };
+        let transform =
+            vello::kurbo::Affine::translate((x, y)) * vello::kurbo::Affine::scale(1.0 / scale);
+        scene.draw_image(&vello::peniko::ImageBrush::new(image), transform);
+    }
+
+    /// Draws a single-line text run inside a logical rectangle: the text is
+    /// elided with `…` to fit `width`, and the line box is aligned vertically
+    /// within `height` per `valign`. This is the clip-name/label primitive —
+    /// hosts no longer need to hand-compute ellipses or baseline offsets.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_text_in_rect(
+        &self,
+        scene: &mut vello::Scene,
+        bounds: &CanvasBounds,
+        text: &str,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        font_size: f32,
+        color: vello::peniko::Color,
+        family: Option<&str>,
+        valign: CanvasTextVAlign,
+    ) {
+        self.draw_text_in_rect_with_overflow(
+            scene,
+            bounds,
+            text,
+            x,
+            y,
+            width,
+            height,
+            font_size,
+            color,
+            family,
+            valign,
+            crate::view::TextOverflow::Ellipsis,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_text_in_rect_with_overflow(
+        &self,
+        scene: &mut vello::Scene,
+        bounds: &CanvasBounds,
+        text: &str,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        font_size: f32,
+        color: vello::peniko::Color,
+        family: Option<&str>,
+        valign: CanvasTextVAlign,
+        overflow: crate::view::TextOverflow,
+    ) {
+        let elided =
+            self.elide_text_with_overflow(text, width as f32, font_size, bounds, family, overflow);
+        if elided.is_empty() {
+            return;
+        }
+        let line_height = f64::from(self.measure_text(&elided, font_size, bounds, family).1);
+        let offset_y = match valign {
+            CanvasTextVAlign::Top => 0.0,
+            CanvasTextVAlign::Center => (height - line_height) / 2.0,
+            CanvasTextVAlign::Bottom => height - line_height,
+        };
+        self.draw_text(
+            scene,
+            bounds,
+            &elided,
+            x,
+            y + offset_y,
+            font_size,
+            color,
+            family,
+        );
+    }
+
+    /// Draws a text caret line inside a Canvas scene at logical coordinates.
+    pub fn draw_caret(
+        &self,
+        scene: &mut vello::Scene,
+        caret: CanvasCaret,
+        color: vello::peniko::Color,
+    ) {
+        let rect = vello::kurbo::Rect::new(
+            caret.x,
+            caret.y,
+            caret.x + caret.width.max(1.0),
+            caret.y + caret.height.max(1.0),
+        );
+        scene.fill(
+            vello::peniko::Fill::NonZero,
+            vello::kurbo::Affine::IDENTITY,
+            color,
+            None,
+            &rect,
+        );
+    }
+
+    /// The same device used by Ame and Vello for this window.
+    pub fn device(&self) -> &vello::wgpu::Device {
+        self.device
+    }
+
+    /// The same queue used by Ame and Vello for this window.
+    pub fn queue(&self) -> &vello::wgpu::Queue {
+        self.queue
+    }
+
+    /// Register a rendered texture for use by this Vello renderer.
+    pub fn register_texture(
+        &mut self,
+        texture: vello::wgpu::Texture,
+    ) -> Result<CanvasTexture, String> {
+        self.engine
+            .register_canvas_texture(texture)
+            .map(|image| CanvasTexture { image })
+    }
+
+    /// Replace a registered image's backing texture and return its prior
+    /// texture for reuse. The dimensions and format must stay the same.
+    pub fn replace_texture(
+        &mut self,
+        handle: &CanvasTexture,
+        texture: vello::wgpu::Texture,
+    ) -> Result<vello::wgpu::Texture, String> {
+        self.engine.replace_canvas_texture(&handle.image, texture)
+    }
+
+    /// Creates a 2D texture configured specifically for offscreen rendering and Canvas composition.
+    ///
+    /// The texture format is `Rgba8Unorm` and usages include `COPY_SRC`, `RENDER_ATTACHMENT`,
+    /// and `TEXTURE_BINDING` plus any additional requested usages.
+    pub fn create_render_target(
+        &self,
+        width: u32,
+        height: u32,
+        label: Option<&str>,
+        extra_usages: vello::wgpu::TextureUsages,
+    ) -> vello::wgpu::Texture {
+        let usage = vello::wgpu::TextureUsages::COPY_SRC
+            | vello::wgpu::TextureUsages::RENDER_ATTACHMENT
+            | vello::wgpu::TextureUsages::TEXTURE_BINDING
+            | extra_usages;
+        self.device.create_texture(&vello::wgpu::TextureDescriptor {
+            label,
+            size: vello::wgpu::Extent3d {
+                width: width.max(1),
+                height: height.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: vello::wgpu::TextureDimension::D2,
+            format: vello::wgpu::TextureFormat::Rgba8Unorm,
+            usage,
+            view_formats: &[],
+        })
+    }
+
+    /// Synchronizes a managed render target texture and its CanvasTexture handle across resizes.
+    ///
+    /// If the existing texture matches the requested `(width, height)`, this reuses it without reallocating.
+    /// If the size changed (or if uninitialized), it reallocates with the correct flags, unregisters the old handle,
+    /// and registers the new texture.
+    pub fn sync_render_target<'b>(
+        &mut self,
+        target: &'b mut Option<(vello::wgpu::Texture, CanvasTexture)>,
+        width: u32,
+        height: u32,
+        label: Option<&str>,
+        extra_usages: vello::wgpu::TextureUsages,
+    ) -> Result<(&'b vello::wgpu::Texture, &'b CanvasTexture), String> {
+        let width = width.max(1);
+        let height = height.max(1);
+        let needs_recreate = match target.as_ref() {
+            Some((texture, handle)) => {
+                texture.width() != width
+                    || texture.height() != height
+                    || handle.size() != (width, height)
+            }
+            None => true,
+        };
+
+        if needs_recreate {
+            if let Some((_, old_handle)) = target.take() {
+                self.unregister_texture(old_handle);
+            }
+            let texture = self.create_render_target(width, height, label, extra_usages);
+            let handle = self.register_texture(texture)?;
+            let new_texture = self.create_render_target(width, height, label, extra_usages);
+            // Replace the backing texture so we have a standalone Texture handle for rendering
+            let prior_texture = self.replace_texture(&handle, new_texture)?;
+            *target = Some((prior_texture, handle));
+        }
+
+        let (texture, handle) = target
+            .as_ref()
+            .ok_or_else(|| "render target failed to initialize".to_owned())?;
+        Ok((texture, handle))
+    }
+
+    /// Unregister an image and release its current GPU texture.
+    pub fn unregister_texture(&mut self, handle: CanvasTexture) {
+        self.engine.unregister_canvas_texture(handle.image);
+    }
+
+    /// Draw a registered texture stretched to the logical canvas bounds.
+    /// The renderer already clips this call to the slot and its ancestor clips.
+    pub fn draw_texture(
+        &self,
+        scene: &mut vello::Scene,
+        handle: &CanvasTexture,
+        bounds: CanvasBounds,
+    ) {
+        let (pixel_width, pixel_height) = handle.size();
+        if pixel_width == 0
+            || pixel_height == 0
+            || !bounds.x.is_finite()
+            || !bounds.y.is_finite()
+            || !bounds.width.is_finite()
+            || !bounds.height.is_finite()
+            || bounds.width <= 0.0
+            || bounds.height <= 0.0
+        {
+            return;
+        }
+        self.texture_draws
+            .set(self.texture_draws.get().saturating_add(1));
+        self.texture_bytes_referenced.set(
+            self.texture_bytes_referenced.get().saturating_add(
+                (pixel_width as usize)
+                    .saturating_mul(pixel_height as usize)
+                    .saturating_mul(4),
+            ),
+        );
+        let transform = vello::kurbo::Affine::translate((f64::from(bounds.x), f64::from(bounds.y)))
+            * vello::kurbo::Affine::scale_non_uniform(
+                f64::from(bounds.width) / f64::from(pixel_width),
+                f64::from(bounds.height) / f64::from(pixel_height),
+            );
+        scene.draw_image(
+            &vello::peniko::ImageBrush::new(handle.image.clone()),
+            transform,
+        );
+    }
+
+    pub(crate) fn texture_usage(&self) -> (usize, usize) {
+        (
+            self.texture_draws.get(),
+            self.texture_bytes_referenced.get(),
+        )
+    }
+}

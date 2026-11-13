@@ -26,11 +26,12 @@ pub mod widgets;
 pub use app::{
     AppEventSender, CacheMetrics, CanvasBounds, CanvasCaret, CanvasContext, CanvasGestureEvent,
     CanvasGestureKind, CanvasImeEvent, CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent,
-    CanvasPointerKind, CanvasPointerPhase, CanvasScrollEvent, CanvasTextVAlign, CanvasTexture,
-    FrameMetrics, NativeMenu, NativeMenuItem, SystemTrayConfig, TrayMenuItem,
+    CanvasPointerKind, CanvasPointerPhase, CanvasPointerSample, CanvasScrollEvent,
+    CanvasTextVAlign, CanvasTexture, FrameMetrics, NativeMenu, NativeMenuItem, SystemTrayConfig,
+    TrayMenuItem,
 };
 pub use clipboard::{Clipboard, ClipboardImage};
-pub use event::{KeyModifiers, Shortcut};
+pub use event::{KeyModifiers, Shortcut, StylusPointerPhase};
 pub use font::{FontFaceSpec, FontProfile, FontRegistrationError, FontRegistry, FontScript};
 pub use platform::{
     FileDialogFilter, MessageDialogButtons, MessageDialogLevel, NativeFileDialog,

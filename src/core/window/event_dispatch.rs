@@ -7,6 +7,7 @@ impl<A: App> AmeApplication<A> {
             AmeEvent::PointerMoved { .. }
                 | AmeEvent::PointerDown { .. }
                 | AmeEvent::PointerUp { .. }
+                | AmeEvent::StylusPointer { .. }
         );
         if !self.profile_pointer_dispatch || !is_pointer {
             self.handle_ame_event_inner(event_loop, event);
@@ -20,7 +21,11 @@ impl<A: App> AmeApplication<A> {
             .record(started.elapsed().as_secs_f64() * 1000.0);
     }
 
-    pub(crate) fn handle_ame_event_inner(&mut self, event_loop: &ActiveEventLoop, event: &AmeEvent) {
+    pub(crate) fn handle_ame_event_inner(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        event: &AmeEvent,
+    ) {
         if !matches!(event, AmeEvent::RedrawRequested) {
             // Any intervening input/state event must rebuild the app view;
             // a pending canvas tick may not hide newly changed UI state.
@@ -32,9 +37,18 @@ impl<A: App> AmeApplication<A> {
         // space and none of the retained widgets changed.
         if !matches!(
             event,
-            AmeEvent::RedrawRequested | AmeEvent::PointerMoved { .. } | AmeEvent::PointerLeft
+            AmeEvent::RedrawRequested
+                | AmeEvent::PointerMoved { .. }
+                | AmeEvent::StylusPointer {
+                    phase: crate::event::StylusPointerPhase::Moved,
+                    ..
+                }
+                | AmeEvent::PointerLeft
         ) {
             self.widgets.invalidate_paint_cache();
+        }
+        if let AmeEvent::StylusPointer { x, y, .. } = event {
+            self.pointer_position = Some((*x, *y));
         }
         if let AmeEvent::Key { key, pressed, .. } = event
             && key == "Named(Space)"
@@ -81,6 +95,37 @@ impl<A: App> AmeApplication<A> {
         if self.dispatch_canvas_pointer(event) {
             return;
         }
+        if let AmeEvent::StylusPointer {
+            phase,
+            x,
+            y,
+            button,
+            ..
+        } = event
+        {
+            // Pen input must remain a first-class pointer outside Canvas slots
+            // too, so normal controls still receive clicks and hover updates.
+            let pointer_event = match phase {
+                crate::event::StylusPointerPhase::Moved => {
+                    Some(AmeEvent::PointerMoved { x: *x, y: *y })
+                }
+                crate::event::StylusPointerPhase::Down => Some(AmeEvent::PointerDown {
+                    button: button.unwrap_or(crate::event::PointerButton::Primary),
+                    x: *x,
+                    y: *y,
+                }),
+                crate::event::StylusPointerPhase::Up => Some(AmeEvent::PointerUp {
+                    button: button.unwrap_or(crate::event::PointerButton::Primary),
+                    x: *x,
+                    y: *y,
+                }),
+                crate::event::StylusPointerPhase::Cancelled => None,
+            };
+            if let Some(pointer_event) = pointer_event {
+                self.handle_ame_event(event_loop, &pointer_event);
+            }
+            return;
+        }
         if self.dispatch_canvas_gesture(event) {
             return;
         }
@@ -90,6 +135,7 @@ impl<A: App> AmeApplication<A> {
                 phase,
                 x,
                 y,
+                ..
             } => match phase {
                 crate::event::TouchPhase::Started => self.handle_ame_event(
                     event_loop,

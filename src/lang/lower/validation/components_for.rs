@@ -1,3 +1,6 @@
+// Keep the shared validation context explicit at this module boundary.
+#![allow(clippy::too_many_arguments)]
+
 use super::*;
 
 pub(super) fn validate_components_and_loops(

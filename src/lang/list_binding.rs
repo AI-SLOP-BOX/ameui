@@ -559,7 +559,10 @@ pub(crate) fn validate_virtual_list_keys(items: &[Value], key_field: &str) -> Re
     Ok(())
 }
 
-pub(crate) fn collect_virtual_list_key_fields(widget: &Widget, output: &mut HashMap<String, Vec<String>>) {
+pub(crate) fn collect_virtual_list_key_fields(
+    widget: &Widget,
+    output: &mut HashMap<String, Vec<String>>,
+) {
     if let Widget::VirtualList {
         collection,
         key_field,
@@ -771,4 +774,3 @@ impl<S: StateLookup + ?Sized> StateLookup for RecordScope<'_, S> {
         )
     }
 }
-

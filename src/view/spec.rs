@@ -490,5 +490,3 @@ pub enum ImageFit {
     /// Fill the frame exactly, allowing the image aspect ratio to change.
     Fill,
 }
-
-

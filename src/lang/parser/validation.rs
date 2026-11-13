@@ -1,5 +1,8 @@
 //! Semantic validation and diagnostic recovery helpers for the Ame parser.
 
+// Keep parser validation inputs explicit across the extracted validator module.
+#![allow(clippy::too_many_arguments)]
+
 use super::*;
 
 impl Parser {
@@ -104,7 +107,6 @@ impl Parser {
         nested
     }
 }
-
 
 pub(super) fn diagnostics_into_primary(mut diagnostics: Vec<Diagnostic>) -> Option<Diagnostic> {
     if diagnostics.is_empty() {
@@ -289,7 +291,6 @@ pub(super) fn widget_templates(widget: &Widget) -> Vec<&str> {
     }
     templates
 }
-
 
 impl Parser {
     pub(super) fn validate_actions_and_assignments(

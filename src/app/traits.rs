@@ -1,0 +1,373 @@
+use super::*;
+
+pub trait App {
+    /// Called when Ame can deliver messages from background work to this app.
+    fn on_event_loop_ready(&mut self, _sender: AppEventSender) {}
+
+    /// Use the full viewport for app content instead of reserving Ame's
+    /// standard desktop chrome insets. This is intended for custom-chrome and
+    /// edge-to-edge window designs; native window decorations remain owned by
+    /// the host window configuration.
+    fn full_bleed_layout(&self) -> bool {
+        false
+    }
+
+    /// Insets the drawable content away from native occlusions such as a
+    /// display cutout, home indicator, or visible software keyboard. Values
+    /// are logical pixels. Mobile hosts should update this as the OS changes
+    /// the safe area or keyboard frame; desktop apps normally use zero.
+    fn viewport_insets(&self) -> crate::view::EdgeInsets {
+        crate::view::EdgeInsets::default()
+    }
+
+    /// Choose semantic colors for Ame's built-in widgets.
+    fn theme(&self) -> Theme {
+        Theme::default()
+    }
+
+    /// Primary font family used by Ame's built-in widgets.
+    /// When `None`, the default system font for the current OS is used
+    /// (e.g. "Hiragino Sans" on macOS, "Yu Gothic UI" on Windows, "Noto Sans CJK JP" on Linux).
+    fn font_family(&self) -> Option<&str> {
+        None
+    }
+
+    /// Font files owned by the app and registered before the first frame.
+    /// Return the borrowed bytes from a [`crate::FontRegistry`] stored on the
+    /// app; the renderer copies them into its font database during startup.
+    fn font_data(&self) -> Vec<&[u8]> {
+        Vec::new()
+    }
+
+    /// Script-aware font selection for text shaping. Ame apps can declare this
+    /// profile in an imported `fonts.ame` file; native apps may build it directly.
+    fn font_profile(&self) -> Option<&crate::font::FontProfile> {
+        None
+    }
+
+    /// Choose the initial title and size of the native window.
+    fn window_config(&self) -> WindowConfig {
+        WindowConfig::default()
+    }
+
+    /// Return whether the current document has unsaved changes. The native
+    /// title gains a trailing `*` while this is true; apps still own saving and
+    /// close-confirmation policy.
+    fn window_modified(&self) -> bool {
+        false
+    }
+
+    /// Describe native menu-bar groups. Currently installed on macOS and
+    /// Windows; Linux requires a GTK-backed host window and is reported as
+    /// unsupported by this winit backend.
+    fn native_menus(&self) -> Vec<NativeMenu> {
+        Vec::new()
+    }
+
+    /// Handle a command selected from the native menu bar.
+    fn on_native_menu_action(&mut self, _id: &str) {}
+
+    /// Configure an optional desktop system-tray icon. The icon is built on
+    /// the native event-loop thread and remains alive until the application
+    /// exits. Linux availability depends on a StatusNotifier-compatible host.
+    fn system_tray(&self) -> Option<SystemTrayConfig> {
+        None
+    }
+
+    /// Keep the process alive and hide the main window when the user closes it,
+    /// provided a system-tray icon was successfully configured.
+    fn close_to_tray(&self) -> bool {
+        false
+    }
+
+    /// Called when the tray icon is activated. The default runtime behavior
+    /// also shows, focuses, and redraws the main window.
+    fn on_tray_icon_activated(&mut self) {}
+
+    /// Handle a command selected from the system-tray menu.
+    fn on_tray_menu_action(&mut self, _id: &str) {}
+
+    /// Return `true` after an app action requests a graceful event-loop exit.
+    /// This is checked after every native input event, so a confirmation UI
+    /// can veto a close request and later exit after the user chooses discard.
+    fn exit_requested(&self) -> bool {
+        false
+    }
+
+    /// Decide whether a native close request should immediately end the app.
+    /// Return `false` to keep the window alive, for example while showing an
+    /// unsaved-changes dialog. A later action can request exit via
+    /// [`App::exit_requested`].
+    fn on_close_requested(&mut self) -> bool {
+        true
+    }
+
+    /// Tune scroll feel for this app. The default profile follows the current
+    /// desktop OS; applications may adjust it without making the view tree
+    /// platform-specific.
+    fn scroll_physics(&self) -> crate::platform::ScrollPhysics {
+        crate::platform::ScrollPhysics::current()
+    }
+
+    /// Maximum width for centered app content. Return `None` for workspaces
+    /// such as editors that need to use the full native window width.
+    fn content_max_width(&self) -> Option<f32> {
+        Some(1240.0)
+    }
+
+    /// Opt into periodic frames while the app has animated host-rendered
+    /// canvas content. Ame reuses the last UI tree for these frames, so this
+    /// does not call `view()` or revalidate bindings. Return `None` when idle;
+    /// intervals below 8 ms are clamped to protect the event loop.
+    fn canvas_frame_interval(&self) -> Option<Duration> {
+        None
+    }
+
+    /// Called for every supported normalized window or input event.
+    fn on_event(&mut self, _event: &AmeEvent) {}
+
+    /// Handle an app-wide key binding before widget keyboard navigation.
+    /// The window layer calls this only for a fresh key press when no text
+    /// editor owns focus and IME composition is inactive.
+    fn on_shortcut(&mut self, _key: &str, _modifiers: crate::event::KeyModifiers) -> bool {
+        false
+    }
+
+    /// Whether printable key presses should be preserved as key events while
+    /// no text editor is focused, so app-wide shortcuts can receive them.
+    fn has_global_shortcuts(&self) -> bool {
+        false
+    }
+
+    /// Preserve raw key presses for a temporary app-owned key capture, even if
+    /// a text control still has focus. The capture must consume those keys.
+    fn captures_keyboard_input(&self) -> bool {
+        false
+    }
+
+    /// Handle an active managed internal drag that was released without
+    /// hitting any drop target. Coordinates are physical desktop pixels. Apps
+    /// can use this for actions such as detaching a dock tab into a new window.
+    fn on_internal_drop_released_outside(
+        &mut self,
+        _payload: &str,
+        _desktop_x: i32,
+        _desktop_y: i32,
+    ) {
+    }
+
+    /// Receives the app's background task manager once the native event loop
+    /// is ready. Hosts can spawn scoped work here and connect results to
+    /// bindings through [`crate::lang::AmeRuntime::bind_task_result`].
+    fn on_task_manager_ready(&mut self, _tasks: crate::task::TaskManager) {}
+
+    /// Observe timing for each successfully presented frame. This callback is
+    /// intended for diagnostics; avoid changing UI state from it.
+    fn on_frame_metrics(&mut self, _metrics: FrameMetrics) {}
+
+    /// Draw a non-interactive diagnostics HUD over the app's rendered scene.
+    fn show_frame_metrics_overlay(&self) -> bool {
+        false
+    }
+
+    /// Draw layout bounds and hovered-node details for development previews.
+    fn show_layout_inspector_overlay(&self) -> bool {
+        false
+    }
+
+    /// Optional development error shown above the last valid preview frame.
+    /// Production apps should leave this unset.
+    fn development_error_overlay_message(&self) -> Option<&str> {
+        None
+    }
+
+    /// Describe the current UI. The runtime rebuilds this tree when a frame is requested.
+    fn view(&mut self) -> View {
+        View::VStack(Vec::new())
+    }
+
+    /// Describe the current UI with access to persistent node-scoped state.
+    fn view_with_state(&mut self, _state: &mut ViewStateStore) -> View {
+        self.view()
+    }
+
+    /// Supplies a tree produced by another frontend, such as JSON or a future
+    /// `.ui`/language binding. Returning `Some` bypasses Rust `View` lowering;
+    /// named actions are still delivered through [`AmeEvent::ActionInvoked`].
+    fn shared_view_tree(&mut self) -> Option<ViewTree> {
+        None
+    }
+
+    /// Fallible variant for frontends that can fail while producing their tree.
+    /// The window runtime uses this method so a malformed update can be reported
+    /// without unwinding through the native event loop.
+    fn try_shared_view_tree(&mut self) -> Result<Option<ViewTree>, String> {
+        Ok(self.shared_view_tree())
+    }
+
+    /// Shared-tree variant for runtimes that retain an immutable tree between
+    /// frames. Implementations can avoid rebuilding and cloning large trees
+    /// when only a redraw was requested.
+    fn try_shared_view_tree_arc(&mut self) -> Result<Option<Arc<ViewTree>>, String> {
+        self.try_shared_view_tree().map(|tree| tree.map(Arc::new))
+    }
+
+    /// Receives visible ranges requested by virtual lists in the last rendered
+    /// tree. Language runtimes can use these ranges to lower only visible rows.
+    fn set_virtual_list_ranges(&mut self, _ranges: &HashMap<String, Range<usize>>) {}
+
+    /// Supplies app-resolved image asset bytes to the renderer. Missing assets
+    /// are requested through `AmeEvent::AssetRequested` and can be added later.
+    fn asset_store(&self) -> AssetStore {
+        AssetStore::default()
+    }
+
+    /// Add custom vector content to the supplied scene.
+    ///
+    /// This escape hatch is temporary while built-in widgets are being connected
+    /// to layout and rendering. `tree` is the declarative result of `view()`.
+    fn draw(&mut self, _scene: &mut vello::Scene, _viewport: Viewport, _tree: &ViewTree) {}
+
+    /// Draw with access to state retained by each node's structural identity.
+    fn draw_with_state(
+        &mut self,
+        scene: &mut vello::Scene,
+        viewport: Viewport,
+        tree: &ViewTree,
+        _state: &mut ViewStateStore,
+    ) {
+        self.draw(scene, viewport, tree);
+    }
+
+    /// Draws host-owned content at a `Canvas("id")` node in tree order.
+    /// Ame clips the supplied scene to the visible slot bounds. The context can
+    /// register same-device `Rgba8Unorm` textures for GPU-side composition in
+    /// this Vello scene. Vello copies them into its image atlas; this avoids CPU
+    /// readback but is not zero-copy.
+    fn draw_canvas(
+        &mut self,
+        _canvas_id: &str,
+        _scene: &mut vello::Scene,
+        _bounds: CanvasBounds,
+        _context: &mut CanvasContext<'_>,
+        _viewport: Viewport,
+        _tree: &ViewTree,
+    ) {
+    }
+
+    /// Receive pointer input over a canvas. Coordinates are relative to its
+    /// logical bounds. Returning `true` consumes the event; consuming Down
+    /// captures subsequent move/up events until release or cancellation.
+    /// `Moved` is delivered for hover movement too, not only during drags.
+    fn on_canvas_pointer_event(&mut self, _canvas_id: &str, _event: CanvasPointerEvent) -> bool {
+        false
+    }
+
+    /// Receive scroll-wheel input over a canvas in slot-local logical
+    /// coordinates. Returning `true` consumes the wheel delta so underlying
+    /// scroll containers do not also scroll.
+    fn on_canvas_scroll(&mut self, _canvas_id: &str, _event: CanvasScrollEvent) -> bool {
+        false
+    }
+
+    /// Receive a native multi-touch gesture (pinch/pan/rotate) over a canvas
+    /// at the last known pointer position. Returning `true` consumes it.
+    fn on_canvas_gesture(&mut self, _canvas_id: &str, _event: CanvasGestureEvent) -> bool {
+        false
+    }
+
+    /// Notifies when a canvas acquires or loses pointer focus. Focus is
+    /// claimed by consuming a pointer Down on the canvas and is cleared when
+    /// a pointer Down lands outside every canvas slot.
+    fn on_canvas_focus_changed(&mut self, _canvas_id: &str, _focused: bool) {}
+
+    /// Receive keyboard input while a canvas holds pointer focus. Returning
+    /// `true` consumes the key so global shortcuts and focused widgets do not
+    /// also act on it.
+    fn on_canvas_key_event(&mut self, _canvas_id: &str, _event: CanvasKeyEvent) -> bool {
+        false
+    }
+
+    /// Receive IME preedit composition and committed text while a canvas
+    /// holds pointer focus. Returning `true` consumes the event.
+    fn on_canvas_ime_event(&mut self, _canvas_id: &str, _event: CanvasImeEvent) -> bool {
+        false
+    }
+
+    /// Declares the active text cursor / caret area for IME candidate window
+    /// positioning while a canvas holds pointer focus. Returning `Some((x, y, width, height))`
+    /// in slot-local logical coordinates enables system IME input and anchors the
+    /// candidate popup; returning `None` keeps standard canvas input without IME.
+    fn canvas_ime_cursor_area(&self, _canvas_id: &str) -> Option<(f64, f64, f64, f64)> {
+        None
+    }
+
+    /// Declares the cursor icon to show while the pointer hovers a canvas
+    /// slot (for example resize edges inside a timeline). Coordinates are
+    /// window-logical pixels, matching the positions delivered through
+    /// `on_canvas_pointer_event`. Returning `None` keeps the
+    /// widget-determined cursor.
+    fn canvas_cursor(
+        &self,
+        _canvas_id: &str,
+        _x: f64,
+        _y: f64,
+    ) -> Option<winit::window::CursorIcon> {
+        None
+    }
+
+    /// Declares a canvas slot's content for screen readers: one entry per
+    /// meaningful element (clip, note, marker) with canvas-local logical
+    /// bounds. Items become read-only labeled regions in the accessibility
+    /// tree under the canvas node; activation and value editing stay with the
+    /// host's own keyboard/pointer handling. Return an empty `Vec` to keep a
+    /// canvas opaque (the default).
+    fn canvas_accessibility_items(&self, _canvas_id: &str) -> Vec<CanvasAccessibilityItem> {
+        Vec::new()
+    }
+
+    /// Whether a canvas slot's recorded scene must be re-recorded this frame.
+    /// Returning `false` replays the cached scene and skips the `draw_canvas`
+    /// callback entirely, so idle canvases cost neither host CPU time nor
+    /// recording work. Ame still re-records whenever the slot's geometry or
+    /// scale factor changes. Default: `true` (redraw every frame).
+    fn canvas_scene_dirty(&self, _canvas_id: &str) -> bool {
+        true
+    }
+}
+
+/// Adapts a plain painter closure to [`CanvasSlotDispatch`] with the default
+/// always-dirty behavior, matching the pre-caching contract.
+pub struct ClosureCanvasDispatch<F> {
+    draw: F,
+}
+
+impl<F> ClosureCanvasDispatch<F> {
+    /// Wraps a painter closure; every slot is treated as dirty.
+    pub fn new(draw: F) -> Self {
+        Self { draw }
+    }
+}
+
+impl<F: FnMut(&str, &mut vello::Scene, CanvasBounds)> CanvasSlotDispatch
+    for ClosureCanvasDispatch<F>
+{
+    fn draw(&mut self, canvas_id: &str, scene: &mut vello::Scene, bounds: CanvasBounds) {
+        (self.draw)(canvas_id, scene, bounds)
+    }
+}
+
+/// Bridge between the renderer's Canvas slots and the host application.
+/// The renderer calls [`Self::scene_dirty`](Self::scene_dirty) before each
+/// slot's paint and only invokes [`Self::draw`](Self::draw) for dirty slots.
+pub trait CanvasSlotDispatch {
+    /// Record the host's content for one canvas slot into `scene`.
+    fn draw(&mut self, canvas_id: &str, scene: &mut vello::Scene, bounds: CanvasBounds);
+
+    /// Whether the slot's scene must be re-recorded this frame. Returning
+    /// `false` replays the previously recorded scene.
+    fn scene_dirty(&self, canvas_id: &str) -> bool {
+        let _ = canvas_id;
+        true
+    }
+}

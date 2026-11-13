@@ -1,7 +1,7 @@
 #[path = "lower/validation.rs"]
 mod validation;
-pub(crate) use validation::*;
 use super::*;
+pub(crate) use validation::*;
 
 const MAX_MARKDOWN_CHARACTERS: usize = 32_768;
 const MAX_MARKDOWN_SPANS: usize = 2_048;
@@ -138,23 +138,22 @@ fn parse_markdown_spans(source: &str) -> Result<Vec<TextSpan>, String> {
     Ok(spans)
 }
 
-
+#[path = "lower/widgets/collections.rs"]
+mod collections;
 #[path = "lower/widgets/containers.rs"]
 mod containers;
+#[path = "lower/widgets/dynamic.rs"]
+mod dynamic;
+#[path = "lower/widgets/inputs.rs"]
+mod inputs;
+#[path = "lower/widgets/modifiers.rs"]
+mod modifiers;
+#[path = "lower/widgets/pickers.rs"]
+mod pickers;
 #[path = "lower/widgets/text_display.rs"]
 mod text_display;
 #[path = "lower/widgets/timeline.rs"]
 mod timeline;
-#[path = "lower/widgets/pickers.rs"]
-mod pickers;
-#[path = "lower/widgets/inputs.rs"]
-mod inputs;
-#[path = "lower/widgets/dynamic.rs"]
-mod dynamic;
-#[path = "lower/widgets/collections.rs"]
-mod collections;
-#[path = "lower/widgets/modifiers.rs"]
-mod modifiers;
 #[path = "lower/widgets/virtual_list.rs"]
 mod virtual_list;
 
@@ -167,7 +166,9 @@ pub(super) fn lower_widget(
     if let Some(view) = containers::lower_containers(widget, states, components, component_stack)? {
         return Ok(view);
     }
-    if let Some(view) = text_display::lower_text_display(widget, states, components, component_stack)? {
+    if let Some(view) =
+        text_display::lower_text_display(widget, states, components, component_stack)?
+    {
         return Ok(view);
     }
     if let Some(view) = timeline::lower_timeline(widget, states, components, component_stack)? {
@@ -182,13 +183,16 @@ pub(super) fn lower_widget(
     if let Some(view) = dynamic::lower_dynamic(widget, states, components, component_stack)? {
         return Ok(view);
     }
-    if let Some(view) = collections::lower_collections(widget, states, components, component_stack)? {
+    if let Some(view) = collections::lower_collections(widget, states, components, component_stack)?
+    {
         return Ok(view);
     }
     if let Some(view) = modifiers::lower_modifiers(widget, states, components, component_stack)? {
         return Ok(view);
     }
-    if let Some(view) = virtual_list::lower_virtual_list(widget, states, components, component_stack)? {
+    if let Some(view) =
+        virtual_list::lower_virtual_list(widget, states, components, component_stack)?
+    {
         return Ok(view);
     }
     Err(format!("Unsupported or unknown widget: {widget:?}"))

@@ -500,7 +500,11 @@ impl AmeRuntime {
         Some(pending)
     }
 
-    pub(crate) fn capture_shortcut_key(&mut self, key: &str, modifiers: crate::event::KeyModifiers) -> bool {
+    pub(crate) fn capture_shortcut_key(
+        &mut self,
+        key: &str,
+        modifiers: crate::event::KeyModifiers,
+    ) -> bool {
         let key = normalize_shortcut_key(key);
         if key.eq_ignore_ascii_case("Escape") {
             if let Some(capture) = self.finish_shortcut_capture() {

@@ -335,4 +335,3 @@ impl From<TimelineView> for View {
         Self::Timeline(timeline)
     }
 }
-

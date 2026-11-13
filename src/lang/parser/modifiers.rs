@@ -30,7 +30,6 @@ fn text_role_for_decoration(widget: &Widget) -> Option<crate::view::TextRole> {
     }
 }
 
-
 use super::*;
 
 impl Parser {

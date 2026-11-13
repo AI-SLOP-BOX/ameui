@@ -391,4 +391,3 @@ fn diff_line_with_word_highlights(old_text: &str, new_text: &str) -> DiffLine {
         highlights,
     }
 }
-

@@ -1,5 +1,51 @@
 use super::*;
 
+fn normalize_touch_pressure(force: winit::event::Force) -> Option<f32> {
+    let pressure = match force {
+        winit::event::Force::Calibrated {
+            force,
+            max_possible_force,
+            ..
+        } if max_possible_force.is_finite() && max_possible_force > 0.0 => {
+            force / max_possible_force
+        }
+        winit::event::Force::Normalized(value) => value,
+        _ => return None,
+    };
+    pressure
+        .is_finite()
+        .then(|| pressure.clamp(0.0, 1.0) as f32)
+}
+
+#[cfg(test)]
+mod pressure_tests {
+    use super::normalize_touch_pressure;
+
+    #[test]
+    fn native_touch_force_is_normalized_without_inventing_missing_values() {
+        assert_eq!(
+            normalize_touch_pressure(winit::event::Force::Calibrated {
+                force: 2.0,
+                max_possible_force: 4.0,
+                altitude_angle: None,
+            }),
+            Some(0.5)
+        );
+        assert_eq!(
+            normalize_touch_pressure(winit::event::Force::Normalized(1.4)),
+            Some(1.0)
+        );
+        assert_eq!(
+            normalize_touch_pressure(winit::event::Force::Calibrated {
+                force: 2.0,
+                max_possible_force: 0.0,
+                altitude_angle: None,
+            }),
+            None
+        );
+    }
+}
+
 impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = Instant::now();
@@ -101,6 +147,16 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     }));
                 self.app_event_sender_ready = true;
             }
+            #[cfg(target_os = "macos")]
+            if self.stylus_monitor.is_none()
+                && let (Some(window), Some(proxy)) =
+                    (self.window.as_ref(), self.event_loop_proxy.clone())
+            {
+                match super::native_stylus::NativeStylusMonitor::install(window, proxy) {
+                    Ok(monitor) => self.stylus_monitor = Some(monitor),
+                    Err(error) => eprintln!("Ame UI could not enable native stylus input: {error}"),
+                }
+            }
             if self.task_manager.is_none()
                 && let Some(proxy) = self.event_loop_proxy.clone()
             {
@@ -119,6 +175,10 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         self.canvas_redraw_due = None;
         self.canvas_only_redraw = false;
         self.accesskit_adapter = None;
+        #[cfg(target_os = "macos")]
+        {
+            self.stylus_monitor = None;
+        }
         self.accessibility_active = false;
         self.widgets.set_accessibility_enabled(false);
         self.pointer_position = None;
@@ -137,7 +197,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         self.app.on_event(&AmeEvent::AppSuspended);
     }
 
-    fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: RuntimeEvent) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: RuntimeEvent) {
         self.canvas_only_redraw = false;
         match event {
             RuntimeEvent::AppMessage(message) => {
@@ -145,6 +205,40 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 if let Some(window) = &self.window {
                     window.request_redraw();
                 }
+            }
+            #[cfg(target_os = "macos")]
+            RuntimeEvent::NativeStylusPointer {
+                phase,
+                pointer_id,
+                x,
+                y,
+                button,
+                pressure,
+                tilt,
+            } => {
+                let Some(window) = self.window.as_ref() else {
+                    return;
+                };
+                let scale = window.scale_factor();
+                let height = window.inner_size().height as f64 / scale;
+                self.handle_ame_event(
+                    event_loop,
+                    &AmeEvent::StylusPointer {
+                        phase,
+                        pointer_id,
+                        x: x * scale,
+                        y: (height - y) * scale,
+                        button,
+                        pressure,
+                        tilt,
+                        coalesced_samples: vec![crate::app::CanvasPointerSample {
+                            x: x * scale,
+                            y: (height - y) * scale,
+                            pressure,
+                            tilt,
+                        }],
+                    },
+                );
             }
             RuntimeEvent::StateChanged => {
                 self.canvas_only_redraw = false;
@@ -223,7 +317,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     self.app.on_native_menu_action(&id);
                 }
                 if self.app.exit_requested() {
-                    _event_loop.exit();
+                    event_loop.exit();
                     return;
                 }
                 if let Some(window) = &self.window {
@@ -357,6 +451,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     {
                         self.active_touch = Some(ActiveTouch {
                             pointer_id: touch.id,
+                            pressure: touch.force.and_then(normalize_touch_pressure),
                             start_x: logical_x,
                             start_y: logical_y,
                             last_x: logical_x,
@@ -377,6 +472,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                             .as_mut()
                             .filter(|active| active.pointer_id == touch.id)
                         {
+                            active.pressure = touch.force.and_then(normalize_touch_pressure);
                             let previous_x = active.last_x;
                             let previous_y = active.last_y;
                             active.last_x = logical_x;
@@ -407,6 +503,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                             .as_mut()
                             .filter(|active| active.pointer_id == touch.id);
                         if let Some(active) = active {
+                            active.pressure = touch.force.and_then(normalize_touch_pressure);
                             active.move_delta_x = logical_x - active.last_x;
                             active.move_delta_y = logical_y - active.last_y;
                             active.last_x = logical_x;
@@ -432,6 +529,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                         phase,
                         x: touch.location.x,
                         y: touch.location.y,
+                        pressure: touch.force.and_then(normalize_touch_pressure),
                     };
                     Some(translated)
                 } else {
@@ -692,5 +790,3 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         self.sync_window_title();
     }
 }
-
-

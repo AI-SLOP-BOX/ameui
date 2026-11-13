@@ -1,3 +1,6 @@
+// Paint helpers receive the explicit scene and frame context they operate on.
+#![allow(clippy::too_many_arguments)]
+
 use super::*;
 use crate::layout::LayoutBox;
 

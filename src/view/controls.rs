@@ -624,5 +624,3 @@ impl From<SliderView> for View {
         Self::Slider(slider)
     }
 }
-
-

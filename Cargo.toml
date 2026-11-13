@@ -5,6 +5,25 @@ edition = "2024"
 rust-version = "1.90"
 description = "A cross-platform UI foundation built with winit, wgpu, and Vello."
 license = "MIT OR Apache-2.0"
+include = [
+    "LICENSE-*",
+    "src/**",
+    "schemas/**",
+    "examples/*.ame",
+    "examples/*.rs",
+    "examples/*.svg",
+    "examples/android_native_activity/*.md",
+    "examples/android_native_activity/*.toml",
+    "examples/android_native_activity/*.gradle.kts",
+    "examples/android_native_activity/*.properties",
+    "examples/android_native_activity/gradlew*",
+    "examples/android_native_activity/app/build.gradle.kts",
+    "examples/android_native_activity/app/src/main/AndroidManifest.xml",
+    "examples/android_native_activity/gradle/wrapper/**",
+    "examples/android_native_activity/rust/Cargo.toml.template",
+    "examples/android_native_activity/rust/src/**",
+    "tests/**",
+]
 
 [lib]
 crate-type = ["rlib", "cdylib", "staticlib"]
@@ -44,6 +63,11 @@ arboard = { version = "3.7", default-features = false, features = ["wayland-data
 objc2 = "0.5.2"
 objc2-foundation = { version = "0.2.2", features = ["NSArray", "NSData", "NSGeometry", "NSString", "NSThread"] }
 objc2-ui-kit = { version = "0.2.2", features = ["UIApplication", "UIPasteboard", "UIScreen", "UIView", "UIWindow"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.5.1"
+objc2 = "0.5.2"
+objc2-app-kit = { version = "0.2.2", features = ["NSEvent", "NSResponder", "NSView", "NSWindow", "block2"] }
 
 [target.'cfg(target_os = "android")'.dependencies]
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "android-native-activity"] }

@@ -96,6 +96,16 @@ pub(crate) enum RuntimeEvent {
     NativeMenuAction(String),
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     TrayIconActivated,
+    #[cfg(target_os = "macos")]
+    NativeStylusPointer {
+        phase: crate::event::StylusPointerPhase,
+        pointer_id: u64,
+        x: f64,
+        y: f64,
+        button: Option<crate::event::PointerButton>,
+        pressure: Option<f32>,
+        tilt: Option<[f32; 2]>,
+    },
 }
 
 impl From<AccessKitEvent> for RuntimeEvent {
@@ -109,13 +119,14 @@ pub(crate) trait ClipboardAccess {
     fn set_text(&mut self, text: String) -> Result<(), String>;
 }
 
-
 pub(crate) struct AmeApplication<A> {
     pub(crate) context: RenderContext,
     pub(crate) window: Option<Arc<Window>>,
     pub(crate) surface: Option<RenderSurface<'static>>,
     pub(crate) accesskit_adapter: Option<AccessKitAdapter>,
     pub(crate) event_loop_proxy: Option<EventLoopProxy<RuntimeEvent>>,
+    #[cfg(target_os = "macos")]
+    pub(crate) stylus_monitor: Option<native_stylus::NativeStylusMonitor>,
     pub(crate) app_event_sender_ready: bool,
     pub(crate) accessibility_active: bool,
     pub(crate) accessibility_window_title: String,
@@ -176,6 +187,7 @@ pub(crate) struct AmeApplication<A> {
 #[derive(Clone, Copy)]
 pub(crate) struct ActiveTouch {
     pub(crate) pointer_id: u64,
+    pub(crate) pressure: Option<f32>,
     pub(crate) start_x: f64,
     pub(crate) start_y: f64,
     pub(crate) last_x: f64,
@@ -248,7 +260,6 @@ pub(crate) struct CanvasClickState {
     pub(crate) count: u32,
 }
 
-
 pub(crate) fn render_failure_frame(
     context: &RenderContext,
     surface: &mut RenderSurface<'static>,
@@ -286,7 +297,9 @@ pub(crate) fn next_resize_redraw(last_frame: Option<Instant>, now: Instant) -> I
 }
 
 #[cfg(any(test, target_os = "macos", target_os = "windows", target_os = "linux"))]
-pub(crate) fn validate_system_tray_config(config: &crate::app::SystemTrayConfig) -> Result<(), String> {
+pub(crate) fn validate_system_tray_config(
+    config: &crate::app::SystemTrayConfig,
+) -> Result<(), String> {
     if config.tooltip.trim().is_empty() {
         return Err("system-tray tooltip cannot be empty".to_owned());
     }
@@ -340,7 +353,11 @@ pub(crate) fn window_attributes(config: &WindowConfig) -> WindowAttributes {
         .with_min_inner_size(LogicalSize::new(config.min_width, config.min_height))
 }
 
-pub(crate) fn to_logical_event(event: &AmeEvent, source: &WindowEvent, scale_factor: f64) -> AmeEvent {
+pub(crate) fn to_logical_event(
+    event: &AmeEvent,
+    source: &WindowEvent,
+    scale_factor: f64,
+) -> AmeEvent {
     let scale_factor = valid_scale_factor(scale_factor);
     match event {
         AmeEvent::Resized { width, height } => AmeEvent::Resized {
@@ -361,16 +378,45 @@ pub(crate) fn to_logical_event(event: &AmeEvent, source: &WindowEvent, scale_fac
             x: x / scale_factor,
             y: y / scale_factor,
         },
+        AmeEvent::StylusPointer {
+            phase,
+            pointer_id,
+            x,
+            y,
+            button,
+            pressure,
+            tilt,
+            coalesced_samples,
+        } => AmeEvent::StylusPointer {
+            phase: *phase,
+            pointer_id: *pointer_id,
+            x: x / scale_factor,
+            y: y / scale_factor,
+            button: *button,
+            pressure: *pressure,
+            tilt: *tilt,
+            coalesced_samples: coalesced_samples
+                .iter()
+                .map(|sample| crate::app::CanvasPointerSample {
+                    x: sample.x / scale_factor,
+                    y: sample.y / scale_factor,
+                    pressure: sample.pressure,
+                    tilt: sample.tilt,
+                })
+                .collect(),
+        },
         AmeEvent::Touch {
             pointer_id,
             phase,
             x,
             y,
+            pressure,
         } => AmeEvent::Touch {
             pointer_id: *pointer_id,
             phase: *phase,
             x: x / scale_factor,
             y: y / scale_factor,
+            pressure: *pressure,
         },
         AmeEvent::Scroll { delta_x, delta_y } => {
             let pixel_delta = matches!(
@@ -428,7 +474,11 @@ pub(crate) fn valid_scale_factor(scale_factor: f64) -> f64 {
     }
 }
 
-pub(crate) fn logical_size(physical_width: u32, physical_height: u32, scale_factor: f64) -> (u32, u32) {
+pub(crate) fn logical_size(
+    physical_width: u32,
+    physical_height: u32,
+    scale_factor: f64,
+) -> (u32, u32) {
     let scale_factor = valid_scale_factor(scale_factor);
     const MAX_LOGICAL_WINDOW_DIMENSION: f64 = 32_768.0;
     (
@@ -449,11 +499,14 @@ pub(crate) fn next_ime_composition_state(current: bool, event: &winit::event::Im
     }
 }
 
-pub(crate) fn should_submit_enter(key: &str, pressed: bool, repeat: bool, ime_composing: bool) -> bool {
+pub(crate) fn should_submit_enter(
+    key: &str,
+    pressed: bool,
+    repeat: bool,
+    ime_composing: bool,
+) -> bool {
     key == "Named(Enter)" && pressed && !repeat && !ime_composing
 }
-
-
 
 /// Starts the native winit event loop and displays the first Vello frame.
 pub fn run<A: App + 'static>(app: A) -> Result<(), winit::error::EventLoopError> {
@@ -540,6 +593,8 @@ mod event_dispatch;
 mod event_handler;
 mod event_keys;
 mod event_pointer;
+#[cfg(target_os = "macos")]
+mod native_stylus;
 mod pointer;
 mod touch;
 

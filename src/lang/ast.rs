@@ -233,5 +233,3 @@ pub(crate) enum DiffSource {
     Template(String),
     Expression(Expr),
 }
-
-

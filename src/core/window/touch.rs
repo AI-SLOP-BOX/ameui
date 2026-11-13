@@ -1,4 +1,3 @@
-
 /// Derives platform-neutral two-finger gestures from Android touch points.
 /// The first touch still drives the existing widget pointer path; these events
 /// are an additional app-level stream for canvases and other custom surfaces.
@@ -133,5 +132,3 @@ impl AndroidTouchGestures {
         was_active
     }
 }
-
-

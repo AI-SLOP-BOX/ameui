@@ -62,7 +62,6 @@ type TreeVisibilityCache = RefCell<HashMap<String, (u64, TreeVisibilityResult)>>
 type ForEachSelectionResult = Result<Arc<[usize]>, String>;
 type ForEachSelectionCache = RefCell<HashMap<String, (Vec<(String, u64)>, ForEachSelectionResult)>>;
 
-
 #[path = "lang/eval.rs"]
 mod eval;
 use eval::*;
@@ -226,13 +225,13 @@ pub use compile::{compile, compile_file, compile_with_edition};
 pub use diagnostic::Diagnostic;
 pub use value::Value;
 
-pub use specs::*;
 pub use diagnostic::*;
+pub use specs::*;
 // Private globs bring pub(crate) items of the submodules into the lang
 // namespace so sibling modules can reach them through `use super::*`.
 use ast::*;
+use compile::*;
+use list_binding::*;
+use runtime_app::*;
 use value::*;
 use widget::*;
-use list_binding::*;
-use compile::*;
-use runtime_app::*;

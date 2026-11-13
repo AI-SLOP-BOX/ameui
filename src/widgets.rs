@@ -506,10 +506,10 @@ pub(super) mod hit_test;
 use hit_test::*;
 #[path = "widgets/cache.rs"]
 pub(crate) mod cache;
-#[path = "widgets/target_queries.rs"]
-pub(crate) mod target_queries;
 #[path = "widgets/init.rs"]
 pub(crate) mod init;
+#[path = "widgets/target_queries.rs"]
+pub(crate) mod target_queries;
 pub(crate) use init::*;
 #[path = "widgets/timeline_interaction.rs"]
 pub(crate) mod timeline_interaction;

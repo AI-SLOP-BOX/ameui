@@ -318,7 +318,10 @@ impl crate::app::App for AmeRuntime {
     }
 }
 
-pub(crate) fn action_value_to_binding(value: &ActionValue, expected_type: Option<AmeType>) -> Option<Value> {
+pub(crate) fn action_value_to_binding(
+    value: &ActionValue,
+    expected_type: Option<AmeType>,
+) -> Option<Value> {
     match value {
         ActionValue::Text(value) => match expected_type {
             Some(AmeType::Int) => value.parse::<i64>().ok().map(Value::Int),
@@ -494,4 +497,3 @@ impl crate::app::App for PreviewApp {
             .map_err(|error| error.to_string())
     }
 }
-

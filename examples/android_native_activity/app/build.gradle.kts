@@ -19,7 +19,16 @@ android {
 }
 
 val rustManifest = rootProject.file("rust/Cargo.toml")
+val rustManifestTemplate = rootProject.file("rust/Cargo.toml.template")
 val rustOutput = layout.projectDirectory.dir("src/main/jniLibs").asFile
+
+tasks.register("prepareRustManifest") {
+    doLast {
+        if (!rustManifest.exists()) {
+            rustManifestTemplate.copyTo(rustManifest)
+        }
+    }
+}
 
 tasks.register<Exec>("buildRustAndroid") {
     group = "build"
@@ -33,6 +42,10 @@ tasks.register<Exec>("buildRustAndroid") {
         "build", "--release",
         "--manifest-path", rustManifest.absolutePath,
     )
+}
+
+tasks.named("buildRustAndroid").configure {
+    dependsOn("prepareRustManifest")
 }
 
 tasks.named("preBuild").configure {

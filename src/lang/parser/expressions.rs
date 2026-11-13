@@ -494,5 +494,4 @@ impl Parser {
             _ => Err(self.error_here("state initial value must be a literal")),
         }
     }
-
 }

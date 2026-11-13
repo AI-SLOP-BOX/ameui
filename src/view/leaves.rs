@@ -1,5 +1,5 @@
-use super::*;
 use super::builder::build_node;
+use super::*;
 
 pub(super) fn build_leaves(
     view: View,
@@ -705,10 +705,10 @@ pub(super) fn build_leaves(
                 Vec::new(),
             )
         }
-    _ => {
-        return Err(ViewBuildError::InvalidTree(
-            "layout container was not handled before leaf construction".to_owned(),
-        ));
-    }
+        _ => {
+            return Err(ViewBuildError::InvalidTree(
+                "layout container was not handled before leaf construction".to_owned(),
+            ));
+        }
     })
 }

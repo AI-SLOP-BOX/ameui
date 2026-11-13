@@ -210,4 +210,3 @@ impl<A: App> AmeApplication<A> {
         }
     }
 }
-

@@ -302,4 +302,3 @@ impl View {
         Ok(BuiltView { tree, actions })
     }
 }
-

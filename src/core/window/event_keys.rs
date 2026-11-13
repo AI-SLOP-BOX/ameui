@@ -1,7 +1,11 @@
 use super::*;
 
 impl<A: App> AmeApplication<A> {
-    pub(crate) fn dispatch_ame_event_keys(&mut self, _event_loop: &ActiveEventLoop, event: &AmeEvent) {
+    pub(crate) fn dispatch_ame_event_keys(
+        &mut self,
+        _event_loop: &ActiveEventLoop,
+        event: &AmeEvent,
+    ) {
         match event {
             AmeEvent::Key {
                 key,

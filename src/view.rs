@@ -375,12 +375,9 @@ pub enum View {
     TextArea(TextAreaView),
 }
 
-
-
 #[cfg(test)]
 #[path = "view/tests.rs"]
 mod tests;
-
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

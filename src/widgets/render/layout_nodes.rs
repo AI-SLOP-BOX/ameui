@@ -1,7 +1,7 @@
-#[path = "layout_nodes/scroll_and_frames.rs"]
-mod scroll_and_frames;
 #[path = "layout_nodes/controls.rs"]
 mod controls;
+#[path = "layout_nodes/scroll_and_frames.rs"]
+mod scroll_and_frames;
 #[path = "layout_nodes/upsert.rs"]
 mod upsert;
 
@@ -94,11 +94,16 @@ impl WidgetRenderer {
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
             }
             _ if {
-                if let Some(node_id) = self.create_scroll_or_frame_layout_node(layout, node, parent_is_horizontal)? {
+                if let Some(node_id) =
+                    self.create_scroll_or_frame_layout_node(layout, node, parent_is_horizontal)?
+                {
                     return Ok(node_id);
                 }
                 false
-            } => unreachable!(),
+            } =>
+            {
+                unreachable!()
+            }
             ViewKind::Padding { insets } => {
                 let children = node
                     .children
@@ -536,7 +541,9 @@ impl WidgetRenderer {
                 )
             }
             _ => {
-                if let Some(node_id) = self.create_control_layout_node(layout, node, parent_is_horizontal)? {
+                if let Some(node_id) =
+                    self.create_control_layout_node(layout, node, parent_is_horizontal)?
+                {
                     Ok(node_id)
                 } else {
                     let children = node
@@ -745,5 +752,4 @@ impl WidgetRenderer {
         };
         self.upsert_layout_node(layout, node, style, &[content], parent_is_horizontal)
     }
-
 }

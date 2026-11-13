@@ -579,5 +579,3 @@ pub(crate) enum Widget {
         body: Box<Widget>,
     },
 }
-
-

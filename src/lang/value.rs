@@ -59,7 +59,10 @@ pub(crate) fn set_value_at_path(value: &mut Value, path: &str, replacement: Valu
     false
 }
 
-pub(crate) fn map_value_path<'a>(values: &'a HashMap<String, Value>, name: &str) -> Option<&'a Value> {
+pub(crate) fn map_value_path<'a>(
+    values: &'a HashMap<String, Value>,
+    name: &str,
+) -> Option<&'a Value> {
     values.get(name).or_else(|| {
         let (root, path) = name.split_once('.')?;
         value_at_path(values.get(root)?, path)
@@ -421,5 +424,3 @@ pub(crate) enum ModifierKey {
     Alt,
     Super,
 }
-
-

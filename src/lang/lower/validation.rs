@@ -5,24 +5,24 @@
 
 use super::*;
 
+#[path = "validation/collections.rs"]
+mod collections;
+#[path = "validation/components_for.rs"]
+mod components_for;
 #[path = "validation/containers.rs"]
 mod containers;
 #[path = "validation/dynamic.rs"]
 mod dynamic;
-#[path = "validation/timeline.rs"]
-mod timeline;
-#[path = "validation/pickers.rs"]
-mod pickers;
-#[path = "validation/collections.rs"]
-mod collections;
-#[path = "validation/modifiers.rs"]
-mod modifiers;
-#[path = "validation/text_display.rs"]
-mod text_display;
-#[path = "validation/components_for.rs"]
-mod components_for;
 #[path = "validation/inputs.rs"]
 mod inputs;
+#[path = "validation/modifiers.rs"]
+mod modifiers;
+#[path = "validation/pickers.rs"]
+mod pickers;
+#[path = "validation/text_display.rs"]
+mod text_display;
+#[path = "validation/timeline.rs"]
+mod timeline;
 
 pub(crate) fn validate_widget(
     widget: &Widget,
@@ -37,56 +37,128 @@ pub(crate) fn validate_widget(
     collection_types: &HashMap<String, String>,
 ) -> Result<(), String> {
     if containers::validate_containers(
-        widget, state_types, actions, host_actions, host_action_types,
-        bindings, components, component_stack, records, collection_types,
+        widget,
+        state_types,
+        actions,
+        host_actions,
+        host_action_types,
+        bindings,
+        components,
+        component_stack,
+        records,
+        collection_types,
     )? {
         return Ok(());
     }
     if dynamic::validate_dynamic(
-        widget, state_types, actions, host_actions, host_action_types,
-        bindings, components, component_stack, records, collection_types,
+        widget,
+        state_types,
+        actions,
+        host_actions,
+        host_action_types,
+        bindings,
+        components,
+        component_stack,
+        records,
+        collection_types,
     )? {
         return Ok(());
     }
     if timeline::validate_timeline(
-        widget, state_types, actions, host_actions, host_action_types,
-        bindings, components, component_stack, records, collection_types,
+        widget,
+        state_types,
+        actions,
+        host_actions,
+        host_action_types,
+        bindings,
+        components,
+        component_stack,
+        records,
+        collection_types,
     )? {
         return Ok(());
     }
     if pickers::validate_pickers(
-        widget, state_types, actions, host_actions, host_action_types,
-        bindings, components, component_stack, records, collection_types,
+        widget,
+        state_types,
+        actions,
+        host_actions,
+        host_action_types,
+        bindings,
+        components,
+        component_stack,
+        records,
+        collection_types,
     )? {
         return Ok(());
     }
     if collections::validate_collections(
-        widget, state_types, actions, host_actions, host_action_types,
-        bindings, components, component_stack, records, collection_types,
+        widget,
+        state_types,
+        actions,
+        host_actions,
+        host_action_types,
+        bindings,
+        components,
+        component_stack,
+        records,
+        collection_types,
     )? {
         return Ok(());
     }
     if modifiers::validate_modifiers(
-        widget, state_types, actions, host_actions, host_action_types,
-        bindings, components, component_stack, records, collection_types,
+        widget,
+        state_types,
+        actions,
+        host_actions,
+        host_action_types,
+        bindings,
+        components,
+        component_stack,
+        records,
+        collection_types,
     )? {
         return Ok(());
     }
     if text_display::validate_text_display(
-        widget, state_types, actions, host_actions, host_action_types,
-        bindings, components, component_stack, records, collection_types,
+        widget,
+        state_types,
+        actions,
+        host_actions,
+        host_action_types,
+        bindings,
+        components,
+        component_stack,
+        records,
+        collection_types,
     )? {
         return Ok(());
     }
     if components_for::validate_components_and_loops(
-        widget, state_types, actions, host_actions, host_action_types,
-        bindings, components, component_stack, records, collection_types,
+        widget,
+        state_types,
+        actions,
+        host_actions,
+        host_action_types,
+        bindings,
+        components,
+        component_stack,
+        records,
+        collection_types,
     )? {
         return Ok(());
     }
     if inputs::validate_inputs(
-        widget, state_types, actions, host_actions, host_action_types,
-        bindings, components, component_stack, records, collection_types,
+        widget,
+        state_types,
+        actions,
+        host_actions,
+        host_action_types,
+        bindings,
+        components,
+        component_stack,
+        records,
+        collection_types,
     )? {
         return Ok(());
     }
@@ -113,4 +185,3 @@ pub(super) fn register_host_action_type(
     }
     Ok(())
 }
-

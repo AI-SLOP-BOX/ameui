@@ -456,4 +456,3 @@ impl WidgetRenderer {
         self.asset_only_invalidation = false;
     }
 }
-

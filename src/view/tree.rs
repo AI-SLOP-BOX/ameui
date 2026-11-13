@@ -83,7 +83,6 @@ impl ViewTree {
         self.validate_internal(false)
     }
 
-
     pub fn node_paths(&self) -> impl Iterator<Item = &NodePath> {
         let mut paths = Vec::new();
         let mut pending = vec![&self.root];
@@ -433,5 +432,5 @@ impl ViewTree {
             requires_full_rebuild: self.version != next.version,
             changes,
         }
-}
+    }
 }

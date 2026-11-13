@@ -88,7 +88,9 @@ impl Parser {
         Ok(profile)
     }
 
-    pub(super) fn parse_theme_block(&mut self) -> Result<(ThemeMode, crate::theme::Theme), Diagnostic> {
+    pub(super) fn parse_theme_block(
+        &mut self,
+    ) -> Result<(ThemeMode, crate::theme::Theme), Diagnostic> {
         enum Override {
             Number(String, f64),
             Color(String, String),

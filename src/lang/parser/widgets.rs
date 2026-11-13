@@ -2,18 +2,18 @@
 
 use super::*;
 
-#[path = "widgets/layout.rs"]
-mod layout;
-#[path = "widgets/scroll.rs"]
-mod scroll;
-#[path = "widgets/inputs.rs"]
-mod inputs;
-#[path = "widgets/display.rs"]
-mod display;
 #[path = "widgets/control_flow.rs"]
 mod control_flow;
 #[path = "widgets/data.rs"]
 mod data;
+#[path = "widgets/display.rs"]
+mod display;
+#[path = "widgets/inputs.rs"]
+mod inputs;
+#[path = "widgets/layout.rs"]
+mod layout;
+#[path = "widgets/scroll.rs"]
+mod scroll;
 
 impl Parser {
     pub(super) fn parse_widget_primary(&mut self) -> Result<Widget, Diagnostic> {
@@ -101,7 +101,9 @@ impl Parser {
         self.parse_widget_block_children_after_open()
     }
 
-    pub(super) fn parse_widget_block_children_after_open(&mut self) -> Result<Vec<Widget>, Diagnostic> {
+    pub(super) fn parse_widget_block_children_after_open(
+        &mut self,
+    ) -> Result<Vec<Widget>, Diagnostic> {
         let mut children = Vec::new();
         while !self.at_symbol('}') {
             children.push(self.parse_widget()?);
@@ -119,5 +121,4 @@ impl Parser {
         self.expect_symbol('}')?;
         Ok(children)
     }
-
 }

@@ -1,5 +1,5 @@
+use super::clipboard::{ClipboardCommand, SystemClipboard, clipboard_command};
 use super::*;
-use super::clipboard::{clipboard_command, ClipboardCommand, SystemClipboard};
 
 impl<A: App> AmeApplication<A> {
     pub(crate) fn deliver_unconsumed_gesture(&mut self, event: &AmeEvent) {
@@ -38,7 +38,11 @@ impl<A: App> AmeApplication<A> {
         Some((target, action_id, row_key.clone()))
     }
 
-    pub(crate) fn notify_selection_action(&mut self, target: crate::view::ViewId, value: event::ActionValue) {
+    pub(crate) fn notify_selection_action(
+        &mut self,
+        target: crate::view::ViewId,
+        value: event::ActionValue,
+    ) {
         let action_id = self
             .last_view_tree
             .as_ref()
@@ -363,14 +367,24 @@ impl<A: App> AmeApplication<A> {
     }
 
     /// Delivers timeline navigation (zoom and pan offset) to attached Rust callbacks.
-    pub(crate) fn notify_timeline_navigation(&mut self, id: crate::view::ViewId, zoom: f32, offset: f64) {
+    pub(crate) fn notify_timeline_navigation(
+        &mut self,
+        id: crate::view::ViewId,
+        zoom: f32,
+        offset: f64,
+    ) {
         self.actions.invoke_timeline_zoom(id, zoom);
         self.actions.invoke_timeline_pan(id, offset);
         self.actions.invoke_timeline_navigation(id, zoom, offset);
     }
 
     /// Delivers a marker flag drag to the host's `on_marker_move` callback.
-    pub(crate) fn notify_timeline_marker_move(&mut self, id: crate::view::ViewId, index: usize, time: f64) {
+    pub(crate) fn notify_timeline_marker_move(
+        &mut self,
+        id: crate::view::ViewId,
+        index: usize,
+        time: f64,
+    ) {
         self.actions.invoke_timeline_marker_move(id, index, time);
     }
 
@@ -385,12 +399,22 @@ impl<A: App> AmeApplication<A> {
     }
 
     /// Delivers a loop region drag (resize or move) to `on_loop_region_change`.
-    pub(crate) fn notify_timeline_loop_change(&mut self, id: crate::view::ViewId, start: f64, end: f64) {
+    pub(crate) fn notify_timeline_loop_change(
+        &mut self,
+        id: crate::view::ViewId,
+        start: f64,
+        end: f64,
+    ) {
         self.actions.invoke_timeline_loop_change(id, start, end);
     }
 
     /// Delivers a selection range drag (resize or move) to `on_selection_change`.
-    pub(crate) fn notify_timeline_selection_change(&mut self, id: crate::view::ViewId, start: f64, end: f64) {
+    pub(crate) fn notify_timeline_selection_change(
+        &mut self,
+        id: crate::view::ViewId,
+        start: f64,
+        end: f64,
+    ) {
         self.actions
             .invoke_timeline_selection_change(id, start, end);
     }
@@ -594,6 +618,4 @@ impl<A: App> AmeApplication<A> {
             self.app.on_event(&action);
         }
     }
-
-
 }

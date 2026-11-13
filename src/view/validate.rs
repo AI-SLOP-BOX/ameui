@@ -1,5 +1,5 @@
-use super::*;
 use super::validate_details::validate_kind_details;
+use super::*;
 
 impl ViewTree {
     pub(crate) fn validate_internal(&self, check_structure: bool) -> Result<(), String> {

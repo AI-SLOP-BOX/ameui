@@ -490,5 +490,3 @@ pub enum ViewKind {
         submit_action_id: Option<String>,
     },
 }
-
-

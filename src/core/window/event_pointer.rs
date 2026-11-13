@@ -1,7 +1,11 @@
 use super::*;
 
 impl<A: App> AmeApplication<A> {
-    pub(crate) fn dispatch_ame_event_pointer(&mut self, event_loop: &ActiveEventLoop, event: &AmeEvent) {
+    pub(crate) fn dispatch_ame_event_pointer(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        event: &AmeEvent,
+    ) {
         match event {
             AmeEvent::PointerDown {
                 button: crate::event::PointerButton::Primary,

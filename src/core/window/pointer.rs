@@ -15,6 +15,9 @@ impl<A: App> AmeApplication<A> {
                 y: capture.last_y,
                 button: None,
                 modifiers: self.modifiers,
+                pressure: None,
+                tilt: None,
+                coalesced_samples: Vec::new(),
                 click_count: 1,
                 space_pressed: self.space_pan_active,
             },
@@ -32,13 +35,64 @@ impl<A: App> AmeApplication<A> {
             AmeEvent::PointerUp { button, x, y } => {
                 (crate::app::CanvasPointerPhase::Up, *x, *y, Some(*button))
             }
+            AmeEvent::StylusPointer {
+                phase,
+                x,
+                y,
+                button,
+                ..
+            } => (
+                match phase {
+                    crate::event::StylusPointerPhase::Moved => {
+                        crate::app::CanvasPointerPhase::Moved
+                    }
+                    crate::event::StylusPointerPhase::Down => crate::app::CanvasPointerPhase::Down,
+                    crate::event::StylusPointerPhase::Up => crate::app::CanvasPointerPhase::Up,
+                    crate::event::StylusPointerPhase::Cancelled => {
+                        crate::app::CanvasPointerPhase::Cancelled
+                    }
+                },
+                *x,
+                *y,
+                *button,
+            ),
             _ => return false,
         };
-        let (kind, pointer_id) = self
-            .active_touch
-            .map_or((crate::app::CanvasPointerKind::Mouse, None), |touch| {
-                (crate::app::CanvasPointerKind::Touch, Some(touch.pointer_id))
-            });
+        let (kind, pointer_id, pressure, tilt, samples) = match event {
+            AmeEvent::StylusPointer {
+                pointer_id,
+                pressure,
+                tilt,
+                coalesced_samples,
+                ..
+            } => (
+                crate::app::CanvasPointerKind::Stylus,
+                Some(*pointer_id),
+                pressure
+                    .filter(|value| value.is_finite())
+                    .map(|value| value.clamp(0.0, 1.0)),
+                tilt.filter(|value| value.iter().all(|axis| axis.is_finite())),
+                coalesced_samples.clone(),
+            ),
+            _ => self.active_touch.map_or(
+                (
+                    crate::app::CanvasPointerKind::Mouse,
+                    None,
+                    None,
+                    None,
+                    Vec::new(),
+                ),
+                |touch| {
+                    (
+                        crate::app::CanvasPointerKind::Touch,
+                        Some(touch.pointer_id),
+                        touch.pressure,
+                        None,
+                        Vec::new(),
+                    )
+                },
+            ),
+        };
         let capture = self.canvas_pointer_capture.clone();
         if let Some(capture) = &capture
             && (capture.kind != kind || capture.pointer_id != pointer_id)
@@ -82,6 +136,23 @@ impl<A: App> AmeApplication<A> {
                 y: local_y,
                 button,
                 modifiers: self.modifiers,
+                pressure,
+                tilt,
+                coalesced_samples: samples
+                    .into_iter()
+                    .map(|mut sample| {
+                        sample.x -= f64::from(bounds.x);
+                        sample.y -= f64::from(bounds.y);
+                        sample.pressure = sample
+                            .pressure
+                            .filter(|value| value.is_finite())
+                            .map(|value| value.clamp(0.0, 1.0));
+                        sample.tilt = sample
+                            .tilt
+                            .filter(|value| value.iter().all(|axis| axis.is_finite()));
+                        sample
+                    })
+                    .collect(),
                 click_count,
                 space_pressed: self.space_pan_active,
             },
@@ -114,7 +185,10 @@ impl<A: App> AmeApplication<A> {
                 active.last_x = local_x;
                 active.last_y = local_y;
             }
-            if phase == crate::app::CanvasPointerPhase::Up {
+            if matches!(
+                phase,
+                crate::app::CanvasPointerPhase::Up | crate::app::CanvasPointerPhase::Cancelled
+            ) {
                 self.canvas_pointer_capture = None;
             }
         }
@@ -497,5 +571,4 @@ impl<A: App> AmeApplication<A> {
             window.request_redraw();
         }
     }
-
 }

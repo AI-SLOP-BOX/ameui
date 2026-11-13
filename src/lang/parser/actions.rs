@@ -340,7 +340,9 @@ impl Parser {
         Ok((if has_meta { Some(meta) } else { None }, statements))
     }
 
-    pub(super) fn parse_action_body_after_open(&mut self) -> Result<Vec<ActionStatement>, Diagnostic> {
+    pub(super) fn parse_action_body_after_open(
+        &mut self,
+    ) -> Result<Vec<ActionStatement>, Diagnostic> {
         let previous = self.allow_modifier_expressions;
         self.allow_modifier_expressions = true;
         let mut statements = Vec::new();
@@ -390,7 +392,9 @@ impl Parser {
         })
     }
 
-    pub(super) fn parse_action_statement_block(&mut self) -> Result<Vec<ActionStatement>, Diagnostic> {
+    pub(super) fn parse_action_statement_block(
+        &mut self,
+    ) -> Result<Vec<ActionStatement>, Diagnostic> {
         self.expect_symbol('{')?;
         let mut statements = Vec::new();
         while !self.at_symbol('}') {

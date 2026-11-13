@@ -24,6 +24,15 @@ pub enum TouchPhase {
     Cancelled,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StylusPointerPhase {
+    Moved,
+    Down,
+    Up,
+    Cancelled,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeyModifiers {
     pub shift: bool,
@@ -252,6 +261,18 @@ pub enum AmeEvent {
         x: f64,
         y: f64,
     },
+    /// Native stylus input with optional hardware measurements. Coordinates
+    /// and samples are in physical window pixels before event normalization.
+    StylusPointer {
+        phase: StylusPointerPhase,
+        pointer_id: u64,
+        x: f64,
+        y: f64,
+        button: Option<PointerButton>,
+        pressure: Option<f32>,
+        tilt: Option<[f32; 2]>,
+        coalesced_samples: Vec<crate::app::CanvasPointerSample>,
+    },
     /// Native touch input. The window layer maps the first active touch to
     /// Ame's primary pointer interactions while preserving this event for hosts.
     Touch {
@@ -259,6 +280,8 @@ pub enum AmeEvent {
         phase: TouchPhase,
         x: f64,
         y: f64,
+        /// Normalized native touch pressure where the platform reports it.
+        pressure: Option<f32>,
     },
     ButtonClicked(crate::view::ViewId),
     CheckboxChanged {

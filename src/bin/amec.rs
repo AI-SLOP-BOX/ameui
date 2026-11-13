@@ -280,9 +280,11 @@ fn new_project(arguments: Vec<String>) -> Result<(), String> {
             "app/src/main/AndroidManifest.xml",
             include_str!("../../examples/android_native_activity/app/src/main/AndroidManifest.xml"),
         ),
+        // Keep this as a template file: Cargo excludes nested package roots
+        // from published crates, but `amec new` must embed the manifest.
         (
             "rust/Cargo.toml",
-            include_str!("../../examples/android_native_activity/rust/Cargo.toml"),
+            include_str!("../../examples/android_native_activity/rust/Cargo.toml.template"),
         ),
         (
             "rust/src/lib.rs",

@@ -1,8 +1,8 @@
 use super::*;
 
-    use crate::view::ViewKind;
+use crate::view::ViewKind;
 
-    const COUNTER: &str = r#"
+const COUNTER: &str = r#"
 app Counter {
   window {
     title: "Ame Counter"
@@ -23,9 +23,9 @@ app Counter {
 }
 "#;
 
-    #[test]
-    fn native_menu_items_resolve_actions_and_dispatch_them() {
-        let source = r#"
+#[test]
+fn native_menu_items_resolve_actions_and_dispatch_them() {
+    let source = r#"
 app Menubar {
   window {
     title: "Menu test"
@@ -40,23 +40,23 @@ app Menubar {
   view { Text("Menu test") }
 }
 "#;
-        let mut runtime = compile("menu.ame", source).expect("valid menu source");
-        assert_eq!(runtime.native_menus[0].items[0].id, "save");
-        crate::app::App::on_native_menu_action(&mut runtime, "save");
-        assert_eq!(runtime.state("saved"), Some(&Value::Bool(true)));
+    let mut runtime = compile("menu.ame", source).expect("valid menu source");
+    assert_eq!(runtime.native_menus[0].items[0].id, "save");
+    crate::app::App::on_native_menu_action(&mut runtime, "save");
+    assert_eq!(runtime.state("saved"), Some(&Value::Bool(true)));
 
-        let invalid = source.replace("action save { saved = true; }", "action other;");
-        assert!(
-            compile("menu.ame", &invalid)
-                .expect_err("unknown menu actions are rejected")
-                .message
-                .contains("unknown action")
-        );
-    }
+    let invalid = source.replace("action save { saved = true; }", "action other;");
+    assert!(
+        compile("menu.ame", &invalid)
+            .expect_err("unknown menu actions are rejected")
+            .message
+            .contains("unknown action")
+    );
+}
 
-    #[test]
-    fn ame_virtual_list_lowers_only_the_requested_window() {
-        let source = r#"
+#[test]
+fn ame_virtual_list_lowers_only_the_requested_window() {
+    let source = r#"
 app LazyRows {
   window { title: "Rows" size: 640, 480 min_size: 400, 300 }
   record Row { id: Int; label: String; }
@@ -64,82 +64,82 @@ app LazyRows {
   view { VirtualList(rows, row, key: id, height: 200, row_height: 20, overscan: 1) { Text(row.label) } }
 }
 "#;
-        let mut runtime = compile("lazy_rows.ame", source).unwrap();
-        runtime
-            .set_binding(
-                "rows",
-                Value::List(
-                    (0..1000)
-                        .map(|id| {
-                            Value::Record(BTreeMap::from([
-                                ("id".to_owned(), Value::Int(id)),
-                                ("label".to_owned(), Value::String(format!("Row {id}"))),
-                            ]))
-                        })
-                        .collect(),
-                ),
-            )
-            .unwrap();
-        let first = runtime.view_tree().unwrap();
-        assert_eq!(first.root.children.len(), 11);
-        assert!(matches!(
-            first.root.kind,
-            ViewKind::VirtualList {
-                total_count: 1000,
-                start_index: 0,
-                ..
-            }
-        ));
-        crate::app::App::set_virtual_list_ranges(
-            &mut runtime,
-            &HashMap::from([("rows".to_owned(), 400..411)]),
-        );
-        let windowed = runtime.view_tree().unwrap();
-        assert_eq!(windowed.root.children.len(), 11);
-        assert!(matches!(
-            windowed.root.kind,
-            ViewKind::VirtualList {
-                total_count: 1000,
-                start_index: 400,
-                ..
-            }
-        ));
-        assert!(format!("{:?}", windowed.root.children[0].identity).contains("400"));
-        assert!(format!("{:?}", windowed.root.children[10].identity).contains("410"));
-    }
+    let mut runtime = compile("lazy_rows.ame", source).unwrap();
+    runtime
+        .set_binding(
+            "rows",
+            Value::List(
+                (0..1000)
+                    .map(|id| {
+                        Value::Record(BTreeMap::from([
+                            ("id".to_owned(), Value::Int(id)),
+                            ("label".to_owned(), Value::String(format!("Row {id}"))),
+                        ]))
+                    })
+                    .collect(),
+            ),
+        )
+        .unwrap();
+    let first = runtime.view_tree().unwrap();
+    assert_eq!(first.root.children.len(), 11);
+    assert!(matches!(
+        first.root.kind,
+        ViewKind::VirtualList {
+            total_count: 1000,
+            start_index: 0,
+            ..
+        }
+    ));
+    crate::app::App::set_virtual_list_ranges(
+        &mut runtime,
+        &HashMap::from([("rows".to_owned(), 400..411)]),
+    );
+    let windowed = runtime.view_tree().unwrap();
+    assert_eq!(windowed.root.children.len(), 11);
+    assert!(matches!(
+        windowed.root.kind,
+        ViewKind::VirtualList {
+            total_count: 1000,
+            start_index: 400,
+            ..
+        }
+    ));
+    assert!(format!("{:?}", windowed.root.children[0].identity).contains("400"));
+    assert!(format!("{:?}", windowed.root.children[10].identity).contains("410"));
+}
 
-    #[test]
-    fn progress_bar_reads_typed_integer_bindings_and_rejects_invalid_literals() {
-        let source = r#"
+#[test]
+fn progress_bar_reads_typed_integer_bindings_and_rejects_invalid_literals() {
+    let source = r#"
 app RenderProgress {
   window { title: "Render" size: 640, 480 min_size: 400, 300 }
   bind progress: Int = 15;
   view { ProgressBar(progress) }
 }
 "#;
-        let mut runtime = compile("render_progress.ame", source).unwrap();
-        assert!(matches!(
-            runtime.view_tree().unwrap().root.kind,
-            crate::view::ViewKind::ProgressBar { value: 15 }
-        ));
-        runtime.set_binding("progress", Value::Int(64)).unwrap();
-        assert!(matches!(
-            runtime.view_tree().unwrap().root.kind,
-            crate::view::ViewKind::ProgressBar { value: 64 }
-        ));
+    let mut runtime = compile("render_progress.ame", source).unwrap();
+    assert!(matches!(
+        runtime.view_tree().unwrap().root.kind,
+        crate::view::ViewKind::ProgressBar { value: 15 }
+    ));
+    runtime.set_binding("progress", Value::Int(64)).unwrap();
+    assert!(matches!(
+        runtime.view_tree().unwrap().root.kind,
+        crate::view::ViewKind::ProgressBar { value: 64 }
+    ));
 
-        let invalid = source.replace("ProgressBar(progress)", "ProgressBar(101)");
-        assert!(
-            compile("invalid_progress.ame", &invalid)
-                .unwrap_err()
-                .message
-                .contains("between 0 and 100")
-        );
-    }
+    let invalid = source.replace("ProgressBar(progress)", "ProgressBar(101)");
+    assert!(
+        compile("invalid_progress.ame", &invalid)
+            .unwrap_err()
+            .message
+            .contains("between 0 and 100")
+    );
+}
 
-    #[test]
-    fn optional_scalar_types_share_generic_coalescing_and_assignment() {
-        let source = r#"
+#[test]
+fn optional_scalar_types_share_generic_coalescing_and_assignment() {
+    let source = r#"
 app OptionalScalars {
   window { title: "Optional" size: 640, 480 min_size: 400, 300 }
   state score: Int? = null;
@@ -158,35 +158,35 @@ app OptionalScalars {
   action update { score = score ?? 7; ratio = ratio ?? 2.0; enabled = false; }
 }
 "#;
-        let mut runtime = compile("optional_scalars.ame", source).unwrap();
-        runtime.invoke_action("update").unwrap();
-        assert!(
-            matches!(runtime.state("score"), Some(Value::Optional(Some(value))) if **value == Value::Int(7))
-        );
-        assert!(
-            matches!(runtime.state("enabled"), Some(Value::Optional(Some(value))) if **value == Value::Bool(false))
-        );
-        fn contains_text(node: &crate::view::ViewNode, expected: &str) -> bool {
-            let own_text = match &node.kind {
-                crate::view::ViewKind::Text(text)
-                | crate::view::ViewKind::Title(text)
-                | crate::view::ViewKind::Caption(text) => text.contains(expected),
-                crate::view::ViewKind::TextSized { text, .. } => text.contains(expected),
-                _ => false,
-            };
+    let mut runtime = compile("optional_scalars.ame", source).unwrap();
+    runtime.invoke_action("update").unwrap();
+    assert!(
+        matches!(runtime.state("score"), Some(Value::Optional(Some(value))) if **value == Value::Int(7))
+    );
+    assert!(
+        matches!(runtime.state("enabled"), Some(Value::Optional(Some(value))) if **value == Value::Bool(false))
+    );
+    fn contains_text(node: &crate::view::ViewNode, expected: &str) -> bool {
+        let own_text = match &node.kind {
+            crate::view::ViewKind::Text(text)
+            | crate::view::ViewKind::Title(text)
+            | crate::view::ViewKind::Caption(text) => text.contains(expected),
+            crate::view::ViewKind::TextSized { text, .. } => text.contains(expected),
+            _ => false,
+        };
 
-            own_text
-                || node
-                    .children
-                    .iter()
-                    .any(|child| contains_text(child, expected))
-        }
-        assert!(contains_text(&runtime.view_tree().unwrap().root, "7"));
+        own_text
+            || node
+                .children
+                .iter()
+                .any(|child| contains_text(child, expected))
     }
+    assert!(contains_text(&runtime.view_tree().unwrap().root, "7"));
+}
 
-    #[test]
-    fn optional_types_flow_through_functions_components_and_records() {
-        let source = r#"
+#[test]
+fn optional_types_flow_through_functions_components_and_records() {
+    let source = r#"
 app OptionalEverywhere {
   window { title: "Optional" size: 640, 480 min_size: 400, 300 }
   record Entry { id: Int; note: String?; }
@@ -202,94 +202,94 @@ app OptionalEverywhere {
   view { VStack(spacing: 0) { Label(value: amount) Label(value: null) Text(fallback(amount)) Text(absent() ?? 0) Text(greeting(null)) Text(missing() ?? "fallback") } }
 }
 "#;
-        let mut runtime = compile("optional_everywhere.ame", source).unwrap();
-        runtime.invoke_action("clear").unwrap();
-        assert!(matches!(
-            runtime.state("maybe"),
-            Some(Value::Optional(None))
-        ));
-        assert!(matches!(runtime.state("entries"), Some(Value::List(items))
+    let mut runtime = compile("optional_everywhere.ame", source).unwrap();
+    runtime.invoke_action("clear").unwrap();
+    assert!(matches!(
+        runtime.state("maybe"),
+        Some(Value::Optional(None))
+    ));
+    assert!(matches!(runtime.state("entries"), Some(Value::List(items))
             if matches!(items.first(), Some(Value::Record(fields))
                 if matches!(fields.get("note"), Some(Value::Optional(None))))));
-        let tree = runtime.view_tree().unwrap();
-        fn text_content(node: &crate::view::ViewNode, out: &mut Vec<String>) {
-            match &node.kind {
-                crate::view::ViewKind::Text(text)
-                | crate::view::ViewKind::Title(text)
-                | crate::view::ViewKind::Caption(text) => out.push(text.clone()),
-                crate::view::ViewKind::TextSized { text, .. } => out.push(text.clone()),
-                _ => {}
-            }
-            for child in &node.children {
-                text_content(child, out);
-            }
+    let tree = runtime.view_tree().unwrap();
+    fn text_content(node: &crate::view::ViewNode, out: &mut Vec<String>) {
+        match &node.kind {
+            crate::view::ViewKind::Text(text)
+            | crate::view::ViewKind::Title(text)
+            | crate::view::ViewKind::Caption(text) => out.push(text.clone()),
+            crate::view::ViewKind::TextSized { text, .. } => out.push(text.clone()),
+            _ => {}
         }
-        let mut texts = Vec::new();
-        text_content(&tree.root, &mut texts);
-        assert!(texts.iter().any(|text| text == "4"));
-        assert_eq!(texts.iter().filter(|text| text.as_str() == "4").count(), 2);
-        assert!(texts.iter().any(|text| text == "0"));
-        assert!(texts.iter().any(|text| text == "none"));
-        assert!(texts.iter().any(|text| text == "fallback"));
+        for child in &node.children {
+            text_content(child, out);
+        }
     }
+    let mut texts = Vec::new();
+    text_content(&tree.root, &mut texts);
+    assert!(texts.iter().any(|text| text == "4"));
+    assert_eq!(texts.iter().filter(|text| text.as_str() == "4").count(), 2);
+    assert!(texts.iter().any(|text| text == "0"));
+    assert!(texts.iter().any(|text| text == "none"));
+    assert!(texts.iter().any(|text| text == "fallback"));
+}
 
-    #[test]
-    fn compile_file_expands_relative_component_imports() {
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let directory =
-            std::env::temp_dir().join(format!("ame-import-test-{}-{nonce}", std::process::id()));
-        std::fs::create_dir_all(&directory).unwrap();
-        let module = directory.join("components.ame");
-        let root = directory.join("main.ame");
-        std::fs::write(
-            &module,
-            "component ImportedLabel() { Text(\"From module\") }\n",
-        )
-        .unwrap();
-        std::fs::write(
+#[test]
+fn compile_file_expands_relative_component_imports() {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("ame-import-test-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let module = directory.join("components.ame");
+    let root = directory.join("main.ame");
+    std::fs::write(
+        &module,
+        "component ImportedLabel() { Text(\"From module\") }\n",
+    )
+    .unwrap();
+    std::fs::write(
             &root,
             "import \"components.ame\";\napp ImportedApp {\n  window { title: \"Import\" size: 640, 480 min_size: 400, 300 }\n  view { ImportedLabel() }\n}\n",
         )
         .unwrap();
-        let runtime = compile_file(&root).unwrap();
-        fn contains_text(node: &crate::view::ViewNode, expected: &str) -> bool {
-            matches!(&node.kind, crate::view::ViewKind::Text(text) if text == expected)
-                || node
-                    .children
-                    .iter()
-                    .any(|child| contains_text(child, expected))
-        }
-        assert!(contains_text(
-            &runtime.view_tree().unwrap().root,
-            "From module"
-        ));
-        std::fs::remove_dir_all(directory).unwrap();
+    let runtime = compile_file(&root).unwrap();
+    fn contains_text(node: &crate::view::ViewNode, expected: &str) -> bool {
+        matches!(&node.kind, crate::view::ViewKind::Text(text) if text == expected)
+            || node
+                .children
+                .iter()
+                .any(|child| contains_text(child, expected))
     }
+    assert!(contains_text(
+        &runtime.view_tree().unwrap().root,
+        "From module"
+    ));
+    std::fs::remove_dir_all(directory).unwrap();
+}
 
-    #[test]
-    fn compile_file_imported_component_foreach_resolves_later_root_record_binding() {
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let directory = std::env::temp_dir().join(format!(
-            "ame-import-foreach-root-types-test-{}-{nonce}",
-            std::process::id()
-        ));
-        let components = directory.join("components");
-        std::fs::create_dir_all(&components).unwrap();
-        std::fs::write(
+#[test]
+fn compile_file_imported_component_foreach_resolves_later_root_record_binding() {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "ame-import-foreach-root-types-test-{}-{nonce}",
+        std::process::id()
+    ));
+    let components = directory.join("components");
+    std::fs::create_dir_all(&components).unwrap();
+    std::fs::write(
             components.join("recent_rows.ame"),
             r#"component RecentRows() { ForEach(recent_project_items, project, key: id) { Text("{project.name}") } }"#,
         )
         .unwrap();
-        let root = directory.join("main.ame");
-        std::fs::write(
-            &root,
-            r#"import "components/recent_rows.ame";
+    let root = directory.join("main.ame");
+    std::fs::write(
+        &root,
+        r#"import "components/recent_rows.ame";
 app ImportedRecentProjects {
   window { title: "Recent projects" size: 640, 480 min_size: 400, 300 }
   record RecentProject { id: Int; name: String; }
@@ -298,116 +298,116 @@ app ImportedRecentProjects {
   ];
   view { RecentRows() }
 }"#,
-        )
-        .unwrap();
-        let runtime = compile_file(&root).unwrap();
-        fn contains_text(node: &crate::view::ViewNode, expected: &str) -> bool {
-            matches!(&node.kind, crate::view::ViewKind::Text(text) if text == expected)
-                || node
-                    .children
-                    .iter()
-                    .any(|child| contains_text(child, expected))
-        }
-        assert!(contains_text(&runtime.view_tree().unwrap().root, "AmeUI"));
-        std::fs::remove_dir_all(directory).unwrap();
+    )
+    .unwrap();
+    let runtime = compile_file(&root).unwrap();
+    fn contains_text(node: &crate::view::ViewNode, expected: &str) -> bool {
+        matches!(&node.kind, crate::view::ViewKind::Text(text) if text == expected)
+            || node
+                .children
+                .iter()
+                .any(|child| contains_text(child, expected))
     }
+    assert!(contains_text(&runtime.view_tree().unwrap().root, "AmeUI"));
+    std::fs::remove_dir_all(directory).unwrap();
+}
 
-    #[test]
-    fn import_lines_allow_trailing_comments_without_stripping_quoted_slashes() {
-        assert_eq!(
-            parse_import_line("  import \"widgets/a.ame\"; // shared UI"),
-            Some("widgets/a.ame")
-        );
-        assert_eq!(
-            parse_import_line("import \"assets//icons.ame\"; // comment"),
-            Some("assets//icons.ame")
-        );
-    }
+#[test]
+fn import_lines_allow_trailing_comments_without_stripping_quoted_slashes() {
+    assert_eq!(
+        parse_import_line("  import \"widgets/a.ame\"; // shared UI"),
+        Some("widgets/a.ame")
+    );
+    assert_eq!(
+        parse_import_line("import \"assets//icons.ame\"; // comment"),
+        Some("assets//icons.ame")
+    );
+}
 
-    #[test]
-    fn imported_declaration_conflicts_report_both_source_files() {
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let directory = std::env::temp_dir().join(format!(
-            "ame-import-conflict-test-{}-{nonce}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&directory).unwrap();
-        let first = directory.join("first.ame");
-        let second = directory.join("second.ame");
-        let root = directory.join("main.ame");
-        std::fs::write(&first, "component Shared() { Text(\"First\") }\n").unwrap();
-        std::fs::write(&second, "component Shared() { Text(\"Second\") }\n").unwrap();
-        std::fs::write(
+#[test]
+fn imported_declaration_conflicts_report_both_source_files() {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "ame-import-conflict-test-{}-{nonce}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&directory).unwrap();
+    let first = directory.join("first.ame");
+    let second = directory.join("second.ame");
+    let root = directory.join("main.ame");
+    std::fs::write(&first, "component Shared() { Text(\"First\") }\n").unwrap();
+    std::fs::write(&second, "component Shared() { Text(\"Second\") }\n").unwrap();
+    std::fs::write(
             &root,
             "import \"first.ame\";\nimport \"second.ame\";\napp Conflict { window { title: \"Conflict\" size: 640, 480 min_size: 400, 300 } view { Shared() } }\n",
         )
         .unwrap();
 
-        let error = compile_file(&root).unwrap_err();
-        assert!(error.source.ends_with("second.ame"), "{error}");
-        assert!(error.message.contains("duplicate declaration"), "{error}");
-        assert_eq!(error.related.len(), 1);
-        assert!(error.related[0].source.ends_with("first.ame"));
+    let error = compile_file(&root).unwrap_err();
+    assert!(error.source.ends_with("second.ame"), "{error}");
+    assert!(error.message.contains("duplicate declaration"), "{error}");
+    assert_eq!(error.related.len(), 1);
+    assert!(error.related[0].source.ends_with("first.ame"));
 
-        std::fs::remove_dir_all(directory).unwrap();
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn import_file_limit_counts_the_root_and_unique_imports() {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory = std::env::temp_dir().join(format!(
+        "ame-import-limit-test-{}-{nonce}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut source = String::new();
+    for index in 0..256 {
+        let filename = format!("part-{index}.ame");
+        std::fs::write(directory.join(&filename), "\n").unwrap();
+        source.push_str(&format!("import \"{filename}\";\n"));
     }
+    source.push_str("app TooMany { window { title: \"Limit\" size: 640, 480 min_size: 400, 300 } view { Text(\"x\") } }\n");
+    let root = directory.join("main.ame");
+    std::fs::write(&root, source).unwrap();
 
-    #[test]
-    fn import_file_limit_counts_the_root_and_unique_imports() {
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let directory = std::env::temp_dir().join(format!(
-            "ame-import-limit-test-{}-{nonce}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&directory).unwrap();
-        let mut source = String::new();
-        for index in 0..256 {
-            let filename = format!("part-{index}.ame");
-            std::fs::write(directory.join(&filename), "\n").unwrap();
-            source.push_str(&format!("import \"{filename}\";\n"));
-        }
-        source.push_str("app TooMany { window { title: \"Limit\" size: 640, 480 min_size: 400, 300 } view { Text(\"x\") } }\n");
-        let root = directory.join("main.ame");
-        std::fs::write(&root, source).unwrap();
+    let error = compile_file(&root).unwrap_err();
+    assert!(error.message.contains("256-file limit"));
 
-        let error = compile_file(&root).unwrap_err();
-        assert!(error.message.contains("256-file limit"));
+    std::fs::remove_dir_all(directory).unwrap();
+}
 
-        std::fs::remove_dir_all(directory).unwrap();
-    }
+#[test]
+fn compile_file_rejects_oversized_source_with_bounded_read() {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let path = std::env::temp_dir().join(format!(
+        "ame-oversized-source-test-{}-{nonce}.ame",
+        std::process::id()
+    ));
+    let file = std::fs::File::create(&path).unwrap();
+    file.set_len((8 * 1024 * 1024 + 1) as u64).unwrap();
 
-    #[test]
-    fn compile_file_rejects_oversized_source_with_bounded_read() {
-        let nonce = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let path = std::env::temp_dir().join(format!(
-            "ame-oversized-source-test-{}-{nonce}.ame",
-            std::process::id()
-        ));
-        let file = std::fs::File::create(&path).unwrap();
-        file.set_len((8 * 1024 * 1024 + 1) as u64).unwrap();
+    let error = compile_file(&path).unwrap_err();
+    assert!(
+        error
+            .message
+            .contains("combined imported source exceeds 8 MiB")
+    );
 
-        let error = compile_file(&path).unwrap_err();
-        assert!(
-            error
-                .message
-                .contains("combined imported source exceeds 8 MiB")
-        );
+    std::fs::remove_file(path).unwrap();
+}
 
-        std::fs::remove_file(path).unwrap();
-    }
-
-    #[test]
-    fn function_forward_reference_and_expansion_limit_are_diagnostic() {
-        let forward = r#"
+#[test]
+fn function_forward_reference_and_expansion_limit_are_diagnostic() {
+    let forward = r#"
 app Forward {
  window { title: "Forward" size: 640, 480 min_size: 400, 300 }
  fn first(): Int { later() }
@@ -415,51 +415,51 @@ app Forward {
  view { Text(first()) }
 }
 "#;
-        let error = compile("forward.ame", forward).unwrap_err();
-        assert!(error.message.contains("declared later"));
+    let error = compile("forward.ame", forward).unwrap_err();
+    assert!(error.message.contains("declared later"));
 
-        let typo = r#"
+    let typo = r#"
 app FunctionTypo {
  window { title: "Function" size: 640, 480 min_size: 400, 300 }
  fn greeting(): Int { 1 }
  view { Text(greetng()) }
 }
 "#;
-        let error = compile("function_typo.ame", typo).unwrap_err();
-        assert!(error.message.contains("did you mean `greeting`"));
+    let error = compile("function_typo.ame", typo).unwrap_err();
+    assert!(error.message.contains("did you mean `greeting`"));
 
-        let mut source = String::from(
-            "app Expansion { window { title: \"Expansion\" size: 640, 480 min_size: 400, 300 } state value: Int = 1; fn f0(x: Int): Int { x }\n",
-        );
-        for index in 1..20 {
-            source.push_str(&format!(
-                "fn f{index}(x: Int): Int {{ f{}(x) + f{}(x) }}\n",
-                index - 1,
-                index - 1
-            ));
-        }
-        source.push_str("view { Text(f19(value)) } }");
-        let error = compile("expansion.ame", &source).unwrap_err();
-        assert!(error.message.contains("32,768-node"));
+    let mut source = String::from(
+        "app Expansion { window { title: \"Expansion\" size: 640, 480 min_size: 400, 300 } state value: Int = 1; fn f0(x: Int): Int { x }\n",
+    );
+    for index in 1..20 {
+        source.push_str(&format!(
+            "fn f{index}(x: Int): Int {{ f{}(x) + f{}(x) }}\n",
+            index - 1,
+            index - 1
+        ));
     }
+    source.push_str("view { Text(f19(value)) } }");
+    let error = compile("expansion.ame", &source).unwrap_err();
+    assert!(error.message.contains("32,768-node"));
+}
 
-    #[test]
-    fn count_is_list_only_and_function_component_names_cannot_collide() {
-        let count_string = r#"
+#[test]
+fn count_is_list_only_and_function_component_names_cannot_collide() {
+    let count_string = r#"
 app CountString {
  window { title: "Count" size: 640, 480 min_size: 400, 300 }
  state name: String = "Ame";
  view { Text(Count(name)) }
 }
 "#;
-        assert!(
-            compile("count_string.ame", count_string)
-                .unwrap_err()
-                .message
-                .contains("Count requires a List")
-        );
+    assert!(
+        compile("count_string.ame", count_string)
+            .unwrap_err()
+            .message
+            .contains("Count requires a List")
+    );
 
-        let collision = r#"
+    let collision = r#"
 app Collision {
  window { title: "Collision" size: 640, 480 min_size: 400, 300 }
  fn Panel(): Int { 1 }
@@ -467,35 +467,35 @@ app Collision {
  view { Panel() }
 }
 "#;
-        assert!(
-            compile("collision.ame", collision)
-                .unwrap_err()
-                .message
-                .contains("share one namespace")
-        );
+    assert!(
+        compile("collision.ame", collision)
+            .unwrap_err()
+            .message
+            .contains("share one namespace")
+    );
 
-        let untyped_null = r#"
+    let untyped_null = r#"
 app UntypedNull {
  window { title: "Null" size: 640, 480 min_size: 400, 300 }
  state value = null;
  view { Text("x") }
 }
 "#;
-        assert!(
-            compile("untyped_null.ame", untyped_null)
-                .unwrap_err()
-                .message
-                .contains("explicit optional type")
-        );
-        assert_eq!(
-            AmeType::from_value(&Value::Optional(Some(Box::new(Value::List(vec![]))))),
-            None
-        );
-    }
+    assert!(
+        compile("untyped_null.ame", untyped_null)
+            .unwrap_err()
+            .message
+            .contains("explicit optional type")
+    );
+    assert_eq!(
+        AmeType::from_value(&Value::Optional(Some(Box::new(Value::List(vec![]))))),
+        None
+    );
+}
 
-    #[test]
-    fn pure_functions_are_typed_reused_in_views_and_actions() {
-        let source = r#"
+#[test]
+fn pure_functions_are_typed_reused_in_views_and_actions() {
+    let source = r#"
 app Functions {
   window { title: "Functions" size: 640, 480 min_size: 400, 300 }
   fn twice(value: Int): Int { value * 2 }
@@ -505,125 +505,125 @@ app Functions {
   action update { count = twice(count); }
 }
 "#;
-        let mut runtime = compile("functions.ame", source).unwrap();
-        fn contains_text(node: &crate::view::ViewNode, expected: &str) -> bool {
-            matches!(&node.kind, crate::view::ViewKind::Text(text) if text == expected)
-                || node
-                    .children
-                    .iter()
-                    .any(|child| contains_text(child, expected))
-        }
-        let tree = runtime.view_tree().unwrap();
-        assert!(contains_text(&tree.root, "6"));
-        assert!(contains_text(&tree.root, "Hello, Ame"));
-        runtime.invoke_action("update").unwrap();
-        assert_eq!(runtime.state("count"), Some(&Value::Int(6)));
-
-        let invalid = source.replace("twice(count)", "twice(\"wrong\")");
-        assert!(
-            compile("bad_function_call.ame", &invalid)
-                .unwrap_err()
-                .message
-                .contains("expects Int, got String")
-        );
+    let mut runtime = compile("functions.ame", source).unwrap();
+    fn contains_text(node: &crate::view::ViewNode, expected: &str) -> bool {
+        matches!(&node.kind, crate::view::ViewKind::Text(text) if text == expected)
+            || node
+                .children
+                .iter()
+                .any(|child| contains_text(child, expected))
     }
+    let tree = runtime.view_tree().unwrap();
+    assert!(contains_text(&tree.root, "6"));
+    assert!(contains_text(&tree.root, "Hello, Ame"));
+    runtime.invoke_action("update").unwrap();
+    assert_eq!(runtime.state("count"), Some(&Value::Int(6)));
 
-    #[test]
-    fn button_tone_and_density_are_part_of_the_ame_presentation_language() {
-        let source = r#"
+    let invalid = source.replace("twice(count)", "twice(\"wrong\")");
+    assert!(
+        compile("bad_function_call.ame", &invalid)
+            .unwrap_err()
+            .message
+            .contains("expects Int, got String")
+    );
+}
+
+#[test]
+fn button_tone_and_density_are_part_of_the_ame_presentation_language() {
+    let source = r#"
 app StyledButtons {
   window { title: "Buttons" size: 640, 480 min_size: 400, 300 }
   action open;
   view { Button("Open", action: open, tone: secondary, size: small) }
 }
 "#;
-        let runtime = compile("styled_buttons.ame", source).unwrap();
-        assert!(matches!(
-            runtime.view_tree().unwrap().root.kind,
-            crate::view::ViewKind::Button {
-                tone: ButtonTone::Secondary,
-                size: ButtonSize::Small,
-                ..
-            }
-        ));
+    let runtime = compile("styled_buttons.ame", source).unwrap();
+    assert!(matches!(
+        runtime.view_tree().unwrap().root.kind,
+        crate::view::ViewKind::Button {
+            tone: ButtonTone::Secondary,
+            size: ButtonSize::Small,
+            ..
+        }
+    ));
 
-        let invalid = source.replace("tone: secondary", "tone: neon");
-        let diagnostic = compile("invalid_button.ame", &invalid).unwrap_err();
-        assert!(diagnostic.message.contains("button tone must be"));
-        assert_eq!(diagnostic.source, "invalid_button.ame");
-    }
+    let invalid = source.replace("tone: secondary", "tone: neon");
+    let diagnostic = compile("invalid_button.ame", &invalid).unwrap_err();
+    assert!(diagnostic.message.contains("button tone must be"));
+    assert_eq!(diagnostic.source, "invalid_button.ame");
+}
 
-    #[test]
-    fn body_text_can_express_typographic_hierarchy_without_a_new_renderer() {
-        let source = r#"
+#[test]
+fn body_text_can_express_typographic_hierarchy_without_a_new_renderer() {
+    let source = r#"
 app StyledText {
   window { title: "Text" size: 640, 480 min_size: 400, 300 }
   view { Text("Section label", size: 12) }
 }
 "#;
-        let runtime = compile("styled_text.ame", source).unwrap();
-        assert!(matches!(
-            runtime.view_tree().unwrap().root.kind,
-            crate::view::ViewKind::TextSized {
-                size: 12,
-                role: crate::view::TextRole::Body,
-                ..
-            }
-        ));
+    let runtime = compile("styled_text.ame", source).unwrap();
+    assert!(matches!(
+        runtime.view_tree().unwrap().root.kind,
+        crate::view::ViewKind::TextSized {
+            size: 12,
+            role: crate::view::TextRole::Body,
+            ..
+        }
+    ));
 
-        let invalid = source.replace("size: 12", "size: 0");
-        assert!(
-            compile("invalid_text.ame", &invalid)
-                .unwrap_err()
-                .message
-                .contains("text size must be between")
-        );
-    }
+    let invalid = source.replace("size: 12", "size: 0");
+    assert!(
+        compile("invalid_text.ame", &invalid)
+            .unwrap_err()
+            .message
+            .contains("text size must be between")
+    );
+}
 
-    #[test]
-    fn image_data_uri_is_a_first_class_ame_widget() {
-        let source = r#"
+#[test]
+fn image_data_uri_is_a_first_class_ame_widget() {
+    let source = r#"
 app ImageCanvas {
   window { title: "Image" size: 640, 480 min_size: 400, 300 }
   view { Image("data:image/jpeg;base64,AA==", 320, 180) }
 }
 "#;
-        let runtime = compile("image_canvas.ame", source).unwrap();
-        assert!(matches!(
-            runtime.view_tree().unwrap().root.kind,
-            crate::view::ViewKind::Image {
-                width: 320,
-                height: 180,
-                fit: ImageFit::Cover,
-                ..
-            }
-        ));
-    }
+    let runtime = compile("image_canvas.ame", source).unwrap();
+    assert!(matches!(
+        runtime.view_tree().unwrap().root.kind,
+        crate::view::ViewKind::Image {
+            width: 320,
+            height: 180,
+            fit: ImageFit::Cover,
+            ..
+        }
+    ));
+}
 
-    #[test]
-    fn host_asset_image_uses_the_versioned_shared_asset_node() {
-        let source = r#"
+#[test]
+fn host_asset_image_uses_the_versioned_shared_asset_node() {
+    let source = r#"
 app HostAsset {
   window { title: "Image" size: 640, 480 min_size: 400, 300 }
   view { AssetImage("studio.alpine", 3, 420, 236) }
 }
 "#;
-        let runtime = compile("host_asset.ame", source).unwrap();
-        assert!(matches!(
-            runtime.view_tree().unwrap().root.kind,
-            crate::view::ViewKind::AssetImage {
-                ref asset_id,
-                revision: 3,
-                width: 420,
-                height: 236,
-                fit: ImageFit::Cover,
-            } if asset_id == "studio.alpine"
-        ));
-    }
+    let runtime = compile("host_asset.ame", source).unwrap();
+    assert!(matches!(
+        runtime.view_tree().unwrap().root.kind,
+        crate::view::ViewKind::AssetImage {
+            ref asset_id,
+            revision: 3,
+            width: 420,
+            height: 236,
+            fit: ImageFit::Cover,
+        } if asset_id == "studio.alpine"
+    ));
+}
 
-    #[test]
-    fn ame_alignment_lowers_to_the_shared_alignment_node() {
-        let source = r#"
+#[test]
+fn ame_alignment_lowers_to_the_shared_alignment_node() {
+    let source = r#"
 app AlignedPane {
   window { title: "Aligned" size: 640, 480 min_size: 400, 300 }
   view {
@@ -634,24 +634,24 @@ app AlignedPane {
   }
 }
 "#;
-        let tree = compile("alignment.ame", source)
-            .unwrap()
-            .view_tree()
-            .unwrap();
-        fn has_start_alignment(node: &crate::view::ViewNode) -> bool {
-            matches!(
-                node.kind,
-                crate::view::ViewKind::Aligned {
-                    alignment: CrossAlignment::Start
-                }
-            ) || node.children.iter().any(has_start_alignment)
-        }
-        assert!(has_start_alignment(&tree.root));
+    let tree = compile("alignment.ame", source)
+        .unwrap()
+        .view_tree()
+        .unwrap();
+    fn has_start_alignment(node: &crate::view::ViewNode) -> bool {
+        matches!(
+            node.kind,
+            crate::view::ViewKind::Aligned {
+                alignment: CrossAlignment::Start
+            }
+        ) || node.children.iter().any(has_start_alignment)
     }
+    assert!(has_start_alignment(&tree.root));
+}
 
-    #[test]
-    fn ame_grid_is_a_typed_shared_layout_container() {
-        let source = r#"
+#[test]
+fn ame_grid_is_a_typed_shared_layout_container() {
+    let source = r#"
 app WorkspaceGrid {
   window { title: "Grid" size: 640, 480 min_size: 400, 300 }
   view {
@@ -663,241 +663,240 @@ app WorkspaceGrid {
   }
 }
 "#;
-        let tree = compile("grid.ame", source).unwrap().view_tree().unwrap();
-        assert!(matches!(
-            tree.root.kind,
-            crate::view::ViewKind::Grid {
-                columns: 2,
-                spacing: 12
-            }
-        ));
-        assert_eq!(tree.root.children.len(), 3);
-        assert!(
-            compile(
-                "invalid-grid.ame",
-                &source.replace("columns: 2", "columns: 0")
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn counter_compiles_dispatches_and_rebuilds_a_shared_tree() {
-        let mut runtime = compile("counter.ame", COUNTER).unwrap();
-        assert_eq!(runtime.app_name, "Counter");
-        assert_eq!(runtime.window.width, 960.0);
-        assert_eq!(runtime.window.min_width, 520.0);
-        assert_eq!(runtime.state("count"), Some(&Value::Int(0)));
-        let before = runtime.view_tree().unwrap();
-        let before_json = serde_json::to_value(&before).unwrap();
-        assert!(before_json.to_string().contains("Count: 0"));
-        assert!(before_json.to_string().contains("increment"));
-
-        runtime.invoke_action("increment").unwrap();
-        assert_eq!(runtime.state("count"), Some(&Value::Int(1)));
-        let after_json = serde_json::to_value(runtime.view_tree().unwrap()).unwrap();
-        assert!(after_json.to_string().contains("Count: 1"));
-    }
-
-    #[test]
-    fn localization_resolves_current_locale_and_falls_back_to_default() {
-        // `import` is resolved while reading files from disk, so compile from
-        // the examples directory instead of the in-memory source.
-        let mut runtime = compile_file("examples/localized_settings.ame").unwrap();
-
-        let english = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
-        assert!(english.contains("Language settings"));
-        assert!(english.contains("Hello, Ame"));
-        assert!(english.contains("Search settings…"));
-
-        runtime
-            .set_binding("locale", Value::String("ja".to_owned()))
-            .unwrap();
-        let japanese = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
-        assert!(japanese.contains("言語設定"));
-        assert!(japanese.contains("こんにちは、Ameさん"));
-        assert!(japanese.contains("設定を検索…"));
-        assert!(japanese.contains("変更を保存"));
-
-        runtime
-            .set_binding("locale", Value::String("fr".to_owned()))
-            .unwrap();
-        let fallback = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
-        assert!(fallback.contains("Language settings"));
-        assert!(fallback.contains("Save changes"));
-
-        // Compile a variant whose fallback translation loses one key; the
-        // import resolver reads both files from a temporary directory.
-        let dir = std::env::temp_dir().join("ame-localization-test");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        let strings = std::fs::read_to_string("examples/strings.ame").unwrap();
-        let missing_fallback_key = strings.replace("save: \"Save changes\";", "");
-        std::fs::write(dir.join("strings.ame"), missing_fallback_key).unwrap();
-        let source = std::fs::read_to_string("examples/localized_settings.ame").unwrap();
-        std::fs::write(dir.join("localized_settings.ame"), source).unwrap();
-        assert!(
-            compile_file(dir.join("localized_settings.ame"))
-                .unwrap_err()
-                .message
-                .contains("missing from the fallback locale")
-        );
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn capability_sample_compiles_to_shared_scroll_text_area_and_svg_nodes() {
-        let source = include_str!("../../examples/ame_capabilities.ame");
-        let runtime = compile("ame_capabilities.ame", source).unwrap();
-        let json = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
-        assert!(json.contains("scroll_view"));
-        assert!(json.contains("text_area"));
-        assert!(json.contains("<svg"));
-        assert!(json.contains("Documentation"));
-        assert!(json.contains("One UI language. Native desktop runtime."));
-    }
-
-    #[test]
-    fn keyed_records_retain_row_identity_after_reorder_and_actions_carry_the_key_path() {
-        let source = include_str!("../../examples/ame_keyed_catalog.ame");
-        let mut runtime = compile("ame_keyed_catalog.ame", source).unwrap();
-        let original = runtime.view_tree().unwrap();
-        fn inspect_button(tree: &ViewTree, node: &crate::view::ViewNode) -> Option<NodePath> {
-            if tree.button_action_id(node.id) == Some("inspect_entry") {
-                return Some(node.identity.clone());
-            }
-            node.children
-                .iter()
-                .find_map(|child| inspect_button(tree, child))
+    let tree = compile("grid.ame", source).unwrap().view_tree().unwrap();
+    assert!(matches!(
+        tree.root.kind,
+        crate::view::ViewKind::Grid {
+            columns: 2,
+            spacing: 12
         }
-        let first_identity = inspect_button(&original, &original.root).unwrap();
-        assert!(first_identity.segments.iter().any(|segment| {
-            *segment == crate::view::NodePathSegment::Key(StableKey::from(101_i32))
-        }));
-        let button_node = find_button_node(&original, "inspect_entry").unwrap();
-        let action_event = crate::event::AmeEvent::ActionInvoked {
-            target: button_node.id,
-            action_id: "inspect_entry".to_owned(),
-            value: None,
-        };
-        crate::app::App::on_event(&mut runtime, &action_event);
-        assert_eq!(
-            runtime.take_pending_event().unwrap().target,
-            Some(first_identity.clone())
-        );
+    ));
+    assert_eq!(tree.root.children.len(), 3);
+    assert!(
+        compile(
+            "invalid-grid.ame",
+            &source.replace("columns: 2", "columns: 0")
+        )
+        .is_err()
+    );
+}
 
-        let checkbox = find_checkbox_node(&original, "enabled_changed").unwrap();
-        crate::app::App::on_event(
-            &mut runtime,
-            &crate::event::AmeEvent::ActionInvoked {
-                target: checkbox.id,
-                action_id: "enabled_changed".to_owned(),
-                value: Some(ActionValue::Checked(true)),
-            },
-        );
-        let row_change = runtime.take_pending_event().unwrap();
-        assert_eq!(row_change.value, Some(ActionValue::Checked(true)));
-        assert!(row_change.target.unwrap().segments.iter().any(|segment| {
-            *segment == crate::view::NodePathSegment::Key(StableKey::from(101_i32))
-        }));
+#[test]
+fn counter_compiles_dispatches_and_rebuilds_a_shared_tree() {
+    let mut runtime = compile("counter.ame", COUNTER).unwrap();
+    assert_eq!(runtime.app_name, "Counter");
+    assert_eq!(runtime.window.width, 960.0);
+    assert_eq!(runtime.window.min_width, 520.0);
+    assert_eq!(runtime.state("count"), Some(&Value::Int(0)));
+    let before = runtime.view_tree().unwrap();
+    let before_json = serde_json::to_value(&before).unwrap();
+    assert!(before_json.to_string().contains("Count: 0"));
+    assert!(before_json.to_string().contains("increment"));
 
-        let Value::List(mut rows) = runtime.state("entries").unwrap().clone() else {
-            panic!("typed list binding")
-        };
-        rows.reverse();
+    runtime.invoke_action("increment").unwrap();
+    assert_eq!(runtime.state("count"), Some(&Value::Int(1)));
+    let after_json = serde_json::to_value(runtime.view_tree().unwrap()).unwrap();
+    assert!(after_json.to_string().contains("Count: 1"));
+}
+
+#[test]
+fn localization_resolves_current_locale_and_falls_back_to_default() {
+    // `import` is resolved while reading files from disk, so compile from
+    // the examples directory instead of the in-memory source.
+    let mut runtime = compile_file("examples/localized_settings.ame").unwrap();
+
+    let english = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(english.contains("Language settings"));
+    assert!(english.contains("Hello, Ame"));
+    assert!(english.contains("Search settings…"));
+
+    runtime
+        .set_binding("locale", Value::String("ja".to_owned()))
+        .unwrap();
+    let japanese = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(japanese.contains("言語設定"));
+    assert!(japanese.contains("こんにちは、Ameさん"));
+    assert!(japanese.contains("設定を検索…"));
+    assert!(japanese.contains("変更を保存"));
+
+    runtime
+        .set_binding("locale", Value::String("fr".to_owned()))
+        .unwrap();
+    let fallback = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(fallback.contains("Language settings"));
+    assert!(fallback.contains("Save changes"));
+
+    // Compile a variant whose fallback translation loses one key; the
+    // import resolver reads both files from a temporary directory.
+    let dir = std::env::temp_dir().join("ame-localization-test");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let strings = std::fs::read_to_string("examples/strings.ame").unwrap();
+    let missing_fallback_key = strings.replace("save: \"Save changes\";", "");
+    std::fs::write(dir.join("strings.ame"), missing_fallback_key).unwrap();
+    let source = std::fs::read_to_string("examples/localized_settings.ame").unwrap();
+    std::fs::write(dir.join("localized_settings.ame"), source).unwrap();
+    assert!(
+        compile_file(dir.join("localized_settings.ame"))
+            .unwrap_err()
+            .message
+            .contains("missing from the fallback locale")
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn capability_sample_compiles_to_shared_scroll_text_area_and_svg_nodes() {
+    let source = include_str!("../../examples/ame_capabilities.ame");
+    let runtime = compile("ame_capabilities.ame", source).unwrap();
+    let json = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(json.contains("scroll_view"));
+    assert!(json.contains("text_area"));
+    assert!(json.contains("<svg"));
+    assert!(json.contains("Documentation"));
+    assert!(json.contains("One UI language. Native desktop runtime."));
+}
+
+#[test]
+fn keyed_records_retain_row_identity_after_reorder_and_actions_carry_the_key_path() {
+    let source = include_str!("../../examples/ame_keyed_catalog.ame");
+    let mut runtime = compile("ame_keyed_catalog.ame", source).unwrap();
+    let original = runtime.view_tree().unwrap();
+    fn inspect_button(tree: &ViewTree, node: &crate::view::ViewNode) -> Option<NodePath> {
+        if tree.button_action_id(node.id) == Some("inspect_entry") {
+            return Some(node.identity.clone());
+        }
+        node.children
+            .iter()
+            .find_map(|child| inspect_button(tree, child))
+    }
+    let first_identity = inspect_button(&original, &original.root).unwrap();
+    assert!(first_identity.segments.iter().any(|segment| {
+        *segment == crate::view::NodePathSegment::Key(StableKey::from(101_i32))
+    }));
+    let button_node = find_button_node(&original, "inspect_entry").unwrap();
+    let action_event = crate::event::AmeEvent::ActionInvoked {
+        target: button_node.id,
+        action_id: "inspect_entry".to_owned(),
+        value: None,
+    };
+    crate::app::App::on_event(&mut runtime, &action_event);
+    assert_eq!(
+        runtime.take_pending_event().unwrap().target,
+        Some(first_identity.clone())
+    );
+
+    let checkbox = find_checkbox_node(&original, "enabled_changed").unwrap();
+    crate::app::App::on_event(
+        &mut runtime,
+        &crate::event::AmeEvent::ActionInvoked {
+            target: checkbox.id,
+            action_id: "enabled_changed".to_owned(),
+            value: Some(ActionValue::Checked(true)),
+        },
+    );
+    let row_change = runtime.take_pending_event().unwrap();
+    assert_eq!(row_change.value, Some(ActionValue::Checked(true)));
+    assert!(row_change.target.unwrap().segments.iter().any(|segment| {
+        *segment == crate::view::NodePathSegment::Key(StableKey::from(101_i32))
+    }));
+
+    let Value::List(mut rows) = runtime.state("entries").unwrap().clone() else {
+        panic!("typed list binding")
+    };
+    rows.reverse();
+    runtime
+        .set_binding("entries", Value::List(rows.clone()))
+        .unwrap();
+    let reordered = runtime.view_tree().unwrap();
+    let reordered_identity = find_button_path_for_key(&reordered, "inspect_entry", 101);
+    assert_eq!(reordered_identity, first_identity);
+
+    let Value::Record(first) = &mut rows[0] else {
+        panic!("record row")
+    };
+    first.insert("id".to_owned(), Value::Int(205));
+    runtime.set_binding("entries", Value::List(rows)).unwrap();
+    assert!(
         runtime
-            .set_binding("entries", Value::List(rows.clone()))
-            .unwrap();
-        let reordered = runtime.view_tree().unwrap();
-        let reordered_identity = find_button_path_for_key(&reordered, "inspect_entry", 101);
-        assert_eq!(reordered_identity, first_identity);
+            .view_tree()
+            .unwrap_err()
+            .message
+            .contains("duplicate stable key")
+    );
+}
 
-        let Value::Record(first) = &mut rows[0] else {
-            panic!("record row")
-        };
-        first.insert("id".to_owned(), Value::Int(205));
-        runtime.set_binding("entries", Value::List(rows)).unwrap();
-        assert!(
-            runtime
-                .view_tree()
-                .unwrap_err()
-                .message
-                .contains("duplicate stable key")
-        );
-    }
-
-    fn find_button_node<'a>(tree: &'a ViewTree, action: &str) -> Option<&'a crate::view::ViewNode> {
-        fn walk<'a>(
-            tree: &'a ViewTree,
-            node: &'a crate::view::ViewNode,
-            action: &str,
-        ) -> Option<&'a crate::view::ViewNode> {
-            if tree.button_action_id(node.id) == Some(action) {
-                return Some(node);
-            }
-            node.children
-                .iter()
-                .find_map(|child| walk(tree, child, action))
-        }
-        walk(tree, &tree.root, action)
-    }
-
-    fn find_button_path_for_key(tree: &ViewTree, action: &str, key: i64) -> NodePath {
-        fn walk(
-            tree: &ViewTree,
-            node: &crate::view::ViewNode,
-            action: &str,
-            key: i64,
-        ) -> Option<NodePath> {
-            if tree.button_action_id(node.id) == Some(action)
-                && node.identity.segments.iter().any(|segment| {
-                    *segment == crate::view::NodePathSegment::Key(StableKey::from(key))
-                })
-            {
-                return Some(node.identity.clone());
-            }
-            node.children
-                .iter()
-                .find_map(|child| walk(tree, child, action, key))
-        }
-        walk(tree, &tree.root, action, key).unwrap()
-    }
-
-    fn find_checkbox_node<'a>(
+fn find_button_node<'a>(tree: &'a ViewTree, action: &str) -> Option<&'a crate::view::ViewNode> {
+    fn walk<'a>(
         tree: &'a ViewTree,
+        node: &'a crate::view::ViewNode,
         action: &str,
     ) -> Option<&'a crate::view::ViewNode> {
-        fn walk<'a>(
-            tree: &'a ViewTree,
-            node: &'a crate::view::ViewNode,
-            action: &str,
-        ) -> Option<&'a crate::view::ViewNode> {
-            if tree.checkbox_action_id(node.id) == Some(action) {
-                return Some(node);
-            }
-            node.children
-                .iter()
-                .find_map(|child| walk(tree, child, action))
+        if tree.button_action_id(node.id) == Some(action) {
+            return Some(node);
         }
-        walk(tree, &tree.root, action)
+        node.children
+            .iter()
+            .find_map(|child| walk(tree, child, action))
     }
+    walk(tree, &tree.root, action)
+}
 
-    #[test]
-    fn host_list_binding_rejects_records_that_do_not_match_declared_fields() {
-        let source = include_str!("../../examples/ame_keyed_catalog.ame");
-        let mut runtime = compile("ame_keyed_catalog.ame", source).unwrap();
-        assert!(
-            runtime
-                .set_binding("entries", Value::List(vec![Value::Record(BTreeMap::new())]))
-                .unwrap_err()
-                .message
-                .contains("List<CatalogEntry>")
-        );
+fn find_button_path_for_key(tree: &ViewTree, action: &str, key: i64) -> NodePath {
+    fn walk(
+        tree: &ViewTree,
+        node: &crate::view::ViewNode,
+        action: &str,
+        key: i64,
+    ) -> Option<NodePath> {
+        if tree.button_action_id(node.id) == Some(action)
+            && node
+                .identity
+                .segments
+                .iter()
+                .any(|segment| *segment == crate::view::NodePathSegment::Key(StableKey::from(key)))
+        {
+            return Some(node.identity.clone());
+        }
+        node.children
+            .iter()
+            .find_map(|child| walk(tree, child, action, key))
     }
+    walk(tree, &tree.root, action, key).unwrap()
+}
 
-    #[test]
-    fn typed_components_reuse_templates_and_follow_bound_state() {
-        let source = r#"
+fn find_checkbox_node<'a>(tree: &'a ViewTree, action: &str) -> Option<&'a crate::view::ViewNode> {
+    fn walk<'a>(
+        tree: &'a ViewTree,
+        node: &'a crate::view::ViewNode,
+        action: &str,
+    ) -> Option<&'a crate::view::ViewNode> {
+        if tree.checkbox_action_id(node.id) == Some(action) {
+            return Some(node);
+        }
+        node.children
+            .iter()
+            .find_map(|child| walk(tree, child, action))
+    }
+    walk(tree, &tree.root, action)
+}
+
+#[test]
+fn host_list_binding_rejects_records_that_do_not_match_declared_fields() {
+    let source = include_str!("../../examples/ame_keyed_catalog.ame");
+    let mut runtime = compile("ame_keyed_catalog.ame", source).unwrap();
+    assert!(
+        runtime
+            .set_binding("entries", Value::List(vec![Value::Record(BTreeMap::new())]))
+            .unwrap_err()
+            .message
+            .contains("List<CatalogEntry>")
+    );
+}
+
+#[test]
+fn typed_components_reuse_templates_and_follow_bound_state() {
+    let source = r#"
 app Components {
   window { title: "Components" size: 640, 480 min_size: 400, 300 }
   bind person: String = "Ame";
@@ -907,19 +906,19 @@ app Components {
   view { Greeting(name: person) }
 }
 "#;
-        let mut runtime = compile("components.ame", source).unwrap();
-        let first = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
-        assert!(first.contains("Hello, Ame!"));
-        runtime
-            .set_binding("person", Value::String("日本語".to_owned()))
-            .unwrap();
-        let second = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
-        assert!(second.contains("Hello, 日本語!"));
-    }
+    let mut runtime = compile("components.ame", source).unwrap();
+    let first = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(first.contains("Hello, Ame!"));
+    runtime
+        .set_binding("person", Value::String("日本語".to_owned()))
+        .unwrap();
+    let second = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(second.contains("Hello, 日本語!"));
+}
 
-    #[test]
-    fn components_reject_bad_arguments_and_recursive_definitions() {
-        let source = r#"
+#[test]
+fn components_reject_bad_arguments_and_recursive_definitions() {
+    let source = r#"
 app Components {
   window { title: "Components" size: 640, 480 min_size: 400, 300 }
   bind title: String = "Title";
@@ -927,27 +926,27 @@ app Components {
   view { Heading(label: true) }
 }
 "#;
-        assert!(
-            compile("component_type.ame", source)
-                .unwrap_err()
-                .message
-                .contains("expects String, got Bool")
-        );
+    assert!(
+        compile("component_type.ame", source)
+            .unwrap_err()
+            .message
+            .contains("expects String, got Bool")
+    );
 
-        let recursive = source
+    let recursive = source
             .replace("component Heading(label: String) { Text(\"{label}\") }", "component Heading(label: String) { Other(label: label) }\n  component Other(label: String) { Heading(label: label) }")
             .replace("Heading(label: true)", "Heading(label: title)");
-        assert!(
-            compile("component_recursion.ame", &recursive)
-                .unwrap_err()
-                .message
-                .contains("recursive component")
-        );
-    }
+    assert!(
+        compile("component_recursion.ame", &recursive)
+            .unwrap_err()
+            .message
+            .contains("recursive component")
+    );
+}
 
-    #[test]
-    fn text_area_uses_typed_host_change_events_and_rejects_wrong_binding_types() {
-        let source = r#"
+#[test]
+fn text_area_uses_typed_host_change_events_and_rejects_wrong_binding_types() {
+    let source = r#"
 app Editor {
   window { title: "Editor" size: 640, 480 min_size: 400, 300 }
   bind body: String = "日本語";
@@ -955,34 +954,34 @@ app Editor {
   view { TextArea(body, "本文", 180, action: body_changed) }
 }
 "#;
-        let mut runtime = compile("editor.ame", source).unwrap();
-        runtime
-            .invoke_action_with_value("body_changed", ActionValue::Text("更新済み".into()))
-            .unwrap();
-        assert_eq!(
-            runtime.take_pending_event().unwrap().value,
-            Some(ActionValue::Text("更新済み".into()))
-        );
-        assert!(
-            serde_json::to_string(&runtime.view_tree().unwrap())
-                .unwrap()
-                .contains("日本語")
-        );
+    let mut runtime = compile("editor.ame", source).unwrap();
+    runtime
+        .invoke_action_with_value("body_changed", ActionValue::Text("更新済み".into()))
+        .unwrap();
+    assert_eq!(
+        runtime.take_pending_event().unwrap().value,
+        Some(ActionValue::Text("更新済み".into()))
+    );
+    assert!(
+        serde_json::to_string(&runtime.view_tree().unwrap())
+            .unwrap()
+            .contains("日本語")
+    );
 
-        let invalid = source
-            .replace("String =", "Bool =")
-            .replace("= \"日本語\"", "= true");
-        assert!(
-            compile("editor.ame", &invalid)
-                .unwrap_err()
-                .message
-                .contains("String value")
-        );
-    }
+    let invalid = source
+        .replace("String =", "Bool =")
+        .replace("= \"日本語\"", "= true");
+    assert!(
+        compile("editor.ame", &invalid)
+            .unwrap_err()
+            .message
+            .contains("String value")
+    );
+}
 
-    #[test]
-    fn new_language_widgets_reject_unbounded_or_zero_dimensions() {
-        let base = r#"
+#[test]
+fn new_language_widgets_reject_unbounded_or_zero_dimensions() {
+    let base = r#"
 app InvalidSize {
   window { title: "Invalid" size: 640, 480 min_size: 400, 300 }
   bind value: String = "";
@@ -990,102 +989,102 @@ app InvalidSize {
   view { CONTENT }
 }
 "#;
-        let cases = [
-            (
-                "TextArea(value, \"\", 0, action: changed)",
-                "TextArea height",
-            ),
-            ("ScrollView(20000) { Text(\"row\") }", "ScrollView height"),
-            ("Svg(\"<svg/>\", 0, 10)", "Svg dimensions"),
-        ];
-        for (content, expected) in cases {
-            let source = base.replace("CONTENT", content);
-            let error = compile("invalid_size.ame", &source).unwrap_err();
-            assert!(error.message.contains(expected), "{error}");
-        }
+    let cases = [
+        (
+            "TextArea(value, \"\", 0, action: changed)",
+            "TextArea height",
+        ),
+        ("ScrollView(20000) { Text(\"row\") }", "ScrollView height"),
+        ("Svg(\"<svg/>\", 0, 10)", "Svg dimensions"),
+    ];
+    for (content, expected) in cases {
+        let source = base.replace("CONTENT", content);
+        let error = compile("invalid_size.ame", &source).unwrap_err();
+        assert!(error.message.contains(expected), "{error}");
     }
+}
 
-    #[test]
-    fn declared_theme_selects_the_semantic_palette() {
-        let source = COUNTER.replace("app Counter {", "app Counter {\n  theme dark;");
-        let runtime = compile("dark.ame", &source).unwrap();
-        assert_eq!(
-            crate::app::App::theme(&runtime),
-            crate::theme::Theme::dark()
-        );
-    }
+#[test]
+fn declared_theme_selects_the_semantic_palette() {
+    let source = COUNTER.replace("app Counter {", "app Counter {\n  theme dark;");
+    let runtime = compile("dark.ame", &source).unwrap();
+    assert_eq!(
+        crate::app::App::theme(&runtime),
+        crate::theme::Theme::dark()
+    );
+}
 
-    #[test]
-    fn inline_button_body_gets_a_private_compiler_owned_action_key() {
-        let source = COUNTER
-            .replace("state count: Int = 0;", "state count = 0;")
-            .replace(
-                "Button(\"Add\", action: increment)",
-                "Button(\"Add\") { count += 1; }",
-            )
-            .replace("  action increment {\n    count = count + 1;\n  }\n", "");
-        let mut runtime = compile("inline.ame", &source).unwrap();
-        let tree = runtime.view_tree().unwrap();
-        let action = tree
-            .button_action_id(tree.root.children[2].id)
-            .expect("inline button action is lowered")
-            .to_owned();
-        assert!(action.starts_with("__ame_inline_"));
+#[test]
+fn inline_button_body_gets_a_private_compiler_owned_action_key() {
+    let source = COUNTER
+        .replace("state count: Int = 0;", "state count = 0;")
+        .replace(
+            "Button(\"Add\", action: increment)",
+            "Button(\"Add\") { count += 1; }",
+        )
+        .replace("  action increment {\n    count = count + 1;\n  }\n", "");
+    let mut runtime = compile("inline.ame", &source).unwrap();
+    let tree = runtime.view_tree().unwrap();
+    let action = tree
+        .button_action_id(tree.root.children[2].id)
+        .expect("inline button action is lowered")
+        .to_owned();
+    assert!(action.starts_with("__ame_inline_"));
 
-        runtime.invoke_action(&action).unwrap();
-        assert_eq!(runtime.state("count"), Some(&Value::Int(1)));
-        assert!(
-            serde_json::to_string(&runtime.view_tree().unwrap())
-                .unwrap()
-                .contains("Count: 1")
-        );
-    }
+    runtime.invoke_action(&action).unwrap();
+    assert_eq!(runtime.state("count"), Some(&Value::Int(1)));
+    assert!(
+        serde_json::to_string(&runtime.view_tree().unwrap())
+            .unwrap()
+            .contains("Count: 1")
+    );
+}
 
-    #[test]
-    fn inline_action_namespace_is_reserved_from_user_declarations() {
-        let source = COUNTER.replace("action increment", "action __ame_inline_0");
-        let error = compile("reserved.ame", &source).unwrap_err();
-        assert!(error.message.contains("are reserved"));
-    }
+#[test]
+fn inline_action_namespace_is_reserved_from_user_declarations() {
+    let source = COUNTER.replace("action increment", "action __ame_inline_0");
+    let error = compile("reserved.ame", &source).unwrap_err();
+    assert!(error.message.contains("are reserved"));
+}
 
-    #[test]
-    fn type_errors_have_source_locations_and_do_not_partially_run() {
-        let bad = COUNTER.replace("count = count + 1;", "count = true;");
-        let error = compile("broken.ame", &bad).unwrap_err();
-        assert_eq!(error.source, "broken.ame");
-        assert!(error.line > 1 && error.column > 1);
-        assert!(error.message.contains("cannot assign Bool to Int"));
-    }
+#[test]
+fn type_errors_have_source_locations_and_do_not_partially_run() {
+    let bad = COUNTER.replace("count = count + 1;", "count = true;");
+    let error = compile("broken.ame", &bad).unwrap_err();
+    assert_eq!(error.source, "broken.ame");
+    assert!(error.line > 1 && error.column > 1);
+    assert!(error.message.contains("cannot assign Bool to Int"));
+}
 
-    #[test]
-    fn unknown_template_names_and_button_actions_are_rejected() {
-        let bad_template = COUNTER.replace("{count}", "{missing}");
-        assert!(
-            compile("template.ame", &bad_template)
-                .unwrap_err()
-                .message
-                .contains("unknown state `missing`")
-        );
-        let bad_action = COUNTER.replace("action: increment", "action: missing");
-        assert!(
-            compile("action.ame", &bad_action)
-                .unwrap_err()
-                .message
-                .contains("unknown action `missing`")
-        );
-    }
+#[test]
+fn unknown_template_names_and_button_actions_are_rejected() {
+    let bad_template = COUNTER.replace("{count}", "{missing}");
+    assert!(
+        compile("template.ame", &bad_template)
+            .unwrap_err()
+            .message
+            .contains("unknown state `missing`")
+    );
+    let bad_action = COUNTER.replace("action: increment", "action: missing");
+    assert!(
+        compile("action.ame", &bad_action)
+            .unwrap_err()
+            .message
+            .contains("unknown action `missing`")
+    );
+}
 
-    #[test]
-    fn action_updates_are_atomic_on_integer_overflow() {
-        let source = COUNTER.replace("count: Int = 0", "count: Int = 9223372036854775807");
-        let mut runtime = compile("overflow.ame", &source).unwrap();
-        assert!(runtime.invoke_action("increment").is_err());
-        assert_eq!(runtime.state("count"), Some(&Value::Int(i64::MAX)));
-    }
+#[test]
+fn action_updates_are_atomic_on_integer_overflow() {
+    let source = COUNTER.replace("count: Int = 0", "count: Int = 9223372036854775807");
+    let mut runtime = compile("overflow.ame", &source).unwrap();
+    assert!(runtime.invoke_action("increment").is_err());
+    assert_eq!(runtime.state("count"), Some(&Value::Int(i64::MAX)));
+}
 
-    #[test]
-    fn binding_type_mismatch_diagnostics_report_exact_declaration_line() {
-        let source = r#"
+#[test]
+fn binding_type_mismatch_diagnostics_report_exact_declaration_line() {
+    let source = r#"
 app TestApp {
   window {
     title: "Test"
@@ -1102,22 +1101,22 @@ app TestApp {
   }
 }
 "#;
-        let mut runtime = compile("test_binding.ame", source).unwrap();
-        let err = runtime
-            .set_binding("active_flag", Value::String("not_a_bool".into()))
-            .unwrap_err();
-        assert_eq!(
-            err.line, 8,
-            "Expected error on declaration line 8 of active_flag"
-        );
-        assert!(err.message.contains("expects Bool, got String"));
-    }
+    let mut runtime = compile("test_binding.ame", source).unwrap();
+    let err = runtime
+        .set_binding("active_flag", Value::String("not_a_bool".into()))
+        .unwrap_err();
+    assert_eq!(
+        err.line, 8,
+        "Expected error on declaration line 8 of active_flag"
+    );
+    assert!(err.message.contains("expects Bool, got String"));
+}
 
-    #[test]
-    fn parser_records_symbols_for_the_language_server() {
-        use crate::lang::{SymbolKind, SymbolOccurrence};
+#[test]
+fn parser_records_symbols_for_the_language_server() {
+    use crate::lang::{SymbolKind, SymbolOccurrence};
 
-        let source = r#"
+    let source = r#"
 app SymbolProbe {
   window { title: "Probe" size: 640, 480 min_size: 320, 240 }
   state count: Int = 0;
@@ -1137,38 +1136,37 @@ app SymbolProbe {
   }
 }
 "#;
-        let runtime = compile("symbols.ame", source).expect("probe compiles");
-        let symbols = runtime.symbols();
+    let runtime = compile("symbols.ame", source).expect("probe compiles");
+    let symbols = runtime.symbols();
 
-        let declarations = |kind: SymbolKind| -> Vec<&str> {
-            symbols
-                .iter()
-                .filter(|symbol| symbol.kind == kind && symbol.declaration)
-                .map(|symbol| symbol.name.as_str())
-                .collect()
-        };
-        assert!(declarations(SymbolKind::Component).contains(&"Badge"));
-        assert!(declarations(SymbolKind::Record).contains(&"Row"));
-        assert!(declarations(SymbolKind::Enum).contains(&"Mood"));
-        assert!(declarations(SymbolKind::Action).contains(&"increment"));
-        assert!(declarations(SymbolKind::Function).contains(&"double"));
-        assert!(declarations(SymbolKind::State).contains(&"count"));
-        assert!(declarations(SymbolKind::Binding).contains(&"label"));
-
-        let usages: Vec<&SymbolOccurrence> = symbols
+    let declarations = |kind: SymbolKind| -> Vec<&str> {
+        symbols
             .iter()
-            .filter(|symbol| symbol.kind == SymbolKind::Component && !symbol.declaration)
-            .collect();
-        assert_eq!(usages.len(), 2, "both Badge call sites are recorded");
-        eprintln!("usages: {usages:?}");
-        for usage in &usages {
-            let line = usage.range.start_line as usize;
-            let start_character = usage.range.start_character as usize;
-            let end_character = usage.range.end_character as usize;
-            let source_line = source.lines().nth(line).expect("range inside source");
-            let utf16: Vec<u16> = source_line.encode_utf16().collect();
-            let spelled: String = String::from_utf16_lossy(&utf16[start_character..end_character]);
-            assert_eq!(spelled, "Badge", "usage range must spell the symbol name");
-        }
-    }
+            .filter(|symbol| symbol.kind == kind && symbol.declaration)
+            .map(|symbol| symbol.name.as_str())
+            .collect()
+    };
+    assert!(declarations(SymbolKind::Component).contains(&"Badge"));
+    assert!(declarations(SymbolKind::Record).contains(&"Row"));
+    assert!(declarations(SymbolKind::Enum).contains(&"Mood"));
+    assert!(declarations(SymbolKind::Action).contains(&"increment"));
+    assert!(declarations(SymbolKind::Function).contains(&"double"));
+    assert!(declarations(SymbolKind::State).contains(&"count"));
+    assert!(declarations(SymbolKind::Binding).contains(&"label"));
 
+    let usages: Vec<&SymbolOccurrence> = symbols
+        .iter()
+        .filter(|symbol| symbol.kind == SymbolKind::Component && !symbol.declaration)
+        .collect();
+    assert_eq!(usages.len(), 2, "both Badge call sites are recorded");
+    eprintln!("usages: {usages:?}");
+    for usage in &usages {
+        let line = usage.range.start_line as usize;
+        let start_character = usage.range.start_character as usize;
+        let end_character = usage.range.end_character as usize;
+        let source_line = source.lines().nth(line).expect("range inside source");
+        let utf16: Vec<u16> = source_line.encode_utf16().collect();
+        let spelled: String = String::from_utf16_lossy(&utf16[start_character..end_character]);
+        assert_eq!(spelled, "Badge", "usage range must spell the symbol name");
+    }
+}

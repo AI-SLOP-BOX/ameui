@@ -474,4 +474,3 @@ pub(crate) fn import_diagnostic(path: &std::path::Path, line: usize, message: &s
         related: Vec::new(),
     }
 }
-

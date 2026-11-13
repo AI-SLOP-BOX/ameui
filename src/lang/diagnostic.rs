@@ -210,7 +210,11 @@ impl Diagnostic {
     }
 }
 
-pub(crate) fn suggest_from_source(message: &str, source_text: &str, declarations: &[&str]) -> Option<String> {
+pub(crate) fn suggest_from_source(
+    message: &str,
+    source_text: &str,
+    declarations: &[&str],
+) -> Option<String> {
     let unknown = message.split('`').nth(1)?.rsplit('.').next()?;
     let words = source_text
         .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
@@ -254,4 +258,3 @@ pub(crate) fn edit_distance(left: &str, right: &str) -> usize {
 }
 
 impl std::error::Error for Diagnostic {}
-
