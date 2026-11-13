@@ -778,7 +778,7 @@ app BtDemo {
   }
 }
 "#;
-    let mut runtime = parse("bt.ame".into(), src).expect("border_tracer modifier parses");
+    let runtime = parse("bt.ame".into(), src).expect("border_tracer modifier parses");
     let tree = runtime.view_tree().expect("tree lowers");
     fn find_tracer(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
         if matches!(node.kind, crate::view::ViewKind::BorderTracer { .. }) {

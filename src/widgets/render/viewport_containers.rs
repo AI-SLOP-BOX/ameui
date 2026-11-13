@@ -537,7 +537,7 @@ impl WidgetRenderer {
                     f64::from(y) + 1.0,
                     f64::from(x) + f64::from(bounds.size.width) - 1.0,
                     f64::from(y) + f64::from(bounds.size.height) - 1.0,
-                    f64::from(radius),
+                    radius,
                 );
                 scene.stroke(
                     &vello::kurbo::Stroke::new(2.0),
