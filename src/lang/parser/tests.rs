@@ -734,7 +734,7 @@ app LiquidDemo {
   }
 }
 "#;
-    let mut runtime = parse("liquid.ame".into(), src).expect("liquid modifier parses");
+    let runtime = parse("liquid.ame".into(), src).expect("liquid modifier parses");
     let tree = runtime.view_tree().expect("tree lowers");
     fn find_liquid(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
         if matches!(node.kind, crate::view::ViewKind::Liquid { .. }) {
@@ -756,7 +756,7 @@ app PendDemo {
   }
 }
 "#;
-    let mut runtime = parse("pend.ame".into(), src).expect("pendulum modifier parses");
+    let runtime = parse("pend.ame".into(), src).expect("pendulum modifier parses");
     let tree = runtime.view_tree().expect("tree lowers");
     fn find_pendulum(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
         if matches!(node.kind, crate::view::ViewKind::Pendulum { .. }) {
