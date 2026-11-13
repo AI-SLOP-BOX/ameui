@@ -8,7 +8,7 @@ version.
 ## Current pre-1.0 policy
 
 - View tree **v65 is the only version accepted by the current runtime**.
-- The v1-v64 schema files are historical records of development. They are not
+- The v1-v68 schema files are historical records of development and live in `docs/history/schemas/`. They are not
   supported input formats, and no automatic migration from them is provided.
 - Before Ame UI 1.0, schema changes may be breaking. A schema bump must update
   `ViewTree::CURRENT_VERSION`, the current schema, its producer/consumer, and

@@ -93,3 +93,27 @@ to shared tree, shared tree to host bindings/actions, then the same screen throu
 native runtime on all three desktop systems. Each slice should be exercised in
 the general proof application so language, layout, rendering, and embedding
 quality improve together. API and schema compatibility are considered throughout.
+
+## Sequencing: close layout/rendering gaps before adding language
+
+The language frontend is much larger than the layout core (the October 2026
+review measured roughly 11,900 lines of language frontend against ~230 lines
+of layout wrapper). Every new `.ame` construct adds lowering, validation, and
+paint work somewhere in that asymmetry. Until the layout/rendering gaps below
+are closed, changes to the layout core take priority over additions to the
+`.ame` syntax — new constructs must justify that their lowering lands on an
+existing, proven primitive instead of widening the language first.
+
+The layout/rendering gaps to close before further language extensions:
+
+1. Grid named placement (in the Layout & resizing "Still missing" column).
+2. Baseline alignment for mixed text/control rows, so caption/button/icon
+   baselines line up without per-app offsets.
+3. Reusable viewport breakpoints in the `.ame` runtime (the v58 `adaptive`
+   branches and `AdaptiveGrid` exist; named, reusable breakpoints do not).
+4. Dirty-region partial GPU presentation submission (post-1.0, but first in
+   line once 1.0 ships).
+5. Variable-height virtualization (post-1.0).
+
+Only after (1)-(3) are addressed should new surface syntax be proposed; any
+proposal must name the layout primitive it lowers onto.
