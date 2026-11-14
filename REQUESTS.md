@@ -490,6 +490,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   Kagari Studio 実ファイル（`kagari_studio.ame`）は本リポジトリに存在しないため、**実ファイルでの検証は未着手扱い**とする。
   23ae602e の worker thread 化は既に landed。`amec tree` が実ファイルで完了したら REQ-367 を完了とする。
 
+## 2026-11-15 追加：NotificationCenter — 行順序修正とCI赤の記録
+
+- ✅ 57ac717 にて `notification_center_dismiss_row_removes_entry` が FIFO tie 順拙に合わせた修正で green。
+- 正直な履歴: de6cd02 は行順序を ToastQueue 契約に合わせた変更そのもののテスト期待値を更新し忘れたまま Linux CI へ push され、
+  Linux CI は一度赤（UNIT TEST FAILED）になった。57ac717 の即時修正で green に戻した。
+- 運用への約束: ローカルで `cargo test --lib | tail -3` を `sh -o pipefail` 相当（または単一 `&&` の結果）で失敗扱いにせず、
+  パイプ経由ではなく `cargo test --offline --lib; echo rc=$?` のように exit code を確認してから、
+  push する（de6cd02 が通れなかったのは `| tail -3` が tail の exit 0 を返したため）。
+
 ## 2026-11-15 追加：NotificationCenter — 行順序を ToastQueue 契約に統一（priority desc, FIFO ties）
 
 - ✅ inbox 行の描画順を `ToastQueue::take` と同じ契約（priority desc、同点は FIFO）に統一。
