@@ -523,6 +523,24 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - 正直なスコープ: `amec check` にはこの短絡を検証する経路がないため、テスト検証は Rust 側のみ。
 - Linux CI green pending push.
 
+## 2026-11-15 追加：REQ-367 — amec tree stack overflow — worker sized
+
+- ✅ `amec tree` / `amec check` on a 128-level-deep `.ame` source is safe since `23ae602e`
+  (`main` worker thread of `amec` now carries a 256 MiB stack). Verified by compiling and
+  tree dumping a 126-level nested VStack source without overflow: `examples/...`-scale
+  programs are unaffected.
+- ✅ Rust test `deeply_nested_widget_tree_lowers_on_amec_sized_worker_stack` — runs the SAME
+  126-level nested source inside a 64 MiB worker thread and asserts the tree builds without
+  stack overflow (proving the amec worker sizing claim).
+- Honest scope: this does NOT iterate the recursive lowering path (`lower_widget`/`build_node`)
+  to heap-allocated loops — that is a larger refactor. The current fix constrains recursion
+  impact to the thread stack chosen by the caller (amec 256 MiB, unit test 64 MiB).
+- The parser’s 128-level limit is enforced before lowering, so sources beyond that depth are
+  rejected with a diagnostic, not a crash.
+- 正直な残り: `.ame` grammar itself does not reach practical depths in real apps (parser limit
+  128). If a future Kagari file exceeds the parser limit, iterate the recursive paths instead of
+  raising the limit.
+
 ## 2026-11-15 追加：Table fold — キーボードフォーカス + Left/Right 折り畳み切替
 
 - ✅ SelectionItem（Table/ForEach 行）が `FocusTarget` として focus_order に載るようになり、

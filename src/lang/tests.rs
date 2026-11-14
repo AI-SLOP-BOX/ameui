@@ -639,6 +639,47 @@ app ToastPriorityApp {
 }
 
 #[test]
+fn deeply_nested_widget_tree_lowers_on_amec_sized_worker_stack() {
+    // REQ-367 reproduction: a 126-level nested .ame source under the parser's
+    // 128-level limit. The amec worker thread carries 256 MiB which lowers it
+    // successfully; here the Rust unit-test worker is reproduced explicitly.
+    let mut parts = vec![
+        "app DeepNest {".to_owned(),
+        "  window { title: \"Deep\" size: 640, 480 min_size: 400, 300 }".to_owned(),
+        "  view {".to_owned(),
+    ];
+    for i in 0..126 {
+        parts.push(format!("    {}VStack(spacing: 1) {{", "  ".repeat(i)));
+    }
+    parts.push("    ".repeat(127) + "Text(\"bottom\")");
+    for i in (0..126).rev() {
+        parts.push("    ".repeat(i) + "}");
+    }
+    parts.push("  }".to_owned());
+    parts.push("}".to_owned());
+    let source = parts.join("\n");
+    let handle = std::thread::Builder::new()
+        .stack_size(64 * 1024 * 1024)
+        .spawn(move || -> Result<usize, crate::lang::Diagnostic> {
+            let runtime = compile("deep_nest.ame", &source)?;
+            let tree = runtime.view_tree()?;
+            let mut depth = 0;
+            let mut node = &tree.root;
+            while !node.children.is_empty() {
+                node = &node.children[0];
+                depth += 1;
+            }
+            Ok(depth)
+        })
+        .expect("worker spawn");
+    let depth = handle
+        .join()
+        .expect("worker joined")
+        .expect("deep tree builds");
+    assert!(depth >= 120, "expected deep tree, got {}", depth);
+}
+
+#[test]
 fn ame_shortcut_dispatches_declared_shortcut_action() {
     let source = r#"
 app ShortcutToggleApp {
