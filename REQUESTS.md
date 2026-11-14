@@ -415,6 +415,25 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Tests: `widgets::tests::spring_physics_retarget_carries_velocity_through_renderer` drives retargets through the real draw pipeline and asserts momentum is kept. `lang::parser::tests::spring_and_keyframe_easings_parse` covers `spring_physics` parse/validation. Examples/Cargo build/clippy/fmt/examples/python all green on macOS; Linux CI green on this commit pending push.
 - ✅ `examples/spring_physics_motion.ame` (`amec check` passed). Docs: `docs/ame-language.md` explains `spring_physics` vs `spring`; `docs/schema-compatibility.md` indexes ViewTree v72.
 
+## 2026-11-14 追加：REQ-356 Phase 3 — flick release into spring-physics SplitPane settlements
+
+- ✅ Velocity-carrying **SplitPane divider** flick:
+  - `begin_split_pane_drag` clears the sample trail; every `SplitPaneBounds` ratio change accumulated in `update_split_pane_drag`
+    pushes `(Instant::now(), ratio)` into `split_pane_flick_samples` (trailing 200 ms kept).
+  - `end_split_pane_drag` computes `(last.ratio - first.ratio) / dt` (`split_pane_flick_velocity_now`), stores it as
+    `split_pane_flick_velocity` (ratio/s).
+  - The host-facing accessor `take_split_pane_flick_velocity()` / the private `split_pane_flick_velocity_now()` let hosts
+    read the release momentum out once (mirrors `SpringDriver::release(velocity, target)`).
+  - On tween creation for `TweenMap::SplitPane`, `scalar_tween_step` seeds the new `SpringDriver` with the pending flick
+    velocity and **starts the settle spring from the user's actual release position** (`split_pane_bounds.ratio`) instead of
+    the binding target, so a flick rightward keeps the pane moving past the release point before the spring decelerates
+    into the binding-declared target. This matches REQ-356's "drag中は直接操作に追従、release時は入力速度から連続して減速すること".
+- ✅ Tests (2): signed velocity from ordered samples (+None case), and the release→start-from-position→overshoot assertion
+  through the real `sample_split_pane_ratio` path (position 0.7 → starts at 0.7 → exceeds 0.7 after 16 ms with a hard flick).
+- Note on scope: this does not change `.ame` syntax (none required — `SplitPane(...).animate(duration_ms: 400, easing: spring_physics(180, 22, 1000))`
+  already used since REQ-356 Phase 2 composes correctly). It composes with reduced motion (tweens collapse to target immediately).
+- Linux CI green pending this push. macOS 389 passed; clippy clean; examples clean.
+
 ## 2026-11-14 追加：REQ-357 Phase 2 — re-entry continuity with presence ghosts
 
 - ✅ When a presence-tracked subtree vanishes and then **re-appears with the same NodePath mid-exit-fade**,

@@ -39,6 +39,14 @@ impl WidgetRenderer {
         let mismatch = existing
             .as_deref()
             .is_some_and(|tween| tween.target.to_bits() != target.to_bits());
+        // REQ-356 phase 3: a SplitPane drag released with momentum carries
+        // its outgoing flick velocity into the next spring-physics tween for
+        // this identity, regardless of which way the binding retargets it.
+        let flick_velocity = if matches!(which, TweenMap::SplitPane) {
+            self.split_pane_flick_velocity.take()
+        } else {
+            None
+        };
         if mismatch {
             let (position, velocity) = existing.as_deref().map_or((target, 0.0), |tween| {
                 // Resample to gather current position/velocity, matching
@@ -51,7 +59,7 @@ impl WidgetRenderer {
             let mut tween =
                 SplitPaneTween::new_scalar(target, position, now, duration, animation.clone());
             if let Some(driver) = tween.spring.as_mut() {
-                driver.state.velocity = velocity;
+                driver.state.velocity = flick_velocity.unwrap_or(velocity);
             }
             match which {
                 TweenMap::Opacity => self.opacity_tweens.insert(identity.clone(), tween),
@@ -60,6 +68,35 @@ impl WidgetRenderer {
                 TweenMap::CardHover => self.card_hover_tweens.insert(identity.clone(), tween),
             };
         } else if existing.is_none() {
+            // REQ-356 phase 3: a SplitPane released with a flick must
+            // start its settle spring from the position the user actually
+            // left the divider at, carrying the release velocity. Using
+            // `target` as both ends would teleport the pane.
+            if matches!(which, TweenMap::SplitPane)
+                && let Some(velocity) = flick_velocity
+                && let Some(bounds) = self
+                    .split_pane_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+            {
+                let from = bounds.ratio;
+                let mut tween =
+                    SplitPaneTween::new_scalar(target, from, now, duration, animation.clone());
+                if let Some(driver) = tween.spring.as_mut() {
+                    driver.state.velocity = velocity;
+                }
+                match which {
+                    TweenMap::Opacity => self.opacity_tweens.insert(identity.clone(), tween),
+                    TweenMap::Scale => self.scale_tweens.insert(identity.clone(), tween),
+                    TweenMap::SplitPane => self.split_pane_tweens.insert(identity.clone(), tween),
+                    TweenMap::CardHover => self.card_hover_tweens.insert(identity.clone(), tween),
+                };
+                return self
+                    .split_pane_tweens
+                    .get(identity)
+                    .expect("spring tween just inserted")
+                    .position_at(now);
+            }
             let tween =
                 SplitPaneTween::new_scalar(target, target, now, duration, animation.clone());
             match which {

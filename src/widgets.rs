@@ -819,6 +819,12 @@ pub struct WidgetRenderer {
     split_pane_bounds: Vec<SplitPaneBounds>,
     active_split_pane: Option<crate::view::NodePath>,
     split_pane_drag_origin: Option<(crate::view::NodePath, f32)>,
+    /// Recent ratio samples for the in-flight SplitPane divider drag, used to
+    /// estimate flick velocity at release time (REQ-356 phase 3).
+    split_pane_flick_samples: Vec<(std::time::Instant, f32)>,
+    /// Flick velocity (ratio per second) of the most recent SplitPane drag
+    /// release; consumed once by the next spring-physics SplitPane tween.
+    split_pane_flick_velocity: Option<f32>,
     active_table_column_drag: Option<(ViewId, u32, f64, f32)>,
     split_pane_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
     opacity_tweens: HashMap<crate::view::NodePath, OpacityTween>,

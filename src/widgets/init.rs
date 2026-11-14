@@ -91,6 +91,8 @@ impl Default for WidgetRenderer {
             split_pane_bounds: Vec::new(),
             active_split_pane: None,
             split_pane_drag_origin: None,
+            split_pane_flick_samples: Vec::new(),
+            split_pane_flick_velocity: None,
             active_table_column_drag: None,
             split_pane_tweens: HashMap::new(),
             opacity_tweens: HashMap::new(),

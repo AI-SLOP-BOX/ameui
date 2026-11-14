@@ -654,7 +654,32 @@ impl WidgetRenderer {
         Some((bounds.id, value))
     }
 
+    /// Compute flick velocity (ratio per second) from the trailing drag
+    /// samples. Returns None when fewer than two samples within the window.
+    pub(crate) fn split_pane_flick_velocity_now(&self) -> Option<f32> {
+        let window = std::time::Duration::from_millis(150);
+        let now = Instant::now();
+        let recent: Vec<(Instant, f32)> = self
+            .split_pane_flick_samples
+            .iter()
+            .copied()
+            .filter(|(stamp, _)| now.saturating_duration_since(*stamp) <= window)
+            .collect();
+        if recent.len() < 2 {
+            return None;
+        }
+        let first = recent.first()?;
+        let last = recent.last()?;
+        let dt = last.0.saturating_duration_since(first.0).as_secs_f32();
+        if dt <= 1e-3 {
+            return None;
+        }
+        Some((last.1 - first.1) / dt)
+    }
+
     pub fn begin_split_pane_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
+        self.split_pane_flick_samples.clear();
+        self.split_pane_flick_velocity = None;
         let target = self
             .split_pane_hit_index
             .candidates(
@@ -673,7 +698,12 @@ impl WidgetRenderer {
             .clone();
         self.active_split_pane = Some(target.identity.clone());
         self.split_pane_drag_origin = Some((target.identity, target.ratio));
-        self.update_split_pane_drag(x, y)
+        let now = Instant::now();
+        self.split_pane_flick_samples.push((now, target.ratio));
+        self.update_split_pane_drag(x, y).map(|(id, ratio)| {
+            self.split_pane_flick_samples.push((Instant::now(), ratio));
+            (id, ratio)
+        })
     }
 
     pub fn update_split_pane_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
@@ -698,6 +728,21 @@ impl WidgetRenderer {
             y as f32 - bounds.y
         };
         let ratio = (coordinate / span).clamp(0.05, 0.95);
+        self.split_pane_flick_samples.push((Instant::now(), ratio));
+        // Keep only the trailing 200 ms of samples. If every sample is older,
+        // drop them all so a stale flick never leaks into the next drag.
+        let window = std::time::Duration::from_millis(200);
+        let cutoff = Instant::now().checked_sub(window);
+        let keep = self
+            .split_pane_flick_samples
+            .iter()
+            .position(|(stamp, _)| cutoff.is_some_and(|cutoff| *stamp >= cutoff));
+        match keep {
+            Some(index) => {
+                self.split_pane_flick_samples.drain(..index);
+            }
+            None => self.split_pane_flick_samples.clear(),
+        }
         if (ratio - bounds.ratio).abs() < 0.0005 {
             return None;
         }
@@ -708,7 +753,21 @@ impl WidgetRenderer {
     pub fn end_split_pane_drag(&mut self) -> bool {
         let active = self.active_split_pane.take().is_some();
         self.split_pane_drag_origin = None;
+        self.split_pane_flick_velocity = self.split_pane_flick_velocity_now();
         active
+    }
+
+    /// Test hook: push a sample directly for deterministic flick velocity assertions.
+    #[cfg(test)]
+    pub(crate) fn split_pane_push_flick_sample(&mut self, time: std::time::Instant, ratio: f32) {
+        self.split_pane_flick_samples.push((time, ratio));
+    }
+
+    /// Takes the flick velocity computed at the most recent SplitPane release.    /// Takes the flick velocity computed at the most recent SplitPane release.
+    /// `WidgetRenderer::sample_split_pane_ratio` consumes this automatically;
+    /// hosts that want the raw value for their own spring can read it once.
+    pub fn take_split_pane_flick_velocity(&mut self) -> Option<f32> {
+        self.split_pane_flick_velocity.take()
     }
 
     pub fn cancel_split_pane_drag(&mut self) -> Option<(ViewId, f32)> {

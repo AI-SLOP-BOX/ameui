@@ -4055,6 +4055,108 @@ fn spring_physics_retarget_carries_velocity_through_renderer() {
     );
 }
 #[test]
+fn flick_velocity_from_drag_samples_is_signed_and_bounded() {
+    let mut renderer = WidgetRenderer::new();
+    let base = std::time::Instant::now();
+    renderer.split_pane_push_flick_sample(base, 0.5);
+    renderer.split_pane_push_flick_sample(base + std::time::Duration::from_millis(50), 0.7);
+    renderer.split_pane_push_flick_sample(base + std::time::Duration::from_millis(75), 0.9);
+    assert_eq!(
+        renderer
+            .split_pane_flick_velocity_now()
+            .map(|v| v.to_bits()),
+        renderer
+            .split_pane_flick_velocity_now()
+            .map(|v| v.to_bits())
+    );
+    let velocity = renderer
+        .split_pane_flick_velocity_now()
+        .expect("velocity present");
+    assert!(
+        velocity > 3.0,
+        "expected positive flick velocity, got {velocity}"
+    );
+
+    // Reversed drag yields negative velocity.
+    renderer.split_pane_flick_samples.clear();
+    renderer.split_pane_push_flick_sample(base, 0.8);
+    renderer.split_pane_push_flick_sample(base + std::time::Duration::from_millis(50), 0.6);
+    let velocity = renderer
+        .split_pane_flick_velocity_now()
+        .expect("velocity present");
+    assert!(
+        velocity < -3.0,
+        "expected negative flick velocity, got {velocity}"
+    );
+
+    // A single sample cannot produce a velocity.
+    renderer.split_pane_flick_samples.clear();
+    renderer.split_pane_push_flick_sample(base, 0.5);
+    assert_eq!(renderer.split_pane_flick_velocity_now(), None);
+}
+
+#[test]
+fn split_pane_drag_release_carries_flick_velocity_into_spring_physics() {
+    let tree = View::Text("split".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let identity = tree.root.identity.clone();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .split_pane_bounds
+        .push(crate::widgets::SplitPaneBounds {
+            id: tree.root.id,
+            identity: identity.clone(),
+            axis: crate::view::StackAxis::Horizontal,
+            ratio: 0.7,
+            x: 0.0,
+            y: 0.0,
+            width: 1000.0,
+            height: 600.0,
+            clips: Vec::new(),
+        });
+    renderer.active_split_pane = Some(identity.clone());
+    let base = std::time::Instant::now() + std::time::Duration::from_millis(10);
+    // Simulate a strong rightward flick (ratio climbing from 0.5 to 0.7).
+    renderer.split_pane_push_flick_sample(base, 0.5);
+    renderer.split_pane_push_flick_sample(base + std::time::Duration::from_millis(25), 0.6);
+    renderer.split_pane_push_flick_sample(base + std::time::Duration::from_millis(50), 0.7);
+    assert!(renderer.end_split_pane_drag());
+    let velocity = renderer
+        .take_split_pane_flick_velocity()
+        .expect("flick velocity recorded at release");
+    assert!(
+        velocity > 2.0,
+        "expected a strong positive flick, got {velocity}"
+    );
+
+    // Binding snaps back to 0.5 — a spring-physics animation must carry the
+    // outgoing velocity and overshoot past the release point instead of easing
+    // straight toward the target.
+    renderer.active_split_pane = None;
+    let animation = crate::view::AnimationSpec::new(
+        5000,
+        crate::view::Easing::SpringPhysics {
+            stiffness: 180,
+            damping: 22,
+            mass_milli: 1000,
+        },
+    );
+    let now = base + std::time::Duration::from_millis(100);
+    renderer.set_animation_time_override(Some(now));
+    renderer.split_pane_flick_velocity = Some(velocity);
+    let pos0 = renderer.sample_split_pane_ratio(&identity, 0.5, Some(animation.clone()));
+    assert_eq!(pos0, 0.7, "spring starts at the release position");
+    renderer.set_animation_time_override(Some(now + std::time::Duration::from_millis(16)));
+    let pos1 = renderer.sample_split_pane_ratio(&identity, 0.5, Some(animation));
+    assert!(
+        pos1 > 0.7,
+        "carried flick keeps pushing past the release point (pos0=0.7, pos1={pos1})"
+    );
+}
+
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()
