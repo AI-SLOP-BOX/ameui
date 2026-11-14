@@ -156,6 +156,28 @@ app LazyRows {
 }
 
 #[test]
+fn ame_propose_toast_and_drain_round_trip() {
+    let source = r#"
+app ToastApp {
+  window { title: "Toasts" size: 640, 480 min_size: 400, 300 }
+  view { Text("Toast host") }
+}
+"#;
+    let mut runtime = compile("toast_app.ame", source).expect("valid toast app");
+    use crate::notification::ToastTone;
+    runtime.propose_toast("Saved", ToastTone::Success);
+    runtime.propose_toast("Saved", ToastTone::Success); // collapses within 1s window
+    runtime.propose_toast("Render failed", ToastTone::Error);
+    let drained = runtime.drain_toasts();
+    assert_eq!(drained.len(), 2, "duplicate within 1s collapses");
+    assert_eq!(drained[0].message, "Saved");
+    assert_eq!(drained[0].tone, ToastTone::Success);
+    assert_eq!(drained[1].message, "Render failed");
+    assert_eq!(drained[1].tone, ToastTone::Error);
+    assert_eq!(runtime.drain_toasts().len(), 0, "drain clears the queue");
+}
+
+#[test]
 fn set_binding_fast_path_accepts_identical_values_and_still_rejects_bad_types() {
     let source = r#"
 app FastBinding {

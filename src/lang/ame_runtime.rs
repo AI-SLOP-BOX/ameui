@@ -31,6 +31,10 @@ pub struct AmeRuntime {
     pub(crate) selection_models: HashMap<String, SelectionModel>,
     pub(crate) action_metadata: HashMap<String, ActionMetadata>,
     pub(crate) app_event_sender: Option<crate::app::AppEventSender>,
+    /// Host-owned outbox for `.ame`-proposed toasts. Desktop hosts can pop
+    /// these on the next redraw to present however they want (banner, inbox,
+    /// OS notification); headless hosts drain them with `drain_toasts()`.
+    pub(crate) toast_queue: crate::notification::ToastQueue,
     pub(crate) accessibility_adaptation: AccessibilityAdaptation,
     pub(crate) materials: HashMap<String, MaterialSpec>,
     pub(crate) settings: HashMap<String, SettingSpec>,

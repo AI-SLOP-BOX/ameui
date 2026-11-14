@@ -16,7 +16,8 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 /// Severity classification carried by a toast.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ToastTone {
     Info,
     Success,
@@ -123,6 +124,14 @@ impl ToastQueue {
     /// Returns a snapshot of the messages currently in flight.
     pub fn active(&self) -> Vec<ToastEntry> {
         self.entries.iter().cloned().collect()
+    }
+
+    /// Drain the queue: returns all non-expired entries and clears the queue.
+    /// Hosts typically call this after each dispatch/action pump so a toast
+    /// is presented exactly once.
+    pub fn take(&mut self, now: Instant) -> Vec<ToastEntry> {
+        self.dismiss_expired(now);
+        std::mem::take(&mut self.entries).into_iter().collect()
     }
 
     /// Tone histogram for badge UIs.

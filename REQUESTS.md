@@ -429,6 +429,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ViewTree schema v72 updated additively: `accessible_hit_area` kind added to `$defs.viewKind.oneOf` (98 entries at migration time, 99 now; `ViewTree::CURRENT_VERSION = 72` and both schema copies carry the entry).
 - Linux CI green on this commit pending push.
 
+## 2026-11-14 追加：REQ-265/266 Phase 1 — host-toast outbox (ame_ui::notification)
+
+- ✅ `AmeEvent::ToastProposed { message, tone }` — typed host-visible event for proposed toasts (additive runtime type; no schema bump needed because events don't flow through the ViewTree).
+- ✅ `AmeRuntime::propose_toast(message, tone)` and `drain_toasts()` — runtime-owned bounded `ToastQueue` (FIFO, 1 s duplicate-collapse, default 4 visible cap, tone histogram). `drain_toasts` performs a true take (cleared after drain, expired entries dropped) for host-side frame-loop consumption.
+- ✅ Duplicate collapse verified by `lang::tests::ame_propose_toast_and_drain_round_trip` (two identical proposals within 1 s collapse into one).
+- Honest scope: Phase 1 delivers the **queue + host contract**. The `.ame` `Toast { ... }` keyword and the desktop window runtime's automatic toast rendering into `AmeEvent::ToastProposed` are **not** wired yet — hosts must call `drain_toasts()` explicitly this turn. REQ-266 (cross-window shared toasts) and the framework inbox UI remain pending; the host-composition example `examples/notification_center.ame` shows the manual pattern.
+
 ## 2026-11-14 追加：REQ-356 Phase 3 — flick release into spring-physics SplitPane settlements
 
 - ✅ Velocity-carrying **SplitPane divider** flick:

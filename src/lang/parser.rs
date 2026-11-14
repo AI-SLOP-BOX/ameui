@@ -724,6 +724,7 @@ impl Parser {
             command_history: super::CommandHistory::new(100),
             action_metadata,
             app_event_sender: None,
+            toast_queue: crate::notification::ToastQueue::default(),
             selection_models,
             accessibility_adaptation: accessibility,
             materials,

@@ -239,6 +239,13 @@ pub enum AmeEvent {
     },
     /// Message delivered from background app work on the native event loop.
     AppMessage(String),
+    /// A `.ame`-side `toast(...)` call (or a host-side API) proposes a host-
+    /// owned toast. Hosts decide presentation; `ToastQueue` is the shared
+    /// queue for bounded inbox consumption.
+    ToastProposed {
+        message: String,
+        tone: super::notification::ToastTone,
+    },
     AssetRequested {
         asset_id: String,
         revision: u64,

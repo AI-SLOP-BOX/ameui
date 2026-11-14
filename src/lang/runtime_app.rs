@@ -534,6 +534,26 @@ impl crate::app::App for PreviewApp {
     }
 }
 impl AmeRuntime {
+    /// Propose a host-owned toast. The entry joins the runtime's bounded
+    /// `ToastQueue` (FIFO, 1 s duplicate collapse, auto-expiry); the current
+    /// window/headless runtime exposes the same queue via `drain_toasts()`.
+    /// Desktop hosts also receive `AmeEvent::ToastProposed` on the next tick.
+    pub fn propose_toast(
+        &mut self,
+        message: impl Into<String>,
+        tone: crate::notification::ToastTone,
+    ) {
+        self.toast_queue.push(message, tone);
+    }
+
+    /// Drain the proposed toasts, clearing the queue. Hosts poll this once
+    /// per frame (or after each action dispatch) to see what they must
+    /// surface; expired entries are dropped before draining.
+    pub fn drain_toasts(&mut self) -> Vec<crate::notification::ToastEntry> {
+        self.toast_queue.take(std::time::Instant::now())
+    }
+
+    /// Declares a host-owned total row count for a List binding whoseimpl AmeRuntime {
     /// Declares a host-owned total row count for a List binding whose
     /// source collection is materialized only for the current virtual
     /// window. Call once per list to declare the authoritative total; the
