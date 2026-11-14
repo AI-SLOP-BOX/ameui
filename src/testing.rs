@@ -1200,6 +1200,11 @@ impl<A: App> UiTestHarness<A> {
     }
 
     fn draw_current(&mut self) -> Result<(), UiTestError> {
+        // Honour the host's declared accessibility adaptations in headless
+        // measurement too, so `amec measure` and screenshot probes observe
+        // the same reduced-motion behavior the native window runtime does.
+        self.renderer
+            .set_reduced_motion(self.app.accessibility_adaptation().reduced_motion);
         let mut scene = vello::Scene::new();
         self.renderer
             .draw_with_assets(

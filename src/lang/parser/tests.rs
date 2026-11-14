@@ -263,6 +263,13 @@ app A11yTest {
     let a11y = runtime.accessibility_adaptation();
     assert!(a11y.high_contrast);
     assert!(!a11y.reduced_motion);
+
+    // Reduced-motion declarations round-trip into the adaptation that the
+    // renderer consults on the next redraw.
+    let src = src.replace("reduced_motion: false", "reduced_motion: true");
+    let runtime = parse("a11y_reduced.ame".to_string(), &src)
+        .expect("reduced-motion accessibility block should parse");
+    assert!(runtime.accessibility_adaptation().reduced_motion);
 }
 
 #[test]

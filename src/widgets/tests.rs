@@ -3543,6 +3543,49 @@ fn overlay_tall_foreground_stays_bounded_inside_window_viewport() {
 }
 
 #[test]
+fn reduced_motion_collapses_all_sample_paths_to_their_targets() {
+    let identity = crate::view::NodePath::default();
+    let animation = crate::view::AnimationSpec::new(200, crate::view::Easing::EaseOutCubic);
+    let animation = || Some(animation.clone());
+    let now = std::time::Instant::now();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_animation_time_override(Some(now));
+
+    renderer.sample_frame(&identity, [Some(100.0), None], animation());
+    renderer.sample_opacity(&identity, 0.25, animation());
+    renderer.sample_scale(&identity, 0.5, animation());
+    renderer.sample_split_pane_ratio(&identity, 0.25, animation());
+    renderer.sample_card_hover(&identity);
+
+    renderer.set_animation_time_override(Some(now + std::time::Duration::from_millis(20)));
+    assert_ne!(
+        renderer.sample_frame(&identity, [Some(200.0), None], animation()),
+        [Some(200.0), None]
+    );
+    assert_ne!(renderer.sample_opacity(&identity, 1.0, animation()), 1.0);
+    assert_ne!(renderer.sample_scale(&identity, 1.1, animation()), 1.1);
+    assert_ne!(
+        renderer.sample_split_pane_ratio(&identity, 0.75, animation()),
+        0.75
+    );
+
+    renderer.set_reduced_motion(true);
+    assert!(renderer.reduced_motion());
+    assert_eq!(
+        renderer.sample_frame(&identity, [Some(200.0), None], animation()),
+        [Some(200.0), None]
+    );
+    assert_eq!(renderer.sample_opacity(&identity, 1.0, animation()), 1.0);
+    assert_eq!(renderer.sample_scale(&identity, 1.1, animation()), 1.1);
+    assert_eq!(
+        renderer.sample_split_pane_ratio(&identity, 0.75, animation()),
+        0.75
+    );
+    renderer.set_reduced_motion(false);
+    assert!(!renderer.reduced_motion());
+}
+
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()

@@ -198,6 +198,14 @@ pub trait App {
         View::VStack(Vec::new())
     }
 
+    /// Accessibility adaptation declared by the app, honoured by the renderer.
+    /// Hosts report system-level High Contrast / Reduce Motion preferences
+    /// through their own platform hooks; the `.ame` runtime reads its
+    /// `accessibility { reduced_motion ... }` block.
+    fn accessibility_adaptation(&self) -> crate::lang::AccessibilityAdaptation {
+        crate::lang::AccessibilityAdaptation::default()
+    }
+
     /// Describe the current UI with access to persistent node-scoped state.
     fn view_with_state(&mut self, _state: &mut ViewStateStore) -> View {
         self.view()

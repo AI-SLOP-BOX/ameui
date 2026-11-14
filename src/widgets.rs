@@ -702,6 +702,7 @@ pub struct WidgetRenderer {
     // An injected clock keeps animations and delayed tooltip display
     // deterministic in headless scenarios; native rendering uses wall time.
     animation_time_override: Option<Instant>,
+    reduced_motion: bool,
     full_bleed: bool,
     scroll_physics: crate::platform::ScrollPhysics,
     selection_anchors: HashMap<String, String>,

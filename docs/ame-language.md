@@ -1611,6 +1611,27 @@ Dynamic status text can declare its announcement level with
 (`off`, `polite`, or `assertive`) instead of relying on role defaults, and
 plain `Status` rows keep their polite default.
 
+### Accessibility adaptations
+
+`accessibility { ... }` declares app-level accessibility adaptations that the
+renderer honours. `reduced_motion: true` collapses all explicit UI animations to
+their end states at the next redraw (no intermediate frames, no retained tween state);
+`high_contrast: true` is accepted and forwarded to the host but is not yet wired into
+built-in theme resolution. Shape:
+
+```ame
+accessibility {
+  high_contrast: true
+  reduced_motion: true
+}
+```
+
+The renderer reads the declaration through the host `App::accessibility_adaptation`
+contract, so it behaves identically in windowed and headless measurement
+(`amec measure`, `UiTestHarness`) contexts.
+
+--------------------------------------------------------------------------------
+
 The versioned view tree carries the same `role`, `name`, `description`, and
 `live` fields for language frontends. Equivalent semantic builder syntax is not yet
 available in every host SDK. Native screen-reader interaction still needs

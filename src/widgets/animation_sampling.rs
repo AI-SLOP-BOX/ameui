@@ -125,6 +125,10 @@ impl WidgetRenderer {
         } else {
             0.0
         };
+        if self.reduced_motion {
+            self.card_hover_tweens.remove(identity);
+            return target;
+        }
         let now = self.animation_now();
         let Some(tween) = self.card_hover_tweens.get(identity) else {
             return target;
@@ -138,7 +142,7 @@ impl WidgetRenderer {
     }
 
     pub(crate) fn has_active_animations(&self) -> bool {
-        self.active_animated_images
+        !self.reduced_motion && self.active_animated_images
             || self
                 .split_pane_tweens
                 .values()
@@ -162,6 +166,10 @@ impl WidgetRenderer {
             self.opacity_tweens.remove(identity);
             return target;
         };
+        if self.reduced_motion {
+            self.opacity_tweens.remove(identity);
+            return target;
+        }
         let now = self.animation_now();
         if self
             .opacity_tweens
@@ -216,6 +224,10 @@ impl WidgetRenderer {
             self.frame_tweens.remove(identity);
             return target;
         };
+        if self.reduced_motion {
+            self.frame_tweens.remove(identity);
+            return target;
+        }
         let now = self.animation_now();
         if self
             .frame_tweens
@@ -273,6 +285,10 @@ impl WidgetRenderer {
             self.scale_tweens.remove(identity);
             return target;
         };
+        if self.reduced_motion {
+            self.scale_tweens.remove(identity);
+            return target;
+        }
         let now = self.animation_now();
         if self
             .scale_tweens
@@ -327,6 +343,10 @@ impl WidgetRenderer {
             return target;
         };
         if self.active_split_pane.as_ref() == Some(identity) {
+            self.split_pane_tweens.remove(identity);
+            return target;
+        }
+        if self.reduced_motion {
             self.split_pane_tweens.remove(identity);
             return target;
         }

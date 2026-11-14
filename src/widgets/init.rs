@@ -193,6 +193,7 @@ impl Default for WidgetRenderer {
             last_drag_autoscroll_tick: None,
             last_animation_tick: None,
             animation_time_override: None,
+            reduced_motion: false,
             full_bleed: false,
             scroll_physics: crate::platform::ScrollPhysics::current().normalized(),
             selection_anchors: HashMap::new(),
@@ -235,6 +236,20 @@ impl WidgetRenderer {
             self.last_painted_viewport = None;
             self.invalidate_paint_cache();
         }
+    }
+
+    /// Accessibility-driven reduced motion: when set, every explicit `.ame`
+    /// animation collapses to its end state immediately and
+    /// `has_active_animations` reports false, so hosts can skip redraw-loops.
+    pub fn set_reduced_motion(&mut self, enabled: bool) {
+        if self.reduced_motion != enabled {
+            self.reduced_motion = enabled;
+            self.invalidate_paint_cache();
+        }
+    }
+    /// Whether reduced motion is honoured.
+    pub fn reduced_motion(&self) -> bool {
+        self.reduced_motion
     }
 
     pub(crate) fn take_followup_redraw_request(&mut self) -> bool {

@@ -17,6 +17,10 @@ impl crate::app::App for AmeRuntime {
         self.state(name).map(super::value_to_json)
     }
 
+    fn accessibility_adaptation(&self) -> crate::lang::AccessibilityAdaptation {
+        self.accessibility_adaptation
+    }
+
     fn theme(&self) -> crate::theme::Theme {
         self.theme
     }
