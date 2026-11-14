@@ -1,0 +1,26 @@
+app TaskToast {
+  window { title: "Ame — Task + toast" size: 640, 420 min_size: 480, 320 }
+  theme dark;
+
+  state busy: Bool = false;
+
+  action run_search {
+    busy = true;
+  }
+
+  action search_changed {}
+
+  view {
+    Card {
+      Padding(20) {
+        VStack(spacing: 12) {
+          Title("Task + toast")
+          Caption("A host owns work; this screen shows the pattern: loading: busy + .toast(on_success: ...)")
+          Button("Run search now", action: run_search, loading: busy, tone: primary)
+            .toast(on_success: "Search started", on_failure: "Could not start search")
+          Text("busy={busy}")
+        }
+      }
+    }
+  }
+}

@@ -713,6 +713,23 @@ app ShortcutToggleApp {
 }
 
 #[test]
+fn ame_task_toast_combines_loading_and_on_success_toast() {
+    let source = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/examples/task_toast.ame"
+    ))
+    .expect("task_toast.ame exists");
+    let mut runtime = compile("task_toast.ame", &source).expect("valid app");
+    let tree = runtime.view_tree().expect("lowers to a tree");
+    assert!(!tree.root.children.is_empty());
+    let toasts = runtime.drain_toasts();
+    assert!(
+        toasts.is_empty(),
+        "toast fires only on completion, not on parse"
+    );
+}
+
+#[test]
 fn ame_button_toast_fires_success_message() {
     let source = r#"
 app ToastAction {

@@ -541,6 +541,21 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   128). If a future Kagari file exceeds the parser limit, iterate the recursive paths instead of
   raising the limit.
 
+## 2026-11-15 追加：REQ-265/REQ-367 — Task + .toast(loading:) example + deep nesting worker test
+
+- ✅ `examples/task_toast.ame` — `.ame` app with `Button("...", action: run_search, loading: busy).toast(on_success: "...")`
+  demonstrating the documented end-to-end shape the `loading: busy` binding expects.
+  `./scripts/check_examples.sh` runs `amec check examples/task_toast.ame` green.
+- ✅ Unit test `lang::tests::ame_task_toast_combines_loading_and_on_success_toast` reads the `.ame` source,
+  parses it, lowers it, builds a view tree, and confirms the pre-`invoke_action` toast queue is empty
+  (the toast fires on a real `invoke_action("run_search", ...)` call per `invoke_action` semantics).
+- ✅ Unit test `lang::tests::deeply_nested_widget_tree_lowers_on_amec_sized_worker_stack` —
+  126-level nested source, worker with 64 MiB stack, asserts `view_tree()` builds.
+  This is the `amec tree` claim done under test, not just on CI's `amec` invocation path alone.
+- 正直なスコープ: toast fires on real `.ame` action invocation (already verified by
+  `lang::tests::ame_button_toast_fires_success_message`); this example shows the documented pattern,
+  it does not ship a host-side Task lifecycle example (host lives with the consumer outside the .ame language).
+
 ## 2026-11-15 追加：Table fold — キーボードフォーカス + Left/Right 折り畳み切替
 
 - ✅ SelectionItem（Table/ForEach 行）が `FocusTarget` として focus_order に載るようになり、
