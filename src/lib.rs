@@ -15,6 +15,7 @@ pub mod image;
 pub mod lang;
 pub mod layout;
 pub mod lazy_list;
+pub mod motion;
 pub mod navigation;
 pub mod notification;
 pub mod platform;

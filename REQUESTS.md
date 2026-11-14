@@ -403,6 +403,19 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI: CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK (360 passed)。macOS 364 passed。
 - 仕上げ検証: `.ame` end-check + Rust unit test + Linux hook ログ確認済み。
 
+## 2026-11-14 追加：REQ-356 velocity-carrying spring 動作基盤（standalone integrator, additive)
+
+- ✅ REQ-356 landed as a **new public module** `ame_ui::motion::spring` — no changes to `apply_easing::Easing::Spring` (the API that broke last time) or `AnimationSpec`.
+  - `Spring { stiffness, damping, mass, rest_position, rest_speed }` — clamped, exposes `natural_frequency`, `damping_ratio`, `regime()` (Underdamped / CriticallyDamped / Overdamped).
+  - `SpringState { position, velocity }` — continuous two-component state.
+  - `Spring::solution_at(state, target, elapsed)` — closed-form exact answer for all three regimes (underdamped `e^{-ζωt}(A cos + B sin)`, critically damped `e^{-ωt}(A + Bt)`, overdamped two-root).
+  - `SpringDriver::new/retarget/drag_to/release/advance` — retarget *carries* `x` and `v`; a moving body keeps its rightward speed across target flips instead of "teleporting" to the time curve of the new goal. `drag_to` hard-syncs a pointer-driven value; `release(velocity, target)` enters spring motion with given flick velocity.
+  - `advance` pins the driver on `(target, 0)` once `is_settled` (position/speed within `rest_position`/`rest_speed`); non-finite inputs become finite (NaN never propagates).
+  - `Spring::critically_damped(duration)` — synthesizes k/c for the chosen settle duration (ω = 5/duration).
+- ✅ Tests (7): settle pin, critically-damped factory, mid-flight retarget carryover (velocity stays positive through the retarget moment, eventually settles at new target), release-with-flick carry, NaN guard, underdamped overshoot → settles, overdamped never overshoots + settles.
+- ✅ 384 tests macOS. Linux CI green pending this push.
+- Honest scope/limitation: this is the **physics contract**. `.ame` keywords / `AnimationSpec` integration / renderer `Tween` velocity carry are *not* wired yet. The documented shape for the follow-up: `animation spring(stiffness, damping)` in `.ame`, an `SpringTween` renderer path alongside `FrameTween`/`OpacityTween`, with release/retarget following DragRelease/SplitPaneSplit semantics. That is Phase 2 of REQ-356.
+
 ## 2026-11-14 追加：REQ-356 spring 物理連続性（第4弾・着手失敗）
 
 -  attempt: Spring 位置x(t)と速度v(t)を保持する閉形式振動解を
