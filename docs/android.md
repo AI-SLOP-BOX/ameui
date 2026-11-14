@@ -1,5 +1,14 @@
 # Android host integration
 
+> ## Kotlin host adapter
+>
+> A small, dependency-free Kotlin adapter is available in `kotlin/` — the
+> same JSON Lines client protocol as the Java adapter (`protocol_version: 9`,
+> `tree_version: 69`): `AmeHost.start` / `startProgram`, `sendTree`,
+> `sendTheme`, `sendBinding`, `sendAsset`/`failAsset`, bounded assets, and a
+> self-contained roundtrip harness. Compile and run it with `kotlinc`, no
+> Gradle required. See [`kotlin/README.md`](../kotlin/README.md).
+
 Ame UI's Android backend uses winit's `android-native-activity` integration.
 The application entry point must pass the `AndroidApp` received by
 `android_main` into Ame UI; calling the desktop `run()` entry point on Android

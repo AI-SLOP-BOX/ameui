@@ -1,0 +1,21 @@
+import Foundation
+
+let out = FileHandle.standardOutput
+func send(_ line: String) {
+    out.write(Data((line + "\n").utf8))
+}
+
+let programMode = CommandLine.arguments.contains("--program")
+if !programMode {
+    guard readLine(strippingNewline: true) != nil else { exit(3) }
+}
+send("{\"type\":\"ready\",\"protocol_version\":9,\"tree_version\":69}")
+send("{\"type\":\"headless_frame\",\"theme\":\"light\"}")
+while let line = readLine(strippingNewline: true) {
+    if line.contains("\"set_binding\"") {
+        send("{\"type\":\"binding_updated\",\"name\":\"query\",\"value\":\"東京\"}")
+        send("{\"type\":\"headless_frame\",\"theme\":\"light\"}")
+    } else if line.contains("\"set_theme\"") && line.contains("\"theme\":\"dark\"") {
+        send("{\"type\":\"headless_frame\",\"theme\":\"dark\"}")
+    }
+}

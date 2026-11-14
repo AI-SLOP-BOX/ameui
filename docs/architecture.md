@@ -66,7 +66,7 @@ those names in its own language and receives `AmeEvent::ActionInvoked` with the
 current target ID and a typed value (strings for text and optional button
 payloads, booleans for checkboxes, numbers for sliders, and structured payload
 plus position for drops). The JSON Lines ready record reports separate host
-protocol and tree versions. This lets Rust, Python, Go, Java, JavaScript, and C++
+protocol and tree versions. This lets Rust, Python, Go, Java, JavaScript, Kotlin, Swift, and C++
 frontends share the same declarative tree and event vocabulary without
 serializing executable code. `id` is valid only for the current tree snapshot;
 durable state continues to use `identity`. v5 added horizontal stacks, padded

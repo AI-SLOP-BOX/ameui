@@ -1,0 +1,80 @@
+import XCTest
+@testable import AmeHost
+
+/// Location of the built helper executable relative to this source file.
+private func helperPath() -> String {
+    URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent() // AmeHostTests
+        .deletingLastPathComponent() // Tests
+        .deletingLastPathComponent() // package root
+        .appendingPathComponent(".build/debug/AmeHostTestHelper")
+        .path
+}
+
+final class AmeHostTests: XCTestCase {
+    private func makeTree() -> Data {
+        Data(#"{"version":69,"root":{"id":0,"identity":{"segments":[]},"kind":{"type":"text","value":"Swift host"},"children":[]}}"#.utf8)
+    }
+
+    func testClientRoundTrip() throws {
+        let host = try AmeHost.start(command: [helperPath()], initialTree: makeTree())
+        defer { try? host.close() }
+        let frame = try host.next()
+        XCTAssertEqual(frame["type"] as? String, "headless_frame")
+        try host.sendTheme("dark")
+        let dark = try host.next()
+        XCTAssertEqual(dark["theme"] as? String, "dark")
+    }
+
+    func testProgramBindingRoundTrip() throws {
+        let host = try AmeHost.startProgram(command: [helperPath(), "--program"])
+        defer { try? host.close() }
+        _ = try host.next() // initial frame
+        try host.sendBinding(name: "query", value: "東京")
+        let updated = try host.next()
+        XCTAssertEqual(updated["type"] as? String, "binding_updated")
+        XCTAssertEqual(updated["value"] as? String, "東京")
+        _ = try host.next() // rendered frame after the update
+    }
+
+    func testRejectsUnsupportedTreeVersion() {
+        XCTAssertThrowsError(
+            try AmeHost.start(command: [helperPath()], initialTree: Data(#"{"version":999}"#.utf8))
+        )
+    }
+
+    func testRejectsInvalidBindingName() throws {
+        let host = try AmeHost.start(command: [helperPath()], initialTree: makeTree())
+        defer { try? host.close() }
+        _ = try host.next()
+        XCTAssertThrowsError(try host.sendBinding(name: "not an identifier!", value: 1))
+    }
+
+    func testRejectsOversizedAsset() throws {
+        let host = try AmeHost.start(command: [helperPath()], initialTree: makeTree())
+        defer { try? host.close() }
+        _ = try host.next()
+        XCTAssertThrowsError(
+            try host.sendAsset(
+                assetID: "app.test",
+                revision: 1,
+                mime: "image/png",
+                data: Data(repeating: 0x41, count: 4 * 1024 * 1024 + 1)
+            )
+        )
+    }
+
+    func testRejectsUnknownMime() throws {
+        let host = try AmeHost.start(command: [helperPath()], initialTree: makeTree())
+        defer { try? host.close() }
+        _ = try host.next()
+        XCTAssertThrowsError(
+            try host.sendAsset(
+                assetID: "app.test",
+                revision: 1,
+                mime: "image/gif",
+                data: Data([0x01])
+            )
+        )
+    }
+}

@@ -102,6 +102,34 @@ impl Parser {
         Ok(value)
     }
 
+    /// Optional `duration_ms:`-style argument: `.name(duration_ms: 600)`,
+    /// `.name()` or bare `.name` all yield the default when `label`-scoped.
+    /// Returns `default` but validates the explicit value into `(0, 10_000]`.
+    pub(super) fn optional_duration_ms(
+        &mut self,
+        label: &str,
+        default: u32,
+    ) -> Result<u32, Diagnostic> {
+        if !self.at_symbol('(') {
+            return Ok(default);
+        }
+        self.advance();
+        if self.at_symbol(')') {
+            self.advance();
+            return Ok(default);
+        }
+        self.expect_keyword("duration_ms")?;
+        self.expect_symbol(':')?;
+        let value = self.take_u32(label)?;
+        self.expect_symbol(')')?;
+        if value == 0 || value > 10_000 {
+            return Err(self.error_here(format!(
+                "{label} duration must be in (0, 10000] milliseconds"
+            )));
+        }
+        Ok(value)
+    }
+
     pub(super) fn take_u32_after_comma(&mut self, label: &str) -> Result<u32, Diagnostic> {
         self.expect_symbol(',')?;
         self.take_u32(label)

@@ -10,3 +10,4 @@ __pycache__/
 # Local screenshot artifacts and archive snapshots
 /*.png
 /src.zip
+.build/

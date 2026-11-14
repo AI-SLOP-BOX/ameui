@@ -26,11 +26,12 @@ The same compiler/runtime is available as a Rust API (`ame_ui::lang::compile`)
 and as a C ABI for C++ embedding. The header is [include/ame_ui.h](include/ame_ui.h);
 on macOS/Linux, `sh tests/embedding/run_cpp_smoke.sh` builds the library and
 runs a small C++ host that compiles the UI, receives named actions, updates
-scalar and `List<Record>` bindings, and inspects the resulting tree. Go, Java,
-and JavaScript use small JSON Lines adapters in `go/`, `java/`, and
-`javascript/`; they exchange versioned trees and runtime configuration with
-the same native renderer. The C ABI and host protocol are early integration
-contracts, not stable compatibility promises.
+scalar and `List<Record>` bindings, and inspects the resulting tree. Go,
+Java, JavaScript, Kotlin, and Swift use small JSON Lines adapters in `go/`,
+`java/`, `javascript/`, `kotlin/`, and `swift/`; they exchange versioned
+trees and runtime configuration with the same native renderer. The C ABI and
+host protocol are early integration contracts, not stable compatibility
+promises.
 
 Rust apps can migrate one area at a time: keep their current `App`, native
 window, data model, and `view!` content, then insert

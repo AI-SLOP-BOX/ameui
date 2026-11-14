@@ -431,16 +431,7 @@ impl Parser {
             }
             if matches!(
                 modifier.as_str(),
-                "motion_blur"
-                    | "page_curl"
-                    | "chain"
-                    | "collide"
-                    | "flock"
-                    | "height_reveal"
-                    | "minimize"
-                    | "progress_morph"
-                    | "chart_line"
-                    | "rolling_number",
+                "motion_blur" | "page_curl" | "chain" | "collide" | "flock"
             ) {
                 self.expect_symbol('(')?;
                 self.expect_symbol(')')?;
@@ -464,28 +455,64 @@ impl Parser {
                     "flock" => Widget::Flocking {
                         child: Box::new(widget),
                     },
+                    other => unreachable!("{other}"),
+                };
+                continue;
+            }
+            if matches!(
+                modifier.as_str(),
+                "height_reveal" | "minimize" | "progress_morph" | "chart_line"
+            ) {
+                let default_ms = match modifier.as_str() {
+                    "height_reveal" => 420,
+                    "minimize" => 680,
+                    "progress_morph" => 1_400,
+                    "chart_line" => 1_100,
+                    other => unreachable!("{other}"),
+                };
+                let duration_ms = self.optional_duration_ms(modifier.as_str(), default_ms)?;
+                widget = match modifier.as_str() {
                     "height_reveal" => Widget::HeightReveal {
-                        duration_ms: 420,
+                        duration_ms,
                         child: Box::new(widget),
                     },
                     "minimize" => Widget::Minimize {
-                        duration_ms: 680,
+                        duration_ms,
                         child: Box::new(widget),
                     },
                     "progress_morph" => Widget::ProgressMorph {
-                        duration_ms: 1_400,
+                        duration_ms,
                         child: Box::new(widget),
                     },
                     "chart_line" => Widget::ChartLine {
-                        duration_ms: 1_100,
-                        child: Box::new(widget),
-                    },
-                    "rolling_number" => Widget::RollingNumber {
-                        value: 0,
-                        duration_ms: 650,
+                        duration_ms,
                         child: Box::new(widget),
                     },
                     other => unreachable!("{other}"),
+                };
+                continue;
+            }
+            if modifier == "rolling_number" {
+                // `.rolling_number()` or `.rolling_number(value: 1999)` — the
+                // count-up target is fixed per view; there is no binding to a
+                // live counter yet.
+                let value = if self.at_symbol('(') {
+                    self.advance();
+                    if self.at_symbol(')') {
+                        self.advance();
+                        0_i64
+                    } else {
+                        self.expect_keyword("value")?;
+                        self.expect_symbol(':')?;
+                        self.take_u32("rolling number target value")? as i64
+                    }
+                } else {
+                    0
+                };
+                widget = Widget::RollingNumber {
+                    value,
+                    duration_ms: 650,
+                    child: Box::new(widget),
                 };
                 continue;
             }

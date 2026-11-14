@@ -170,6 +170,16 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".orbit" "(" ")" // ferris-wheel rotation
                 | ".radiate" "(" ")" // children fly out from the center
                 | ".typewriter" "(" ")" // char-by-char text reveal with caret
+                | ".motion_blur" "(" ")" // directional ghost trail
+                | ".page_curl" "(" ")" // corner page curl
+                | ".chain" "(" ")" // children sway phase-offset like a chain
+                | ".collide" "(" ")" // bounce on impact with squash
+                | ".flock" "(" ")" // flocking dots orbiting a wandering target
+                | ".height_reveal" ["(" ["duration_ms:" integer] ")"] // top-to-bottom wipe
+                | ".minimize" ["(" ["duration_ms:" integer] ")"] // shrink to dock slot on mount
+                | ".rolling_number" ["(" ["value:" integer] ")"] // count up from 0 on mount
+                | ".chart_line" ["(" ["duration_ms:" integer] ")"] // polyline draw-on
+                | ".progress_morph" ["(" ["duration_ms:" integer] ")"] // bar morphs into a check
                 | ".offset" "(" expression "," expression ")" // shifts paint and hit bounds; siblings keep their slots
                 | ".on_hover" "(" ["enter:" identifier ","] ["exit:" identifier ","]
                   ["exit_delay_ms:" integer ","] ["group:" identifier] ")" // pointer enter/exit actions
@@ -1260,6 +1270,16 @@ can opt into key bindings through `App::on_shortcut`.
 - `.orbit()` revolves the subtree around its own center (ferris wheel).
 - `.radiate()` deploys children from the wrapper center toward their slots on mount.
 - `.typewriter()` reveals the subtree one character at a time with a trailing caret.
+- `.motion_blur()` streaks the subtree horizontally with reduced-offset ghost copies — the look of rapid travel. Paint-only.
+- `.page_curl()` folds the top-left corner of the subtree back with a slow oscillation; `.page_curl()` in Rust accepts `View::page_curl()` for the 34-degree default. Deeper peels reach further into the card (peel_deg is wired in the Rust API via `View::page_curl()` variants).
+- `.chain()` sways each child around its own top edge with a phase offset, like links of a chain.
+- `.collide()` bounces the subtree against an invisible floor with squash-and-stretch — watch it dip, squash, rise.
+- `.flock()` paints a wandering pack of dots inside the wrapper; they drift toward a sinusoidal target. Basic flocking, not full boids.
+- `.height_reveal()` wipes the subtree in from the top to its full height (420 ms default). `.height_reveal(duration_ms: 600)` sets the sweep; collapses back for accordion-style panels.
+- `.minimize()` shrinks the subtree into a bottom-center dock slot on mount (680 ms default). `.minimize(duration_ms: 900)` sets the shrink time. Finishing the animation leaves it minimized — pair it with a state to toggle it back in real apps.
+- `.rolling_number()` counts from 0 up to `value` on mount (650 ms ease-out); paints an odometer-style pill badge. `.rolling_number(value: 1999)` sets the count target. A live binding feed for the badge is not wired yet — the value is fixed for this version.
+- `.chart_line()` draws a glowing polyline across the subtree left-to-right (1100 ms default). `.chart_line(duration_ms: 1500)` sets the draw-on time. The wave pattern is fixed for now, not data-driven; use it for decorative sparkles, not analytics.
+- `.progress_morph()` fills an 8-logical-pixel bar (1400 ms default) and, at 100%, morphs into a confirmation checkmark. `.progress_morph(duration_ms: 2000)` sets the fill time.
 - `.reveal()` wipes the subtree in from the left (900 ms by default);
   `.reveal(duration_ms: 600)` sets the sweep. Any subtree works — titles,
   images, buttons — matching the mockist “text discovers itself” pop.
@@ -1401,9 +1421,9 @@ compatibility guarantee. C++ can inspect and update typed Int/Bool/String and
 `List<Record>` JSON bindings, dispatch and poll named actions, inspect the selected light/dark theme
 and window settings through
 the direct API; the view tree remains available as versioned JSON for hosts
-that render it with another backend. Java, JavaScript, Go, and Python can bind
-through the C ABI or the existing versioned host protocol. The Go, Java, and
-JavaScript adapters include program-mode startup and typed binding updates;
+that render it with another backend. Java, JavaScript, Go, Python, Kotlin, and Swift can bind
+through the C ABI or the existing versioned host protocol. The Go, Java, JavaScript, Kotlin, and
+Swift adapters include program-mode startup and typed binding updates;
 Python exposes the same update record through `JsonHost.send_binding`.
 
 - `ViewTree` v22 adds a fixed-row-height `VirtualList`; the renderer computes a stable-keyed visible window with configurable overscan.

@@ -5,6 +5,15 @@ backend. The same `App` implementation and view tree that run on desktop and
 Android drive the iOS window; input arrives as the shared touch-to-pointer
 stream plus native gesture recognizers.
 
+## Swift host adapter
+
+A small, dependency-free Swift package is available in `swift/` — a JSON
+Lines client for the native Ame runtime (`protocol_version: 9`, `tree_version:
+69`). It mirrors the Go, Java, JavaScript, and Kotlin adapters: ready
+handshake validation, `sendTree`/`sendTheme`/`sendBinding`/`sendAsset`/
+`failAsset`, bounded assets, and `AmeHostTestHelper` for self-tests. Build
+and run its tests with `swift test`. See [`swift/README.md`](../swift/README.md).
+
 ## Building
 
 Prerequisites: Xcode with an iOS SDK, and the Rust toolchain targets:
