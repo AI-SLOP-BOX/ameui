@@ -320,6 +320,29 @@ impl Parser {
                 self.expect_symbol(')')?;
                 Ok(Widget::SelectableText(template))
             }
+            "Badge" => {
+                self.expect_symbol('(')?;
+                let template = self.take_string("badge template")?;
+                let mut tone = crate::view::BadgeTone::Neutral;
+                if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("tone")?;
+                    self.expect_symbol(':')?;
+                    let tone_ident = self.take_ident("badge tone")?;
+                    tone = match tone_ident.as_str() {
+                        "neutral" => crate::view::BadgeTone::Neutral,
+                        "primary" => crate::view::BadgeTone::Primary,
+                        "destructive" => crate::view::BadgeTone::Destructive,
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown badge tone `{other}`; use neutral, primary, or destructive"
+                            )));
+                        }
+                    };
+                }
+                self.expect_symbol(')')?;
+                Ok(Widget::Badge { template, tone })
+            }
             "Text" | "Title" | "Caption" => {
                 self.expect_symbol('(')?;
                 if kind == "Text" && !matches!(self.current().kind, TokenKind::String(_)) {

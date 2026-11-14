@@ -17,6 +17,7 @@ pub(super) fn validate_text_display(
 ) -> Result<bool, String> {
     match widget {
         Widget::Text(template)
+        | Widget::Badge { template, .. }
         | Widget::SelectableText(template)
         | Widget::Markdown(template)
         | Widget::Title(template)

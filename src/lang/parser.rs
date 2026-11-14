@@ -1,3 +1,115 @@
+/// Widget keywords reserved from user declarations.
+///
+/// `.ame` builtin widgets dispatch by keyword before the component-call
+/// fallback, so a user component or function named like a builtin would be
+/// silently unreachable at call sites. Reject those names at declaration
+/// time with a diagnostic instead.
+pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
+    "Accordion",
+    "Adaptive",
+    "AdaptiveGrid",
+    "AdaptiveLabel",
+    "Align",
+    "AssetImage",
+    "Async",
+    "AsyncBoundary",
+    "AttachedButton",
+    "Badge",
+    "Button",
+    "Canvas",
+    "Caption",
+    "Card",
+    "Center",
+    "Checkbox",
+    "ColorPicker",
+    "ColorSwatches",
+    "Column",
+    "Command",
+    "CommandPalette",
+    "CompositeInput",
+    "CurveEditor",
+    "DatePicker",
+    "Diff",
+    "Divider",
+    "DragSource",
+    "DragValue",
+    "DropTarget",
+    "DropdownButton",
+    "EditableText",
+    "EmptyState",
+    "FontPicker",
+    "ForEach",
+    "FormField",
+    "Grid",
+    "GridSpan",
+    "Grow",
+    "HStack",
+    "HitArea",
+    "Horizontal",
+    "HorizontalScrollView",
+    "HorizontalVirtualList",
+    "Icon",
+    "IconButton",
+    "If",
+    "Image",
+    "Indent",
+    "Keybinding",
+    "Label",
+    "ManagedOverlay",
+    "Markdown",
+    "MaxWidth",
+    "MinWidth",
+    "Modal",
+    "MultiSplit",
+    "NavigationItem",
+    "Option",
+    "Overlay",
+    "Padding",
+    "Pagination",
+    "Positioned",
+    "ProgressBar",
+    "Rating",
+    "Responsive",
+    "ScrollView",
+    "Select",
+    "SelectableText",
+    "SettingsCard",
+    "SettingsRow",
+    "SettingsSection",
+    "ShortcutCategory",
+    "ShortcutEditor",
+    "ShortcutGroup",
+    "Slider",
+    "Spacer",
+    "SplitPane",
+    "Stepper",
+    "Surface",
+    "Svg",
+    "Swatch",
+    "Switch",
+    "SyncScroll",
+    "Tab",
+    "Table",
+    "Tabs",
+    "Text",
+    "TextArea",
+    "TextField",
+    "Timeline",
+    "Title",
+    "Tree",
+    "UnitPicker",
+    "VStack",
+    "ValueSlider",
+    "Vertical",
+    "VirtualList",
+    "Wrap",
+    "ZStack",
+];
+
+pub(crate) fn reserved_widget_name(name: &str) -> bool {
+    RESERVED_WIDGET_NAMES.contains(&name)
+}
+
 use super::*;
 
 fn parse_theme_color(value: &str) -> Option<vello::peniko::Color> {
@@ -489,6 +601,13 @@ impl Parser {
                 "component" => {
                     let symbol_token = self.current().clone();
                     let name = self.take_ident("component name")?;
+                    if reserved_widget_name(&name) {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            format!("`{name}` is a built-in widget name and cannot be used for a component; choose another name"),
+                        ));
+                    }
                     self.record_symbol(&name, super::SymbolKind::Component, &symbol_token, true);
                     if components.contains_key(&name)
                         || deferred_component_names.contains(&name)

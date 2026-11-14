@@ -686,6 +686,10 @@ pub(crate) enum Widget {
         snap_grid: Option<u32>,
         child: Box<Widget>,
     },
+    Badge {
+        template: String,
+        tone: crate::view::BadgeTone,
+    },
     NotificationToast {
         on_success: Option<String>,
         on_failure: Option<String>,

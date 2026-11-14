@@ -1,0 +1,16 @@
+app BadgeExample {
+  window { title: "Badge demo" size: 400, 240 min_size: 300, 200 }
+  theme dark;
+  bind unread: Int = 3;
+  action no_op {}
+  view {
+    Padding(12) {
+      VStack(spacing: 8) {
+        Title("Notifications")
+        Badge("{unread} new")
+        Badge("Error", tone: destructive)
+        Badge("Synced", tone: primary)
+      }
+    }
+  }
+}

@@ -8,6 +8,9 @@ pub(super) fn lower_text_display(
 ) -> Result<Option<View>, String> {
     let view = match widget {
         Widget::Text(template) => View::Text(render_template(template, states)?),
+        Widget::Badge { template, tone } => {
+            View::Badge(crate::view::BadgeView::new(render_template(template, states)?).tone(*tone))
+        }
         Widget::TextDecoration { .. } => {
             let mut current = widget;
             let mut style = crate::view::TextSpanStyle::Plain;

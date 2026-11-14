@@ -387,6 +387,63 @@ fn saved_searches_runtime_example_renders_registry_through_foreach() {
 }
 
 #[test]
+fn ame_badge_widget_lowers_to_badge_view() {
+    let source = r#"
+app BadgeApp {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  state count: Int = 3;
+  view {
+    VStack(spacing: 4) {
+      Badge("{count} pending")
+      Badge("Error", tone: destructive)
+    }
+  }
+}
+"#;
+    let runtime = compile("badge_app.ame", source).expect("valid app");
+    let tree = runtime.view_tree().expect("lowers to a tree");
+    fn collect_badges(
+        node: &crate::view::ViewNode,
+        out: &mut Vec<(String, crate::view::BadgeTone)>,
+    ) {
+        if let crate::view::ViewKind::Badge { text, tone } = &node.kind {
+            out.push((text.clone(), *tone));
+        }
+        for child in &node.children {
+            collect_badges(child, out);
+        }
+    }
+    let mut badges = Vec::new();
+    collect_badges(&tree.root, &mut badges);
+    assert_eq!(
+        badges,
+        vec![
+            ("3 pending".to_owned(), crate::view::BadgeTone::Neutral),
+            ("Error".to_owned(), crate::view::BadgeTone::Destructive),
+        ]
+    );
+}
+
+#[test]
+fn component_named_like_a_builtin_widget_is_rejected() {
+    let source = r#"
+app CollisionApp {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  component Table(title: String) {
+    Card { Text("{title}") }
+  }
+  view { Badge("x") }
+}
+"#;
+    let error = compile("collision.ame", source).unwrap_err();
+    assert!(
+        error.message.contains("built-in widget name"),
+        "expected a built-in widget name rejection, got: {}",
+        error.message
+    );
+}
+
+#[test]
 fn table_fold_with_horizontal_scroll_and_frozen_columns_lowers() {
     // Fold pruning happens on the flat preorder index list; the scrollbar
     // just clips the cell row. Verify both features coexist.
@@ -1032,9 +1089,9 @@ app OptionalEverywhere {
   fn absent(): Int? { null }
   fn greeting(value: String?): String { value ?? "none" }
   fn missing(): String? { null }
-  component Label(value: Int?) { Text(value ?? 0) }
+  component FieldLabel(value: Int?) { Text(value ?? 0) }
   action clear { maybe = null; }
-  view { VStack(spacing: 0) { Label(value: amount) Label(value: null) Text(fallback(amount)) Text(absent() ?? 0) Text(greeting(null)) Text(missing() ?? "fallback") } }
+  view { VStack(spacing: 0) { FieldLabel(value: amount) FieldLabel(value: null) Text(fallback(amount)) Text(absent() ?? 0) Text(greeting(null)) Text(missing() ?? "fallback") } }
 }
 "#;
     let mut runtime = compile("optional_everywhere.ame", source).unwrap();
@@ -2047,13 +2104,13 @@ app SymbolProbe {
   enum Mood { Happy, Sad }
   action increment;
   fn double(x: Int): Int { x * 2 }
-  component Badge(text: String) {
+  component BadgeRow(text: String) {
     Text("{text}")
   }
   view {
     VStack(spacing: 8) {
-      Badge(text: "one")
-      Badge(text: "two")
+      BadgeRow(text: "one")
+      BadgeRow(text: "two")
     }
   }
 }
@@ -2068,7 +2125,7 @@ app SymbolProbe {
             .map(|symbol| symbol.name.as_str())
             .collect()
     };
-    assert!(declarations(SymbolKind::Component).contains(&"Badge"));
+    assert!(declarations(SymbolKind::Component).contains(&"BadgeRow"));
     assert!(declarations(SymbolKind::Record).contains(&"Row"));
     assert!(declarations(SymbolKind::Enum).contains(&"Mood"));
     assert!(declarations(SymbolKind::Action).contains(&"increment"));
@@ -2089,6 +2146,9 @@ app SymbolProbe {
         let source_line = source.lines().nth(line).expect("range inside source");
         let utf16: Vec<u16> = source_line.encode_utf16().collect();
         let spelled: String = String::from_utf16_lossy(&utf16[start_character..end_character]);
-        assert_eq!(spelled, "Badge", "usage range must spell the symbol name");
+        assert_eq!(
+            spelled, "BadgeRow",
+            "usage range must spell the symbol name"
+        );
     }
 }
