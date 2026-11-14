@@ -4458,7 +4458,8 @@ fn notification_center_dismiss_row_removes_entry() {
         .expect("draw succeeds");
     assert_eq!(renderer.notification_dismiss_bounds.len(), 3);
 
-    // Dismiss the first (topmost = newest = "three") row.
+    // Dismiss the first painted row; with priority ties the display is FIFO,
+    // so the first painted row is the oldest ("one").
     let [dx, dy, dw, dh] = renderer.notification_dismiss_bounds[0];
     assert!(
         renderer
@@ -4469,7 +4470,7 @@ fn notification_center_dismiss_row_removes_entry() {
         .iter()
         .map(|entry| entry.message.as_str())
         .collect();
-    assert_eq!(remaining, vec!["one", "two"]);
+    assert_eq!(remaining, vec!["two", "three"]);
 }
 
 #[test]
