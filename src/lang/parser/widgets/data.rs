@@ -544,7 +544,20 @@ impl Parser {
                 self.expect_symbol(',')?;
                 self.expect_keyword("item_width")?;
                 self.expect_symbol(':')?;
-                let item_width = self.take_u32("horizontal virtual list item width")?;
+                // Accept either a fixed item_width: N or the `auto` sentinel
+                // to enable variable-width rows whose natural width is measured.
+                let (item_width, variable_width) = if matches!(
+                    &self.current().kind,
+                    TokenKind::Ident(word) if word == "auto"
+                ) {
+                    self.advance();
+                    (None, true)
+                } else {
+                    (
+                        Some(self.take_u32("horizontal virtual list item width")?),
+                        false,
+                    )
+                };
                 self.expect_symbol(',')?;
                 self.expect_keyword("overscan")?;
                 self.expect_symbol(':')?;
@@ -558,6 +571,7 @@ impl Parser {
                     width,
                     height,
                     item_width,
+                    variable_width,
                     overscan,
                     body: Box::new(body),
                 })

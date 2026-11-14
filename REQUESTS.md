@@ -554,3 +554,19 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   dismiss scheduling, and retry policy can be built on solid ground; a dedicated Rust widget +
   `ToastProposed` event are still pending on the host side.
 - Honest status: this is a **host example** — the bell/inbox widget itself is not added to the framework.
+
+## 2026-11-14 追加：REQ-354 Phase 2 — variable item widths (`item_width: auto`)
+
+- ✅ HVL supports variable item widths measured at mount time:
+    - `.ame` syntax: `HorizontalVirtualList(items, item, key: id, width: W, height: H, item_width: auto, overscan: S) { body }`
+      (parser accepts `item_width: <u32>` or `item_width: auto`; `auto` sets `variable_width: true` with `item_width: None`).
+    - Rust View API: `View::horizontal_virtual_list_variable_windowed(...)`; forces `item_width: None, variable_width: true`.
+    - `ViewKind::HorizontalVirtualList::variable_width: bool` ships with `#[serde(default, skip_serializing_if = "is_false")]` (additive for schema v71; `item_width` is now nullable integer).
+- Measuring: `finalize_responsive_branches` now also walks every mounted HVL row, records the laid-out **width** keyed by `(identity, absolute_index)` in `virtual_item_widths` (mirrors `virtual_row_heights` for variable height).
+- Leading/trailing `leading`/`trailing` fillers now sum measured widths (fallback to 128 px default for unmeasured rows), so the scrollbar/thumb positions track actual content width.
+- `get_virtual_range`/`requested_virtual_list_ranges` uses the same prefix-sum over measured-width with default estimate for unmeasured rows.
+- Scroll bounds in `paint_horizontal_region` compute content width from the same sum.
+- Layout: leading/trailing extension is dynamic and the layout pass is triggered whenever row widths change.
+- Test: `horizontal_virtual_list_variable_width_builds_and_conforms_to_schema` validates schema; examples/`horizontal_markers_variable.ame` passes `amec check`.
+- Note: schema `ame-view-tree-v71` is updated **additively**: `item_width` becomes `integer | null` and `variable_width?: boolean` is added — no version bump required.
+- Known gaps: no velocity preservation across windowed re-insert (REQ-356 dependency).

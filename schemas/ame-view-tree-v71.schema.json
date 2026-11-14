@@ -1772,14 +1772,22 @@
                   "maximum": 32768
                 },
                 "item_width": {
-                  "type": "integer",
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
                   "minimum": 1,
-                  "maximum": 32768
+                  "maximum": 32768,
+                  "description": "Fixed item width, or null when variable_width is true."
                 },
                 "overscan": {
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 64
+                },
+                "variable_width": {
+                  "type": "boolean",
+                  "description": "When true, item_width must be null and each row's natural width is measured at mount time."
                 },
                 "total_count": {
                   "type": "integer",

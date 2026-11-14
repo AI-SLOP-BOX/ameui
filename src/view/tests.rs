@@ -565,6 +565,35 @@ fn horizontal_virtual_list_builds_and_conforms_to_schema() {
 }
 
 #[test]
+fn horizontal_virtual_list_variable_width_builds_and_conforms_to_schema() {
+    // variable_width declares item_width: null; the schema must accept that
+    // and the kind validator must reject nonzero item_width in that mode.
+    let markers = (0..4)
+        .map(|id| (StableKey::from(100 + id), View::Text(format!("{id}"))))
+        .collect::<Vec<_>>();
+    let built = View::horizontal_virtual_list_variable_windowed(
+        300,
+        48,
+        1,
+        1000,
+        400,
+        "markers.source",
+        markers,
+    )
+    .build()
+    .expect("variable-width horizontal virtual list builds");
+    validate_schema(&built.tree);
+    assert!(matches!(
+        built.tree.root.kind,
+        crate::view::ViewKind::HorizontalVirtualList {
+            item_width: None,
+            variable_width: true,
+            ..
+        }
+    ));
+}
+
+#[test]
 fn navigation_item_builds_and_conforms_to_schema() {
     let icon = View::Text("icon".to_owned());
     let item = View::navigation_item("Home", icon, 240, true, "sidebar", "home", "go_home");

@@ -121,10 +121,25 @@ impl WidgetRenderer {
         match &node.kind {
             ViewKind::HorizontalVirtualList {
                 item_width,
+                variable_width,
                 total_count,
                 ..
             } => {
-                let content_width = (*total_count as f32) * (*item_width as f32);
+                // Variable width: sum of the measured row widths (default
+                // estimate for unmeasured rows). Fixed width: a constant.
+                let content_width = if *variable_width || item_width.is_none() {
+                    let estimate = item_width.unwrap_or(128) as f32;
+                    (0..*total_count)
+                        .map(|index| {
+                            self.virtual_item_widths
+                                .get(&(node.identity.clone(), index))
+                                .copied()
+                                .unwrap_or(estimate)
+                        })
+                        .sum()
+                } else {
+                    (*total_count as f32) * (item_width.unwrap_or(128) as f32)
+                };
                 self.paint_horizontal_region(
                     scene,
                     layout,

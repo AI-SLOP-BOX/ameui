@@ -3844,7 +3844,7 @@ fn horizontal_virtual_list_builds_valid_tree_and_docs_widths() {
         crate::view::ViewKind::HorizontalVirtualList {
             total_count: 1000,
             start_index: 400,
-            item_width: 80,
+            item_width: Some(80),
             ..
         }
     ));

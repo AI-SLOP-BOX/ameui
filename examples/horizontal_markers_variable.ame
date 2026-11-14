@@ -1,0 +1,35 @@
+app HorizontalMarkersVariable {
+  window {
+    title: "Horizontal marker band (variable width)"
+    size: 980, 440
+    min_size: 480, 240
+  }
+  theme dark;
+
+  record Marker {
+    id: Int;
+    label: String;
+    kind: String;
+  }
+
+  bind markers: List<Marker> = [
+    { id: 1, label: "Intro", kind: "Scene" },
+    { id: 2, label: "Stakes", kind: "Turning Point" },
+    { id: 3, label: "Climax", kind: "Beat" },
+    { id: 4, label: "Resolution", kind: "Scene" }
+  ];
+
+  action jump;
+
+  view {
+    Padding(16) {
+      VStack(spacing: 10) {
+        Title("Timeline markers")
+        Caption("item_width: auto measures each row's natural width")
+        HorizontalVirtualList(markers, marker, key: id, width: 900, height: 64, item_width: auto, overscan: 2) {
+          Button("{marker.label}", action: jump, tone: secondary).padding(horizontal: 12, vertical: 8)
+        }
+      }
+    }
+  }
+}

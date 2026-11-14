@@ -308,7 +308,9 @@ pub enum ViewKind {
     HorizontalVirtualList {
         width: u32,
         height: u32,
-        item_width: u32,
+        item_width: Option<u32>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        variable_width: bool,
         overscan: u32,
         total_count: usize,
         start_index: usize,

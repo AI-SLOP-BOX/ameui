@@ -29,6 +29,7 @@ impl WidgetRenderer {
             ranges: &mut HashMap<crate::view::NodePath, std::ops::Range<usize>>,
             requested: &mut HashMap<String, std::ops::Range<usize>>,
             heights: &HashMap<(crate::view::NodePath, usize), f32>,
+            heights_like_widths: &HashMap<(crate::view::NodePath, usize), f32>,
         ) -> Result<(), String> {
             if let ViewKind::HorizontalVirtualList {
                 width,
@@ -37,6 +38,7 @@ impl WidgetRenderer {
                 total_count,
                 start_index,
                 source_id,
+                variable_width,
                 ..
             } = &node.kind
             {
@@ -44,11 +46,54 @@ impl WidgetRenderer {
                     .state_for(&node.identity, ScrollMotion::default())
                     .map_err(|error| error.to_string())?;
                 let offset = motion.get().offset.max(0.0);
-                let item_width = *item_width as f32;
-                let first = (offset / item_width).floor() as usize;
-                let end = ((offset + *width as f32) / item_width).ceil() as usize;
-                let global_start = first.saturating_sub(*overscan as usize).min(*total_count);
-                let global_end = end.saturating_add(*overscan as usize).min(*total_count);
+                let item_width = item_width.unwrap_or(128) as f32;
+                let (global_start, global_end) = if *variable_width {
+                    // Measured widths refine the extent; unmeasured rows use
+                    // the declared default. Prefix-sum lookup localizes
+                    // [offset, offset + width) to absolute row indices.
+                    let width_at = |index: usize| -> f32 {
+                        heights_like_widths
+                            .get(&(node.identity.clone(), index))
+                            .copied()
+                            .unwrap_or(item_width)
+                    };
+                    let mut content_width = 0.0_f32;
+                    for index in 0..*total_count {
+                        content_width += width_at(index);
+                    }
+                    let max_offset = (content_width - *width as f32).max(0.0);
+                    let offset = finite_scroll_offset(motion.get().offset, max_offset);
+                    let viewport_right = offset + *width as f32;
+                    let mut resolved_start = None;
+                    let mut resolved_end = *total_count;
+                    let mut prefix = 0.0_f32;
+                    for index in 0..*total_count {
+                        let item = width_at(index);
+                        if resolved_start.is_none() && prefix + item > offset {
+                            resolved_start = Some(index);
+                        }
+                        if resolved_start.is_some() && prefix >= viewport_right {
+                            resolved_end = index;
+                            break;
+                        }
+                        prefix += item;
+                    }
+                    let global_start =
+                        resolved_start.unwrap_or_else(|| resolved_end.saturating_sub(1));
+                    let global_start = global_start
+                        .saturating_sub(*overscan as usize)
+                        .min(*total_count);
+                    let global_end = resolved_end
+                        .saturating_add(*overscan as usize)
+                        .min(*total_count);
+                    (global_start, global_end)
+                } else {
+                    let first = (offset / item_width).floor() as usize;
+                    let end = ((offset + *width as f32) / item_width).ceil() as usize;
+                    let global_start = first.saturating_sub(*overscan as usize).min(*total_count);
+                    let global_end = end.saturating_add(*overscan as usize).min(*total_count);
+                    (global_start, global_end)
+                };
                 if let Some(source_id) = source_id {
                     requested.insert(source_id.clone(), global_start..global_end);
                 }
@@ -64,7 +109,14 @@ impl WidgetRenderer {
                     .cloned()
                     .unwrap_or(0..node.children.len().min(1));
                 for child in &node.children[visible] {
-                    collect(child, states, ranges, requested, heights)?;
+                    collect(
+                        child,
+                        states,
+                        ranges,
+                        requested,
+                        heights,
+                        heights_like_widths,
+                    )?;
                 }
                 return Ok(());
             }
@@ -153,7 +205,14 @@ impl WidgetRenderer {
                         .cloned()
                         .unwrap_or(0..node.children.len().min(1));
                     for child in &node.children[visible] {
-                        collect(child, states, ranges, requested, heights)?;
+                        collect(
+                            child,
+                            states,
+                            ranges,
+                            requested,
+                            heights,
+                            heights_like_widths,
+                        )?;
                     }
                     return Ok(());
                 }
@@ -186,7 +245,14 @@ impl WidgetRenderer {
                         .cloned()
                         .unwrap_or(0..node.children.len().min(1));
                     for child in &node.children[visible] {
-                        collect(child, states, ranges, requested, heights)?;
+                        collect(
+                            child,
+                            states,
+                            ranges,
+                            requested,
+                            heights,
+                            heights_like_widths,
+                        )?;
                     }
                     return Ok(());
                 }
@@ -209,12 +275,26 @@ impl WidgetRenderer {
                     .cloned()
                     .unwrap_or(0..node.children.len().min(1));
                 for child in &node.children[visible] {
-                    collect(child, states, ranges, requested, heights)?;
+                    collect(
+                        child,
+                        states,
+                        ranges,
+                        requested,
+                        heights,
+                        heights_like_widths,
+                    )?;
                 }
                 return Ok(());
             }
             for child in &node.children {
-                collect(child, states, ranges, requested, heights)?;
+                collect(
+                    child,
+                    states,
+                    ranges,
+                    requested,
+                    heights,
+                    heights_like_widths,
+                )?;
             }
             Ok(())
         }
@@ -227,6 +307,7 @@ impl WidgetRenderer {
             &mut ranges,
             &mut requested,
             &self.virtual_row_heights,
+            &self.virtual_item_widths,
         )?;
         let changed = ranges != self.last_virtual_ranges;
         self.virtual_ranges = ranges.clone();

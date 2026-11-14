@@ -262,6 +262,7 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
             width,
             height,
             item_width,
+            variable_width,
             overscan,
             total_count,
             start_index,
@@ -270,8 +271,8 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
             || *width > 32_768
             || *height == 0
             || *height > 32_768
-            || *item_width == 0
-            || *item_width > 32_768
+            || (!*variable_width
+                && item_width.is_none_or(|value| value == 0 || value > 32_768))
             || *overscan > 64
             || *total_count > 10_000_000
             || *start_index > *total_count =>

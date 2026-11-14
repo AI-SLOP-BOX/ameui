@@ -594,7 +594,7 @@ impl WidgetRenderer {
         start_index: usize,
         width: u32,
         height: u32,
-        item_width: u32,
+        item_width: Option<u32>,
         _overscan: u32,
         parent_is_horizontal: bool,
     ) -> Result<taffy::NodeId, String> {
@@ -603,14 +603,50 @@ impl WidgetRenderer {
             .get(&node.identity)
             .cloned()
             .unwrap_or(0..node.children.len().min(1));
-        let item_width = item_width as f32;
+        let default_item_width = item_width.unwrap_or(128) as f32;
+        let item_width = default_item_width;
         let global_start = start_index.saturating_add(range.start).min(total_count);
         let global_end = start_index
             .saturating_add(range.end)
             .min(total_count)
             .max(global_start);
-        let leading_width = global_start as f32 * item_width;
-        let trailing_width = (total_count.saturating_sub(global_end)) as f32 * item_width;
+        // Variable item widths (REQ-354 Phase 2): the scroll extent is the
+        // sum of each mounted row's measured width (nodes whose width was
+        // never measured fall back to the default). Until the first measure
+        // pass lands, the fallback estimate drives the layout.
+        let variable_width = matches!(
+            &node.kind,
+            ViewKind::HorizontalVirtualList {
+                variable_width: true,
+                ..
+            }
+        );
+        let (leading_width, trailing_width) = if variable_width {
+            let mut leading = 0.0_f32;
+            let mut trailing = 0.0_f32;
+            for index in 0..global_start {
+                let measured = self
+                    .virtual_item_widths
+                    .get(&(node.identity.clone(), index))
+                    .copied()
+                    .unwrap_or(default_item_width);
+                leading += measured;
+            }
+            for index in global_end..total_count {
+                let measured = self
+                    .virtual_item_widths
+                    .get(&(node.identity.clone(), index))
+                    .copied()
+                    .unwrap_or(default_item_width);
+                trailing += measured;
+            }
+            (leading, trailing)
+        } else {
+            (
+                global_start as f32 * item_width,
+                total_count.saturating_sub(global_end) as f32 * item_width,
+            )
+        };
 
         let leading_style = FlexStyle {
             size: LayoutSize {

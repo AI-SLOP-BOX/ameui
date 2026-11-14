@@ -14,6 +14,7 @@ pub(super) fn lower_virtual_list(
             width,
             height,
             item_width,
+            variable_width,
             overscan,
             body,
         } => {
@@ -25,7 +26,8 @@ pub(super) fn lower_virtual_list(
             let total_count = states.virtual_list_total(collection).unwrap_or(items.len());
             let window_start = states.virtual_list_window_start(collection).unwrap_or(0);
             let window_len = items.len();
-            let initial_count = ((*width as usize) / *item_width as usize)
+            let default_item_width = item_width.unwrap_or(128) as usize;
+            let initial_count = ((*width as usize) / default_item_width)
                 .saturating_add(*overscan as usize)
                 .max(1)
                 .min(total_count);
@@ -80,16 +82,28 @@ pub(super) fn lower_virtual_list(
                     lower_widget(body, &row_states, components, component_stack)?,
                 ));
             }
-            View::horizontal_virtual_list_windowed(
-                *width,
-                *height,
-                *item_width,
-                *overscan,
-                total_count,
-                start_index,
-                collection.clone(),
-                rows,
-            )
+            if *variable_width {
+                View::horizontal_virtual_list_variable_windowed(
+                    *width,
+                    *height,
+                    *overscan,
+                    total_count,
+                    start_index,
+                    collection.clone(),
+                    rows,
+                )
+            } else {
+                View::horizontal_virtual_list_windowed(
+                    *width,
+                    *height,
+                    item_width.unwrap_or(128),
+                    *overscan,
+                    total_count,
+                    start_index,
+                    collection.clone(),
+                    rows,
+                )
+            }
         }
         Widget::VirtualList {
             collection,

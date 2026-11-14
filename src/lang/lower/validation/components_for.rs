@@ -163,6 +163,7 @@ pub(super) fn validate_components_and_loops(
                 width,
                 height,
                 item_width,
+                variable_width,
                 overscan,
                 ..
             } = widget
@@ -170,8 +171,8 @@ pub(super) fn validate_components_and_loops(
                     || *width > 16_384
                     || *height == 0
                     || *height > 16_384
-                    || *item_width == 0
-                    || *item_width > 4_096
+                    || (!*variable_width
+                        && item_width.is_none_or(|value| value == 0 || value > 4_096))
                     || *overscan > 64)
             {
                 return Err("HorizontalVirtualList width/height/item_width must be in range; overscan at most 64".to_owned());

@@ -241,8 +241,11 @@ pub(crate) fn inspector_layout_summary(kind: &crate::view::ViewKind) -> Option<S
             total_count,
             ..
         } => Some(format!(
-            "horizontal virtual list  ·  width {}px  height {}px  item {}px  total {}",
-            width, height, item_width, total_count
+            "horizontal virtual list  ·  width {}px  height {}px  item {}  total {}",
+            width,
+            height,
+            item_width.map_or("auto".to_owned(), |value| format!("{value}px")),
+            total_count
         )),
         ViewKind::VirtualList {
             height,

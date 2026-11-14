@@ -580,6 +580,7 @@ pub struct WidgetRenderer {
     /// Measured variable-height virtual-list row heights keyed by
     /// `(list identity, global row index)`; unmeasured rows use the estimate.
     virtual_row_heights: HashMap<(crate::view::NodePath, usize), f32>,
+    virtual_item_widths: HashMap<(crate::view::NodePath, usize), f32>,
     canvas_bounds: Vec<(String, crate::app::CanvasBounds)>,
     /// Recorded host scenes per canvas slot, keyed by canvas ID, replayed
     /// while the slot is clean and its geometry is unchanged.

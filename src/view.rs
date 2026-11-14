@@ -325,7 +325,8 @@ pub enum View {
     HorizontalVirtualList {
         width: u32,
         height: u32,
-        item_width: u32,
+        item_width: Option<u32>,
+        variable_width: bool,
         overscan: u32,
         total_count: usize,
         start_index: usize,

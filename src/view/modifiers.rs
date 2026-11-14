@@ -252,7 +252,32 @@ impl View {
         Self::HorizontalVirtualList {
             width,
             height,
-            item_width,
+            item_width: Some(item_width),
+            variable_width: false,
+            overscan,
+            total_count,
+            start_index,
+            source_id: Some(source_id.into()),
+            children: children.into_iter().collect(),
+        }
+    }
+    /// Builds a windowed horizontal list that measures each record's natural
+    /// width from its content. Sets item_width to None; the layout measures
+    /// each mounted record's natural width and refines the scroll extent.
+    pub fn horizontal_virtual_list_variable_windowed(
+        width: u32,
+        height: u32,
+        overscan: u32,
+        total_count: usize,
+        start_index: usize,
+        source_id: impl Into<String>,
+        children: impl IntoIterator<Item = (StableKey, View)>,
+    ) -> Self {
+        Self::HorizontalVirtualList {
+            width,
+            height,
+            item_width: None,
+            variable_width: true,
             overscan,
             total_count,
             start_index,

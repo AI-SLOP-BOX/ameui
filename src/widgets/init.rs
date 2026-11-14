@@ -79,6 +79,7 @@ impl Default for WidgetRenderer {
             active_palette: None,
             palette_preedit: String::new(),
             virtual_row_heights: HashMap::new(),
+            virtual_item_widths: HashMap::new(),
             canvas_bounds: Vec::new(),
             canvas_scene_cache: HashMap::new(),
             canvas_scenes_reused: 0,

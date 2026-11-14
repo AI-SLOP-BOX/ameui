@@ -30,6 +30,36 @@ impl WidgetRenderer {
                 spec.max_item_width.map(|value| value as f32),
             )?;
         }
+        if let ViewKind::HorizontalVirtualList {
+            variable_width: true,
+            start_index,
+            ..
+        } = &node.kind
+        {
+            // Record each mounted row's measured width (REQ-354 Phase 2) so
+            // the scroll extent and window placement refine as rows become
+            // visible, mirroring the variable_height path above.
+            let range = self
+                .virtual_ranges
+                .get(&node.identity)
+                .cloned()
+                .unwrap_or(0..0);
+            for (window_offset, child) in node.children[range.clone()].iter().enumerate() {
+                let global_index = start_index.saturating_add(range.start + window_offset);
+                let Some(child_layout) = self.layout_nodes.get(&child.id).copied() else {
+                    continue;
+                };
+                let measured = layout.layout(child_layout)?.size.width;
+                if measured <= 0.0 {
+                    continue;
+                }
+                let key = (node.identity.clone(), global_index);
+                if self.virtual_item_widths.get(&key).copied() != Some(measured) {
+                    self.virtual_item_widths.insert(key, measured);
+                    changed = true;
+                }
+            }
+        }
         if let ViewKind::VirtualList {
             variable_height: true,
             start_index,
