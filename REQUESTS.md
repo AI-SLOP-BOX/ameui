@@ -566,6 +566,27 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   clicks `Read all`, and asserts every `NotificationInboxEntry.acknowledged == true`.
 
 
+## 2026-11-15 追加：amec diagnostics — hint coverage extended
+
+- ✅ `Diagnostic::render_with_source` hint families extended:
+  - `unknown material property `{prop}`` → closest known material property (kind, blur, refraction,
+    specular_border, border, iridescence, intensity, radius, elevation, light_angle, roughness,
+    grain_density, border_width, drift) + fallback listing them.
+  - `unknown material `{name}`` → closest declared `material <Name>` in the source (or imports);
+    fallback: "declare the material in this app or an imported file".
+  - `unknown record type `{name}`` → closest declared `record <Name>`.
+  - `unknown type `{name}`` → closest `record`/`enum` in source.
+  - `unknown theme token `{name}`` → closest legal theme knob (mode, density, radii, paddings,
+    font sizes, colors) + fallback description.
+- ✅ Widget hint list extended to newer keywords (Badge, HitArea, Accordion, Stepper, Pagination,
+  IconButton, EmptyState, ManagedOverlay, DropdownButton, CommandPalette, DatePicker, CurveEditor,
+  SelectableText, Tabs).
+- ✅ Daemon fix: `closest_suggestion` now rejects distance-0 candidates ("did you mean `GlasCard`?"
+  when you typed `GlasCard`), making suggestions useful by construction.
+- ✅ Unit tests (4): material/theme/record/material-property suggestion paths.
+- 正直なスコープ: no hints yet for `unknown theme mode`/`density` (message carries accepted values),
+  translation keys, or enum variants. No VS Code integration point for these in this commit.
+
 ## 2026-11-15 追加：Animated images — APNG and animated WebP decode
 
 - ✅ `ImageDecoder::decode_animated_frame` now accepts `data:image/{gif,png,webp};base64,` sources:

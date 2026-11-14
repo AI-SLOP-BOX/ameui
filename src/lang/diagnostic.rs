@@ -153,10 +153,98 @@ impl Diagnostic {
                     "If",
                     "ForEach",
                     "VirtualList",
+                    "Badge",
+                    "HitArea",
+                    "Accordion",
+                    "Stepper",
+                    "Pagination",
+                    "IconButton",
+                    "EmptyState",
+                    "ManagedOverlay",
+                    "DropdownButton",
+                    "CommandPalette",
+                    "DatePicker",
+                    "CurveEditor",
+                    "SelectableText",
+                    "Tabs",
                 ],
             )
             .map(|name| format!("hint: unknown widget; did you mean `{name}`?"))
             .unwrap_or_else(|| "hint: check the widget name and its capitalization".to_owned())
+        } else if self.message.starts_with("unknown material property") {
+            suggest_from_list(
+                &self.message,
+                &[
+                    "kind",
+                    "blur",
+                    "refraction",
+                    "specular_border",
+                    "border",
+                    "iridescence",
+                    "intensity",
+                    "radius",
+                    "elevation",
+                    "light_angle",
+                    "roughness",
+                    "grain_density",
+                    "grain",
+                    "border_width",
+                    "drift",
+                ],
+            )
+            .map(|name| format!("hint: unknown material property; did you mean `{name}`?"))
+            .unwrap_or_else(|| {
+                "hint: known material properties are kind, blur, refraction, specular_border, iridescence, intensity, radius, elevation, light_angle, roughness, grain_density, border_width, drift"
+                    .to_owned()
+            })
+        } else if self.message.starts_with("unknown material `") {
+            suggest_from_source(&self.message, source_text, &["material"])
+                .map(|name| format!("hint: unknown material; did you mean `{name}`?"))
+                .unwrap_or_else(|| {
+                    "hint: declare the material in this app or an imported file".to_owned()
+                })
+        } else if self.message.contains("unknown record type") {
+            suggest_from_source(&self.message, source_text, &["record"])
+                .map(|name| format!("hint: unknown record type; did you mean `{name}`?"))
+                .unwrap_or_else(|| {
+                    "hint: declare the record in this app or an imported file".to_owned()
+                })
+        } else if self.message.starts_with("unknown type") {
+            suggest_from_source(&self.message, source_text, &["record", "enum"])
+                .map(|name| format!("hint: unknown type; did you mean `{name}`?"))
+                .unwrap_or_else(|| "hint: declare the record or enum in this app".to_owned())
+        } else if self.message.starts_with("unknown theme token") {
+            suggest_from_list(
+                &self.message,
+                &[
+                    "mode",
+                    "density",
+                    "panel_radius",
+                    "control_radius",
+                    "input_radius",
+                    "panel_padding_x",
+                    "panel_padding_y",
+                    "body_font_size",
+                    "title_font_size",
+                    "caption_font_size",
+                    "background",
+                    "surface",
+                    "surface_border",
+                    "text",
+                    "secondary_text",
+                    "placeholder_text",
+                    "input_background",
+                    "input_border",
+                    "accent",
+                ],
+            )
+            .map(|name| format!("hint: unknown theme token; did you mean `{name}`?"))
+            .unwrap_or_else(|| {
+                "hint: theme tokens are radii (panel/control/input), panel padding, font sizes, colors, mode, density"
+                    .to_owned()
+            })
+        } else if self.message.starts_with("duplicate material") {
+            "hint: only one material with this name can be declared per app".to_owned()
         } else if self.message.starts_with("unknown modifier") {
             suggest_from_list(
                 &self.message,
@@ -237,7 +325,7 @@ pub(crate) fn closest_suggestion<'a>(
 ) -> Option<String> {
     candidates
         .map(|candidate| (edit_distance(unknown, candidate), candidate))
-        .filter(|(distance, _)| *distance <= 3)
+        .filter(|(distance, _)| *distance <= 3 && *distance >= 1)
         .min_by_key(|(distance, _)| *distance)
         .map(|(_, candidate)| candidate.to_owned())
 }
@@ -258,3 +346,58 @@ pub(crate) fn edit_distance(left: &str, right: &str) -> usize {
 }
 
 impl std::error::Error for Diagnostic {}
+
+#[cfg(test)]
+mod hint_tests {
+    use super::*;
+
+    fn diag(message: &str) -> Diagnostic {
+        Diagnostic {
+            source: "app.ame".to_owned(),
+            line: 1,
+            column: 1,
+            message: message.to_owned(),
+            related: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn unknown_material_suggests_class_name() {
+        let source = "material GlassCard {}\napp Glass {\n  window { title: \"T\" size: 400, 300 min_size: 300, 200 }\n  view {\n    Card {\n      Text(\"hi\")\n    }\n    .material(GlasCard)\n  }\n}\n";
+        let rendered = diag("unknown material `GlasCard`").render_with_source(source);
+        assert!(
+            rendered.contains("did you mean `GlassCard`?"),
+            "{}",
+            rendered
+        );
+    }
+
+    #[test]
+    fn unknown_theme_token_suggests_valid_name() {
+        let rendered = diag("unknown theme token `panal_radius`")
+            .render_with_source("theme {\n  panal_radius: 8\n}");
+        assert!(
+            rendered.contains("did you mean `panel_radius`?"),
+            "{}",
+            rendered
+        );
+    }
+
+    #[test]
+    fn unknown_record_type_suggests_declared_record() {
+        let source = "record Asset {\n  id: Int\n}\n";
+        let rendered = diag("unknown record type `Asse`").render_with_source(source);
+        assert!(rendered.contains("did you mean `Asset`?"), "{}", rendered);
+    }
+
+    #[test]
+    fn unknown_material_property_suggests_valid_property() {
+        let rendered =
+            diag("unknown material property `blur_radus`").render_with_source("intensity: 55");
+        assert!(
+            rendered.contains("hint: known material properties"),
+            "{}",
+            rendered
+        );
+    }
+}
