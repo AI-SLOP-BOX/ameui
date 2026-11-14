@@ -469,9 +469,9 @@ impl WidgetRenderer {
                 };
                 let clip_rect = Rect::new(
                     f64::from(x + 12.0),
-                    f64::from(y + if multiline { 12.0 } else { 9.0 }),
+                    f64::from(y + if multiline { 12.0 } else { 2.0 }),
                     f64::from((x + bounds.size.width - 12.0).max(x + 12.0)),
-                    f64::from(y + bounds.size.height - if multiline { 12.0 } else { 6.0 }),
+                    f64::from(y + bounds.size.height - if multiline { 12.0 } else { 2.0 }),
                 );
                 scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
                 let (selection_start, selection_end) = selection_range(&editor_value, value);
