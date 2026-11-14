@@ -1117,7 +1117,11 @@ can opt into key bindings through `App::on_shortcut`.
   share the same palette, typography scale, radii, and panel density. See
   `examples/theme.ame` and `examples/proportional_layout.ame`.
   Layout wrappers can also be chained as postfix modifiers:
-  `Text("Hello").font_size(20).padding(8).align(center)`. Padding can also be
+  `Text("Hello").font_size(20).padding(8).align(center)`.
+  Inputs compose with the same wrappers: `TextField(query, "Search", action: query_changed).frame(width: 320)`
+  sizes the field to a fixed 320-logical-pixel column, `.relative_width(width: 0.4, min_width: 140, max_width: 320)`
+  scales to 40% of the surrounding viewport with bounds, and `.grow(1)` fills the remaining horizontal slot.
+  The same wrappers apply to `TextArea(...)`. Padding can also be
   set independently with `.padding(horizontal: 16, vertical: 8)`, and `.frame(width: 320)`,
   `.frame(height: 180)`, or both dimensions constrain only the requested logical-pixel sizes.
   `.relative_frame(height: 0.5, min_height: 160, max_height: 420)` sizes a child to

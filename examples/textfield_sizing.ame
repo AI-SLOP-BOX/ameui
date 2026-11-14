@@ -1,0 +1,21 @@
+app TextFieldSizing {
+  theme dark;
+  window {
+    title: "Sized text fields"
+    size: 900, 400
+    min_size: 480, 240
+  }
+  bind query: String = "";
+  action query_changed;
+
+  view {
+    Padding(16) {
+      VStack(spacing: 12) {
+        Title("Filters")
+        TextField(query, "Type to filter", action: query_changed).frame(width: 320)
+        TextField(query, "Bounded", action: query_changed).relative_width(width: 0.4, min_width: 140, max_width: 320)
+        TextField(query, "Unconstrained", action: query_changed).grow(1)
+      }
+    }
+  }
+}
