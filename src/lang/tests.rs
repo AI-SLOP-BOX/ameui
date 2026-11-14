@@ -807,6 +807,39 @@ fn localization_resolves_current_locale_and_falls_back_to_default() {
 }
 
 #[test]
+fn deeply_nested_widget_source_builds_a_tree() {
+    // The parser nesting guard accepts up to 128 levels; large Ame sources
+    // parse on a bounded worker stack, so deeply nested sources must still
+    // build a valid tree without overflowing (REQ-367).
+    let _ = std::thread::scope(|scope| {
+        let worker = std::thread::Builder::new()
+            .name("stress-deep-tree".to_owned())
+            .stack_size(64 * 1024 * 1024)
+            .spawn_scoped(scope, move || -> Result<(), String> {
+                let mut source = String::from(
+                    "app StressNest {\n  theme dark;\n  window { title: \"stress\" size: 800, 600 min_size: 320, 240 }\n  view {\n",
+                );
+                for _ in 0..120 {
+                    source.push_str("    Padding(4) {\n");
+                }
+                source.push_str("      Title(\"deepest leaf\")\n");
+                for _ in 0..120 {
+                    source.push_str("    }\n");
+                }
+                source.push_str("  }\n}\n");
+                let runtime =
+                    compile("stress_deep.ame", &source).map_err(|error| error.to_string())?;
+                let tree = runtime.view_tree().map_err(|error| error.to_string())?;
+                let json = serde_json::to_string(&tree).map_err(|error| error.to_string())?;
+                assert!(json.contains("deepest leaf"));
+                Ok(())
+            })
+            .expect("stress worker spawns");
+        worker.join().expect("stress worker finished")
+    });
+}
+
+#[test]
 fn localization_plural_selects_one_and_other_branches() {
     // English selects `one` for count == 1; Japanese always selects `other`;
     // an undeclared locale falls back to the English plural rules.

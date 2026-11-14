@@ -480,16 +480,26 @@ pub(crate) fn assign_virtual_list_source_ids(
     source_indices: &HashMap<String, usize>,
     cursors: &mut HashMap<String, usize>,
 ) {
-    if let ViewKind::VirtualList { source_id, .. } = &mut node.kind
-        && let Some(source) = source_id.as_ref()
-        && let Some(index) = source_indices.get(source)
-    {
-        let ordinal = cursors.entry(source.clone()).or_default();
-        *source_id = Some(virtual_list_source_id(*index, *ordinal));
-        *ordinal = ordinal.saturating_add(1);
-    }
-    for child in &mut node.children {
-        assign_virtual_list_source_ids(child, source_indices, cursors);
+    // Iterative depth-first walk; deeply expanded trees must not rely on
+    // call-stack depth for linearity of memory.
+    let mut stack: Vec<*mut crate::view::ViewNode> = vec![node];
+    while let Some(current) = stack.pop() {
+        // SAFETY: every pointer pushed below points at a distinct node inside
+        // `node`, and nodes are visited exactly once. Reborrowing `&mut` from
+        // a raw pointer is sound here because no two stack entries alias:
+        // each node is claimed before pushing its children.
+        let node = unsafe { &mut *current };
+        if let ViewKind::VirtualList { source_id, .. } = &mut node.kind
+            && let Some(source) = source_id.as_ref()
+            && let Some(index) = source_indices.get(source)
+        {
+            let ordinal = cursors.entry(source.clone()).or_default();
+            *source_id = Some(virtual_list_source_id(*index, *ordinal));
+            *ordinal = ordinal.saturating_add(1);
+        }
+        for child in node.children.iter_mut() {
+            stack.push(child);
+        }
     }
 }
 

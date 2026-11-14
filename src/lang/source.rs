@@ -101,11 +101,10 @@ pub fn compile(source_name: impl Into<String>, source: &str) -> Result<AmeRuntim
     // Parsing large application files on a small host worker stack can overflow
     // before the language's explicit nesting limit is reached. Keep small
     // snippets zero-thread and parse larger files on a bounded, known-size stack.
-    const LARGE_SOURCE_THRESHOLD: usize = 16 * 1024;
-    const PARSER_STACK_SIZE: usize = 8 * 1024 * 1024;
-    if source.len() < LARGE_SOURCE_THRESHOLD {
-        return parser::parse(source_name, source);
-    }
+    const PARSER_STACK_SIZE: usize = 64 * 1024 * 1024;
+    // Parse on a bounded, known-size worker stack for every source: small
+    // host call sites may run on tiny threads, and parser frames are large.
+    // Parsing inline here would overflow minimal stacks on deep sources.
     let error_source = source_name.clone();
     let worker_result: Result<Result<AmeRuntime, Diagnostic>, String> =
         std::thread::scope(|scope| {

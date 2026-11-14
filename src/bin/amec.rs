@@ -3,10 +3,29 @@ use std::{env, fs, path::PathBuf, process::ExitCode};
 use ame_ui::{event::HOST_PROTOCOL_VERSION, lang::compile_file, view::ViewTree};
 
 fn main() -> ExitCode {
-    match run() {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
+    // Run the language pipeline on a generously sized stack: Kagari-scale
+    // `.ame` sources walk recursively through lowering, validation, tree
+    // construction, and JSON emission, and the default 8 MiB main stack
+    // overflows on deeply expanded trees (REQ-367).
+    const WORKER_STACK_SIZE: usize = 64 * 1024 * 1024;
+    let worker = match std::thread::Builder::new()
+        .stack_size(WORKER_STACK_SIZE)
+        .spawn(run)
+    {
+        Ok(worker) => worker,
+        Err(error) => {
+            eprintln!("failed to spawn the amec worker thread: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    match worker.join() {
+        Ok(Ok(())) => ExitCode::SUCCESS,
+        Ok(Err(message)) => {
             eprintln!("{message}");
+            ExitCode::FAILURE
+        }
+        Err(_) => {
+            eprintln!("amec worker thread panicked; see the stack trace for details");
             ExitCode::FAILURE
         }
     }
