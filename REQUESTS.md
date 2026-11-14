@@ -565,6 +565,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Unit test `notification_center_tracks_unacknowledged_entries` paints a 2-entry inbox,
   clicks `Read all`, and asserts every `NotificationInboxEntry.acknowledged == true`.
 
+## 2026-11-15 追加：NotificationCenter — Read-all hidden when no unread entries
+
+- ✅ "Read all" in the INBOX header is painted only when at least one entry is unacknowledged
+  (previously it painted unconditionally whenever the panel opened).
+- ✅ Unit test `notification_center_hides_read_all_when_all_acknowledged` — paints two unread rows,
+  acks every entry through the render loop, and asserts `notification_ack_all_bounds.is_none()`.
+- Linux CI green pending push.
+
 ## 2026-11-15 追加：Global/saved search Phase 2 — `SavedSearchesRuntime` paints registry
 
 - ✅ `examples/saved_searches_runtime.ame` — `ForEach(saved, ...)` に runtime が

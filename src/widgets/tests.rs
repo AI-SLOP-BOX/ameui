@@ -4815,6 +4815,70 @@ fn notification_center_tracks_unacknowledged_entries() {
 }
 
 #[test]
+fn notification_center_hides_read_all_when_all_acknowledged() {
+    let tree = View::Text("hi".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 300,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+
+    renderer.show_global_toast(
+        "first".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Info,
+        crate::notification::ToastPriority::Normal,
+        None,
+    );
+    renderer.show_global_toast(
+        "second".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Info,
+        crate::notification::ToastPriority::Normal,
+        None,
+    );
+    renderer.notification_center_open = true;
+
+    // Draw once: two unread → Read-all painted.
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw succeeds");
+    assert!(renderer.notification_ack_all_bounds.is_some());
+
+    // Acknowledge every entry through the public path.
+    for entry in renderer.notification_history.iter_mut() {
+        entry.acknowledged = true;
+    }
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw after ack succeeds");
+    assert!(
+        renderer.notification_ack_all_bounds.is_none(),
+        "Read-all hidden when no unread entries"
+    );
+}
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()

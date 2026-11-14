@@ -364,20 +364,29 @@ impl WidgetRenderer {
             Scroll::default(),
         );
         self.notification_clear_all_bounds = Some([clear_x, panel_y, 58.0, HEADER_HEIGHT]);
-        let ack_x = panel_x + panel_width - 140.0;
-        self.draw_text_with_scroll(
-            scene,
-            "Read all",
-            ack_x + 6.0,
-            panel_y + 6.0,
-            64.0,
-            HEADER_HEIGHT,
-            11.0,
-            Color::from_rgb8(140, 200, 160),
-            Wrap::None,
-            Scroll::default(),
-        );
-        self.notification_ack_all_bounds = Some([ack_x, panel_y, 64.0, HEADER_HEIGHT]);
+        // "Read all" only paints when there is unread inbox content; dismissed
+        // all rows stay acknowledged so the button wouldn't do anything.
+        let unread_count = self
+            .notification_history
+            .iter()
+            .filter(|entry| !entry.acknowledged)
+            .count();
+        if unread_count > 0 {
+            let ack_x = panel_x + panel_width - 140.0;
+            self.draw_text_with_scroll(
+                scene,
+                "Read all",
+                ack_x + 6.0,
+                panel_y + 6.0,
+                64.0,
+                HEADER_HEIGHT,
+                11.0,
+                Color::from_rgb8(140, 200, 160),
+                Wrap::None,
+                Scroll::default(),
+            );
+            self.notification_ack_all_bounds = Some([ack_x, panel_y, 64.0, HEADER_HEIGHT]);
+        }
 
         // Filter chips row (All, Info, Success, Warning, Error with live counts).
         const CHIP_HEIGHT: f32 = 20.0;
