@@ -533,3 +533,17 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
     - Each `entry` records (name, kind, location, selected) so the host can render `Restore`/`Remove` etc. per row
   `amec check` passes.
 - Honest status: the **framework** cross-project search / saved set machinery does not land here — this example uses only existing `.ame` bindings + `VirtualList` + `Button` + `ForEach`. `SavedSearch` set persistence, per-row remove/select, fuzzy ranking are host concerns; expect future work to add a real `Search` primitive (if/when needed).
+
+## 2026-11-14 追加：Notification center — host example
+
+- ✅ `examples/notification_center.ame` — `NotificationCenterExample` demonstrates how a host can wire
+  a persistent, priority-shaped notification center over the existing `.ame` primitives:
+    - `List<Record>` bound to `Notification { id, title, body, severity, retryable, acknowledged }`
+    - `ForEach` over that list rendering one `Card { HStack { priority Label ; retryable caption ; title/body ; Retry|Open + Dismiss } }`.
+    - `If(note.severity == ...)` branches showing `!` vs `i` markers (or the host can swap for `Badge` in Rust land).
+    - `If(note.retryable) { Retry } else { Open }` actions show priority-driven control surface.
+  `amec check` passes.
+- Foundation: `ame_ui::notification::ToastQueue` is also in place (added earlier) so the host-side inbox,
+  dismiss scheduling, and retry policy can be built on solid ground; a dedicated Rust widget +
+  `ToastProposed` event are still pending on the host side.
+- Honest status: this is a **host example** — the bell/inbox widget itself is not added to the framework.

@@ -1,0 +1,79 @@
+app NotificationCenterExample {
+  window {
+    title: "Ame — Notification center"
+    size: 1080, 640
+    min_size: 720, 400
+  }
+  theme dark;
+
+  record Notification {
+    id: Int;
+    title: String;
+    body: String;
+    severity: String;
+    retryable: Bool;
+    acknowledged: Bool;
+  }
+
+  bind notifications: List<Notification> = [
+    { id: 1, title: "Export failed", body: "Disk full — target /media/vfx/out", severity: "error", retryable: true, acknowledged: false },
+    { id: 2, title: "Scene autosaved", body: "02:14:09 · 124 KB change", severity: "info", retryable: false, acknowledged: false },
+    { id: 3, title: "License check", body: "Token renewal skipped (offline)", severity: "warning", retryable: false, acknowledged: false },
+    { id: 4, title: "GPU idle for 30 min", body: "Renderer parked; click to resume", severity: "info", retryable: false, acknowledged: true },
+    { id: 5, title: "Cache eviction due", body: "Disk cache at 92% budget", severity: "warning", retryable: true, acknowledged: false }
+  ];
+
+  action dismiss_all;
+  action dismiss;
+  action retry;
+  action open;
+
+  view {
+    Padding(20) {
+      HStack(spacing: 16) {
+        VStack(spacing: 12) {
+          Title("Notification center")
+          Caption("Grouped by priority · info / warning / error")
+          ForEach(notifications, note, key: id) {
+            Card {
+              HStack(spacing: 12) {
+                If(note.severity == "error") {
+                  Text("!")
+                } else {
+                  If(note.severity == "warning") {
+                    Text("!")
+                  } else {
+                    Text("i")
+                  }
+                }
+                VStack(spacing: 4) {
+                  HStack(spacing: 8) {
+                    Text("{note.title}")
+                    If(note.retryable) {
+                      Caption("retryable")
+                    }
+                  }
+                  Caption("{note.body}")
+                }
+                Spacer
+                VStack(spacing: 6) {
+                  If(note.retryable) {
+                    Button("Retry", action: retry, tone: primary, size: small)
+                  } else {
+                    Button("Open", action: open, tone: secondary, size: small)
+                  }
+                  Button("Dismiss", action: dismiss, tone: ghost, size: small)
+                }
+              }
+            }
+          }
+        }
+        VStack(spacing: 10) {
+          Title("Actions")
+          Button("Dismiss all", action: dismiss_all, tone: secondary, size: small)
+          Caption("Toast queue foundation lives in ame_ui::notification::ToastQueue")
+                  }
+      }
+    }
+  }
+}
