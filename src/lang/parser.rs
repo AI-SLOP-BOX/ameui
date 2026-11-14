@@ -745,6 +745,7 @@ impl Parser {
             virtual_list_ranges: HashMap::new(),
             virtual_list_totals: HashMap::new(),
             virtual_list_window_starts: HashMap::new(),
+            layout_motion_interpolation: false,
             cached_view_tree: std::cell::RefCell::new(None),
             view_binding_dependencies: std::cell::RefCell::new(HashSet::new()),
             virtual_list_key_fields,

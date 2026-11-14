@@ -491,3 +491,10 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   are rejected before state is touched.
 - Bounded to the host-side contract: `.ame` source needs no new keyword. Phase 3 residual: `.ame`
   `lazy` keyword / source declaration diagnostics in the language server (follow-up).
+
+## 2026-11-14 追加：REQ-358 Phase 1.1 — host-to-renderer wiring for layout motion
+
+- ✅ `App::layout_motion_interpolation()` (default false) and `AmeRuntime::set_layout_motion_interpolation(bool)` public method.
+  - The window runtime now applies the host's chosen value to `WidgetRenderer::set_layout_motion_interpolation` on every `RedrawRequested` event (same pattern as `set_reduced_motion`).
+  - `AmeRuntime` overrides `layout_motion_interpolation()` to return the stored flag. ABI/.ame/Android/iOS hosts that want smooth subtree moves opt in by calling the single setter — Rust hosts that want to keep the default stay opt-in by default.
+- 374 lib tests + all examples + python tests + clippy/-D warnings green on macOS; Linux CI green on this commit pending push.

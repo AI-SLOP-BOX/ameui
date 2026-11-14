@@ -57,6 +57,9 @@ pub struct AmeRuntime {
     /// materialized with a partial window (REQ-355 phase 2); VirtualList
     /// lowering uses it to report correct absolute positions to the host.
     pub(crate) virtual_list_window_starts: HashMap<String, usize>,
+    /// Whether layout-move interpolation is on. Defaults false; set via
+    /// `AmeRuntime::set_layout_motion_interpolation`.
+    pub(crate) layout_motion_interpolation: bool,
     pub(crate) cached_view_tree: RefCell<Option<Arc<ViewTree>>>,
     // Bindings actually read by the most recently lowered tree. This lets
     // unrelated host state updates leave a valid tree cached.

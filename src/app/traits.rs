@@ -206,6 +206,13 @@ pub trait App {
         crate::lang::AccessibilityAdaptation::default()
     }
 
+    /// Opt-in layout-move interpolation. Defaults to false; override to enable
+    /// `LayoutMotionTween` for long jumps so hosts can rely on smooth transitions
+    /// without opting in case-by-case.
+    fn layout_motion_interpolation(&self) -> bool {
+        false
+    }
+
     /// Describe the current UI with access to persistent node-scoped state.
     fn view_with_state(&mut self, _state: &mut ViewStateStore) -> View {
         self.view()

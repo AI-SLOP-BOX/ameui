@@ -259,6 +259,8 @@ impl<A: App> AmeApplication<A> {
                 self.widgets.advance_drag_autoscroll(Instant::now());
                 self.widgets
                     .set_reduced_motion(self.app.accessibility_adaptation().reduced_motion);
+                self.widgets
+                    .set_layout_motion_interpolation(self.app.layout_motion_interpolation());
                 if let (Some(surface), Some(engine)) = (&mut self.surface, &mut self.engine) {
                     if let Some(size) = self.pending_surface_size.take()
                         && size.width > 0

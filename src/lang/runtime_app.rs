@@ -21,6 +21,10 @@ impl crate::app::App for AmeRuntime {
         self.accessibility_adaptation
     }
 
+    fn layout_motion_interpolation(&self) -> bool {
+        self.layout_motion_interpolation
+    }
+
     fn theme(&self) -> crate::theme::Theme {
         self.theme
     }
@@ -548,6 +552,18 @@ impl AmeRuntime {
     /// Returns the declared total row count for a binding if set, else None.
     pub fn virtual_list_size(&self, binding: &str) -> Option<usize> {
         self.virtual_list_totals.get(binding).copied()
+    }
+
+    /// Opt in to layout-move interpolation for this runtime's windows. See
+    /// `src/widgets/layout_motion.rs` for the contract (opt-in, off by default,
+    /// no layout tree / hit testing changes).
+    pub fn set_layout_motion_interpolation(&mut self, enabled: bool) {
+        self.layout_motion_interpolation = enabled;
+    }
+
+    /// Whether layout-move interpolation is on for this runtime.
+    pub fn layout_motion_interpolation(&self) -> bool {
+        self.layout_motion_interpolation
     }
 
     /// Declares bounds for a List binding whose source collection is
