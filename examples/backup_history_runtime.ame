@@ -1,0 +1,38 @@
+app BackupHistoryRuntime {
+  window {
+    title: "Runtime-backed backup history"
+    size: 900, 520
+    min_size: 640, 360
+  }
+  theme dark;
+
+  record BackupRow {
+    id: Int;
+    label: String;
+    trigger: String;
+    size_bytes: Int;
+    state: String;
+    selected: Bool;
+  }
+
+  bind backups: List<BackupRow> = [];
+
+  action no_op;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Backup history (runtime-backed)")
+        Caption("The host drives ame_ui::backup::BackupHistory and writes the list into `backups` between actions.")
+        VirtualList(backups, row, key: id, height: 380, row_height: 60, overscan: 2) {
+          HStack(spacing: 12) {
+            VStack(spacing: 4) {
+              Text("{row.label}")
+              Caption("{row.trigger} · {row.size_bytes} B · {row.state}")
+            }
+          }
+        }
+      }
+    }
+  }
+}

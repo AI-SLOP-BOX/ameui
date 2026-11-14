@@ -501,6 +501,18 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   replace the strip color (they complement it). A true icon set (check/x/info/warn) remains
   a future improvement; the current glyph choice keeps the rasterizer path unchanged.
 
+## 2026-11-15 追加：Backup / Version History Phase 2 — runtime-backed .ame example
+
+- ✅ `examples/backup_history_runtime.ame` — host fights the `Runtime` ledger then pushes
+  `backups` list into a `VirtualList` bound to a `List<Record>`. Demonstrates the complete
+  runtime → set_binding → view_tree → rendered loop. No new ViewKind needed.
+- ✅ Unit test `backup_history_runtime_example_renders_ledger_through_virtual_list` —
+  records two backups via the runtime ledger, pushes to the binding, rebuilds the tree,
+  and asserts the labels paint through the rebuilt tree.
+- 正直なスコープ: the framework still has no painted Backup pane — the example is a host-composition
+  paintout, the runtime still only owns the ledger + opt-in failure-toast opt-in. A dedicated
+  framework widget paint path remains pending.
+
 ## 2026-11-15 追加：Table fold — キーボードフォーカス + Left/Right 折り畳み切替
 
 - ✅ SelectionItem（Table/ForEach 行）が `FocusTarget` として focus_order に載るようになり、

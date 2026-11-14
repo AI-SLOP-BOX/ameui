@@ -333,6 +333,80 @@ app FoldSortTest {
 }
 
 #[test]
+fn backup_history_runtime_example_renders_ledger_through_virtual_list() {
+    use crate::backup::{BackupState, BackupTrigger};
+    use crate::view::ViewKind;
+
+    let source = include_str!("../../examples/backup_history_runtime.ame");
+    let mut runtime = compile("backup_history_runtime.ame", source).expect("valid app");
+
+    // Host-side simulation: record two backups through the runtime ledger.
+    let id1 = runtime.record_backup("Auto-save", 229_376, BackupTrigger::AutoSave);
+    assert!(runtime.complete_backup(id1, BackupState::Completed, None));
+    let id2 = runtime.record_backup("Manual snapshot", 512, BackupTrigger::Manual);
+    // Leave id2 Pending so the example exercises a mixed-state list.
+
+    // Push the ledger snapshot into the `backups` binding, the same pattern
+    // a host would run after every action.
+    let ledger = runtime.backup_history();
+    let mut rows = Vec::with_capacity(ledger.len());
+    for entry in &ledger {
+        let mut fields = std::collections::BTreeMap::new();
+        fields.insert("id".to_owned(), Value::Int(entry.id as i64));
+        fields.insert("label".to_owned(), Value::String(entry.label.clone()));
+        fields.insert(
+            "trigger".to_owned(),
+            Value::String(format!("{:?}", entry.trigger).to_lowercase()),
+        );
+        fields.insert("size_bytes".to_owned(), Value::Int(entry.size_bytes as i64));
+        fields.insert(
+            "state".to_owned(),
+            Value::String(format!("{:?}", entry.state).to_lowercase()),
+        );
+        fields.insert("selected".to_owned(), Value::Bool(false));
+        rows.push(Value::Record(fields));
+    }
+    runtime
+        .set_binding("backups", Value::List(rows))
+        .expect("set_binding works");
+
+    let tree = runtime.view_tree().expect("lowers to a tree");
+    fn collect_texts(node: &crate::view::ViewNode, out: &mut Vec<String>) {
+        if let ViewKind::Text(text) = &node.kind {
+            out.push(text.clone());
+        }
+        for child in &node.children {
+            collect_texts(child, out);
+        }
+    }
+    let mut texts = Vec::new();
+    collect_texts(&tree.root, &mut texts);
+    assert!(
+        texts.iter().any(|t| t == "Auto-save"),
+        "ledger paints completed rows"
+    );
+    assert!(
+        texts.iter().any(|t| t == "Manual snapshot"),
+        "ledger paints pending rows"
+    );
+
+    // Host clears the list; the rebuilt tree no longer paints the labels.
+    runtime
+        .set_binding("backups", Value::List(Vec::new()))
+        .expect("clear binding works");
+    let tree = runtime.view_tree().expect("lowers after clear");
+    let mut texts = Vec::new();
+    collect_texts(&tree.root, &mut texts);
+    assert!(
+        !texts.iter().any(|t| t == "Auto-save"),
+        "cleared binding hides rows"
+    );
+
+    // Clean pending id2 so the test is order-independent.
+    assert!(runtime.complete_backup(id2, BackupState::Failed, Some("aborted".to_owned())));
+}
+
+#[test]
 fn set_expansion_updates_every_fold_row() {
     let source = r#"
 app FoldAllApp {
