@@ -1,0 +1,20 @@
+app HitAreaExample {
+  window {
+    title: "Hit area demo"
+    size: 400, 240
+    min_size: 300, 200
+  }
+  theme dark;
+
+  action save {}
+
+  view {
+    VStack(spacing: 12) {
+      Title("Hit area")
+      HitArea("Save project", action: save) {
+        Caption("Click anywhere in this row to save.")
+      }
+      Text("sibling")
+    }
+  }
+}

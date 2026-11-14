@@ -823,6 +823,13 @@ can opt into key bindings through `App::on_shortcut`.
   Collapsing a parent hides its descendants until `expanded` flips back; the
   virtual list sees only the visible rows. Fold cannot be combined with `sort_*`
   or `filter` bindings — preorder fold semantics and re-ordering don't mix.
+  `HitArea(label, action: save, role: button) { ... }` lowers to a paint-free
+  `AccessibleHitArea` wrapper (role is optional, defaults to `button`; known
+  roles: `group`, `heading`, `button`, `checkbox`, `textfield`, `textarea`,
+  `slider`, `select`, `image`, `status`) that registers in hit testing and the
+  accessibility tree (`role` + name from `label`) and dispatches `action` when
+  pressed. The child subtree paints normally; the hit area itself paints nothing.
+  Use it for icon-only tap targets that must not paint a visible material.
   `Indent(depth) { ... }` adds 16 logical pixels of leading inset per tree level,
   clamped to depths 0–64. It lowers to the shared `Padding` node, so it works with
   Rust and foreign hosts without a tree-specific renderer. `Tree(rows, key: id,

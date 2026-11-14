@@ -606,6 +606,17 @@ pub(super) fn lower_containers(
                 None => View::overlay(base, foreground),
             }
         }
+        Widget::AccessibleHitArea {
+            role,
+            name,
+            action_id,
+            child,
+        } => View::accessible_hit_area(
+            lower_widget(child, states, components, component_stack)?,
+            *role,
+            name.clone(),
+            action_id.clone(),
+        ),
         Widget::PaddingXY {
             horizontal,
             vertical,

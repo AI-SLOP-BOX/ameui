@@ -757,6 +757,52 @@ impl Parser {
                     dismiss_action,
                 })
             }
+            "HitArea" => {
+                self.expect_symbol('(')?;
+                let name = self.take_string("HitArea accessible name")?;
+                if name.is_empty() {
+                    return Err(self.error_here("HitArea accessible name cannot be empty"));
+                }
+                self.expect_symbol(',')?;
+                self.expect_keyword("action")?;
+                self.expect_symbol(':')?;
+                let action_id = self.take_ident("HitArea action name")?;
+                if action_id.is_empty() {
+                    return Err(self.error_here("HitArea action must be a non-empty action name"));
+                }
+                let mut role = crate::view::AccessibilityRole::Button;
+                while self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("role")?;
+                    self.expect_symbol(':')?;
+                    let role_ident = self.take_ident("HitArea role")?;
+                    role = match role_ident.as_str() {
+                        "group" => crate::view::AccessibilityRole::Group,
+                        "heading" => crate::view::AccessibilityRole::Heading,
+                        "button" => crate::view::AccessibilityRole::Button,
+                        "checkbox" => crate::view::AccessibilityRole::Checkbox,
+                        "textfield" => crate::view::AccessibilityRole::TextField,
+                        "textarea" => crate::view::AccessibilityRole::TextArea,
+                        "slider" => crate::view::AccessibilityRole::Slider,
+                        "select" => crate::view::AccessibilityRole::Select,
+                        "image" => crate::view::AccessibilityRole::Image,
+                        "status" => crate::view::AccessibilityRole::Status,
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown HitArea role `{other}`; use group, heading, button, checkbox, textfield, textarea, slider, select, image, or status"
+                            )));
+                        }
+                    };
+                }
+                self.expect_symbol(')')?;
+                let child = self.parse_widget_block()?;
+                Ok(Widget::AccessibleHitArea {
+                    role,
+                    name,
+                    action_id,
+                    child: Box::new(child),
+                })
+            }
             "Padding" => {
                 self.expect_symbol('(')?;
                 let (horizontal, vertical) = self.parse_padding_values()?;

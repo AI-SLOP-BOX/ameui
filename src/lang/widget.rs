@@ -584,6 +584,12 @@ pub(crate) enum Widget {
         expanded_field: Option<String>,
         fold_action: Option<String>,
     },
+    AccessibleHitArea {
+        role: crate::view::AccessibilityRole,
+        name: String,
+        action_id: String,
+        child: Box<Widget>,
+    },
     DragSource {
         payload: Expr,
         action: String,

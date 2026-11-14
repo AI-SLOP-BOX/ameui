@@ -175,6 +175,7 @@ impl ViewTree {
     pub fn button_action_id(&self, target: ViewId) -> Option<&str> {
         match &self.node(target)?.kind {
             ViewKind::Button { action_id, .. } => action_id.as_deref(),
+            ViewKind::AccessibleHitArea { action_id } => action_id.as_deref(),
             _ => None,
         }
     }
