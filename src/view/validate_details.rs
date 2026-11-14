@@ -258,23 +258,39 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         } if !(1..=10_000).contains(&animation.duration_ms) => {
             return Err("split pane animation duration must be 1–10,000 ms".to_owned());
         }
-        ViewKind::VirtualList {
+        ViewKind::HorizontalVirtualList {
+            width,
             height,
-            row_height,
+            item_width,
             overscan,
             total_count,
             start_index,
             ..
-        } if *height == 0
-            || *row_height == 0
-            || *row_height > 4096
+        } if *width == 0
+            || *width > 32_768
+            || *height == 0
+            || *height > 32_768
+            || *item_width == 0
+            || *item_width > 32_768
             || *overscan > 64
+            || *total_count > 10_000_000
+            || *start_index > *total_count =>
+        {
+            return Err(
+                "horizontal virtual list: width/height/item_width must be 1..=32768, overscan at most 64, total_count at most 10_000_000"
+                    .to_owned(),
+            );
+        }
+        ViewKind::HorizontalVirtualList {
+            overscan,
+            total_count,
+            start_index,
+            ..
+        } if *overscan > 64
             || start_index.saturating_add(node.children.len()) > *total_count
             || (*total_count as u128) > 9_007_199_254_740_991_u128 =>
         {
-            return Err(
-                "virtual list dimensions or overscan are outside the supported range".to_owned(),
-            );
+            return Err("horizontal virtual list overscan or start_index out of range".to_owned());
         }
         ViewKind::ScrollView {
             height, scroll_to, ..

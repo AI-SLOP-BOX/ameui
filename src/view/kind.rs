@@ -300,6 +300,20 @@ pub enum ViewKind {
         #[serde(default, skip_serializing_if = "is_false")]
         variable_height: bool,
     },
+    /// Horizontally virtualized list. Layout proceeds left-to-right; item
+    /// widths are either taken from the (optional) fixed `item_width`, or
+    /// read from the bound width field of each row's record for the
+    /// variable-width case. Only rows in the requested window plus overscan
+    /// are emitted into the ViewTree.
+    HorizontalVirtualList {
+        width: u32,
+        height: u32,
+        item_width: u32,
+        overscan: u32,
+        total_count: usize,
+        start_index: usize,
+        source_id: Option<String>,
+    },
     Center,
     Overlay {
         dismiss_action_id: Option<String>,

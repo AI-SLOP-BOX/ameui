@@ -45,7 +45,8 @@ impl ViewTree {
             };
             let scroll_id = match &node.kind {
                 ViewKind::HorizontalScrollView { id, .. } => id.as_deref(),
-                ViewKind::VirtualList { source_id, .. } => source_id.as_deref(),
+                ViewKind::HorizontalVirtualList { source_id, .. }
+                | ViewKind::VirtualList { source_id, .. } => source_id.as_deref(),
                 _ => None,
             };
             if let Some(scroll_id) = scroll_id
@@ -142,6 +143,7 @@ impl ViewTree {
                 | ViewKind::Responsive { .. }
                 | ViewKind::GridSpan { .. }
                 | ViewKind::VirtualList { .. }
+                | ViewKind::HorizontalVirtualList { .. }
                 | ViewKind::Center
                 | ViewKind::Overlay { .. }
                 | ViewKind::Card
@@ -314,7 +316,9 @@ impl ViewTree {
                     continue;
                 }
                 let segment = match node.kind {
-                    ViewKind::ForEach | ViewKind::VirtualList { .. } => {
+                    ViewKind::ForEach
+                    | ViewKind::VirtualList { .. }
+                    | ViewKind::HorizontalVirtualList { .. } => {
                         match child.identity.segments.last() {
                             Some(NodePathSegment::Key(key)) => {
                                 match key {

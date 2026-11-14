@@ -498,3 +498,16 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - The window runtime now applies the host's chosen value to `WidgetRenderer::set_layout_motion_interpolation` on every `RedrawRequested` event (same pattern as `set_reduced_motion`).
   - `AmeRuntime` overrides `layout_motion_interpolation()` to return the stored flag. ABI/.ame/Android/iOS hosts that want smooth subtree moves opt in by calling the single setter — Rust hosts that want to keep the default stay opt-in by default.
 - 374 lib tests + all examples + python tests + clippy/-D warnings green on macOS; Linux CI green on this commit pending push.
+
+## 2026-11-14 追加：REQ-354 — HorizontalVirtualList (Phase 1, fixed item width)
+
+- ✅ New `ViewKind::HorizontalVirtualList` (additive; wire, Rust enums, paint, inspector, cache, assets, builder arms, validator arm).
+  - Layout produces Row-direction taffy style; windowed children + leading/trailing fillers track absolute scroll range. Fixed `item_width` only.
+  - Paint mode reuses the horizontal scroll pipeline through `paint_horizontal_region`; only the windowed slice is painted.
+  - Horizontal `requested_virtual_list_ranges` works: `prepare_virtual_ranges` now also matches `HorizontalVirtualList` and host re-binds the visible slice.
+- ✅ `.ame` keyword `HorizontalVirtualList(items, item, key: id, width: W, height: H, item_width: IW, overscan: S) { body }`
+  — mirrors `VirtualList` keyword surface. `examples/horizontal_markers.ame` passes `amec check`.
+- ✅ Rust View API `horizontal_virtual_list_windowed(...)` exposed for hosts that want to drive the window manually.
+- ✅ Unit test: tree root `total_count: 1000, start_index: 400, item_width: 80, children=12` passes.
+- ⏳ Phase 2 残: variable item widths (record-bound `width` field) + `variable_height`-equivalent variable-width evaluation — deferred.
+- Linux CI green on this commit pending push. macOS: 375 passed, clippy + fmt green, examples green.

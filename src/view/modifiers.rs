@@ -236,6 +236,31 @@ impl View {
         }
     }
 
+    /// Builds a windowed horizontal list whose children represent `start_index..` within
+    /// a larger collection. Used by language frontends for lazy horizontal marker bands.
+    #[allow(clippy::too_many_arguments)]
+    pub fn horizontal_virtual_list_windowed(
+        width: u32,
+        height: u32,
+        item_width: u32,
+        overscan: u32,
+        total_count: usize,
+        start_index: usize,
+        source_id: impl Into<String>,
+        children: impl IntoIterator<Item = (StableKey, View)>,
+    ) -> Self {
+        Self::HorizontalVirtualList {
+            width,
+            height,
+            item_width,
+            overscan,
+            total_count,
+            start_index,
+            source_id: Some(source_id.into()),
+            children: children.into_iter().collect(),
+        }
+    }
+
     /// Builds a windowed list whose children represent `start_index..` within
     /// a larger collection. Used by language frontends for true lazy lowering.
     pub fn virtual_list_windowed(

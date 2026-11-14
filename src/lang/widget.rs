@@ -698,4 +698,17 @@ pub(crate) enum Widget {
         variable_height: Option<Expr>,
         body: Box<Widget>,
     },
+    /// Horizontally windowed list. Items are laid out left-to-right; the
+    /// host pushes only the visible slice for ranges it asks for through
+    /// `set_virtual_list_ranges`.
+    HorizontalVirtualList {
+        collection: String,
+        item_name: String,
+        key_field: String,
+        width: u32,
+        height: u32,
+        item_width: u32,
+        overscan: u32,
+        body: Box<Widget>,
+    },
 }

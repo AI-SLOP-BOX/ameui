@@ -318,6 +318,7 @@ pub(super) fn is_alignment_reference_kind(kind: &str) -> bool {
             | "Card"
             | "ActionCard"
             | "VirtualList"
+            | "HorizontalVirtualList"
             | "ScrollView"
             | "HorizontalScrollView"
     )
@@ -437,7 +438,7 @@ pub(super) fn collect_cacheable_scene_paths(
                 | ViewKind::ForEach
                 | ViewKind::Conditional { .. }
         );
-        let children = if matches!(node.kind, ViewKind::VirtualList { .. }) {
+        let children = if matches!(node.kind, ViewKind::VirtualList { .. } | ViewKind::HorizontalVirtualList { .. }) {
             let range = virtual_ranges
                 .get(&node.identity)
                 .cloned()

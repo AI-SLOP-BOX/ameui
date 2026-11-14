@@ -587,7 +587,8 @@ impl WidgetRenderer {
             }
             ViewKind::HorizontalScrollView { .. }
             | ViewKind::ScrollView { .. }
-            | ViewKind::VirtualList { .. } => {
+            | ViewKind::VirtualList { .. }
+            | ViewKind::HorizontalVirtualList { .. } => {
                 self.paint_scroll_or_virtual_list(
                     scene,
                     layout,

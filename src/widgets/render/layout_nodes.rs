@@ -586,6 +586,101 @@ impl WidgetRenderer {
         Ok(layout_node)
     }
 
+    pub(crate) fn create_horizontal_virtual_list_layout(
+        &mut self,
+        layout: &mut LayoutTree,
+        node: &ViewNode,
+        total_count: usize,
+        start_index: usize,
+        width: u32,
+        height: u32,
+        item_width: u32,
+        _overscan: u32,
+        parent_is_horizontal: bool,
+    ) -> Result<taffy::NodeId, String> {
+        let range = self
+            .virtual_ranges
+            .get(&node.identity)
+            .cloned()
+            .unwrap_or(0..node.children.len().min(1));
+        let item_width = item_width as f32;
+        let global_start = start_index.saturating_add(range.start).min(total_count);
+        let global_end = start_index
+            .saturating_add(range.end)
+            .min(total_count)
+            .max(global_start);
+        let leading_width = global_start as f32 * item_width;
+        let trailing_width = (total_count.saturating_sub(global_end)) as f32 * item_width;
+
+        let leading_style = FlexStyle {
+            size: LayoutSize {
+                width: length(leading_width),
+                height: taffy::style::Dimension::percent(1.0),
+            },
+            flex_shrink: 0.0,
+            ..Default::default()
+        };
+        let leading = layout.upsert(
+            self.virtual_leading_nodes.get(&node.identity).copied(),
+            leading_style,
+            &[],
+        )?;
+        self.virtual_leading_nodes
+            .insert(node.identity.clone(), leading);
+
+        let trailing_style = FlexStyle {
+            size: LayoutSize {
+                width: length(trailing_width),
+                height: taffy::style::Dimension::percent(1.0),
+            },
+            flex_shrink: 0.0,
+            ..Default::default()
+        };
+        let trailing = layout.upsert(
+            self.virtual_trailing_nodes.get(&node.identity).copied(),
+            trailing_style,
+            &[],
+        )?;
+        self.virtual_trailing_nodes
+            .insert(node.identity.clone(), trailing);
+
+        let body_children = node
+            .children
+            .iter()
+            .skip(range.start)
+            .take(range.end.saturating_sub(range.start))
+            .map(|child| self.create_layout_node_in_parent(layout, child, true))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut children = Vec::with_capacity(body_children.len() + 2);
+        if leading_width > 0.0 {
+            children.push(leading);
+        }
+        children.extend(body_children);
+        if trailing_width > 0.0 {
+            children.push(trailing);
+        }
+
+        let style = FlexStyle {
+            flex_direction: taffy::FlexDirection::Row,
+            size: LayoutSize {
+                width: length(width as f32),
+                height: length(height as f32),
+            },
+            min_size: LayoutSize {
+                width: length(width as f32),
+                height: length(height as f32),
+            },
+            max_size: LayoutSize {
+                width: length(width as f32),
+                height: length(height as f32),
+            },
+            flex_shrink: 0.0,
+            align_items: taffy::AlignItems::STRETCH,
+            ..Default::default()
+        };
+        self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn create_virtual_list_layout(
         &mut self,

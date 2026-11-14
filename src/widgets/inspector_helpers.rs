@@ -62,6 +62,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::Responsive { .. } => "Responsive",
         ViewKind::GridSpan { .. } => "GridSpan",
         ViewKind::VirtualList { .. } => "VirtualList",
+        ViewKind::HorizontalVirtualList { .. } => "HorizontalVirtualList",
         ViewKind::Center => "Center",
         ViewKind::Overlay { .. } => "Overlay",
         ViewKind::Card | ViewKind::CardStyled { .. } => "Card",
@@ -233,6 +234,16 @@ pub(crate) fn inspector_layout_summary(kind: &crate::view::ViewKind) -> Option<S
         ViewKind::HorizontalScrollView { width, .. } => {
             Some(format!("horizontal scroll  ·  width {width}"))
         }
+        ViewKind::HorizontalVirtualList {
+            width,
+            height,
+            item_width,
+            total_count,
+            ..
+        } => Some(format!(
+            "horizontal virtual list  ·  width {}px  height {}px  item {}px  total {}",
+            width, height, item_width, total_count
+        )),
         ViewKind::VirtualList {
             height,
             row_height,

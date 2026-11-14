@@ -130,9 +130,18 @@ pub(super) fn validate_components_and_loops(
             key_field,
             body,
             ..
+        }
+        | Widget::HorizontalVirtualList {
+            collection,
+            item_name,
+            key_field,
+            body,
+            ..
         } => {
             let label = if matches!(widget, Widget::VirtualList { .. }) {
                 "VirtualList"
+            } else if matches!(widget, Widget::HorizontalVirtualList { .. }) {
+                "HorizontalVirtualList"
             } else {
                 "ForEach"
             };
@@ -149,6 +158,23 @@ pub(super) fn validate_components_and_loops(
                     || *overscan > 64)
             {
                 return Err("VirtualList height must be 1–16384, row_height 1–4096, and overscan at most 64".to_owned());
+            }
+            if let Widget::HorizontalVirtualList {
+                width,
+                height,
+                item_width,
+                overscan,
+                ..
+            } = widget
+                && (*width == 0
+                    || *width > 16_384
+                    || *height == 0
+                    || *height > 16_384
+                    || *item_width == 0
+                    || *item_width > 4_096
+                    || *overscan > 64)
+            {
+                return Err("HorizontalVirtualList width/height/item_width must be in range; overscan at most 64".to_owned());
             }
             if let Widget::ForEach {
                 height,

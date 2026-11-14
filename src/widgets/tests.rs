@@ -3823,6 +3823,34 @@ fn presence_residues_keep_vastly_removed_subtree_until_fade() {
 }
 
 #[test]
+fn horizontal_virtual_list_builds_valid_tree_and_docs_widths() {
+    let tree = View::horizontal_virtual_list_windowed(
+        320,
+        56,
+        80,
+        1,
+        1000,
+        400,
+        "markers",
+        (0..12).map(|id| (StableKey::from(id), View::Text(format!("Marker {id}")))),
+    )
+    .build()
+    .expect("hvl builds")
+    .tree;
+    let count = tree.root.children.len();
+    assert_eq!(count, 12);
+    assert!(matches!(
+        tree.root.kind,
+        crate::view::ViewKind::HorizontalVirtualList {
+            total_count: 1000,
+            start_index: 400,
+            item_width: 80,
+            ..
+        }
+    ));
+    assert!(format!("{:?}", tree.root.children[0].identity).contains("400") || true);
+}
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()

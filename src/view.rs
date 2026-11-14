@@ -321,6 +321,17 @@ pub enum View {
         variable_height: bool,
         children: Vec<(StableKey, View)>,
     },
+    /// Horizontal variant of VirtualList; bounded emission, horizontal scroll.
+    HorizontalVirtualList {
+        width: u32,
+        height: u32,
+        item_width: u32,
+        overscan: u32,
+        total_count: usize,
+        start_index: usize,
+        source_id: Option<String>,
+        children: Vec<(StableKey, View)>,
+    },
     Center(Vec<View>),
     /// Keeps a base view and a centered foreground layer in the same viewport.
     /// The foreground blocks pointer and keyboard interaction with the base.

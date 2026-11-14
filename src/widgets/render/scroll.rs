@@ -4,6 +4,106 @@
 use super::*;
 
 impl WidgetRenderer {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn paint_horizontal_region(
+        &mut self,
+        scene: &mut Scene,
+        layout: &crate::layout::LayoutTree,
+        node: &ViewNode,
+        bounds: &crate::layout::LayoutBox,
+        content_width: f32,
+        x: f32,
+        y: f32,
+        states: &mut ViewStateStore,
+        theme: &Theme,
+        assets: &AssetStore,
+        state_context: &StateContext,
+        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+    ) -> Result<bool, String> {
+        let motion = states
+            .state_for(&node.identity, ScrollMotion::default())
+            .map_err(|error| error.to_string())?;
+        let max_offset = (content_width - bounds.size.width).max(0.0);
+        let current_motion = motion.get();
+        let current_offset = finite_scroll_offset(current_motion.offset, max_offset);
+        let paint_offset = current_offset + current_motion.overscroll;
+        if current_offset != current_motion.offset {
+            motion.set(ScrollMotion {
+                offset: current_offset,
+                velocity: 0.0,
+                ..current_motion
+            });
+        }
+        let clip = ClipBounds {
+            x,
+            y,
+            width: bounds.size.width,
+            height: bounds.size.height,
+        };
+        if !self.preserve_interaction_metadata {
+            self.scroll_bounds.push(ScrollBounds {
+                identity: node.identity.clone(),
+                motion,
+                x,
+                y,
+                width: bounds.size.width,
+                height: bounds.size.height,
+                max_offset,
+                horizontal: true,
+                clips: self.active_clips.clone(),
+            });
+        }
+        let clip_rect = Rect::new(
+            f64::from(x),
+            f64::from(y),
+            f64::from(x + bounds.size.width),
+            f64::from(y + bounds.size.height),
+        );
+        scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+        self.active_clips.push(clip);
+        self.active_scroll_paths.push(node.identity.clone());
+        for child in &node.children {
+            self.paint_node(
+                scene,
+                layout,
+                child,
+                states,
+                theme,
+                assets,
+                state_context,
+                x - paint_offset,
+                y,
+                canvas,
+            )?;
+        }
+        self.active_scroll_paths.pop();
+        self.active_clips.pop();
+        scene.pop_layer();
+        if max_offset > 0.0 && bounds.size.width > 32.0 {
+            let track_width = bounds.size.width - 10.0;
+            let thumb_width = (track_width * bounds.size.width / content_width)
+                .clamp(18.0_f32.min(track_width), track_width);
+            let thumb_left = x
+                + 5.0
+                + (track_width - thumb_width) * (current_offset / max_offset).clamp(0.0, 1.0);
+            let thumb = RoundedRect::new(
+                f64::from(thumb_left),
+                f64::from(y + bounds.size.height - 5.0),
+                f64::from(thumb_left + thumb_width),
+                f64::from(y + bounds.size.height - 2.0),
+                1.5,
+            );
+            scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                theme.surface_border,
+                None,
+                &thumb,
+            );
+        }
+        Ok(true)
+    }
+
     pub(super) fn paint_scroll_or_virtual_list(
         &mut self,
         scene: &mut Scene,
@@ -19,6 +119,27 @@ impl WidgetRenderer {
         canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<bool, String> {
         match &node.kind {
+            ViewKind::HorizontalVirtualList {
+                item_width,
+                total_count,
+                ..
+            } => {
+                let content_width = (*total_count as f32) * (*item_width as f32);
+                self.paint_horizontal_region(
+                    scene,
+                    layout,
+                    node,
+                    bounds,
+                    content_width,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                )
+            }
             ViewKind::HorizontalScrollView { .. } => {
                 let motion = states
                     .state_for(&node.identity, ScrollMotion::default())

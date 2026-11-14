@@ -181,6 +181,25 @@ impl WidgetRenderer {
                 *variable_height,
                 parent_is_horizontal,
             ),
+            ViewKind::HorizontalVirtualList {
+                width,
+                height,
+                item_width,
+                overscan,
+                total_count,
+                start_index,
+                ..
+            } => self.create_horizontal_virtual_list_layout(
+                layout,
+                node,
+                *total_count,
+                *start_index,
+                *width,
+                *height,
+                *item_width,
+                *overscan,
+                parent_is_horizontal,
+            ),
             ViewKind::Frame {
                 width,
                 height,

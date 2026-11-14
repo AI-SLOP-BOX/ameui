@@ -39,7 +39,10 @@ impl WidgetRenderer {
                 }
                 _ => {}
             }
-            if matches!(node.kind, ViewKind::VirtualList { .. }) {
+            if matches!(
+                node.kind,
+                ViewKind::VirtualList { .. } | ViewKind::HorizontalVirtualList { .. }
+            ) {
                 let range = ranges
                     .get(&node.identity)
                     .cloned()
@@ -193,7 +196,10 @@ pub(crate) fn collect_cacheable_scene_paths(
                 | ViewKind::ForEach
                 | ViewKind::Conditional { .. }
         );
-        let children = if matches!(node.kind, ViewKind::VirtualList { .. }) {
+        let children = if matches!(
+            node.kind,
+            ViewKind::VirtualList { .. } | ViewKind::HorizontalVirtualList { .. }
+        ) {
             let range = virtual_ranges
                 .get(&node.identity)
                 .cloned()

@@ -524,6 +524,44 @@ impl Parser {
                     child: Box::new(child),
                 })
             }
+            "HorizontalVirtualList" => {
+                self.expect_symbol('(')?;
+                let collection = self.take_ident("collection binding")?;
+                self.expect_symbol(',')?;
+                let item_name = self.take_ident("item name")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("key")?;
+                self.expect_symbol(':')?;
+                let key_field = self.take_ident("stable key field")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("width")?;
+                self.expect_symbol(':')?;
+                let width = self.take_u32("horizontal virtual list viewport width")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("height")?;
+                self.expect_symbol(':')?;
+                let height = self.take_u32("horizontal virtual list row height")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("item_width")?;
+                self.expect_symbol(':')?;
+                let item_width = self.take_u32("horizontal virtual list item width")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("overscan")?;
+                self.expect_symbol(':')?;
+                let overscan = self.take_u32("horizontal virtual list overscan")?;
+                self.expect_symbol(')')?;
+                let body = self.parse_widget_block()?;
+                Ok(Widget::HorizontalVirtualList {
+                    collection,
+                    item_name,
+                    key_field,
+                    width,
+                    height,
+                    item_width,
+                    overscan,
+                    body: Box::new(body),
+                })
+            }
             "VirtualList" => {
                 self.expect_symbol('(')?;
                 let collection = self.take_ident("collection binding")?;

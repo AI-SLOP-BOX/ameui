@@ -30,6 +30,44 @@ impl WidgetRenderer {
             requested: &mut HashMap<String, std::ops::Range<usize>>,
             heights: &HashMap<(crate::view::NodePath, usize), f32>,
         ) -> Result<(), String> {
+            if let ViewKind::HorizontalVirtualList {
+                width,
+                item_width,
+                overscan,
+                total_count,
+                start_index,
+                source_id,
+                ..
+            } = &node.kind
+            {
+                let motion = states
+                    .state_for(&node.identity, ScrollMotion::default())
+                    .map_err(|error| error.to_string())?;
+                let offset = motion.get().offset.max(0.0);
+                let item_width = *item_width as f32;
+                let first = (offset / item_width).floor() as usize;
+                let end = ((offset + *width as f32) / item_width).ceil() as usize;
+                let global_start = first.saturating_sub(*overscan as usize).min(*total_count);
+                let global_end = end.saturating_add(*overscan as usize).min(*total_count);
+                if let Some(source_id) = source_id {
+                    requested.insert(source_id.clone(), global_start..global_end);
+                }
+                let local_start = global_start
+                    .saturating_sub(*start_index)
+                    .min(node.children.len());
+                let local_end = global_end
+                    .saturating_sub(*start_index)
+                    .min(node.children.len());
+                ranges.insert(node.identity.clone(), local_start.min(local_end)..local_end);
+                let visible = ranges
+                    .get(&node.identity)
+                    .cloned()
+                    .unwrap_or(0..node.children.len().min(1));
+                for child in &node.children[visible] {
+                    collect(child, states, ranges, requested, heights)?;
+                }
+                return Ok(());
+            }
             if let ViewKind::VirtualList {
                 height,
                 row_height,

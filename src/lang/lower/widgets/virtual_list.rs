@@ -7,6 +7,90 @@ pub(super) fn lower_virtual_list(
     component_stack: &mut Vec<String>,
 ) -> Result<Option<View>, String> {
     let view = match widget {
+        Widget::HorizontalVirtualList {
+            collection,
+            item_name,
+            key_field,
+            width,
+            height,
+            item_width,
+            overscan,
+            body,
+        } => {
+            let Some(Value::List(items)) = states.get(collection) else {
+                return Err(format!(
+                    "HorizontalVirtualList source `{collection}` is not a List<Record>"
+                ));
+            };
+            let total_count = states.virtual_list_total(collection).unwrap_or(items.len());
+            let window_start = states.virtual_list_window_start(collection).unwrap_or(0);
+            let window_len = items.len();
+            let initial_count = ((*width as usize) / *item_width as usize)
+                .saturating_add(*overscan as usize)
+                .max(1)
+                .min(total_count);
+            let lazy = states.virtual_list_total(collection).is_some();
+            let requested = states
+                .virtual_list_range(collection)
+                .unwrap_or(0..initial_count);
+            let local_start = requested.start.min(window_len);
+            let local_end = requested.end.max(local_start).min(window_len);
+            let abs_start_limit = window_start.saturating_add(window_len);
+            let start_index = if lazy {
+                requested.start.saturating_add(window_start)
+            } else {
+                local_start
+            };
+            let _end_index = if lazy {
+                abs_start_limit.min(start_index.saturating_add(local_end - local_start))
+            } else {
+                local_end
+            };
+            if !states.virtual_list_keys_validated(collection, key_field) {
+                let mut seen_keys = HashSet::with_capacity(total_count.min(4096));
+                for item in items {
+                    let Value::Record(fields) = item else {
+                        return Err(format!(
+                            "HorizontalVirtualList source `{collection}` contains a non-record item"
+                        ));
+                    };
+                    let key = stable_key(fields.get(key_field).ok_or_else(|| {
+                        format!(
+                            "HorizontalVirtualList key field `{key_field}` is missing from an item"
+                        )
+                    })?)?;
+                    if !seen_keys.insert(key.clone()) {
+                        return Err(format!(
+                            "HorizontalVirtualList contains duplicate key `{key:?}`"
+                        ));
+                    }
+                }
+            }
+            let mut rows = Vec::with_capacity(local_end - local_start);
+            for item in &items[local_start..local_end] {
+                let Value::Record(fields) = item else {
+                    continue;
+                };
+                let key = stable_key(fields.get(key_field).ok_or_else(|| {
+                    format!("HorizontalVirtualList key field `{key_field}` is missing from an item")
+                })?)?;
+                let row_states = RecordScope::new(states, item_name, item);
+                rows.push((
+                    key,
+                    lower_widget(body, &row_states, components, component_stack)?,
+                ));
+            }
+            View::horizontal_virtual_list_windowed(
+                *width,
+                *height,
+                *item_width,
+                *overscan,
+                total_count,
+                start_index,
+                collection.clone(),
+                rows,
+            )
+        }
         Widget::VirtualList {
             collection,
             item_name,

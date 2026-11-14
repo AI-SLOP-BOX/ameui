@@ -50,6 +50,12 @@ impl Parser {
                 item_name,
                 body,
                 ..
+            }
+            | Widget::HorizontalVirtualList {
+                collection,
+                item_name,
+                body,
+                ..
             } => {
                 if let Some(fields) = collection_types
                     .get(collection)
@@ -131,6 +137,7 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::Overlay { children, .. } => children.iter().collect(),
         Widget::ForEach { body, .. }
         | Widget::VirtualList { body, .. }
+        | Widget::HorizontalVirtualList { body, .. }
         | Widget::FormField { child: body, .. }
         | Widget::GridSpan { child: body, .. }
         | Widget::DragSource { child: body, .. }

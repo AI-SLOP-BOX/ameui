@@ -876,6 +876,56 @@ pub(crate) fn build_node(
                 &identity.child_slot(0),
             )?],
         ),
+        View::HorizontalVirtualList {
+            width,
+            height,
+            item_width,
+            overscan,
+            total_count,
+            start_index,
+            source_id,
+            children,
+        } => {
+            let mut seen = HashSet::new();
+            let mut nodes = Vec::with_capacity(children.len());
+            for (key, child) in children {
+                let safe_integer = match &key {
+                    StableKey::Integer(value) => value.unsigned_abs() <= MAX_SAFE_JSON_INTEGER,
+                    StableKey::Unsigned(value) => *value <= MAX_SAFE_JSON_INTEGER,
+                    StableKey::String(_) => true,
+                };
+                if !safe_integer {
+                    return Err(ViewBuildError::UnsafeIntegerKey {
+                        key,
+                        collection: identity.clone(),
+                    });
+                }
+                if !seen.insert(key.clone()) {
+                    return Err(ViewBuildError::DuplicateKey {
+                        key,
+                        collection: identity.clone(),
+                    });
+                }
+                nodes.push(build_node(
+                    child,
+                    next_id,
+                    actions,
+                    &identity.child_key(key),
+                )?);
+            }
+            (
+                ViewKind::HorizontalVirtualList {
+                    width,
+                    height,
+                    item_width,
+                    overscan,
+                    total_count,
+                    start_index,
+                    source_id,
+                },
+                nodes,
+            )
+        }
         View::VirtualList {
             height,
             row_height,
