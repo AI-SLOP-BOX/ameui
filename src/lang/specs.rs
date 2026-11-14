@@ -223,6 +223,67 @@ impl MaterialSpec {
     }
 }
 
+/// A translation catalog entry: one template shared for all counts, or a
+/// plural selector. `one` is optional — it defaults to `other`, matching the
+/// CLDR root rule and every `other`-only locale (e.g. `ja`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum TranslationEntry {
+    Plain(String),
+    Plural { one: String, other: String },
+}
+
+impl TranslationEntry {
+    pub(crate) fn templates(&self) -> Vec<&str> {
+        match self {
+            Self::Plain(template) => vec![template.as_str()],
+            Self::Plural { one, other } => vec![one.as_str(), other.as_str()],
+        }
+    }
+
+    /// Template used when no count is supplied to the placeholder;
+    /// the `other` branch is the only count-less choice.
+    pub(crate) fn fallback_template(&self) -> &str {
+        match self {
+            Self::Plain(template) => template.as_str(),
+            Self::Plural { other, .. } => other.as_str(),
+        }
+    }
+
+    /// Selects the branch for `count` using CLDR rules for `locale`.
+    /// Root rule for unknown locales (`en`-like): `one` when the count is
+    /// integral and equals 1. French treats both 0 and 1 as `one`.
+    /// CJK and Southeast-Asian locales select `other` for every count.
+    pub(crate) fn for_count(&self, locale: &str, count: f64) -> &str {
+        match self {
+            Self::Plain(template) => template.as_str(),
+            Self::Plural { one, other } => {
+                let root = "ja";
+                let tag = locale.trim().to_ascii_lowercase().replace('_', "-");
+                let family = tag.split('-').next().unwrap_or("");
+                let rule = match family {
+                    "ja" | "zh" | "ko" | "vi" | "th" | "lo" | "km" | "my" | "id" | "ms" => {
+                        1 // Always `other`, like CLDR unique/no-plural subtokens.
+                    }
+                    "fr" => 2, // CLDR French: `one` for 0 and 1.
+                    _ => 0,    // Root rule (en-like): `one` for exactly 1.
+                };
+                let integral = count.fract() == 0.0;
+                let singular = match rule {
+                    1 => false,
+                    2 => integral && (count == 0.0 || count == 1.0),
+                    _ => integral && count == 1.0,
+                };
+                let _ = root;
+                if singular {
+                    one.as_str()
+                } else {
+                    other.as_str()
+                }
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingSpec {
     pub key: String,

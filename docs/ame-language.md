@@ -338,9 +338,32 @@ locale comes from the named String state or binding and is therefore shared
 across Rust and foreign hosts through the existing String binding contract.
 Translation placeholders can interpolate scalar state values or other keys;
 missing entries fall back to the declared locale, and used keys must exist in
-that fallback. Translation expansion has a fixed depth limit. Plural rules,
-locale negotiation, RTL layout direction, and OS locale discovery are not
-implemented yet.
+that fallback. Translation expansion has a fixed depth limit. Locale negotiation,
+RTL layout direction, and OS locale discovery are not implemented yet.
+
+Plural-aware selection is built in. A catalog value can be a `plural { }` block
+with CLDR `one` and `other` branches; an omitted `one` branch defaults to
+`other` (every CJK/Southeast-Asian locale). Reference the entry with
+`{t.key[count_binding]}` where `count_binding` is an `Int` or `Float` state or
+binding; the branch is selected at render time using the CLDR root rule
+(`one` for integral 1) except: `ja zh ko vi th lo km my id ms` (`other` for
+every count), and `fr` (`one` for 0 and 1). `translations_plural.ame` shows
+both forms. Non-plural entries ignore the `[count]` argument.
+
+```ame
+bind locale: String = "en";
+bind count: Int = 1;
+translations(locale: locale, fallback: "en") {
+  locale "en" {
+    cart_total: plural { one: "{count} item in the cart"; other: "{count} items in the cart"; };
+  }
+  locale "ja" { cart_total: "{count} 個のアイテム"; }
+}
+
+view {
+  Text("{t.cart_total[count]}")
+}
+```
 
 ```ame
 bind locale: String = "en";

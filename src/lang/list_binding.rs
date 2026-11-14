@@ -23,6 +23,11 @@ pub(crate) trait StateLookup {
     fn localized(&self, _key: &str) -> Option<String> {
         None
     }
+    /// Selects the plural branch for `count` when the catalog defines one;
+    /// plain entries return the same template for every count.
+    fn localized_plural(&self, key: &str, _count: f64) -> Option<String> {
+        self.localized(key)
+    }
     fn modifier_pressed(&self, _key: ModifierKey) -> bool {
         false
     }
@@ -94,7 +99,7 @@ impl StateLookup for ActionStateOverlay<'_> {
 
 pub(crate) struct RuntimeLookup<'a> {
     pub(crate) states: &'a HashMap<String, Value>,
-    pub(crate) translations: &'a HashMap<String, HashMap<String, String>>,
+    pub(crate) translations: &'a HashMap<String, HashMap<String, super::TranslationEntry>>,
     pub(crate) translation_locale_binding: Option<&'a str>,
     pub(crate) translation_fallback_locale: Option<&'a str>,
     pub(crate) materials: &'a HashMap<String, MaterialSpec>,
@@ -108,15 +113,17 @@ pub(crate) struct RuntimeLookup<'a> {
     pub(crate) reads: RefCell<HashSet<String>>,
 }
 
-impl StateLookup for RuntimeLookup<'_> {
-    fn get(&self, name: &str) -> Option<&Value> {
-        self.reads.borrow_mut().insert(name.to_owned());
-        map_value_path(self.states, name)
+impl<'a> RuntimeLookup<'a> {
+    fn locale_tag(&self) -> Option<String> {
+        let locale_binding = self.translation_locale_binding?;
+        self.reads.borrow_mut().insert(locale_binding.to_owned());
+        match self.states.get(locale_binding)? {
+            Value::String(locale) => Some(locale.clone()),
+            _ => None,
+        }
     }
-    fn material(&self, name: &str) -> Option<&MaterialSpec> {
-        self.materials.get(name)
-    }
-    fn localized(&self, key: &str) -> Option<String> {
+
+    fn translation_entry(&self, key: &str) -> Option<&super::TranslationEntry> {
         let locale_binding = self.translation_locale_binding?;
         self.reads.borrow_mut().insert(locale_binding.to_owned());
         let locale = match self.states.get(locale_binding)? {
@@ -131,7 +138,26 @@ impl StateLookup for RuntimeLookup<'_> {
                     .and_then(|fallback| self.translations.get(fallback))
                     .and_then(|entries| entries.get(key))
             })
-            .cloned()
+    }
+}
+
+impl StateLookup for RuntimeLookup<'_> {
+    fn get(&self, name: &str) -> Option<&Value> {
+        self.reads.borrow_mut().insert(name.to_owned());
+        map_value_path(self.states, name)
+    }
+    fn material(&self, name: &str) -> Option<&MaterialSpec> {
+        self.materials.get(name)
+    }
+    fn localized(&self, key: &str) -> Option<String> {
+        self.translation_entry(key)
+            .map(|entry| entry.fallback_template().to_owned())
+    }
+
+    fn localized_plural(&self, key: &str, count: f64) -> Option<String> {
+        let locale = self.locale_tag()?;
+        self.translation_entry(key)
+            .map(|entry| entry.for_count(&locale, count).to_owned())
     }
     fn virtual_list_range(&self, source: &str) -> Option<Range<usize>> {
         let index = *self.virtual_list_source_indices.get(source)?;
@@ -674,6 +700,10 @@ impl StateLookup for ScopedState<'_, '_> {
         self.parent.localized(key)
     }
 
+    fn localized_plural(&self, key: &str, count: f64) -> Option<String> {
+        self.parent.localized_plural(key, count)
+    }
+
     fn virtual_list_range(&self, source: &str) -> Option<Range<usize>> {
         self.parent.virtual_list_range(source)
     }
@@ -753,6 +783,10 @@ impl<S: StateLookup + ?Sized> StateLookup for RecordScope<'_, S> {
 
     fn localized(&self, key: &str) -> Option<String> {
         self.parent.localized(key)
+    }
+
+    fn localized_plural(&self, key: &str, count: f64) -> Option<String> {
+        self.parent.localized_plural(key, count)
     }
 
     fn virtual_list_range(&self, source: &str) -> Option<Range<usize>> {

@@ -1,0 +1,44 @@
+// Plural-aware translated strings. The `plural` block defines CLDR `one` /
+// `other` branches; English selects `one` for count == 1, French for 0 and 1,
+// and Japanese (and other CJK/SEA locales) always selects `other` — writing
+// one plain string is enough there. The `[count]` argument after `t.key`
+// names the Int/Float state the branch is selected on.
+app TranslationPluralExample {
+  window {
+    title: "Ame — Plural-aware strings"
+    size: 620, 280
+    min_size: 460, 220
+  }
+  theme dark;
+
+  bind locale: String = "en";
+  bind count: Int = 1;
+
+  translations(locale: locale, fallback: "en") {
+    locale "en" {
+      cart_total: plural {
+        one: "{count} item in the cart";
+        other: "{count} items in the cart";
+      };
+      new_comments: plural {
+        one: "{count} new comment";
+        other: "{count} new comments";
+      };
+    }
+    locale "ja" {
+      cart_total: "{count} 個のアイテム";
+      new_comments: "{count} 件の新しいコメント";
+    }
+  }
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Plural-aware strings")
+        Text("Cart: {t.cart_total[count]}")
+        Text("Inbox: {t.new_comments[count]}")
+        Text("Count: {count}")
+      }
+    }
+  }
+}

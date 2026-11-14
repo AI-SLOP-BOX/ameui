@@ -291,7 +291,8 @@ impl Parser {
         let mut action_lines = HashMap::new();
         let mut shortcuts: Vec<Shortcut> = Vec::new();
         let mut native_menus: Vec<NativeMenu> = Vec::new();
-        let mut translations: HashMap<String, HashMap<String, String>> = HashMap::new();
+        let mut translations: HashMap<String, HashMap<String, super::TranslationEntry>> =
+            HashMap::new();
         let mut translation_locale_binding = None;
         let mut translation_fallback_locale = None;
 

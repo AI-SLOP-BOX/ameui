@@ -61,7 +61,7 @@ Resolution notes, verified against the code on 2026-11-13:
 - ✅ Kotlin host adapter: `kotlin/` — dependency-free Kotlin client with the same JSON Lines contract as the Java adapter (ready handshake validation, bounded assets, full binding-value validator, `AmeHostTestHelper`-style roundtrip). Landed 2026-11-14.
 - 🟠 Animation backlog: text transitions bound to live strings, arbitrary path motion, magnetic cursor attraction, animated material blur (blur radius), reduced-motion hooks, arc/sequence/spring retarget composition, metaball merge/split physics (frame-time budget), procedural oscillation presets, true physics flocking — need dedicated design sessions; documented here honestly instead of stubbed.
 - 🟠 Debug HUD: frame metrics overlay + layout inspector exist ✅; pane-level CPU and memory accounting pending
-- 🟠 i18n: catalog + fallback exists; RTL direction and plural/timezone formats pending (RTL is explicitly post-1.0)
+- 🟠 i18n: catalog + fallback + plural-aware selection landed 2026-11-14 (`plural { one: "..."; other: "..."; }` in `translations`; `{t.key[count]}` placeholder selects by CLDR root rule, `ja`-like languages select `other`, `fr` selects `one` for 0 and 1). Timezone formats pending; RTL direction is explicitly post-1.0
 - 🟡 Live region works ✅ (`with_live`); transparent focus indicator + reading order API pending
 - ✅ File dialog standard actions (`file_read`/`file_write` task metadata) — REQ-253 accepted upstream
 - ✅ `Switch` (.ame `Switch(\"Label\", binding)` control and `View::Switch`/`SwitchView` in Rust) and `Divider` (Landed 2026-11-13 as wire-transparent divider; landed 2026-11-14 with full paint + a11y Role::Switch).

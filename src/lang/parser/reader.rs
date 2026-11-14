@@ -187,6 +187,12 @@ impl Parser {
         }
     }
 
+    /// Read-only check for a keyword at the current position; used for
+    /// optional alternate branches that share the `key: value` shape.
+    pub(super) fn at_keyword(&self, keyword: &str) -> bool {
+        matches!(&self.current().kind, TokenKind::Ident(value) if value == keyword)
+    }
+
     pub(super) fn at_symbol(&self, symbol: char) -> bool {
         self.current().kind == TokenKind::Symbol(symbol)
     }

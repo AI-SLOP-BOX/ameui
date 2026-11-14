@@ -12,7 +12,7 @@ pub(super) struct AppConfigContext<'a> {
     pub(super) shortcut_conflict: &'a mut super::ShortcutConflictSpec,
     pub(super) shortcuts: &'a mut Vec<Shortcut>,
     pub(super) native_menus: &'a mut Vec<NativeMenu>,
-    pub(super) translations: &'a mut HashMap<String, HashMap<String, String>>,
+    pub(super) translations: &'a mut HashMap<String, HashMap<String, super::TranslationEntry>>,
     pub(super) translation_locale_binding: &'a mut Option<String>,
     pub(super) translation_fallback_locale: &'a mut Option<String>,
 }
@@ -435,9 +435,66 @@ impl Parser {
                             ));
                         }
                         self.expect_symbol(':')?;
-                        let value = self.take_string("translated string")?;
-                        self.expect_symbol(';')?;
-                        if entries.insert(key.clone(), value).is_some() {
+                        let entry = if self.at_keyword("plural") {
+                            self.expect_keyword("plural")?;
+                            self.expect_symbol('{')?;
+                            let mut one = None;
+                            let mut other = None;
+                            while !self.at_symbol('}') {
+                                let (selector_line, selector_column) = self.location();
+                                let selector = self.take_ident("plural selector")?;
+                                self.expect_symbol(':')?;
+                                let value = self.take_string("plural template")?;
+                                self.expect_symbol(';')?;
+                                match selector.as_str() {
+                                    "one" => {
+                                        if one.is_some() {
+                                            return Err(self.error_at(
+                                                selector_line,
+                                                selector_column,
+                                                "duplicate plural selector `one`",
+                                            ));
+                                        }
+                                        one = Some(value);
+                                    }
+                                    "other" => {
+                                        if other.is_some() {
+                                            return Err(self.error_at(
+                                                selector_line,
+                                                selector_column,
+                                                "duplicate plural selector `other`",
+                                            ));
+                                        }
+                                        other = Some(value);
+                                    }
+                                    _ => {
+                                        return Err(self.error_at(
+                                            selector_line,
+                                            selector_column,
+                                            "plural selectors are `one` and `other`",
+                                        ));
+                                    }
+                                }
+                            }
+                            self.expect_symbol('}')?;
+                            self.expect_symbol(';')?;
+                            let other = other.ok_or_else(|| {
+                                self.error_at(
+                                    key_line,
+                                    key_column,
+                                    "plural requires an `other` branch",
+                                )
+                            })?;
+                            super::TranslationEntry::Plural {
+                                one: one.unwrap_or_else(|| other.clone()),
+                                other,
+                            }
+                        } else {
+                            let value = self.take_string("translated string")?;
+                            self.expect_symbol(';')?;
+                            super::TranslationEntry::Plain(value)
+                        };
+                        if entries.insert(key.clone(), entry).is_some() {
                             return Err(self.error_at(
                                 key_line,
                                 key_column,

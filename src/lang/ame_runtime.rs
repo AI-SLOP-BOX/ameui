@@ -39,7 +39,7 @@ pub struct AmeRuntime {
     pub(crate) shortcut_conflict: ShortcutConflictSpec,
     pub(crate) shortcuts: Vec<Shortcut>,
     pub(crate) native_menus: Vec<NativeMenu>,
-    pub(crate) translations: HashMap<String, HashMap<String, String>>,
+    pub(crate) translations: HashMap<String, HashMap<String, super::TranslationEntry>>,
     pub(crate) translation_locale_binding: Option<String>,
     pub(crate) translation_fallback_locale: Option<String>,
     pub(crate) host_actions: HashSet<String>,

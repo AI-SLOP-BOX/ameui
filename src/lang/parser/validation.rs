@@ -248,8 +248,10 @@ pub(super) fn localization_references(template: &str) -> Vec<&str> {
         let Some(end) = remainder.find('}') else {
             break;
         };
-        if let Some(key) = remainder[..end].trim().strip_prefix("t.") {
-            references.push(key);
+        if let Some(body) = remainder[..end].trim().strip_prefix("t.") {
+            let (name, _) = body.split_once(':').unwrap_or((body, ""));
+            let (key, _) = name.split_once('[').unwrap_or((name, ""));
+            references.push(key.trim());
         }
         remainder = &remainder[end + 1..];
     }
@@ -517,7 +519,7 @@ impl Parser {
         &self,
         translation_locale_binding: Option<&str>,
         translation_fallback_locale: Option<&str>,
-        translations: &HashMap<String, HashMap<String, String>>,
+        translations: &HashMap<String, HashMap<String, super::TranslationEntry>>,
         state_types: &HashMap<String, AmeType>,
         view: &Widget,
         components: &HashMap<String, Component>,
@@ -533,14 +535,22 @@ impl Parser {
             )));
         }
 
-        for template in translations.values().flat_map(|entries| entries.values()) {
+        for template in translations
+            .values()
+            .flat_map(|entries| entries.values())
+            .flat_map(super::TranslationEntry::templates)
+        {
             validate_template(template, state_types)
                 .map_err(|error| self.validation_error(error.to_string()))?;
         }
         let fallback_locale = translation_fallback_locale;
         let templates = translations
             .values()
-            .flat_map(|entries| entries.values().map(String::as_str))
+            .flat_map(|entries| {
+                entries
+                    .values()
+                    .flat_map(super::TranslationEntry::templates)
+            })
             .chain(
                 std::iter::once(view)
                     .chain(components.values().map(|component| &component.body))

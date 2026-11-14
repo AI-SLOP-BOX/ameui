@@ -807,6 +807,48 @@ fn localization_resolves_current_locale_and_falls_back_to_default() {
 }
 
 #[test]
+fn localization_plural_selects_one_and_other_branches() {
+    // English selects `one` for count == 1; Japanese always selects `other`;
+    // an undeclared locale falls back to the English plural rules.
+    let source = include_str!("../../examples/translations_plural.ame");
+    let mut runtime = compile("translations_plural.ame", source).unwrap();
+
+    let en = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(en.contains("1 item in the cart"));
+    assert!(en.contains("1 new comment"));
+
+    runtime.set_binding("count", Value::Int(3)).unwrap();
+    let few = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(few.contains("3 items in the cart"));
+    assert!(few.contains("3 new comments"));
+
+    runtime
+        .set_binding("locale", Value::String("ja".to_owned()))
+        .unwrap();
+    let ja = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(ja.contains("3 個のアイテム"));
+    assert!(ja.contains("3 件の新しいコメント"));
+    runtime.set_binding("count", Value::Int(1)).unwrap();
+    let ja_one = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(ja_one.contains("1 個のアイテム"));
+
+    // An undeclared locale falls back to English, then to the root rule:
+    // integral 0/1 => one only in French-like locales; the `en` fallback uses 1 => one.
+    runtime
+        .set_binding("locale", Value::String("pt".to_owned()))
+        .unwrap();
+    runtime.set_binding("count", Value::Int(0)).unwrap();
+    let fallback_zero = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(fallback_zero.contains("0 items in the cart"));
+    runtime.set_binding("count", Value::Int(1)).unwrap();
+    let fallback_one = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(fallback_one.contains("1 item in the cart"));
+    runtime.set_binding("count", Value::Int(2)).unwrap();
+    let fallback_many = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(fallback_many.contains("2 items in the cart"));
+}
+
+#[test]
 fn capability_sample_compiles_to_shared_scroll_text_area_and_svg_nodes() {
     let source = include_str!("../../examples/ame_capabilities.ame");
     let runtime = compile("ame_capabilities.ame", source).unwrap();

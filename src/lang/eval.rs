@@ -520,6 +520,7 @@ pub(super) fn validate_template(
         };
         let placeholder = remainder[..end].trim();
         let (name, format) = split_template_placeholder(placeholder);
+        let (name, plural_argument) = split_plural_argument(name)?;
         if let Some(key) = name.strip_prefix("t.") {
             if format.is_some() {
                 return Err(ExpressionError::new(
@@ -537,8 +538,28 @@ pub(super) fn validate_template(
                     "localized placeholders use `{t.key_name}`",
                 ));
             }
+            if let Some(argument) = plural_argument {
+                let ty = types.get(argument).copied();
+                let valid = match ty {
+                    Some(AmeType::Int) | Some(AmeType::Float) => true,
+                    Some(AmeType::Optional(ScalarType::Int | ScalarType::Float)) => true,
+                    Some(_) | None => false,
+                };
+                if !valid {
+                    return Err(ExpressionError::new(
+                        ExpressionErrorKind::TypeMismatch,
+                        format!("plural count `{argument}` must reference an Int or Float state"),
+                    ));
+                }
+            }
             remainder = &remainder[end + 1..];
             continue;
+        }
+        if plural_argument.is_some() {
+            return Err(ExpressionError::new(
+                ExpressionErrorKind::Template,
+                "plural selector applies to `{t.key}` placeholders only",
+            ));
         }
         if !valid_state_path(name) {
             return Err(ExpressionError::new(
@@ -648,6 +669,7 @@ fn render_template_depth(
         })?;
         let placeholder = remainder[..end].trim();
         let (name, format) = split_template_placeholder(placeholder);
+        let (name, plural_argument) = split_plural_argument(name)?;
         if let Some(key) = name.strip_prefix("t.") {
             if format.is_some() {
                 return Err(ExpressionError::new(
@@ -655,14 +677,50 @@ fn render_template_depth(
                     "format specifiers apply to state values, not translation keys",
                 ));
             }
-            let value = states.localized(key).ok_or_else(|| {
-                ExpressionError::new(
-                    ExpressionErrorKind::UnknownName,
-                    format!(
-                        "translation key `{key}` has no value for the active or fallback locale"
-                    ),
-                )
-            })?;
+            let value = if let Some(argument) = plural_argument {
+                let count = states
+                    .get(argument)
+                    .ok_or_else(|| {
+                        ExpressionError::new(
+                            ExpressionErrorKind::UnknownName,
+                            format!("unknown state `{argument}` in plural placeholder"),
+                        )
+                    })
+                    .and_then(|value| match value {
+                        Value::Int(value) => Ok(*value as f64),
+                        Value::Float(value) => Ok(*value),
+                        Value::Optional(Some(inner)) => match inner.as_ref() {
+                            Value::Int(value) => Ok(*value as f64),
+                            Value::Float(value) => Ok(*value),
+                            _ => Err(ExpressionError::new(
+                                ExpressionErrorKind::TypeMismatch,
+                                format!("plural count `{argument}` must be an Int or Float state"),
+                            )),
+                        },
+                        Value::Optional(None) => Ok(f64::NAN),
+                        _ => Err(ExpressionError::new(
+                            ExpressionErrorKind::TypeMismatch,
+                            format!("plural count `{argument}` must be an Int or Float state"),
+                        )),
+                    })?;
+                states.localized_plural(key, count).ok_or_else(|| {
+                    ExpressionError::new(
+                        ExpressionErrorKind::UnknownName,
+                        format!(
+                            "translation key `{key}` has no value for the active or fallback locale"
+                        ),
+                    )
+                })?
+            } else {
+                states.localized(key).ok_or_else(|| {
+                    ExpressionError::new(
+                        ExpressionErrorKind::UnknownName,
+                        format!(
+                            "translation key `{key}` has no value for the active or fallback locale"
+                        ),
+                    )
+                })?
+            };
             if depth >= MAX_TRANSLATION_EXPANSION_DEPTH {
                 return Err(ExpressionError::new(
                     ExpressionErrorKind::Template,
@@ -673,6 +731,12 @@ fn render_template_depth(
             append_bounded_template(&mut output, &value, MAX_RUNTIME_STRING_BYTES)?;
             remainder = &remainder[end + 1..];
             continue;
+        }
+        if plural_argument.is_some() {
+            return Err(ExpressionError::new(
+                ExpressionErrorKind::Template,
+                "plural selector applies to `{t.key}` placeholders only",
+            ));
         }
         let value = states.get(name).ok_or_else(|| {
             ExpressionError::new(
@@ -700,6 +764,25 @@ fn split_template_placeholder(placeholder: &str) -> (&str, Option<&str>) {
         .map_or((placeholder, None), |(name, format)| {
             (name.trim(), Some(format.trim()))
         })
+}
+
+/// Splits a `t.key[binding]` plural selector off the placeholder name.
+/// Localized entries with `one`/`other` branches read the count from the
+/// named state path at render time. Plain state placeholders (no `[`) are
+/// returned unchanged with no plural argument.
+fn split_plural_argument(name: &str) -> Result<(&str, Option<&str>), ExpressionError> {
+    match name.split_once('[') {
+        Some((root, rest)) => match rest.strip_suffix(']') {
+            Some(binding) if valid_state_path(binding.trim()) => {
+                Ok((root.trim(), Some(binding.trim())))
+            }
+            _ => Err(ExpressionError::new(
+                ExpressionErrorKind::Template,
+                "plural placeholders use `{t.key_name[state_path]}`",
+            )),
+        },
+        None => Ok((name, None)),
+    }
 }
 
 fn format_template_value(value: &Value, format: Option<&str>) -> Result<String, ExpressionError> {
