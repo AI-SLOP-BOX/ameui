@@ -334,8 +334,6 @@ app FoldSortTest {
 
 #[test]
 fn saved_searches_runtime_example_renders_registry_through_foreach() {
-    use crate::search::SavedSearchRegistry;
-
     let source = include_str!("../../examples/saved_searches_runtime.ame");
     let mut runtime = compile("saved_searches_runtime.ame", source).expect("compiles");
 
