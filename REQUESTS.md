@@ -490,6 +490,25 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   Kagari Studio 実ファイル（`kagari_studio.ame`）は本リポジトリに存在しないため、**実ファイルでの検証は未着手扱い**とする。
   23ae602e の worker thread 化は既に landed。`amec tree` が実ファイルで完了したら REQ-367 を完了とする。
 
+## 2026-11-15 追加：NotificationCenter — フィルタチップ + Escape（Phase 2 polish）
+
+- ✅ トーン別フィルタチップ: `All N / Info N / Success N / Warning N / Error N` が通知センター パネルのヘッダー直下に描画される。
+  チップは live count を表示し、クリックで該当トーンの表示をトグル（Info=0b0001 … Error=0b1000 のビットフィールド）。
+  `All` チップは全トーン有効へのリセットとして機能。フィルタが空のときは "No matching notifications" プレースホルダを描画。
+  フィルタは描画行に対してのみ作用し、非表示の行の dismiss/retry ヒット領域は生成しない（bounds は可視行のみ）。
+- ✅ dismiss × ヒットの対応付けを token 一対一に: `notification_dismiss_ids: Vec<u64>` を bounds と同順で保持し、
+  フィルタ中でも正しい履歴エントリを削除（従来は newest-first index→id の対応がフィルタでずれる問題があった）。
+- ✅ Escape キーで通知センターを閉じる（`WidgetRenderer::close_notification_center()`、デスクトップ Esc チェーンに接続）。
+- ✅ ヘッドレスハーネスもデスクトップと同じ優先度で NotificationRetry → consume_click を消費（`testing.rs click_inner`）。
+  これにより headless の click_at で INBOX ピルを開閉できるようになった。
+- ✅ テスト: `notification_center_filter_chips_toggle_tones`（Info チップで1行に、All で2行に戻る）、
+  `close_notification_center_returns_open_state_and_closes`、harness 統合テスト
+  `harness_opens_notification_center_via_pill_click`（toast を発火→ pill クリック→パネルが開き inbox に1件）。
+- 正直なスコープ: チップはトーン単位のみ。検索/ソート（priority 順、新しい順、キーワード絞り込み）、
+  "Dismiss all" のトーンごと対応、キーボードフォーカスは未実装。
+- 正直なスコープ: チップはトーン単位のみ。検索/ソート（priority 順、新しい順、キーワード絞り込み）、
+  "Dismiss all" のトーンごと対応、キーボードフォーカスは未実装。
+
 ## 2026-11-15 追加：Global / saved search — framework primitive Phase 1
 
 - ✅ `ame_ui::search::{SavedSearch, SavedSearchRegistry}` — bounded host-owned registry (default 25).

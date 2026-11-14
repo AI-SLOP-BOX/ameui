@@ -987,6 +987,20 @@ impl<A: App> UiTestHarness<A> {
             self.rebuild()?;
             return Ok(None);
         }
+        // Notification center owns the pointer-down first, mirroring the
+        // window runtime: retry pills dispatch NotificationRetry before the
+        // widget chain; the panel toggle/chips/clear/dismiss are consumed too.
+        if let Some(action_id) = self.renderer.notification_center_retry_hit(x, y) {
+            self.app
+                .on_event(&crate::event::AmeEvent::NotificationRetry { action_id });
+            self.rebuild()?;
+            return Ok(None);
+        }
+        if self.renderer.notification_center_consume_click(x, y) {
+            self.renderer.invalidate_paint_cache();
+            self.rebuild()?;
+            return Ok(None);
+        }
         // Pagination owns the pointer-down first, mirroring the window
         // runtime: the ◀/▶ buttons dispatch the bound page update before
         // other interaction logic runs.
@@ -1283,6 +1297,16 @@ impl<A: App> UiTestHarness<A> {
     /// Headless harnesses built from a component factory report `None`.
     pub fn window_title(&self) -> Option<String> {
         self.app.window_title()
+    }
+
+    /// Whether the notification center panel is currently open.
+    pub fn notification_center_open(&self) -> bool {
+        self.renderer.notification_center_is_open()
+    }
+
+    /// Current number of entries in the (paint-side) notification inbox.
+    pub fn notification_history_len(&self) -> usize {
+        self.renderer.notification_history_count()
     }
 
     /// The focused built-in interactive node's identity, if any.
@@ -2665,6 +2689,44 @@ impl<A: App> UiTestHarness<A> {
 
 #[cfg(test)]
 mod tests {
+    #![allow(unused_imports)]
+    use super::*;
+
+    #[test]
+    fn harness_opens_notification_center_via_pill_click() {
+        let source = r#"
+app ToastHarness {
+  window { title: "T" size: 400, 300 min_size: 300, 200 }
+  state count: Int = 0;
+  action increment { count = count + 1; }
+  view {
+    Button("Bump", action: increment).toast(on_success: "Bumped")
+  }
+}
+"#;
+        let runtime = crate::lang::compile("toast_harness.ame", source).expect("compiles");
+        let mut harness = crate::testing::UiTestHarness::new(
+            runtime,
+            crate::app::Viewport {
+                width: 400,
+                height: 300,
+            },
+        )
+        .expect("harness builds");
+        // Click the bump button to fire the toast.
+        let _ = harness.click_at(60.0, 60.0);
+        // The harness paints through the drain path; open the inbox via the
+        // INBOX pill at the top-right corner of the viewport.
+        let pill_x = 400.0 - 12.0 - 48.0;
+        let pill_y = 12.0 + 10.0;
+        let _ = harness.click_at(pill_x, pill_y);
+        assert!(
+            harness.notification_center_open(),
+            "clicking the INBOX pill opens the panel"
+        );
+        assert!(harness.notification_history_len() >= 1);
+    }
+
     use super::*;
     use std::cell::RefCell;
     use std::rc::Rc;

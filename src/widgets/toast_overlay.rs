@@ -197,6 +197,8 @@ impl WidgetRenderer {
         self.notification_clear_all_bounds = None;
         self.notification_dismiss_bounds.clear();
         self.notification_retry_bounds.clear();
+        self.notification_chip_bounds.clear();
+        self.notification_dismiss_ids.clear();
         if !has_context {
             self.notification_center_open = false;
             return;
@@ -238,12 +240,14 @@ impl WidgetRenderer {
 
         const PANEL_WIDTH: f32 = 280.0;
         const HEADER_HEIGHT: f32 = 28.0;
+        const CHIPS_HEIGHT: f32 = 26.0;
         const ROW_HEIGHT: f32 = 36.0;
         const PANEL_MAX_ROWS: usize = 8;
         let panel_width = PANEL_WIDTH.min(vw - MARGIN * 2.0).max(160.0);
         let panel_x = (vw - panel_width - MARGIN).max(MARGIN);
         let rows = self.notification_history.len().min(PANEL_MAX_ROWS);
         let panel_height = HEADER_HEIGHT
+            + CHIPS_HEIGHT
             + rows as f32 * ROW_HEIGHT
             + (self
                 .notification_history
@@ -303,15 +307,137 @@ impl WidgetRenderer {
         );
         self.notification_clear_all_bounds = Some([clear_x, panel_y, 58.0, HEADER_HEIGHT]);
 
+        // Filter chips row (All, Info, Success, Warning, Error with live counts).
+        const CHIP_HEIGHT: f32 = 20.0;
+        const CHIP_GAP: f32 = 6.0;
+        let tone_masks: [(&str, crate::notification::ToastTone, u8); 4] = [
+            ("Info", crate::notification::ToastTone::Info, 0b0001),
+            ("Success", crate::notification::ToastTone::Success, 0b0010),
+            ("Warning", crate::notification::ToastTone::Warning, 0b0100),
+            ("Error", crate::notification::ToastTone::Error, 0b1000),
+        ];
+        let all_count = self.notification_history.len();
+        let tone_counts: [usize; 4] = [
+            self.notification_history
+                .iter()
+                .filter(|entry| entry.tone == crate::notification::ToastTone::Info)
+                .count(),
+            self.notification_history
+                .iter()
+                .filter(|entry| entry.tone == crate::notification::ToastTone::Success)
+                .count(),
+            self.notification_history
+                .iter()
+                .filter(|entry| entry.tone == crate::notification::ToastTone::Warning)
+                .count(),
+            self.notification_history
+                .iter()
+                .filter(|entry| entry.tone == crate::notification::ToastTone::Error)
+                .count(),
+        ];
+        let tone_count = |index: usize| tone_counts[index];
+        let mut chip_x = panel_x + 10.0;
+        let chips_y = panel_y + HEADER_HEIGHT - 2.0;
+        {
+            let all_text = format!("All {all_count}");
+            let (chip_w, _) = self.measure_text(&all_text, 9.0);
+            let pad = 14.0;
+            let bounds = [chip_x, chips_y, chip_w + pad, CHIP_HEIGHT];
+            self.notification_chip_bounds.push((bounds, 0b1111));
+            let all_on = self.notification_tone_filter == 0b1111;
+            let chip = RoundedRect::new(
+                f64::from(chip_x),
+                f64::from(chips_y),
+                f64::from(chip_x + chip_w + pad),
+                f64::from(chips_y + CHIP_HEIGHT),
+                f64::from(CHIP_HEIGHT * 0.5),
+            );
+            scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                if all_on {
+                    theme.accent
+                } else {
+                    Color::from_rgba8(48, 55, 66, 255)
+                },
+                None,
+                &chip,
+            );
+            self.draw_text_with_scroll(
+                scene,
+                &all_text,
+                chip_x + pad * 0.5,
+                chips_y + 4.0,
+                chip_w,
+                CHIP_HEIGHT,
+                9.0,
+                Color::from_rgb8(238, 242, 246),
+                Wrap::None,
+                Scroll::default(),
+            );
+            chip_x += chip_w + pad + CHIP_GAP;
+        }
+        for (chip_index, (tone_label, tone, mask)) in tone_masks.into_iter().enumerate() {
+            let count = tone_count(chip_index);
+            let chip_text = format!("{tone_label} {count}");
+            let (chip_w, _) = self.measure_text(&chip_text, 9.0);
+            let pad = 14.0;
+            let active = self.notification_tone_filter & mask != 0;
+            let bounds = [chip_x, chips_y, chip_w + pad, CHIP_HEIGHT];
+            self.notification_chip_bounds.push((bounds, mask));
+            let chip = RoundedRect::new(
+                f64::from(chip_x),
+                f64::from(chips_y),
+                f64::from(chip_x + chip_w + pad),
+                f64::from(chips_y + CHIP_HEIGHT),
+                f64::from(CHIP_HEIGHT * 0.5),
+            );
+            scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                if active {
+                    Self::toast_accent(theme, tone)
+                } else {
+                    Color::from_rgba8(48, 55, 66, 255)
+                },
+                None,
+                &chip,
+            );
+            self.draw_text_with_scroll(
+                scene,
+                &chip_text,
+                chip_x + pad * 0.5,
+                chips_y + 4.0,
+                chip_w,
+                CHIP_HEIGHT,
+                9.0,
+                if active {
+                    Color::from_rgb8(17, 20, 25)
+                } else {
+                    Color::from_rgb8(238, 242, 246)
+                },
+                Wrap::None,
+                Scroll::default(),
+            );
+            chip_x += chip_w + pad + CHIP_GAP;
+        }
+
+        let filter = self.notification_tone_filter;
         let entries: Vec<NotificationInboxEntry> = self
             .notification_history
             .iter()
             .rev()
+            .filter(|entry| match entry.tone {
+                crate::notification::ToastTone::Info => filter & 0b0001 != 0,
+                crate::notification::ToastTone::Success => filter & 0b0010 != 0,
+                crate::notification::ToastTone::Warning => filter & 0b0100 != 0,
+                crate::notification::ToastTone::Error => filter & 0b1000 != 0,
+            })
             .take(PANEL_MAX_ROWS)
             .cloned()
             .collect();
         for (index, entry) in entries.into_iter().enumerate() {
-            let y = panel_y + HEADER_HEIGHT + index as f32 * ROW_HEIGHT;
+            let y = panel_y + HEADER_HEIGHT + CHIPS_HEIGHT + index as f32 * ROW_HEIGHT;
             // Tone dot
             let dot_color = Self::toast_accent(theme, entry.tone);
             let dot = Rect::new(
@@ -404,6 +530,7 @@ impl WidgetRenderer {
             let x_x = panel_x + panel_width - 22.0;
             let x_bounds = [x_x, y, 18.0, ROW_HEIGHT];
             self.notification_dismiss_bounds.push(x_bounds);
+            self.notification_dismiss_ids.push(entry.id);
             self.draw_text_with_scroll(
                 scene,
                 "×",
@@ -417,6 +544,20 @@ impl WidgetRenderer {
                 Scroll::default(),
             );
         }
+        if Self::entries_is_empty(self) {
+            self.draw_text_with_scroll(
+                scene,
+                "No matching notifications",
+                panel_x + 10.0,
+                panel_y + HEADER_HEIGHT + CHIPS_HEIGHT + 10.0,
+                panel_width,
+                ROW_HEIGHT,
+                11.0,
+                Color::from_rgb8(150, 158, 168),
+                Wrap::None,
+                Scroll::default(),
+            );
+        }
         if self.notification_history.len() > PANEL_MAX_ROWS {
             let overflow = format!(
                 "+ {} more",
@@ -426,7 +567,7 @@ impl WidgetRenderer {
                 scene,
                 &overflow,
                 panel_x + 10.0,
-                panel_y + HEADER_HEIGHT + PANEL_MAX_ROWS as f32 * ROW_HEIGHT - 2.0,
+                panel_y + HEADER_HEIGHT + CHIPS_HEIGHT + PANEL_MAX_ROWS as f32 * ROW_HEIGHT - 2.0,
                 panel_width,
                 14.0,
                 10.0,
@@ -435,6 +576,36 @@ impl WidgetRenderer {
                 Scroll::default(),
             );
         }
+    }
+
+    fn entries_is_empty(renderer: &WidgetRenderer) -> bool {
+        let filter = renderer.notification_tone_filter;
+        !renderer
+            .notification_history
+            .iter()
+            .any(|entry| match entry.tone {
+                crate::notification::ToastTone::Info => filter & 0b0001 != 0,
+                crate::notification::ToastTone::Success => filter & 0b0010 != 0,
+                crate::notification::ToastTone::Warning => filter & 0b0100 != 0,
+                crate::notification::ToastTone::Error => filter & 0b1000 != 0,
+            })
+    }
+
+    /// Whether the notification center panel is open.
+    pub(crate) fn notification_center_is_open(&self) -> bool {
+        self.notification_center_open
+    }
+
+    /// Number of entries in the paint-side inbox.
+    pub(crate) fn notification_history_count(&self) -> usize {
+        self.notification_history.len()
+    }
+
+    /// Close the notification center (Escape).
+    pub fn close_notification_center(&mut self) -> bool {
+        let was_open = self.notification_center_open;
+        self.notification_center_open = false;
+        was_open
     }
 
     /// Returns the retry action id when the click lands on a row's Retry
@@ -460,6 +631,20 @@ impl WidgetRenderer {
                 && y >= f64::from(bounds[1])
                 && y < f64::from(bounds[1] + bounds[3])
         };
+        // Filter chips first: All resets to all tones; tone chips toggle bits.
+        let chip_hit = self
+            .notification_chip_bounds
+            .iter()
+            .position(|(bounds, _)| contains(bounds));
+        if let Some(index) = chip_hit {
+            let mask = self.notification_chip_bounds[index].1;
+            if mask == 0b1111 {
+                self.notification_tone_filter = 0b1111;
+            } else {
+                self.notification_tone_filter ^= mask;
+            }
+            return true;
+        }
         if self
             .notification_toggle_bounds
             .as_ref()
@@ -480,17 +665,10 @@ impl WidgetRenderer {
         // Dismiss-row hit areas are in display order (newest first); remove
         // the matching entry from the back of the underlying deque.
         let row_index = self.notification_dismiss_bounds.iter().position(contains);
-        if let Some(index) = row_index {
-            let dismissable: Vec<u64> = self
-                .notification_history
-                .iter()
-                .rev()
-                .take(self.notification_dismiss_bounds.len())
-                .map(|entry| entry.id)
-                .collect();
-            if let Some(id) = dismissable.get(index).copied() {
-                self.notification_history.retain(|entry| entry.id != id);
-            }
+        if let Some(index) = row_index
+            && let Some(id) = self.notification_dismiss_ids.get(index).copied()
+        {
+            self.notification_history.retain(|entry| entry.id != id);
             return true;
         }
         false

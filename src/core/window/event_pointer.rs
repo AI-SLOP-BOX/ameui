@@ -479,6 +479,7 @@ impl<A: App> AmeApplication<A> {
                     cancelled = true;
                 }
                 cancelled |= self.widgets.cancel_pointer_drag();
+                cancelled |= self.widgets.close_notification_center();
                 cancelled |= self.widgets.clear_palette_query(&mut self.view_state);
                 cancelled |= self.widgets.close_select_menu();
                 cancelled |= self.widgets.close_context_menu();

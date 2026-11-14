@@ -4586,6 +4586,115 @@ fn notification_center_retry_button_returns_action_id() {
 }
 
 #[test]
+fn notification_center_filter_chips_toggle_tones() {
+    let tree = View::Text("hi".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 300,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+
+    renderer.show_global_toast(
+        "info row".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Info,
+        crate::notification::ToastPriority::Normal,
+        None,
+    );
+    renderer.show_global_toast(
+        "error row".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Error,
+        crate::notification::ToastPriority::Normal,
+        None,
+    );
+    renderer.notification_center_open = true;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw succeeds");
+    assert_eq!(renderer.notification_dismiss_bounds.len(), 2);
+
+    // Find and click the Info chip (disables Info rows).
+    let info_chip = renderer
+        .notification_chip_bounds
+        .iter()
+        .find(|(_, mask)| *mask == 0b0001)
+        .map(|(bounds, _)| *bounds)
+        .expect("info chip exists");
+    let [cx, cy, cw, ch] = info_chip;
+    assert!(
+        renderer
+            .notification_center_consume_click(f64::from(cx + cw * 0.5), f64::from(cy + ch * 0.5),)
+    );
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("redraw succeeds");
+    assert_eq!(
+        renderer.notification_dismiss_bounds.len(),
+        1,
+        "Info row hidden by filter"
+    );
+
+    // Click the All chip (index 0) to reset the filter.
+    let all_chip = renderer
+        .notification_chip_bounds
+        .iter()
+        .find(|(_, mask)| *mask == 0b1111)
+        .map(|(bounds, _)| *bounds)
+        .expect("all chip exists");
+    let [cx, cy, cw, ch] = all_chip;
+    assert!(
+        renderer
+            .notification_center_consume_click(f64::from(cx + cw * 0.5), f64::from(cy + ch * 0.5),)
+    );
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("redraw succeeds");
+    assert_eq!(
+        renderer.notification_dismiss_bounds.len(),
+        2,
+        "All resets the filter"
+    );
+}
+
+#[test]
+fn close_notification_center_returns_open_state_and_closes() {
+    let mut renderer = WidgetRenderer::new();
+    assert!(!renderer.close_notification_center());
+    renderer.notification_center_open = true;
+    assert!(renderer.close_notification_center());
+    assert!(!renderer.notification_center_open);
+}
+
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()
