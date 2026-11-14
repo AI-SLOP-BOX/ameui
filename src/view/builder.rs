@@ -118,16 +118,8 @@ pub(crate) fn build_node(
                     live: None,
                 },
             };
-            let child = build_node(
-                accessible_view,
-                next_id,
-                actions,
-                &identity.child_slot(0),
-            )?;
-            (
-                ViewKind::AccessibleHitArea { action_id },
-                vec![child],
-            )
+            let child = build_node(accessible_view, next_id, actions, &identity.child_slot(0))?;
+            (ViewKind::AccessibleHitArea { action_id }, vec![child])
         }
         View::DragSource {
             action_id,

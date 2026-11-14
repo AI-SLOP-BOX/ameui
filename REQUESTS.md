@@ -415,6 +415,20 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Tests: `widgets::tests::spring_physics_retarget_carries_velocity_through_renderer` drives retargets through the real draw pipeline and asserts momentum is kept. `lang::parser::tests::spring_and_keyframe_easings_parse` covers `spring_physics` parse/validation. Examples/Cargo build/clippy/fmt/examples/python all green on macOS; Linux CI green on this commit pending push.
 - ✅ `examples/spring_physics_motion.ame` (`amec check` passed). Docs: `docs/ame-language.md` explains `spring_physics` vs `spring`; `docs/schema-compatibility.md` indexes ViewTree v72.
 
+## 2026-11-14 追加：AccessibleHitArea — paint-free ghost button (named Rust API)
+
+- ✅ Item from the 🟠 "Collapsed navigation without ghost labels" row: the required *named Rust API* now exists.
+  - `View::accessible_hit_area(child, role, name, action_id)` — wraps any subtree in a node with
+    `ViewKind::AccessibleHitArea { action_id }`; paints nothing of itself, keeps children visible and interactive,
+    registers in hit testing + focus order with a role/name AccessibilityProperties node (role/name now match
+    the `Accessible` wrapper semantics).
+  - `View::builder` lowers it with exactly one child (`View::Accessible` child attachment); validate.rs accepts it as a 1-child container; layout treats it as a transparent passthrough (children inherit free-space flex weight); clippy clean.
+  - Painted ghost-button-style bounds (`button_bounds`) registered at paint time; focus order push (`is_timeline: false`).
+- ✅ Test: `widgets::tests::accessible_hit_area_paints_children_without_self_material` asserts `button_bounds.len() == 1`, focused `action_id == "save_action"`, and `focus_order` contains a matching entry.
+- Honest scope: no `.ame` keyword for the wrapper (the request explicitly says `.ame` has no vocabulary for it; DSL addition deferred pending design review with the owning team).
+- ViewTree schema v72 updated additively: `accessible_hit_area` kind added to `$defs.viewKind.oneOf` (98 entries at migration time, 99 now; `ViewTree::CURRENT_VERSION = 72` and both schema copies carry the entry).
+- Linux CI green on this commit pending push.
+
 ## 2026-11-14 追加：REQ-356 Phase 3 — flick release into spring-physics SplitPane settlements
 
 - ✅ Velocity-carrying **SplitPane divider** flick:

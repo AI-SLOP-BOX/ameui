@@ -4199,9 +4199,10 @@ fn accessible_hit_area_paints_children_without_self_material() {
         Some("save_action")
     );
     assert!(
-        renderer.focus_order.iter().any(|target| {
-            matches!(target, crate::widgets::FocusTarget { .. })
-        }),
+        renderer
+            .focus_order
+            .iter()
+            .any(|target| { matches!(target, crate::widgets::FocusTarget { .. }) }),
         "ghost button is reachable in the focus order"
     );
 }
