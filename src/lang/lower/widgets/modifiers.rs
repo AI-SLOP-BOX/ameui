@@ -153,8 +153,11 @@ pub(super) fn lower_modifiers(
         Widget::Transformable { .. } => {
             return Err("Transformable is not implemented by the Ame runtime yet".to_owned());
         }
-        Widget::NotificationToast { .. } => {
-            return Err("NotificationToast is not implemented by the Ame runtime yet".to_owned());
+        Widget::NotificationToast { child, .. } => {
+            // The toast binding itself is collected by `collect_toast_proposals`
+            // at parse end and routed through `AmeRuntime::invoke_action_*` —
+            // the widget tree lowers transparently to the interactive child.
+            lower_widget(child, states, components, component_stack)?
         }
         Widget::ManagedOverlay {
             id,

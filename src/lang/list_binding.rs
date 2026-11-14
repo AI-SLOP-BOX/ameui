@@ -637,6 +637,46 @@ pub(crate) fn collect_virtual_list_key_fields(
 /// Records the declared option IDs of every `Select`/`DropdownButton` so the
 /// runtime can reject host writes that would leave the binding on a value
 /// the widget cannot represent (see AmeRuntime::set_binding).
+/// Records every `.toast(on_success: ..., on_failure: ...)` binding against the
+/// innermost `Button { action: ... }` it wraps, so the runtime can propose a
+/// toast when the action resolves (success or failure).
+pub(crate) fn collect_toast_proposals(
+    widget: &Widget,
+    output: &mut HashMap<String, (Option<String>, Option<String>)>,
+) {
+    if let Widget::NotificationToast {
+        on_success,
+        on_failure,
+        child,
+    } = widget
+    {
+        if std::env::var_os("AME_TOAST_DEBUG").is_some() {
+            eprintln!(
+                "collect_toast_proposals: toast found; action={:?}",
+                find_innermost_button_action(child)
+            );
+        }
+        if let Some(action) = find_innermost_button_action(child) {
+            output.insert(action, (on_success.clone(), on_failure.clone()));
+        }
+    }
+    for child in parser::validation_children(widget) {
+        collect_toast_proposals(child, output);
+    }
+}
+
+fn find_innermost_button_action(widget: &Widget) -> Option<String> {
+    if let Widget::Button { action, .. } = widget {
+        return Some(action.clone());
+    }
+    for child in parser::validation_children(widget) {
+        if let Some(found) = find_innermost_button_action(child) {
+            return Some(found);
+        }
+    }
+    None
+}
+
 pub(crate) fn collect_select_option_ids(
     widget: &Widget,
     output: &mut HashMap<String, Vec<String>>,

@@ -1,0 +1,24 @@
+app ToastActionsExample {
+  window {
+    title: "Toast actions"
+    size: 640, 480
+    min_size: 400, 300
+  }
+  theme dark;
+
+  state saved: Bool = false;
+
+  action save {
+    saved = true;
+  }
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Toast-bound actions")
+        Button("Save project", action: save, tone: primary).toast(on_success: "Project saved", on_failure: "Save failed")
+        Caption("saved: {saved}")
+      }
+    }
+  }
+}

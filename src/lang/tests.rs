@@ -178,6 +178,32 @@ app ToastApp {
 }
 
 #[test]
+fn ame_button_toast_fires_success_message() {
+    let source = r#"
+app ToastAction {
+  window { title: "Toast" size: 640, 480 min_size: 400, 300 }
+  state saved: Bool = false;
+  action save { saved = true; }
+  view {
+    Button("Save", action: save).toast(on_success: "Project saved")
+  }
+}
+"#;
+    let mut runtime = compile("toast_action.ame", source).expect("valid app");
+    runtime.invoke_action("save").expect("save action resolves");
+    let toasts = runtime.drain_toasts();
+    assert_eq!(toasts.len(), 1);
+    assert_eq!(toasts[0].message, "Project saved");
+    assert_eq!(toasts[0].tone, crate::notification::ToastTone::Success);
+
+    // A second invocation proposes again (message string stable in debounce).
+    runtime.invoke_action("save").expect("save resolves");
+    // Within the 1 s collapse window, identical message collapses.
+    let toasts = runtime.drain_toasts();
+    assert_eq!(toasts.len(), 1);
+    assert_eq!(toasts[0].message, "Project saved");
+}
+#[test]
 fn set_binding_fast_path_accepts_identical_values_and_still_rejects_bad_types() {
     let source = r#"
 app FastBinding {

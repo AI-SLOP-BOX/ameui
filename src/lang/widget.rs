@@ -677,9 +677,7 @@ pub(crate) enum Widget {
         child: Box<Widget>,
     },
     NotificationToast {
-        #[allow(dead_code)]
         on_success: Option<String>,
-        #[allow(dead_code)]
         on_failure: Option<String>,
         child: Box<Widget>,
     },

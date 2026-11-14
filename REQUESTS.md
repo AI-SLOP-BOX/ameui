@@ -429,6 +429,26 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ViewTree schema v72 updated additively: `accessible_hit_area` kind added to `$defs.viewKind.oneOf` (98 entries at migration time, 99 now; `ViewTree::CURRENT_VERSION = 72` and both schema copies carry the entry).
 - Linux CI green on this commit pending push.
 
+## 2026-11-14 追加：REQ-265 Phase 1.5 — .ame `.toast(...)` lowering + runtime outcome wiring
+
+- ✅ `.ame` `.toast(on_success: "...", on_failure: "...")` modifier now lowers transparently to its interactive
+  child (no new ViewKind — the proposal rides on the child button's action id).
+  - `Widget::NotificationToast { child, .. }` lowering returns the child View unchanged; the toast binding is
+    collected by `collect_toast_proposals` (walks `NotificationToast` → innermost `Widget::Button`'s `action`)
+    at parse end into `AmeRuntime.action_toasts`.
+  - `invoke_action_with_context` is now a thin wrapper around `invoke_action_with_context_inner`; on Ok, the
+    wrapper proposes `ToastTone::Success(on_success)`; on Err, `ToastTone::Error(on_failure)` — exactly once per
+    dispatch.
+  - No `.ame` keyword additions — the existing `Button(...).toast(...)` notation the language already had on
+    the parser side now works end-to-end.
+- ✅ `.ame` example: `examples/toast_actions.ame` — `.toast(on_success: "Project saved", on_failure: "Save failed")`
+  on a save button; `amec check` passes.
+- ✅ Unit test `lang::tests::ame_button_toast_fires_success_message`: invocation proposes the declared success
+  message with `ToastTone::Success`; duplicate within 1 s collapses.
+- Honest scope: this is still host-owned consumption — hosts (desktop window/Android/iOS/headless harness) still
+  need to call `runtime.drain_toasts()` to present anything; the desktop window runtime does **not** auto-present
+  toasts yet. REQ-266 (cross-window shared toasts) still pending.
+
 ## 2026-11-14 追加：REQ-265/266 Phase 1 — host-toast outbox (ame_ui::notification)
 
 - ✅ `AmeEvent::ToastProposed { message, tone }` — typed host-visible event for proposed toasts (additive runtime type; no schema bump needed because events don't flow through the ViewTree).

@@ -14,6 +14,31 @@ impl AmeRuntime {
         target: Option<NodePath>,
         modifiers: crate::event::KeyModifiers,
     ) -> Result<(), Diagnostic> {
+        let result = self.invoke_action_with_context_inner(name, value, target, modifiers);
+        if let Some((on_success, on_failure)) = self.action_toasts.get(name).cloned() {
+            match &result {
+                Ok(()) => {
+                    if let Some(message) = on_success {
+                        self.propose_toast(message, crate::notification::ToastTone::Success);
+                    }
+                }
+                Err(_) => {
+                    if let Some(message) = on_failure {
+                        self.propose_toast(message, crate::notification::ToastTone::Error);
+                    }
+                }
+            }
+        }
+        result
+    }
+
+    pub(crate) fn invoke_action_with_context_inner(
+        &mut self,
+        name: &str,
+        value: Option<ActionValue>,
+        target: Option<NodePath>,
+        modifiers: crate::event::KeyModifiers,
+    ) -> Result<(), Diagnostic> {
         if let Some(spec) = self
             .action_metadata
             .get(name)

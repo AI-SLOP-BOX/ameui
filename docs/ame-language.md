@@ -731,7 +731,14 @@ can opt into key bindings through `App::on_shortcut`.
   also stagger keyframes across siblings by scheduling later `duration_ms`
   values or by delaying bindings; per-child start delays are not a `.ame`
   primitive.
-  `SplitPane(Horizontal, inspector_ratio, action: inspector_resized) { ... }.animate(duration_ms: 250, easing: ease_out)`
+  `Button("Save", action: save).toast(on_success: "Project saved", on_failure: "Save failed")`
+  binds a toast to the wrapped button's action. The action resolves through the normal
+  `AmeRuntime::invoke_action` path; on the first invocation the runtime pushes the
+  declared message into the host-owned `ame_ui::notification::ToastQueue` (drain with
+  `runtime.drain_toasts()`) as `Success`/`Error` proposals with the `ame_ui::notification::ToastTone`
+  classification, and the pending toast survives until the host drains it (FIFO, 1-second duplicate
+  collapse, 4-toast cap). Omitting `on_success` or `on_failure` keeps the silent arm silent.
+  `SplitPane(Horizontal, inspector_ratio, action: inspector_resized) { ... }.animate(duration_ms: 250, easing: ease_out)``SplitPane(Horizontal, inspector_ratio, action: inspector_resized) { ... }.animate(duration_ms: 250, easing: ease_out)`
   takes exactly two children and a Float binding in the range 0.05–0.95. Drag
   the divider to emit the new numeric ratio; the host accepts it by updating
   the binding. `Vertical` divides top and bottom instead.
