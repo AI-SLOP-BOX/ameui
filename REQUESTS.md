@@ -392,3 +392,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - **回帰テスト**: `lazy_list::tests::lazy_window_only_loads_requested_range`,
   `lazy_window_clamps_out_of_range_indices`, `lazy_window_handles_zero_rows`
 - **サンプル**: `examples/large_lazy_list.rs`（`cargo run --example large_lazy_list`）
+
+## 2026-11-14 追加：Responsive sizing — relative_width (v70) 完了
+
+- ✅ ViewTree schema v69→v70 bump（破壊あり: CURRENT_VERSION=70, schemas/ame-view-tree-v70.schema.json pair.
+  top-level relative_width が追加）。v69 以前は非対応のまま。
+- ✅ `.ame` 修飾子 `relative_width(width: <Float expression>, min_width?, max_width?)` を追加（`relative_frame` と同形）。
+  小文字名 `RelativeWidth` が Rust 側 `View::relative_width(fraction, min, max)` に写像される。
+- ✅ 実行例 examples/relative_width.ame（amec check pass）。
+- Linux CI: CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK (360 passed)。macOS 364 passed。
+- 仕上げ検証: `.ame` end-check + Rust unit test + Linux hook ログ確認済み。
