@@ -78,4 +78,8 @@ tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"] 
 
 [dev-dependencies]
 jsonschema = "0.29"
+# Test-only animated PNG (APNG) encoder; the image crate does not write APNG.
+# The version matches the image crate's optional dependency so the lockfile
+# does not grow a second copy.
+png = "0.18"
 

@@ -566,6 +566,22 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   clicks `Read all`, and asserts every `NotificationInboxEntry.acknowledged == true`.
 
 
+## 2026-11-15 追加：Animated images — APNG and animated WebP decode
+
+- ✅ `ImageDecoder::decode_animated_frame` now accepts `data:image/{gif,png,webp};base64,` sources:
+  - GIF via `image::codecs::gif::GifDecoder` (unchanged behavior for static GIFs: `Ok(None)`)
+  - APNG via `image::codecs::png::PngDecoder::apng()` (`AnimationDecoder`; static PNGs yield no
+    frames and are not treated as animated — `Ok(None)`)
+  - Animated WebP via `image::codecs::webp::WebPDecoder` (implements `AnimationDecoder` in
+    image 0.25; same bounded collector — 48-frame limit, 32 MiB budget, dimension/pixel guards)
+- ✅ Bounded rules identical to GIF: frames cap 48, bytes cap 32 MiB, animation cache cap 4 entries.
+- ✅ Unit tests: `animated_apng_decodes_bounded_frames` (encodes a real 2-frame APNG with the
+  `png` crate — dev-dependency, same version as image's optional png dep), `static_png_is_not_treated_as_animated`.
+- 正直なスコープ: APNG verified by fixture test; animated WebP decode is wired through the same code
+  path and compile-verified, but not exercised by a fixture test (no animated-WebP encoder available
+  in this dependency set; a hand-crafted VP8X+ANMF fixture is a follow-up). REQ-046's rich-MIME
+  clipboard and REQ-047 items remain open.
+
 ## 2026-11-15 追加：.ame `HitArea` — AccessibleHitArea exposed in the language
 
 - ✅ New `.ame` widget `HitArea("label", action: <action> [, role: button]) { ... }` — paints nothing,

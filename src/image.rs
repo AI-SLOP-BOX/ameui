@@ -134,15 +134,20 @@ impl<K: Clone + Eq + Hash> ImageCache<K> {
 
 /// Decodes bounded `data:image/...;base64,...` sources into shareable Vello images.
 ///
-/// PNG, JPEG, WebP, and GIF data URIs are supported; multi-frame GIF playback
-/// uses a separate bounded cache. Network URLs and filesystem paths are not
-/// loaded by the renderer; callers can load them themselves and pass data URIs.
+/// PNG, JPEG, WebP, and GIF data URIs are supported; multi-frame GIF, APNG
+/// and animated WebP playback share one bounded animation cache. Network URLs
+/// and filesystem paths are not loaded by the renderer; callers can load them
+/// themselves and pass data URIs.
 #[derive(Default)]
 pub struct ImageDecoder {
     cache: ImageCache<(u64, u32, u32, ImageFit)>,
     animations: HashMap<(u64, u32, u32, ImageFit), AnimatedEntry>,
     animation_cache_bytes: usize,
 }
+
+/// `(frames, delays, decoded_bytes)` yielded by the shared animated-image
+/// collector; the tuple stays private to the image module.
+type AnimatedFrames = (Vec<ImageData>, Vec<Duration>, usize);
 
 impl ImageDecoder {
     pub(crate) fn cache_stats(&self) -> (usize, usize) {
@@ -156,9 +161,15 @@ impl ImageDecoder {
         height: u32,
         fit: ImageFit,
     ) -> Result<Option<ImageData>, String> {
-        if !source.starts_with("data:image/gif;base64,") {
+        let kind = if source.starts_with("data:image/gif;base64,") {
+            "gif"
+        } else if source.starts_with("data:image/png;base64,") {
+            "png"
+        } else if source.starts_with("data:image/webp;base64,") {
+            "webp"
+        } else {
             return Ok(None);
-        }
+        };
         validate_dimensions(width, height)?;
         if source.len() > MAX_SOURCE_BYTES {
             return Err("animated image data URI exceeds the 4 MiB source limit".to_owned());
@@ -173,66 +184,25 @@ impl ImageDecoder {
             self.animation_cache_bytes = self.animation_cache_bytes.saturating_sub(previous.bytes);
         }
         if !self.animations.contains_key(&key) {
-            let payload = source
-                .strip_prefix("data:image/gif;base64,")
-                .ok_or_else(|| "GIF source must be a base64 data URI".to_owned())?;
+            let payload = match kind {
+                "gif" => source.strip_prefix("data:image/gif;base64,"),
+                "png" => source.strip_prefix("data:image/png;base64,"),
+                "webp" => source.strip_prefix("data:image/webp;base64,"),
+                _ => unreachable!(),
+            }
+            .ok_or_else(|| "animated image source must be a base64 data URI".to_owned())?;
             let encoded = base64::engine::general_purpose::STANDARD
                 .decode(payload)
-                .map_err(|error| format!("invalid base64 GIF data: {error}"))?;
-            let decoder = image::codecs::gif::GifDecoder::new(Cursor::new(encoded))
-                .map_err(|error| format!("invalid GIF data: {error}"))?;
-            let mut frames = Vec::new();
-            let mut delays = Vec::new();
-            let mut bytes = 0usize;
-            for frame in
-                image::AnimationDecoder::into_frames(decoder).take(MAX_ANIMATION_FRAMES + 1)
-            {
-                let frame = frame.map_err(|error| format!("invalid GIF frame: {error}"))?;
-                if frames.len() == MAX_ANIMATION_FRAMES {
-                    return Err("GIF exceeds the 48-frame animation limit".to_owned());
-                }
-                let (numerator, denominator) = frame.delay().numer_denom_ms();
-                let buffer = frame.into_buffer();
-                if buffer.width() > MAX_DIMENSION
-                    || buffer.height() > MAX_DIMENSION
-                    || u64::from(buffer.width()) * u64::from(buffer.height()) > MAX_PIXELS
-                {
-                    return Err("GIF frame exceeds the 4096 pixel / 16 megapixel limit".to_owned());
-                }
-                let image = image::DynamicImage::ImageRgba8(buffer);
-                let fitted = fit_image(image, width, height, fit);
-                let rgba = fitted.into_raw();
-                bytes = bytes.saturating_add(rgba.len());
-                if bytes > MAX_ANIMATION_BYTES {
-                    return Err("decoded GIF frames exceed the 32 MiB animation limit".to_owned());
-                }
-                frames.push(ImageData {
-                    data: Blob::new(Arc::new(rgba)),
-                    format: ImageFormat::Rgba8,
-                    alpha_type: ImageAlphaType::Alpha,
-                    width,
-                    height,
-                });
-                let millis = if denominator == 0 {
-                    100
-                } else {
-                    let (divided, overflowed) = numerator.overflowing_div(denominator);
-                    if overflowed { u32::MAX } else { divided }
-                };
-                delays.push(Duration::from_millis(u64::from(millis.max(10))));
-            }
-            if frames.len() < 2 {
+                .map_err(|error| format!("invalid base64 animated image data: {error}"))?;
+            let Some((frames, delays, bytes)) =
+                Self::decode_animated_frames(&encoded, kind, width, height, fit)?
+            else {
                 return Ok(None);
-            }
+            };
             let duration = delays
                 .iter()
                 .copied()
                 .fold(Duration::ZERO, |sum, delay| sum + delay);
-            if bytes > MAX_ANIMATION_BYTES {
-                return Err(
-                    "decoded GIF frames exceed the 32 MiB animation cache budget".to_owned(),
-                );
-            }
             while self.animations.len() >= 4
                 || self.animation_cache_bytes.saturating_add(bytes) > MAX_ANIMATION_BYTES
             {
@@ -277,6 +247,97 @@ impl ImageDecoder {
             position -= delay.as_nanos();
         }
         Ok(entry.frames.get(selected).cloned())
+    }
+
+    /// Decode a bounded animated image (GIF, APNG, animated WebP) into fitted
+    /// frames. Returns `None` when the source is a valid but static image
+    /// (fewer than two frames), mirroring GIF's prior contract.
+    fn decode_animated_frames(
+        encoded: &[u8],
+        kind: &str,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    ) -> Result<Option<AnimatedFrames>, String> {
+        match kind {
+            "gif" => Self::collect_frames(
+                image::codecs::gif::GifDecoder::new(Cursor::new(encoded))
+                    .map_err(|error| format!("invalid GIF data: {error}"))?,
+                width,
+                height,
+                fit,
+            ),
+            "png" => {
+                let decoder = image::codecs::png::PngDecoder::new(Cursor::new(encoded))
+                    .map_err(|error| format!("invalid PNG data: {error}"))?;
+                // Static PNGs are not animated; the decoder yields zero
+                // animation frames and `collect_frames` returns None (same
+                // contract as the GIF path).
+                let apng = decoder
+                    .apng()
+                    .map_err(|error| format!("invalid APNG data: {error}"))?;
+                Self::collect_frames(apng, width, height, fit)
+            }
+            "webp" => Self::collect_frames(
+                image::codecs::webp::WebPDecoder::new(Cursor::new(encoded))
+                    .map_err(|error| format!("invalid WebP data: {error}"))?,
+                width,
+                height,
+                fit,
+            ),
+            _ => unreachable!(),
+        }
+    }
+
+    /// Shared bounded-frame collector used by the GIF/APNG/animated-WebP
+    /// paths; all three decoders implement `image::AnimationDecoder<'_>`.
+    fn collect_frames<'a, D: image::AnimationDecoder<'a>>(
+        decoder: D,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+    ) -> Result<Option<AnimatedFrames>, String> {
+        let mut frames = Vec::new();
+        let mut delays = Vec::new();
+        let mut bytes = 0usize;
+        for frame in image::AnimationDecoder::into_frames(decoder).take(MAX_ANIMATION_FRAMES + 1) {
+            let frame = frame.map_err(|error| format!("invalid animated frame: {error}"))?;
+            if frames.len() == MAX_ANIMATION_FRAMES {
+                return Err("animated image exceeds the 48-frame limit".to_owned());
+            }
+            let (numerator, denominator) = frame.delay().numer_denom_ms();
+            let buffer = frame.into_buffer();
+            if buffer.width() > MAX_DIMENSION
+                || buffer.height() > MAX_DIMENSION
+                || u64::from(buffer.width()) * u64::from(buffer.height()) > MAX_PIXELS
+            {
+                return Err("animated frame exceeds the 4096 pixel / 16 megapixel limit".to_owned());
+            }
+            let fitted = fit_image(image::DynamicImage::ImageRgba8(buffer), width, height, fit);
+            let rgba = fitted.into_raw();
+            bytes = bytes.saturating_add(rgba.len());
+            if bytes > MAX_ANIMATION_BYTES {
+                return Err("decoded animated frames exceed the 32 MiB animation limit".to_owned());
+            }
+            frames.push(ImageData {
+                data: Blob::new(Arc::new(rgba)),
+                format: ImageFormat::Rgba8,
+                alpha_type: ImageAlphaType::Alpha,
+                width,
+                height,
+            });
+            let millis = if denominator == 0 {
+                100
+            } else {
+                let (divided, overflowed) = numerator.overflowing_div(denominator);
+                if overflowed { u32::MAX } else { divided }
+            };
+            delays.push(Duration::from_millis(u64::from(millis.max(10))));
+        }
+        if frames.len() < 2 {
+            return Ok(None);
+        }
+        Ok(Some((frames, delays, bytes)))
     }
 
     pub fn decode(
@@ -509,6 +570,53 @@ mod tests {
             "data:image/png;base64,{}",
             base64::engine::general_purpose::STANDARD.encode(bytes.into_inner())
         )
+    }
+
+    fn apng_uri_two_frames() -> String {
+        let mut bytes = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut bytes, 2, 1);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder.set_animated(2, 0).expect("animated encoder");
+            encoder.set_frame_delay(3, 10).expect("first frame delay");
+            let mut writer = encoder.write_header().expect("apng header");
+            writer
+                .write_image_data(&[255, 0, 0, 255, 0, 255, 0, 255])
+                .expect("frame 0");
+            writer.set_frame_delay(7, 10).expect("second frame delay");
+            writer
+                .write_image_data(&[0, 0, 255, 255, 255, 255, 0, 255])
+                .expect("frame 1");
+            writer.finish().expect("apng footer");
+        }
+        format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        )
+    }
+
+    #[test]
+    fn animated_apng_decodes_bounded_frames() {
+        let source = apng_uri_two_frames();
+        let frame = ImageDecoder::default()
+            .decode_animated_frame(&source, 2, 1, ImageFit::Fill)
+            .expect("decode_animated_frame succeeds")
+            .expect("apng yields at least one frame");
+        let pixels = frame.data.as_ref();
+        assert_eq!(&pixels[0..4], &[255, 0, 0, 255]);
+        assert_eq!(&pixels[4..8], &[0, 255, 0, 255]);
+    }
+
+    #[test]
+    fn static_png_is_not_treated_as_animated() {
+        // A static APNG's iterator is empty, so decode_animated_frame must
+        // return None — mirroring the encoded-GIF contract.
+        let source = gradient_png_uri();
+        let frame = ImageDecoder::default()
+            .decode_animated_frame(&source, 4, 2, ImageFit::Contain)
+            .expect("decode_animated_frame succeeds");
+        assert!(frame.is_none());
     }
 
     #[test]
