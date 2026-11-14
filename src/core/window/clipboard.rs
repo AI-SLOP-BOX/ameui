@@ -25,6 +25,21 @@ impl ClipboardAccess for SystemClipboard {
     fn set_text(&mut self, text: String) -> Result<(), String> {
         self.0.set_text(text).map_err(|error| error.to_string())
     }
+
+    fn get_html(&mut self) -> Result<Option<String>, String> {
+        match self.0.get().html() {
+            Ok(html) => Ok(Some(html)),
+            Err(arboard::Error::ContentNotAvailable) => Ok(None),
+            Err(error) => Err(error.to_string()),
+        }
+    }
+
+    fn set_html(&mut self, html: String) -> Result<(), String> {
+        self.0
+            .set()
+            .html(html, None)
+            .map_err(|error| error.to_string())
+    }
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]

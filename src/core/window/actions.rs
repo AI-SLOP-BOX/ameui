@@ -291,6 +291,7 @@ impl<A: App> AmeApplication<A> {
             .get_text()
     }
 
+
     pub(crate) fn notify_text_change(&mut self, id: crate::view::ViewId, value: String) {
         self.actions.invoke_text_change(id, value.clone());
         self.app.on_event(&AmeEvent::TextFieldChanged(id, value));

@@ -603,6 +603,21 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   in this dependency set; a hand-crafted VP8X+ANMF fixture is a follow-up). REQ-046's rich-MIME
   clipboard and REQ-047 items remain open.
 
+## 2026-11-15 追加：Rich-MIME clipboard — HTML flavor exposed on the host seam
+
+- ✅ `ame_ui::clipboard::Clipboard::read_html()` / `write_html(html)` — reads/writes
+  platform `text/html` (macOS NSPasteboardTypeHTML, Windows CF_HTML, Linux X11/Wayland
+  via arboard) with the same `ContentNotAvailable ⇒ Ok(None)` contract as text.
+- ✅ Window `ClipboardAccess` trait gains `get_html` / `set_html`; `SystemClipboard`
+  implements them; default implementation returns an error (never panics) so foreign
+  hosts keep compiling. `.ame` text paste remains text-only (password guard semantics).
+- ✅ Memory test double tracks HTML; tests: HTML round trip via the window seam
+  (`clipboard_html_access_round_trips_through_memory_host`) and default-impl-fallback
+  honesty (`default_clipboard_html_impl_reports_unsupported`).
+- 正直なスコープ: HTML paste into text fields is intentionally not wired — needs an HTML→text
+  flavor policy, out of scope this commit. RTF is not exposed by arboard 3.7. iOS has no HTML clipboard
+  arm (text paste unchanged there).
+
 ## 2026-11-15 追加：.ame `HitArea` — AccessibleHitArea exposed in the language
 
 - ✅ New `.ame` widget `HitArea("label", action: <action> [, role: button]) { ... }` — paints nothing,

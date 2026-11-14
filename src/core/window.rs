@@ -117,6 +117,27 @@ impl From<AccessKitEvent> for RuntimeEvent {
 pub(crate) trait ClipboardAccess {
     fn get_text(&mut self) -> Result<Option<String>, String>;
     fn set_text(&mut self, text: String) -> Result<(), String>;
+
+    /// HTML variant of the clipboard. Hosts that do not implement it return
+    /// an error (the default); the system clipboard (macOS/Windows/Linux)
+    /// delivers real `text/html` data. Plain-text paste intentionally stays
+    /// on the text path (passwords must not bypass the text password guard),
+    /// so the window pump does not call these yet — hosts use
+    /// `ame_ui::clipboard::Clipboard::read_html` / `write_html`. They are kept
+    /// on the trait so rich-paste hosts can implement the seam.
+    #[allow(dead_code)]
+    fn get_html(&mut self) -> Result<Option<String>, String> {
+        Err("HTML clipboard is not implemented for this host".to_owned())
+    }
+
+    /// HTML variant of the clipboard. Hosts that do not implement it return
+    /// an error (the default). See `get_html` for why the window pump does
+    /// not call this yet.
+    #[allow(dead_code)]
+    fn set_html(&mut self, html: String) -> Result<(), String> {
+        let _ = html;
+        Err("HTML clipboard is not implemented for this host".to_owned())
+    }
 }
 
 pub(crate) struct AmeApplication<A> {

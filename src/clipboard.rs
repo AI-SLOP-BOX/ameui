@@ -97,6 +97,43 @@ impl Clipboard {
         }
     }
 
+    /// Reads clipboard HTML if available. Non-HTML clipboard contents return `Ok(None)`.
+    ///
+    /// Delivered `text/html` on macOS/Windows/Linux through the platform
+    /// clipboard. Plain text remains the default paste flavor; this is the
+    /// rich-MIME entry point for hosts that want HTML content directly.
+    pub fn read_html(&mut self) -> Result<Option<String>, String> {
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        {
+            match self.inner.get().html() {
+                Ok(html) => Ok(Some(html)),
+                Err(arboard::Error::ContentNotAvailable) => Ok(None),
+                Err(error) => Err(error.to_string()),
+            }
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        {
+            Err("system HTML clipboard is unavailable on this platform".to_owned())
+        }
+    }
+
+    /// Places HTML on the system clipboard (with an empty alt-text fallback).
+    pub fn write_html(&mut self, html: impl Into<String>) -> Result<(), String> {
+        let html = html.into();
+        #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+        {
+            self.inner
+                .set()
+                .html(html, None)
+                .map_err(|error| error.to_string())
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        {
+            let _ = html;
+            Err("system HTML clipboard is unavailable on this platform".to_owned())
+        }
+    }
+
     /// Reads clipboard image data if available. Non-image clipboard contents return `Ok(None)`.
     pub fn read_image(&mut self) -> Result<Option<ClipboardImage>, String> {
         #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]

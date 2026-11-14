@@ -162,7 +162,13 @@ The shared interaction layer obtains these conventions from
 `platform::DesktopPlatform`: primary shortcuts use Command on macOS and Control
 on Windows/Linux; word movement uses Option on macOS and Control on
 Windows/Linux. Each policy is tested against all three platforms, independent
-of the OS running the test. The CI matrix also builds and runs the common test
+of the OS running the test. Plain-text paste, the delivered `.ame` flavor,
+deliberately stays on the text path (passwords must not bypass the text
+password guard); hosts that need richer content use `ame_ui::clipboard::Clipboard`
+(`read_html` / `write_html`, macOS/Windows/Linux via platform `text/html`)
+or the window's `ClipboardAccess` trait, which exposes `get_html` / `set_html`
+through the same host seam (the default implementation returns an error for
+hosts that do not implement it). The CI matrix also builds and runs the common test
 suite on native macOS, Windows, and Linux runners.
 
 Scroll feel follows the same policy boundary. `ScrollPhysics::current()` picks

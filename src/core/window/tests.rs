@@ -45,6 +45,7 @@ struct RecordingApp {
 struct MemoryClipboard {
     text: Option<String>,
     fail_writes: bool,
+    html: Option<String>,
 }
 
 impl ClipboardAccess for MemoryClipboard {
@@ -57,6 +58,18 @@ impl ClipboardAccess for MemoryClipboard {
             return Err("clipboard is read-only".to_owned());
         }
         self.text = Some(text);
+        Ok(())
+    }
+
+    fn get_html(&mut self) -> Result<Option<String>, String> {
+        Ok(self.html.clone())
+    }
+
+    fn set_html(&mut self, html: String) -> Result<(), String> {
+        if self.fail_writes {
+            return Err("clipboard is read-only".to_owned());
+        }
+        self.html = Some(html);
         Ok(())
     }
 }
@@ -217,6 +230,39 @@ fn focus_loss_cancels_text_area_preedit_without_losing_selection() {
 }
 
 #[test]
+fn clipboard_html_access_round_trips_through_memory_host() {
+    let mut clipboard = MemoryClipboard::default();
+    assert_eq!(clipboard.get_html().unwrap(), None);
+    clipboard
+        .set_html("<b>hello</b>".to_owned())
+        .expect("memory host stores html");
+    assert_eq!(
+        clipboard.get_html().unwrap().as_deref(),
+        Some("<b>hello</b>")
+    );
+    assert_eq!(clipboard.get_text().unwrap(), None);
+}
+
+#[test]
+fn default_clipboard_html_impl_reports_unsupported() {
+    struct TextOnlyClipboard;
+
+    impl ClipboardAccess for TextOnlyClipboard {
+        fn get_text(&mut self) -> Result<Option<String>, String> {
+            Ok(Some("plain".to_owned()))
+        }
+
+        fn set_text(&mut self, _text: String) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    let mut host = TextOnlyClipboard;
+    assert!(host.get_html().is_err());
+    assert!(host.set_html("<b>x</b>".to_owned()).is_err());
+}
+
+#[test]
 fn clipboard_shortcuts_follow_platform_modifier_conventions() {
     assert_eq!(
         clipboard_command(
@@ -343,6 +389,7 @@ fn copy_cut_and_paste_operate_on_the_focused_text_selection() {
     app.clipboard = Some(Box::new(MemoryClipboard {
         text: None,
         fail_writes: true,
+        html: None,
     }));
     assert!(app.handle_clipboard_shortcut("x", primary));
     assert_eq!(value.get(), "Ame UI", "failed copy must not delete text");
