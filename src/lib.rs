@@ -11,6 +11,7 @@ pub mod event;
 pub mod font;
 pub mod form;
 pub mod icons;
+pub mod lazy_list;
 pub mod image;
 pub mod lang;
 pub mod layout;

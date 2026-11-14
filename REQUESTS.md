@@ -377,3 +377,18 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   所有は "kagari"側（window shell変更 or chromeless window になる予定があるかは先方の返答待ち）。
 - 推論: Ame側のShell予約28 pxとヘッドレスの描画余白の整合は正しい（`content_height = viewport.height - insets.top - insets.bottom - 28.0`）。
   根本原因はApp/window側でtitle bar分を二重に確保している可能性があるが、このワークのスコープ外とする。ひとまず観測可能なheadlessパスの回帰は保証した。
+
+## 2026-11-14 追加：REQ-355 遅延バインディング（第5弾・進行中・部分実装）
+
+- **完了**: ホスト側 `ame_ui::lazy_list::LazyWindow` を追加。`.ame` の windowed VirtualList が実際に要求する
+  `Range<usize>` を独立に返せる Rust API。`update` は同一 binding に再バインドする。Linux線では
+  kokaku/compile通過済（tests: items 100,000 load_window(400..412) = 12 records、tail 99,900..99,905 = 5 records）。
+- **未完**: `.ame` の DSL 側に遅延 List バインディング（例: `bind audio_tracks: List<Layer> = lazy;`、
+  もしくは host 用の `set_virtual_list_size`）が実装されていない。現状、`VirtualList` は `states.get(collection)`
+  で全件を参照する前提のため、DSL 単体では遅延にならない。縦方向の小規模 lazy 化は host 側の
+  `LazyWindow` でカバーできるが、`.ame` コンポーネント層からの直接宣言は未着手。次の地図:
+  1) `set_virtual_list_size(binding, total)` を runtime 側に追加、2) 下流の source collection の
+     `.ame` 経路を `LazyList` branch に切り分け、3) 対象の `.ame` を自動生成できるよう検査を拡張。
+- **回帰テスト**: `lazy_list::tests::lazy_window_only_loads_requested_range`,
+  `lazy_window_clamps_out_of_range_indices`, `lazy_window_handles_zero_rows`
+- **サンプル**: `examples/large_lazy_list.rs`（`cargo run --example large_lazy_list`）
