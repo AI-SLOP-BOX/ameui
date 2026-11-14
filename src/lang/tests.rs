@@ -595,6 +595,29 @@ app SearchApp {
 }
 
 #[test]
+fn ame_toast_cancel_action_flows_from_dsl_to_drain() {
+    let source = r#"
+app ToastCancelApp {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  state count: Int = 9223372036854775807;
+  action increment {}
+  action bump { count = count + 1; }
+  action abort_save {}
+  view {
+    Button("Bump", action: bump).toast(on_failure: "Bump failed", retry: increment, cancel: abort_save)
+  }
+}
+"#;
+    let mut runtime = compile("toast_cancel.ame", source).expect("valid app");
+    assert!(runtime.invoke_action("bump").is_err());
+    let drained = runtime.drain_toasts();
+    assert_eq!(drained.len(), 1);
+    assert_eq!(drained[0].message, "Bump failed");
+    assert_eq!(drained[0].retry_action.as_deref(), Some("increment"));
+    assert_eq!(drained[0].cancel_action.as_deref(), Some("abort_save"));
+}
+
+#[test]
 fn ame_toast_retry_action_flows_from_dsl_to_drain() {
     // A failing local action proposes its on_failure toast carrying the
     // retry action declared on the Button's `.toast(...)` modifier.

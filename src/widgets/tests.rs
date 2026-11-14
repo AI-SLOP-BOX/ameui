@@ -4263,6 +4263,7 @@ fn global_toast_stack_caps_at_four_and_expires() {
             crate::notification::ToastTone::Success,
             crate::notification::ToastPriority::Normal,
             None,
+            None,
         );
     }
     assert_eq!(renderer.global_toasts.len(), 4, "stack caps at 4");
@@ -4366,12 +4367,14 @@ fn notification_center_toggle_open_close_and_clear_all() {
         crate::notification::ToastTone::Info,
         crate::notification::ToastPriority::Normal,
         None,
+        None,
     );
     renderer.show_global_toast(
         "second".to_owned(),
         std::time::Duration::from_millis(10_000),
         crate::notification::ToastTone::Error,
         crate::notification::ToastPriority::High,
+        None,
         None,
     );
     renderer
@@ -4442,6 +4445,7 @@ fn notification_center_dismiss_row_removes_entry() {
             std::time::Duration::from_millis(10_000),
             crate::notification::ToastTone::Info,
             crate::notification::ToastPriority::Normal,
+            None,
             None,
         );
     }
@@ -4563,6 +4567,7 @@ fn notification_center_retry_button_returns_action_id() {
         crate::notification::ToastTone::Error,
         crate::notification::ToastPriority::High,
         Some("export_retry_action".to_owned()),
+        None,
     );
     renderer.notification_center_open = true;
     renderer
@@ -4608,12 +4613,14 @@ fn notification_center_filter_chips_toggle_tones() {
         crate::notification::ToastTone::Info,
         crate::notification::ToastPriority::Normal,
         None,
+        None,
     );
     renderer.show_global_toast(
         "error row".to_owned(),
         std::time::Duration::from_millis(10_000),
         crate::notification::ToastTone::Error,
         crate::notification::ToastPriority::Normal,
+        None,
         None,
     );
     renderer.notification_center_open = true;
@@ -4718,12 +4725,14 @@ fn notification_center_rows_follow_priority_contract() {
         crate::notification::ToastTone::Info,
         crate::notification::ToastPriority::Low,
         None,
+        None,
     );
     renderer.show_global_toast(
         "critical".to_owned(),
         std::time::Duration::from_millis(10_000),
         crate::notification::ToastTone::Error,
         crate::notification::ToastPriority::Critical,
+        None,
         None,
     );
     renderer.notification_center_open = true;
@@ -4767,12 +4776,14 @@ fn notification_center_tracks_unacknowledged_entries() {
         crate::notification::ToastTone::Info,
         crate::notification::ToastPriority::Normal,
         None,
+        None,
     );
     renderer.show_global_toast(
         "second".to_owned(),
         std::time::Duration::from_millis(10_000),
         crate::notification::ToastTone::Error,
         crate::notification::ToastPriority::Normal,
+        None,
         None,
     );
     renderer.notification_center_open = true;
@@ -4836,12 +4847,14 @@ fn notification_center_hides_read_all_when_all_acknowledged() {
         crate::notification::ToastTone::Info,
         crate::notification::ToastPriority::Normal,
         None,
+        None,
     );
     renderer.show_global_toast(
         "second".to_owned(),
         std::time::Duration::from_millis(10_000),
         crate::notification::ToastTone::Info,
         crate::notification::ToastPriority::Normal,
+        None,
         None,
     );
     renderer.notification_center_open = true;
@@ -4878,6 +4891,51 @@ fn notification_center_hides_read_all_when_all_acknowledged() {
         "Read-all hidden when no unread entries"
     );
 }
+#[test]
+fn notification_center_cancel_button_returns_action_id() {
+    let tree = View::Text("hi".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 300,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+
+    renderer.show_global_toast(
+        "Export failed".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Error,
+        crate::notification::ToastPriority::High,
+        Some("export_retry_action".to_owned()),
+        Some("abort_export_action".to_owned()),
+    );
+    renderer.notification_center_open = true;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw succeeds");
+    assert_eq!(renderer.notification_cancel_bounds.len(), 1);
+    let [cx, cy, cw, ch] = renderer.notification_cancel_bounds[0].0;
+    let hit = renderer.notification_center_cancel_hit(
+        f64::from(cx) + f64::from(cw) / 2.0,
+        f64::from(cy) + f64::from(ch) / 2.0,
+    );
+    assert_eq!(hit.as_deref(), Some("abort_export_action"));
+    assert!(renderer.notification_center_cancel_hit(5.0, 5.0).is_none());
+}
+
 #[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())

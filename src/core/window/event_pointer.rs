@@ -17,8 +17,14 @@ impl<A: App> AmeApplication<A> {
                 self.widgets.begin_rating_drag(*x, *y);
                 // Notification center clicks (INBOX pill toggle, per-row
                 // dismiss, clear-all) are consumed before the widget chain.
-                let notification_retry = self.widgets.notification_center_retry_hit(*x, *y);
-                let notification_center_consumed = notification_retry.is_none()
+                let notification_cancel = self.widgets.notification_center_cancel_hit(*x, *y);
+                let notification_retry = if notification_cancel.is_some() {
+                    None
+                } else {
+                    self.widgets.notification_center_retry_hit(*x, *y)
+                };
+                let notification_center_consumed = notification_cancel.is_none()
+                    && notification_retry.is_none()
                     && self.widgets.notification_center_consume_click(*x, *y);
                 // Palette clicks (focus query row, activate a command row) and
                 // outside clicks that blur a focused palette are consumed
@@ -26,7 +32,14 @@ impl<A: App> AmeApplication<A> {
                 let palette_outcome =
                     self.widgets
                         .palette_pointer_down(&mut self.view_state, *x, *y);
-                if let Some(action_id) = notification_retry {
+                if let Some(action_id) = notification_cancel {
+                    self.selecting_text = false;
+                    self.app
+                        .on_event(&AmeEvent::NotificationCancel { action_id });
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if let Some(action_id) = notification_retry {
                     self.selecting_text = false;
                     self.app
                         .on_event(&AmeEvent::NotificationRetry { action_id });

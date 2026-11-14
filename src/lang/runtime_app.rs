@@ -161,9 +161,11 @@ impl crate::app::App for AmeRuntime {
     }
 
     fn on_event(&mut self, event: &crate::event::AmeEvent) {
-        if let crate::event::AmeEvent::NotificationRetry { action_id } = event {
-            // Retry requested against a failure toast; re-dispatch the same
-            // local action. Hosts that override on_event may customize this.
+        if let crate::event::AmeEvent::NotificationRetry { action_id }
+        | crate::event::AmeEvent::NotificationCancel { action_id } = event
+        {
+            // Retry/Cancel requested against a failure toast; re-dispatch the
+            // same local action. Hosts that override on_event may customize this.
             let _ = self.invoke_action(action_id);
             return;
         }
@@ -721,6 +723,26 @@ impl AmeRuntime {
             crate::notification::ToastQueue::DEFAULT_DURATION,
             priority,
             retry_action,
+        );
+    }
+
+    /// Propose a toast with an explicit priority and optional retry and cancel
+    /// action ids (`.ame` `.toast(..., retry: <action>, cancel: <action>)`).
+    pub fn propose_toast_with_actions(
+        &mut self,
+        message: impl Into<String>,
+        tone: crate::notification::ToastTone,
+        priority: crate::notification::ToastPriority,
+        retry_action: Option<String>,
+        cancel_action: Option<String>,
+    ) {
+        self.toast_queue.push_with_actions(
+            message,
+            tone,
+            crate::notification::ToastQueue::DEFAULT_DURATION,
+            priority,
+            retry_action,
+            cancel_action,
         );
     }
 

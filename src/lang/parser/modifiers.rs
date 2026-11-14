@@ -1453,9 +1453,10 @@ impl Parser {
                     let mut on_failure = None;
                     let mut priority = None;
                     let mut retry_action = None;
+                    let mut cancel_action = None;
                     while !self.at_symbol(')') {
                         let prop = self.take_ident(
-                            "notification option (on_success, on_failure, priority, retry)",
+                            "notification option (on_success, on_failure, priority, retry, cancel)",
                         )?;
                         self.expect_symbol(':')?;
                         match prop.as_str() {
@@ -1476,6 +1477,18 @@ impl Parser {
                                     ));
                                 }
                                 retry_action = Some(ident);
+                            }
+                            "cancel" | "cancel_action" => {
+                                let (value_line, value_column) = self.location();
+                                let ident = self.take_ident("cancel action name")?;
+                                if ident.is_empty() {
+                                    return Err(self.error_at(
+                                        value_line,
+                                        value_column,
+                                        "cancel action must be a non-empty action name",
+                                    ));
+                                }
+                                cancel_action = Some(ident);
                             }
                             "priority" => {
                                 let (value_line, value_column) = self.location();
@@ -1514,6 +1527,7 @@ impl Parser {
                         on_failure,
                         priority,
                         retry_action,
+                        cancel_action,
                         child: Box::new(widget),
                     };
                 }

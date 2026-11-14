@@ -990,6 +990,12 @@ impl<A: App> UiTestHarness<A> {
         // Notification center owns the pointer-down first, mirroring the
         // window runtime: retry pills dispatch NotificationRetry before the
         // widget chain; the panel toggle/chips/clear/dismiss are consumed too.
+        if let Some(action_id) = self.renderer.notification_center_cancel_hit(x, y) {
+            self.app
+                .on_event(&crate::event::AmeEvent::NotificationCancel { action_id });
+            self.rebuild()?;
+            return Ok(None);
+        }
         if let Some(action_id) = self.renderer.notification_center_retry_hit(x, y) {
             self.app
                 .on_event(&crate::event::AmeEvent::NotificationRetry { action_id });
@@ -1228,6 +1234,7 @@ impl<A: App> UiTestHarness<A> {
                 toast.tone,
                 toast.priority,
                 toast.retry_action,
+                toast.cancel_action,
             );
         }
         let mut scene = vello::Scene::new();

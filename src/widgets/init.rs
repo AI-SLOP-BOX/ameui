@@ -111,6 +111,7 @@ impl Default for WidgetRenderer {
             notification_dismiss_bounds: Vec::new(),
             notification_dismiss_ids: Vec::new(),
             notification_retry_bounds: Vec::new(),
+            notification_cancel_bounds: Vec::new(),
             notification_chip_bounds: Vec::new(),
             notification_tone_filter: 0b1111,
             notification_ack_all_bounds: None,

@@ -266,6 +266,7 @@ impl<A: App> AmeApplication<A> {
                         tone: toast.tone,
                         priority: toast.priority,
                         retry_action: toast.retry_action.clone(),
+                        cancel_action: toast.cancel_action.clone(),
                     });
                     self.widgets.show_global_toast(
                         toast.message,
@@ -273,6 +274,7 @@ impl<A: App> AmeApplication<A> {
                         toast.tone,
                         toast.priority,
                         toast.retry_action,
+                        toast.cancel_action,
                     );
                 }
                 self.widgets

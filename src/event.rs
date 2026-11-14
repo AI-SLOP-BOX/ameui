@@ -250,11 +250,19 @@ pub enum AmeEvent {
         priority: super::notification::ToastPriority,
         #[serde(default)]
         retry_action: Option<String>,
+        #[serde(default)]
+        cancel_action: Option<String>,
     },
     /// Host request to re-dispatch the action bound to a toast's Retry
     /// affordance. Hosts that do not implement Retry may ignore it; the
     /// AmeRuntime default re-invokes the named action.
     NotificationRetry {
+        action_id: String,
+    },
+    /// Host request to re-dispatch the action bound to a toast's Cancel
+    /// affordance. Hosts that do not implement Cancel may ignore it; the
+    /// AmeRuntime default re-invokes the named action.
+    NotificationCancel {
         action_id: String,
     },
     AssetRequested {

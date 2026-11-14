@@ -25,6 +25,7 @@ pub(crate) struct NotificationInboxEntry {
     pub(crate) priority: crate::notification::ToastPriority,
     pub(crate) created_at: Instant,
     pub(crate) retry_action: Option<String>,
+    pub(crate) cancel_action: Option<String>,
     /// Whether the user has acknowledged this entry (visible row marked read).
     pub(crate) acknowledged: bool,
 }
@@ -39,6 +40,7 @@ impl WidgetRenderer {
         tone: crate::notification::ToastTone,
         priority: crate::notification::ToastPriority,
         retry_action: Option<String>,
+        cancel_action: Option<String>,
     ) {
         let now = self.animation_now();
         self.global_toasts.retain(|toast| toast.expires_at > now);
@@ -54,6 +56,7 @@ impl WidgetRenderer {
             priority,
             created_at: now,
             retry_action: retry_action.clone(),
+            cancel_action: cancel_action.clone(),
             acknowledged: false,
         });
         self.global_toasts.push(ToastVisual {
@@ -253,6 +256,8 @@ impl WidgetRenderer {
         self.notification_retry_bounds.clear();
         self.notification_chip_bounds.clear();
         self.notification_dismiss_ids.clear();
+        self.notification_cancel_bounds.clear();
+        self.notification_cancel_bounds.clear();
         if !has_context {
             self.notification_center_open = false;
             return;
@@ -575,10 +580,10 @@ impl WidgetRenderer {
                 panel_x + 20.0,
                 y + 4.0,
                 panel_width
-                    - if entry.retry_action.is_some() {
-                        118.0
-                    } else {
-                        80.0
+                    - match (entry.retry_action.is_some(), entry.cancel_action.is_some()) {
+                        (true, true) => 170.0,
+                        (true, false) | (false, true) => 118.0,
+                        (false, false) => 80.0,
                     },
                 ROW_HEIGHT - 8.0,
                 11.0,
@@ -598,6 +603,41 @@ impl WidgetRenderer {
                 Wrap::None,
                 Scroll::default(),
             );
+            if entry.cancel_action.is_some() {
+                let cancel_x = panel_x + panel_width - 118.0;
+                let cancel_bounds = [cancel_x, y + 4.0, 46.0, ROW_HEIGHT - 8.0];
+                self.notification_cancel_bounds.push((
+                    cancel_bounds,
+                    entry.cancel_action.clone().expect("is_some checked"),
+                ));
+                let cancel = RoundedRect::new(
+                    f64::from(cancel_x),
+                    f64::from(y + 4.0),
+                    f64::from(cancel_x + 46.0),
+                    f64::from(y + ROW_HEIGHT - 4.0),
+                    4.0,
+                );
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    Color::from_rgba8(64, 48, 48, 255),
+                    None,
+                    &cancel,
+                );
+                let (cancel_w, cancel_h) = self.measure_text("Cancel", 10.0);
+                self.draw_text_with_scroll(
+                    scene,
+                    "Cancel",
+                    cancel_x + (46.0 - cancel_w) * 0.5,
+                    y + (ROW_HEIGHT - cancel_h) * 0.5,
+                    46.0,
+                    ROW_HEIGHT,
+                    10.0,
+                    Color::from_rgb8(255, 205, 200),
+                    Wrap::None,
+                    Scroll::default(),
+                );
+            }
             if entry.retry_action.is_some() {
                 let retry_x = panel_x + panel_width - 66.0;
                 let retry_bounds = [retry_x, y + 4.0, 44.0, ROW_HEIGHT - 8.0];
@@ -713,6 +753,20 @@ impl WidgetRenderer {
         let was_open = self.notification_center_open;
         self.notification_center_open = false;
         was_open
+    }
+
+    /// Returns the cancel action id when the click lands on a row's Cancel
+    /// button, else None. Call this before `notification_center_retry_hit`.
+    pub fn notification_center_cancel_hit(&self, x: f64, y: f64) -> Option<String> {
+        self.notification_cancel_bounds
+            .iter()
+            .find(|(bounds, _)| {
+                x >= f64::from(bounds[0])
+                    && x < f64::from(bounds[0] + bounds[2])
+                    && y >= f64::from(bounds[1])
+                    && y < f64::from(bounds[1] + bounds[3])
+            })
+            .map(|(_, action_id)| action_id.clone())
     }
 
     /// Returns the retry action id when the click lands on a row's Retry

@@ -26,7 +26,7 @@ Resolution notes, verified against the code on 2026-11-13:
 - 🟠 Data Grid collaboration features: `Table` exists (explicit/flex columns, sort, virtualized rows, selection model). Direct selection binding added 2026-11-14 (`selection: binding` List<Record> binding names the selected row IDs; `selected:` field form remains supported); column drag-resize wired through paint-time header tracks + host event `AmeEvent::TableColumnWidthChanged { target, column, width }` + `.ame Table(column_widths: binding)` (`List<Record> { index: Int; width: Int }` overrides) added 2026-11-14. Column divider drag emits the host event instead of in-renderer live resize. Fold/collapse rows landed 2026-11-15 (Table `fold_action:` + preorder indices + disclosure button + keyboard Left/Right + `AmeRuntime::set_expansion`). Pagination widget exists (`pagination_steps_with_left_and_right`). Remaining: collaboration features (multi-user presence/edit), host acceptance of fold/EXP
 - ⬜ Infinite canvas / minimap — pending, no track yet
 - ⬜ Rich text outliner (embedded cards, heading fold, slash commands, search/replace) — `RichTextBuilder` exists; outliner and slash UI pending
-- 🟡 Notification center with priority — landed 2026-11-15: `.ame` `.toast(priority:)` end-to-end, bounded queue (lowest-priority/oldest eviction), built-in INBOX overlay (expandable panel, per-row dismiss, Clear all, filter chips, priority-ordered rows, tone glyph dots for colorblind users, unread badge, Read all), Retry affordance for failure toasts (`.toast(retry: <action>)` → `AmeEvent::NotificationRetry`), headless harness parity. Remaining: cancel policy widget tied to TaskManager actions
+- 🟡 Notification center with priority — landed 2026-11-15: `.ame` `.toast(priority:)` end-to-end, bounded queue (lowest-priority/oldest eviction), built-in INBOX overlay (expandable panel, per-row dismiss, Clear all, filter chips, priority-ordered rows, tone glyph dots for colorblind users, unread badge, Read all), Retry affordance for failure toasts (`.toast(retry: <action>)` → `AmeEvent::NotificationRetry`), headless harness parity, plus the Cancel affordance (`.toast(cancel: <action>)` → `AmeEvent::NotificationCancel` — Cancel pill painted next to Retry). Remaining: wiring Cancel/Retry affordances directly to `TaskManager` task ids (host-side glue)
 - 🟡 Backup / Version History UI — Phase 1 landed 2026-11-15: `ame_ui::backup::{BackupHistory, BackupSnapshot, BackupTrigger, BackupState}` + `AmeRuntime::{record_backup, complete_backup, set_backup_failure_notify, backup_history, latest_backup, backup_counts, prune_backup_budget}`（bounded FIFO、in-flight  never evicted、prune-to-budget retention、Failed 時 opt-in エラートースト）。残り: 手順2（差分プレビュー UI / 復元実行 UI / 専用 paint パス）。Phase 2 (framework-level runtime example — `examples/backup_history_runtime.ame` pushes the ledger into a `.ame` `VirtualList` through `set_binding`) landed 2026-11-15.
 - 🟡 Global / saved search — Phase 1 landed 2026-11-15: `ame_ui::search::{SavedSearch, SavedSearchRegistry}` + `AmeRuntime::{save_search, saved_searches, apply_saved_search, record_search_use, rename_saved_search, requery_saved_search, remove_saved_search, clear_saved_searches, most_used_searches}`（least-used-first eviction、usage ranking、scope フィールド保持）。残り: 専用の保存検索ペイン paint（host-composition `examples/global_search.ame` / `examples/saved_searches_runtime.ame` は 2026-11-15 に runtime→`set_binding`→ForEach paint まで実装済み）。
 - 🟡 Form validation: `.invalid(...)` token exists; `ame_ui::form::FormState::add_cross_field_validator` landed 2026-11-15 (item-to-item dependency: watched→field, reactive on set_value for previously validated fields, field-validator errors win). Remaining: .ame surface for cross-field linking, `.invalid(...)` live-region wiring
@@ -580,6 +580,20 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   field catches up.
 - 正直なスコープ: no `.ame` DSL surface for cross-field rules yet (this is the Rust `ame_ui::form` module);
   async cross-field validation (await-based) remains host-side via the existing async validator API.
+
+## 2026-11-15 追加：NotificationCenter — Cancel affordance (Phase 2/3 follow-through)
+
+- ✅ `.ame` `.toast(..., retry: <action>, cancel: <action>)` gained `cancel:` — failure toasts now carry
+  both affordances; the inbox row paints a paired Retry (gray) and Cancel (red) pill side by side.
+- ✅ Framework: `ToastEntry.cancel_action`, `push_with_actions`, `.ame` parser `cancel`/`cancel_action`,
+  `AmeEvent::NotificationCancel { action_id }`; `AmeRuntime::on_event` re-invokes the named action (like Retry).
+- ✅ Headless harness mirrors desktop click precedence: cancel → retry → center-consume, identical to the
+  window pump.
+- ✅ Tests: `lang::tests::ame_toast_cancel_action_flows_from_dsl_to_drain`,
+  `widgets::tests::notification_center_cancel_button_returns_action_id`.
+- ✅ `examples/toast_actions.ame` exercises both pills with `cancel: abort_save`.
+- 正直な残り: Cancel/Retry pills re-dispatch a local action by name; task-id-bound Cancel (cancel exactly
+  this task), confirmation UI, and backoff/retry policies remain host-side composition work.
 
 ## 2026-11-15 追加：NotificationCenter — Read-all hidden when no unread entries
 

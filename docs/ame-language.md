@@ -756,7 +756,9 @@ can opt into key bindings through `App::on_shortcut`.
   survive informational spam bursts. `retry: action-name` on `.toast(...)` attaches a
   retry affordance to the failure toast; the failure row in the built-in notification
   inbox paints a Retry button that emits `AmeEvent::NotificationRetry { action_id }`,
-  and the default `AmeRuntime` handler re-invokes the named action. The action resolves through the normal
+  and the default `AmeRuntime` handler re-invokes the named action. `cancel: action-name`
+  works the same way with `AmeEvent::NotificationCancel { action_id }`; rows paint both
+  pills side by side when both are declared. The action resolves through the normal
   `AmeRuntime::invoke_action` path; on the first invocation the runtime pushes the
   declared message into the host-owned `ame_ui::notification::ToastQueue` as a
   `Success`/`Error` proposal (1-second duplicate collapse, 4-toast cap). Desktop windows
