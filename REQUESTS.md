@@ -565,6 +565,30 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Unit test `notification_center_tracks_unacknowledged_entries` paints a 2-entry inbox,
   clicks `Read all`, and asserts every `NotificationInboxEntry.acknowledged == true`.
 
+
+## 2026-11-15 追加：.ame `HitArea` — AccessibleHitArea exposed in the language
+
+- ✅ New `.ame` widget `HitArea("label", action: <action> [, role: button]) { ... }` — paints nothing,
+  registers in hit testing + the a11y tree, dispatches the action on click.
+  Outstanding pre-existing bug fixed along the way: `ViewTree::button_action_id` did not match
+  `AccessibleHitArea`, so `.ame` local actions (and `AmeEvent::ActionInvoked`) never fired for it.
+- ✅ Unit tests: harness click → state updates via `HitArea`; lowering asserted at the tree level.
+- 正直なスコープ: keyboard focus is a plain button-like stop; role changes affect a11y properties only.
+
+## 2026-11-15 追加：Badge DSL + widget-name collision rejection
+
+- ✅ New `.ame` widget `Badge("template" [, tone: neutral|primary|destructive])` lowers to
+  `View::Badge(BadgeView::new(template).tone(tone))`; templates interpolate like `Text(...)`.
+- ✅ Component/function declarations whose name matches one of the 99 built-in widget keywords are now
+  a hard diagnostic ("`Badge` is a built-in widget name and cannot be used for a component") instead
+  of silently shadowing — closes the name-collision prerequisite for the Badge DSL.
+  Existing fixture components named `Label`/`Badge` renamed (`FieldLabel`/`BadgeRow`).
+- ✅ Unit tests: `ame_badge_widget_lowers_to_badge_view`, `component_named_like_a_builtin_widget_is_rejected`.
+  Example `examples/badge.ame` (amec check green).
+- 正直なスコープ: the reservation is strict — any source that declared a component shadowing a builtin
+  widget (previously compiled, unreachable) must rename it. Built-in keywords shadow user components
+  by dispatch order, which is the documented behavior.
+
 ## 2026-11-15 追加：Backup paint verification + Table fold × horizontal_scroll
 
 - ✅ `amec measure examples/backup_history_runtime.ame --bindings 'backups=[…]' --snapshot out.png` —
