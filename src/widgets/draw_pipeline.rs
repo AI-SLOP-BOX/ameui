@@ -515,6 +515,7 @@ impl WidgetRenderer {
         scene.append(&widget_scene, None);
         // Toasts paint on top of the widget tree (window-resident overlay).
         self.draw_toast_overlay(scene, viewport, theme);
+        self.draw_notification_center(scene, viewport, theme);
         self.draw_pointer_drag_ghost(scene, viewport);
         self.cached_scene = widget_scene;
         self.scene_cache_valid = true;

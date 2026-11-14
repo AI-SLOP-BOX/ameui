@@ -78,20 +78,75 @@ impl ToastEntry {
 pub struct ToastQueue {
     pub max_visible: usize,
     entries: VecDeque<ToastEntry>,
+    history: VecDeque<ToastEntry>,
     next_id: u64,
 }
 
 impl ToastQueue {
     pub const DEFAULT_MAX_VISIBLE: usize = 4;
     pub const DEFAULT_DURATION: Duration = Duration::from_millis(4_000);
+    pub const HISTORY_CAPACITY: usize = 50;
 
     /// Creates a queue limited to `max_visible` simultaneous toasts.
     pub fn with_max_visible(max_visible: usize) -> Self {
         Self {
             max_visible: max_visible.clamp(1, 64),
             entries: VecDeque::with_capacity(max_visible),
+            history: VecDeque::with_capacity(Self::HISTORY_CAPACITY),
             next_id: 1,
         }
+    }
+
+    /// Recency-ordered snapshot of notifications that expired or were
+    /// dismissed (oldest first). Bounded to `HISTORY_CAPACITY`.
+    pub fn history(&self) -> Vec<ToastEntry> {
+        self.history.iter().cloned().collect()
+    }
+
+    /// Moves the currently queued entries into history. Hosts poll this when a
+    /// notification is presented/acknowledged so the inbox can list them.
+    pub fn take_into_history(&mut self, now: Instant) -> Vec<ToastEntry> {
+        let taken = self.take(now);
+        for entry in &taken {
+            self.record_history(entry.clone());
+        }
+        taken
+    }
+
+    fn record_history(&mut self, entry: ToastEntry) {
+        if self.history.len() >= Self::HISTORY_CAPACITY {
+            self.history.pop_front();
+        }
+        self.history.push_back(entry);
+    }
+
+    /// Dismiss a specific entry by id (user clicked its close button). Moves
+    /// it to history so the inbox can reflect the dismissal. Returns true if
+    /// the entry was found.
+    pub fn dismiss(&mut self, id: u64) -> bool {
+        if let Some(position) = self.entries.iter().position(|entry| entry.id == id) {
+            let entry = self.entries.remove(position).expect("position checked");
+            self.record_history(entry);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Dismiss every queued entry. Returns the dismissed entries (moved to history).
+    pub fn dismiss_all(&mut self) -> Vec<ToastEntry> {
+        let taken = std::mem::take(&mut self.entries)
+            .into_iter()
+            .collect::<Vec<_>>();
+        for entry in &taken {
+            self.record_history(entry.clone());
+        }
+        taken
+    }
+
+    /// Clear the inbox history entirely.
+    pub fn clear_history(&mut self) {
+        self.history.clear();
     }
 
     /// Pushes a toast with default duration.
@@ -166,7 +221,8 @@ impl ToastQueue {
         id
     }
 
-    /// Removes every entry whose duration has elapsed by `now`.
+    /// Removes every entry whose duration has elapsed by `now`, recording
+    /// them into history.
     pub fn dismiss_expired(&mut self, now: Instant) -> Vec<ToastEntry> {
         let mut expired = Vec::new();
         while let Some(entry) = self.entries.front() {
@@ -174,6 +230,9 @@ impl ToastQueue {
                 break;
             }
             expired.push(self.entries.pop_front().expect("front exists"));
+        }
+        for entry in &expired {
+            self.record_history(entry.clone());
         }
         expired
     }

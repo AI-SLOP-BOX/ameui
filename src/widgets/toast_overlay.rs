@@ -16,6 +16,16 @@ pub(crate) struct ToastVisual {
     pub(crate) priority: crate::notification::ToastPriority,
 }
 
+/// One entry in the in-memory notification inbox (what the window painted).
+#[derive(Clone)]
+pub(crate) struct NotificationInboxEntry {
+    pub(crate) id: u64,
+    pub(crate) message: String,
+    pub(crate) tone: crate::notification::ToastTone,
+    pub(crate) priority: crate::notification::ToastPriority,
+    pub(crate) created_at: Instant,
+}
+
 impl WidgetRenderer {
     /// Push a host-owned toast onto the built-in overlay. Cap of 4 entries;
     /// oldest evicted first so a burst never floods the window.
@@ -28,6 +38,18 @@ impl WidgetRenderer {
     ) {
         let now = self.animation_now();
         self.global_toasts.retain(|toast| toast.expires_at > now);
+        let id = self.notification_next_id;
+        self.notification_next_id = self.notification_next_id.wrapping_add(1).max(1);
+        if self.notification_history.len() >= 30 {
+            self.notification_history.pop_front();
+        }
+        self.notification_history.push_back(NotificationInboxEntry {
+            id,
+            message: message.clone(),
+            tone,
+            priority,
+            created_at: now,
+        });
         self.global_toasts.push(ToastVisual {
             message,
             tone,
@@ -78,6 +100,8 @@ impl WidgetRenderer {
         const ROW_HEIGHT: f32 = 48.0;
         const MARGIN: f32 = 12.0;
         const SPACING: f32 = 8.0;
+        // Leave room for the notification-center pill at the top-right.
+        const TOAST_STACK_TOP: f32 = 40.0;
         let viewport_width = viewport.width as f32;
         let viewport_height = viewport.height as f32;
         let panel_width = PANEL_WIDTH.min(viewport_width - MARGIN * 2.0).max(140.0);
@@ -96,7 +120,7 @@ impl WidgetRenderer {
         entries.sort_by_key(|(_, _, priority)| std::cmp::Reverse(*priority));
         for (index, (message, tone, _priority)) in entries.into_iter().enumerate() {
             let x = start_x;
-            let y = MARGIN + index as f32 * (ROW_HEIGHT + SPACING);
+            let y = TOAST_STACK_TOP + index as f32 * (ROW_HEIGHT + SPACING);
             if y + ROW_HEIGHT > viewport_height - MARGIN {
                 break;
             }
@@ -146,5 +170,271 @@ impl WidgetRenderer {
                 Scroll::default(),
             );
         }
+    }
+}
+
+impl WidgetRenderer {
+    /// Toggle pill ("INBOX n") anchored to the top-right of the window.
+    /// Always visible when there is history or active toasts; clicking flips
+    /// the center panel open/closed.
+    pub(crate) fn draw_notification_center(
+        &mut self,
+        scene: &mut Scene,
+        viewport: Viewport,
+        theme: &Theme,
+    ) {
+        let has_context = !self.global_toasts.is_empty() || !self.notification_history.is_empty();
+        const PILL_WIDTH: f32 = 96.0;
+        const PILL_HEIGHT: f32 = 20.0;
+        const MARGIN: f32 = 12.0;
+        let vw = viewport.width as f32;
+        let pill_x = (vw - PILL_WIDTH - MARGIN).max(MARGIN);
+        let pill_y = MARGIN;
+        self.notification_toggle_bounds = None;
+        self.notification_clear_all_bounds = None;
+        self.notification_dismiss_bounds.clear();
+        if !has_context {
+            self.notification_center_open = false;
+            return;
+        }
+
+        let count = self.notification_history.len();
+        let pill_color = if self.notification_center_open {
+            theme.accent
+        } else {
+            Color::from_rgba8(17, 20, 25, 235)
+        };
+        let pill = RoundedRect::new(
+            f64::from(pill_x),
+            f64::from(pill_y),
+            f64::from(pill_x + PILL_WIDTH),
+            f64::from(pill_y + PILL_HEIGHT),
+            f64::from(PILL_HEIGHT * 0.5),
+        );
+        scene.fill(Fill::NonZero, Affine::IDENTITY, pill_color, None, &pill);
+        let pill_text = format!("INBOX {}", count);
+        let (text_w, text_h) = self.measure_text(&pill_text, 10.0);
+        self.draw_text_with_scroll(
+            scene,
+            &pill_text,
+            pill_x + (PILL_WIDTH - text_w) * 0.5,
+            pill_y + (PILL_HEIGHT - text_h) * 0.5,
+            PILL_WIDTH,
+            PILL_HEIGHT,
+            10.0,
+            Color::from_rgb8(238, 242, 246),
+            Wrap::None,
+            Scroll::default(),
+        );
+        self.notification_toggle_bounds = Some([pill_x, pill_y, PILL_WIDTH, PILL_HEIGHT]);
+
+        if !self.notification_center_open {
+            return;
+        }
+
+        const PANEL_WIDTH: f32 = 280.0;
+        const HEADER_HEIGHT: f32 = 28.0;
+        const ROW_HEIGHT: f32 = 36.0;
+        const PANEL_MAX_ROWS: usize = 8;
+        let panel_width = PANEL_WIDTH.min(vw - MARGIN * 2.0).max(160.0);
+        let panel_x = (vw - panel_width - MARGIN).max(MARGIN);
+        let rows = self.notification_history.len().min(PANEL_MAX_ROWS);
+        let panel_height = HEADER_HEIGHT
+            + rows as f32 * ROW_HEIGHT
+            + (self
+                .notification_history
+                .len()
+                .saturating_sub(PANEL_MAX_ROWS) as f32)
+                .min(1.0)
+                * 0.0
+            + 4.0;
+        let panel_y = pill_y + PILL_HEIGHT + 8.0;
+        let panel = RoundedRect::new(
+            f64::from(panel_x),
+            f64::from(panel_y),
+            f64::from(panel_x + panel_width),
+            f64::from(panel_y + panel_height),
+            8.0,
+        );
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgba8(17, 20, 25, 245),
+            None,
+            &panel,
+        );
+        scene.stroke(
+            &vello::kurbo::Stroke::new(1.0),
+            Affine::IDENTITY,
+            Color::from_rgba8(77, 88, 98, 245),
+            None,
+            &panel,
+        );
+        // Header: title + clear all
+        self.draw_text_with_scroll(
+            scene,
+            "Notifications",
+            panel_x + 10.0,
+            panel_y + 6.0,
+            panel_width - 100.0,
+            HEADER_HEIGHT,
+            12.0,
+            Color::from_rgb8(238, 242, 246),
+            Wrap::None,
+            Scroll::default(),
+        );
+        let clear_x = panel_x + panel_width - 64.0;
+        let clear_text = "Clear all";
+        self.draw_text_with_scroll(
+            scene,
+            clear_text,
+            clear_x + 6.0,
+            panel_y + 6.0,
+            58.0,
+            HEADER_HEIGHT,
+            11.0,
+            Color::from_rgb8(140, 160, 230),
+            Wrap::None,
+            Scroll::default(),
+        );
+        self.notification_clear_all_bounds = Some([clear_x, panel_y, 58.0, HEADER_HEIGHT]);
+
+        let entries: Vec<NotificationInboxEntry> = self
+            .notification_history
+            .iter()
+            .rev()
+            .take(PANEL_MAX_ROWS)
+            .cloned()
+            .collect();
+        for (index, entry) in entries.into_iter().enumerate() {
+            let y = panel_y + HEADER_HEIGHT + index as f32 * ROW_HEIGHT;
+            // Tone dot
+            let dot_color = Self::toast_accent(theme, entry.tone);
+            let dot = Rect::new(
+                f64::from(panel_x + 8.0),
+                f64::from(y + ROW_HEIGHT * 0.5 - 3.0),
+                f64::from(panel_x + 14.0),
+                f64::from(y + ROW_HEIGHT * 0.5 + 3.0),
+            );
+            scene.fill(Fill::NonZero, Affine::IDENTITY, dot_color, None, &dot);
+            let now_for_age = self.animation_now();
+            let age_secs = now_for_age
+                .saturating_duration_since(entry.created_at)
+                .as_secs();
+            let age = if age_secs < 60 {
+                format!("{}s", age_secs)
+            } else {
+                format!("{}m", age_secs / 60)
+            };
+            let mut marker = String::new();
+            if entry.priority >= crate::notification::ToastPriority::High {
+                marker.push('!');
+                marker.push(' ');
+            }
+            let row_text = format!("{marker}{}", entry.message);
+            self.draw_text_with_scroll(
+                scene,
+                &row_text,
+                panel_x + 20.0,
+                y + 4.0,
+                panel_width - 80.0,
+                ROW_HEIGHT - 8.0,
+                11.0,
+                Color::from_rgb8(222, 228, 236),
+                Wrap::WordOrGlyph,
+                Scroll::default(),
+            );
+            self.draw_text_with_scroll(
+                scene,
+                &age,
+                panel_x + panel_width - 66.0,
+                y + 10.0,
+                34.0,
+                ROW_HEIGHT - 12.0,
+                10.0,
+                Color::from_rgb8(150, 158, 168),
+                Wrap::None,
+                Scroll::default(),
+            );
+            // Per-row dismiss ×
+            let x_x = panel_x + panel_width - 22.0;
+            let x_bounds = [x_x, y, 18.0, ROW_HEIGHT];
+            self.notification_dismiss_bounds.push(x_bounds);
+            self.draw_text_with_scroll(
+                scene,
+                "×",
+                x_x + 3.0,
+                y + 4.0,
+                12.0,
+                ROW_HEIGHT - 8.0,
+                13.0,
+                Color::from_rgb8(200, 210, 220),
+                Wrap::None,
+                Scroll::default(),
+            );
+        }
+        if self.notification_history.len() > PANEL_MAX_ROWS {
+            let overflow = format!(
+                "+ {} more",
+                self.notification_history.len() - PANEL_MAX_ROWS
+            );
+            self.draw_text_with_scroll(
+                scene,
+                &overflow,
+                panel_x + 10.0,
+                panel_y + HEADER_HEIGHT + PANEL_MAX_ROWS as f32 * ROW_HEIGHT - 2.0,
+                panel_width,
+                14.0,
+                10.0,
+                Color::from_rgb8(150, 158, 168),
+                Wrap::None,
+                Scroll::default(),
+            );
+        }
+    }
+
+    /// Click routing for the notification center. Returns true if the click
+    /// was consumed (toggle, dismiss row, or clear-all).
+    pub fn notification_center_consume_click(&mut self, x: f64, y: f64) -> bool {
+        let contains = |bounds: &[f32; 4]| {
+            x >= f64::from(bounds[0])
+                && x < f64::from(bounds[0] + bounds[2])
+                && y >= f64::from(bounds[1])
+                && y < f64::from(bounds[1] + bounds[3])
+        };
+        if self
+            .notification_toggle_bounds
+            .as_ref()
+            .is_some_and(contains)
+        {
+            self.notification_center_open = !self.notification_center_open;
+            return true;
+        }
+        if self
+            .notification_clear_all_bounds
+            .as_ref()
+            .is_some_and(contains)
+        {
+            self.notification_history.clear();
+            self.notification_center_open = false;
+            return true;
+        }
+        // Dismiss-row hit areas are in display order (newest first); remove
+        // the matching entry from the back of the underlying deque.
+        let row_index = self.notification_dismiss_bounds.iter().position(contains);
+        if let Some(index) = row_index {
+            let dismissable: Vec<u64> = self
+                .notification_history
+                .iter()
+                .rev()
+                .take(self.notification_dismiss_bounds.len())
+                .map(|entry| entry.id)
+                .collect();
+            if let Some(id) = dismissable.get(index).copied() {
+                self.notification_history.retain(|entry| entry.id != id);
+            }
+            return true;
+        }
+        false
     }
 }

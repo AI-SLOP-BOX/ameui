@@ -203,6 +203,33 @@ app ToastPump {
 }
 
 #[test]
+fn material_declared_at_app_scope_resolves_inside_components() {
+    // REQ-370: components lowering must see app-scoped materials — previously
+    // `ScopedState` fell back to the default `material()` which is `None`.
+    let source = r#"
+app GlassStudio {
+  window { title: "Studio" size: 400, 300 min_size: 300, 200 }
+  theme dark;
+  material Glass {}
+  component Palette(title: String) {
+    Card {
+      Text("{title}")
+    }
+    .material(Glass)
+  }
+  view {
+    VStack(spacing: 4) {
+      Palette(title: "Palette")
+    }
+  }
+}
+"#;
+    let runtime = compile("glass_component.ame", source).expect("valid app");
+    let tree = runtime.view_tree().expect("view tree builds");
+    assert!(!tree.root.children.is_empty());
+}
+
+#[test]
 fn ame_toast_priority_flows_from_dsl_to_drain() {
     let source = r#"
 app ToastPriorityApp {

@@ -1205,6 +1205,16 @@ impl<A: App> UiTestHarness<A> {
         // the same reduced-motion behavior the native window runtime does.
         self.renderer
             .set_reduced_motion(self.app.accessibility_adaptation().reduced_motion);
+        // Mirror the desktop window pump: drain queued toast proposals before
+        // paint so pending overlays are visible in headless captures too.
+        for toast in self.app.drain_toasts() {
+            self.renderer.show_global_toast(
+                toast.message,
+                toast.duration,
+                toast.tone,
+                toast.priority,
+            );
+        }
         let mut scene = vello::Scene::new();
         self.renderer
             .draw_with_assets(

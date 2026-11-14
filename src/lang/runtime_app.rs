@@ -567,7 +567,28 @@ impl AmeRuntime {
         self.toast_queue.take(std::time::Instant::now())
     }
 
-    /// Declares a host-owned total row count for a List binding whoseimpl AmeRuntime {
+    /// Snapshot of the runtime's toast history (newest last), for hosts
+    /// that render an inbox/notification-center panel.
+    pub fn notification_history(&self) -> Vec<crate::notification::ToastEntry> {
+        self.toast_queue.history()
+    }
+
+    /// Dismiss one queued toast by id. Returns false if it was not queued
+    /// (already expired or drained into the overlay).
+    pub fn dismiss_notification(&mut self, id: u64) -> bool {
+        self.toast_queue.dismiss(id)
+    }
+
+    /// Dismiss every queued toast. Returns the dismissed entries.
+    pub fn dismiss_all_notifications(&mut self) -> Vec<crate::notification::ToastEntry> {
+        self.toast_queue.dismiss_all()
+    }
+
+    /// Clear the toast history.
+    pub fn clear_notification_history(&mut self) {
+        self.toast_queue.clear_history();
+    }
+
     /// Declares a host-owned total row count for a List binding whose
     /// source collection is materialized only for the current virtual
     /// window. Call once per list to declare the authoritative total; the

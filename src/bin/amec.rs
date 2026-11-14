@@ -39,6 +39,10 @@ fn main() -> ExitCode {
 fn run() -> Result<(), String> {
     let mut args = env::args().skip(1);
     let command = args.next().ok_or_else(usage)?;
+    if matches!(command.as_str(), "--help" | "-h") && args.next().is_none() {
+        println!("{}", usage());
+        return Ok(());
+    }
     if matches!(command.as_str(), "--version" | "-V") && args.next().is_none() {
         println!(
             "amec {} (Ame edition {}; ViewTree v{}; host protocol v{})",
@@ -99,6 +103,10 @@ fn run() -> Result<(), String> {
         // `measure` renders the app offscreen through the headless harness and
         // reports scale/layout/pixel diagnostics. The harness is compiled only
         // into the binary; the library itself never depends on it.
+        if matches!(path.as_str(), "--help" | "-h") {
+            println!("{}", measure_usage());
+            return Ok(());
+        }
         let arguments: Vec<String> = args.collect();
         let source = fs::read_to_string(&path).map_err(|error| error.to_string())?;
         let compile_started = std::time::Instant::now();
@@ -394,7 +402,52 @@ fn valid_project_name(name: &str) -> bool {
 }
 
 fn usage() -> String {
-    "usage: amec --version | amec new NAME --android [--output DIR] | amec fmt FILE.ame [--check] | amec check FILE.ame | amec tree FILE.ame [--action NAME ...] | amec codegen FILE.ame --target typescript|python | amec export-assets FILE.ame [--output DIR] | amec preview FILE.ame [--watch] [--metrics] [--inspect] | amec run FILE.ame"
+    "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame\n  amec tree FILE.ame [--action NAME ...]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec codegen FILE.ame --target typescript|python\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect]\n  amec run FILE.ame\n  amec --help"
+        .to_owned()
+}
+
+fn measure_usage() -> String {
+    "usage: amec measure FILE.ame [options]
+
+Renders the app offscreen through the headless harness and prints JSON diagnostics.
+
+Viewport and output:
+  --width PX --height PX     logical viewport size (default 1280x800)
+  --viewport WIDTHxHEIGHT    same as --width x --height
+  --sweep-width PX           render across a width sweep
+  --scale F                  scale factor (e.g. 2.0); repeat for multi-scale with {scale} in paths
+  --snapshot PATH            write a PNG capture (requires --width/--height or accepts full-page)
+  --full-page / --full-bleed extend the capture beyond the viewport
+  --baseline PATH            compare against a stored baseline
+  --approve-baseline PATH    bless the current capture as the baseline
+  --diff PATH                write a diff image against the baseline
+  --scroll-x X --scroll-y Y  scroll into view before capture
+  --output PATH              write the JSON report to a file
+  --output json|quiet        suppress the JSON (or select format)
+
+Interactions and assertions:
+  --click LABEL              click a labeled widget; repeatable
+  --action NAME              dispatch a named action
+  --type FIELD=TEXT          type into a field matched by placeholder
+  --key-press FIELD=KEY      press a key with modifiers (e.g. Notes=Primary+A)
+  --assert-text LABEL=TEXT / --assert-text-contains LABEL=SUBSTRING
+  --assert-bounds LABEL=RECT / --assert-width-range LABEL=MIN,MAX
+  --assert-focused LABEL     expect a labeled node to hold focus
+  --assert-state NAME=VALUE  expect a bound state value
+  --assert-centered[-x|-y]   centered within viewport
+  --assert-aligned-x|--assert-aligned-y / --assert-gap-x|--assert-gap-y
+  --assert-no-overflow / --assert-no-clip / --assert-no-overlap
+  --assert-stationary|--assert-motion|--assert-settled
+  --assert-window-title TEXT --assert-cursor LABEL --assert-ime-* ...
+
+Budgets:
+  --max-click-dispatch-ms MS --max-headless-frame-ms MS
+  --max-overflows N --max-clipped-text-pixels N --max-changed-ratio R
+  --sample-ms MS --system-theme dark|light --window-focused true|false
+  --change-scale F --pinch-zoom F --drop-file PATH --ink-center-tolerance PX
+  --center-tolerance PX --bounds-tolerance PX --alignment-tolerance PX
+  --gap-tolerance PX --overlap-tolerance PX --stationary-tolerance PX
+  --motion-tolerance PX --settled-tolerance PX --visual-center-tolerance PX"
         .to_owned()
 }
 

@@ -461,6 +461,28 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs `docs/ame-language.md` updated to describe the ranking contract.
 - Linux CI pending push.
 
+## 2026-11-15 追加：REQ-369 / REQ-370 / REQ-371
+
+- ✅ **REQ-369**（`opacity(0.0)` ヒットボックスボタンのヒット保証）:
+  - `.ame` 側: opacity は binding 参照（`.opacity(nav_hitbox_opacity)`）であり、Positioned 内でも paint 経路が通る。
+  - headless `amec measure examples/opacity_hitbox.ame --click "Invisible" --assert-state pressed=true` で**ボタンが不可視でもクリック→アクション→binding 更新まで通る**ことを確認。
+  - Rust 側 unit test `widgets::tests::opacity_zero_positioned_button_keeps_hit_target_and_focus_order`：
+    不可視ボタンが button_bounds に登録される・focus_order に入る・set_focus_at でフォーカスが当たることを検証。
+- ✅ **REQ-370**（`amec tree` / `amec measure` が import 越えの `material` を `unknown material` と誤報する不具合）:
+  - 原因特定: コンポーネント呼び出しは `ScopedState`（パラメータ用スコープ）で lower されるが、
+    `material()` が親を転送せずトレイト default の `None` を返していた。`.material(GlassCard)` が
+    コンポーネント本体内にあると app スコープの material が見えない。
+  - 修正: `ScopedState::material` を `self.parent.material(name)` へ、`modifier_pressed` も同じく転送
+    （modifier がコンポーネント内でも効くように）。
+  - 検証: component 本体で `.material(...)` を使う最小再現（app スコープで material 宣言）が
+    `amec tree` / `amec measure` を通過するようになった + unit test
+    `lang::tests::material_declared_at_app_scope_resolves_inside_components`。
+- ✅ **REQ-371**（`amec --help` / `amec measure --help` 案内整備）:
+  - `amec --help` (`amec --help` / `-h`) が全サブコマンド（measure 含む）の usage を表示。
+  - `amec measure --help` が measure 専用オプション一覧（viewport/output/interactions/assertions/budgets）を表示。
+  - 以前は `--help` が path として解釈され `os error 2` になっていた。
+- 正直な残り: REQ-367（amec tree スタックオーバーフロー）は `main` の worker スタック 64 MiB 化＋build_view_tree の再帰処理の反復化のいずれかが必要（未着手）。
+
 ## 2026-11-15 追加：NotificationCenter — 優先度付き Toast 基盤（REQ-265 follow-through）
 
 - ✅ `ToastPriority { Low, Normal, High, Critical }` を `ame_ui::notification` に追加（additive,

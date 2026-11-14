@@ -1,0 +1,25 @@
+app OpacityHitboxExample {
+  window {
+    title: "Opacity hitbox"
+    size: 400, 240
+    min_size: 300, 200
+  }
+  theme dark;
+
+  bind nav_hitbox_opacity: Float = 0.0;
+  bind pressed: Bool = false;
+  action fire_hitbox {
+    pressed = true;
+  }
+
+  view {
+    Padding(12) {
+      ZStack {
+        Caption("Transparent hitbox region")
+        Positioned(top: 120, left: 8) {
+          Button("Invisible", action: fire_hitbox, tone: secondary).opacity(nav_hitbox_opacity)
+        }
+      }
+    }
+  }
+}

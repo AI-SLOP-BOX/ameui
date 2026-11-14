@@ -4344,6 +4344,199 @@ fn pagination_steps_with_left_and_right_and_respects_bounds() {
 }
 
 #[test]
+fn notification_center_toggle_open_close_and_clear_all() {
+    let tree = View::Text("hi".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 200,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+
+    renderer.show_global_toast(
+        "first".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Info,
+        crate::notification::ToastPriority::Normal,
+    );
+    renderer.show_global_toast(
+        "second".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Error,
+        crate::notification::ToastPriority::High,
+    );
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw succeeds");
+    assert_eq!(renderer.notification_history.len(), 2);
+
+    // INBOX pill toggles the panel.
+    let [px, py, pw, ph] = renderer
+        .notification_toggle_bounds
+        .expect("pill bounds set");
+    assert!(
+        renderer
+            .notification_center_consume_click(f64::from(px + pw * 0.5), f64::from(py + ph * 0.5),)
+    );
+    assert!(renderer.notification_center_open);
+
+    // Re-draw so the panel computes dismiss/clear bounds, then nothing hit on a corner click.
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("panel draw succeeds");
+    assert!(!renderer.notification_center_consume_click(5.0, 150.0));
+
+    // Clear all drains the inbox.
+    let [cx, cy, cw, ch] = renderer
+        .notification_clear_all_bounds
+        .expect("clear bounds set");
+    assert!(
+        renderer
+            .notification_center_consume_click(f64::from(cx + cw * 0.5), f64::from(cy + ch * 0.5),)
+    );
+    assert!(renderer.notification_history.is_empty());
+}
+
+#[test]
+fn notification_center_dismiss_row_removes_entry() {
+    let tree = View::Text("hi".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 200,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+
+    for name in ["one", "two", "three"] {
+        renderer.show_global_toast(
+            name.to_owned(),
+            std::time::Duration::from_millis(10_000),
+            crate::notification::ToastTone::Info,
+            crate::notification::ToastPriority::Normal,
+        );
+    }
+    renderer.notification_center_open = true;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw succeeds");
+    assert_eq!(renderer.notification_dismiss_bounds.len(), 3);
+
+    // Dismiss the first (topmost = newest = "three") row.
+    let [dx, dy, dw, dh] = renderer.notification_dismiss_bounds[0];
+    assert!(
+        renderer
+            .notification_center_consume_click(f64::from(dx + dw * 0.5), f64::from(dy + dh * 0.5),)
+    );
+    let remaining: Vec<&str> = renderer
+        .notification_history
+        .iter()
+        .map(|entry| entry.message.as_str())
+        .collect();
+    assert_eq!(remaining, vec!["one", "two"]);
+}
+
+#[test]
+fn opacity_zero_positioned_button_keeps_hit_target_and_focus_order() {
+    // REQ-369: an invisible `.opacity(0.0)` button placed with Positioned must
+    // still register a hit target, remain reachable by keyboard focus, and fire
+    // its action — the navigation hitbox pattern.
+    let tree = View::ZStack(vec![
+        View::Frame {
+            width: Some(400),
+            height: Some(200),
+            animation: None,
+            child: Box::new(View::Spacer),
+        },
+        View::Positioned {
+            top: Some(40),
+            right: None,
+            bottom: None,
+            left: Some(10),
+            child: Box::new(
+                View::Button(crate::view::ButtonView::new("Hidden").action_id("hidden_action"))
+                    .opacity(0.0)
+                    .into(),
+            ),
+        },
+    ])
+    .build()
+    .expect("tree builds")
+    .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 200,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw succeeds");
+    assert_eq!(
+        renderer.button_bounds.len(),
+        1,
+        "opacity-0 button registers hit bounds"
+    );
+    assert_eq!(
+        renderer.button_bounds[0].action_id.as_deref(),
+        Some("hidden_action")
+    );
+    assert!(
+        renderer
+            .focus_order
+            .iter()
+            .any(|target| target.id == renderer.button_bounds[0].id),
+        "opacity-0 button is reachable in the focus order"
+    );
+    let x = f64::from(renderer.button_bounds[0].x + renderer.button_bounds[0].width * 0.5);
+    let y = f64::from(renderer.button_bounds[0].y + renderer.button_bounds[0].height * 0.5);
+    assert!(
+        renderer.set_focus_at(x, y),
+        "click inside the invisible hitbox moves focus"
+    );
+}
+
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()

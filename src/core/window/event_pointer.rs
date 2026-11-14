@@ -15,13 +15,22 @@ impl<A: App> AmeApplication<A> {
                 self.text_drag_origin = None;
                 self.widgets.end_rating_drag();
                 self.widgets.begin_rating_drag(*x, *y);
+                // Notification center clicks (INBOX pill toggle, per-row
+                // dismiss, clear-all) are consumed before the widget chain.
+                let notification_center_consumed =
+                    self.widgets.notification_center_consume_click(*x, *y);
                 // Palette clicks (focus query row, activate a command row) and
                 // outside clicks that blur a focused palette are consumed
                 // before button/selection logic runs.
                 let palette_outcome =
                     self.widgets
                         .palette_pointer_down(&mut self.view_state, *x, *y);
-                if self.widgets.toggle_password_reveal_at(*x, *y)
+                if notification_center_consumed {
+                    self.selecting_text = false;
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if self.widgets.toggle_password_reveal_at(*x, *y)
                     || (self.app.show_layout_inspector_overlay()
                         && self.widgets.select_inspector_at(*x as f32, *y as f32))
                 {

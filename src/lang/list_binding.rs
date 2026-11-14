@@ -765,6 +765,15 @@ impl StateLookup for ScopedState<'_, '_> {
         map_value_path(&self.local, name).or_else(|| self.parent.get(name))
     }
 
+    fn material(&self, name: &str) -> Option<&MaterialSpec> {
+        // Materials are app-scoped; component parameters shadow only bindings.
+        self.parent.material(name)
+    }
+
+    fn modifier_pressed(&self, key: ModifierKey) -> bool {
+        self.parent.modifier_pressed(key)
+    }
+
     fn slot_binding(&self) -> Option<(&Widget, &dyn StateLookup)> {
         self.slot.or_else(|| self.parent.slot_binding())
     }

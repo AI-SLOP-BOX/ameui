@@ -922,6 +922,14 @@ pub struct WidgetRenderer {
     /// Built-in overlay toasts proposed via `AmeEvent::ToastProposed` and
     /// delivered to the window pump; drawn by `WidgetRenderer::draw_toast_overlay`.
     global_toasts: Vec<crate::widgets::toast_overlay::ToastVisual>,
+    /// In-memory inbox of notifications this window painted (newest last).
+    notification_history:
+        std::collections::VecDeque<crate::widgets::toast_overlay::NotificationInboxEntry>,
+    notification_next_id: u64,
+    notification_center_open: bool,
+    notification_toggle_bounds: Option<[f32; 4]>,
+    notification_clear_all_bounds: Option<[f32; 4]>,
+    notification_dismiss_bounds: Vec<[f32; 4]>,
     last_painted_scale_bits: Option<u32>,
     last_painted_theme: Option<Theme>,
     svg_rasterizer: SvgRasterizer,
