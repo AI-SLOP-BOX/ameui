@@ -402,3 +402,18 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ 実行例 examples/relative_width.ame（amec check pass）。
 - Linux CI: CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK (360 passed)。macOS 364 passed。
 - 仕上げ検証: `.ame` end-check + Rust unit test + Linux hook ログ確認済み。
+
+## 2026-11-14 追加：REQ-356 spring 物理連続性（第4弾・着手失敗）
+
+-  attempt: Spring 位置x(t)と速度v(t)を保持する閉形式振動解を
+   `src/widgets/spring_simulation.rs` に実装したが、既存の
+   `apply_easing::Easing::Spring` テスト(damping 250/400/650/900/1000/1200
+   settle-to-1.0)と、既存AnimationSpec API（from/target/progressのみを持つシンプルなデータ）
+   との整合をとれず、`src/view/spec.rs` のSpring式と合わせてリバートした。
+   結論： REQ-356を正しく実装するには（1）velocityをcarryする AnimatorState を
+   `widget/animation_sampling.rs` の `animation_tweens` 系列で拡張し、
+   （2）`.ame` 側の AnimationSpec に `spring-sub` 分岐を足し、
+   （3）Appの分岐がrest状態でないときに velocity を保存する手法
+  （t = 経過秒数 → 目標を超過しつつ収束する ODE）を全部入れる作業が必要。
+  一朝一夕には下ろせず。ユーザーへの質問： `amec measure` の Spring 版開始点か
+  ファクターアクセッサ game / Keep spring memory を先行して割り当てられるか？
