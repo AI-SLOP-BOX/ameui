@@ -499,6 +499,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - `AmeRuntime` overrides `layout_motion_interpolation()` to return the stored flag. ABI/.ame/Android/iOS hosts that want smooth subtree moves opt in by calling the single setter — Rust hosts that want to keep the default stay opt-in by default.
 - 374 lib tests + all examples + python tests + clippy/-D warnings green on macOS; Linux CI green on this commit pending push.
 
+- ︎︎ Fix 2026-11-14: ViewTree schema bumped **v70 → v71** so the new
+  `ViewKind::HorizontalVirtualList` is covered by JSON Schema validation.
+  v71 is now the required document version. `schemas/ame-view-tree-v71.schema.json`
+  added; `ViewTree::CURRENT_VERSION = 71`.
+  - GUIDE.md, schema-compatibility.md updated.
+  - Swift/Kotlin smoke values hardcoded in their READMEs bumped 69 → 71 to remain consistent.
+
 ## 2026-11-14 追加：REQ-354 — HorizontalVirtualList (Phase 1, fixed item width)
 
 - ✅ New `ViewKind::HorizontalVirtualList` (additive; wire, Rust enums, paint, inspector, cache, assets, builder arms, validator arm).

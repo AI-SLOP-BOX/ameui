@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ame-ui:schema:view-tree:v70",
-  "title": "Ame UI View Tree v70",
+  "$id": "urn:ame-ui:schema:view-tree:v71",
+  "title": "Ame UI View Tree v71",
   "description": "Language-neutral UI structure. Buttons may contain one presentational child view. Cards may declare optional inner padding and vertical spacing.",
   "type": "object",
   "additionalProperties": false,
@@ -11,7 +11,7 @@
   ],
   "properties": {
     "version": {
-      "const": 70
+      "const": 71
     },
     "root": {
       "$ref": "#/$defs/node"
@@ -1738,6 +1738,71 @@
           }
         },
 {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "horizontal_virtual_list"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "width",
+                "height",
+                "item_width",
+                "overscan",
+                "total_count",
+                "start_index",
+                "source_id"
+              ],
+              "properties": {
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32768
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32768
+                },
+                "item_width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32768
+                },
+                "overscan": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 64
+                },
+                "total_count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "start_index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "source_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 128
+                }
+              }
+            }
+          }
+        },
+        {
           "type": "object",
           "additionalProperties": false,
           "required": [

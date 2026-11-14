@@ -9,7 +9,8 @@ version.
 
 - View tree **v70 is the only version accepted by the current runtime**. v70 adds `RelativeWidth` at the top-level
   `ViewKind::RelativeWidth` for proportional widths with optional pixel bounds.
-- The v1-v69 schema files are historical records of development and live in `schemas/ame-view-tree-v69.schema.json` or
+- View tree **v71 is the only version accepted by the current runtime**. v71 adds `HorizontalVirtualList` for windowed horizontal lists with fixed item width.
+- The v1-v70 schema files are historical records of development and live in `schemas/ame-view-tree-v70.schema.json` or
   `docs/history/schemas/`. They are not supported input formats, and no automatic migration from them is provided.
 - Before Ame UI 1.0, schema changes may be breaking. A schema bump must update
   `ViewTree::CURRENT_VERSION`, the current schema, its producer/consumer, and

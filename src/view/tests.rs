@@ -17,12 +17,12 @@ fn validate_schema(tree: &ViewTree) {
 fn current_view_tree_version_matches_latest_schema_filename() {
     let current_version = ViewTree::CURRENT_VERSION;
     assert_eq!(
-        current_version, 70,
+        current_version, 71,
         "ViewTree::CURRENT_VERSION should match the latest schema version"
     );
-    let schema_str = include_str!("../../schemas/ame-view-tree-v70.schema.json");
+    let schema_str = include_str!("../../schemas/ame-view-tree-v71.schema.json");
     let schema: serde_json::Value =
-        serde_json::from_str(schema_str).expect("v70 schema JSON is valid");
+        serde_json::from_str(schema_str).expect("v71 schema JSON is valid");
     assert!(schema.is_object());
 }
 
@@ -548,6 +548,19 @@ fn table_builds_and_conforms_to_schema() {
 
     let table_view = View::table(400, 36, columns, rows);
     let built = table_view.build().expect("table builds valid view tree");
+    validate_schema(&built.tree);
+}
+
+#[test]
+fn horizontal_virtual_list_builds_and_conforms_to_schema() {
+    let markers = vec![
+        (StableKey::from(42), View::Text("Marker A".to_owned())),
+        (StableKey::from(43), View::Text("Marker B".to_owned())),
+    ];
+    let built =
+        View::horizontal_virtual_list_windowed(400, 48, 80, 1, 42, 40, "markers.source", markers)
+            .build()
+            .expect("horizontal virtual list builds");
     validate_schema(&built.tree);
 }
 
