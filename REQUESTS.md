@@ -415,6 +415,30 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Tests: `widgets::tests::spring_physics_retarget_carries_velocity_through_renderer` drives retargets through the real draw pipeline and asserts momentum is kept. `lang::parser::tests::spring_and_keyframe_easings_parse` covers `spring_physics` parse/validation. Examples/Cargo build/clippy/fmt/examples/python all green on macOS; Linux CI green on this commit pending push.
 - ✅ `examples/spring_physics_motion.ame` (`amec check` passed). Docs: `docs/ame-language.md` explains `spring_physics` vs `spring`; `docs/schema-compatibility.md` indexes ViewTree v72.
 
+## 2026-11-14 追加：REQ-357 Phase 2 — re-entry continuity with presence ghosts
+
+- ✅ When a presence-tracked subtree vanishes and then **re-appears with the same NodePath mid-exit-fade**,
+  the ghost is consumed by a `ReentryRecord` instead of being painted as an independent fading copy.
+  - Exit: branch vanishes → ghost paints (Phase 1, 220 ms EaseOutCubic).
+  - Re-enter mid-fade: `reconcile_reentry_records` detects the reappearing path, removes the ghost,
+    records the exit-frame's remaining fade as `start_alpha` (e.g. 0.6), and starts a 220 ms fade-*back* to 1.0.
+  - `paint_node` wrapper applies the fade as a re-entry compositing layer (`push_layer`) bounded to the
+    subtree's clip rect; the subtree paints fully interactive into a scratch scene, composited under the layer.
+  - Scene-cache contract: any ancestor of a re-entering identity leaves `cacheable_scene_paths` until the
+    fade completes (prevents baked-in alpha replays).
+  - Order-of-operations: `has_active_animations` reports true while any re-entry record exists, which keeps
+    the frame loop awake and the scene cache invalidated. Re-entry alpha clears automatically at 1.0 (record drops).
+- ✅ New test `widgets::tests::reentering_subtree_fades_in_from_ghost_appearance` — toggle If-branch off → on mid-fade;
+  verifies ghost consumed, alpha strictly < 1 during fade, records empty after the 220 ms window.
+  - Existing `presence_residues_keep_vastly_removed_subtree_until_fade` remains green (full fade + unmount path).
+- Depth-guard addition: `paint_depth` counter spikes to 128 → immediate typed error instead of infinite recursion.
+  Catches the two stale back-door call sites that bypassed the wrapper (scene-cache bypass and Magnify-with-factor==1 arm),
+  both reverted to `paint_node_uncached` by design (their semantics require no reentry wrap).
+- Honest scope/limitation: re-entry alpha ramp is positional (paint), not layout. Inserted nodes with independently
+  committed layout (e.g. new keys under the same parent slot) still mount fresh. This matches REQ-357's
+  "re-appearing node uses current appearance" wording for the same stable key; new keys get a first-mount snap intentionally.
+- Linux CI green pending this push.
+
 ## 2026-11-14 追加：REQ-356 velocity-carrying spring 動作基盤（standalone integrator, additive)
 
 - ✅ REQ-356 landed as a **new public module** `ame_ui::motion::spring` — no changes to `apply_easing::Easing::Spring` (the API that broke last time) or `AnimationSpec`.

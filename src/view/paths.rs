@@ -76,6 +76,13 @@ pub enum ConditionalBranch {
 }
 
 impl NodePath {
+    /// `true` if `self` is a strict prefix of `other` (an ancestor in the
+    /// scene tree). The empty/root path prefixes everything.
+    pub(crate) fn is_ancestor_of(&self, other: &NodePath) -> bool {
+        other.segments.len() >= self.segments.len()
+            && other.segments[..self.segments.len()] == self.segments[..]
+    }
+
     pub(crate) fn child_slot(&self, slot: u32) -> Self {
         let mut path = self.clone();
         path.segments.push(NodePathSegment::Slot(slot));

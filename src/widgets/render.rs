@@ -82,7 +82,92 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
 }
 
 impl WidgetRenderer {
+    /// REQ-357 phase 2: the paint wrapper used by the tree walk. When a
+    /// node's identity is re-entering from a presence ghost, paint its
+    /// subtree into a scratch scene and composite it under a fading alpha
+    /// layer whose value comes from the ghost's last appearance.
     pub(super) fn paint_node(
+        &mut self,
+        scene: &mut Scene,
+        layout: &LayoutTree,
+        node: &ViewNode,
+        states: &mut ViewStateStore,
+        theme: &Theme,
+        assets: &AssetStore,
+        state_context: &StateContext,
+        parent_x: f32,
+        parent_y: f32,
+        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+    ) -> Result<(), String> {
+        if std::env::var_os("AME_REENTRY_TRACE").is_some() {
+            eprintln!("paint_node trace {:?}", node.identity);
+        }
+        self.paint_depth += 1;
+        if self.paint_depth > 128 {
+            self.paint_depth -= 1;
+            return Err(format!(
+                "paint depth exceeded 128 at {:?} — possible infinite layout or paint recursion",
+                node.identity
+            ));
+        }
+        let reentry = self
+            .layout_node_absolute(layout, node, parent_x, parent_y)
+            .and_then(|_| self.reentry_alpha(&node.identity));
+        if let Some(alpha) = reentry {
+            let clip_bounds = self
+                .layout_node_absolute(layout, node, parent_x, parent_y)
+                .expect("bounds were present above");
+            let clip_rect = Rect::new(
+                f64::from(clip_bounds[0]),
+                f64::from(clip_bounds[1]),
+                f64::from(clip_bounds[0] + clip_bounds[2]),
+                f64::from(clip_bounds[1] + clip_bounds[3]),
+            );
+            let mut reentry_scene = Scene::new();
+            let result = self.paint_node_inner(
+                &mut reentry_scene,
+                layout,
+                node,
+                states,
+                theme,
+                assets,
+                state_context,
+                parent_x,
+                parent_y,
+                canvas,
+            );
+            if let Err(error) = &result {
+                return Err(error.clone());
+            }
+            scene.push_layer(
+                Fill::NonZero,
+                vello::peniko::BlendMode::default(),
+                alpha,
+                Affine::IDENTITY,
+                &clip_rect,
+            );
+            scene.append(&reentry_scene, Some(Affine::IDENTITY));
+            scene.pop_layer();
+            self.paint_depth -= 1;
+            return result;
+        }
+        let result = self.paint_node_inner(
+            scene,
+            layout,
+            node,
+            states,
+            theme,
+            assets,
+            state_context,
+            parent_x,
+            parent_y,
+            canvas,
+        );
+        self.paint_depth -= 1;
+        result
+    }
+
+    fn paint_node_inner(
         &mut self,
         scene: &mut Scene,
         layout: &LayoutTree,
@@ -338,7 +423,7 @@ impl WidgetRenderer {
             // subtree follows the hover tween, matching the standalone Scale API.
             let mut card_scene = Scene::new();
             self.paint_node_uncached(
-                &mut card_scene,
+                &mut card_scene, // card hover scale must not double-wrap reentry alpha; uncached is correct here
                 layout,
                 node,
                 states,
@@ -363,6 +448,8 @@ impl WidgetRenderer {
             || self.accessibility_enabled
             || !self.cacheable_scene_paths.contains(&node.identity)
         {
+            // Paint bypassing the scene cache entirely; the outer paint_node
+            // wrapper still applies presence re-entry fades around this body.
             return self.paint_node_uncached(
                 scene,
                 layout,
@@ -458,6 +545,25 @@ impl WidgetRenderer {
         }
         self.node_scene_recency
             .insert(path.clone(), self.node_scene_clock);
+    }
+
+    /// Absolute layout bounds for a node, same accumulation rule as the
+    /// viewport culling pass. Used for presence re-entry clip rects.
+    fn layout_node_absolute(
+        &self,
+        layout: &LayoutTree,
+        node: &ViewNode,
+        parent_x: f32,
+        parent_y: f32,
+    ) -> Option<[f32; 4]> {
+        let layout_node = *self.layout_nodes.get(&node.id)?;
+        let bounds = layout.layout(layout_node).ok()?;
+        Some([
+            parent_x + bounds.location.x,
+            parent_y + bounds.location.y,
+            bounds.size.width,
+            bounds.size.height,
+        ])
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -128,6 +128,7 @@ impl WidgetRenderer {
         // presence ghost can be painted once per frame until it fades out.
         self.prune_presence_records();
         self.detect_presence_residues(tree);
+        self.reconcile_reentry_records(tree);
 
         // Renderer entry points are public and can receive trees without going
         // through the app runtime. Validate changed snapshots before recursive
@@ -244,6 +245,18 @@ impl WidgetRenderer {
         );
         self.cacheable_scene_paths =
             collect_cacheable_scene_paths(&tree.root, &self.virtual_ranges);
+        // Nodes re-entering from a presence ghost are animating paint-time
+        // opacity; their subtrees — and any ancestor that would replay that
+        // subtree from the scene cache — must be excluded from scene reuse
+        // until the fade settles.
+        if !self.reentry_records.is_empty() {
+            let reentry = self.reentry_records.keys().cloned().collect::<Vec<_>>();
+            self.cacheable_scene_paths.retain(|path| {
+                !reentry.iter().any(|reentry_path| {
+                    path.is_ancestor_of(reentry_path) || reentry_path.is_ancestor_of(path)
+                })
+            });
+        }
         // Cell leaves register focus geometry during paint. Reusing their
         // cached scene would skip the live cell-level focus metadata.
         self.cacheable_scene_paths

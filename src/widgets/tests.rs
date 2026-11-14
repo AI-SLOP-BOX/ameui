@@ -3823,6 +3823,105 @@ fn presence_residues_keep_vastly_removed_subtree_until_fade() {
 }
 
 #[test]
+fn reentering_subtree_fades_in_from_ghost_appearance() {
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 200,
+    };
+    let build_tree = |visible: bool| {
+        View::If {
+            condition: visible,
+            then_view: Box::new(View::Text("Ghost".to_owned())),
+            else_view: None,
+        }
+        .build()
+        .expect("if builds")
+        .tree
+    };
+
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_presence_enabled(true);
+
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+
+    let tree_with = build_tree(true);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_with,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("first frame draws");
+
+    // Exit at base+16ms.
+    renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(16)));
+    let tree_without = build_tree(false);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_without,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("exit frame draws");
+    assert_eq!(renderer.presence_records.len(), 1);
+
+    // Re-enter at base+80ms — the ghost is mid-fade (alpha ≈ 0.4-0.6).
+    renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(80)));
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_with,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("reentry frame draws");
+    assert_eq!(
+        renderer.presence_records.len(),
+        0,
+        "mid-fade re-entry consumes the ghost"
+    );
+    assert_eq!(
+        renderer.reentry_records.len(),
+        1,
+        "ghost promoted into re-entry fade"
+    );
+
+    // The re-entry alpha is strictly below 1 while the fade runs...
+    let alpha = renderer.reentry_alpha(&tree_with.root.children[0].identity);
+    assert!(alpha.is_some(), "re-entry record should expose alpha");
+    assert!(alpha.unwrap() < 1.0);
+
+    // ...and fully clears after the 220ms re-entry window.
+    renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(80 + 240)));
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_with,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("post-reentry frame draws");
+    assert_eq!(
+        renderer.reentry_records.len(),
+        0,
+        "re-entry fade completes and unmounts the fade state"
+    );
+}
+
+#[test]
 fn horizontal_virtual_list_builds_valid_tree_and_docs_widths() {
     let tree = View::horizontal_virtual_list_windowed(
         320,

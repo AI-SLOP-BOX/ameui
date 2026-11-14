@@ -906,6 +906,8 @@ pub struct WidgetRenderer {
     /// Exit/presence retention state (REQ-357 phase 1); None when not enabled.
     presence_enabled: bool,
     presence_records: Vec<crate::widgets::presence::PresenceRecord>,
+    /// REQ-357 phase 2: re-entered nodes fading back in, keyed by NodePath.
+    reentry_records: HashMap<crate::view::NodePath, crate::widgets::presence::ReentryRecord>,
     last_painted_scale_bits: Option<u32>,
     last_painted_theme: Option<Theme>,
     svg_rasterizer: SvgRasterizer,
@@ -930,6 +932,8 @@ pub struct WidgetRenderer {
     retained_scene_hits: usize,
     asset_only_invalidation: bool,
     preserve_interaction_metadata: bool,
+    /// Recursion depth guard against pathological trees; incremented in paint_node
+    paint_depth: u32,
     last_scroll_event: Option<Instant>,
     scroll_axis_lock: Option<ScrollAxisLock>,
 

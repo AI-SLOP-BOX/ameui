@@ -21,6 +21,15 @@ pub(crate) struct PresenceRecord {
     pub(crate) easing: crate::view::Easing,
 }
 
+/// One re-entering subtree kept fading in from its ghost's appearance.
+#[derive(Clone)]
+pub(crate) struct ReentryRecord {
+    pub(crate) start_alpha: f32,
+    pub(crate) started: Instant,
+    pub(crate) duration: std::time::Duration,
+    pub(crate) easing: crate::view::Easing,
+}
+
 impl WidgetRenderer {
     /// Opt in to exit retention. Defaults to off; hosts call this to enable
     /// the exit/presence behavior.
@@ -146,6 +155,58 @@ impl WidgetRenderer {
                 duration: PRESENCE_DURATION,
                 easing: crate::view::Easing::EaseOutCubic,
             });
+        }
+    }
+
+    /// Promote presence ghosts whose root path reappeared in the current
+    /// tree into re-entry records. The re-mounted node paints through its
+    /// own fade-in layer, so it starts from the ghost's current appearance
+    /// instead of popping in fully opaque (REQ-357 phase 2).
+    ///
+    /// Called between residue detection and paint. A re-entered node's own
+    /// opacity/state is left untouched; the fade is a separate paint-time
+    /// layer keyed by the same path.
+    pub(crate) fn reconcile_reentry_records(&mut self, current: &ViewTree) {
+        if self.presence_records.is_empty() {
+            return;
+        }
+        let now = self.animation_now();
+        let current_paths = {
+            let mut set = HashSet::new();
+            Self::collect_tree_paths(&current.root, &mut set);
+            set
+        };
+        let mut promoted: Vec<PresenceRecord> = Vec::new();
+        let mut retained: Vec<PresenceRecord> = Vec::with_capacity(self.presence_records.len());
+        for record in std::mem::take(&mut self.presence_records) {
+            if current_paths.contains(&record.subtree.identity) {
+                promoted.push(record);
+            } else {
+                retained.push(record);
+            }
+        }
+        self.presence_records = retained;
+        for record in promoted {
+            let progress = (now.saturating_duration_since(record.started).as_secs_f32()
+                / record.duration.as_secs_f32())
+            .clamp(0.0, 1.0);
+            let exit_alpha = (1.0 - record.easing.sample_progress(progress)).clamp(0.0, 1.0);
+            if exit_alpha >= 1.0 {
+                // Fully opaque ghost re-entering: nothing to carry.
+                continue;
+            }
+            // RE-entry records decay back to full opacity over the same
+            // duration window, preserving the easing's mirror shape so the
+            // two transitions meet at the midpoint smoothly.
+            self.reentry_records.insert(
+                record.subtree.identity.clone(),
+                ReentryRecord {
+                    start_alpha: exit_alpha,
+                    started: now,
+                    duration: std::time::Duration::from_millis(220),
+                    easing: crate::view::Easing::EaseOutCubic,
+                },
+            );
         }
     }
 
@@ -277,5 +338,48 @@ impl WidgetRenderer {
         self.hover_action_bounds = saved_hover_actions;
         self.button_bounds = saved_button_bounds;
         painted_any
+    }
+
+    /// Paint-time alpha for a re-entered node, advancing the record. Returns
+    /// `None` once the fade completes (or if this identity was never
+    /// re-entered) — the caller paints fully opaque.
+    pub(crate) fn reentry_alpha(&mut self, identity: &crate::view::NodePath) -> Option<f32> {
+        if std::env::var_os("AME_REENTRY_DEBUG").is_some() {
+            eprintln!(
+                "reentry_alpha called for {:?}; records={}; now={}",
+                identity,
+                self.reentry_records.len(),
+                self.animation_time_override
+                    .map(|t| format!("{:?}", t))
+                    .unwrap_or("wall".to_owned())
+            );
+        }
+        let now = self.animation_now();
+        let record = self.reentry_records.get_mut(identity)?;
+        let elapsed = now.saturating_duration_since(record.started);
+        if std::env::var_os("AME_REENTRY_DEBUG").is_some() {
+            eprintln!(
+                "  elapsed={}ms duration={}ms",
+                elapsed.as_millis(),
+                record.duration.as_millis()
+            );
+        }
+        let progress = if record.duration.is_zero() {
+            1.0
+        } else {
+            (elapsed.as_secs_f32() / record.duration.as_secs_f32()).clamp(0.0, 1.0)
+        };
+        let eased = record.easing.sample_progress(progress);
+        let alpha = record.start_alpha + (1.0 - record.start_alpha) * eased;
+        if progress >= 1.0 || alpha >= 1.0 {
+            self.reentry_records.remove(identity);
+            return None;
+        }
+        Some(alpha)
+    }
+
+    /// Whether any re-entry fade is in progress (hosts keep frames scheduled).
+    pub(crate) fn reentry_records_active(&self) -> bool {
+        !self.reentry_records.is_empty()
     }
 }

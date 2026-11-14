@@ -207,6 +207,7 @@ impl WidgetRenderer {
 
     pub(crate) fn has_active_animations(&self) -> bool {
         self.presence_records_active()
+            || self.reentry_records_active()
             || (!self.reduced_motion && self.active_animated_images)
             || self
                 .split_pane_tweens
