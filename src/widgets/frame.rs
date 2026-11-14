@@ -604,6 +604,7 @@ impl WidgetRenderer {
         }
         let profile_layout = Instant::now();
         let shell_box = layout.layout(shell)?;
+        self.update_layout_motion(&layout, &tree, shell_box)?;
         let mut widget_scene = Scene::new();
         self.paint_node(
             &mut widget_scene,

@@ -478,6 +478,8 @@ pub(crate) use cache::*;
 pub(crate) mod animation_sampling;
 #[path = "widgets/inspector_helpers.rs"]
 pub(crate) mod inspector_helpers;
+#[path = "widgets/layout_motion.rs"]
+pub(crate) mod layout_motion;
 pub(crate) use inspector_helpers::*;
 #[path = "widgets/inspector_overlay.rs"]
 pub(crate) mod inspector_overlay;
@@ -594,6 +596,9 @@ pub struct WidgetRenderer {
     opacity_tweens: HashMap<crate::view::NodePath, OpacityTween>,
     scale_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
     frame_tweens: HashMap<crate::view::NodePath, FrameTween>,
+    layout_motion_tweens: HashMap<crate::view::NodePath, layout_motion::LayoutMotionTween>,
+    previous_layout_bounds: HashMap<crate::view::NodePath, [f32; 4]>,
+    layout_motion_enabled: bool,
     drag_source_bounds: Vec<DragSourceBounds>,
     drop_target_bounds: Vec<DropTargetBounds>,
     pending_pointer_drag: Option<PendingPointerDrag>,

@@ -395,8 +395,9 @@ impl WidgetRenderer {
         }
         let profile_layout = Instant::now();
         let shell_box = layout.layout(shell)?;
-        let mut widget_scene = Scene::new();
         let top_offset = if self.full_bleed { 0.0 } else { 28.0 };
+        self.update_layout_motion(&layout, tree, shell_box, top_offset)?;
+        let mut widget_scene = Scene::new();
         self.paint_node(
             &mut widget_scene,
             &layout,

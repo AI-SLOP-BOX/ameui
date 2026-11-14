@@ -91,10 +91,16 @@ impl WidgetRenderer {
         theme: &Theme,
         assets: &AssetStore,
         state_context: &StateContext,
-        parent_x: f32,
-        parent_y: f32,
+        mut parent_x: f32,
+        mut parent_y: f32,
         canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<(), String> {
+        // REQ-358 layout-move interpolation. The node paints at an eased
+        // position between its laid-out back pinned position and where it
+        // drew last frame. Layout stays final; only paint shifts.
+        let (motion_x, motion_y) = self.layout_motion_offset(&node.identity);
+        parent_x += motion_x;
+        parent_y += motion_y;
         // Viewport culling: a subtree whose layout box sits entirely outside
         // the visible viewport (plus a margin for shadows and glow) paints
         // nothing and cannot be interacted with, so skip the whole walk. Long

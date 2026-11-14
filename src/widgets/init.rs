@@ -95,6 +95,9 @@ impl Default for WidgetRenderer {
             opacity_tweens: HashMap::new(),
             scale_tweens: HashMap::new(),
             frame_tweens: HashMap::new(),
+            layout_motion_tweens: HashMap::new(),
+            previous_layout_bounds: HashMap::new(),
+            layout_motion_enabled: false,
             drag_source_bounds: Vec::new(),
             drop_target_bounds: Vec::new(),
             pending_pointer_drag: None,
@@ -244,12 +247,32 @@ impl WidgetRenderer {
     pub fn set_reduced_motion(&mut self, enabled: bool) {
         if self.reduced_motion != enabled {
             self.reduced_motion = enabled;
+            if enabled {
+                self.layout_motion_tweens.clear();
+            }
             self.invalidate_paint_cache();
         }
     }
     /// Whether reduced motion is honoured.
     pub fn reduced_motion(&self) -> bool {
         self.reduced_motion
+    }
+
+    /// Opt in to REQ-358's rect interpolation: retained-node position changes
+    /// between consecutive draws ease in over a short interval rather than
+    /// snap. Layout always resolves to the final configuration; the tween
+    /// only offsets paint traversal. Hit-testing, clips and layout remain
+    /// anchored to the final rectangle. Exit (REQ-357) is not implemented;
+    /// disappearing nodes vanish immediately. Defaults to off.
+    pub fn set_layout_motion_interpolation(&mut self, enabled: bool) {
+        if self.layout_motion_enabled != enabled {
+            self.layout_motion_enabled = enabled;
+            self.invalidate_paint_cache();
+        }
+    }
+    /// Whether layout-motion interpolation is on.
+    pub fn layout_motion_interpolation(&self) -> bool {
+        self.layout_motion_enabled
     }
 
     pub(crate) fn take_followup_redraw_request(&mut self) -> bool {

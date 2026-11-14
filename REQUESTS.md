@@ -425,3 +425,22 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ examples/divider_thickness.ame（amec check passed）、`DividerThickDemo` / `DividerInvalid` 単体テストも green。
 - ✅ Linux CI: CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK (362 passed Linux; 366 macOS)。
 - 達成: 「Section separators」要求を除いて全部。FYI「響応的な水平行区切り」もついに complete。
+
+## 2026-11-14 追加：REQ-358 phase J — NodePath layout-motion interpolation (Phase 1, opt-in)
+
+- ✅ **新 `set_layout_motion_interpolation`（`WidgetRenderer::layout_motion_interpolation`）** — landscape:
+  ノードのretained layout boxが前フレームと比較して1px以上移動した場合、描画位置を200ms EaseOutCubicで
+  新しいレイアウトへ向かって補間する。`ViewTree`表現とレイアウト自体は最終値のまま、paint traversal のx/yのみが
+  補間される。
+- 文書化された契約（module comment `src/widgets/layout_motion.rs`）:
+  - 位置 (x, y) のみ補間; 幅/高さの変更はsnap。
+  - 挿入 (previous bounds 不在) はsnap; 削除は即時。REQ-357 exitはまだ未実装。
+  - 並べ替え（ForEach keys）は animate; `.ame` のGrid/Wrap family でも StableKey path がそのまま動く。
+  - Hit test / clip / accessibility は全て最終レイアウトで動作（補間期間は "先行フレーム間にクリックが成立" しない）。
+  - 既定値 OFF; 既存パスに影響なし。`Reduced motion` 宣言がTRUEの場合、tweensは即座にクリアされて
+    has_active_animationsはfalseを返す。
+- 新規テスト: `widgets::tests::layout_motion_interpolation_offsets_reordered_foreach_children` — elementの並べ替えで
+  Root to final layoutへの補間が発生すること、reduced_motionでwinded downがクリアされることを検証。
+- 未実装: 親transform/scale下での子位置継承、animationの相殺との同期(現行animated_frameなどと重ねて適用可能だが、
+  同一ノードのframe tweenとx/y tweenが独立に走る), `.ame`側で無効化するオプション、`amec preview --layout-motion` CLI。
+- Linux CI検証予定: 次の push で CHECK / EXAMPLES / PYTHON / UNIT TEST を確認。

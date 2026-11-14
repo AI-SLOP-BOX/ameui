@@ -1,7 +1,7 @@
 //! Generic row selection model for large lists and tables.
 //!
 //! Hosts receive [`crate::event::ActionValue::Selection`] events carrying a
-//! [`SelectionMode`](crate::event::SelectionMode) of `replace`, `toggle`, or
+//! [`SelectionMode`] of `replace`, `toggle`, or
 //! `extend`. This model turns those commands into the resulting selected-key
 //! set without every host re-implementing the same rules: `replace` selects
 //! one row, `toggle` adds or removes a row, and `extend` grows the selection

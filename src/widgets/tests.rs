@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     app::StateContext,
-    view::{TableColumn, TextAreaView, TextFieldView, View},
+    view::{StableKey, TableColumn, TextAreaView, TextFieldView, View},
 };
 
 fn focused_editor(value: &str, cursor: usize, anchor: usize) -> (WidgetRenderer, ViewId) {
@@ -3583,6 +3583,125 @@ fn reduced_motion_collapses_all_sample_paths_to_their_targets() {
     );
     renderer.set_reduced_motion(false);
     assert!(!renderer.reduced_motion());
+}
+
+#[test]
+fn layout_motion_interpolation_offsets_reordered_foreach_children() {
+    let viewport = crate::app::Viewport {
+        width: 200,
+        height: 100,
+    };
+    let tree1 = View::ForEach(vec![
+        (StableKey::from(10), View::Text("A".to_owned())),
+        (StableKey::from(11), View::Text("B".to_owned())),
+    ])
+    .build()
+    .expect("tree1 builds")
+    .tree;
+    let tree2 = View::ForEach(vec![
+        (StableKey::from(11), View::Text("B".to_owned())),
+        (StableKey::from(10), View::Text("A".to_owned())),
+    ])
+    .build()
+    .expect("tree2 builds")
+    .tree;
+
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_layout_motion_interpolation(true);
+    assert!(renderer.layout_motion_interpolation());
+
+    // First frame: baseline bounds for stable keys 10 and 11.
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree1,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("first draw succeeds");
+
+    let key10_path = crate::view::NodePath::default().child_key(StableKey::from(10));
+    let key11_path = crate::view::NodePath::default().child_key(StableKey::from(11));
+    let bounds_of = |renderer: &WidgetRenderer, tree: &crate::view::ViewTree, id| {
+        tree.root
+            .children
+            .iter()
+            .find(|child| child.identity == id)
+            .and_then(|child| renderer.layout_bounds(child.id))
+    };
+
+    let first_10 =
+        bounds_of(&renderer, &tree1, key10_path.clone()).expect("key 10 bounds after first frame");
+    let first_11 =
+        bounds_of(&renderer, &tree1, key11_path.clone()).expect("key 11 bounds after first frame");
+    assert!(first_10 != first_11, "rows start stacked");
+
+    // Second frame: swap rows, key 10 now occupies key 11's slot.
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree2,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("second draw succeeds");
+
+    let second_10 =
+        bounds_of(&renderer, &tree2, key10_path.clone()).expect("key 10 bounds after second frame");
+
+    // The tween map holds an entry for the node that visibly moved.
+    eprintln!(
+        "first_10={:?} first_11={:?} second_10={:?}",
+        first_10, first_11, second_10
+    );
+    eprintln!(
+        "tweens keys: {:?}",
+        renderer.layout_motion_tweens.keys().collect::<Vec<_>>()
+    );
+    assert!(
+        renderer.layout_motion_tweens.contains_key(&key10_path),
+        "key 10 must have a tween, got tweens = {:?}",
+        renderer.layout_motion_tweens.keys().collect::<Vec<_>>()
+    );
+    let tween = renderer
+        .layout_motion_tweens
+        .get(&key10_path)
+        .expect("tween present");
+    let (offset_x, offset_y) = (tween.start_offset[0], tween.start_offset[1]);
+    let expected_dy = first_10[1] - second_10[1];
+    let expected_dx = first_10[0] - second_10[0];
+    assert!(
+        (offset_y - expected_dy).abs() < 0.5,
+        "tween must cover vertical displacement"
+    );
+    assert!(
+        (offset_x - expected_dx).abs() < 0.5,
+        "tween must cover horizontal displacement"
+    );
+
+    // Reduced motion suppresses the tween and reports a settled pipeline.
+    renderer.set_reduced_motion(true);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree1,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("third draw succeeds");
+    assert_eq!(
+        renderer.layout_motion_tweens.len(),
+        0,
+        "reduced_motion removes tweens"
+    );
 }
 
 #[test]

@@ -58,7 +58,7 @@ pub struct WindowRuntimeConfig {
 /// One command in an operating-system menu bar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NativeMenuItem {
-    /// Stable identifier returned to [`App::on_native_menu_action`].
+    /// Stable identifier returned to [`crate::app::App::on_native_menu_action`].
     pub id: String,
     /// Visible command label.
     pub label: String,
@@ -155,7 +155,7 @@ impl NativeMenu {
 /// One command shown in a system-tray context menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TrayMenuItem {
-    /// Stable identifier passed to [`App::on_tray_menu_action`].
+    /// Stable identifier passed to [`crate::app::App::on_tray_menu_action`].
     pub id: String,
     /// Visible command label.
     pub label: String,

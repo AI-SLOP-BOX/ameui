@@ -21,7 +21,7 @@ impl TimelineMarker {
 
 /// Time axis presentation mode for a timeline: standard real time in seconds (M:SS),
 /// musical beats/bars driven by BPM, or pure beats domain where all quantities
-/// (playhead, duration, zoom [px/beat], offset [beats], markers, loop/selection)
+/// (playhead, duration, zoom \[px/beat\], offset \[beats\], markers, loop/selection)
 /// are in musical beat space independent of tempo changes.
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 #[serde(tag = "type")]

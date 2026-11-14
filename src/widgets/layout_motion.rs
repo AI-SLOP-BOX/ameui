@@ -1,0 +1,146 @@
+//! Opt-in interpolation of layout moves.
+//!
+//! When the renderer paints the tree, any node whose retained layout box
+//! shifted between frames participates in a short `LayoutMotionTween` that
+//! eases the rectangle from its previous position toward the current one.
+//! Layout itself is recomputed to the final configuration immediately; the
+//! tween only offsets the paint traversal (`x`/`y`), never the layout tree,
+//! clip bounds, or hit-testing geometry. Nodes appearing in this frame are
+//! unaffected, and nodes that disappeared stop participating entirely.
+
+use super::*;
+
+/// One entry per node whose drawn position trails its laid-out position.
+pub(crate) struct LayoutMotionTween {
+    /// Distance this frame's painted position should start from, in
+    /// logical pixels. Decays to zero at `duration`.
+    pub(crate) start_offset: [f32; 2],
+    pub(crate) started: Instant,
+    pub(crate) duration: std::time::Duration,
+    pub(crate) easing: crate::view::Easing,
+}
+
+impl LayoutMotionTween {
+    /// Returns the interpolated residual offset, decaying `start_offset` toward
+    /// zero as the tween's progress approaches 1. The second return value is
+    /// `true` when the tween is finished and should be dropped.
+    fn sample(&self, now: Instant) -> ([f32; 2], bool) {
+        let elapsed = now.saturating_duration_since(self.started);
+        let progress = if self.duration.is_zero() {
+            1.0
+        } else {
+            (elapsed.as_secs_f32() / self.duration.as_secs_f32()).clamp(0.0, 1.0)
+        };
+        let eased = self.easing.sample_progress(progress);
+        let residual = [
+            self.start_offset[0] * (1.0 - eased),
+            self.start_offset[1] * (1.0 - eased),
+        ];
+        (residual, progress >= 1.0)
+    }
+}
+
+impl WidgetRenderer {
+    pub(super) fn collect_layout_bounds(
+        &mut self,
+        layout: &LayoutTree,
+        node: &crate::view::ViewNode,
+        parent_x: f32,
+        parent_y: f32,
+        into: &mut std::collections::HashMap<crate::view::NodePath, [f32; 4]>,
+    ) -> Result<(), String> {
+        // Like paint_node, locations are accumulated top-down. Using the same
+        // coordinate chain keeps equality checks stable across frames even
+        // when ancestors translate.
+        let layout_node = *self
+            .layout_nodes
+            .get(&node.id)
+            .ok_or_else(|| format!("missing layout node for id {}", node.id.0))?;
+        let bounds = layout.layout(layout_node)?;
+        let x = parent_x + bounds.location.x;
+        let y = parent_y + bounds.location.y;
+        into.insert(
+            node.identity.clone(),
+            [x, y, bounds.size.width, bounds.size.height],
+        );
+        for child in &node.children {
+            self.collect_layout_bounds(layout, child, x, y, into)?;
+        }
+        Ok(())
+    }
+
+    /// Call after the taffy layout pass when the layout tree is known intact.
+    /// Computes the absolute bounds map for this frame and creates tweens for
+    /// nodes that moved since the previous draw. Clears tweens whose node is
+    /// gone from the tree and stamps the current map for the next frame.
+    pub(crate) fn update_layout_motion(
+        &mut self,
+        layout: &LayoutTree,
+        tree: &crate::view::ViewTree,
+        shell_box: crate::layout::LayoutBox,
+        top_offset: f32,
+    ) -> Result<(), String> {
+        if !self.layout_motion_enabled {
+            // Keep the bookkeeping empty so a host that enables interpolation
+            // later does not spring-animate stale deltas from before.
+            self.previous_layout_bounds.clear();
+            return Ok(());
+        }
+        let origin_x = shell_box.location.x;
+        let origin_y = shell_box.location.y + top_offset;
+        let mut current = std::collections::HashMap::new();
+        self.collect_layout_bounds(layout, &tree.root, origin_x, origin_y, &mut current)?;
+        if std::env::var_os("AME_LAYOUT_MOTION_DEBUG").is_some() {
+            for (identity, rect) in &current {
+                eprintln!("motion-current {identity:?} -> {rect:?}");
+            }
+            for (identity, rect) in &self.previous_layout_bounds {
+                eprintln!("motion-previous {identity:?} -> {rect:?}");
+            }
+        }
+        const MIN_DELTA_PX: f32 = 1.0;
+        let now = self.animation_now();
+        if !self.reduced_motion {
+            for (identity, rect) in &current {
+                let Some(previous) = self.previous_layout_bounds.get(identity) else {
+                    continue;
+                };
+                let dx = previous[0] - rect[0];
+                let dy = previous[1] - rect[1];
+                if dx.abs() > MIN_DELTA_PX || dy.abs() > MIN_DELTA_PX {
+                    self.layout_motion_tweens.insert(
+                        identity.clone(),
+                        LayoutMotionTween {
+                            start_offset: [dx, dy],
+                            started: now,
+                            duration: std::time::Duration::from_millis(200),
+                            easing: crate::view::Easing::EaseOutCubic,
+                        },
+                    );
+                }
+            }
+        }
+        self.layout_motion_tweens
+            .retain(|identity, _| current.contains_key(identity));
+        self.previous_layout_bounds = current;
+        Ok(())
+    }
+
+    /// Position offset for the current frame's interpolated paint rect, or
+    /// (0, 0) when nothing is animating for this node. Finished tweens are
+    /// removed as they finish.
+    pub(crate) fn layout_motion_offset(&mut self, identity: &crate::view::NodePath) -> (f32, f32) {
+        if !self.layout_motion_enabled || self.reduced_motion {
+            return (0.0, 0.0);
+        }
+        let Some(tween) = self.layout_motion_tweens.get(identity) else {
+            return (0.0, 0.0);
+        };
+        let (offset, done) = tween.sample(self.animation_now());
+        if done {
+            self.layout_motion_tweens.remove(identity);
+            return (0.0, 0.0);
+        }
+        (offset[0], offset[1])
+    }
+}
