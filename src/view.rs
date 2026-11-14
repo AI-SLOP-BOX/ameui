@@ -476,6 +476,7 @@ pub enum View {
     },
     Button(ButtonView),
     Checkbox(CheckboxView),
+    Switch(SwitchView),
     TextField(TextFieldView),
     TextArea(TextAreaView),
 }

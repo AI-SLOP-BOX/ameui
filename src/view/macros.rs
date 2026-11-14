@@ -224,9 +224,19 @@ animation: None,
             $crate::view::CheckboxView::new($label, $checked).disabled($disabled)
         ))
     };
+    (Switch($label:expr, $checked:expr) . disabled ($disabled:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Switch(
+            $crate::view::SwitchView::new($label, $checked).disabled($disabled)
+        ))
+    };
     (Checkbox($label:expr, $checked:expr)) => {
         $crate::state::track_view(|| $crate::view::View::Checkbox(
             $crate::view::CheckboxView::new($label, $checked)
+        ))
+    };
+    (Switch($label:expr, $checked:expr)) => {
+        $crate::state::track_view(|| $crate::view::View::Switch(
+            $crate::view::SwitchView::new($label, $checked)
         ))
     };
     (ProgressBar($value:expr)) => {
@@ -480,9 +490,19 @@ animation: None,
             $crate::view::CheckboxView::new($label, $checked).disabled($disabled).action_id($action_id).on_toggle($($action)*)
         )),] ; $($rest)*)
     };
+    (@children [$($built:expr,)*] ; Switch($label:expr, $checked:expr) . disabled ($disabled:expr) . action_id ($action_id:expr) . on_toggle ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Switch(
+            $crate::view::SwitchView::new($label, $checked).disabled($disabled).action_id($action_id).on_toggle($($action)*)
+        )),] ; $($rest)*)
+    };
     (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) . disabled ($disabled:expr) . action_id ($action_id:expr) $($rest:tt)*) => {
         $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Checkbox(
             $crate::view::CheckboxView::new($label, $checked).disabled($disabled).action_id($action_id)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Switch($label:expr, $checked:expr) . disabled ($disabled:expr) . action_id ($action_id:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Switch(
+            $crate::view::SwitchView::new($label, $checked).disabled($disabled).action_id($action_id)
         )),] ; $($rest)*)
     };
     (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) . disabled ($disabled:expr) . on_toggle ($($action:tt)*) $($rest:tt)*) => {
@@ -490,9 +510,19 @@ animation: None,
             $crate::view::CheckboxView::new($label, $checked).disabled($disabled).on_toggle($($action)*)
         )),] ; $($rest)*)
     };
+    (@children [$($built:expr,)*] ; Switch($label:expr, $checked:expr) . disabled ($disabled:expr) . on_toggle ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Switch(
+            $crate::view::SwitchView::new($label, $checked).disabled($disabled).on_toggle($($action)*)
+        )),] ; $($rest)*)
+    };
     (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) . disabled ($disabled:expr) $($rest:tt)*) => {
         $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Checkbox(
             $crate::view::CheckboxView::new($label, $checked).disabled($disabled)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Switch($label:expr, $checked:expr) . disabled ($disabled:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Switch(
+            $crate::view::SwitchView::new($label, $checked).disabled($disabled)
         )),] ; $($rest)*)
     };
     (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) . action_id ($action_id:expr) . on_toggle ($($action:tt)*) $($rest:tt)*) => {
@@ -500,9 +530,19 @@ animation: None,
             $crate::view::CheckboxView::new($label, $checked).action_id($action_id).on_toggle($($action)*)
         )),] ; $($rest)*)
     };
+    (@children [$($built:expr,)*] ; Switch($label:expr, $checked:expr) . action_id ($action_id:expr) . on_toggle ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Switch(
+            $crate::view::SwitchView::new($label, $checked).action_id($action_id).on_toggle($($action)*)
+        )),] ; $($rest)*)
+    };
     (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) . action_id ($action_id:expr) $($rest:tt)*) => {
         $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Checkbox(
             $crate::view::CheckboxView::new($label, $checked).action_id($action_id)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Switch($label:expr, $checked:expr) . action_id ($action_id:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Switch(
+            $crate::view::SwitchView::new($label, $checked).action_id($action_id)
         )),] ; $($rest)*)
     };
     (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) . on_toggle ($($action:tt)*) $($rest:tt)*) => {
@@ -510,9 +550,19 @@ animation: None,
             $crate::view::CheckboxView::new($label, $checked).on_toggle($($action)*)
         )),] ; $($rest)*)
     };
+    (@children [$($built:expr,)*] ; Switch($label:expr, $checked:expr) . on_toggle ($($action:tt)*) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Switch(
+            $crate::view::SwitchView::new($label, $checked).on_toggle($($action)*)
+        )),] ; $($rest)*)
+    };
     (@children [$($built:expr,)*] ; Checkbox($label:expr, $checked:expr) $($rest:tt)*) => {
         $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Checkbox(
             $crate::view::CheckboxView::new($label, $checked)
+        )),] ; $($rest)*)
+    };
+    (@children [$($built:expr,)*] ; Switch($label:expr, $checked:expr) $($rest:tt)*) => {
+        $crate::view!(@children [$($built,)* $crate::state::track_view(|| $crate::view::View::Switch(
+            $crate::view::SwitchView::new($label, $checked)
         )),] ; $($rest)*)
     };
     (@children [$($built:expr,)*] ; Button($($label:tt)*) . disabled ($disabled:expr) . on_press ($($action:tt)*) $($rest:tt)*) => {

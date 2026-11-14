@@ -104,6 +104,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::Button { .. } => "Button",
         ViewKind::SelectionItem { .. } => "SelectionItem",
         ViewKind::Checkbox { .. } => "Checkbox",
+        ViewKind::Switch { .. } => "Switch",
         ViewKind::TextField { .. } => "TextField",
         ViewKind::TextArea { .. } => "TextArea",
         ViewKind::TableColumnTrack { .. } => "TableColumnTrack",
@@ -132,6 +133,7 @@ pub(crate) fn inspector_node_label(node: &crate::view::ViewNode) -> String {
             | crate::view::ViewKind::TextWeighted { text, .. } => Some(text.as_str()),
             crate::view::ViewKind::Button { label, .. }
             | crate::view::ViewKind::Checkbox { label, .. } => Some(label.as_str()),
+            crate::view::ViewKind::Switch { label, .. } => Some(label.as_str()),
             crate::view::ViewKind::TextField { placeholder, .. }
             | crate::view::ViewKind::TextArea { placeholder, .. } => Some(placeholder.as_str()),
             crate::view::ViewKind::Select { selected, .. } => Some(selected.as_str()),

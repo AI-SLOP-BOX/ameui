@@ -544,6 +544,24 @@ impl WidgetRenderer {
                     parent_is_horizontal,
                 )
             }
+            ViewKind::Switch { label, .. } => {
+                let font_size = self.theme.body_font_size;
+                let (text_width, _) = self.measure_text(label, font_size);
+                self.upsert_layout_node(
+                    layout,
+                    node,
+                    FlexStyle {
+                        size: LayoutSize {
+                            width: length(text_width + 58.0),
+                            height: length(compact_control_height(font_size)),
+                        },
+                        flex_shrink: 0.0,
+                        ..Default::default()
+                    },
+                    &[],
+                    parent_is_horizontal,
+                )
+            }
             ViewKind::TextField { .. } => {
                 // Share Select and Checkbox's compact line-box height so a
                 // settings row does not grow just because it contains an input.

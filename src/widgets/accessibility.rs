@@ -203,6 +203,7 @@ pub(super) fn append_accessibility_nodes(
             | ViewKind::Markdown { .. } => Role::Label,
             ViewKind::Button { .. } => Role::Button,
             ViewKind::Checkbox { .. } => Role::CheckBox,
+            ViewKind::Switch { .. } => Role::Switch,
             ViewKind::TextField { password: true, .. } => Role::PasswordInput,
             ViewKind::TextField { .. } => Role::TextInput,
             ViewKind::TextArea { .. } => Role::MultilineTextInput,
@@ -328,7 +329,9 @@ pub(super) fn append_accessibility_nodes(
         | ViewKind::TextSized { text, .. }
         | ViewKind::TextWeighted { text, .. } => Some(text.clone()),
         ViewKind::Markdown { spans } => Some(markdown_plain_text(spans)),
-        ViewKind::Button { label, .. } | ViewKind::Checkbox { label, .. } => Some(label.clone()),
+        ViewKind::Button { label, .. }
+        | ViewKind::Checkbox { label, .. }
+        | ViewKind::Switch { label, .. } => Some(label.clone()),
         ViewKind::TextField { placeholder, .. } | ViewKind::TextArea { placeholder, .. } => {
             Some(placeholder.clone())
         }

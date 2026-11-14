@@ -709,6 +709,20 @@ pub(super) fn build_leaves(
                 Vec::new(),
             )
         }
+        View::Switch(mut switch) => {
+            if let Some(action) = switch.on_toggle.take() {
+                actions.checkbox_changes.insert(id, action);
+            }
+            (
+                ViewKind::Switch {
+                    label: switch.label,
+                    checked: switch.checked,
+                    disabled: switch.disabled,
+                    action_id: switch.action_id,
+                },
+                Vec::new(),
+            )
+        }
         View::TextField(mut field) => {
             if let Some(action) = field.on_change.take() {
                 actions.text_changes.insert(id, action);

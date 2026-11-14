@@ -19,6 +19,50 @@ pub fn TextArea(value: impl ToString, placeholder: impl Into<String>) -> TextAre
 }
 
 /// A controlled checkbox declaration. The current value remains in app state.
+/// Toggle switch — same semantics as [`CheckboxView`] rendered as a pill toggle.
+pub struct SwitchView {
+    pub(crate) label: String,
+    pub(crate) checked: bool,
+    pub(crate) disabled: bool,
+    pub(crate) action_id: Option<String>,
+    pub(crate) on_toggle: Option<Box<dyn FnMut(bool)>>,
+}
+
+impl SwitchView {
+    pub fn new(label: impl Into<String>, checked: bool) -> Self {
+        Self {
+            label: label.into(),
+            checked,
+            disabled: false,
+            action_id: None,
+            on_toggle: None,
+        }
+    }
+
+    pub fn on_toggle(mut self, action: impl FnMut(bool) + 'static) -> Self {
+        self.on_toggle = Some(Box::new(action));
+        self
+    }
+
+    pub fn action_id(mut self, action_id: impl Into<String>) -> Self {
+        self.action_id = Some(action_id.into());
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn checked(&self) -> bool {
+        self.checked
+    }
+
+    pub fn label(&self) -> &str {
+        &self.label
+    }
+}
+
 pub struct CheckboxView {
     pub(crate) label: String,
     pub(crate) checked: bool,

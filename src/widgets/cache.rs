@@ -20,7 +20,9 @@ impl WidgetRenderer {
                     active.insert(markdown_plain_text(spans));
                     active.insert(markdown_cache_signature(spans));
                 }
-                ViewKind::Button { label, .. } | ViewKind::Checkbox { label, .. } => {
+                ViewKind::Button { label, .. }
+                | ViewKind::Checkbox { label, .. }
+                | ViewKind::Switch { label, .. } => {
                     active.insert(label.clone());
                 }
                 ViewKind::Select { options, .. } => {

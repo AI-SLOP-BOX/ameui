@@ -47,6 +47,18 @@ fn checkbox_records_vector_box_and_checkmark_paint() {
 }
 
 #[test]
+fn switch_records_vector_track_and_knob_paint() {
+    let scene = render_control(View::Switch(crate::view::SwitchView::new("Enabled", true)));
+    assert_color_fills_and_geometry(&scene, "checked switch");
+}
+
+#[test]
+fn unchecked_switch_records_vector_track_and_knob_paint() {
+    let scene = render_control(View::Switch(crate::view::SwitchView::new("Enabled", false)));
+    assert_color_fills_and_geometry(&scene, "unchecked switch");
+}
+
+#[test]
 fn select_records_vector_surface_and_disclosure_arrow_paint() {
     let scene = render_control(View::Select(SelectView::new(
         "first",

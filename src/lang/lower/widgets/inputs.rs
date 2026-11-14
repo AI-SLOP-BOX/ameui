@@ -1,4 +1,5 @@
 use super::*;
+use crate::view::SwitchView;
 
 pub(super) fn lower_inputs(
     widget: &Widget,
@@ -231,6 +232,19 @@ pub(super) fn lower_inputs(
                     .indeterminate(indeterminate)
                     .action_id(action),
             )
+        }
+        Widget::Switch {
+            label,
+            binding,
+            action,
+        } => {
+            let value = states
+                .get(binding)
+                .ok_or_else(|| format!("unknown binding `{binding}`"))?;
+            let Value::Bool(value) = value else {
+                return Err(format!("Switch binding `{binding}` must be Bool"));
+            };
+            View::Switch(SwitchView::new(render_template(label, states)?, *value).action_id(action))
         }
         Widget::Rating {
             binding,

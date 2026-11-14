@@ -174,6 +174,20 @@ pub(super) fn validate_inputs(
                 register_host_action_type(action, AmeType::Bool, host_action_types)?;
             }
         }
+        Widget::Switch {
+            label,
+            binding,
+            action,
+        } => {
+            validate_control_value_path(binding, AmeType::Bool, "Switch", state_types, bindings)?;
+            validate_template(label, state_types)?;
+            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+                return Err(format!("Switch requires a declared host action `{action}`"));
+            }
+            if !is_implicit_binding_action(action) {
+                register_host_action_type(action, AmeType::Bool, host_action_types)?;
+            }
+        }
         Widget::Rating {
             binding,
             max,

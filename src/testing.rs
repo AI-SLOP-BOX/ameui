@@ -1672,9 +1672,11 @@ impl<A: App> UiTestHarness<A> {
                 };
                 match kind {
                     crate::view::ViewKind::Button { disabled: true, .. }
-                    | crate::view::ViewKind::Checkbox { disabled: true, .. } => Ok(false),
+                    | crate::view::ViewKind::Checkbox { disabled: true, .. }
+                    | crate::view::ViewKind::Switch { disabled: true, .. } => Ok(false),
                     crate::view::ViewKind::Button { .. }
-                    | crate::view::ViewKind::Checkbox { .. } => {
+                    | crate::view::ViewKind::Checkbox { .. }
+                    | crate::view::ViewKind::Switch { .. } => {
                         self.click(x, y)?;
                         Ok(true)
                     }

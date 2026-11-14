@@ -487,6 +487,11 @@ pub(crate) enum Widget {
         mixed: Option<Expr>,
         action: String,
     },
+    Switch {
+        label: String,
+        binding: String,
+        action: String,
+    },
     Rating {
         binding: String,
         max: u8,

@@ -706,6 +706,37 @@ impl Parser {
                     action,
                 })
             }
+            "Switch" => {
+                // Pill toggle: `Switch("Label", state.sync)` or with an action:
+                // `Switch("Label", state.sync, action: changed)`.
+                self.expect_symbol('(')?;
+                let label = self.take_string("switch label")?;
+                self.expect_symbol(',')?;
+                let binding = self.take_control_binding("Bool binding or row field")?;
+                let mut action = None;
+                if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("action")?;
+                    self.expect_symbol(':')?;
+                    let name = self.take_ident("switch change action")?;
+                    if name.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
+                        return Err(self.error_here(
+                            "action IDs with the `__ame_binding_update_` prefix are reserved",
+                        ));
+                    }
+                    action = Some(name);
+                }
+                let action = match action {
+                    Some(action) => action,
+                    None => self.take_control_action(&binding, "switch change action")?,
+                };
+                self.expect_symbol(')')?;
+                Ok(Widget::Switch {
+                    label,
+                    binding,
+                    action,
+                })
+            }
             "Rating" => {
                 self.expect_symbol('(')?;
                 let binding = self.take_control_binding("Int rating binding")?;

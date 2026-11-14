@@ -590,6 +590,14 @@ pub enum ViewKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action_id: Option<String>,
     },
+    Switch {
+        label: String,
+        checked: bool,
+        #[serde(default)]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
     TextField {
         value: String,
         placeholder: String,
