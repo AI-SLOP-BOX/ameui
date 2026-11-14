@@ -124,6 +124,11 @@ impl WidgetRenderer {
         state_context: &StateContext,
         canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<(), String> {
+        // Vanished subtree roots are detected before any work happens so the
+        // presence ghost can be painted once per frame until it fades out.
+        self.prune_presence_records();
+        self.detect_presence_residues(tree);
+
         // Renderer entry points are public and can receive trees without going
         // through the app runtime. Validate changed snapshots before recursive
         // layout/paint walks; the bounded iterative comparison also protects
@@ -492,6 +497,7 @@ impl WidgetRenderer {
         if profile {
             tail_started = Some(Instant::now());
         }
+        self.paint_presence_residues(scene, theme, states, assets, state_context, canvas);
         scene.append(&widget_scene, None);
         self.draw_pointer_drag_ghost(scene, viewport);
         self.cached_scene = widget_scene;

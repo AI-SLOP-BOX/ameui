@@ -80,7 +80,7 @@ impl WidgetRenderer {
         shell_box: crate::layout::LayoutBox,
         top_offset: f32,
     ) -> Result<(), String> {
-        if !self.layout_motion_enabled {
+        if !self.layout_motion_enabled && !self.presence_enabled {
             // Keep the bookkeeping empty so a host that enables interpolation
             // later does not spring-animate stale deltas from before.
             self.previous_layout_bounds.clear();
@@ -100,7 +100,7 @@ impl WidgetRenderer {
         }
         const MIN_DELTA_PX: f32 = 1.0;
         let now = self.animation_now();
-        if !self.reduced_motion {
+        if !self.reduced_motion && self.layout_motion_enabled {
             for (identity, rect) in &current {
                 let Some(previous) = self.previous_layout_bounds.get(identity) else {
                     continue;

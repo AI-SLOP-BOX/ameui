@@ -3705,6 +3705,124 @@ fn layout_motion_interpolation_offsets_reordered_foreach_children() {
 }
 
 #[test]
+fn presence_residues_keep_vastly_removed_subtree_until_fade() {
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 200,
+    };
+    let build_tree = |visible: bool| {
+        View::If {
+            condition: visible,
+            then_view: Box::new(View::Text("Ghost".to_owned())),
+            else_view: None,
+        }
+        .build()
+        .expect("if builds")
+        .tree
+    };
+
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_presence_enabled(true);
+    assert!(renderer.presence_enabled());
+
+    let tree_with = build_tree(true);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_with,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("first frame draws");
+    assert_eq!(renderer.presence_records.len(), 0);
+
+    // The branch vanishes. The ghost must be retained.
+    let tree_without = build_tree(false);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_without,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("second frame draws");
+    assert_eq!(renderer.presence_records.len(), 1);
+    assert_eq!(
+        renderer.presence_records[0].subtree.identity,
+        crate::view::NodePath::default().branch(crate::view::ConditionalBranch::Then)
+    );
+
+    // Interactive subtree ghosts: ghost painting does not panic.
+    let interactive_tree_with = View::If {
+        condition: true,
+        then_view: Box::new(View::HStack(vec![View::Button(
+            crate::view::ButtonView::new("Ghost button").action_id("ghost_action"),
+        )])),
+        else_view: None,
+    }
+    .build()
+    .expect("button branch builds")
+    .tree;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &interactive_tree_with,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("button branch draws");
+    let interactive_tree_without = View::If {
+        condition: false,
+        then_view: Box::new(View::HStack(vec![View::Button(
+            crate::view::ButtonView::new("Ghost button").action_id("ghost_action"),
+        )])),
+        else_view: None,
+    }
+    .build()
+    .expect("button branch builds")
+    .tree;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &interactive_tree_without,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("interactive ghost draws");
+    assert!(
+        renderer
+            .presence_records
+            .iter()
+            .any(|record| { matches!(record.subtree.kind, crate::view::ViewKind::HStack) })
+    );
+
+    // Past the 220 ms duration, the record must be dropped.
+    let later = std::time::Instant::now() + std::time::Duration::from_millis(400);
+    renderer.set_animation_time_override(Some(later));
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_without,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("final frame draws");
+    assert_eq!(renderer.presence_records.len(), 0);
+}
+
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()

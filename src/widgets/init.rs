@@ -95,6 +95,8 @@ impl Default for WidgetRenderer {
             opacity_tweens: HashMap::new(),
             scale_tweens: HashMap::new(),
             frame_tweens: HashMap::new(),
+            presence_enabled: false,
+            presence_records: Vec::new(),
             layout_motion_tweens: HashMap::new(),
             previous_layout_bounds: HashMap::new(),
             layout_motion_enabled: false,

@@ -480,6 +480,8 @@ pub(crate) mod animation_sampling;
 pub(crate) mod inspector_helpers;
 #[path = "widgets/layout_motion.rs"]
 pub(crate) mod layout_motion;
+#[path = "widgets/presence.rs"]
+pub(crate) mod presence;
 pub(crate) use inspector_helpers::*;
 #[path = "widgets/inspector_overlay.rs"]
 pub(crate) mod inspector_overlay;
@@ -675,6 +677,9 @@ pub struct WidgetRenderer {
     scene_cache_valid: bool,
     last_painted_tree: Option<ViewTree>,
     last_painted_viewport: Option<Viewport>,
+    /// Exit/presence retention state (REQ-357 phase 1); None when not enabled.
+    presence_enabled: bool,
+    presence_records: Vec<crate::widgets::presence::PresenceRecord>,
     last_painted_scale_bits: Option<u32>,
     last_painted_theme: Option<Theme>,
     svg_rasterizer: SvgRasterizer,

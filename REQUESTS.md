@@ -444,3 +444,22 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - 未実装: 親transform/scale下での子位置継承、animationの相殺との同期(現行animated_frameなどと重ねて適用可能だが、
   同一ノードのframe tweenとx/y tweenが独立に走る), `.ame`側で無効化するオプション、`amec preview --layout-motion` CLI。
 - Linux CI検証予定: 次の push で CHECK / EXAMPLES / PYTHON / UNIT TEST を確認。
+
+## 2026-11-14 追加：REQ-357 Phase 1 — exit/presence retention (Rust, opt-in)
+
+- ✅ **新 `set_presence_enabled(bool)` on `WidgetRenderer`** — when enabled, subtree roots that disappeared
+  between consecutive frames are retained; each draws as a fading overlay layer clipped to its last known
+  absolute bounds for 220 ms (`Easing::EaseOutCubic`), then unmounts.
+  - Vanished detected via `last_painted_tree` comparison at the start of `draw_with_assets_and_canvas`.
+  - Shadow layout built per-exit each frame; using the main `layout_tree` and `interior_nodes` pointers would
+    corrupt the retained slot map, so the shadow is isolated (`retained_layout_nodes`, virtual lists, NSMap etc.
+    are temporarily swapped out and restored after painting).
+  - Ghost paint keeps hit-testing/accessibility semantics unchanged: `preserve_interaction_metadata = true`,
+    hover/button/text-focus order recorded and restored around the ghost pass; the ghost cannot be tapped.
+  - `.ame` keyword surface not wired yet; Rust hosts opt in via the public setter.
+- New test: `widgets::tests::presence_residues_keep_vastly_removed_subtree_until_fade` covers: retention +
+  unmount after fade, + HStack ghost with interactive Ghost button (`preserve_interaction_metadata` swap) —
+  panics observed and fixed during development (taffy `SlotMap key` after shadow isolation; duplicates).
+- Residual work for Phase 2: `.ame` `View::animated_visibility`-style gate to declare retention in source,
+  restored `exit` transition on mid-fade reinsertion velocity preservation (supports the "return mid-fade
+  at current state" ROQ) — needs the `Easing::Spring` re-calibration from REQ-356.
