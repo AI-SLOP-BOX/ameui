@@ -582,7 +582,9 @@ app DividerThickDemo {
     let runtime = parse("divider_thick.ame".to_string(), src).expect("thick divider should parse");
     let tree = runtime.view_tree().expect("tree lowers");
     fn find_dividers(node: &crate::view::ViewNode, into: &mut Vec<u32>) {
-        if let crate::view::ViewKind::Frame { height: Some(h), .. } = node.kind
+        if let crate::view::ViewKind::Frame {
+            height: Some(h), ..
+        } = node.kind
             && (h == 1 || h == 4)
         {
             into.push(h);
