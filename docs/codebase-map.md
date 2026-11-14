@@ -85,7 +85,7 @@ flowchart LR
 | `src/lang/eval.rs`、`src/lang/runtime*` | 式評価、実行時のState・Action・アプリ動作 | `.ame`の実行結果やイベントを直すとき |
 | `src/lang/codegen.rs` | `.ame`の型情報からTypeScript / Python宣言を生成 | ホスト言語との型連携や`amec codegen`を直すとき |
 | `src/lang/ffi.rs` | C ABI | C/C++などから呼ぶ境界を変更するとき |
-| `src/bin/amec.rs`、`src/bin/amec/` | CLI、プレビュー計測・検査。計測CLIの引数・各Viewport実行は`measure.rs`、1フレームのレイアウト・画像・動作診断は`measure/frame.rs`、JSONサマリー生成は`measure/summary.rs`、再利用するアサーションは`measure/assertions.rs` | `amec`コマンドや計測出力を追加するとき |
+| `src/bin/amec.rs`、`src/bin/amec/` | CLI、プレビュー計測・検査、SVGベクタスナップショット。計測CLIの引数・各Viewport実行は`measure.rs`、1フレームのレイアウト・画像・動作診断は`measure/frame.rs`、JSONサマリー生成は`measure/summary.rs`、再利用するアサーションは`measure/assertions.rs`、`svg.rs`はペイントされたノードをSVG（設計レビュー・ドキュメント向けのベクタスナップショット）へ書き出し | `amec`コマンドや計測出力を追加するとき |
 | `src/bin/amec-lsp.rs`、`src/bin/amec-lsp/refactor.rs` | `amec-lsp.rs`はLSP入出力・文書管理・診断と要求の振り分け、`refactor.rs`は安全な参照検索・リネーム。後者はコンパイラが記録した一意なComponentシンボルだけを扱い、変更後ソースも再コンパイルする。State／Record等の意味的参照解決は未対応 | エディタ補完・診断・定義移動・安全な範囲のリファクタリングを直すとき |
 | `src/layout.rs` | Taffyラッパー、AdaptiveGrid・VirtualList等の共通計算。可変高リストの初回表示窓計算と累積サイズ索引もここ | 複数Viewで共有するレイアウト計算を直すとき |
 | `src/state.rs`、`src/state/persistence.rs`、`src/event.rs` | Reactive State、OS設定フォルダーへのJSON永続化、型付きUIイベント | 再描画通知・アプリ設定の保存・ホストイベントを直すとき |
@@ -125,7 +125,7 @@ flowchart LR
 
 ### 見た目や速度を計測
 
-ウィンドウなしの画面構造・操作確認は`UiTestHarness`（`src/testing.rs`）、複数サイズの視覚確認とPNG出力は`amec measure --snapshot`、要素のレイアウト・文字の位置・アニメーション計測は`src/bin/amec/measure.rs`と`src/bin/amec/measure/assertions.rs`から追います。実際のウィンドウ挙動やOS依存は、これらだけでは完了判定できません。
+ウィンドウなしの画面構造・操作確認は`UiTestHarness`（`src/testing.rs`）、SVGベクタスナップショットは`amec svg`（`src/bin/amec/svg.rs`）、複数サイズの視覚確認とPNG出力は`amec measure --snapshot`、要素のレイアウト・文字の位置・アニメーション計測は`src/bin/amec/measure.rs`と`src/bin/amec/measure/assertions.rs`から追います。実際のウィンドウ挙動やOS依存は、これらだけでは完了判定できません。
 
 ## いまの分割状態について
 

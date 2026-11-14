@@ -65,7 +65,7 @@ Resolution notes, verified against the code on 2026-11-13:
 - 🟡 Live region works ✅ (`with_live`); transparent focus indicator + reading order API pending
 - ✅ File dialog standard actions (`file_read`/`file_write` task metadata) — REQ-253 accepted upstream
 - ✅ `Switch` (.ame `Switch(\"Label\", binding)` control and `View::Switch`/`SwitchView` in Rust) and `Divider` (Landed 2026-11-13 as wire-transparent divider; landed 2026-11-14 with full paint + a11y Role::Switch).
-- ⬜ SVG export for ViewTree snapshots — pending (PNG snapshot exists via `amec measure --snapshot out.png`)
+- ✅ SVG export for ViewTree snapshots — `amec svg FILE.ame [--output PATH] [--width PX --height PX]`：ペイントされた全ノードをSVGの`<rect>`、テキストラベルを`<text>`（XMLエスケープ済み）へ書き出す（`src/bin/amec/svg.rs`）。PNGとは別で、設計レビュー／差分比較／ドキュメント埋め込みに使える。
 
 Sandbox of unmerged islands (full inventory): `docs/codebase-map.md` の「コンパイル対象外の孤立アイランド」参照。テストを `src/widgets/tests/` 等へ足しても実行されません。
 
@@ -588,6 +588,22 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Unit test `notification_center_hides_read_all_when_all_acknowledged` — paints two unread rows,
   acks every entry through the render loop, and asserts `notification_ack_all_bounds.is_none()`.
 - Linux CI green pending push.
+
+## 2026-11-15 追加：SVG export for ViewTree snapshots (`amec svg`)
+
+- ✅ New `amec svg FILE.ame [--output PATH] [--width PX --height PX]` command
+  (`src/bin/amec/svg.rs`): reuses the headless harness paint walk
+  (`UiTestHarness::painted_nodes()`, the same list the accessibility path uses) and
+  serializes every painted node as an SVG `<rect>` and every label as a `<text>`
+  element. Output is valid, self-consistent XML (verified by parsing with ElementTree
+  against `examples/toast_actions.ame`, 6 nodes).
+- ✅ XML escaping helper (`& < > " '`), unit tests (3): entity escaping, rect/text
+  emission with viewBox, empty-label text skipping.
+- ✅ `amec --help` and the `amec` documentation map (`docs/codebase-map.md`) updated.
+- 正直なスコープ: the export is a *painted-node wireframe* — node bounds and labels,
+  styling/materials/colors are not rasterized to SVG (PNG snapshot covers appearance;
+  accessibility tree covers structure). It is deliberately positioned as a review aid,
+  not a renderer.
 
 ## 2026-11-15 追加：Global/saved search Phase 2 — `SavedSearchesRuntime` paints registry
 
