@@ -136,7 +136,7 @@ component     = "component" identifier "(" [parameter ("," parameter)*] ")"
 parameter     = identifier ":" type
 widget        = primary-widget {modifier}
 primary-widget = stack | wrap | grid | grid-span | card | overlay | padding | indent | tree | max-width | align | scroll-view | spacer | divider | text | markdown | selectable-text | title-widget | caption
-                | button | text-field | text-area | checkbox | slider | tabs | icon | svg | conditional | component-call | for-each
+                | button | text-field | text-area | checkbox | switch | slider | tabs | icon | svg | conditional | component-call | for-each
 modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".padding" "(" "horizontal:" integer "," "vertical:" integer ")"
                 | ".card" "(" ")"
@@ -1280,6 +1280,11 @@ can opt into key bindings through `App::on_shortcut`.
 - `.rolling_number()` counts from 0 up to `value` on mount (650 ms ease-out); paints an odometer-style pill badge. `.rolling_number(value: 1999)` sets the count target. A live binding feed for the badge is not wired yet — the value is fixed for this version.
 - `.chart_line()` draws a glowing polyline across the subtree left-to-right (1100 ms default). `.chart_line(duration_ms: 1500)` sets the draw-on time. The wave pattern is fixed for now, not data-driven; use it for decorative sparkles, not analytics.
 - `.progress_morph()` fills an 8-logical-pixel bar (1400 ms default) and, at 100%, morphs into a confirmation checkmark. `.progress_morph(duration_ms: 2000)` sets the fill time.
+- `Switch("Label", binding)` (.ame control) renders the pill-shaped toggle as
+  a dedicated `Switch` widget with track, knob, label, states, and a11y
+  `Role::Switch`; Rust view macro: `view! { Switch("Label", state) }` →
+  `View::Switch(SwitchView::new(label, checked))`. The pointer toggles it like
+  a checkbox and `.ame` emits the same checkbox-change action payload.
 - `.reveal()` wipes the subtree in from the left (900 ms by default);
   `.reveal(duration_ms: 600)` sets the sweep. Any subtree works — titles,
   images, buttons — matching the mockist “text discovers itself” pop.

@@ -64,7 +64,7 @@ Resolution notes, verified against the code on 2026-11-13:
 - 🟠 i18n: catalog + fallback exists; RTL direction and plural/timezone formats pending (RTL is explicitly post-1.0)
 - 🟡 Live region works ✅ (`with_live`); transparent focus indicator + reading order API pending
 - ✅ File dialog standard actions (`file_read`/`file_write` task metadata) — REQ-253 accepted upstream
-- ⬜ `Switch` and `Divider` `.ame` keywords — do not exist (Rust `ViewKind` has no variants either; roadmap-status corrected)
+- ✅ `Switch` (.ame `Switch(\"Label\", binding)` control and `View::Switch`/`SwitchView` in Rust) and `Divider` (Landed 2026-11-13 as wire-transparent divider; landed 2026-11-14 with full paint + a11y Role::Switch).
 - ⬜ SVG export for ViewTree snapshots — pending (PNG snapshot exists via `amec measure --snapshot out.png`)
 
 Sandbox of unmerged islands (full inventory): `docs/codebase-map.md` の「コンパイル対象外の孤立アイランド」参照。テストを `src/widgets/tests/` 等へ足しても実行されません。
