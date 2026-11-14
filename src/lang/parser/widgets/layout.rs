@@ -275,6 +275,70 @@ impl Parser {
                 let children = self.parse_widget_block_children()?;
                 Ok(Widget::SettingsSection { title, children })
             }
+            "NavigationItem" => {
+                self.expect_symbol('(')?;
+                let label = self.take_string("navigation item label")?;
+                if label.chars().count() == 0 || label.chars().count() > 128 {
+                    return Err(self.error_here("NavigationItem label must be 1-128 characters"));
+                }
+                self.expect_symbol(',')?;
+                self.expect_keyword("width")?;
+                self.expect_symbol(':')?;
+                let width = self.take_u32("navigation item width")?;
+                if width == 0 {
+                    return Err(self.error_here(
+                        "NavigationItem width must be a positive logical-pixel width",
+                    ));
+                }
+                self.expect_symbol(',')?;
+                self.expect_keyword("selected")?;
+                self.expect_symbol(':')?;
+                let selected = self.parse_expression()?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("group")?;
+                self.expect_symbol(':')?;
+                let group = self.take_string("navigation item group")?;
+                if group.chars().count() == 0 || group.chars().count() > 128 {
+                    return Err(self.error_here("NavigationItem group must be 1-128 characters"));
+                }
+                self.expect_symbol(',')?;
+                self.expect_keyword("key")?;
+                self.expect_symbol(':')?;
+                let key = self.take_string("navigation item key")?;
+                if key.chars().count() == 0 || key.chars().count() > 1024 {
+                    return Err(self.error_here("NavigationItem key must be 1-1024 characters"));
+                }
+                self.expect_symbol(',')?;
+                self.expect_keyword("action")?;
+                self.expect_symbol(':')?;
+                let action = self.take_ident("navigation item action")?;
+                let compact = if matches!(self.current().kind, TokenKind::Symbol(',')) {
+                    self.advance();
+                    self.expect_keyword("compact")?;
+                    self.expect_symbol(':')?;
+                    Some(Box::new(self.parse_expression()?))
+                } else {
+                    None
+                };
+                self.expect_symbol(')')?;
+                let children = self.parse_widget_block_children()?;
+                if children.len() != 1 {
+                    return Err(self.error_here(
+                        "NavigationItem takes a single icon child; wrap siblings in a ZStack explicitly",
+                    ));
+                }
+                let child = children.into_iter().next().expect("one child");
+                Ok(Widget::NavigationItem {
+                    label,
+                    width,
+                    selected_expr: selected,
+                    group,
+                    key,
+                    action,
+                    compact_expr: compact.map(|b| *b),
+                    child: Box::new(child),
+                })
+            }
             "SettingsCard" => {
                 self.expect_symbol('(')?;
                 let title = self.take_string("settings card title")?;

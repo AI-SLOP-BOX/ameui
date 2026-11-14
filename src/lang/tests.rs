@@ -840,6 +840,18 @@ fn deeply_nested_widget_source_builds_a_tree() {
 }
 
 #[test]
+fn navigation_item_ame_lowers_to_selection_item() {
+    let source = include_str!("../../examples/nav_sidebar.ame");
+    let runtime = compile("nav_sidebar.ame", source).unwrap();
+    let tree = runtime.view_tree().expect("nav_sidebar builds a tree");
+    let nodes = tree.node_paths().count();
+    assert!(
+        nodes >= 4,
+        "expected at least root + three navigation items, got {nodes}"
+    );
+}
+
+#[test]
 fn localization_plural_selects_one_and_other_branches() {
     // English selects `one` for count == 1; Japanese always selects `other`;
     // an undeclared locale falls back to the English plural rules.

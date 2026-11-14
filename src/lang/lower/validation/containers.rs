@@ -292,6 +292,56 @@ pub(super) fn validate_containers(
                 collection_types,
             )?;
         }
+        Widget::NavigationItem {
+            label,
+            width,
+            selected_expr,
+            group,
+            key,
+            action,
+            compact_expr,
+            child,
+        } => {
+            if label.chars().count() == 0 || label.chars().count() > 128 {
+                return Err("NavigationItem label must be 1-128 characters".to_owned());
+            }
+            if *width == 0 || *width > 32_768 {
+                return Err(
+                    "NavigationItem width must be between 1 and 32768 logical pixels".to_owned(),
+                );
+            }
+            if group.chars().count() == 0 || group.chars().count() > 128 {
+                return Err("NavigationItem group must be 1-128 characters".to_owned());
+            }
+            if key.chars().count() == 0 || key.chars().count() > 1024 {
+                return Err("NavigationItem key must be 1-1024 characters".to_owned());
+            }
+            if check_expression(selected_expr, state_types)? != AmeType::Bool {
+                return Err("NavigationItem selected condition must be Bool".to_owned());
+            }
+            if let Some(compact) = compact_expr
+                && check_expression(compact, state_types)? != AmeType::Bool
+            {
+                return Err("NavigationItem compact condition must be Bool".to_owned());
+            }
+            if !actions.contains_key(action) {
+                return Err(format!(
+                    "NavigationItem refers to unknown action `{action}`"
+                ));
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
         Widget::ScrollView {
             height,
             follow_binding,

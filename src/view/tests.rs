@@ -552,6 +552,14 @@ fn table_builds_and_conforms_to_schema() {
 }
 
 #[test]
+fn navigation_item_builds_and_conforms_to_schema() {
+    let icon = View::Text("icon".to_owned());
+    let item = View::navigation_item("Home", icon, 240, true, "sidebar", "home", "go_home");
+    let built = item.build().expect("navigation item builds");
+    validate_schema(&built.tree);
+}
+
+#[test]
 fn breadcrumb_builds_and_navigates() {
     let breadcrumb = crate::view::Breadcrumb(
         vec![

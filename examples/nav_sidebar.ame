@@ -1,0 +1,28 @@
+app NavigationSidebarExample {
+  theme dark;
+  window {
+    title: "Navigation items"
+    size: 520, 420
+    min_size: 360, 280
+  }
+  bind page: String = "home";
+  action go_home;
+  action go_settings;
+  action go_search;
+
+  view {
+    Padding(16) {
+      VStack(spacing: 4) {
+        NavigationItem("Home", width: 240, selected: page == "home", group: "sidebar", key: "home", action: go_home) {
+          AssetImage("nav.home", 1, 18, 18)
+        }
+        NavigationItem("Search", width: 240, selected: page == "search", group: "sidebar", key: "search", action: go_search) {
+          AssetImage("nav.search", 1, 18, 18)
+        }
+        NavigationItem("Settings", width: 240, selected: page == "settings", group: "sidebar", key: "settings", action: go_settings) {
+          AssetImage("nav.settings", 1, 18, 18)
+        }
+      }
+    }
+  }
+}

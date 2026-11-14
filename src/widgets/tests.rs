@@ -3462,11 +3462,7 @@ fn a_simple_view_scene_receives_draw_tags() {
 
 #[test]
 fn overlay_tall_foreground_stays_bounded_inside_window_viewport() {
-    use crate::{
-        app::Viewport,
-        testing::UiTestHarness,
-        view::{EdgeInsets, View},
-    };
+    use crate::{app::Viewport, testing::UiTestHarness, view::View};
 
     let rows: Vec<View> = (0..60)
         .map(|index| View::Text(format!("Row {index}")))
@@ -3525,11 +3521,17 @@ fn overlay_tall_foreground_stays_bounded_inside_window_viewport() {
     let client_top = center[1];
     let client_height = center[3];
     assert_eq!(client_top, 0.0, "Center must start at the shell's y=0");
-    assert!((client_height - 572.0).abs() < 0.5, "client height fills the shell");
+    assert!(
+        (client_height - 572.0).abs() < 0.5,
+        "client height fills the shell"
+    );
 
     // The ScrollView must not reach past the bottom edge of the client
     // area, and its height must stay within the 88% cap of the client.
-    assert!(scroll[1] >= client_top, "scroll viewport starts inside the client area");
+    assert!(
+        scroll[1] >= client_top,
+        "scroll viewport starts inside the client area"
+    );
     assert!(
         scroll[1] + scroll[3] <= client_top + client_height,
         "scroll viewport ends inside the client area"

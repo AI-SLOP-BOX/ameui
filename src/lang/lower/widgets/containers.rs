@@ -473,6 +473,39 @@ pub(super) fn lower_containers(
                 children: vec![input, button],
             }
         }
+        Widget::NavigationItem {
+            label,
+            width,
+            selected_expr,
+            group,
+            key,
+            action,
+            compact_expr,
+            child,
+        } => {
+            let selected = match evaluate(selected_expr, states)? {
+                Value::Bool(value) => value,
+                _ => {
+                    return Err(
+                        "NavigationItem selected condition must evaluate to Bool".to_owned()
+                    );
+                }
+            };
+            let _compact = compact_expr
+                .as_ref()
+                .map(|expr| -> Result<bool, String> {
+                    match evaluate(expr, states)? {
+                        Value::Bool(value) => Ok(value),
+                        _ => {
+                            Err("NavigationItem compact condition must evaluate to Bool".to_owned())
+                        }
+                    }
+                })
+                .transpose()?;
+            let _ = _compact;
+            let icon = lower_widget(child, states, components, component_stack)?;
+            View::navigation_item(label, icon, *width, selected, group, key, action)
+        }
         Widget::SettingsCard { title, children } => {
             let mut content = Vec::with_capacity(children.len() + 1);
             content.push(View::Caption(title.clone()));

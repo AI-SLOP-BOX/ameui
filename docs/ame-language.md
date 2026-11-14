@@ -294,7 +294,7 @@ gradient-picker = "GradientPicker" "(" identifier "," "action" ":" identifier ")
 curve-editor   = "CurveEditor" "(" identifier "," "action" ":" identifier ")"
 tabs          = "Tabs" "(" identifier "," "action" ":" identifier ")" "{" tab+ "}"
 tab           = "Tab" "(" string "," string ")" "{" widget* "}"
-navigation-item = "NavigationItem" "(" string "," "width" ":" expression
+navigation-item = "NavigationItem" "(" string "," "width" ":" integer
                 "," "selected" ":" expression ["," "compact" ":" expression]
                 "," "group" ":" string "," "key" ":" string
                 "," "action" ":" identifier ")" "{" widget "}"
@@ -1337,7 +1337,7 @@ can opt into key bindings through `App::on_shortcut`.
   member is hovered, so a panel revealed by one card does not hide while the
   pointer crosses a sibling. Actions must be declared in the app; updates
   arrive through the same `AmeEvent::ActionInvoked` path as clicks.
-- `NavigationItem("Home", width: sidebar_width, selected: page == "home", compact: narrow, group: "sidebar", key: "home", action: go_home) { AssetImage("app.nav.home", 1, 20, 20) }` builds a reusable, accessible navigation control. The application supplies its own icon view, so SVGs and registered assets stay app-owned. The standard row composes icon and label with a shared selection background and accent rail; compact mode keeps the icon hit target and exposes the label to assistive technology. Selection keeps the label in the regular text color. `width` accepts an integer or float expression; `selected` and optional `compact` must be Bool. Keys must be unique within a selection group.
+- `NavigationItem("Home", width: 240, selected: page == \"home\", group: \"sidebar\", key: \"home\", action: go_home) { AssetImage(\"app.nav.home\", 1, 20, 20) }` builds a reusable, accessible navigation control. The application supplies its own icon view, so SVGs and registered assets stay app-owned. The standard row composes icon and label with a shared selection background and accent rail; compact mode keeps the icon hit target and exposes the label to assistive technology. Selection keeps the label in the regular text color. `width` is a positive integer on current revisions; `selected` (a Bool expression) and optional `compact` must be Bool. Keys must be unique within a selection group. The keyword lowers to the same `View::navigation_item(...)` constructor the Rust API exposes.
 - `Text("Section label", size: 12)` overrides body text size in logical pixels
   while retaining the body text role and current theme colors. The allowed range
   is 1–512; `Title` and `Caption` keep their semantic theme sizes unless the
