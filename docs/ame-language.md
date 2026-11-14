@@ -633,7 +633,10 @@ can opt into key bindings through `App::on_shortcut`.
   `searchable: true` to the control arguments to show a case-insensitive inline
   filter field; for example,
   `Select(bind: region, searchable: true) { Option("jp", "Japan") Option("us", "United States") }`.
-  The query filters labels while preserving each option's stable ID as the value.
+  The query filters labels while preserving each option's stable ID as the value. Filtering is
+  ranked with the same scoring as the command palette: case-insensitive substring hits rank
+  above fuzzy in-order subsequence matches, and ties preserve declaration order. Empty queries
+  keep declaration order.
   `DropdownButton` is an equivalent spelling for command-like choices such as
   `DropdownButton(bind: sort_order) { Option("recent", "Recently edited") Option("name", "Name") }`;
   it shares the same popup, selection, keyboard, and accessibility behavior.

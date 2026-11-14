@@ -377,12 +377,34 @@ pub(crate) fn select_filtered_indices(
     if query.is_empty() {
         return (0..options.len()).collect();
     }
-    options
+    // Same ranking shape as the command palette: exact case-insensitive
+    // substring matches first (prefix hit beats substring hit), then
+    // fuzzy ordered-subsequence matches. Deterministic, stable on ties.
+    let mut scored: Vec<(f64, usize)> = options
         .iter()
         .enumerate()
-        .filter(|(_, option)| option.label.to_lowercase().contains(&query))
-        .map(|(index, _)| index)
-        .collect()
+        .filter_map(|(index, option)| {
+            let label = option.label.to_lowercase();
+            if let Some(position) = label.find(&query) {
+                if position == 0 {
+                    Some((0.0, index))
+                } else {
+                    Some((1.0 + position as f64 * 0.01, index))
+                }
+            } else if crate::widgets::is_ordered_subsequence(&query, &label) {
+                Some((2.0, index))
+            } else {
+                None
+            }
+        })
+        .collect();
+    scored.sort_by(|(score_a, index_a), (score_b, index_b)| {
+        score_a
+            .partial_cmp(score_b)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(index_a.cmp(index_b))
+    });
+    scored.into_iter().map(|(_, index)| index).collect()
 }
 
 #[derive(Clone)]

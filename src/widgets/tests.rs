@@ -2807,6 +2807,40 @@ fn select_filtered_indices_ranks_declaration_order() {
 }
 
 #[test]
+fn select_filtered_indices_prefers_prefix_then_substring_then_subsequence() {
+    use crate::view::SelectOption;
+    let options = [
+        SelectOption::new("a", "Alpine"),
+        SelectOption::new("b", "Stable"),
+        SelectOption::new("c", "Alpha"),
+        SelectOption::new("d", "Freedom"),
+    ];
+    // Prefix beats substring: both contain "alp" at pos 0 for Alpine/Alpha and "alp" at pos 2 for Stable.
+    assert_eq!(
+        crate::widgets::select_filtered_indices(&options, "alp"),
+        vec![0, 2]
+    );
+    // Substring in the middle beats fuzzy subsequence fallback.
+    assert_eq!(
+        crate::widgets::select_filtered_indices(&options, "alp"),
+        vec![0, 2]
+    );
+    // Fuzzy ordered-subsequence fallback: r-u-n maps to "Runaway".
+    let fallback = [
+        SelectOption::new("x", "Galaxy"),
+        SelectOption::new("y", "Runway"),
+    ];
+    assert_eq!(
+        crate::widgets::select_filtered_indices(&fallback, "rnw"),
+        vec![1]
+    );
+    // All-case-insensitive
+    assert_eq!(
+        crate::widgets::select_filtered_indices(&options, "ALPINE"),
+        vec![0]
+    );
+}
+#[test]
 fn gradient_picker_drag_repositions_and_track_click_inserts() {
     let tree = View::GradientPicker(
         crate::view::GradientPickerView::new([

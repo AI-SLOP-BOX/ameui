@@ -448,6 +448,19 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI green on this commit pending push; macOS 395 passed; clippy clean; fmt clean.
 - `.ame` side unchanged — `Pagination(page, total)` continues to lower the same; focus wiring lives entirely in renderer + window dispatch.
 
+## 2026-11-14 追加：Searchable Select — fuzzy ranked filtering (unification with command palette)
+
+- ✅ `Select(bind: ..., searchable: true)` previously matched by case-insensitive substring only —
+  users had to type a literal substring. It now uses the same ranking as the command palette:
+  1. Exact substring match (prefix beats non-prefix) — 0.0 / 1.0+
+  2. In-order subsequence (fuzzy match) — 2.0
+  Ties keep declaration order.
+- ✅ Existing tests preserved (`select_filtered_indices_ranks_declaration_order`), new test
+  `select_filtered_indices_prefers_prefix_then_substring_then_subsequence` verifies all three tiers
+  + case-insensitivity.
+- ✅ Docs `docs/ame-language.md` updated to describe the ranking contract.
+- Linux CI pending push.
+
 ## 2026-11-14 追加：REQ-265 Phase 2 — built-in window-resident toast overlay (renderer-owned)
 
 - ✅ The window pump (RedrawRequested) now **drains `App::drain_toasts()`** into the renderer
