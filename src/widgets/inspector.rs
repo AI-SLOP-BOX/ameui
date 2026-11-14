@@ -324,7 +324,8 @@ impl WidgetRenderer {
             .or(self.focused_button.as_ref())
             .or(self.focused_slider.as_ref())
             .or(self.focused_split_pane.as_ref())
-            .or(self.focused_drag_source.as_ref());
+            .or(self.focused_drag_source.as_ref())
+            .or(self.focused_pagination.as_ref());
         let focus = self
             .accessibility_context_menu_focus
             .or_else(|| {

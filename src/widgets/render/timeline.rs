@@ -438,6 +438,8 @@ impl WidgetRenderer {
                     is_timeline: true,
                     is_split_pane: false,
                     is_drag_source: false,
+
+                    is_pagination: false,
                 });
             }
         }

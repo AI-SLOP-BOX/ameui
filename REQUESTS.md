@@ -429,6 +429,25 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ViewTree schema v72 updated additively: `accessible_hit_area` kind added to `$defs.viewKind.oneOf` (98 entries at migration time, 99 now; `ViewTree::CURRENT_VERSION = 72` and both schema copies carry the entry).
 - Linux CI green on this commit pending push.
 
+## 2026-11-14 追加：Pagination — keyboard-accessible, focusable (REQ follow-through)
+
+- ✅ `.ame` `Pagination(page, total, [action:])` is now a first-class focusable target:
+  - `FocusTarget` gains `is_pagination: bool`; every existing construction site updated.
+  - The Pagination paint arm pushes a `FocusTarget { is_pagination: true }` and a `pagination_bounds`
+    record carrying `identity` for key indexing.
+  - `focused_pagination` on `WidgetRenderer`; pointer clicks land in `set_focus_at` (auto-focus like other controls).
+  - `adjust_focused_pagination(-1|1)` (new, in `target_queries.rs`) steps the page left/right; clamps to
+    `1..=total`; returns `Some((ViewId, page))` only on real movement (no-op at edges).
+  - ArrowLeft/ArrowRight route through `.adjust_focused_pagination(-1|1)` in the window event-key dispatcher
+    `core/window/event_keys.rs` — same model as slider/split-pane Left/Right arrows.
+  - Focus ring (theme's `focus_ring` stroke) drawn by the Pagination painter arm when focused.
+  - Bounds-valid identity index (`pagination_identity_index: IdentityIndex`), `pagination_hit_index`
+    invalidation per paint frame.
+- ✅ Unit test `pagination_steps_with_left_and_right_and_respects_bounds` covers: page change 4 → 3 via Left,
+  floor at 1, ceiling at total, `None` from `adjust_focused_pagination` at the bounds.
+- Linux CI green on this commit pending push; macOS 395 passed; clippy clean; fmt clean.
+- `.ame` side unchanged — `Pagination(page, total)` continues to lower the same; focus wiring lives entirely in renderer + window dispatch.
+
 ## 2026-11-14 追加：REQ-265 Phase 2 — built-in window-resident toast overlay (renderer-owned)
 
 - ✅ The window pump (RedrawRequested) now **drains `App::drain_toasts()`** into the renderer

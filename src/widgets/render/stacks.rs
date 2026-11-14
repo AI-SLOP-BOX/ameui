@@ -103,6 +103,7 @@ impl WidgetRenderer {
                                     is_split_pane: false,
                                     is_drag_source: true,
                                     is_timeline: false,
+                                    is_pagination: false,
                                 });
                             }
                         }
@@ -282,6 +283,7 @@ impl WidgetRenderer {
                         self.focused_slider.as_ref(),
                         self.focused_split_pane.as_ref(),
                         self.focused_drag_source.as_ref(),
+                        self.focused_pagination.as_ref(),
                     ]
                     .into_iter()
                     .flatten()

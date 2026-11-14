@@ -104,6 +104,8 @@ fn modal_overlay_restores_focus_after_it_is_removed() {
         is_slider: false,
         is_split_pane: false,
         is_drag_source: false,
+
+        is_pagination: false,
     });
 
     renderer.restore_overlay_focus();
@@ -150,6 +152,8 @@ fn closing_nested_modal_restores_focus_to_its_parent_modal() {
         is_slider: false,
         is_split_pane: false,
         is_drag_source: false,
+
+        is_pagination: false,
     });
 
     renderer.finish_modal_focus_frame();

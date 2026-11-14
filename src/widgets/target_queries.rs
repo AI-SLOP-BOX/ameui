@@ -106,6 +106,25 @@ impl WidgetRenderer {
         Some((id, next))
     }
 
+    /// Adjusts the focused pagination by `direction` pages. Left = -1, Right = +1.
+    /// Page bounds clamp to 1..=total; returns the new page when it changed.
+    pub fn adjust_focused_pagination(&mut self, direction: i64) -> Option<(ViewId, i64)> {
+        let identity = self.focused_pagination.clone()?;
+        let index = self.pagination_identity_index.index_of(
+            self.pagination_bounds.len(),
+            |index| self.pagination_bounds[index].identity.clone(),
+            &identity,
+        )?;
+        let bounds = self.pagination_bounds.get_mut(index)?;
+        let total = bounds.total_pages.max(1);
+        let next = (bounds.page + direction).clamp(1, total);
+        if next == bounds.page {
+            return None;
+        }
+        bounds.page = next;
+        Some((bounds.id, next))
+    }
+
     pub fn adjust_focused_slider(&mut self, direction: f32, coarse: bool) -> Option<(ViewId, f32)> {
         let identity = self.focused_slider.as_ref()?;
         let index = self.slider_identity_index.index_of(

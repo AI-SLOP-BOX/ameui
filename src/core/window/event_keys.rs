@@ -135,6 +135,20 @@ impl<A: App> AmeApplication<A> {
                         }
                     }
                 } else if matches!(key.as_str(), "Named(ArrowLeft)" | "Named(ArrowRight)")
+                    && let Some((target, page)) = self.widgets.adjust_focused_pagination(
+                        if key.as_str() == "Named(ArrowLeft)" {
+                            -1
+                        } else {
+                            1
+                        },
+                    )
+                {
+                    // Pagination focused — arrow keys page like the ◀▶ buttons.
+                    self.notify_pagination_change(target, page);
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else if matches!(key.as_str(), "Named(ArrowLeft)" | "Named(ArrowRight)")
                     && let Some((target, action_id, row_key)) =
                         self.focused_tree_disclosure_action(key)
                 {

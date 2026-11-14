@@ -751,6 +751,7 @@ pub struct WidgetRenderer {
     date_picker_hit_index: RectHitIndex,
     stepper_hit_index: RectHitIndex,
     pagination_hit_index: RectHitIndex,
+    pagination_identity_index: IdentityIndex,
     color_picker_hit_index: RectHitIndex,
     color_picker_identity_index: IdentityIndex,
     select_hit_index: RectHitIndex,
@@ -887,6 +888,8 @@ pub struct WidgetRenderer {
     focused_timeline: Option<crate::view::NodePath>,
     focused_split_pane: Option<crate::view::NodePath>,
     focused_drag_source: Option<crate::view::NodePath>,
+    /// Identity of the focused Pagination row (←/→ steps the page), if any.
+    focused_pagination: Option<crate::view::NodePath>,
     pressed_button: Option<crate::view::NodePath>,
     active_slider: Option<crate::view::NodePath>,
     slider_drag_origin: Option<(crate::view::NodePath, f32)>,

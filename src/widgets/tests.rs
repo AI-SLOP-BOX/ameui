@@ -4261,6 +4261,54 @@ fn global_toast_stack_caps_at_four_and_expires() {
     );
 }
 #[test]
+fn pagination_steps_with_left_and_right_and_respects_bounds() {
+    let identity = crate::view::NodePath::default();
+    let id = crate::view::ViewId(42);
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .pagination_bounds
+        .push(crate::widgets::PaginationBounds {
+            id,
+            identity: identity.clone(),
+            page: 3,
+            total_pages: 7,
+            x: 0.0,
+            y: 0.0,
+            width: 160.0,
+            height: 32.0,
+            clips: Vec::new(),
+        });
+    renderer.focused_pagination = Some(identity);
+
+    assert_eq!(renderer.adjust_focused_pagination(1), Some((id, 4)));
+    assert_eq!(renderer.pagination_bounds[0].page, 4);
+
+    // Left from 4 → 3.
+    assert_eq!(renderer.adjust_focused_pagination(-1), Some((id, 3)));
+
+    // Back-left twice: 3 → 2 → 1.
+    renderer.adjust_focused_pagination(-1);
+    renderer.adjust_focused_pagination(-1);
+    assert_eq!(renderer.pagination_bounds[0].page, 1);
+    // Left at floor returns None.
+    assert_eq!(renderer.adjust_focused_pagination(-1), None);
+    assert_eq!(renderer.pagination_bounds[0].page, 1);
+
+    // Right five times: 1 → 6.
+    renderer.adjust_focused_pagination(1);
+    renderer.adjust_focused_pagination(1);
+    renderer.adjust_focused_pagination(1);
+    renderer.adjust_focused_pagination(1);
+    renderer.adjust_focused_pagination(1);
+    assert_eq!(renderer.pagination_bounds[0].page, 6);
+    // Right at ceiling returns None — clamped at total_pages.
+    let final_page = renderer.adjust_focused_pagination(1);
+    assert_eq!(final_page, Some((id, 7)));
+    assert_eq!(renderer.adjust_focused_pagination(1), None);
+    assert_eq!(renderer.pagination_bounds[0].page, 7);
+}
+
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()

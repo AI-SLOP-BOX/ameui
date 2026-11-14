@@ -113,6 +113,11 @@ impl WidgetRenderer {
                                     .as_ref()
                                     .map(|identity| (identity, 4))
                             })
+                            .or_else(|| {
+                                self.focused_pagination
+                                    .as_ref()
+                                    .map(|identity| (identity, 5))
+                            })
                             .map(|(identity, kind)| crate::widgets::ModalFocusTarget {
                                 identity: identity.clone(),
                                 is_text_field: kind == 0,
@@ -296,6 +301,8 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: true,
                         is_drag_source: false,
+
+                        is_pagination: false,
                         is_timeline: false,
                     });
                 }

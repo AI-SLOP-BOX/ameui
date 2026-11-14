@@ -192,6 +192,8 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: false,
                         is_drag_source: false,
+
+                        is_pagination: false,
                         is_timeline: false,
                     });
                 }
@@ -345,6 +347,8 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: false,
                         is_drag_source: false,
+
+                        is_pagination: false,
                         is_timeline: false,
                     });
                 }
@@ -354,6 +358,23 @@ impl WidgetRenderer {
                 page, total_pages, ..
             } => {
                 let button_width = 32.0;
+                let focused = self.focused_pagination.as_ref() == Some(&node.identity);
+                if focused {
+                    let ring = RoundedRect::new(
+                        f64::from(x + 1.0),
+                        f64::from(y + 1.0),
+                        f64::from(x + bounds.size.width - 1.0),
+                        f64::from(y + bounds.size.height - 1.0),
+                        theme.control_radius,
+                    );
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.5),
+                        Affine::IDENTITY,
+                        theme.focus_ring,
+                        None,
+                        &ring,
+                    );
+                }
                 let row = RoundedRect::new(
                     f64::from(x),
                     f64::from(y),
@@ -403,6 +424,7 @@ impl WidgetRenderer {
                 if !self.preserve_interaction_metadata {
                     self.pagination_bounds.push(PaginationBounds {
                         id: node.id,
+                        identity: node.identity.clone(),
                         page: *page,
                         total_pages: *total_pages,
                         x,
@@ -410,6 +432,16 @@ impl WidgetRenderer {
                         width: bounds.size.width,
                         height: bounds.size.height,
                         clips: self.active_clips.clone(),
+                    });
+                    self.focus_order.push(FocusTarget {
+                        id: node.id,
+                        identity: node.identity.clone(),
+                        is_text_field: false,
+                        is_slider: false,
+                        is_split_pane: false,
+                        is_drag_source: false,
+                        is_pagination: true,
+                        is_timeline: false,
                     });
                 }
                 Ok(true)
@@ -643,6 +675,8 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: false,
                         is_drag_source: false,
+
+                        is_pagination: false,
                         is_timeline: false,
                     });
                 }

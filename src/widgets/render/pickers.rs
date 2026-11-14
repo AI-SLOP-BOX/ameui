@@ -128,6 +128,8 @@ impl WidgetRenderer {
                             is_slider: true,
                             is_split_pane: false,
                             is_drag_source: false,
+
+                            is_pagination: false,
                             is_timeline: false,
                         });
                     }

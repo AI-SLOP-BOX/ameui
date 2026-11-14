@@ -79,6 +79,7 @@ pub(crate) struct FocusTarget {
     pub(crate) is_timeline: bool,
     pub(crate) is_split_pane: bool,
     pub(crate) is_drag_source: bool,
+    pub(crate) is_pagination: bool,
 }
 
 #[derive(Clone)]
@@ -276,6 +277,7 @@ pub(crate) struct TimelineBounds {
 
 pub(crate) struct PaginationBounds {
     pub(crate) id: ViewId,
+    pub(crate) identity: crate::view::NodePath,
     pub(crate) page: i64,
     pub(crate) total_pages: i64,
     pub(crate) x: f32,

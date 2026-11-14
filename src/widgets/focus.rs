@@ -98,6 +98,33 @@ impl WidgetRenderer {
             .filter_map(|index| self.split_pane_bounds.get(index))
             .find(|split| split_divider_contains(split, x, y))
             .map(|split| split.identity.clone());
+        let next_pagination = self
+            .pagination_hit_index
+            .candidates(
+                self.pagination_bounds.len(),
+                |index| {
+                    let pagination = &self.pagination_bounds[index];
+                    [
+                        pagination.x,
+                        pagination.y,
+                        pagination.width,
+                        pagination.height,
+                    ]
+                },
+                x,
+                y,
+            )
+            .into_iter()
+            .rev()
+            .filter_map(|index| self.pagination_bounds.get(index))
+            .find(|bounds| {
+                y >= f64::from(bounds.y)
+                    && y < f64::from(bounds.y + bounds.height)
+                    && x >= f64::from(bounds.x)
+                    && x < f64::from(bounds.x + bounds.width)
+                    && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+            })
+            .map(|bounds| bounds.identity.clone());
         let next_drag_source = self
             .drag_source_hit_index
             .candidates(
@@ -119,7 +146,8 @@ impl WidgetRenderer {
             || self.focused_slider != next_slider
             || self.focused_timeline != next_timeline
             || self.focused_split_pane != next_split_pane
-            || self.focused_drag_source != next_drag_source;
+            || self.focused_drag_source != next_drag_source
+            || self.focused_pagination != next_pagination;
         self.focused_text_field = next;
         if changed && self.focused_text_field.is_some() {
             self.caret_visible = true;
@@ -129,6 +157,7 @@ impl WidgetRenderer {
         self.focused_timeline = next_timeline;
         self.focused_split_pane = next_split_pane;
         self.focused_drag_source = next_drag_source;
+        self.focused_pagination = next_pagination;
         if let Some(field) = self
             .focused_text_field
             .as_ref()
@@ -183,12 +212,14 @@ impl WidgetRenderer {
             && !target.is_slider
             && !target.is_timeline
             && !target.is_split_pane
-            && !target.is_drag_source)
+            && !target.is_drag_source
+            && !target.is_pagination)
             .then(|| target.identity.clone());
         self.focused_slider = target.is_slider.then(|| target.identity.clone());
         self.focused_timeline = target.is_timeline.then(|| target.identity.clone());
         self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
         self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
+        self.focused_pagination = target.is_pagination.then(|| target.identity.clone());
         if target.is_text_field
             && let Some(field) = self
                 .text_field_bounds
@@ -255,6 +286,12 @@ impl WidgetRenderer {
                     .find(|bounds| &bounds.identity == identity)
                     .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
             })
+            .or_else(|| {
+                self.pagination_bounds
+                    .iter()
+                    .find(|bounds| &bounds.identity == identity)
+                    .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            })
     }
 
     /// Moves focus spatially; virtualized Table cells participate as individual targets.
@@ -306,12 +343,14 @@ impl WidgetRenderer {
             && !target.is_slider
             && !target.is_timeline
             && !target.is_split_pane
-            && !target.is_drag_source)
+            && !target.is_drag_source
+            && !target.is_pagination)
             .then(|| target.identity.clone());
         self.focused_slider = target.is_slider.then(|| target.identity.clone());
         self.focused_timeline = target.is_timeline.then(|| target.identity.clone());
         self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
         self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
+        self.focused_pagination = target.is_pagination.then(|| target.identity.clone());
         self.ensure_focus_visible(&target.identity);
         self.invalidate_paint_cache();
         true
@@ -534,12 +573,14 @@ impl WidgetRenderer {
             && !target.is_slider
             && !target.is_timeline
             && !target.is_split_pane
-            && !target.is_drag_source)
+            && !target.is_drag_source
+            && !target.is_pagination)
             .then(|| target.identity.clone());
         self.focused_slider = target.is_slider.then(|| target.identity.clone());
         self.focused_timeline = target.is_timeline.then(|| target.identity.clone());
         self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
         self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
+        self.focused_pagination = target.is_pagination.then(|| target.identity.clone());
         if target.is_text_field
             && let Some(field) = self
                 .text_field_bounds
@@ -570,5 +611,6 @@ impl WidgetRenderer {
             .or(self.focused_timeline.as_ref())
             .or(self.focused_split_pane.as_ref())
             .or(self.focused_drag_source.as_ref())
+            .or(self.focused_pagination.as_ref())
     }
 }

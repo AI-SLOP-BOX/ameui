@@ -295,6 +295,7 @@ impl WidgetRenderer {
             self.date_picker_hit_index.invalidate();
             self.stepper_hit_index.invalidate();
             self.pagination_hit_index.invalidate();
+            self.pagination_identity_index.invalidate();
             self.slider_identity_index.invalidate();
             self.select_hit_index.invalidate();
             self.select_identity_index.invalidate();
