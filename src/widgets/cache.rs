@@ -184,6 +184,7 @@ pub(crate) fn collect_cacheable_scene_paths(
                 | ViewKind::CardStyled { .. }
                 | ViewKind::Frame { .. }
                 | ViewKind::RelativeFrame { .. }
+                | ViewKind::RelativeWidth { .. }
                 | ViewKind::Grow { .. }
                 | ViewKind::Aligned { .. }
                 | ViewKind::MaxWidth { .. }

@@ -121,6 +121,21 @@ impl View {
         }
     }
 
+    /// Sizes this view to a fraction of its parent's content width, with optional pixel bounds.
+    pub fn relative_width(
+        self,
+        width: f32,
+        min_width: Option<u32>,
+        max_width: Option<u32>,
+    ) -> Self {
+        Self::RelativeWidth {
+            width,
+            min_width,
+            max_width,
+            child: Box::new(self),
+        }
+    }
+
     /// Sizes this view to a fraction of its parent's content height, with optional pixel bounds.
     pub fn relative_height(
         self,

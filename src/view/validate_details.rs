@@ -109,6 +109,18 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         } if !(1..=16).contains(columns) || *spacing > 256 => {
             return Err("grid columns must be 1–16 and spacing at most 256".to_owned());
         }
+        ViewKind::RelativeWidth {
+            width,
+            min_width,
+            max_width,
+        } if !width.is_finite()
+            || !(0.0..=4.0).contains(width)
+            || min_width.is_some_and(|value| !(1..=32_768).contains(&value))
+            || max_width.is_some_and(|value| !(1..=32_768).contains(&value))
+            || matches!((min_width, max_width), (Some(min), Some(max)) if min > max) =>
+        {
+            return Err("relative width width must be a finite fraction from 0 to 4 with ordered 1–32768 pixel bounds".to_owned());
+        }
         ViewKind::RelativeFrame {
             height,
             min_height,

@@ -388,6 +388,12 @@ pub enum View {
         max_height: Option<u32>,
         child: Box<View>,
     },
+    RelativeWidth {
+        width: f32,
+        min_width: Option<u32>,
+        max_width: Option<u32>,
+        child: Box<View>,
+    },
     Grow {
         weight: u32,
         child: Box<View>,

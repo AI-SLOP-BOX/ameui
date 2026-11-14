@@ -1124,6 +1124,9 @@ can opt into key bindings through `App::on_shortcut`.
   half of its parent's content height, clamped to the optional logical-pixel bounds.
   The parent must have a definite height for the fraction to resolve; it composes with
   `.grow()` in nested vertical layouts.
+  `.relative_width(width: 0.35, min_width: 80, max_width: 280)` sizes a child to
+  a fraction of its parent's content width, with the same optional pixel bounds.
+  The parent must have a definite width; it composes with `.grow()` in horizontal layouts.
   `.secondary()` and `.accent()` use theme semantic colors while keeping body-sized typography.
   `.contrast(high|medium|low)` selects the primary, secondary, or placeholder theme text color.
   `.weight(regular|medium|semibold|bold)` selects an explicit text weight; its

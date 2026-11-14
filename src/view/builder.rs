@@ -1098,6 +1098,24 @@ pub(crate) fn build_node(
                 &identity.child_slot(0),
             )?],
         ),
+        View::RelativeWidth {
+            width,
+            min_width,
+            max_width,
+            child,
+        } => (
+            ViewKind::RelativeWidth {
+                width,
+                min_width,
+                max_width,
+            },
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
         View::RelativeFrame {
             height,
             min_height,

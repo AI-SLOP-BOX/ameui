@@ -663,6 +663,27 @@ pub(super) fn lower_containers(
                 *max_height,
             )
         }
+        Widget::RelativeWidth {
+            width,
+            min_width,
+            max_width,
+            child,
+        } => {
+            let width = match evaluate(width, states)? {
+                Value::Int(value) => value as f32,
+                Value::Float(value) => value as f32,
+                _ => return Err("RelativeWidth width must evaluate to a number".to_owned()),
+            };
+            if !width.is_finite() || !(0.0..=4.0).contains(&width) {
+                return Err("RelativeWidth width must be a finite fraction from 0 to 4".to_owned());
+            }
+            View::relative_width(
+                lower_widget(child, states, components, component_stack)?,
+                width,
+                *min_width,
+                *max_width,
+            )
+        }
         Widget::MinWidth { width, child } => View::LayoutLimits {
             min_width: Some(*width),
             max_width: None,

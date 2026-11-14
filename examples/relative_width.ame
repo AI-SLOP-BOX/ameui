@@ -1,0 +1,21 @@
+app RelativeWidthTest {
+  theme dark;
+  window {
+    title: "Relative width"
+    size: 900, 400
+    min_size: 480, 240
+  }
+  bind query: String = "";
+  action search_changed;
+
+  view {
+    Padding(12) {
+      VStack(spacing: 10) {
+        HStack(spacing: 8) {
+          Text("Filter:").relative_width(width: 0.25, min_width: 80, max_width: 200)
+          TextField(query, "Type to filter", action: search_changed).grow(1)
+        }
+      }
+    }
+  }
+}

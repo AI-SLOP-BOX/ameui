@@ -427,6 +427,7 @@ pub(super) fn collect_cacheable_scene_paths(
                 | ViewKind::Center
                 | ViewKind::Frame { .. }
                 | ViewKind::RelativeFrame { .. }
+                | ViewKind::RelativeWidth { .. }
                 | ViewKind::AspectRatio { .. }
                 | ViewKind::Grow { .. }
                 | ViewKind::Aligned { .. }

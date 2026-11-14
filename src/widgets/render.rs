@@ -629,6 +629,7 @@ impl WidgetRenderer {
             | ViewKind::Spacer
             | ViewKind::Frame { .. }
             | ViewKind::RelativeFrame { .. }
+            | ViewKind::RelativeWidth { .. }
             | ViewKind::Grow { .. }
             | ViewKind::Aligned { .. }
             | ViewKind::MaxWidth { .. }

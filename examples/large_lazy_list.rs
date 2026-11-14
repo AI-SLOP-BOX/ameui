@@ -15,14 +15,14 @@ fn fake_record(id: usize) -> Value {
 }
 
 fn main() {
-    let window = LazyWindow::new(
-        "items",
-        100_000,
-        "id",
-        |range| range.map(fake_record).collect(),
-    );
+    let window = LazyWindow::new("items", 100_000, "id", |range| {
+        range.map(fake_record).collect()
+    });
     let first = window.load_window(400..412);
-    println!("loaded moveable window of {} records from a 100,000 row source", first.len());
+    println!(
+        "loaded moveable window of {} records from a 100,000 row source",
+        first.len()
+    );
     assert_eq!(first.len(), 12);
 
     let tail = window.load_window(99_900..99_905);

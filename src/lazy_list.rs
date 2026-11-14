@@ -110,42 +110,29 @@ mod tests {
 
     #[test]
     fn lazy_window_only_loads_requested_range() {
-        let window = LazyWindow::new(
-            "items",
-            100_000,
-            "id",
-            |range| range.map(fake_record).collect(),
-        );
+        let window = LazyWindow::new("items", 100_000, "id", |range| {
+            range.map(fake_record).collect()
+        });
         let loaded = window.load_window(400..411);
         assert_eq!(loaded.len(), 11);
         for (offset, item) in loaded.iter().enumerate() {
             let Value::Record(fields) = item else {
                 panic!("expected record");
             };
-            assert_eq!(fields["id"], Value::Int((400 + offset as usize) as i64));
+            assert_eq!(fields["id"], Value::Int((400 + offset) as i64));
         }
     }
 
     #[test]
     fn lazy_window_clamps_out_of_range_indices() {
-        let window = LazyWindow::new(
-            "items",
-            3,
-            "id",
-            |range| range.map(fake_record).collect(),
-        );
+        let window = LazyWindow::new("items", 3, "id", |range| range.map(fake_record).collect());
         let loaded = window.load_window(1..1000);
         assert_eq!(loaded.len(), 2);
     }
 
     #[test]
     fn lazy_window_handles_zero_rows() {
-        let window = LazyWindow::new(
-            "items",
-            0,
-            "id",
-            |range| range.map(fake_record).collect(),
-        );
+        let window = LazyWindow::new("items", 0, "id", |range| range.map(fake_record).collect());
         assert!(window.load_window(0..100).is_empty());
     }
 }

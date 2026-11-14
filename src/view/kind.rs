@@ -363,6 +363,11 @@ pub enum ViewKind {
         min_height: Option<u32>,
         max_height: Option<u32>,
     },
+    RelativeWidth {
+        width: f32,
+        min_width: Option<u32>,
+        max_width: Option<u32>,
+    },
     Grow {
         weight: u32,
     },

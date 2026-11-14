@@ -71,6 +71,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::SyncScroll { .. } => "SyncScroll",
         ViewKind::Frame { .. } => "Frame",
         ViewKind::RelativeFrame { .. } => "RelativeFrame",
+        ViewKind::RelativeWidth { .. } => "RelativeWidth",
         ViewKind::Grow { .. } => "Grow",
         ViewKind::Aligned { .. } => "Aligned",
         ViewKind::MaxWidth { .. } => "MaxWidth",
@@ -188,6 +189,16 @@ pub(crate) fn inspector_layout_summary(kind: &crate::view::ViewKind) -> Option<S
             "frame  ·  width {}  height {}",
             width.map_or_else(|| "auto".to_owned(), |value| value.to_string()),
             height.map_or_else(|| "auto".to_owned(), |value| value.to_string())
+        )),
+        ViewKind::RelativeWidth {
+            width,
+            min_width,
+            max_width,
+        } => Some(format!(
+            "relative width  ·  width {:.0}%  bounds {}…{}",
+            width * 100.0,
+            min_width.map_or_else(|| "auto".to_owned(), |value| value.to_string()),
+            max_width.map_or_else(|| "auto".to_owned(), |value| value.to_string())
         )),
         ViewKind::RelativeFrame {
             height,

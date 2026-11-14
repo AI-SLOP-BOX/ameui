@@ -871,6 +871,72 @@ impl Parser {
                         child: Box::new(widget),
                     };
                 }
+                "relative_width" => {
+                    let mut width = None;
+                    let mut min_width = None;
+                    let mut max_width = None;
+                    while !self.at_symbol(')') {
+                        let (field_line, field_column) = self.location();
+                        let field = self.take_ident("relative width dimension or width bound")?;
+                        self.expect_symbol(':')?;
+                        match field.as_str() {
+                            "width" => {
+                                if width.replace(self.parse_expression()?).is_some() {
+                                    return Err(self.error_at(
+                                        field_line,
+                                        field_column,
+                                        "duplicate relative width dimension `width`",
+                                    ));
+                                }
+                            }
+                            "min_width" | "max_width" => {
+                                let value = self.take_u32("relative width bound")?;
+                                let slot = if field == "min_width" {
+                                    &mut min_width
+                                } else {
+                                    &mut max_width
+                                };
+                                if slot.replace(value).is_some() {
+                                    return Err(self.error_at(
+                                        field_line,
+                                        field_column,
+                                        format!("duplicate relative width `{field}`"),
+                                    ));
+                                }
+                            }
+                            _ => {
+                                return Err(self.error_at(
+                                    field_line,
+                                    field_column,
+                                    "relative_width currently accepts `width`, `min_width`, and `max_width`",
+                                ));
+                            }
+                        }
+                        if !self.at_symbol(')') {
+                            self.expect_symbol(',')?;
+                        }
+                    }
+                    let Some(width) = width else {
+                        return Err(self.error_at(line, column, "relative_width requires `width`"));
+                    };
+                    if min_width.is_some_and(|value| value == 0 || value > 32_768)
+                        || max_width.is_some_and(|value| value == 0 || value > 32_768)
+                        || matches!((min_width, max_width), (Some(min), Some(max)) if min > max)
+                    {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "relative_width bounds must be 1..=32768 and min_width must not exceed max_width",
+                        ));
+                    }
+                    self.expect_symbol(')')?;
+                    widget = Widget::RelativeWidth {
+                        width,
+                        min_width,
+                        max_width,
+                        child: Box::new(widget),
+                    };
+                }
                 "relative_frame" => {
                     let mut height = None;
                     let mut min_height = None;

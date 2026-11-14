@@ -200,6 +200,37 @@ pub(super) fn validate_containers(
                 collection_types,
             )?;
         }
+        Widget::RelativeWidth {
+            width,
+            min_width,
+            max_width,
+            child,
+        } => {
+            if !matches!(
+                check_expression(width, state_types)?,
+                AmeType::Int | AmeType::Float
+            ) {
+                return Err("RelativeWidth width must have type Int or Float".to_owned());
+            }
+            if min_width.is_some_and(|value| !(1..=32_768).contains(&value))
+                || max_width.is_some_and(|value| !(1..=32_768).contains(&value))
+                || matches!((min_width, max_width), (Some(min), Some(max)) if min > max)
+            {
+                return Err("RelativeWidth bounds must be 1–32768 and ordered".to_owned());
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
         Widget::MinWidth { width, child } => {
             if *width == 0 || *width > 16_384 {
                 return Err("MinWidth must be between 1 and 16384 logical pixels".to_owned());

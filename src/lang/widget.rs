@@ -262,6 +262,12 @@ pub(crate) enum Widget {
         max_height: Option<u32>,
         child: Box<Widget>,
     },
+    RelativeWidth {
+        width: Expr,
+        min_width: Option<u32>,
+        max_width: Option<u32>,
+        child: Box<Widget>,
+    },
     MinWidth {
         width: u32,
         child: Box<Widget>,
