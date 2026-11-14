@@ -1,0 +1,14 @@
+app SwitchToggle {
+  window { title: "Switch toggle" size: 360, 180 min_size: 320, 160 }
+  theme dark;
+  bind enabled: Bool = true;
+  action toggle_changed;
+
+  view {
+    VStack(spacing: 16) {
+      Switch("Enable notifications", enabled)
+      Switch("Disable sync", enabled, action: toggle_changed)
+    }
+    .padding(20)
+  }
+}
