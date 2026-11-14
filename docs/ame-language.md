@@ -982,6 +982,15 @@ can opt into key bindings through `App::on_shortcut`.
   `.frame(height:)` keep their declared height. For data-driven apps that
   already know every row's height, keep the estimate and supply heights in
   the host language instead.
+  `HorizontalVirtualList(items, item, key: id, width: 900, height: 64, item_width: 160, overscan: 2) { ... }`
+  is the same contract across the x axis: it emits only the visible slice plus overscan, lays rows out in
+  a Row-direction container, tracks the absolute scroll window via the usual `total_count`/`start_index`
+  record on the `horizontal_virtual_list` view kind (ViewTree v71+), and paints only the mounted rows
+  while the rest of the source never reaches the tree. `item_width` is either a fixed logical-pixel
+  width or `item_width: auto`, which measures each row's natural width on mount and refines the horizontal
+  scroll extent and the visible window placement from cached per-row measurements (same scheme as
+  `variable_height`). Variable-width rows use intrinsic sizing from their content — give rows a
+  `.frame(width:)` or padded button to keep measurements deterministic.
   Both `VirtualList` and grid-mode `ForEach` can lay their windows out as
   wrapping adaptive grids: append
   `min_item_width: 180, max_columns: 3, spacing: 10, [max_item_width: 260]`
