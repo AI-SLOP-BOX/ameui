@@ -248,6 +248,14 @@ pub enum AmeEvent {
         tone: super::notification::ToastTone,
         #[serde(default)]
         priority: super::notification::ToastPriority,
+        #[serde(default)]
+        retry_action: Option<String>,
+    },
+    /// Host request to re-dispatch the action bound to a toast's Retry
+    /// affordance. Hosts that do not implement Retry may ignore it; the
+    /// AmeRuntime default re-invokes the named action.
+    NotificationRetry {
+        action_id: String,
     },
     AssetRequested {
         asset_id: String,

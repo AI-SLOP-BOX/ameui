@@ -28,10 +28,11 @@ impl AmeRuntime {
                 }
                 Err(_) => {
                     if let Some(message) = binding.on_failure {
-                        self.propose_toast_with_priority(
+                        self.propose_toast_with_options(
                             message,
                             crate::notification::ToastTone::Error,
                             binding.priority,
+                            binding.retry_action.clone(),
                         );
                     }
                 }

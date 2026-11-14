@@ -58,6 +58,10 @@ pub struct ToastEntry {
     pub duration: Duration,
     pub created_at: Instant,
     pub priority: ToastPriority,
+    /// Optional retry action id (e.g. from `.ame` `.toast(retry: <action>)`).
+    /// Hosts may render a Retry affordance; AmeRuntime re-dispatches it on
+    /// `AmeEvent::NotificationRetry { action_id }` if they choose to.
+    pub retry_action: Option<String>,
 }
 
 impl ToastEntry {
@@ -182,6 +186,18 @@ impl ToastQueue {
         duration: Duration,
         priority: ToastPriority,
     ) -> u64 {
+        self.push_with_retry(message, tone, duration, priority, None)
+    }
+
+    /// Pushes a toast with an explicit duration, priority and retry action.
+    pub fn push_with_retry(
+        &mut self,
+        message: impl Into<String>,
+        tone: ToastTone,
+        duration: Duration,
+        priority: ToastPriority,
+        retry_action: Option<String>,
+    ) -> u64 {
         let message = message.into();
         let now = Instant::now();
         // Debounce adjacent duplicates: reset the timer of a matching tone+
@@ -190,6 +206,7 @@ impl ToastQueue {
             && tail.tone == tone
             && tail.message == message
             && tail.priority == priority
+            && tail.retry_action == retry_action
             && tail.age(now) < Duration::from_millis(1_000)
         {
             tail.created_at = now;
@@ -217,6 +234,7 @@ impl ToastQueue {
             duration,
             created_at: now,
             priority,
+            retry_action,
         });
         id
     }

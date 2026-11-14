@@ -1452,9 +1452,11 @@ impl Parser {
                     let mut on_success = None;
                     let mut on_failure = None;
                     let mut priority = None;
+                    let mut retry_action = None;
                     while !self.at_symbol(')') {
-                        let prop = self
-                            .take_ident("notification option (on_success, on_failure, priority)")?;
+                        let prop = self.take_ident(
+                            "notification option (on_success, on_failure, priority, retry)",
+                        )?;
                         self.expect_symbol(':')?;
                         match prop.as_str() {
                             "on_success" => {
@@ -1462,6 +1464,18 @@ impl Parser {
                             }
                             "on_failure" => {
                                 on_failure = Some(self.take_string("failure alert message")?)
+                            }
+                            "retry" | "retry_action" => {
+                                let (value_line, value_column) = self.location();
+                                let ident = self.take_ident("retry action name")?;
+                                if ident.is_empty() {
+                                    return Err(self.error_at(
+                                        value_line,
+                                        value_column,
+                                        "retry action must be a non-empty action name",
+                                    ));
+                                }
+                                retry_action = Some(ident);
                             }
                             "priority" => {
                                 let (value_line, value_column) = self.location();
@@ -1499,6 +1513,7 @@ impl Parser {
                         on_success,
                         on_failure,
                         priority,
+                        retry_action,
                         child: Box::new(widget),
                     };
                 }

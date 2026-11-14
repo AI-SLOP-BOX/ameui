@@ -265,12 +265,14 @@ impl<A: App> AmeApplication<A> {
                         message: toast.message.clone(),
                         tone: toast.tone,
                         priority: toast.priority,
+                        retry_action: toast.retry_action.clone(),
                     });
                     self.widgets.show_global_toast(
                         toast.message,
                         toast.duration,
                         toast.tone,
                         toast.priority,
+                        toast.retry_action,
                     );
                 }
                 self.widgets

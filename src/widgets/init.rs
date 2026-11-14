@@ -109,6 +109,7 @@ impl Default for WidgetRenderer {
             notification_toggle_bounds: None,
             notification_clear_all_bounds: None,
             notification_dismiss_bounds: Vec::new(),
+            notification_retry_bounds: Vec::new(),
             layout_motion_tweens: HashMap::new(),
             previous_layout_bounds: HashMap::new(),
             layout_motion_enabled: false,

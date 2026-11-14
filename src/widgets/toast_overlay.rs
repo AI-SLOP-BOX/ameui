@@ -24,6 +24,7 @@ pub(crate) struct NotificationInboxEntry {
     pub(crate) tone: crate::notification::ToastTone,
     pub(crate) priority: crate::notification::ToastPriority,
     pub(crate) created_at: Instant,
+    pub(crate) retry_action: Option<String>,
 }
 
 impl WidgetRenderer {
@@ -35,6 +36,7 @@ impl WidgetRenderer {
         duration: std::time::Duration,
         tone: crate::notification::ToastTone,
         priority: crate::notification::ToastPriority,
+        retry_action: Option<String>,
     ) {
         let now = self.animation_now();
         self.global_toasts.retain(|toast| toast.expires_at > now);
@@ -49,6 +51,7 @@ impl WidgetRenderer {
             tone,
             priority,
             created_at: now,
+            retry_action: retry_action.clone(),
         });
         self.global_toasts.push(ToastVisual {
             message,
@@ -193,6 +196,7 @@ impl WidgetRenderer {
         self.notification_toggle_bounds = None;
         self.notification_clear_all_bounds = None;
         self.notification_dismiss_bounds.clear();
+        self.notification_retry_bounds.clear();
         if !has_context {
             self.notification_center_open = false;
             return;
@@ -337,7 +341,12 @@ impl WidgetRenderer {
                 &row_text,
                 panel_x + 20.0,
                 y + 4.0,
-                panel_width - 80.0,
+                panel_width
+                    - if entry.retry_action.is_some() {
+                        118.0
+                    } else {
+                        80.0
+                    },
                 ROW_HEIGHT - 8.0,
                 11.0,
                 Color::from_rgb8(222, 228, 236),
@@ -356,6 +365,41 @@ impl WidgetRenderer {
                 Wrap::None,
                 Scroll::default(),
             );
+            if entry.retry_action.is_some() {
+                let retry_x = panel_x + panel_width - 66.0;
+                let retry_bounds = [retry_x, y + 4.0, 44.0, ROW_HEIGHT - 8.0];
+                self.notification_retry_bounds.push((
+                    retry_bounds,
+                    entry.retry_action.clone().expect("is_some checked"),
+                ));
+                let retry = RoundedRect::new(
+                    f64::from(retry_x),
+                    f64::from(y + 4.0),
+                    f64::from(retry_x + 44.0),
+                    f64::from(y + ROW_HEIGHT - 4.0),
+                    4.0,
+                );
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    Color::from_rgba8(48, 55, 66, 255),
+                    None,
+                    &retry,
+                );
+                let (retry_w, retry_h) = self.measure_text("Retry", 10.0);
+                self.draw_text_with_scroll(
+                    scene,
+                    "Retry",
+                    retry_x + (44.0 - retry_w) * 0.5,
+                    y + (ROW_HEIGHT - retry_h) * 0.5,
+                    44.0,
+                    ROW_HEIGHT,
+                    10.0,
+                    Color::from_rgb8(238, 242, 246),
+                    Wrap::None,
+                    Scroll::default(),
+                );
+            }
             // Per-row dismiss ×
             let x_x = panel_x + panel_width - 22.0;
             let x_bounds = [x_x, y, 18.0, ROW_HEIGHT];
@@ -391,6 +435,20 @@ impl WidgetRenderer {
                 Scroll::default(),
             );
         }
+    }
+
+    /// Returns the retry action id when the click lands on a row's Retry
+    /// button, else None. Call this before `notification_center_consume_click`.
+    pub fn notification_center_retry_hit(&self, x: f64, y: f64) -> Option<String> {
+        self.notification_retry_bounds
+            .iter()
+            .find(|(bounds, _)| {
+                x >= f64::from(bounds[0])
+                    && x < f64::from(bounds[0] + bounds[2])
+                    && y >= f64::from(bounds[1])
+                    && y < f64::from(bounds[1] + bounds[3])
+            })
+            .map(|(_, action_id)| action_id.clone())
     }
 
     /// Click routing for the notification center. Returns true if the click

@@ -4262,6 +4262,7 @@ fn global_toast_stack_caps_at_four_and_expires() {
             std::time::Duration::from_millis(1000),
             crate::notification::ToastTone::Success,
             crate::notification::ToastPriority::Normal,
+            None,
         );
     }
     assert_eq!(renderer.global_toasts.len(), 4, "stack caps at 4");
@@ -4364,12 +4365,14 @@ fn notification_center_toggle_open_close_and_clear_all() {
         std::time::Duration::from_millis(10_000),
         crate::notification::ToastTone::Info,
         crate::notification::ToastPriority::Normal,
+        None,
     );
     renderer.show_global_toast(
         "second".to_owned(),
         std::time::Duration::from_millis(10_000),
         crate::notification::ToastTone::Error,
         crate::notification::ToastPriority::High,
+        None,
     );
     renderer
         .draw(
@@ -4439,6 +4442,7 @@ fn notification_center_dismiss_row_removes_entry() {
             std::time::Duration::from_millis(10_000),
             crate::notification::ToastTone::Info,
             crate::notification::ToastPriority::Normal,
+            None,
         );
     }
     renderer.notification_center_open = true;
@@ -4534,6 +4538,51 @@ fn opacity_zero_positioned_button_keeps_hit_target_and_focus_order() {
         renderer.set_focus_at(x, y),
         "click inside the invisible hitbox moves focus"
     );
+}
+
+#[test]
+fn notification_center_retry_button_returns_action_id() {
+    let tree = View::Text("hi".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 300,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+
+    renderer.show_global_toast(
+        "Export failed".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Error,
+        crate::notification::ToastPriority::High,
+        Some("export_retry_action".to_owned()),
+    );
+    renderer.notification_center_open = true;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw succeeds");
+    assert_eq!(renderer.notification_retry_bounds.len(), 1);
+    let [rx, ry, rw, rh] = renderer.notification_retry_bounds[0].0;
+    let hit = renderer.notification_center_retry_hit(
+        f64::from(rx) + f64::from(rw) / 2.0,
+        f64::from(ry) + f64::from(rh) / 2.0,
+    );
+    assert_eq!(hit.as_deref(), Some("export_retry_action"));
+    // Clicks elsewhere return None.
+    assert!(renderer.notification_center_retry_hit(5.0, 5.0).is_none());
 }
 
 #[test]

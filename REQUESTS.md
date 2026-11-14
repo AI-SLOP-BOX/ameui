@@ -490,6 +490,25 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   Kagari Studio 実ファイル（`kagari_studio.ame`）は本リポジトリに存在しないため、**実ファイルでの検証は未着手扱い**とする。
   23ae602e の worker thread 化は既に landed。`amec tree` が実ファイルで完了したら REQ-367 を完了とする。
 
+## 2026-11-15 追加：NotificationCenter — Retry affordance (Phase 2 follow-through)
+
+- ✅ Failure toasts carry a `retry_action` when `.ame` `.toast(..., retry: <action>)` declares one
+  (`Button("Save", action: save).toast(on_failure: "Save failed", retry: retry_action)`).
+  - Parser: `.toast` accepts `retry:`/`retry_action:` (non-empty ident).
+  - `Widget::NotificationToast { retry_action }`; `ActionToastBinding { retry_action }`;
+    the failure arm calls `propose_toast_with_options(..., binding.priority, retry_action)`.
+  - `ToastEntry.retry_action` and `ToastVisual`/`NotificationInboxEntry` carry it to the inbox.
+- ✅ `AmeEvent::NotificationRetry { action_id }` — emitted by the desktop pump when a Retry
+  button is clicked (hit-tested before general widget-chain clicks). The AmeRuntime default
+  handler re-invokes the named local action; hosts may customize via `on_event`.
+- ✅ The inbox panel paints a `Retry` pill per row for retry-bound entries; `notification_retry_bounds`
+  store bounds → action id; `notification_center_retry_hit(x, y) -> Option<String>` exposes the target.
+- ✅ Tests: `lang::tests::ame_toast_retry_action_flows_from_dsl_to_drain` (DSL → drain carries retry),
+  `widgets::tests::notification_center_retry_button_returns_action_id` (paint + hit-test + miss).
+- 正直なスコープ: Retry is a **manual re-dispatch**, not an automatic retry policy with backoff/max attempts;
+  `.ame` Retry with `.toast(retry:)` is failure-case only. The interactive Retry UI flow requires a host or
+  AmeRuntime with a local retry target to be useful.
+
 ## 2026-11-15 追加：REQ-369 / REQ-370 / REQ-371
 
 - ✅ **REQ-369**（`opacity(0.0)` ヒットボックスボタンのヒット保証）:

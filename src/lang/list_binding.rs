@@ -648,6 +648,7 @@ pub(crate) fn collect_toast_proposals(
         on_success,
         on_failure,
         priority,
+        retry_action,
         child,
     } = widget
         && let Some(action) = find_innermost_button_action(child)
@@ -658,6 +659,7 @@ pub(crate) fn collect_toast_proposals(
                 on_success: on_success.clone(),
                 on_failure: on_failure.clone(),
                 priority: priority.unwrap_or(crate::notification::ToastPriority::Normal),
+                retry_action: retry_action.clone(),
             },
         );
     }
@@ -672,6 +674,7 @@ pub(crate) struct ActionToastBinding {
     pub on_success: Option<String>,
     pub on_failure: Option<String>,
     pub priority: crate::notification::ToastPriority,
+    pub retry_action: Option<String>,
 }
 
 fn find_innermost_button_action(widget: &Widget) -> Option<String> {

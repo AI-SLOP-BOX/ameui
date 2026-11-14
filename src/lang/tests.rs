@@ -230,6 +230,34 @@ app GlassStudio {
 }
 
 #[test]
+fn ame_toast_retry_action_flows_from_dsl_to_drain() {
+    // A failing local action proposes its on_failure toast carrying the
+    // retry action declared on the Button's `.toast(...)` modifier.
+    let source = r#"
+app ToastRetryApp {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  state count: Int = 9223372036854775807;
+  action increment {}
+  action bump { count = count + 1; }
+  view {
+    Button("Bump", action: bump).toast(on_failure: "Bump failed", retry: increment)
+  }
+}
+"#;
+    let mut runtime = compile("toast_retry.ame", source).expect("valid app");
+    assert!(runtime.invoke_action("bump").is_err());
+    let drained = runtime.drain_toasts();
+    assert_eq!(drained.len(), 1);
+    assert_eq!(drained[0].message, "Bump failed");
+    assert_eq!(drained[0].tone, crate::notification::ToastTone::Error);
+    assert_eq!(
+        drained[0].retry_action.as_deref(),
+        Some("increment"),
+        "failure toast carries the declared retry action"
+    );
+}
+
+#[test]
 fn ame_toast_priority_flows_from_dsl_to_drain() {
     let source = r#"
 app ToastPriorityApp {

@@ -930,6 +930,7 @@ pub struct WidgetRenderer {
     notification_toggle_bounds: Option<[f32; 4]>,
     notification_clear_all_bounds: Option<[f32; 4]>,
     notification_dismiss_bounds: Vec<[f32; 4]>,
+    notification_retry_bounds: Vec<([f32; 4], String)>,
     last_painted_scale_bits: Option<u32>,
     last_painted_theme: Option<Theme>,
     svg_rasterizer: SvgRasterizer,

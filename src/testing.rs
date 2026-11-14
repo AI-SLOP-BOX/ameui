@@ -1213,6 +1213,7 @@ impl<A: App> UiTestHarness<A> {
                 toast.duration,
                 toast.tone,
                 toast.priority,
+                toast.retry_action,
             );
         }
         let mut scene = vello::Scene::new();
