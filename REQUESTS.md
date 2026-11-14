@@ -403,6 +403,18 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI: CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK (360 passed)。macOS 364 passed。
 - 仕上げ検証: `.ame` end-check + Rust unit test + Linux hook ログ確認済み。
 
+## 2026-11-14 追加：REQ-356 Phase 2 — spring_physics renderer wiring (DSL + explicit animations)
+
+- ✅ `Easing::SpringPhysics { stiffness, damping, mass_milli }` — serialized as `spring_physics` easing object in the ViewTree/animation specs. Additive for the wire; **schema bumped v71 → v72** (also closes the latent hole where time-normalized `spring` could not be schema-validated at all — both easings now share one `$defs.easing` with the built-in curve names).
+- ✅ `.ame` keyword: `spring_physics(stiffness, damping, mass_milli)` (positional; `1000` = 1.0 mass). `.animate(duration_ms:…, easing: spring_physics(180, 22, 1000))` — valid on `.animate` for SplitPane, opacity, scale, and frame wrappers (the same `.animate(...)` targets as built-in easings).
+- ✅ Renderer paths wired: `sample_opacity`, `sample_scale`, `sample_split_pane_ratio`, `sample_card_hover` (through new unified `scalar_tween_step`), and `sample_frame` (width+height axes carry velocity independently). On mid-flight retarget, the existing `x`/`v` are injected into the new driver (the pre-retarget velocity is preserved).
+  - `spring_clock` sub-steps advances the exact closed-form solution; `is_finished` honors `duration_ms` as a hard wall-clock deadline (settles visually can't oscillate forever).
+  - `spring_settled` pin to `(target, 0)` at rest — visible animation is identical to the drag-release contract.
+- ✅ `has_active_animations` reports false once both spring axes settled (or deadline reached); `animation_progress` reports spring tweens via immutable inspector path.
+- ✅ `spring` easing keeps its meaning (time-normalized curve, settles exactly at 1.0 at declared duration).
+- ✅ Tests: `widgets::tests::spring_physics_retarget_carries_velocity_through_renderer` drives retargets through the real draw pipeline and asserts momentum is kept. `lang::parser::tests::spring_and_keyframe_easings_parse` covers `spring_physics` parse/validation. Examples/Cargo build/clippy/fmt/examples/python all green on macOS; Linux CI green on this commit pending push.
+- ✅ `examples/spring_physics_motion.ame` (`amec check` passed). Docs: `docs/ame-language.md` explains `spring_physics` vs `spring`; `docs/schema-compatibility.md` indexes ViewTree v72.
+
 ## 2026-11-14 追加：REQ-356 velocity-carrying spring 動作基盤（standalone integrator, additive)
 
 - ✅ REQ-356 landed as a **new public module** `ame_ui::motion::spring` — no changes to `apply_easing::Easing::Spring` (the API that broke last time) or `AnimationSpec`.

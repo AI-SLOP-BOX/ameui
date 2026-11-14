@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ame-ui:schema:view-tree:v71",
-  "title": "Ame UI View Tree v71",
+  "$id": "urn:ame-ui:schema:view-tree:v72",
+  "title": "Ame UI View Tree v72",
   "description": "Language-neutral UI structure. Buttons may contain one presentational child view. Cards may declare optional inner padding and vertical spacing.",
   "type": "object",
   "additionalProperties": false,
@@ -11,7 +11,7 @@
   ],
   "properties": {
     "version": {
-      "const": 71
+      "const": 72
     },
     "root": {
       "$ref": "#/$defs/node"
@@ -132,6 +132,80 @@
                 "then",
                 "else"
               ]
+            }
+          }
+        }
+      ]
+    },
+    "easing": {
+      "description": "Timing easing for an explicit animation. Either a built-in curve name or an object carrying spring parameters.",
+      "oneOf": [
+        {
+          "enum": [
+            "linear",
+            "ease_in",
+            "ease_out",
+            "ease_in_out",
+            "ease_in_out_cubic",
+            "ease_out_cubic",
+            "ease_out_back"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "spring"
+          ],
+          "properties": {
+            "spring": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "damping_ratio_milli"
+              ],
+              "properties": {
+                "damping_ratio_milli": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "spring_physics"
+          ],
+          "properties": {
+            "spring_physics": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "stiffness",
+                "damping",
+                "mass_milli"
+              ],
+              "properties": {
+                "stiffness": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "damping": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "mass_milli": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                }
+              }
             }
           }
         }
@@ -2209,16 +2283,8 @@
                       "maximum": 10000
                     },
                     "easing": {
-                      "enum": [
-                        "linear",
-                        "ease_in",
-                        "ease_out",
-                        "ease_in_out",
-                        "ease_in_out_cubic",
-                        "ease_out_cubic",
-                        "ease_out_back"
-                      ]
-                    }
+            "$ref": "#/$defs/easing"
+          }
                   }
                 },
                 "action_id": {
@@ -3070,16 +3136,8 @@
                       "maximum": 10000
                     },
                     "easing": {
-                      "enum": [
-                        "linear",
-                        "ease_in",
-                        "ease_out",
-                        "ease_in_out",
-                        "ease_in_out_cubic",
-                        "ease_out_cubic",
-                        "ease_out_back"
-                      ]
-                    }
+            "$ref": "#/$defs/easing"
+          }
                   }
                 }
               }
@@ -3122,16 +3180,8 @@
                       "maximum": 10000
                     },
                     "easing": {
-                      "enum": [
-                        "linear",
-                        "ease_in",
-                        "ease_out",
-                        "ease_in_out",
-                        "ease_in_out_cubic",
-                        "ease_out_cubic",
-                        "ease_out_back"
-                      ]
-                    }
+            "$ref": "#/$defs/easing"
+          }
                   }
                 },
                 "factor": {

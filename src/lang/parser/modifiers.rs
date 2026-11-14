@@ -190,24 +190,61 @@ impl Parser {
                             damping_ratio_milli: 450,
                         }
                     }
+                    "spring_physics" => {
+                        // Parameters are attached as `spring_physics(stiffness, damping, mass_milli)`.
+                        Easing::SpringPhysics {
+                            stiffness: 180,
+                            damping: 22,
+                            mass_milli: 1000,
+                        }
+                    }
                     _ => {
                         return Err(self.error_at(
                             easing_line,
                             easing_column,
-                            "easing must be linear, ease_in, ease_out, ease_in_out, ease_in_out_cubic, ease_out_cubic, ease_out_back, or spring(damping)",
+                            "easing must be linear, ease_in, ease_out, ease_in_out, ease_in_out_cubic, ease_out_cubic, ease_out_back, spring(damping), or spring_physics(stiffness, damping, mass_milli)",
                         ));
                     }
                 };
                 let easing = if self.at_symbol('(') {
-                    // Only spelled as `spring(damping)`.
                     self.expect_symbol('(')?;
-                    let damping = self.take_u32("spring damping ratio (100–1000)")?;
-                    self.expect_symbol(')')?;
-                    if !(100..=1000).contains(&damping) {
-                        return Err(self.error_here("spring damping must be between 100 and 1000"));
-                    }
-                    Easing::Spring {
-                        damping_ratio_milli: damping,
+                    match &easing {
+                        // spring_physics(stiffness, damping, mass_milli)
+                        Easing::SpringPhysics { .. } => {
+                            let stiffness = self.take_u32("spring stiffness (1–100000)")?;
+                            self.expect_symbol(',')?;
+                            let damping = self.take_u32("spring damping (0–100000)")?;
+                            self.expect_symbol(',')?;
+                            let mass_milli =
+                                self.take_u32("spring mass in milli-units (1–100000)")?;
+                            self.expect_symbol(')')?;
+                            if !(1..=100_000).contains(&stiffness)
+                                || !(0..=100_000).contains(&damping)
+                                || !(1..=100_000).contains(&mass_milli)
+                            {
+                                return Err(self.error_here(
+                                    "spring_physics parameters must be in range: stiffness 1–100000, damping 0–100000, mass_milli 1–100000",
+                                ));
+                            }
+                            Easing::SpringPhysics {
+                                stiffness,
+                                damping,
+                                mass_milli,
+                            }
+                        }
+                        // spring(damping) — legacy time-normalized curve.
+                        _ => {
+                            let damping = self.take_u32("spring damping ratio (100–1000)")?;
+                            self.expect_symbol(')')?;
+                            if !(100..=1000).contains(&damping) {
+                                return Err(
+                                    self.error_here("spring damping must be between 100 and 1000")
+                                );
+                            }
+                            Easing::Spring {
+                                damping_ratio_milli: damping,
+                            }
+                        }
                     }
                 } else {
                     easing

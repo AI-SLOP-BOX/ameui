@@ -380,9 +380,145 @@ struct SplitPaneTween {
     started: Instant,
     duration: std::time::Duration,
     animation: crate::view::AnimationSpec,
+    /// REQ-356 velocity-carrying spring state. Present when the easing is
+    /// `Easing::SpringPhysics`; the driver owns continuous `x`/`v` and is
+    /// integrated per frame instead of a time-normalized curve.
+    spring: Option<crate::motion::spring::SpringDriver>,
+    spring_clock: Instant,
+    spring_settled: bool,
 }
 
 type OpacityTween = SplitPaneTween;
+
+impl SplitPaneTween {
+    fn new_scalar(
+        target: f32,
+        from: f32,
+        started: Instant,
+        duration: std::time::Duration,
+        animation: crate::view::AnimationSpec,
+    ) -> Self {
+        let spring = spring_driver_from_spec(&animation, from, target);
+        Self {
+            target,
+            from,
+            started,
+            duration,
+            animation,
+            spring_clock: started,
+            spring_settled: spring.is_none(),
+            spring,
+        }
+    }
+
+    /// Advances the driver if present; returns the position. Non-spring
+    /// tweens fall back to the time-normalized easing curve.
+    fn sample(&mut self, now: Instant) -> f32 {
+        // Delay: hold the starting value until the delay elapses, matching
+        // the time-based path.
+        let delay = std::time::Duration::from_millis(u64::from(self.animation.delay_ms));
+        let raw_elapsed = now.saturating_duration_since(self.started);
+        if raw_elapsed < delay {
+            return self.from;
+        }
+        if let Some(driver) = self.spring.as_mut() {
+            let dt = now.saturating_duration_since(self.spring_clock);
+            self.spring_clock = now;
+            // SpringDriver integrates exactly for large dt too, so no substepping needed.
+            driver.advance(dt);
+            if driver.config.is_settled(driver.state, self.target) {
+                self.spring_settled = true;
+            }
+            if self.spring_settled {
+                return self.target;
+            }
+            return driver.state.position;
+        }
+        let progress = (raw_elapsed.saturating_sub(delay).as_secs_f32()
+            / self.duration.as_secs_f32())
+        .clamp(0.0, 1.0);
+        let eased = self
+            .animation
+            .sample_keyframes(progress)
+            .unwrap_or_else(|| crate::view::apply_easing(self.animation.easing, progress));
+        self.from + (self.target - self.from) * eased
+    }
+
+    /// Read-only position for sampler seams. Same math as `sample(now)` but
+    /// never mutates and never advances the driver.
+    fn position_at(&self, now: Instant) -> f32 {
+        if let Some(driver) = &self.spring {
+            if self.spring_settled {
+                return self.target;
+            }
+            return driver.state.position;
+        }
+        let delay = std::time::Duration::from_millis(u64::from(self.animation.delay_ms));
+        let elapsed = now
+            .saturating_duration_since(self.started)
+            .saturating_sub(delay);
+        let progress = (elapsed.as_secs_f32() / self.duration.as_secs_f32()).clamp(0.0, 1.0);
+        let eased = self
+            .animation
+            .sample_keyframes(progress)
+            .unwrap_or_else(|| crate::view::apply_easing(self.animation.easing, progress));
+        self.from + (self.target - self.from) * eased
+    }
+
+    /// Velocity of the spring driver; zero for time-based tweens.
+    fn spring_velocity(&self) -> f32 {
+        self.spring
+            .as_ref()
+            .map_or(0.0, |driver| driver.state.velocity)
+    }
+
+    /// Read-only position suitable for inspector/progress reporting. Uses the
+    /// last integrated spring position; time-based tweens compute it from
+    /// elapsed time instead of mutating sampler state.
+    fn inspect_position(&self, now: Instant) -> f32 {
+        self.position_at(now)
+    }
+
+    /// Force-settle deadline: springs never animate longer than `duration_ms`.
+    fn is_finished(&self, now: Instant) -> bool {
+        // Springs settle when all axes reach rest; time-based easings finish
+        // when their deadline passes. `spring_settled` is only meaningful for
+        // spring tweens — non-spring tweens always need the deadline check.
+        if self.spring.is_some() && self.spring_settled {
+            return true;
+        }
+        let delay = std::time::Duration::from_millis(u64::from(self.animation.delay_ms));
+        now.saturating_duration_since(self.started)
+            .saturating_sub(delay)
+            >= self.duration
+    }
+}
+
+/// Builds a spring driver for `easing == SpringPhysics`, else None.
+fn spring_driver_from_spec(
+    animation: &crate::view::AnimationSpec,
+    from: f32,
+    target: f32,
+) -> Option<crate::motion::spring::SpringDriver> {
+    let crate::view::Easing::SpringPhysics {
+        stiffness,
+        damping,
+        mass_milli,
+    } = animation.easing
+    else {
+        return None;
+    };
+    let config = crate::motion::spring::Spring {
+        stiffness: stiffness.max(1) as f32,
+        damping: damping as f32,
+        mass: (mass_milli as f32 / 1000.0).max(1e-3),
+        rest_position: 0.01,
+        rest_speed: 0.01,
+    };
+    Some(crate::motion::spring::SpringDriver::new(
+        config, from, target,
+    ))
+}
 
 /// Wall-clock cost of the last frame's pipeline stages.
 #[derive(Debug, Clone, Copy, Default)]
@@ -400,14 +536,117 @@ struct FrameTween {
     started: Instant,
     duration: std::time::Duration,
     animation: crate::view::AnimationSpec,
+    /// REQ-356 spring physics per axis; both axes carry their own driver.
+    spring: Option<[Option<crate::motion::spring::SpringDriver>; 2]>,
+    spring_clock: Instant,
+    spring_settled: [bool; 2],
 }
 
 impl FrameTween {
-    fn sample(&self, now: Instant) -> [Option<f32>; 2] {
-        let elapsed = now.saturating_duration_since(self.started).saturating_sub(
-            std::time::Duration::from_millis(u64::from(self.animation.delay_ms)),
-        );
-        let progress = (elapsed.as_secs_f32() / self.duration.as_secs_f32()).clamp(0.0, 1.0);
+    fn new_frame(
+        target: [Option<f32>; 2],
+        from: [Option<f32>; 2],
+        started: Instant,
+        duration: std::time::Duration,
+        animation: crate::view::AnimationSpec,
+    ) -> Self {
+        let spring = match animation.easing {
+            crate::view::Easing::SpringPhysics {
+                stiffness,
+                damping,
+                mass_milli,
+            } => Some(std::array::from_fn(|axis| {
+                match (from[axis], target[axis]) {
+                    (Some(from), Some(target)) => Some(crate::motion::spring::SpringDriver::new(
+                        crate::motion::spring::Spring {
+                            stiffness: stiffness.max(1) as f32,
+                            damping: damping as f32,
+                            mass: (mass_milli as f32 / 1000.0).max(1e-3),
+                            rest_position: 0.01,
+                            rest_speed: 0.01,
+                        },
+                        from,
+                        target,
+                    )),
+                    _ => None,
+                }
+            })),
+            _ => None,
+        };
+        Self {
+            target,
+            from,
+            started,
+            duration,
+            spring_settled: spring
+                .as_ref()
+                .map(|drivers| [drivers[0].is_none(), drivers[1].is_none()])
+                .unwrap_or([true, true]),
+            spring_clock: started,
+            spring,
+            animation,
+        }
+    }
+
+    fn spring_velocity_at(&self, axis: usize) -> f32 {
+        self.spring.as_ref().map_or(0.0, |drivers| {
+            drivers[axis]
+                .as_ref()
+                .map_or(0.0, |driver| driver.state.velocity)
+        })
+    }
+
+    fn is_finished(&self, now: Instant) -> bool {
+        let delay = std::time::Duration::from_millis(u64::from(self.animation.delay_ms));
+        if now
+            .saturating_duration_since(self.started)
+            .saturating_sub(delay)
+            >= self.duration
+        {
+            return true;
+        }
+        self.spring.as_ref().is_some_and(|drivers| {
+            drivers
+                .iter()
+                .zip(self.spring_settled)
+                .all(|(driver, settled)| settled || driver.is_none())
+        })
+    }
+
+    fn sample(&mut self, now: Instant) -> [Option<f32>; 2] {
+        let delay = std::time::Duration::from_millis(u64::from(self.animation.delay_ms));
+        let raw_elapsed = now.saturating_duration_since(self.started);
+        if raw_elapsed < delay {
+            return self.from;
+        }
+        if let Some(drivers) = self.spring.as_mut() {
+            let dt = now.saturating_duration_since(self.spring_clock);
+            self.spring_clock = now;
+            for (axis, driver) in drivers.iter_mut().enumerate() {
+                if let Some(driver) = driver.as_mut() {
+                    driver.advance(dt);
+                    if driver
+                        .config
+                        .is_settled(driver.state, self.target[axis].unwrap_or(0.0))
+                    {
+                        self.spring_settled[axis] = true;
+                    }
+                }
+            }
+            return std::array::from_fn(|axis| match (self.from[axis], self.target[axis]) {
+                (Some(_), Some(target)) => Some(if self.spring_settled[axis] {
+                    target
+                } else {
+                    drivers[axis]
+                        .as_ref()
+                        .map_or(target, |driver| driver.state.position)
+                }),
+                (_, target) => target,
+            });
+        }
+        let progress = (raw_elapsed.saturating_sub(delay).as_secs_f32()
+            / self.duration.as_secs_f32())
+        .clamp(0.0, 1.0);
         let eased = self
             .animation
             .sample_keyframes(progress)
@@ -416,20 +655,6 @@ impl FrameTween {
             (Some(from), Some(target)) => Some(from + (target - from) * eased),
             (_, target) => target,
         })
-    }
-}
-
-impl SplitPaneTween {
-    fn sample(&self, now: Instant) -> f32 {
-        let elapsed = now.saturating_duration_since(self.started).saturating_sub(
-            std::time::Duration::from_millis(u64::from(self.animation.delay_ms)),
-        );
-        let progress = (elapsed.as_secs_f32() / self.duration.as_secs_f32()).clamp(0.0, 1.0);
-        let eased = self
-            .animation
-            .sample_keyframes(progress)
-            .unwrap_or_else(|| crate::view::apply_easing(self.animation.easing, progress));
-        self.from + (self.target - self.from) * eased
     }
 }
 

@@ -155,7 +155,7 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".opacity" "(" identifier ")" // Float binding; wraps the current widget
                 | ".dialog" "(" expression "," "action" ":" identifier ")" "{" widget* "}"
                 | ".tooltip" "(" string ")"  // Button only; delayed hover hint
-                | ".animate" "(" "duration_ms:" integer "," "easing:" ("linear" | "ease_in" | "ease_out" | "ease_in_out") ")" // SplitPane, opacity, and scale wrappers
+                | ".animate" "(" "duration_ms:" integer "," "easing:" easing-name ")" // SplitPane, opacity, scale, and frame wrappers
                 | ".material" "(" identifier ")"      // wraps the current widget in a declared material
                 | ".pointer_lighting" "(" ["true" | "false"] ")" // pointer-following highlight
                 | ".shimmer" ["(" ["duration_ms:" integer] ")"] // skeleton loading band
@@ -204,6 +204,7 @@ animation-options = "duration_ms:" integer "," "easing:" easing-name
 easing-name     = "linear" | "ease_in" | "ease_out" | "ease_in_out"
                 | "ease_in_out_cubic" | "ease_out_cubic" | "ease_out_back"
                 | "spring" "(" integer ")"
+                | "spring_physics" "(" integer "," integer "," integer ")"
 keyframe        = "(" integer "," number ["," keyframe-easing] ")"
 keyframe-easing = "linear" | "ease_out" | "ease_out_cubic" | "ease_out_back"
 grid          = "Grid" "(" "columns" ":" integer "," "spacing" ":" integer ")"
@@ -707,10 +708,17 @@ can opt into key bindings through `App::on_shortcut`.
   JSON back to the binding; invalid strings fail lowering with a diagnostic.
   Spring easings and keyframed curves are available for every animation
   target (SplitPane ratios, opacity, frame size, scale). `easing: spring(400)`
-  selects a damped-spring curve; the argument is the damping ratio as an
+  selects a damped-spring curve normalized to land exactly on the target at
+  the end of the declared duration; the argument is the damping ratio as an
   integer in 100–1000 (400 is underdamped and visibly overshoots, 1000 is
-  critically damped with no overshoot). Spring curves always settle exactly
-  on the target at the end of the transition. Custom curves are written as
+  critically damped with no overshoot). `easing: spring_physics(stiffness, damping, mass_milli)`
+  selects the velocity-carrying physics spring: the renderer integrates the
+  closed-form damped-spring ODE per frame and carries position *and* velocity
+  across mid-flight retargets, so retargeting a `spring_physics` animation
+  keeps the body's momentum instead of restarting the time curve. The third
+  argument is mass in milli-units (`1000` = 1.0). `duration_ms` on the
+  `.animate(...)` call acts as a hard deadline — the tween is force-settled
+  when the wall-clock limit passes. Custom curves are written as
   `.animate(duration_ms: 320, easing: ease_out, keyframes: [(0, 0.0), (90, 1.35), (320, 1.0)])`;
   each `(at_ms, value)` pair is a time in milliseconds inside the declared
   duration and a fraction of the property's from->to range (values outside

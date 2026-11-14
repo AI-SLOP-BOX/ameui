@@ -3910,6 +3910,52 @@ fn horizontal_virtual_list_measures_row_widths_when_variable() {
     );
 }
 #[test]
+fn spring_physics_retarget_carries_velocity_through_renderer() {
+    let identity = crate::view::NodePath::default();
+    let animation = crate::view::AnimationSpec::new(
+        5000,
+        crate::view::Easing::SpringPhysics {
+            stiffness: 180,
+            damping: 22,
+            mass_milli: 1000,
+        },
+    );
+    let base = std::time::Instant::now();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_animation_time_override(Some(base));
+
+    // Establish a 0.0 tween first, then retarget to 1.0 so the spring engages.
+    let _ = renderer.sample_opacity(&identity, 0.0, Some(animation.clone()));
+    renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(16)));
+    let _ = renderer.sample_opacity(&identity, 1.0, Some(animation.clone()));
+
+    // Advance 160 ms so the spring builds velocity.
+    for frame in 2..=10 {
+        renderer
+            .set_animation_time_override(Some(base + std::time::Duration::from_millis(16 * frame)));
+        let _ = renderer.sample_opacity(&identity, 1.0, Some(animation.clone()));
+    }
+    renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(160)));
+    let midflight = renderer.sample_opacity(&identity, 1.0, Some(animation.clone()));
+    assert!(midflight > 0.0, "spring should move toward 1.0 by 160ms");
+
+    // Retarget to 0.5 mid-flight; position must not jump.
+    let at_retarget = renderer.sample_opacity(&identity, 0.5, Some(animation.clone()));
+    assert!(
+        (at_retarget - midflight).abs() < 0.02,
+        "retarget must carry position (midflight {midflight}, at_retarget {at_retarget})"
+    );
+
+    // The spring keeps its velocity, so the next frame continues past the
+    // retarget point toward 1.0 before turning toward 0.5.
+    renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(176)));
+    let next = renderer.sample_opacity(&identity, 0.5, Some(animation));
+    assert!(
+        next >= at_retarget,
+        "carried velocity keeps motion toward 1.0 at the retarget instant"
+    );
+}
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()

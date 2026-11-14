@@ -3,7 +3,7 @@
 A small, dependency-free Swift package — a JSON Lines client for the native
 Ame runtime. Mirror of the Go, Java, JavaScript, and Kotlin adapters:
 
-- Ready handshake validation (`protocol_version: 9`, `tree_version: 71`)
+- Ready handshake validation (`protocol_version: 9`, `tree_version: 72`)
 - `AmeHost.start(command:initialTree:)` / `AmeHost.startProgram(command:)`
 - `sendTree` / `sendTheme` / `sendBinding`
 - `sendAsset` / `failAsset` with bounded assets and a MIME allowlist

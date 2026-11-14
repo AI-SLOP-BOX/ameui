@@ -652,6 +652,23 @@ app SpringDemo {
         err.message
     );
 
+    // spring_physics round-trips through the parser into AnimationSpec.easing.
+    let physics = src.replace("spring(400)", "spring_physics(180, 22, 1000)");
+    let parsed = parse("spring_physics.ame".into(), &physics);
+    assert!(
+        parsed.is_ok(),
+        "spring_physics easing should parse: {:?}",
+        parsed.err()
+    );
+
+    let bad_physics = src.replace("spring(400)", "spring_physics(0, 22, 1000)");
+    let err = parse("bad_spring_physics.ame".into(), &bad_physics).unwrap_err();
+    assert!(
+        err.message.contains("spring_physics"),
+        "expected spring_physics diagnostic, got: {}",
+        err.message
+    );
+
     let over_duration = src.replace("(300, 1.0)", "(999, 1.0)");
     let err = parse("spring.ame".into(), &over_duration).unwrap_err();
     assert!(

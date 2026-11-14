@@ -1,5 +1,14 @@
 use super::*;
 
+/// Which scalar tween map to operate on. Keeps the step helper uniform.
+#[derive(Clone, Copy)]
+pub(crate) enum TweenMap {
+    Opacity,
+    Scale,
+    SplitPane,
+    CardHover,
+}
+
 impl WidgetRenderer {
     pub(crate) fn set_animation_time_override(&mut self, now: Option<Instant>) {
         self.animation_time_override = now;
@@ -7,6 +16,78 @@ impl WidgetRenderer {
 
     pub(crate) fn animation_now(&self) -> Instant {
         self.animation_time_override.unwrap_or_else(Instant::now)
+    }
+
+    /// Unified scalar tween step (REQ-356). Handles creation, mid-flight
+    /// retargeting, spring physics (velocity-carrying) and deadline settle,
+    /// returning the current position. `map` selects which map on self to use.
+    pub(crate) fn scalar_tween_step(
+        &mut self,
+        which: TweenMap,
+        identity: &crate::view::NodePath,
+        target: f32,
+        animation: crate::view::AnimationSpec,
+        now: Instant,
+    ) -> f32 {
+        let duration = std::time::Duration::from_millis(u64::from(animation.duration_ms));
+        let existing = match which {
+            TweenMap::Opacity => self.opacity_tweens.get_mut(identity),
+            TweenMap::Scale => self.scale_tweens.get_mut(identity),
+            TweenMap::SplitPane => self.split_pane_tweens.get_mut(identity),
+            TweenMap::CardHover => self.card_hover_tweens.get_mut(identity),
+        };
+        let mismatch = existing
+            .as_deref()
+            .is_some_and(|tween| tween.target.to_bits() != target.to_bits());
+        if mismatch {
+            let (position, velocity) = existing.as_deref().map_or((target, 0.0), |tween| {
+                // Resample to gather current position/velocity, matching
+                // what the paint path would have produced. Correctness
+                // over mutation duplication.
+                let position = tween.position_at(now);
+                let velocity = tween.spring_velocity();
+                (position, velocity)
+            });
+            let mut tween =
+                SplitPaneTween::new_scalar(target, position, now, duration, animation.clone());
+            if let Some(driver) = tween.spring.as_mut() {
+                driver.state.velocity = velocity;
+            }
+            match which {
+                TweenMap::Opacity => self.opacity_tweens.insert(identity.clone(), tween),
+                TweenMap::Scale => self.scale_tweens.insert(identity.clone(), tween),
+                TweenMap::SplitPane => self.split_pane_tweens.insert(identity.clone(), tween),
+                TweenMap::CardHover => self.card_hover_tweens.insert(identity.clone(), tween),
+            };
+        } else if existing.is_none() {
+            let tween =
+                SplitPaneTween::new_scalar(target, target, now, duration, animation.clone());
+            match which {
+                TweenMap::Opacity => self.opacity_tweens.insert(identity.clone(), tween),
+                TweenMap::Scale => self.scale_tweens.insert(identity.clone(), tween),
+                TweenMap::SplitPane => self.split_pane_tweens.insert(identity.clone(), tween),
+                TweenMap::CardHover => self.card_hover_tweens.insert(identity.clone(), tween),
+            };
+        }
+        let tween = match which {
+            TweenMap::Opacity => self.opacity_tweens.get_mut(identity),
+            TweenMap::Scale => self.scale_tweens.get_mut(identity),
+            TweenMap::SplitPane => self.split_pane_tweens.get_mut(identity),
+            TweenMap::CardHover => self.card_hover_tweens.get_mut(identity),
+        };
+        let Some(tween) = tween else {
+            return target;
+        };
+        if tween.is_finished(now) {
+            match which {
+                TweenMap::Opacity => self.opacity_tweens.remove(identity),
+                TweenMap::Scale => self.scale_tweens.remove(identity),
+                TweenMap::SplitPane => self.split_pane_tweens.remove(identity),
+                TweenMap::CardHover => self.card_hover_tweens.remove(identity),
+            };
+            return target;
+        }
+        tween.sample(now)
     }
 
     /// Deterministic progress of an active retained-widget animation for the
@@ -36,7 +117,7 @@ impl WidgetRenderer {
                 elapsed_ms: u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX),
                 duration_ms: u64::try_from(tween.duration.as_millis()).unwrap_or(u64::MAX),
                 time_fraction,
-                eased_fraction: tween.sample(now),
+                eased_fraction: tween.inspect_position(now),
                 easing: tween.animation.easing,
             })
         }
@@ -97,26 +178,8 @@ impl WidgetRenderer {
                 (bounds.hover_duration_ms, bounds.hover_easing)
             });
         let now = self.animation_now();
-        let from = self
-            .card_hover_tweens
-            .get(identity)
-            .map_or(if target > 0.0 { 0.0 } else { 1.0 }, |tween| {
-                tween.sample(now)
-            });
-        if (from - target).abs() < f32::EPSILON {
-            self.card_hover_tweens.remove(identity);
-            return;
-        }
-        self.card_hover_tweens.insert(
-            identity.clone(),
-            SplitPaneTween {
-                target,
-                from,
-                started: now,
-                duration: std::time::Duration::from_millis(u64::from(duration_ms)),
-                animation: crate::view::AnimationSpec::new(duration_ms, easing),
-            },
-        );
+        let animation = crate::view::AnimationSpec::new(duration_ms, easing);
+        let _ = self.scalar_tween_step(TweenMap::CardHover, identity, target, animation, now);
     }
 
     pub(crate) fn sample_card_hover(&mut self, identity: &crate::view::NodePath) -> f32 {
@@ -130,15 +193,16 @@ impl WidgetRenderer {
             return target;
         }
         let now = self.animation_now();
-        let Some(tween) = self.card_hover_tweens.get(identity) else {
-            return target;
-        };
-        if now.duration_since(tween.started) >= tween.duration {
-            self.card_hover_tweens.remove(identity);
-            target
-        } else {
-            tween.sample(now).clamp(0.0, 1.0)
-        }
+        let spec = self
+            .card_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)
+            .map(|bounds| {
+                crate::view::AnimationSpec::new(bounds.hover_duration_ms, bounds.hover_easing)
+            })
+            .unwrap_or_else(|| crate::view::AnimationSpec::new(140, crate::view::Easing::EaseOut));
+        self.scalar_tween_step(TweenMap::CardHover, identity, target, spec, now)
+            .clamp(0.0, 1.0)
     }
 
     pub(crate) fn has_active_animations(&self) -> bool {
@@ -150,11 +214,11 @@ impl WidgetRenderer {
                 .chain(self.opacity_tweens.values())
                 .chain(self.scale_tweens.values())
                 .chain(self.card_hover_tweens.values())
-                .any(|tween| tween.from != tween.target)
+                .any(|tween| tween.spring.is_some() || tween.from != tween.target)
             || self
                 .frame_tweens
                 .values()
-                .any(|tween| tween.from != tween.target)
+                .any(|tween| tween.spring.is_some() || tween.from != tween.target)
     }
 
     pub(crate) fn sample_opacity(
@@ -172,46 +236,7 @@ impl WidgetRenderer {
             return target;
         }
         let now = self.animation_now();
-        if self
-            .opacity_tweens
-            .get(identity)
-            .is_some_and(|tween| tween.target.to_bits() != target.to_bits())
-        {
-            let from = self
-                .opacity_tweens
-                .get(identity)
-                .map_or(target, |tween| tween.sample(now));
-            self.opacity_tweens.insert(
-                identity.clone(),
-                SplitPaneTween {
-                    target,
-                    from,
-                    started: now,
-                    duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    animation: animation.clone(),
-                },
-            );
-        } else if !self.opacity_tweens.contains_key(identity) {
-            self.opacity_tweens.insert(
-                identity.clone(),
-                SplitPaneTween {
-                    target,
-                    from: target,
-                    started: now,
-                    duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    animation: animation.clone(),
-                },
-            );
-        }
-        let Some(tween) = self.opacity_tweens.get(identity) else {
-            return target;
-        };
-        if now.duration_since(tween.started) >= tween.duration {
-            self.opacity_tweens.remove(identity);
-            target
-        } else {
-            tween.sample(now)
-        }
+        self.scalar_tween_step(TweenMap::Opacity, identity, target, animation, now)
     }
 
     /// Samples animated `Frame` width/height toward the declared targets.
@@ -230,46 +255,42 @@ impl WidgetRenderer {
             return target;
         }
         let now = self.animation_now();
+        let duration = std::time::Duration::from_millis(u64::from(animation.duration_ms));
         if self
             .frame_tweens
             .get(identity)
             .is_some_and(|tween| tween.target != target)
         {
-            let from = self
-                .frame_tweens
-                .get(identity)
-                .map_or(target, |tween| tween.sample(now));
-            self.frame_tweens.insert(
-                identity.clone(),
-                FrameTween {
-                    target,
-                    from,
-                    started: now,
-                    duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    animation: animation.clone(),
-                },
-            );
+            let (from, velocity) =
+                self.frame_tweens
+                    .get_mut(identity)
+                    .map_or((target, [0.0; 2]), |tween| {
+                        (
+                            tween.sample(now),
+                            [tween.spring_velocity_at(0), tween.spring_velocity_at(1)],
+                        )
+                    });
+            let mut tween = FrameTween::new_frame(target, from, now, duration, animation.clone());
+            // Carry momentum across retargets per axis for spring-physics specs.
+            if let Some(drivers) = tween.spring.as_mut() {
+                for (axis, driver) in drivers.iter_mut().enumerate() {
+                    if let Some(driver) = driver.as_mut() {
+                        driver.state.velocity = velocity[axis];
+                    }
+                }
+            }
+            self.frame_tweens.insert(identity.clone(), tween);
         } else if !self.frame_tweens.contains_key(identity) {
             self.frame_tweens.insert(
                 identity.clone(),
-                FrameTween {
-                    target,
-                    from: target,
-                    started: now,
-                    duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    animation: animation.clone(),
-                },
+                FrameTween::new_frame(target, target, now, duration, animation.clone()),
             );
         }
-        let Some(tween) = self.frame_tweens.get(identity) else {
+        let Some(tween) = self.frame_tweens.get_mut(identity) else {
             return target;
         };
-        if now.duration_since(tween.started) >= tween.duration {
-            if tween.from != tween.target
-                && let Some(tween) = self.frame_tweens.get_mut(identity)
-            {
-                tween.from = tween.target;
-            }
+        if tween.is_finished(now) {
+            self.frame_tweens.remove(identity);
             target
         } else {
             tween.sample(now)
@@ -291,46 +312,7 @@ impl WidgetRenderer {
             return target;
         }
         let now = self.animation_now();
-        if self
-            .scale_tweens
-            .get(identity)
-            .is_some_and(|tween| tween.target.to_bits() != target.to_bits())
-        {
-            let from = self
-                .scale_tweens
-                .get(identity)
-                .map_or(target, |tween| tween.sample(now));
-            self.scale_tweens.insert(
-                identity.clone(),
-                SplitPaneTween {
-                    target,
-                    from,
-                    started: now,
-                    duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    animation: animation.clone(),
-                },
-            );
-        } else if !self.scale_tweens.contains_key(identity) {
-            self.scale_tweens.insert(
-                identity.clone(),
-                SplitPaneTween {
-                    target,
-                    from: target,
-                    started: now,
-                    duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    animation: animation.clone(),
-                },
-            );
-        }
-        let Some(tween) = self.scale_tweens.get(identity) else {
-            return target;
-        };
-        if now.duration_since(tween.started) >= tween.duration {
-            self.scale_tweens.remove(identity);
-            target
-        } else {
-            tween.sample(now)
-        }
+        self.scalar_tween_step(TweenMap::Scale, identity, target, animation, now)
     }
 
     pub(crate) fn sample_split_pane_ratio(
@@ -353,46 +335,6 @@ impl WidgetRenderer {
         }
 
         let now = self.animation_now();
-        if self
-            .split_pane_tweens
-            .get(identity)
-            .is_some_and(|tween| tween.target.to_bits() != target.to_bits())
-        {
-            let from = self
-                .split_pane_tweens
-                .get(identity)
-                .map_or(target, |tween| tween.sample(now));
-            self.split_pane_tweens.insert(
-                identity.clone(),
-                SplitPaneTween {
-                    target,
-                    from,
-                    started: now,
-                    duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    animation: animation.clone(),
-                },
-            );
-        } else if !self.split_pane_tweens.contains_key(identity) {
-            self.split_pane_tweens.insert(
-                identity.clone(),
-                SplitPaneTween {
-                    target,
-                    from: target,
-                    started: now,
-                    duration: std::time::Duration::from_millis(u64::from(animation.duration_ms)),
-                    animation: animation.clone(),
-                },
-            );
-        }
-
-        let Some(tween) = self.split_pane_tweens.get(identity) else {
-            return target;
-        };
-        if now.duration_since(tween.started) >= tween.duration {
-            self.split_pane_tweens.remove(identity);
-            target
-        } else {
-            tween.sample(now)
-        }
+        self.scalar_tween_step(TweenMap::SplitPane, identity, target, animation, now)
     }
 }

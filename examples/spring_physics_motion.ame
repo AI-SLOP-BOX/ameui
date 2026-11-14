@@ -1,0 +1,43 @@
+app SpringPhysicsMotion {
+  window {
+    title: "Spring physics motion"
+    size: 720, 480
+    min_size: 420, 280
+  }
+  theme dark;
+
+  bind shown: Bool = true;
+
+  action toggle;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 14) {
+        Title("Velocity-carrying spring easing")
+        Caption("spring_physics retargets keep momentum across mid-flight changes")
+        If(shown) {
+          Button("Toggle spring card", action: toggle, tone: primary)
+        } else {
+          Button("Toggle spring card", action: toggle, tone: secondary)
+        }
+        VStack(spacing: 8) {
+          Card {
+            Text("Underdamped spring overshoots")
+              .scale(1.0)
+              .animate(duration_ms: 600, easing: spring_physics(300, 8, 1000))
+          }
+          Card {
+            Text("Critically damped settles without overshoot")
+              .scale(1.0)
+              .animate(duration_ms: 600, easing: spring_physics(180, 22, 1000))
+          }
+          Card {
+            Text("Overdamped barely moves")
+              .scale(1.0)
+              .animate(duration_ms: 600, easing: spring_physics(60, 30, 1000))
+          }
+        }
+      }
+    }
+  }
+}

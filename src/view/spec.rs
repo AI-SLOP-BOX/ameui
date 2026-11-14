@@ -290,6 +290,27 @@ pub(crate) fn apply_easing(easing: Easing, progress: f32) -> f32 {
                 progress
             }
         }
+        Easing::SpringPhysics {
+            stiffness,
+            damping,
+            mass_milli,
+        } => {
+            // Time-normalized fallback used by callers that sample with a
+            // plain progress argument (layout motion, presence, hover state).
+            // Explicit explicit widget animations integrate the same physics
+            // stateful­ly and carry velocity across retargets; see
+            // `WidgetRenderer::register_spring_tween`.
+            let mass = (mass_milli as f32 / 1000.0).max(1e-3);
+            let k = (stiffness as f32).max(1e-3);
+            let c = (damping as f32).max(0.0);
+            let ratio = c / (2.0 * (mass * k).sqrt());
+            apply_easing(
+                Easing::Spring {
+                    damping_ratio_milli: (ratio * 1000.0).clamp(0.0, 10_000.0) as u32,
+                },
+                progress,
+            )
+        }
     }
 }
 
@@ -309,6 +330,21 @@ pub enum Easing {
     /// damped (no overshoot), 1200 = overdamped (no overshoot, slow ease).
     Spring {
         damping_ratio_milli: u32,
+    },
+    /// Velocity-carrying spring driven by physical parameters instead of a
+    /// time-normalized curve. `duration_ms` on the `AnimationSpec` acts as a
+    /// hard deadline: the tween is force-settled when the wall-clock limit
+    /// passes, so callers never observe an infinitely oscillating widget.
+    ///
+    /// The renderer integrates the closed-form solution per frame and carries
+    /// `x`/`v` across mid-flight retargets, so re-targeting a spring-physics
+    /// animation preserves the body's momentum — the behavior requested by
+    /// REQ-356. `stiffness` and `damping` are dimensionless-scaled
+    /// (stiffness/px·s², damping/px·s); `mass_milli` is mass × 1000.
+    SpringPhysics {
+        stiffness: u32,
+        damping: u32,
+        mass_milli: u32,
     },
 }
 
