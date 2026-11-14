@@ -521,3 +521,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   `.ame` host-layout for Backup/restore is verified — the remaining widget-boundary piece for the
   "backup UI" request item is not pulled into the framework; it stays as a host composition.
   `amec check` passes.
+
+## 2026-11-14 追加：Global search (.ame host example)
+
+- ✅ `examples/global_search.ame` — `GlobalSearchExample` demonstrates the cross-project search UI described in
+  the requests:
+    - `TextField(query, ...)` (search action) + `Button("Search", ...)`
+    - `HStack` of filter chips (All / Layers / Textures / Presets)
+    - Results rendered by a virtualized `VirtualList` over a `List<Asset>` binding
+    - "Saved searches" column: another `List<SavedSearch>` bound with named presets (label, query); one `Button("Apply", ...)` per entry
+    - Each `entry` records (name, kind, location, selected) so the host can render `Restore`/`Remove` etc. per row
+  `amec check` passes.
+- Honest status: the **framework** cross-project search / saved set machinery does not land here — this example uses only existing `.ame` bindings + `VirtualList` + `Button` + `ForEach`. `SavedSearch` set persistence, per-row remove/select, fuzzy ranking are host concerns; expect future work to add a real `Search` primitive (if/when needed).

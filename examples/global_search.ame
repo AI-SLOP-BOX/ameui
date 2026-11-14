@@ -1,0 +1,96 @@
+app GlobalSearchExample {
+  window {
+    title: "Ame — Global search"
+    size: 1080, 620
+    min_size: 720, 400
+  }
+  theme dark;
+
+  record Asset {
+    id: Int;
+    name: String;
+    kind: String;
+    location: String;
+    selected: Bool;
+  }
+
+  record SavedSearch {
+    id: Int;
+    label: String;
+    query: String;
+  }
+
+  bind query: String = "";
+  bind filter_kind: String = "All";
+
+  bind hits: List<Asset> = [
+    { id: 1, name: "lake_bg_hero_4k.psd", kind: "Layer", location: "Layers/environment", selected: true },
+    { id: 2, name: "rain_particle_system.ame", kind: "Preset", location: "Library/particles", selected: false },
+    { id: 3, name: "lensflare_pack.png", kind: "Texture", location: "Library/images", selected: false },
+    { id: 4, name: "depth_of_field_control_vector.ame", kind: "Control", location: "Library/vectors", selected: false },
+    { id: 5, name: "toon_shade.materials_controls.ame", kind: "Material", location: "Library/materials", selected: true },
+    { id: 6, name: "color_grading_tryout.ctf", kind: "Color Grade", location: "Grades/trials", selected: false },
+    { id: 7, name: "skybox_morning_late.exr", kind: "HDRI", location: "Library/images", selected: false },
+    { id: 8, name: "ocean_water_surface_emitter.ame", kind: "Preset", location: "Library/particles", selected: false },
+    { id: 9, name: "fog_atmosphere_matte.appearance", kind: "Appearance", location: "Library/appearance", selected: false }
+  ];
+
+  bind saved: List<SavedSearch> = [
+    { id: 101, label: "Environments", query: "environment" },
+    { id: 102, label: "Presets", query: "preset" },
+    { id: 103, label: "HDR packs", query: "exr" },
+    { id: 104, label: "Color", query: "color" }
+  ];
+
+  action query_changed;
+  action select_from_hits;
+  action apply_saved_set;
+  action set_filter_all;
+  action set_filter_layer;
+  action set_filter_texture;
+  action set_filter_preset;
+
+  view {
+    Padding(20) {
+      HStack(spacing: 16) {
+        VStack(spacing: 12) {
+          HStack(spacing: 8) {
+            TextField(query, "Search projects, layers, textures", action: query_changed).grow(1)
+            Button("Search", action: query_changed, tone: primary)
+          }
+          HStack(spacing: 8) {
+            Button("All", action: set_filter_all, tone: secondary, size: small)
+            Button("Layers", action: set_filter_layer, tone: secondary, size: small)
+            Button("Textures", action: set_filter_texture, tone: secondary, size: small)
+            Button("Presets", action: set_filter_preset, tone: secondary, size: small)
+          }
+          VStack(spacing: 2) {
+            Caption("Results")
+            VirtualList(hits, hit, key: id, height: 480, row_height: 56, overscan: 4) {
+              HStack(spacing: 12) {
+                VStack(spacing: 2) {
+                  Text("{hit.name}")
+                  Caption("{hit.kind} · {hit.location}")
+                }
+                Spacer
+                Button("Open", action: select_from_hits, tone: secondary, size: small)
+              }
+            }
+          }
+        }.grow(1)
+        VStack(spacing: 10) {
+          Title("Saved searches")
+          ForEach(saved, search, key: id) {
+            Card {
+              VStack(spacing: 6) {
+                Text("{search.label}")
+                Caption("{search.query}")
+                Button("Apply", action: apply_saved_set, tone: secondary, size: small)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
