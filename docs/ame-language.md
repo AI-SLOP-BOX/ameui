@@ -661,14 +661,26 @@ can opt into key bindings through `App::on_shortcut`.
 
   ```ame
   action load {
+    file_dialog: pick_file;
+    bind: project_path;
+    filter: "Text";
+    extensions: "txt,md";
     file_read: { path: project_path, into: project_content }
   }
   action save {
+    file_dialog: save_file;
+    bind: project_path;
     file_write: { path: project_path, from: project_content, status: save_status }
   }
   ```
 
-  `file_read` loads the file at the `path` String state into the `String?`
+  Combined `file_dialog:` + `file_read:` (or `file_write:`) on one action is a
+  standard picker-then-I/O: the dialog fills the bind target, then — only when
+  both run through the same action — the read/write is re-dispatched against
+  that fresh path. Cancelling the dialog resolves `file_read` as `null`.
+  Standalone `file_read` is equally valid when the host supplies the path.
+
+  `file_read` loads the file at the `path` String (or `String?`, null ⇒ read as `null`) state into the `String?`
   (or String) `into` state; missing or unreadable files read as `null`.
   `file_write` writes the `String` (or `String?`) `from` state to the file
   at the `path` state and reports success through the optional `Bool?`/Bool

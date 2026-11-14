@@ -234,10 +234,10 @@ impl Parser {
                 }
             }
             match self.visible_types.get(&spec.path) {
-                Some(AmeType::String) => {}
+                Some(AmeType::String | AmeType::Optional(ScalarType::String)) => {}
                 _ => {
                     return Err(self.error_here(format!(
-                        "file_read path `{}` must have type String",
+                        "file_read path `{}` must have type String or String?",
                         spec.path
                     )));
                 }

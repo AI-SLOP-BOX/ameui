@@ -179,13 +179,7 @@ impl crate::app::App for AmeRuntime {
             && let Some(payload) = message.strip_prefix(FILE_DIALOG_COMPLETION_PREFIX)
         {
             match serde_json::from_str::<FileDialogCompletion>(payload) {
-                Ok(completion) => {
-                    let value =
-                        Value::Optional(completion.path.map(|path| Box::new(Value::String(path))));
-                    if let Err(error) = self.set_binding(&completion.binding, value) {
-                        eprintln!("ame: could not apply file dialog result: {error}");
-                    }
-                }
+                Ok(completion) => self.handle_file_dialog_completion(completion),
                 Err(error) => eprintln!("ame: invalid file dialog completion: {error}"),
             }
             return;

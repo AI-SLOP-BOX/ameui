@@ -490,6 +490,23 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   Kagari Studio 実ファイル（`kagari_studio.ame`）は本リポジトリに存在しないため、**実ファイルでの検証は未着手扱い**とする。
   23ae602e の worker thread 化は既に landed。`amec tree` が実ファイルで完了したら REQ-367 を完了とする。
 
+## 2026-11-15 追加：REQ-253 — 標準ファイル読込・保存（`.ame` 単一アクションで dialog→I/O）
+
+- ✅ `.ame` `file_read` の path binding を `String?` に緩和（従来 `String` のみ。file_dialog が書き込むのは `String?` のため両立しなかった）。
+  path が null の場合、読込は `null` として解決する（all-or-nothing ではなく coherent）。
+- ✅ `file_dialog: pick_file`（または `save_file`）+ `file_read: { path: project_path, into: into }` を
+  **同一アクションに宣言**すると、ダイアログ完了後に同じアクションの `file_read` / `file_write`（path == bind 対象）が
+  自動で再ディスパッチされる（picker-then-I/O 標準形）。
+  - `FileDialogCompletion` に `launched_by` を追加（additive、非後方互換でない）。
+  - `AmeRuntime::handle_file_dialog_completion` が実装本体；AppMessage 経由の完了だけでなく、テストフックから直接も駆動可能。
+  - ダイアログキャンセル（path=None）時は chained read が null を書き込み、`into` が陳腐化したまま残らない。
+- ✅ 失敗していない独立アクション（`action load { file_read: {...} }`）も従来通り利用可能（テストで確認）。
+- ✅ 例: `examples/native_file_dialog.ame` に `open_and_read` アクション（pick → read → Text 表示）。`amec check` green。
+- ✅ Unit test: `lang::tests::file_dialog_completion_chains_same_action_file_read` — pick completion → content State set; cancel → null.
+- 正直なスコープ: OS の `native_fd` 完了メッセージは worker thread → AppEvent 経路であり、ヘッドレスハーネス側の dialog 完了は
+  テストフック経由で直接検証（ハーネスに event sender は組み込まれていないため、dialog 完了の自然経路を headless では再現できない。
+  Completion ハンドラ自体は unit test で確定）。
+
 ## 2026-11-15 追加：NotificationCenter — Retry affordance (Phase 2 follow-through)
 
 - ✅ Failure toasts carry a `retry_action` when `.ame` `.toast(..., retry: <action>)` declares one

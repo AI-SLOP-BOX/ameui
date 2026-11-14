@@ -258,6 +258,52 @@ app ToastRetryApp {
 }
 
 #[test]
+fn file_dialog_completion_chains_same_action_file_read() {
+    use crate::lang::specs::FileDialogCompletion;
+
+    let source = r#"
+app ChainApp {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  bind picked: String? = null;
+  bind content: String? = null;
+  action open_and_read {
+    file_dialog: pick_file;
+    bind: picked;
+    file_read: { path: picked, into: content }
+  }
+  view { Text("ok") }
+}
+"#;
+    let tmp = std::env::temp_dir().join(format!("ame_chain_test_{}.txt", std::process::id()));
+    std::fs::write(&tmp, "hello from disk").expect("temp file");
+
+    let mut runtime = compile("chain_app.ame", source).expect("valid app");
+    runtime.handle_file_dialog_completion(FileDialogCompletion {
+        binding: "picked".into(),
+        path: Some(tmp.to_string_lossy().into_owned()),
+        launched_by: Some("open_and_read".into()),
+    });
+    assert_eq!(
+        runtime.state("content"),
+        Some(&Value::Optional(Some(Box::new(Value::String(
+            "hello from disk".to_owned()
+        )))))
+    );
+    // Cancellation (path = None) resolves the read as null.
+    std::fs::remove_file(&tmp).ok();
+    runtime.handle_file_dialog_completion(FileDialogCompletion {
+        binding: "picked".into(),
+        path: None,
+        launched_by: Some("open_and_read".into()),
+    });
+    assert_eq!(
+        runtime.state("content"),
+        Some(&Value::Optional(None)),
+        "cancelled dialog reads as null"
+    );
+}
+
+#[test]
 fn ame_toast_priority_flows_from_dsl_to_drain() {
     let source = r#"
 app ToastPriorityApp {

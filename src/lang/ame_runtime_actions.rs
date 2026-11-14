@@ -53,7 +53,7 @@ impl AmeRuntime {
             .get(name)
             .and_then(|metadata| metadata.file_dialog.clone())
         {
-            return self.launch_file_dialog(spec);
+            return self.launch_file_dialog(spec, name);
         }
         if let Some(spec) = self
             .action_metadata
@@ -166,7 +166,47 @@ impl AmeRuntime {
         Ok(())
     }
 
-    fn launch_file_dialog(&self, spec: FileDialogAction) -> Result<(), Diagnostic> {
+    /// Apply a file-dialog completion: write the chosen path into the
+    /// bind target, then automatically re-dispatch any file_read/file_write
+    /// declared on the SAME action whose `path` matches that bind target.
+    /// This makes `pick_file` + `file_read` (or `save_file` + `file_write`)
+    /// a single standard `.ame` action.
+    pub(crate) fn handle_file_dialog_completion(&mut self, completion: FileDialogCompletion) {
+        let path_value = Value::Optional(
+            completion
+                .path
+                .clone()
+                .map(|path| Box::new(Value::String(path))),
+        );
+        if let Err(error) = self.set_binding(&completion.binding, path_value) {
+            eprintln!("ame: could not apply file dialog result: {error}");
+            return;
+        }
+        let Some(action_name) = completion.launched_by else {
+            return;
+        };
+        // Even on cancel (path = None) the chained read resolves as null —
+        // leaving the downstream `into` binding consistent with "no path".
+        let Some(metadata) = self.action_metadata.get(&action_name).cloned() else {
+            return;
+        };
+        if let Some(spec) = metadata.file_read
+            && spec.path == completion.binding
+        {
+            let _ = self.launch_file_read(spec);
+        }
+        if let Some(spec) = metadata.file_write
+            && spec.path == completion.binding
+        {
+            let _ = self.launch_file_write(spec);
+        }
+    }
+
+    fn launch_file_dialog(
+        &self,
+        spec: FileDialogAction,
+        launched_by: &str,
+    ) -> Result<(), Diagnostic> {
         let Some(sender) = self.app_event_sender.clone() else {
             return Err(self.diagnostic(
                 1,
@@ -193,10 +233,12 @@ impl AmeRuntime {
             dialog = dialog.add_filter(filter_name, &extensions);
         }
         let binding = spec.binding;
+        let launched_by = launched_by.to_owned();
         let complete = move |path: Option<PathBuf>| {
             let completion = FileDialogCompletion {
                 binding,
                 path: path.map(|path| path.to_string_lossy().into_owned()),
+                launched_by: Some(launched_by),
             };
             if let Ok(payload) = serde_json::to_string(&completion) {
                 let _ = sender.send(format!("{FILE_DIALOG_COMPLETION_PREFIX}{payload}"));
@@ -215,13 +257,27 @@ impl AmeRuntime {
     /// (headless previews) read inline so tests stay deterministic.
     fn launch_file_read(&mut self, spec: FileReadAction) -> Result<(), Diagnostic> {
         let path = match self.states.get(&spec.path) {
-            Some(Value::String(path)) => path.clone(),
+            Some(Value::String(path)) => Some(path.clone()),
+            Some(Value::Optional(Some(value))) => match value.as_ref() {
+                Value::String(path) => Some(path.clone()),
+                other => {
+                    return Err(self.diagnostic(
+                        1,
+                        1,
+                        format!(
+                            "file_read path `{}` must be a String or String?, got {other:?}",
+                            spec.path
+                        ),
+                    ));
+                }
+            },
+            Some(Value::Optional(None)) => None,
             other => {
                 return Err(self.diagnostic(
                     1,
                     1,
                     format!(
-                        "file_read path `{}` must be a String, got {other:?}",
+                        "file_read path `{}` must be a String or String?, got {other:?}",
                         spec.path
                     ),
                 ));
@@ -232,6 +288,19 @@ impl AmeRuntime {
             if let Err(error) = runtime.set_binding(&spec.into, value) {
                 eprintln!("ame: could not apply file read result: {error}");
             }
+        };
+        let Some(path) = path else {
+            // `path` binding is null (e.g. the user cancelled the dialog that
+            // was going to fill it); the read resolves as null.
+            let apply = |runtime: &mut Self, content: Option<String>| {
+                let value =
+                    Value::Optional(content.map(|content| Box::new(Value::String(content))));
+                if let Err(error) = runtime.set_binding(&spec.into, value) {
+                    eprintln!("ame: could not apply file read result: {error}");
+                }
+            };
+            apply(self, None);
+            return Ok(());
         };
         match self.app_event_sender.clone() {
             Some(sender) => {

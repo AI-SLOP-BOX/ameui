@@ -422,6 +422,11 @@ pub struct FileDialogAction {
 pub(crate) struct FileDialogCompletion {
     pub(crate) binding: String,
     pub(crate) path: Option<String>,
+    /// Name of the action that launched this dialog, used to chain standard
+    /// file I/O (file_read/file_write declared on the same action). Empty when
+    /// the completion came from a host without action scoping (test hooks).
+    #[serde(default)]
+    pub(crate) launched_by: Option<String>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
