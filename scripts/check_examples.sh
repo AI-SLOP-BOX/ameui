@@ -1,8 +1,8 @@
 #!/bin/sh
-# Check that every stand-alone `.ame` application example compiles.
-# Module files without an `app` declaration (for example `theme.ame`) are
-# validated transitively by the examples that `import` them, because
-# `amec check` requires a full app source.
+# Check that every stand-alone `.ame` application example compiles, and also
+# validate that the Rust examples build cleanly. Rust examples are not
+# referenced by any lib test (they are entry points), so this script is the
+# only gate that catches bitrot there.
 set -e
 cd "$(dirname "$0")/.."
 
@@ -28,3 +28,7 @@ if [ "$failed" -ne 0 ]; then
     exit 1
 fi
 echo "All stand-alone examples pass amec check"
+# Rust examples are not referenced by lib tests, so they can silently break
+# unless this script builds them too.
+cargo check --locked --examples >/dev/null 2>&1 || { echo "cargo check --examples failed"; exit 1; }
+echo "cargo check --examples passed"
