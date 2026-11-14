@@ -4695,6 +4695,56 @@ fn close_notification_center_returns_open_state_and_closes() {
 }
 
 #[test]
+fn notification_center_rows_follow_priority_contract() {
+    let tree = View::Text("hi".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 300,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+
+    // Low priority pushed first; high priority pushed last.
+    renderer.show_global_toast(
+        "low".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Info,
+        crate::notification::ToastPriority::Low,
+        None,
+    );
+    renderer.show_global_toast(
+        "critical".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Error,
+        crate::notification::ToastPriority::Critical,
+        None,
+    );
+    renderer.notification_center_open = true;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw succeeds");
+    // First visible row must be the critical one with priority ordering
+    // (critical row paints first → its dismiss bounds sit above the low row's).
+    assert_eq!(renderer.notification_dismiss_bounds.len(), 2);
+    let first_y = renderer.notification_dismiss_bounds[0][1];
+    let second_y = renderer.notification_dismiss_bounds[1][1];
+    assert!(first_y < second_y, "critical row paints first (top-most)");
+}
+
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()

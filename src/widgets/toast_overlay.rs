@@ -423,19 +423,26 @@ impl WidgetRenderer {
         }
 
         let filter = self.notification_tone_filter;
-        let entries: Vec<NotificationInboxEntry> = self
+        let mut entries: Vec<NotificationInboxEntry> = self
             .notification_history
             .iter()
-            .rev()
             .filter(|entry| match entry.tone {
                 crate::notification::ToastTone::Info => filter & 0b0001 != 0,
                 crate::notification::ToastTone::Success => filter & 0b0010 != 0,
                 crate::notification::ToastTone::Warning => filter & 0b0100 != 0,
                 crate::notification::ToastTone::Error => filter & 0b1000 != 0,
             })
-            .take(PANEL_MAX_ROWS)
             .cloned()
             .collect();
+        // Same contract as ToastQueue::take: highest priority first, ties keep
+        // FIFO (declaration) order — the panel always surfaces the most urgent
+        // entries, matching banner priority.
+        entries.sort_by(|a, b| {
+            b.priority
+                .cmp(&a.priority)
+                .then_with(|| a.created_at.cmp(&b.created_at))
+        });
+        entries.truncate(PANEL_MAX_ROWS);
         for (index, entry) in entries.into_iter().enumerate() {
             let y = panel_y + HEADER_HEIGHT + CHIPS_HEIGHT + index as f32 * ROW_HEIGHT;
             // Tone dot

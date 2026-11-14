@@ -490,6 +490,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   Kagari Studio 実ファイル（`kagari_studio.ame`）は本リポジトリに存在しないため、**実ファイルでの検証は未着手扱い**とする。
   23ae602e の worker thread 化は既に landed。`amec tree` が実ファイルで完了したら REQ-367 を完了とする。
 
+## 2026-11-15 追加：NotificationCenter — 行順序を ToastQueue 契約に統一（priority desc, FIFO ties）
+
+- ✅ inbox 行の描画順を `ToastQueue::take` と同じ契約（priority desc、同点は FIFO）に統一。
+  従来の「新しい順」は優先度無視で強警告を低優先候補の下に描くことがあった。
+- ✅ テスト: `notification_center_rows_follow_priority_contract` — critical トーストが常に最上行に描画されることを検証。
+
 ## 2026-11-15 追加：Table fold Phase 2 — set_expansion host API
 
 - ✅ `AmeRuntime::set_expansion(binding, expanded) -> Result<usize, Diagnostic>` —
