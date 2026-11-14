@@ -447,4 +447,4 @@ and the dependency policy in `deny.toml`.
 
 ## Linux CI
 
-The Linux post-receive hook runs: `cargo check` -> `sh scripts/check_examples.sh` -> `cargo test --lib`.
+The Linux post-receive hook runs, in order: `cargo check` -> `sh scripts/check_examples.sh` -> `python3 -B -m unittest discover -s python/tests` -> `cargo test --lib`.
