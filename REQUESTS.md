@@ -506,8 +506,6 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   `harness_opens_notification_center_via_pill_click`（toast を発火→ pill クリック→パネルが開き inbox に1件）。
 - 正直なスコープ: チップはトーン単位のみ。検索/ソート（priority 順、新しい順、キーワード絞り込み）、
   "Dismiss all" のトーンごと対応、キーボードフォーカスは未実装。
-- 正直なスコープ: チップはトーン単位のみ。検索/ソート（priority 順、新しい順、キーワード絞り込み）、
-  "Dismiss all" のトーンごと対応、キーボードフォーカスは未実装。
 
 ## 2026-11-15 追加：Global / saved search — framework primitive Phase 1
 
