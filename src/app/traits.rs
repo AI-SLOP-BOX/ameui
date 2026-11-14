@@ -20,6 +20,18 @@ pub trait App {
         crate::view::EdgeInsets::default()
     }
 
+    /// Title shown in the native window chrome. Headless harnesses echo it
+    /// through `amec measure --assert-window-title`; windowless backends report `None`.
+    fn window_title(&self) -> Option<String> {
+        None
+    }
+
+    /// Serialize one named host-owned binding to JSON. Default `None` for
+    /// backends without host state; `AmeRuntime` reports declared bindings.
+    fn state_json(&self, _name: &str) -> Option<serde_json::Value> {
+        None
+    }
+
     /// Choose semantic colors for Ame's built-in widgets.
     fn theme(&self) -> Theme {
         Theme::default()

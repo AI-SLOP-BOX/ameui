@@ -352,6 +352,11 @@ pub enum AmeEvent {
         message: String,
     },
     Focused(bool),
+    /// The host reports an OS-level theme change. Built-in styling can
+    /// switch on it; the native window runtime also forwards it.
+    SystemThemeChanged {
+        dark: bool,
+    },
     /// A native file is being dragged over the window. `path` is a lossy UTF-8
     /// display path so it can cross the JSON host boundary on every platform.
     FileDragEntered {

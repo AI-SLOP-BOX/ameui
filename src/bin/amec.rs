@@ -1,4 +1,9 @@
+#![recursion_limit = "512"]
+
 use std::{env, fs, path::PathBuf, process::ExitCode};
+
+#[path = "amec/measure.rs"]
+mod measure;
 
 use ame_ui::{event::HOST_PROTOCOL_VERSION, lang::compile_file, view::ViewTree};
 
@@ -89,6 +94,17 @@ fn run() -> Result<(), String> {
         };
         println!("{declarations}");
         return Ok(());
+    }
+    if command == "measure" {
+        // `measure` renders the app offscreen through the headless harness and
+        // reports scale/layout/pixel diagnostics. The harness is compiled only
+        // into the binary; the library itself never depends on it.
+        let arguments: Vec<String> = args.collect();
+        let source = fs::read_to_string(&path).map_err(|error| error.to_string())?;
+        let compile_started = std::time::Instant::now();
+        let runtime = compile_file(&path).map_err(|error| error.to_string())?;
+        let compile_ms = compile_started.elapsed().as_secs_f64() * 1000.0;
+        return measure::run(path, source, runtime, compile_ms, arguments);
     }
     if command == "export-assets" {
         let mut output_dir = PathBuf::from("assets");

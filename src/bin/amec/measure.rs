@@ -1260,7 +1260,7 @@ pub(super) fn run(
                         let actual = harness.ime_purpose().ok_or_else(|| {
                             "--assert-ime-purpose requires a focused editable text field".to_owned()
                         })?;
-                        let passed = actual == expected;
+                        let passed = actual == expected.as_str();
                         ime_input_assertion_failed |= !passed;
                         ime_input_assertions.push(serde_json::json!({
                             "kind": "purpose",
@@ -1298,7 +1298,7 @@ pub(super) fn run(
             // This mirrors the native runtime's base title plus unsaved marker policy.
             let actual_window_title = harness.window_title();
             if let Some(expected) = &expected_window_title {
-                let passed = actual_window_title == *expected;
+                let passed = actual_window_title.as_deref() == Some(expected.as_str());
                 window_title_assertion_failed |= !passed;
                 window_title_assertions.push(serde_json::json!({
                     "expected": expected,
@@ -1312,7 +1312,7 @@ pub(super) fn run(
             for [x, y, delta_x, delta_y] in scrolls.iter().copied() {
                 let started = std::time::Instant::now();
                 let consumed = harness
-                    .scroll_at(x, y, delta_x, delta_y)
+                    .scroll_at(x, y, delta_x, delta_y, true)
                     .map_err(|error| error.to_string())?;
                 let dispatch_and_rebuild_ms = started.elapsed().as_secs_f64() * 1000.0;
                 headless_frame_max_ms = headless_frame_max_ms.max(dispatch_and_rebuild_ms);

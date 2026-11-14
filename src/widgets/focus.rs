@@ -559,3 +559,16 @@ impl WidgetRenderer {
         true
     }
 }
+
+impl WidgetRenderer {
+    /// Unified focus identity across all interactive widget families.
+    pub(crate) fn focused_identity_path(&self) -> Option<&crate::view::NodePath> {
+        self.focused_text_field
+            .as_ref()
+            .or(self.focused_button.as_ref())
+            .or(self.focused_slider.as_ref())
+            .or(self.focused_timeline.as_ref())
+            .or(self.focused_split_pane.as_ref())
+            .or(self.focused_drag_source.as_ref())
+    }
+}

@@ -424,3 +424,30 @@ pub(crate) enum ModifierKey {
     Alt,
     Super,
 }
+/// Serializes a language value into JSON, mirroring the wire encoding the
+/// host uses elsewhere. `Optional(None)` becomes `null`; everything else is
+/// lossless for structural validation. Non-finite floats collapse to `null`
+/// because JSON cannot carry them.
+pub(crate) fn value_to_json(value: &Value) -> serde_json::Value {
+    match value {
+        Value::Int(value) => serde_json::json!(value),
+        Value::Float(value) => {
+            if value.is_finite() {
+                serde_json::json!(value)
+            } else {
+                serde_json::Value::Null
+            }
+        }
+        Value::Bool(value) => serde_json::Value::Bool(*value),
+        Value::String(value) => serde_json::Value::String(value.clone()),
+        Value::Optional(Some(inner)) => value_to_json(inner),
+        Value::Optional(None) => serde_json::Value::Null,
+        Value::List(items) => serde_json::Value::Array(items.iter().map(value_to_json).collect()),
+        Value::Record(fields) => serde_json::Value::Object(
+            fields
+                .iter()
+                .map(|(name, value)| (name.clone(), value_to_json(value)))
+                .collect(),
+        ),
+    }
+}

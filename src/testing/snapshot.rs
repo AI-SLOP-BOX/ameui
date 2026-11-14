@@ -80,7 +80,7 @@ impl SnapshotDiff {
     }
 }
 
-pub(super) fn read_snapshot_texture(
+pub(crate) fn read_snapshot_texture(
     device: &vello::wgpu::Device,
     queue: &vello::wgpu::Queue,
     texture: &vello::wgpu::Texture,

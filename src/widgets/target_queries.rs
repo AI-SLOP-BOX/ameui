@@ -143,6 +143,14 @@ impl WidgetRenderer {
         self.button_bounds.get(index).map(|bounds| bounds.id)
     }
 
+    /// Returns a text field's logical-pixel rectangle from the most recent layout.
+    pub fn text_field_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
+        self.text_field_bounds
+            .iter()
+            .find(|bounds| bounds.id == id)
+            .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+    }
+
     /// Returns a button's logical-pixel rectangle from the most recent layout.
     pub fn button_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
         self.button_bounds

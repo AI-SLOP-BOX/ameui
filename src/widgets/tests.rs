@@ -3280,6 +3280,187 @@ fn reveal_modifier_installs_a_reveal_node_in_the_tree() {
     assert!(find_reveal(&tree.root).is_some());
 }
 #[test]
+fn harness_snapshot_of_a_title_on_dark_renders_visible_pixels() {
+    use crate::testing::UiTestHarness;
+    let viewport = crate::app::Viewport {
+        width: 320,
+        height: 200,
+    };
+    let mut harness = UiTestHarness::from_view_factory(
+        || View::Title("Visible title".to_owned()).padding_insets(crate::view::EdgeInsets::all(12)),
+        viewport,
+        1.0,
+    )
+    .expect("harness builds");
+    let image = harness.capture_snapshot().expect("snapshot captures");
+    let mut colors: std::collections::HashMap<[u8; 4], usize> = std::collections::HashMap::new();
+    for pixel in image.pixels() {
+        *colors.entry(pixel.0).or_default() += 1;
+    }
+    eprintln!("distinct colors: {}", colors.len());
+    assert!(colors.len() > 2, "visible content expected");
+}
+#[test]
+fn harness_snapshot_of_a_title_view_renders_visible_pixels() {
+    use crate::testing::UiTestHarness;
+    let viewport = crate::app::Viewport {
+        width: 320,
+        height: 200,
+    };
+    let mut harness =
+        UiTestHarness::from_view_factory(|| View::Title("Visible title".to_owned()), viewport, 1.0)
+            .expect("harness builds");
+    eprintln!("tree size renders fine in layout; checking colors now");
+    let image = harness.capture_snapshot().expect("snapshot captures");
+    use std::collections::HashMap;
+    let mut colors: HashMap<[u8; 4], usize> = HashMap::new();
+    for pixel in image.pixels() {
+        *colors.entry(pixel.0).or_default() += 1;
+    }
+    eprintln!("distinct colors in rust title capture: {:?}", colors);
+    let background = harness_bg_color();
+    let foreground_px = image
+        .pixels()
+        .filter(|px| px.0 != background && px.0[3] > 16)
+        .count();
+    eprintln!("non-background pixels = {foreground_px}");
+    assert!(
+        foreground_px > 0,
+        "title text should produce non-background pixels"
+    );
+}
+
+fn harness_bg_color() -> [u8; 4] {
+    let bg = crate::theme::Theme::light().background;
+    let as_tuple = bg.to_rgba8().to_u8_array();
+    [as_tuple[0], as_tuple[1], as_tuple[2], as_tuple[3]]
+}
+#[test]
+fn ame_app_view_renders_visible_pixels_through_capture_sandbox() {
+    use crate::testing::UiTestHarness;
+    let viewport = crate::app::Viewport {
+        width: 680,
+        height: 460,
+    };
+    let runtime =
+        crate::lang::compile_file("examples/localized_settings.ame").expect("example compiles");
+    let mut harness = UiTestHarness::new(runtime, viewport).expect("harness builds");
+    let image = harness.capture_snapshot().expect("snapshot captures");
+    let background = {
+        let bg = crate::theme::Theme::dark().background;
+        let as_tuple = bg.to_rgba8().to_u8_array();
+        [as_tuple[0], as_tuple[1], as_tuple[2], as_tuple[3]]
+    };
+    use std::collections::HashMap;
+    let mut colors: HashMap<[u8; 4], usize> = HashMap::new();
+    for pixel in image.pixels() {
+        *colors.entry(pixel.0).or_default() += 1;
+    }
+    eprintln!("distinct colors in capture: {:?}", colors);
+    let foreground_px = image
+        .pixels()
+        .filter(|px| px.0 != background && px.0[3] > 16)
+        .count();
+    eprintln!(
+        "non-background pixels = {foreground_px}, background {:?}",
+        background
+    );
+    assert!(
+        foreground_px > 0,
+        "ame app view should produce non-background pixels"
+    );
+}
+#[test]
+fn vello_primitive_fills_offscreen_probe_texture() {
+    use crate::core::engine::Engine;
+    use vello::{kurbo::Rect, util::RenderContext};
+
+    let mut context = RenderContext::new();
+    let Some(device_id) = pollster::block_on(context.device(None)) else {
+        panic!("no adapter");
+    };
+    let device = &context.devices[device_id].device;
+    let queue = &context.devices[device_id].queue;
+    let mut engine = Engine::new(device).expect("engine");
+    let width = 64u32;
+    let height = 64u32;
+    let texture = device.create_texture(&vello::wgpu::TextureDescriptor {
+        label: Some("probe"),
+        size: vello::wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: vello::wgpu::TextureDimension::D2,
+        format: vello::wgpu::TextureFormat::Rgba8Unorm,
+        usage: vello::wgpu::TextureUsages::STORAGE_BINDING | vello::wgpu::TextureUsages::COPY_SRC,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&Default::default());
+    let mut scene = vello::Scene::new();
+    scene.fill(
+        vello::peniko::Fill::NonZero,
+        vello::kurbo::Affine::IDENTITY,
+        vello::peniko::Color::from_rgb8(255, 0, 0),
+        None,
+        &Rect::new(0.0, 0.0, width as f64, height as f64),
+    );
+    engine
+        .render_to_texture(
+            device,
+            queue,
+            &scene,
+            &view,
+            width,
+            height,
+            vello::peniko::Color::from_rgb8(0, 0, 0),
+        )
+        .expect("render");
+    let snap = crate::testing::read_snapshot_texture(device, queue, &texture, width, height)
+        .expect("readback");
+    let red_count = snap.pixels().filter(|px| px[0] == 255).count();
+    eprintln!("red pixels = {red_count}");
+    assert!(red_count as u32 >= width * height / 4, "red fill expected");
+}
+
+#[test]
+fn a_simple_view_scene_receives_draw_tags() {
+    let tree = View::Title("Hello".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let mut scene = vello::Scene::new();
+    renderer
+        .draw(
+            &mut scene,
+            &tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 200,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw succeeds");
+    eprintln!(
+        "draw_tags={} path_data={} draw_data={}",
+        scene.encoding().draw_tags.len(),
+        scene.encoding().path_data.len(),
+        scene.encoding().draw_data.len()
+    );
+    assert!(
+        !scene.encoding().draw_tags.is_empty(),
+        "scene should contain painted primitives"
+    );
+}
+
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()
@@ -3391,4 +3572,76 @@ fn table_header_paint_registers_column_resize_bounds() {
         .active_table_column_drag
         .expect("divider press is captured");
     assert_eq!(drag.1, 0);
+}
+#[test]
+fn overlay_tall_modal_bounds_stay_inside_viewport() {
+    use crate::{app::Viewport, testing::UiTestHarness};
+
+    let viewport = Viewport {
+        width: 900,
+        height: 640,
+    };
+    let harness = UiTestHarness::from_view_factory(
+        move || {
+            View::overlay_with_dismissal(
+                View::Text("Base content".to_owned()),
+                View::Card(vec![View::VStack(vec![
+                    View::Title("Settings".to_owned()),
+                    View::Text("Project settings overview".to_owned()),
+                    View::VStack(
+                        (0..24)
+                            .map(|index| {
+                                View::Text(format!(
+                                    "Row {index} with reasonably long settings text"
+                                ))
+                            })
+                            .collect(),
+                    ),
+                    View::HStack(vec![View::Spacer, View::Text("Save changes".to_owned())]),
+                ])]),
+                "close-modal",
+            )
+        },
+        viewport,
+        1.0,
+    )
+    .expect("harness builds");
+
+    fn collect_text_bounds(
+        harness: &UiTestHarness<crate::testing::ViewPreviewApp<impl FnMut() -> View>>,
+        node: &crate::view::ViewNode,
+        bounds: &mut Vec<([f32; 4], String)>,
+    ) {
+        if matches!(node.kind, ViewKind::Title(_) | ViewKind::Text(_))
+            && let Some(rect) = harness.layout_bounds(node.id)
+        {
+            bounds.push((rect, format!("{:?}", node.kind)));
+        }
+        for child in &node.children {
+            collect_text_bounds(harness, child, bounds);
+        }
+    }
+
+    let mut bounds = Vec::new();
+    collect_text_bounds(&harness, &harness.tree().root, &mut bounds);
+    bounds.sort_by(|a, b| a.0[3].partial_cmp(&b.0[3]).unwrap());
+
+    let mut heading = None;
+    for (rect, kind) in &bounds {
+        eprintln!(
+            "node y={:.1} x={:.1} h={:.1} {kind}",
+            rect[1], rect[0], rect[3]
+        );
+        if kind.starts_with("Title") {
+            heading = Some(*rect);
+        }
+    }
+    let heading = heading.expect("heading is laid out");
+    let window_height = viewport.height as f32;
+    assert!(
+        heading[1] >= 0.0 && heading[1] + heading[3] <= window_height,
+        "heading must stay inside the window, got y={} h={}",
+        heading[1],
+        heading[3]
+    );
 }

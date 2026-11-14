@@ -9,6 +9,14 @@ impl crate::app::App for AmeRuntime {
         self.task_manager = Some(tasks);
     }
 
+    fn window_title(&self) -> Option<String> {
+        Some(self.window.title.clone())
+    }
+
+    fn state_json(&self, name: &str) -> Option<serde_json::Value> {
+        self.state(name).map(super::value_to_json)
+    }
+
     fn theme(&self) -> crate::theme::Theme {
         self.theme
     }
@@ -388,6 +396,14 @@ impl Drop for PreviewApp {
 }
 
 impl crate::app::App for PreviewApp {
+    fn window_title(&self) -> Option<String> {
+        crate::app::App::window_title(&self.runtime)
+    }
+
+    fn state_json(&self, name: &str) -> Option<serde_json::Value> {
+        crate::app::App::state_json(&self.runtime, name)
+    }
+
     fn theme(&self) -> crate::theme::Theme {
         crate::app::App::theme(&self.runtime)
     }

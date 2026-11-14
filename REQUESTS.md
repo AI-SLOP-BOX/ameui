@@ -354,3 +354,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - `assign_virtual_list_source_ids` をスタック再帰から反復 DFS へ書き換え（生ポインタではなく所有権を持つ push/pop 反復）。
   - 回帰テスト `deeply_nested_widget_source_builds_a_tree`: 120 段ネストの `Layout(Padding)` チェーンが view tree 化し JSON 化できることを確認。`amec tree` の出力を 2 種の Kagari 模擬大ソース（240 段・3000 行）で確認済み（JSON 完全出力）。
   - 残る課題: ビルド時の `lower_widget`/`build_node` の深さは言語側の 128 ネスト上限・256 ViewTree 上限で抑止されているため実害なし。ただし、Ame ライブラリを呼び出すホストが極端に小さい OS スレッドで `view_tree()` を呼ぶと、そのスレッド自身のスタックが要る点は host 依存（macOS/Linux のデフォルトスタックは十分）。
+## 2026-11-14 追加：amec measure 復活・headless harness 修正（第3弾）
+
+- ✅ **`amec measure` コマンド復活**: `src/bin/amec/measure.rs` ファミリ（`measure.rs` / `measure/{assertions,frame,summary}.rs` / `measure_tests.rs`）の登録簿から復帰。文書化された `--viewport`, `--snapshot`, `--width`, `--height`, `--scale`, `--action`, `--click`, `--type`, `--key-press`, `--tab`, `--pointer`, `--drop-file`, `--full-page`, `--full-bleed`, `--scroll-x/y`, `--change-scale` などのフラグがそのまま機能する（`amec measure --help` ではなく、いつものフラグで。フラグは `src/bin/amec/measure.rs` の `run()` を参照）。
+  - `cargo run --bin amec -- measure examples/localized_settings.ame --snapshot out.png` → 実描画済みの画面（テキスト・ボタン・Select）。Linux/Mac 双方で検証済み。
+- 🔥 **headless harness が .ame の tree を描画していなかった根本原因を修正**: `UiTestHarness::new_with_scale_factor` が `app.view_with_state()` を呼び、`view()` のデフォルト実装が返す空 `VStack` を paint サーフェスとして使っていた。`rebuild()` が本来採用していた「共有ツリー優先・無ければ Rust view 経路」へ変更。以後 `amec measure` が例規模実アプリのピクセルを実際に描画する。回帰テスト: `widgets::tests::harness_snapshot_of_a_title_view_renders_visible_pixels`, `..._on_dark_renders_visible_pixels`, `..._ame_app_view_renders_visible_pixels_through_capture_sandbox`, `vello_primitive_fills_offscreen_probe_texture`, `a_simple_view_scene_receives_draw_tags`。
+  - これまで `cargo test --lib` が緑でも、headless 例から差分を取る計算機系検査（pixel diff, paint_clip）は全て地色でパス/失敗扱いになっていた。計数機能を持つツーリングが復帰した。
+  - 残る死んだ島: `src/widgets/interactions/`, `src/widgets/interactions.rs`, `src/widgets/frame.rs`, `src/widgets/interaction_state.rs`, `src/bin/amec/measure_tests.rs`（ヘルネス未接続）は本修正で再使われたもの以外変えていない。撤去は所有者の判断へ委譲。
+- ✅ **`AmeEvent::SystemThemeChanged { dark }`** を追加（measure `--change-theme` 用のインターフェース。レンダラには未接続）。
+- ✅ **`AmeEvent`・`AmeEvent::Focused`** など Rust 側型の機械的同期が必要な変更は影響範囲が狭い範囲で入れている（`amec` shell-out、view_tree builds、schema v69、Swift/Kotlin 側はパススルー）。

@@ -793,6 +793,61 @@ impl WidgetRenderer {
         self.scroll_at_with_axes_kind(x, y, delta_x, delta_y, precise, false)
     }
 
+    /// Sets the largest vertical scroll viewport to an absolute logical offset.
+    /// Headless tooling uses this to land on determinate offsets; live input
+    /// still routes through `scroll_at_with_axes`. Returns the viewport's
+    /// height and its maximum offset when a vertical scroll view exists.
+    pub(crate) fn request_primary_vertical_scroll(
+        &mut self,
+        offset: f32,
+    ) -> Option<(f32, f32, f32)> {
+        let bounds = self
+            .scroll_bounds
+            .iter()
+            .filter(|bounds| !bounds.horizontal)
+            .max_by(|left, right| left.max_offset.total_cmp(&right.max_offset))?
+            .clone();
+        let target = finite_scroll_offset(offset, bounds.max_offset);
+        let previous = bounds.motion.get();
+        bounds.motion.set(ScrollMotion {
+            offset: target,
+            velocity: 0.0,
+            overscroll: 0.0,
+            spring_velocity: 0.0,
+            overscroll_held: false,
+            last_max_offset: bounds.max_offset,
+            ..previous
+        });
+        self.invalidate_paint_cache();
+        Some((target, bounds.height, bounds.max_offset))
+    }
+
+    /// Sets the largest horizontal scroll viewport to an absolute logical offset.
+    pub(crate) fn request_primary_horizontal_scroll(
+        &mut self,
+        offset: f32,
+    ) -> Option<(f32, f32, f32)> {
+        let bounds = self
+            .scroll_bounds
+            .iter()
+            .filter(|bounds| bounds.horizontal)
+            .max_by(|left, right| left.max_offset.total_cmp(&right.max_offset))?
+            .clone();
+        let target = finite_scroll_offset(offset, bounds.max_offset);
+        let previous = bounds.motion.get();
+        bounds.motion.set(ScrollMotion {
+            offset: target,
+            velocity: 0.0,
+            overscroll: 0.0,
+            spring_velocity: 0.0,
+            overscroll_held: false,
+            last_max_offset: bounds.max_offset,
+            ..previous
+        });
+        self.invalidate_paint_cache();
+        Some((target, bounds.width, bounds.max_offset))
+    }
+
     pub fn touch_scroll_at_with_axes(
         &mut self,
         x: f64,
