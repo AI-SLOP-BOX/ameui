@@ -387,6 +387,53 @@ fn saved_searches_runtime_example_renders_registry_through_foreach() {
 }
 
 #[test]
+fn table_fold_with_horizontal_scroll_and_frozen_columns_lowers() {
+    // Fold pruning happens on the flat preorder index list; the scrollbar
+    // just clips the cell row. Verify both features coexist.
+    let source = r#"
+app FoldScroll {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  record FoldRow {
+    id: Int;
+    name: String;
+    depth: Int;
+    has_children: Bool;
+    expanded: Bool;
+  }
+  bind rows: List<FoldRow> = [
+    { id: 1, name: "Root", depth: 0, has_children: true, expanded: false },
+    { id: 2, name: "Child", depth: 1, has_children: false, expanded: true },
+    { id: 3, name: "Sibling", depth: 0, has_children: false, expanded: true }
+  ];
+  action toggle_row;
+  view {
+    Table(rows, key: id, height: 200, row_height: 30, overscan: 1,
+          horizontal_scroll: 320, frozen_columns: 1,
+          depth: depth, has_children: has_children, expanded: expanded, fold_action: toggle_row) {
+      Column(name, "Name", width: 160)
+      Column(id, "Id", width: 80)
+    }
+  }
+}
+"#;
+    let runtime = compile("fold_scroll.ame", source).expect("valid app");
+    let tree = runtime.view_tree().expect("lowers to a tree");
+    fn collect_texts(node: &crate::view::ViewNode, out: &mut Vec<String>) {
+        if let crate::view::ViewKind::Text(text) = &node.kind {
+            out.push(text.clone());
+        }
+        for child in &node.children {
+            collect_texts(child, out);
+        }
+    }
+    let mut texts = Vec::new();
+    collect_texts(&tree.root, &mut texts);
+    assert!(texts.iter().any(|t| t == "Root"));
+    assert!(!texts.iter().any(|t| t == "Child"), "collapsed child hidden");
+    assert!(texts.iter().any(|t| t == "Sibling"));
+}
+
+#[test]
 fn backup_history_runtime_example_renders_ledger_through_virtual_list() {
     use crate::backup::{BackupState, BackupTrigger};
     use crate::view::ViewKind;

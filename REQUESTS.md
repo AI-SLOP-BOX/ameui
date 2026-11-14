@@ -565,6 +565,16 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Unit test `notification_center_tracks_unacknowledged_entries` paints a 2-entry inbox,
   clicks `Read all`, and asserts every `NotificationInboxEntry.acknowledged == true`.
 
+## 2026-11-15 追加：Backup paint verification + Table fold × horizontal_scroll
+
+- ✅ `amec measure examples/backup_history_runtime.ame --bindings 'backups=[…]' --snapshot out.png` —
+  host-runtime に載せたスナップショット注入が VirtualList まで到達し、行ラベル（Auto-save / Manual snapshot /
+  Pre-restore safety）が全て描画されることをスナップショットで確認。
+- ✅ Unit test `table_fold_with_horizontal_scroll_and_frozen_columns_lowers` —
+  fold pruning（Committed→Children の可視化）が `horizontal_scroll:` + `frozen_columns:` 配下でも崩れず
+  （collapsed child が非表示のまま lowering される）ことを検証。fold は sort/filter とは併用不可のまま。
+- Linux CI green pending push.
+
 ## 2026-11-15 追加：Form validation — item-to-item dependency linking (cross-field validators)
 
 - ✅ `FormState::add_cross_field_validator(field, watched, validator)` — attaches a dependency validator
