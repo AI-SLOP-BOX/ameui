@@ -16,6 +16,7 @@ pub mod lang;
 pub mod layout;
 pub mod lazy_list;
 pub mod navigation;
+pub mod notification;
 pub mod platform;
 pub mod selection;
 pub mod state;

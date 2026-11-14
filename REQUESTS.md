@@ -463,3 +463,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Residual work for Phase 2: `.ame` `View::animated_visibility`-style gate to declare retention in source,
   restored `exit` transition on mid-fade reinsertion velocity preservation (supports the "return mid-fade
   at current state" ROQ) — needs the `Easing::Spring` re-calibration from REQ-356.
+
+## 2026-11-14 追加：Notification queue — foundation for notification center
+
+- ✅ New `ame_ui::notification::{ToastQueue, ToastEntry, ToastTone}` module: bounded FIFO queue with Info/Success/Warning/Error
+  severities, 1 s duplicate-debounce (same tone+message collapses instead of double-rendering),
+  `max_visible` capacity (default 4, clamped 1..=64), auto-expiry with `dismiss_expired(now)`,
+  `counts()` histogram returned as `[Info, Success, Warning, Error]` for badge UIs.
+- ✅ Unit tests cover duplicate collapse, eviction of oldest when full, counts, and expiry.
+- ⏳ Still pending: the actual host-rendered toast UI widget with tint-queue visuals, overflow drawer, retry/cancel policy — that is the host-side UI layer of the notification center, which is genuinely open work. The `notification:` bell widget across hosts still lacks plumbing; this commit ships the foundation (bounded queue + tone + debounce + expiry) that such a widget would consume.
