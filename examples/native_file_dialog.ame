@@ -4,6 +4,7 @@ app NativeFileDialogExample {
   bind selected_path: String? = null;
   bind project_path: String? = null;
   bind project_content: String? = null;
+  bind save_status: Bool? = null;
 
   action choose_image {
     file_dialog: pick_file;
@@ -30,6 +31,15 @@ app NativeFileDialogExample {
     title: "Open an .ame project note";
     file_read: { path: project_path, into: project_content }
   }
+  action save_and_write {
+    file_dialog: save_file;
+    bind: project_path;
+    filter: "Text";
+    extensions: "txt,md";
+    title: "Save the note back out";
+    file_name: "untitled.txt";
+    file_write: { path: project_path, from: project_content, status: save_status }
+  }
   action choose_folder {
     file_dialog: pick_folder;
     bind: selected_path;
@@ -41,6 +51,7 @@ app NativeFileDialogExample {
       HStack(spacing: 8) {
         Button("Open image", action: choose_image)
         Button("Open + read", action: open_and_read)
+        Button("Save + write", action: save_and_write)
         Button("Save as", action: save_document)
         Button("Choose folder", action: choose_folder)
       }

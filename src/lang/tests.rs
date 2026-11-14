@@ -725,6 +725,50 @@ app ToastCancelApp {
 }
 
 #[test]
+fn file_dialog_completion_chains_save_file_into_file_write() {
+    use crate::lang::specs::FileDialogCompletion;
+
+    let tmp = std::env::temp_dir().join(format!("ame_write_chain_test_{}.txt", std::process::id()));
+
+    let source = r#"
+app ChainSaveApp {
+  window { title: "T" size: 320, 200 min_size: 200, 120 }
+  bind note: String? = null;
+  bind content: String? = null;
+  bind note_status: Bool? = null;
+  action save_note {
+    file_dialog: save_file;
+    bind: note;
+    file_write: { path: note, from: content, status: note_status }
+  }
+  view { Text("ok") }
+}
+"#;
+    let mut runtime = compile("chain_save_app.ame", source).expect("valid app");
+    runtime
+        .set_binding(
+            "content",
+            Value::Optional(Some(Box::new(Value::String("hello from disk".to_owned())))),
+        )
+        .expect("content set");
+    runtime.handle_file_dialog_completion(FileDialogCompletion {
+        binding: "note".into(),
+        path: Some(tmp.to_string_lossy().into_owned()),
+        launched_by: Some("save_note".into()),
+    });
+    assert_eq!(
+        std::fs::read_to_string(&tmp).expect("file written"),
+        "hello from disk"
+    );
+    assert_eq!(
+        runtime.state("note_status"),
+        Some(&Value::Optional(Some(Box::new(Value::Bool(true))))),
+        "save chain reports success through the status binding"
+    );
+    std::fs::remove_file(&tmp).ok();
+}
+
+#[test]
 fn ame_toast_retry_action_flows_from_dsl_to_drain() {
     // A failing local action proposes its on_failure toast carrying the
     // retry action declared on the Button's `.toast(...)` modifier.

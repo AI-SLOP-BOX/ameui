@@ -673,6 +673,9 @@ can opt into key bindings through `App::on_shortcut`.
   action save {
     file_dialog: save_file;
     bind: project_path;
+    filter: "Text";
+    extensions: "txt,md";
+    file_name: "note.txt";
     file_write: { path: project_path, from: project_content, status: save_status }
   }
   ```
@@ -685,6 +688,8 @@ can opt into key bindings through `App::on_shortcut`.
 
   `file_read` loads the file at the `path` String (or `String?`, null ⇒ read as `null`) state into the `String?`
   (or String) `into` state; missing or unreadable files read as `null`.
+  `file_write` writes the `from` String/String? state to the file at `path`; a null path resolves as a
+  skipped write (status reports `false`), mirroring the cancelled-dialog read-as-null rule.
   `file_write` writes the `String` (or `String?`) `from` state to the file
   at the `path` state and reports success through the optional `Bool?`/Bool
   `status` state; a null source writes nothing and reports failure.

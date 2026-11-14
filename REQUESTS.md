@@ -603,6 +603,19 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   in this dependency set; a hand-crafted VP8X+ANMF fixture is a follow-up). REQ-046's rich-MIME
   clipboard and REQ-047 items remain open.
 
+## 2026-11-15 追加：REQ-253 — save_file → file_write の single-action chain
+
+- ✅ 前段のREQ-253と対になる保存側チェーン: `file_dialog: save_file` + `file_write: { path: same bind, from: content, status: save_status }` を同一アクションで宣言すると、
+  ダイアログ完了後に自動で再ディスパッチされ、同じパスへ書き込みが走る（終了後に `status: Bool?` が true/false で書ける）。
+- ✅ 同一の `file_write path` バインディングは `String?` 許容に緩和（file_read の前段規則と同じ — ダイアログは `String?` bind を埋める）。
+  null path の書き込みは「書かなかった」と報告され（`status = false`）、null 内容の書き込みは `std::fs::write` が失敗したものとして報告される。
+- ✅ 例: `examples/native_file_dialog.ame` — `save_and_write` アクション（`Save + write` ボタン）が Open + read 後に往復できる構成に。
+  `amec check` green。
+- ✅ Unit test: `file_dialog_completion_chains_save_file_into_file_write` — テストフックから直接完了を注入し、
+  ファイルが書かれ、`note_status` が `Some(true)` になったことを確認。`file_dialog_completion_chains_same_action_file_read` も引き続き green。
+- 正直なスコープ: `app_event_sender` 付きランタイムでのダイアログ経路の自然完了はハーネス外（worker thread 経由）で、
+  本テストは `handle_file_dialog_completion` を直接駆動する形。自然ダイアログ経路の完全検証は Kagari Studio 実機必要。
+
 ## 2026-11-15 追加：Rich-MIME clipboard — HTML flavor exposed on the host seam
 
 - ✅ `ame_ui::clipboard::Clipboard::read_html()` / `write_html(html)` — reads/writes

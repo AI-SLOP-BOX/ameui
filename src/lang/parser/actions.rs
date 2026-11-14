@@ -257,12 +257,12 @@ impl Parser {
                 }
             }
             for (binding, label, types) in [
-                (&spec.path, "path", "String"),
+                (&spec.path, "path", "String or String?"),
                 (&spec.from, "source", "String or String?"),
             ] {
                 match self.visible_types.get(binding) {
                     Some(AmeType::String) => {}
-                    Some(AmeType::Optional(ScalarType::String)) if label == "source" => {}
+                    Some(AmeType::Optional(ScalarType::String)) => {}
                     _ => {
                         return Err(self.error_here(format!(
                             "file_write {label} `{binding}` must have type {types}"

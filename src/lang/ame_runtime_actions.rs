@@ -326,13 +326,29 @@ impl AmeRuntime {
     /// success through the optional `status` binding when declared.
     fn launch_file_write(&mut self, spec: FileWriteAction) -> Result<(), Diagnostic> {
         let path = match self.states.get(&spec.path) {
-            Some(Value::String(path)) => path.clone(),
+            Some(Value::String(path)) => Some(path.clone()),
+            Some(Value::Optional(Some(boxed))) => match boxed.as_ref() {
+                Value::String(path) => Some(path.clone()),
+                other => {
+                    return Err(self.diagnostic(
+                        1,
+                        1,
+                        format!(
+                            "file_write path `{}` must be a String or String?, got Optional({other:?})",
+                            spec.path
+                        ),
+                    ));
+                }
+            },
+            // A null path (e.g. the user cancelled the save dialog) resolves
+            // the write as skipped — coherent with the cancelled-read null.
+            Some(Value::Optional(None)) => None,
             other => {
                 return Err(self.diagnostic(
                     1,
                     1,
                     format!(
-                        "file_write path `{}` must be a String, got {other:?}",
+                        "file_write path `{}` must be a String or String?, got {other:?}",
                         spec.path
                     ),
                 ));
@@ -365,6 +381,20 @@ impl AmeRuntime {
                     ),
                 ));
             }
+        };
+        let Some(path) = path else {
+            // `path` binding is null (e.g. the user cancelled the dialog that
+            // was going to fill it); the write resolves as skipped/failed.
+            let apply = |runtime: &mut Self, success: bool| {
+                if let Some(status) = &spec.status {
+                    let value = Value::Optional(Some(Box::new(Value::Bool(success))));
+                    if let Err(error) = runtime.set_binding(status, value) {
+                        eprintln!("ame: could not apply file write status: {error}");
+                    }
+                }
+            };
+            apply(self, false);
+            return Ok(());
         };
         let apply = |runtime: &mut Self, success: bool| {
             if let Some(status) = &spec.status {
