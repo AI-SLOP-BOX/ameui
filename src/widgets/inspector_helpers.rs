@@ -63,6 +63,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::GridSpan { .. } => "GridSpan",
         ViewKind::VirtualList { .. } => "VirtualList",
         ViewKind::HorizontalVirtualList { .. } => "HorizontalVirtualList",
+        ViewKind::AccessibleHitArea { .. } => "AccessibleHitArea",
         ViewKind::Center => "Center",
         ViewKind::Overlay { .. } => "Overlay",
         ViewKind::Card | ViewKind::CardStyled { .. } => "Card",

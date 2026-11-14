@@ -4036,7 +4036,34 @@
           },
           "description": "Fires hover enter/exit actions with an optional group."
         },
-        {
+{
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "accessible_hit_area"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              }
+            }
+          },
+          "description": "Invisible hit target: contributes no visual material, pure hit and accessibility surface."
+        },
+                {
           "type": "object",
           "required": [
             "type",

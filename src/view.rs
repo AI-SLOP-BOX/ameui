@@ -72,6 +72,15 @@ pub enum View {
         child: Box<View>,
         properties: AccessibilityProperties,
     },
+    /// Invisible hit target on top of a child subtree: registers it in hit
+    /// testing and the accessibility tree without painting any material of
+    /// its own. Combine with visible children for icon-only aliases.
+    AccessibleHitArea {
+        child: Box<View>,
+        role: AccessibilityRole,
+        name: String,
+        action_id: Option<String>,
+    },
     DragSource {
         action_id: String,
         payload: String,

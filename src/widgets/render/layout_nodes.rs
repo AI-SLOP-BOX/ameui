@@ -190,7 +190,8 @@ impl WidgetRenderer {
             | ViewKind::Reveal { .. }
             | ViewKind::Material { .. }
             | ViewKind::PointerLighting { .. }
-            | ViewKind::HoverAction { .. } => {
+            | ViewKind::HoverAction { .. }
+            | ViewKind::AccessibleHitArea { .. } => {
                 let children = node
                     .children
                     .iter()

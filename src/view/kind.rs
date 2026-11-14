@@ -595,6 +595,14 @@ pub enum ViewKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         swatch_color: Option<String>,
     },
+    /// Invisible hit target: paints nothing of its own, still participates
+    /// in the accessibility tree and hit testing like a ghost button. For
+    /// hosts that need icon-only controls with no material, e.g. collapsed
+    /// navigation icons.
+    AccessibleHitArea {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
     SelectionItem {
         group: String,
         key: String,

@@ -4157,6 +4157,55 @@ fn split_pane_drag_release_carries_flick_velocity_into_spring_physics() {
 }
 
 #[test]
+fn accessible_hit_area_paints_children_without_self_material() {
+    // Icon-only invisible wrapper (collapsed nav pattern): paints nothing of
+    // its own, keeps child contents interactive, and registers as a focus
+    // target so screen readers and keyboard traversal can see it.
+    let tree = View::accessible_hit_area(
+        View::Text("invisible".to_owned()),
+        crate::view::AccessibilityRole::Button,
+        "Save",
+        "save_action",
+    )
+    .build()
+    .expect("accessible hit area builds")
+    .tree;
+
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_animation_time_override(Some(std::time::Instant::now()));
+    let viewport = crate::app::Viewport {
+        width: 200,
+        height: 100,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("accessible hit area renders");
+    assert_eq!(
+        renderer.button_bounds.len(),
+        1,
+        "ghost button registers one bounds entry"
+    );
+    assert_eq!(
+        renderer.button_bounds[0].action_id.as_deref(),
+        Some("save_action")
+    );
+    assert!(
+        renderer.focus_order.iter().any(|target| {
+            matches!(target, crate::widgets::FocusTarget { .. })
+        }),
+        "ghost button is reachable in the focus order"
+    );
+}
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()

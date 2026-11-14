@@ -74,6 +74,7 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         | ViewKind::Material { .. }
         | ViewKind::PointerLighting { .. }
         | ViewKind::HoverAction { .. }
+        | ViewKind::AccessibleHitArea { .. }
         | ViewKind::Frame { height: None, .. } => {
             node.children.first().map_or(0.0, vertical_flex_grow_weight)
         }
@@ -247,6 +248,68 @@ impl WidgetRenderer {
                 state_context,
                 parent_x + bounds.location.x,
                 parent_y + bounds.location.y,
+                canvas,
+            );
+        }
+        if let ViewKind::AccessibleHitArea { action_id } = &node.kind {
+            // Ghost button: invisible, still hit-testable and keyboard-focusable.
+            // The child (icon, etc.) renders normally; this node paints no material.
+            let layout_node = *self
+                .layout_nodes
+                .get(&node.id)
+                .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
+            let bounds = layout.layout(layout_node)?;
+            let x = parent_x + bounds.location.x;
+            let y = parent_y + bounds.location.y;
+            if !self.preserve_interaction_metadata {
+                let hovered = states
+                    .state_for(&node.identity, false)
+                    .map_err(|error| error.to_string())?;
+                let pressed = states
+                    .state_for(&button_pressed_path(&node.identity), false)
+                    .map_err(|error| error.to_string())?;
+                self.button_bounds.push(ButtonBounds {
+                    id: node.id,
+                    identity: node.identity.clone(),
+                    hovered,
+                    pressed,
+                    disabled: false,
+                    tooltip: None,
+                    selection_group: None,
+                    selection_key: None,
+                    action_id: action_id.clone(),
+                    action_value: None,
+                    x,
+                    y,
+                    width: bounds.size.width,
+                    height: bounds.size.height,
+                    clips: self.active_clips.clone(),
+                });
+                self.focus_order.push(FocusTarget {
+                    id: node.id,
+                    identity: node.identity.clone(),
+                    is_text_field: false,
+                    is_slider: false,
+                    is_split_pane: false,
+                    is_drag_source: false,
+                    is_timeline: false,
+                });
+            }
+            // Paint the child subtree with no self material on top.
+            let child = node
+                .children
+                .first()
+                .ok_or_else(|| "accessible hit area is missing its child".to_owned())?;
+            return self.paint_node(
+                scene,
+                layout,
+                child,
+                states,
+                theme,
+                assets,
+                state_context,
+                x,
+                y,
                 canvas,
             );
         }
@@ -782,6 +845,7 @@ impl WidgetRenderer {
             | ViewKind::ContextMenu { .. }
             | ViewKind::SelectionItem { .. }
             | ViewKind::ForEach
+            | ViewKind::AccessibleHitArea { .. }
             | ViewKind::Conditional { .. } => {
                 self.paint_stack_or_flow(
                     scene,

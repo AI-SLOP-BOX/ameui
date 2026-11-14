@@ -291,6 +291,24 @@ impl View {
         Self::selection_item(row, group, key, action_id, selected)
     }
 
+    /// Creates an invisible hit area around a child subtree, giving it a
+    /// screen-reader name and a press action without painting any material of
+    /// its own. Use for icon-only controls that fill their region silently
+    /// (e.g. collapsed navigation icons, invisible large tap targets).
+    pub fn accessible_hit_area(
+        child: impl Into<View>,
+        role: AccessibilityRole,
+        name: impl Into<String>,
+        action_id: impl Into<String>,
+    ) -> Self {
+        Self::AccessibleHitArea {
+            child: Box::new(child.into()),
+            role,
+            name: name.into(),
+            action_id: Some(action_id.into()),
+        }
+    }
+
     /// Adds language-neutral screen-reader semantics to a view without changing
     /// its visual layout or event identity.
     pub fn accessible(

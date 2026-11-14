@@ -200,7 +200,8 @@ impl ViewTree {
                 | ViewKind::Reveal { .. }
                 | ViewKind::Material { .. }
                 | ViewKind::PointerLighting { .. }
-                | ViewKind::HoverAction { .. } => (true, Some(1)),
+                | ViewKind::HoverAction { .. }
+                | ViewKind::AccessibleHitArea { .. } => (true, Some(1)),
                 // The button remains the sole interaction owner; its optional
                 // child supplies layout and pixels, not a second hit target.
                 ViewKind::Button { .. } => (true, Some(1)),

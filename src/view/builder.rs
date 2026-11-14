@@ -103,6 +103,32 @@ pub(crate) fn build_node(
         .checked_add(1)
         .ok_or_else(|| ViewBuildError::InvalidTree("node ID space exhausted".to_owned()))?;
     let (kind, children) = match view {
+        View::AccessibleHitArea {
+            child,
+            role,
+            name,
+            action_id,
+        } => {
+            let accessible_view = View::Accessible {
+                child,
+                properties: AccessibilityProperties {
+                    role: Some(role),
+                    name: Some(name),
+                    description: None,
+                    live: None,
+                },
+            };
+            let child = build_node(
+                accessible_view,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?;
+            (
+                ViewKind::AccessibleHitArea { action_id },
+                vec![child],
+            )
+        }
         View::DragSource {
             action_id,
             payload,
