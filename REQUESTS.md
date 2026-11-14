@@ -23,7 +23,7 @@ Resolution notes, verified against the code on 2026-11-13:
 - 🟠 Resizable Dock/SplitPane persistence: `SplitPane` ratio binding exists with animation; snap/collapse/persist-across-restart remains host-side composition pending design
 - 🟠 Curve/Graph Editor: basic `CurveEditor` landed ✅ (control drag + canonical JSON round-tripping); bezier handles, presets, zoom pending
 - ✅ TimelineView (beats domain, zoom/pan, markers/loop/selection events, ruler ticks, BPM/time signatures) — Hirari adoption pending their slice scheduling
-- 🟠 Data Grid collaboration features: `Table` exists (explicit/flex columns, sort, virtualized rows, selection model); fold/collapse rows, persistent column widths, page controls pending
+- 🟠 Data Grid collaboration features: `Table` exists (explicit/flex columns, sort, virtualized rows, selection model); direct selection binding added 2026-11-14 (`selection: binding` List<Record> binding names the selected row IDs; `selected:` field form remains supported). Fold/collapse rows, persistent column widths (drag/resize persistence), page controls pending
 - ⬜ Infinite canvas / minimap — pending, no track yet
 - ⬜ Rich text outliner (embedded cards, heading fold, slash commands, search/replace) — `RichTextBuilder` exists; outliner and slash UI pending
 - ⬜ Notification center with priority — `TaskManager` supports progress; queue UI + tint icons + retry/cancel policy widget pending

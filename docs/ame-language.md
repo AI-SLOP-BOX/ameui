@@ -1280,6 +1280,11 @@ can opt into key bindings through `App::on_shortcut`.
 - `.rolling_number()` counts from 0 up to `value` on mount (650 ms ease-out); paints an odometer-style pill badge. `.rolling_number(value: 1999)` sets the count target. A live binding feed for the badge is not wired yet — the value is fixed for this version.
 - `.chart_line()` draws a glowing polyline across the subtree left-to-right (1100 ms default). `.chart_line(duration_ms: 1500)` sets the draw-on time. The wave pattern is fixed for now, not data-driven; use it for decorative sparkles, not analytics.
 - `.progress_morph()` fills an 8-logical-pixel bar (1400 ms default) and, at 100%, morphs into a confirmation checkmark. `.progress_morph(duration_ms: 2000)` sets the fill time.
+- `Table(..., selection: selection_binding)` binds a `List<Record>` of records
+  carrying the row key to the table's selection, rather than using a per-record
+  `Bool` marker. The selection binding controls row highlight from the host side;
+  `select_action` still fires when a row is clicked. Mutually exclusive with
+  `selected:`.
 - `Switch("Label", binding)` (.ame control) renders the pill-shaped toggle as
   a dedicated `Switch` widget with track, knob, label, states, and a11y
   `Role::Switch`; Rust view macro: `view! { Switch("Label", state) }` →

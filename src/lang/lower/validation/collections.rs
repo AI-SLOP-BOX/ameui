@@ -81,6 +81,7 @@ pub(super) fn validate_collections(
             filter,
             selected_field,
             select_action,
+            selection,
             columns,
             frozen_columns,
             ..
@@ -138,11 +139,38 @@ pub(super) fn validate_collections(
             if !matches!(key_type, AmeType::Int | AmeType::String) {
                 return Err("Table key field must be Int or String".to_owned());
             }
-            if selected_field.is_some() != select_action.is_some() {
+            let key_field_ty = key_type.clone();
+            if selection.is_none() && selected_field.is_some() != select_action.is_some() {
                 return Err(
-                    "Table selection requires both `selected: field` and `select_action: action`"
+                    "Table selection requires either `selection: binding` or both `selected: field` and `select_action: action`"
                         .to_owned(),
                 );
+            }
+            if let Some(binding) = selection {
+                if !bindings.contains(binding)
+                    || state_types.get(binding) != Some(&AmeType::ListRecord)
+                {
+                    return Err(format!(
+                        "Table selection binding `{binding}` must be a List<Record> binding"
+                    ));
+                }
+                let record_name = collection_types.get(binding).ok_or_else(|| {
+                    format!("Table selection binding `{binding}` has no record type")
+                })?;
+                let fields = records.get(record_name).ok_or_else(|| {
+                    format!("unknown Table selection record type `{record_name}`")
+                })?;
+                let key_type = fields.get(key_field).ok_or_else(|| {
+                    format!("Table selection record `{record_name}` has no key field `{key_field}`")
+                })?;
+                if key_type != &key_field_ty {
+                    return Err(format!(
+                        "Table selection record `{record_name}` key field `{key_field}` must match the table key field type ({key_field_ty:?}), got {key_type:?}"
+                    ));
+                }
+            }
+            if selected_field.is_some() && selection.is_some() {
+                return Err("Table `selected:` and `selection:` are mutually exclusive".to_owned());
             }
             if let Some(binding) = sort_field {
                 validate_control_value_path(

@@ -1,0 +1,39 @@
+app TableSelectionExample {
+  window {
+    title: "Ame — Direct Table selection"
+    size: 720, 460
+    min_size: 520, 320
+  }
+  theme dark;
+
+  record Layer {
+    id: Int;
+    name: String;
+    kind: String;
+  }
+
+  bind layers: List<Layer> = [
+    { id: 1, name: "Composition", kind: "Scene" },
+    { id: 2, name: "Emitter", kind: "Particles" },
+    { id: 3, name: "Force Field", kind: "Physics" },
+    { id: 4, name: "Camera", kind: "Device" }
+  ];
+
+  action select_layer;
+  bind selected_ids: List<Layer> = [
+    { id: 2, name: "Emitter", kind: "Particles" }
+  ];
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Direct selection")
+        Caption("selection: bound ID list controls the highlighted rows")
+        Table(layers, key: id, height: 280, row_height: 40, selection: selected_ids, select_action: select_layer) {
+          Column(name, "Name")
+          Column(kind, "Kind")
+        }
+      }
+    }
+  }
+}

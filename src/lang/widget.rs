@@ -557,6 +557,7 @@ pub(crate) enum Widget {
         filter: Option<String>,
         selected_field: Option<String>,
         select_action: Option<String>,
+        selection: Option<String>,
         columns: Vec<TableColumn>,
         frozen_columns: usize,
     },

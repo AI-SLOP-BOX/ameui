@@ -299,6 +299,7 @@ impl Parser {
                 let mut filter = None;
                 let mut selected_field = None;
                 let mut select_action = None;
+                let mut selection = None;
                 let mut options = HashSet::new();
                 while self.at_symbol(',') {
                     self.advance();
@@ -334,6 +335,9 @@ impl Parser {
                         "filter" => filter = Some(self.take_ident("Table filter text binding")?),
                         "selected" => {
                             selected_field = Some(self.take_ident("Table selected field")?)
+                        }
+                        "selection" => {
+                            selection = Some(self.take_ident("Table selection binding")?)
                         }
                         "select_action" => {
                             select_action = Some(self.take_ident("Table selection action")?)
@@ -438,6 +442,7 @@ impl Parser {
                     filter,
                     selected_field,
                     select_action,
+                    selection,
                     columns,
                     frozen_columns,
                 })

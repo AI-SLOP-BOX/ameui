@@ -156,12 +156,35 @@ pub(super) fn lower_collections(
             filter,
             selected_field,
             select_action,
+            selection,
             columns,
             frozen_columns,
             ..
         } => {
             let Some(Value::List(items)) = states.get(collection) else {
                 return Err(format!("Table source `{collection}` is not a List<Record>"));
+            };
+            let selection_ids = if let Some(binding) = selection {
+                match states.get(binding) {
+                    Some(Value::List(ids)) => Some(
+                        ids.iter()
+                            .filter_map(|item| match item {
+                                Value::Record(fields) => fields.get(key_field).cloned(),
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>(),
+                    ),
+                    Some(_) => {
+                        return Err(format!(
+                            "Table selection binding `{binding}` must be a List<Record>"
+                        ));
+                    }
+                    None => {
+                        return Err(format!("Table selection binding `{binding}` is not bound"));
+                    }
+                }
+            } else {
+                None
             };
             const MAX_TABLE_ROWS: usize = 1_000_000;
             if items.len() > MAX_TABLE_ROWS {
@@ -298,14 +321,21 @@ pub(super) fn lower_collections(
                     Some(Value::Int(value)) => value.to_string(),
                     _ => return Err("Table keys must be String or Int".to_owned()),
                 };
-                let selected =
+                let selected = if let Some(ids) = &selection_ids {
+                    ids.iter().any(|key| match (key, fields.get(key_field)) {
+                        (Value::Int(a), Some(Value::Int(b))) => a == b,
+                        (Value::String(a), Some(Value::String(b))) => a == b,
+                        _ => false,
+                    })
+                } else {
                     selected_field
                         .as_ref()
                         .map_or(Ok(false), |field| match fields.get(field) {
                             Some(Value::Bool(value)) => Ok(*value),
                             Some(_) => Err(format!("Table selected field `{field}` must be Bool")),
                             None => Err(format!("Table row is missing selected field `{field}`")),
-                        })?;
+                        })?
+                };
                 let mut cell_views = columns
                     .iter()
                     .map(|column| {
