@@ -565,6 +565,18 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Unit test `notification_center_tracks_unacknowledged_entries` paints a 2-entry inbox,
   clicks `Read all`, and asserts every `NotificationInboxEntry.acknowledged == true`.
 
+## 2026-11-15 追加：Global/saved search Phase 2 — `SavedSearchesRuntime` paints registry
+
+- ✅ `examples/saved_searches_runtime.ame` — `ForEach(saved, ...)` に runtime が
+  `set_binding("saved", Value::List(rows))` で書き込んだ結果を描画できることを証明。
+- ✅ Unit test `lang::tests::saved_searches_runtime_example_renders_registry_through_foreach` —
+  ホスト側が `save_search` x3 を登録 → `saved_searches` スナップショットを `.ame` スコープへ push →
+  tree を再構築してラベルが含まれることを検証。
+- ✅ `amec measure` による視認確認: 左パネル "Search results" と右パネル "Saved" に
+  Failed builds / Big commits / TODO markers の3件が表示される（`saved=[…]` injection で検証）。
+- 正直なスコープ: ホストが .ame 側の `bindings` を管理するデザインの例。`.ame` の
+  構文（`ForEach(saved, ...)`）は変更しない。
+
 ## 2026-11-15 追加：Table fold — キーボードフォーカス + Left/Right 折り畳み切替
 
 - ✅ SelectionItem（Table/ForEach 行）が `FocusTarget` として focus_order に載るようになり、

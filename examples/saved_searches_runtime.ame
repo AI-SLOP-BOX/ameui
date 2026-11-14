@@ -1,0 +1,56 @@
+// Runtime-backed Global/saved search Phase 2 painted UI.
+// The host typically calls `AmeRuntime::save_search(...)` and pushes the
+// snapshot into the `saved` binding; this example uses the standard pattern.
+
+app SavedSearchesRuntime {
+  window {
+    title: "Saved searches (runtime-backed)"
+    size: 900, 560
+    min_size: 640, 360
+  }
+  theme dark;
+
+  record SavedSearch {
+    id: Int;
+    label: String;
+    query: String;
+    scope: String;
+  }
+
+  bind saved: List<SavedSearch> = [];
+  bind hits: List<SavedSearch> = [];
+
+  action apply_saved_set;
+  action no_op;
+
+  view {
+    Padding(20) {
+      HStack(spacing: 16) {
+        VStack(spacing: 8) {
+          Title("Search results")
+          Caption("The host drives `ame_ui::search::SavedSearchRegistry` and writes `saved` between actions.")
+          VirtualList(hits, hit, key: id, height: 420, row_height: 48, overscan: 2) {
+            HStack(spacing: 8) {
+              VStack(spacing: 2) {
+                Text("{hit.label}")
+                Caption("{hit.scope}")
+              }
+            }
+          }
+        }.grow(1)
+        VStack(spacing: 10) {
+          Title("Saved")
+          ForEach(saved, search, key: id) {
+            Card {
+              VStack(spacing: 4) {
+                Text("{search.label}")
+                Caption("{search.scope}")
+                Button("Go", action: apply_saved_set, tone: secondary, size: small)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -333,6 +333,62 @@ app FoldSortTest {
 }
 
 #[test]
+fn saved_searches_runtime_example_renders_registry_through_foreach() {
+    use crate::search::SavedSearchRegistry;
+
+    let source = include_str!("../../examples/saved_searches_runtime.ame");
+    let mut runtime = compile("saved_searches_runtime.ame", source).expect("compiles");
+
+    // Host records several searches and pushes them into the binding.
+    let _first = runtime.save_search("Failed builds", "status:failed", "builds");
+    let _second = runtime.save_search("Big commits", "size>1000", "repo");
+    let _third = runtime.save_search("TODOs in AmeUI", "marker:TODO", "repo");
+
+    let snaps = runtime.saved_searches();
+    let mut rows = Vec::with_capacity(snaps.len());
+    for (idx, entry) in snaps.iter().enumerate() {
+        let mut fields = std::collections::BTreeMap::new();
+        fields.insert("id".to_owned(), Value::Int((idx as i64) + 1));
+        fields.insert("label".to_owned(), Value::String(entry.label.clone()));
+        fields.insert("query".to_owned(), Value::String(entry.query.clone()));
+        fields.insert("scope".to_owned(), Value::String(entry.scope.clone()));
+        rows.push(Value::Record(fields));
+    }
+    runtime
+        .set_binding("saved", Value::List(rows))
+        .expect("set_binding works");
+
+    // Also mirror into the `hits` binding for the snapshot paint.
+    let mut hit_rows = Vec::with_capacity(snaps.len());
+    for (idx, entry) in snaps.iter().enumerate() {
+        let mut fields = std::collections::BTreeMap::new();
+        fields.insert("id".to_owned(), Value::Int((idx as i64) + 1));
+        fields.insert("label".to_owned(), Value::String(entry.label.clone()));
+        fields.insert("query".to_owned(), Value::String(entry.query.clone()));
+        fields.insert("scope".to_owned(), Value::String(entry.scope.clone()));
+        hit_rows.push(Value::Record(fields));
+    }
+    runtime
+        .set_binding("hits", Value::List(hit_rows))
+        .expect("set_binding works");
+
+    let tree = runtime.view_tree().expect("lowers to a tree");
+    fn collect_texts(node: &crate::view::ViewNode, out: &mut Vec<String>) {
+        if let crate::view::ViewKind::Text(text) = &node.kind {
+            out.push(text.clone());
+        }
+        for child in &node.children {
+            collect_texts(child, out);
+        }
+    }
+    let mut texts = Vec::new();
+    collect_texts(&tree.root, &mut texts);
+    assert!(texts.iter().any(|t| t == "Failed builds"));
+    assert!(texts.iter().any(|t| t == "Big commits"));
+    assert!(texts.iter().any(|t| t == "TODOs in AmeUI"));
+}
+
+#[test]
 fn backup_history_runtime_example_renders_ledger_through_virtual_list() {
     use crate::backup::{BackupState, BackupTrigger};
     use crate::view::ViewKind;
