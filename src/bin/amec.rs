@@ -421,9 +421,11 @@ Viewport and output:
   --viewport WIDTHxHEIGHT    same as --width x --height
   --sweep-width PX           render across a width sweep
   --scale F                  scale factor (e.g. 2.0); repeat for multi-scale with {scale} in paths
-  --bindings NAME=VALUE      inject an initial binding value (true/false -> Bool, int -> Int,
-                             float -> Float, otherwise String); repeat for multiple
-                             bindings, e.g. --bindings editor_page=true
+  --bindings NAME=VALUE      inject an initial binding value; repeat for multiple
+                             bindings. Scalars: true/false -> Bool, int -> Int, decimal ->
+                             Float, otherwise String. JSON `[...]`/`{...}` is parsed into
+                             List/Record values (quotes inside are JSON strings, e.g.
+                             rows=[{id: 1, title: \"Draft\"}])
   --snapshot PATH            write a PNG capture (requires --width/--height or accepts full-page)
   --full-page / --full-bleed extend the capture beyond the viewport
   --baseline PATH            compare against a stored baseline

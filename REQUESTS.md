@@ -461,6 +461,21 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs `docs/ame-language.md` updated to describe the ranking contract.
 - Linux CI pending push.
 
+## 2026-11-15 追加：Title/Text 葉テキストの「Ro…」クリップ修正（新規発見バグ）
+
+- ✅ ユーザー報告の REQ にはないが、`amec measure` スナップショットで再現する独立バグ:
+  短い `Title("Rows")` が `R…` / `Row…`（Caption/Text は同じ長さで無事）を描画、`Title("WWWWWWWW")` は末尾に `…` が付く。
+- 原因特定（REQ-366 と同じ "ink fits exactly the measured edge" 階層の別インスタンス）:
+  - レイアウトの `measure_text_weighted` は parley で intrinsic 幅を測るが、
+    実描画は cosmic-text/swash。両者の advance の平均が数 % ズレ、葉の幅が描画に
+    足りず cosmic の ellipsizer（End + HeightLimit=1行）が発火して `…` に置き換わっていた。
+  - `TRACE TEXT`/`TRACE draw_text` ロギングでリーフが測定と一致する 56.32px なのを確認した上で、
+    cosmic が必要とする幅との差分で ellipsis が切り替わることを確認（Row → Row…）。
+- 修正: `measure_text_weighted` に `intrinsic_width * 0.03 + 2.0` の安全マージンを追加。
+  マークダウン/`text_wrap_width` 経路（measure_text_spaced = cosmic 同系）は無変更。
+- 検証: 8種の長さの Title が全て完全描画（スナップショット比較）。
+- 副作用（正直に）: テキスト葉の固定幅が数 % 広がる。レイアウト上の密度低下は最大数 px。
+
 ## 2026-11-15 追加：REQ-372（+ REQ-367 部分対応）
 
 - ✅ **REQ-372**（`amec measure` へのバインディング初期値注入）:

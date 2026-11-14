@@ -253,7 +253,7 @@ impl WidgetRenderer {
         layout.break_all_lines(None);
         let width = layout.width();
         let height = (font_size * 1.35).max(layout.height());
-        let final_width = if font_family.is_some() {
+        let intrinsic_width = if font_family.is_some() {
             width.max(1.0)
         } else {
             let conservative_width = text
@@ -270,7 +270,13 @@ impl WidgetRenderer {
                 .sum::<f32>();
             width.max(conservative_width).max(1.0)
         };
-        let size = (final_width, height);
+        // Layout measures intrinsic widths with parley, but the raster paint
+        // path (cosmic-text/swash) shapes the same font a couple of percent
+        // wider on average. Without this margin, single-line labels sized
+        // exactly to their measured width get ellipsized at their own edge
+        // (e.g. Title("Rows") clipped to "Ro…").
+        let slack = intrinsic_width * 0.03 + 2.0;
+        let size = (intrinsic_width + slack, height);
         self.cache_text_measurement(key, size);
         size
     }

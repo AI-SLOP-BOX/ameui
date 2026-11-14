@@ -173,6 +173,12 @@ pub(super) struct GapRequest {
 }
 
 fn parse_binding_value(raw: &str) -> Value {
+    let trimmed = raw.trim();
+    if (trimmed.starts_with('[') || trimmed.starts_with('{'))
+        && let Ok(json) = serde_json::from_str::<serde_json::Value>(trimmed)
+    {
+        return json_to_value(&json);
+    }
     match raw {
         "true" => Value::Bool(true),
         "false" => Value::Bool(false),
@@ -184,6 +190,35 @@ fn parse_binding_value(raw: &str) -> Value {
             } else {
                 Value::String(raw.to_owned())
             }
+        }
+    }
+}
+
+/// Convert a JSON literal into the Ame value model so `--bindings` can mock
+/// List/Record binding values, e.g. `--bindings rows=[{id: 1, title: "Draft"}]`.
+fn json_to_value(json: &serde_json::Value) -> Value {
+    match json {
+        serde_json::Value::Null => Value::Optional(None),
+        serde_json::Value::Bool(value) => Value::Bool(*value),
+        serde_json::Value::Number(number) => number
+            .as_i64()
+            .map(Value::Int)
+            .or_else(|| {
+                number
+                    .as_u64()
+                    .and_then(|value| i64::try_from(value).ok())
+                    .map(Value::Int)
+            })
+            .or_else(|| number.as_f64().map(Value::Float))
+            .unwrap_or(Value::Int(0)),
+        serde_json::Value::String(value) => Value::String(value.clone()),
+        serde_json::Value::Array(items) => Value::List(items.iter().map(json_to_value).collect()),
+        serde_json::Value::Object(fields) => {
+            let mut map = std::collections::BTreeMap::new();
+            for (key, value) in fields {
+                map.insert(key.clone(), json_to_value(value));
+            }
+            Value::Record(map)
         }
     }
 }
