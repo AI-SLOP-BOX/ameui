@@ -25,8 +25,10 @@ fn markdown_font_size(spans: &[TextSpan], theme: &Theme) -> f32 {
 
 fn compact_control_height(font_size: f32) -> f32 {
     // Keep text controls dense at the default 16px body size while allowing
-    // larger theme typography enough room for its full line box.
-    (font_size * 1.35 + 4.0).max(22.0)
+    // larger theme typography enough room for its full line box. CJK glyphs
+    // measure ~1em ascent + descent; the extra padding keeps their ink clear
+    // of the clip rect at the default size (REQ-366).
+    (font_size * 1.35 + 10.0).max(28.0)
 }
 
 fn text_weight(kind: &ViewKind) -> TextWeight {

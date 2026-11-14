@@ -461,6 +461,25 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs `docs/ame-language.md` updated to describe the ranking contract.
 - Linux CI pending push.
 
+## 2026-11-14 追加：REQ-366 — TextField テキスト上下クリップ修正
+
+- ✅ 最小高さを見直し: `compact_control_height` を `(font_size * 1.35 + 4.0).max(22.0)` から
+  `(font_size * 1.35 + 10.0).max(28.0)` へ。デフォルト 16px 本文では TextField の高さが
+  ~25.6px → ~31.6px になり、CJK グリフ（~1em アセンド＋ディセンド）のインクがクリップ矩形に
+  触れない。
+- ✅ テキストラスターキャンバス: TextField の単一行テキスト描画の高さ引数を
+  `(height - 24.0).max(editor_line_height)` から `(height - 24.0).max(editor_line_height * 1.3)`
+  に変更し、ラスタライズ画像自体がインクを切らないようにした（1.3 倍の行箱）。TextArea の
+  content_height も同じ倍率で拡大（multiline のスクロール計測に一貫性を持たせるため）。
+- ✅ 検証: headless `amec measure` + `--snapshot` で CJK テキスト `フォルダー名` を含む
+  TextField を描画し、修正前後のスナップショットを比較。修正後はグリフがフィールドの上下
+  クリップに触れず、垂直中央に十分な余白で収まる。`examples/text_clip_check.ame` を
+  リグレッション用の最小例として追加。
+- 正直なスコープ: 修正は headless 描画で確認したもので、Kagari Studio 実機（macOS ネイティブ
+  ウィンドウ・タイトルバー構成）での再確認はユーザー側の受け入れが必要。標準以外の大きい
+  フォントでのインク収まりも同じ理屈で改善されるが、極端なテーマタイポグラフィでの
+  実ピクセル確認は未実施。
+
 ## 2026-11-14 追加：REQ-265 Phase 2 — built-in window-resident toast overlay (renderer-owned)
 
 - ✅ The window pump (RedrawRequested) now **drains `App::drain_toasts()`** into the renderer

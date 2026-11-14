@@ -1,0 +1,21 @@
+app TextClipCheck {
+  window {
+    title: "Text clip check"
+    size: 400, 200
+    min_size: 300, 160
+  }
+  theme dark;
+
+  bind folder: String = "フォルダー名";
+  action noop {}
+
+  view {
+    Padding(16) {
+      VStack(spacing: 8) {
+        Title("TextField clip")
+        TextField(folder, "フォルダー名を入力", action: noop)
+        Caption("font standard")
+      }
+    }
+  }
+}

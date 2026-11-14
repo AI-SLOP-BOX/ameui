@@ -419,9 +419,9 @@ impl WidgetRenderer {
                 let full_text_width = self.measure_text(&display_value, editor_font_size).0;
                 let content_height = if multiline {
                     self.text_area_content_height(&display_value, content_width, editor_font_size)
-                        .max((bounds.size.height - 24.0).max(editor_line_height))
+                        .max((bounds.size.height - 24.0).max(editor_line_height * 1.3))
                 } else {
-                    (bounds.size.height - 24.0).max(editor_line_height)
+                    (bounds.size.height - 24.0).max(editor_line_height * 1.3)
                 };
                 let max_vertical_scroll = if multiline {
                     (content_height - (bounds.size.height - 24.0).max(1.0)).max(0.0)
@@ -554,7 +554,7 @@ impl WidgetRenderer {
                         x + 12.0,
                         y + 12.0,
                         bounds.size.width - 24.0,
-                        (bounds.size.height - 24.0).max(editor_line_height),
+                        (bounds.size.height - 24.0).max(editor_line_height * 1.3),
                         editor_font_size,
                         text_color,
                         Wrap::WordOrGlyph,
@@ -581,7 +581,7 @@ impl WidgetRenderer {
                             } else {
                                 0.0
                             },
-                        (bounds.size.height - 24.0).max(editor_line_height),
+                        (bounds.size.height - 24.0).max(editor_line_height * 1.3),
                         editor_font_size,
                         text_color,
                         Wrap::None,
