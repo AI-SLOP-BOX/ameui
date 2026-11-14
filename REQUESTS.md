@@ -417,3 +417,11 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   （t = 経過秒数 → 目標を超過しつつ収束する ODE）を全部入れる作業が必要。
   一朝一夕には下ろせず。ユーザーへの質問： `amec measure` の Spring 版開始点か
   ファクターアクセッサ game / Keep spring memory を先行して割り当てられるか？
+
+## 2026-11-14 追加：Divider thickness parameter (thicker separators)
+
+- ✅ `.ame` `Divider` が `Divider(thickness: N)` を取れるように。`N` は 1–16 (logical pixels)、default は 1。
+- ✅ Rust API に `View::divider_with_thickness` → `View::DividerWithThickness(thickness)` を追加。
+- ✅ examples/divider_thickness.ame（amec check passed）、`DividerThickDemo` / `DividerInvalid` 単体テストも green。
+- ✅ Linux CI: CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK (362 passed Linux; 366 macOS)。
+- 達成: 「Section separators」要求を除いて全部。FYI「響応的な水平行区切り」もついに complete。
