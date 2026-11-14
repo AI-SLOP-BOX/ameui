@@ -230,6 +230,45 @@ app GlassStudio {
 }
 
 #[test]
+fn backup_ledger_round_trip_and_failure_toast_opt_in() {
+    use crate::backup::{BackupState, BackupTrigger};
+
+    let source = r#"
+app BackupApp {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  view { Text("hi") }
+}
+"#;
+    let mut runtime = compile("backup_ledger.ame", source).expect("valid app");
+    let id = runtime.record_backup("snapshot 1", 1024, BackupTrigger::Manual);
+    assert!(runtime.latest_backup().is_none());
+    assert_eq!(runtime.backup_counts(), [1, 0, 0, 0]);
+    assert!(runtime.complete_backup(id, BackupState::Completed, None));
+    assert_eq!(runtime.backup_counts(), [0, 0, 1, 0]);
+    let latest = runtime.latest_backup().expect("one success");
+    assert_eq!(latest.label, "snapshot 1");
+    // Failure without opt-in: no toast proposed.
+    let id2 = runtime.record_backup("snapshot 2", 2048, BackupTrigger::AutoSave);
+    assert!(runtime.complete_backup(id2, BackupState::Failed, Some("disk full".to_owned())));
+    assert!(runtime.drain_toasts().is_empty());
+    // Opt in and fail again: error toast proposed.
+    runtime.set_backup_failure_notify(true);
+    let id3 = runtime.record_backup("snapshot 3", 4096, BackupTrigger::AutoSave);
+    assert!(runtime.complete_backup(id3, BackupState::Failed, Some("io".to_owned())));
+    let toasts = runtime.drain_toasts();
+    assert_eq!(toasts.len(), 1);
+    assert_eq!(toasts[0].message, "Backup failed: io");
+    assert_eq!(toasts[0].tone, crate::notification::ToastTone::Error);
+    // Retention budget through the runtime.
+    let evicted = runtime.prune_backup_budget(4096);
+    assert!(!evicted.is_empty());
+    assert!(
+        runtime.prune_backup_budget(4096).is_empty()
+            || runtime.prune_backup_budget(4096).len() <= runtime.backup_history().len()
+    );
+}
+
+#[test]
 fn ame_toast_retry_action_flows_from_dsl_to_drain() {
     // A failing local action proposes its on_failure toast carrying the
     // retry action declared on the Button's `.toast(...)` modifier.

@@ -27,7 +27,7 @@ Resolution notes, verified against the code on 2026-11-13:
 - ⬜ Infinite canvas / minimap — pending, no track yet
 - ⬜ Rich text outliner (embedded cards, heading fold, slash commands, search/replace) — `RichTextBuilder` exists; outliner and slash UI pending
 - ⬜ Notification center with priority — `TaskManager` supports progress; queue UI + tint icons + retry/cancel policy widget pending
-- ⬜ Backup / Version History UI — pending (host-side viable; no framework primitive)
+- 🟡 Backup / Version History UI — Phase 1 landed 2026-11-15: `ame_ui::backup::{BackupHistory, BackupSnapshot, BackupTrigger, BackupState}` + `AmeRuntime::{record_backup, complete_backup, set_backup_failure_notify, backup_history, latest_backup, backup_counts, prune_backup_budget}`（bounded FIFO、in-flight  never evicted、prune-to-budget retention、Failed 時 opt-in エラートースト）。残り: 手順2（差分プレビュー UI / 復元実行 UI / ペイントパス）。
 - ⬜ Global / saved search — pending
 - 🟠 Form validation: `.invalid(...)` token exists; async cross-field and item-dependency linking pending (belongs in a `Form` runtime extension)
 - ⬜ Collaboration features — pending, no infrastructure
@@ -489,6 +489,27 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - **REQ-367**（`amec tree` スタックオーバーフロー）: worker スタックを 64 MiB → 256 MiB へ（予約のみ、実コミットは遅延）。
   Kagari Studio 実ファイル（`kagari_studio.ame`）は本リポジトリに存在しないため、**実ファイルでの検証は未着手扱い**とする。
   23ae602e の worker thread 化は既に landed。`amec tree` が実ファイルで完了したら REQ-367 を完了とする。
+
+## 2026-11-15 追加：Backup / Version History — framework primitive Phase 1
+
+- ✅ `ame_ui::backup` — bounded host-owned backup ledger (the host owns the bytes; Ame owns the policy).
+  - `BackupHistory` FIFO with capacity (default 50), `BackupTrigger { Manual, AutoSave, Scheduled, PreRestore }`,
+    `BackupState { Pending, Verifying, Completed, Failed }`, `BackupSnapshot` with `size_bytes`, `note`, `created_at`.
+  - In-flight entries (Pending/Verifying) are never evicted by capacity or prune; terminal entries evict FIFO.
+  - `prune_to_budget(max_bytes)` evicts oldest terminal entries to fit a byte budget (hosts delete backing stores).
+  - `clear_completed()` keeps in-flight entries; `counts()` = `[pending, verifying, completed, failed]` for badge UIs;
+    `latest_successful()` for "Restore last good snapshot".
+- ✅ `AmeRuntime` exposure (host contract, opt-in):
+  - `record_backup(label, size_bytes, trigger) -> id`
+  - `complete_backup(id, state, note)` — Failed transitions can optionally propose an error toast (opt in via
+    `set_backup_failure_notify(true)`; off by default, piggybacks the standard toast queue + drain path).
+  - `backup_history()`, `latest_backup()`, `backup_counts()`, `prune_backup_budget(max_bytes)`.
+- ✅ Model tests (6): transitions, capacity eviction of FIFO terminal entries, prune-to-budget, in-flight never pruned,
+  latest_successful ignores failures, clear_completed keeps in-flight.
+- ✅ Runtime test: `backup_ledger_round_trip_and_failure_toast_opt_in` (record→complete→history; failure toast opt-in/out).
+- 正直なスコープ: Phase 1 = ledger + host contract only. No painted Backup/Restore UI yet (the .ame timeline example
+  stays a host-composition surface). Differential preview, restore execution and retention policies are host/app-layer
+  work; Phase 2 = a framework widget paint path is still pending and not started.
 
 ## 2026-11-15 追加：REQ-253 — 標準ファイル読込・保存（`.ame` 単一アクションで dialog→I/O）
 

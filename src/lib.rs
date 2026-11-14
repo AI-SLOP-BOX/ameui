@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod asset;
+pub mod backup;
 pub mod canvas;
 pub mod clipboard;
 pub mod command;

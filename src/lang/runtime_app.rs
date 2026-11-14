@@ -538,6 +538,69 @@ impl crate::app::App for PreviewApp {
     }
 }
 impl AmeRuntime {
+    /// Record a pending backup snapshot in the host-owned ledger.
+    /// Returns the snapshot id, or 0 if the runtime rejects nothing (this API is
+    /// always accepted — hosts call this right before they take the bytes).
+    pub fn record_backup(
+        &mut self,
+        label: impl Into<String>,
+        size_bytes: u64,
+        trigger: crate::backup::BackupTrigger,
+    ) -> u64 {
+        self.backup_history.record(label, trigger, size_bytes)
+    }
+
+    /// Transition a recorded backup. On `Failed`, proposes an error toast when
+    /// `set_backup_failure_notify(true)` was enabled (off by default).
+    /// Returns false for an unknown snapshot id.
+    pub fn complete_backup(
+        &mut self,
+        id: u64,
+        state: crate::backup::BackupState,
+        note: Option<String>,
+    ) -> bool {
+        let detail = note.clone();
+        let ok = self.backup_history.mark(id, state, note);
+        if ok && state == crate::backup::BackupState::Failed && self.backup_failure_notify {
+            let message = match detail {
+                Some(note) => format!("Backup failed: {note}"),
+                None => "Backup failed".to_owned(),
+            };
+            self.propose_toast_with_priority(
+                message,
+                crate::notification::ToastTone::Error,
+                crate::notification::ToastPriority::High,
+            );
+        }
+        ok
+    }
+
+    /// Enable/disable the automatic failure toast for `complete_backup(Failed)`.
+    pub fn set_backup_failure_notify(&mut self, enabled: bool) {
+        self.backup_failure_notify = enabled;
+    }
+
+    /// Snapshot of the backup ledger (oldest first).
+    pub fn backup_history(&self) -> Vec<crate::backup::BackupSnapshot> {
+        self.backup_history.snapshots()
+    }
+
+    /// Most recent successfully completed snapshot, if any.
+    pub fn latest_backup(&self) -> Option<crate::backup::BackupSnapshot> {
+        self.backup_history.latest_successful().cloned()
+    }
+
+    /// `[pending, verifying, completed, failed]` for badge UIs.
+    pub fn backup_counts(&self) -> [usize; 4] {
+        self.backup_history.counts()
+    }
+
+    /// Drop oldest terminal snapshots until retained bytes fit `max_bytes`.
+    /// Returns the evicted entries (hosts delete their backing stores for these ids).
+    pub fn prune_backup_budget(&mut self, max_bytes: u64) -> Vec<crate::backup::BackupSnapshot> {
+        self.backup_history.prune_to_budget(max_bytes)
+    }
+
     /// Propose a host-owned toast. The entry joins the runtime's bounded
     /// `ToastQueue` (FIFO, 1 s duplicate collapse, auto-expiry); the current
     /// window/headless runtime exposes the same queue via `drain_toasts()`.

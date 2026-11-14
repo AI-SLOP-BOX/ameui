@@ -35,6 +35,13 @@ pub struct AmeRuntime {
     /// these on the next redraw to present however they want (banner, inbox,
     /// OS notification); headless hosts drain them with `drain_toasts()`.
     pub(crate) toast_queue: crate::notification::ToastQueue,
+    /// Host-owned backup/version-history ledger. Ame does not snapshot app
+    /// memory — hosts record snapshot metadata here and apply their own
+    /// storage/retention decisions off `prune_backup_budget` results.
+    pub(crate) backup_history: crate::backup::BackupHistory,
+    /// When enabled, a `complete_backup(.., Failed, ..)` transition proposes a
+    /// failure toast through the standard queue (AmeRuntime::drain_toasts).
+    pub(crate) backup_failure_notify: bool,
     /// Action name → toast binding proposed by a `.toast(...)` modifier on a
     /// button. Drained by `invoke_action_with_context` — one entry per action
     /// id; `.toast` on a nested child wraps its immediate interactive surface.
