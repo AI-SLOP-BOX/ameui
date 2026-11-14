@@ -160,7 +160,10 @@ pub(super) fn lower_collections(
             column_widths,
             columns,
             frozen_columns,
-            ..
+            depth_field,
+            has_children_field,
+            expanded_field,
+            fold_action,
         } => {
             let Some(Value::List(items)) = states.get(collection) else {
                 return Err(format!("Table source `{collection}` is not a List<Record>"));
@@ -265,6 +268,92 @@ pub(super) fn lower_collections(
                     }
                 }
             }
+            let fold = match (depth_field, has_children_field, expanded_field, fold_action) {
+                (Some(d), Some(h), Some(e), Some(f)) => Some((d, h, e, f)),
+                (None, None, None, None) => None,
+                _ => {
+                    return Err(
+                        "Table fold requires all of `depth:`, `has_children:`, `expanded:` and `fold_action:`"
+                            .to_owned(),
+                    )
+                }
+            };
+            let fold_indices: Option<Vec<usize>> = match fold.as_ref() {
+                Some((depth_field, has_children_field, expanded_field, fold_action)) => {
+                    let depth_field = depth_field.as_str();
+                    let has_children_field = has_children_field.as_str();
+                    let expanded_field = expanded_field.as_str();
+                    let fold_action = fold_action.as_str();
+                    let _ = fold_action; // used by the row builder below
+                    // Preorder collapse: skip any row whose depth exceeds an
+                    // enclosing collapsed depth. Inline here (no label check —
+                    // Table columns vary).
+                    let mut visible = Vec::with_capacity(items.len().min(4096));
+                    let mut collapsed_depth: Option<usize> = None;
+                    for (index, item) in items.iter().enumerate() {
+                        let Value::Record(fields) = item else {
+                            continue;
+                        };
+                        let depth = match fields.get(depth_field) {
+                            Some(Value::Int(depth)) => match usize::try_from((*depth).max(0)) {
+                                Ok(depth) if depth <= 64 => depth,
+                                _ => {
+                                    return Err(format!(
+                                        "Table fold depth field `{depth_field}` must be between 0 and 64"
+                                    ));
+                                }
+                            },
+                            Some(_) => {
+                                return Err(format!(
+                                    "Table fold depth field `{depth_field}` must be Int"
+                                ));
+                            }
+                            None => {
+                                return Err(format!(
+                                    "Table fold row is missing depth field `{depth_field}`"
+                                ));
+                            }
+                        };
+                        let has_children = match fields.get(has_children_field) {
+                            Some(Value::Bool(value)) => *value,
+                            Some(_) => {
+                                return Err(format!(
+                                    "Table fold has_children field `{has_children_field}` must be Bool"
+                                ));
+                            }
+                            None => {
+                                return Err(format!(
+                                    "Table fold row is missing has_children field `{has_children_field}`"
+                                ));
+                            }
+                        };
+                        let expanded = match fields.get(expanded_field) {
+                            Some(Value::Bool(value)) => *value,
+                            Some(_) => {
+                                return Err(format!(
+                                    "Table fold expanded field `{expanded_field}` must be Bool"
+                                ));
+                            }
+                            None => {
+                                return Err(format!(
+                                    "Table fold row is missing expanded field `{expanded_field}`"
+                                ));
+                            }
+                        };
+                        if collapsed_depth.is_some_and(|collapsed| depth > collapsed) {
+                            continue;
+                        }
+                        if has_children && !expanded {
+                            collapsed_depth = Some(depth);
+                        } else {
+                            collapsed_depth = None;
+                        }
+                        visible.push(index);
+                    }
+                    Some(visible)
+                }
+                None => None,
+            };
             let filter_text = filter
                 .as_ref()
                 .map(|binding| match states.get(binding) {
@@ -334,6 +423,9 @@ pub(super) fn lower_collections(
                     if descending { order.reverse() } else { order }
                 });
             }
+            if let Some(fold_indices) = fold_indices {
+                selected_indices = fold_indices;
+            }
             let filtered_count = selected_indices.len();
             let first_visible = states.virtual_list_range(source_id).unwrap_or_else(|| {
                 0..((*height as usize - *row_height as usize).div_ceil(*row_height as usize)
@@ -378,6 +470,33 @@ pub(super) fn lower_collections(
                     Some(Value::Int(value)) => value.to_string(),
                     _ => return Err("Table keys must be String or Int".to_owned()),
                 };
+                let fold_row = fold.as_ref().map(
+                    |(depth_field, has_children_field, expanded_field, fold_action)| {
+                        let depth_field = depth_field.as_str();
+                        let has_children_field = has_children_field.as_str();
+                        let expanded_field = expanded_field.as_str();
+                        let depth = match fields.get(depth_field) {
+                            Some(Value::Int(depth)) => {
+                                usize::try_from((*depth).max(0)).unwrap_or(0)
+                            }
+                            _ => 0,
+                        };
+                        let has_children = match fields.get(has_children_field) {
+                            Some(Value::Bool(value)) => *value,
+                            _ => false,
+                        };
+                        let expanded = match fields.get(expanded_field) {
+                            Some(Value::Bool(value)) => *value,
+                            _ => false,
+                        };
+                        (
+                            depth,
+                            has_children,
+                            expanded,
+                            fold_action.as_str().to_owned(),
+                        )
+                    },
+                );
                 let selected = if let Some(ids) = &selection_ids {
                     ids.iter().any(|key| match (key, fields.get(key_field)) {
                         (Value::Int(a), Some(Value::Int(b))) => a == b,
@@ -400,7 +519,42 @@ pub(super) fn lower_collections(
                         let value = fields.get(&column.field).ok_or_else(|| {
                             format!("Table row is missing field `{}`", column.field)
                         })?;
-                        let cell = View::Text(value.display());
+                        let cell_body = View::Text(value.display());
+                        let cell = match fold_row.as_ref().zip((column_index == 0).then_some(())) {
+                            Some(((depth, has_children, expanded, action), _)) => {
+                                let disclosure = if *has_children {
+                                    View::accessible(
+                                        View::Button(
+                                            ButtonView::new(if *expanded { "⌄" } else { "›" })
+                                                .small()
+                                                .secondary()
+                                                .action_id(action.as_str().to_owned())
+                                                .action_value(key_text.clone()),
+                                        ),
+                                        crate::view::AccessibilityRole::Button,
+                                        format!(
+                                            "{} {key_text}",
+                                            if *expanded { "Collapse" } else { "Expand" }
+                                        ),
+                                    )
+                                } else {
+                                    View::Frame {
+                                        width: Some(28),
+                                        height: Some(28),
+                                        animation: None,
+                                        child: Box::new(View::Text(String::new())),
+                                    }
+                                };
+                                View::Padding {
+                                    insets: crate::view::EdgeInsets {
+                                        left: (*depth as u32) * 16,
+                                        ..crate::view::EdgeInsets::default()
+                                    },
+                                    child: Box::new(View::HStack(vec![disclosure, cell_body])),
+                                }
+                            }
+                            _ => cell_body,
+                        };
                         if horizontal_scroll.is_some() {
                             Ok(View::table_column_track(
                                 column_index as u32,

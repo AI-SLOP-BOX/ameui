@@ -490,6 +490,24 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   Kagari Studio 実ファイル（`kagari_studio.ame`）は本リポジトリに存在しないため、**実ファイルでの検証は未着手扱い**とする。
   23ae602e の worker thread 化は既に landed。`amec tree` が実ファイルで完了したら REQ-367 を完了とする。
 
+## 2026-11-15 追加：Table fold/collapse（REQ follow-through: 折りたたみ可能な Data Grid の一部）
+
+- ✅ `.ame` `Table(..., depth: field, has_children: field, expanded: field, fold_action: action)` —
+  preorder フラットな `List<Record>` を階層表示できるようになった。
+  - 行の `depth`（Int）分だけ cell-0 がインデントされる。`has_children=true` の行には小さな disclosure
+    ボタン（`⌄`/`›`）が cell-0 に表示され、`fold_action`（キーを String で送出）が発火する。
+    `expanded=false` の行は子孫（depth がより大きい行）が描画されない。
+  - コレクションの可視インデックスは preorder のまま走査し、virtual list のウィンドウ計算にも
+    折り畳み後の可視行が反映される（virtualization の総数は折り畳み後の可視行数）。
+- ✅ 折り畳みは sort/filter とは併用拒否（preorder 意味論を保つため）— コンパイル時診断。
+- ✅ `.ame` 例 `examples/table_fold.ame`（amec check green）。`fold_action:` arrow は行可視化にも効く。
+- ✅ Unit test: `table_fold_hides_collapsed_children_and_declares_fold_buttons` —
+  collapsed parent の子が描画されず、disclosure ボタンが toggle アクションにキー "2" を渡して描画される。
+  `table_fold_rejects_sort_and_filter_combinations` — fold+sort の併用が拒否される。
+- 正直なスコープ: 折り畳みインデックスは sort/filter と併用不可。`has_children`/`expanded` は毎リビルドに再評価され、
+  ホストが binding 更新で再描画する（Tree と同じモデル）。キーボードによる行開閉/選択は Select の既存経路で動作。
+- 残件: 列ピン留め/折り畳みとの組み合わせ表示、行引っ越しドラッグ、単一操作による全展開/全折り畳み。
+
 ## 2026-11-15 追加：NotificationCenter — フィルタチップ + Escape（Phase 2 polish）
 
 - ✅ トーン別フィルタチップ: `All N / Info N / Success N / Warning N / Error N` が通知センター パネルのヘッダー直下に描画される。

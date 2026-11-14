@@ -230,6 +230,109 @@ app GlassStudio {
 }
 
 #[test]
+fn table_fold_hides_collapsed_children_and_declares_fold_buttons() {
+    let source = r#"
+app FoldTest {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  record FoldRow {
+    id: Int;
+    name: String;
+    depth: Int;
+    has_children: Bool;
+    expanded: Bool;
+  }
+  bind rows: List<FoldRow> = [
+    { id: 1, name: "Composition", depth: 0, has_children: true, expanded: true },
+    { id: 2, name: "Emitter", depth: 1, has_children: true, expanded: false },
+    { id: 3, name: "Particles", depth: 2, has_children: false, expanded: true },
+    { id: 4, name: "Camera", depth: 0, has_children: false, expanded: true }
+  ];
+  action toggle_row;
+  view {
+    Table(rows, key: id, height: 200, row_height: 30, overscan: 1, depth: depth, has_children: has_children, expanded: expanded, fold_action: toggle_row) {
+      Column(name, "Name")
+    }
+  }
+}
+"#;
+    let runtime = compile("table_fold_test.ame", source).expect("valid app");
+    let tree = runtime.view_tree().expect("lowers to a tree");
+    fn collect_texts(node: &crate::view::ViewNode, out: &mut Vec<String>) {
+        if let crate::view::ViewKind::Text(text) = &node.kind {
+            out.push(text.clone());
+        }
+        for child in &node.children {
+            collect_texts(child, out);
+        }
+    }
+    let mut text_values = Vec::new();
+    collect_texts(&tree.root, &mut text_values);
+    assert!(text_values.iter().any(|text| text == "Composition"));
+    assert!(text_values.iter().any(|text| text == "Emitter"));
+    assert!(
+        !text_values.iter().any(|text| text == "Particles"),
+        "collapsed Emitter hides its child Particles"
+    );
+    assert!(text_values.iter().any(|text| text == "Camera"));
+    // A fold disclosure button exists for the collapsed parent with the row key as action value.
+    fn collect_button_values(node: &crate::view::ViewNode, out: &mut Vec<String>) {
+        if let crate::view::ViewKind::Button {
+            action_id,
+            action_value,
+            ..
+        } = &node.kind
+            && action_id.as_deref() == Some("toggle_row")
+            && let Some(value) = action_value
+        {
+            out.push(value.clone());
+        }
+        for child in &node.children {
+            collect_button_values(child, out);
+        }
+    }
+    let mut fold_button_values = Vec::new();
+    collect_button_values(&tree.root, &mut fold_button_values);
+    let has_parent_disclosure = fold_button_values.iter().any(|value| value == "2");
+    assert!(
+        has_parent_disclosure,
+        "collapsed parent row carries a fold button"
+    );
+}
+
+#[test]
+fn table_fold_rejects_sort_and_filter_combinations() {
+    let source = r#"
+app FoldSortTest {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  record FoldRow {
+    id: Int;
+    name: String;
+    depth: Int;
+    has_children: Bool;
+    expanded: Bool;
+  }
+  bind rows: List<FoldRow> = [
+    { id: 1, name: "A", depth: 0, has_children: false, expanded: true }
+  ];
+  action toggle_row;
+  action sort;
+  bind order: String = "name";
+  view {
+    Table(rows, key: id, height: 200, row_height: 30, depth: depth, has_children: has_children, expanded: expanded, fold_action: toggle_row, sort_action: sort, sort_field: order) {
+      Column(name, "Name")
+    }
+  }
+}
+"#;
+    let error = compile("table_fold_sort.ame", source).unwrap_err();
+    assert!(
+        error.message.contains("fold cannot be combined"),
+        "fold+sort must be rejected, got: {}",
+        error.message
+    );
+}
+
+#[test]
 fn backup_ledger_round_trip_and_failure_toast_opt_in() {
     use crate::backup::{BackupState, BackupTrigger};
 

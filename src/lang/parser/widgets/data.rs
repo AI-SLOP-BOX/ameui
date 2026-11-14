@@ -301,6 +301,10 @@ impl Parser {
                 let mut select_action = None;
                 let mut selection = None;
                 let mut column_widths = None;
+                let mut depth_field = None;
+                let mut has_children_field = None;
+                let mut expanded_field = None;
+                let mut fold_action = None;
                 let mut options = HashSet::new();
                 while self.at_symbol(',') {
                     self.advance();
@@ -346,6 +350,15 @@ impl Parser {
                         "select_action" => {
                             select_action = Some(self.take_ident("Table selection action")?)
                         }
+                        "depth" => depth_field = Some(self.take_ident("Table fold depth field")?),
+                        "has_children" => {
+                            has_children_field =
+                                Some(self.take_ident("Table fold has_children field")?)
+                        }
+                        "expanded" => {
+                            expanded_field = Some(self.take_ident("Table fold expanded field")?)
+                        }
+                        "fold_action" => fold_action = Some(self.take_ident("Table fold action")?),
                         _ => {
                             return Err(self.error_at(
                                 line,
@@ -358,6 +371,27 @@ impl Parser {
                 self.expect_symbol(')')?;
                 if height <= row_height || row_height == 0 || overscan > 64 {
                     return Err(self.error_here("Table height must exceed row_height; row_height must be positive and overscan 0–64"));
+                }
+                let fold_options = [
+                    depth_field.as_deref(),
+                    has_children_field.as_deref(),
+                    expanded_field.as_deref(),
+                    fold_action.as_deref(),
+                ];
+                let fold_count = fold_options.iter().filter(|value| value.is_some()).count();
+                if fold_count > 0 && fold_count < 4 {
+                    return Err(self.error_here(
+                        "Table fold requires all of `depth:`, `has_children:`, `expanded:` and `fold_action:`",
+                    ));
+                }
+                if fold_count == 4
+                    && (sort_action.is_some()
+                        || sort_field.is_some()
+                        || sort_descending.is_some()
+                        || filter.is_some())
+                {
+                    return Err(self
+                        .error_here("Table fold cannot be combined with sort or filter binding"));
                 }
                 if horizontal_scroll.is_some_and(|width| width == 0 || width > 32768) {
                     return Err(
@@ -450,6 +484,10 @@ impl Parser {
                     column_widths,
                     columns,
                     frozen_columns,
+                    depth_field,
+                    has_children_field,
+                    expanded_field,
+                    fold_action,
                 })
             }
             "DragSource" => {

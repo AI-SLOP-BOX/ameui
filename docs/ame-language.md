@@ -809,6 +809,14 @@ can opt into key bindings through `App::on_shortcut`.
   moves to the current bottom, while a non-negative value requests a logical-
   pixel offset. Scrolling upward suspends bottom-following until the user
   returns to the end; hosts can jump to the latest content by changing `request`.
+  `Table(rows, key: id, ..., depth: depth, has_children: has_children, expanded: expanded, fold_action: toggle_row)`
+  renders the same flat preorder `List<Record>` with fold/collapse disclosure in the
+  first column. Each row's first cell is indented by `depth * 16`; rows with
+  `has_children = true` paint a disclosure button (powered by the same Button +
+  a11y hit-area as Tree) that sends `fold_action` with the row key as a string.
+  Collapsing a parent hides its descendants until `expanded` flips back; the
+  virtual list sees only the visible rows. Fold cannot be combined with `sort_*`
+  or `filter` bindings — preorder fold semantics and re-ordering don't mix.
   `Indent(depth) { ... }` adds 16 logical pixels of leading inset per tree level,
   clamped to depths 0–64. It lowers to the shared `Padding` node, so it works with
   Rust and foreign hosts without a tree-specific renderer. `Tree(rows, key: id,

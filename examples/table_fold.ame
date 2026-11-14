@@ -1,0 +1,37 @@
+app TableFold {
+  window {
+    title: "Table fold demo"
+    size: 560, 320
+    min_size: 400, 240
+  }
+  theme dark;
+
+  record FoldRow {
+    id: Int;
+    name: String;
+    depth: Int;
+    has_children: Bool;
+    expanded: Bool;
+  }
+
+  bind rows: List<FoldRow> = [
+    { id: 1, name: "Composition", depth: 0, has_children: true, expanded: true },
+    { id: 2, name: "Emitter", depth: 1, has_children: true, expanded: true },
+    { id: 3, name: "Particles", depth: 2, has_children: false, expanded: true },
+    { id: 4, name: "Camera", depth: 0, has_children: false, expanded: true }
+  ];
+  action toggle_row;
+
+  view {
+    Card {
+      Padding(16) {
+        VStack(spacing: 8) {
+          Title("Fold demo")
+          Table(rows, key: id, height: 200, row_height: 30, overscan: 2, depth: depth, has_children: has_children, expanded: expanded, fold_action: toggle_row) {
+            Column(name, "Name")
+          }
+        }
+      }
+    }
+  }
+}

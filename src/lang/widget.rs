@@ -579,6 +579,10 @@ pub(crate) enum Widget {
         column_widths: Option<String>,
         columns: Vec<TableColumn>,
         frozen_columns: usize,
+        depth_field: Option<String>,
+        has_children_field: Option<String>,
+        expanded_field: Option<String>,
+        fold_action: Option<String>,
     },
     DragSource {
         payload: Expr,
