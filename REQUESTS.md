@@ -556,6 +556,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   `lang::tests::ame_button_toast_fires_success_message`); this example shows the documented pattern,
   it does not ship a host-side Task lifecycle example (host lives with the consumer outside the .ame language).
 
+## 2026-11-15 追加：NotificationCenter — unacknowledged badge + Read-all button
+
+- ✅ Pill reads `INBOX unread/total` when there are unread entries, otherwise plain `INBOX total`.
+- ✅ New `Read all` button next to `Clear all` acknowledges every entry in one click (paints
+  when there is at least one notification, same bounded context as clear-all).
+- ✅ Dismiss (×) on a row now also marks the entry as acknowledged before eviction.
+- ✅ Unit test `notification_center_tracks_unacknowledged_entries` paints a 2-entry inbox,
+  clicks `Read all`, and asserts every `NotificationInboxEntry.acknowledged == true`.
+
 ## 2026-11-15 追加：Table fold — キーボードフォーカス + Left/Right 折り畳み切替
 
 - ✅ SelectionItem（Table/ForEach 行）が `FocusTarget` として focus_order に載るようになり、

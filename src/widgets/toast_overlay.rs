@@ -25,6 +25,8 @@ pub(crate) struct NotificationInboxEntry {
     pub(crate) priority: crate::notification::ToastPriority,
     pub(crate) created_at: Instant,
     pub(crate) retry_action: Option<String>,
+    /// Whether the user has acknowledged this entry (visible row marked read).
+    pub(crate) acknowledged: bool,
 }
 
 impl WidgetRenderer {
@@ -52,6 +54,7 @@ impl WidgetRenderer {
             priority,
             created_at: now,
             retry_action: retry_action.clone(),
+            acknowledged: false,
         });
         self.global_toasts.push(ToastVisual {
             message,
@@ -231,6 +234,11 @@ impl WidgetRenderer {
         viewport: Viewport,
         theme: &Theme,
     ) {
+        let unread_count = self
+            .notification_history
+            .iter()
+            .filter(|entry| !entry.acknowledged)
+            .count();
         let has_context = !self.global_toasts.is_empty() || !self.notification_history.is_empty();
         const PILL_WIDTH: f32 = 96.0;
         const PILL_HEIGHT: f32 = 20.0;
@@ -240,6 +248,7 @@ impl WidgetRenderer {
         let pill_y = MARGIN;
         self.notification_toggle_bounds = None;
         self.notification_clear_all_bounds = None;
+        self.notification_ack_all_bounds = None;
         self.notification_dismiss_bounds.clear();
         self.notification_retry_bounds.clear();
         self.notification_chip_bounds.clear();
@@ -249,7 +258,7 @@ impl WidgetRenderer {
             return;
         }
 
-        let count = self.notification_history.len();
+        let total = self.notification_history.len();
         let pill_color = if self.notification_center_open {
             theme.accent
         } else {
@@ -263,7 +272,11 @@ impl WidgetRenderer {
             f64::from(PILL_HEIGHT * 0.5),
         );
         scene.fill(Fill::NonZero, Affine::IDENTITY, pill_color, None, &pill);
-        let pill_text = format!("INBOX {}", count);
+        let pill_text = if unread_count > 0 {
+            format!("INBOX {}/{}", unread_count, total)
+        } else {
+            format!("INBOX {}", total)
+        };
         let (text_w, text_h) = self.measure_text(&pill_text, 10.0);
         self.draw_text_with_scroll(
             scene,
@@ -351,6 +364,20 @@ impl WidgetRenderer {
             Scroll::default(),
         );
         self.notification_clear_all_bounds = Some([clear_x, panel_y, 58.0, HEADER_HEIGHT]);
+        let ack_x = panel_x + panel_width - 140.0;
+        self.draw_text_with_scroll(
+            scene,
+            "Read all",
+            ack_x + 6.0,
+            panel_y + 6.0,
+            64.0,
+            HEADER_HEIGHT,
+            11.0,
+            Color::from_rgb8(140, 200, 160),
+            Wrap::None,
+            Scroll::default(),
+        );
+        self.notification_ack_all_bounds = Some([ack_x, panel_y, 64.0, HEADER_HEIGHT]);
 
         // Filter chips row (All, Info, Success, Warning, Error with live counts).
         const CHIP_HEIGHT: f32 = 20.0;
@@ -733,12 +760,31 @@ impl WidgetRenderer {
             self.notification_center_open = false;
             return true;
         }
+        if self
+            .notification_ack_all_bounds
+            .as_ref()
+            .is_some_and(contains)
+        {
+            for entry in &mut self.notification_history {
+                entry.acknowledged = true;
+            }
+            return true;
+        }
         // Dismiss-row hit areas are in display order (newest first); remove
         // the matching entry from the back of the underlying deque.
         let row_index = self.notification_dismiss_bounds.iter().position(contains);
         if let Some(index) = row_index
             && let Some(id) = self.notification_dismiss_ids.get(index).copied()
         {
+            // Acknowledge the row before eviction so the renderer's state model keeps a
+            // coherent "read/unread" view (an empty inbox is a clean unread view).
+            if let Some(entry) = self
+                .notification_history
+                .iter_mut()
+                .find(|entry| entry.id == id)
+            {
+                entry.acknowledged = true;
+            }
             self.notification_history.retain(|entry| entry.id != id);
             return true;
         }

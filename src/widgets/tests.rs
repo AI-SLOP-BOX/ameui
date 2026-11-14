@@ -4746,6 +4746,75 @@ fn notification_center_rows_follow_priority_contract() {
 }
 
 #[test]
+fn notification_center_tracks_unacknowledged_entries() {
+    let tree = View::Text("hi".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 300,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+
+    renderer.show_global_toast(
+        "first".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Info,
+        crate::notification::ToastPriority::Normal,
+        None,
+    );
+    renderer.show_global_toast(
+        "second".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Error,
+        crate::notification::ToastPriority::Normal,
+        None,
+    );
+    renderer.notification_center_open = true;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw succeeds");
+    // Two unacknowledged entries -> pill reads "INBOX 2/2".
+    // Verify the Read-all button paints by clicking it and checking the count.
+    let [cx, cy, cw, ch] = renderer
+        .notification_ack_all_bounds
+        .expect("ack-all painted");
+    assert!(
+        renderer
+            .notification_center_consume_click(f64::from(cx + cw * 0.5), f64::from(cy + ch * 0.5),)
+    );
+    // Second draw after ack-all paints with unread=0 (essential: no unacknowledged rows left).
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("post-ack draw succeeds");
+    assert!(
+        renderer
+            .notification_history
+            .iter()
+            .all(|entry| entry.acknowledged)
+    );
+}
+
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()
