@@ -538,6 +538,40 @@ impl crate::app::App for PreviewApp {
     }
 }
 impl AmeRuntime {
+    /// Expand or collapse every row of a foldable `List<Record>` binding that
+    /// carries an `expanded` Bool field. Tree-wide expand/collapse without a
+    /// bespoke host loop; records missing the field are untouched.
+    /// Returns the number of rows whose `expanded` field was set.
+    pub fn set_expansion(&mut self, binding: &str, expanded: bool) -> Result<usize, Diagnostic> {
+        let mut updated = 0;
+        match self.states.get_mut(binding) {
+            Some(Value::List(items)) => {
+                for item in items.iter_mut() {
+                    if let Value::Record(fields) = item
+                        && let Some(slot) = fields.get_mut("expanded")
+                    {
+                        *slot = Value::Bool(expanded);
+                        updated += 1;
+                    }
+                }
+            }
+            Some(_) => {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!("binding `{binding}` must be a List<Record>"),
+                ));
+            }
+            None => {
+                return Err(self.diagnostic(1, 1, format!("unknown binding `{binding}`")));
+            }
+        }
+        if updated > 0 {
+            self.invalidate_view_tree_for_bindings(&[binding.to_owned()]);
+        }
+        Ok(updated)
+    }
+
     /// Record a pending backup snapshot in the host-owned ledger.
     /// Returns the snapshot id, or 0 if the runtime rejects nothing (this API is
     /// always accepted — hosts call this right before they take the bytes).

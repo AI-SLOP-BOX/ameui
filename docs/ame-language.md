@@ -811,7 +811,8 @@ can opt into key bindings through `App::on_shortcut`.
   returns to the end; hosts can jump to the latest content by changing `request`.
   `Table(rows, key: id, ..., depth: depth, has_children: has_children, expanded: expanded, fold_action: toggle_row)`
   renders the same flat preorder `List<Record>` with fold/collapse disclosure in the
-  first column. Each row's first cell is indented by `depth * 16`; rows with
+  first column. Rust hosts flipping a tree wholesale call `AmeRuntime::set_expansion(binding, expanded)`
+  to toggle every row's `expanded` Bool at once. Each row's first cell is indented by `depth * 16`; rows with
   `has_children = true` paint a disclosure button (powered by the same Button +
   a11y hit-area as Tree) that sends `fold_action` with the row key as a string.
   Collapsing a parent hides its descendants until `expanded` flips back; the

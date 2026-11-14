@@ -333,6 +333,65 @@ app FoldSortTest {
 }
 
 #[test]
+fn set_expansion_updates_every_fold_row() {
+    let source = r#"
+app FoldAllApp {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  record FoldRow {
+    id: Int;
+    name: String;
+    depth: Int;
+    has_children: Bool;
+    expanded: Bool;
+  }
+  bind rows: List<FoldRow> = [
+    { id: 1, name: "Root", depth: 0, has_children: true, expanded: true },
+    { id: 2, name: "Child", depth: 1, has_children: true, expanded: true },
+    { id: 3, name: "Leaf", depth: 2, has_children: false, expanded: true },
+    { id: 4, name: "TopLevel", depth: 0, has_children: false, expanded: true }
+  ];
+  action toggle_row;
+  view {
+    Table(rows, key: id, height: 200, row_height: 30, overscan: 1, depth: depth, has_children: has_children, expanded: expanded, fold_action: toggle_row) {
+      Column(name, "Name")
+    }
+  }
+}
+"#;
+    let mut runtime = compile("fold_all.ame", source).expect("valid app");
+    let before = runtime.view_tree().expect("lowers");
+    fn count_name_strings(node: &crate::view::ViewNode, out: &mut usize) {
+        if let crate::view::ViewKind::Text(text) = &node.kind
+            && text == "Leaf"
+        {
+            *out += 1;
+        }
+        for child in &node.children {
+            count_name_strings(child, out);
+        }
+    }
+    let mut leaf_count = 0;
+    count_name_strings(&before.root, &mut leaf_count);
+    assert_eq!(leaf_count, 1, "Leaf visible while expanded");
+
+    let updated = runtime
+        .set_expansion("rows", false)
+        .expect("collapse works");
+    assert_eq!(updated, 4);
+    let collapsed = runtime.view_tree().expect("lowers after collapse");
+    let mut leaf_count = 0;
+    count_name_strings(&collapsed.root, &mut leaf_count);
+    assert_eq!(leaf_count, 0, "collapse hides Leaf");
+
+    let updated = runtime.set_expansion("rows", true).expect("expand works");
+    assert_eq!(updated, 4);
+    let expanded = runtime.view_tree().expect("lowers after expand");
+    let mut leaf_count = 0;
+    count_name_strings(&expanded.root, &mut leaf_count);
+    assert_eq!(leaf_count, 1, "expand restores Leaf");
+}
+
+#[test]
 fn backup_ledger_round_trip_and_failure_toast_opt_in() {
     use crate::backup::{BackupState, BackupTrigger};
 

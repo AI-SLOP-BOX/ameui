@@ -21,6 +21,7 @@ app TableFold {
     { id: 4, name: "Camera", depth: 0, has_children: false, expanded: true }
   ];
   action toggle_row;
+  // Rust-side hosts can expand/collapse every row with AmeRuntime::set_expansion("rows", true)
 
   view {
     Card {

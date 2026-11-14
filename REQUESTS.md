@@ -490,6 +490,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   Kagari Studio 実ファイル（`kagari_studio.ame`）は本リポジトリに存在しないため、**実ファイルでの検証は未着手扱い**とする。
   23ae602e の worker thread 化は既に landed。`amec tree` が実ファイルで完了したら REQ-367 を完了とする。
 
+## 2026-11-15 追加：Table fold Phase 2 — set_expansion host API
+
+- ✅ `AmeRuntime::set_expansion(binding, expanded) -> Result<usize, Diagnostic>` —
+  flip every row's `expanded` Bool on a foldable `List<Record>` (Tree/Table) in one call.
+  Missing bindings/types error; unknown fields untouched; tree cache invalidated for the binding.
+- ✅ Unit test `set_expansion_updates_every_fold_row` — expand collapse/expand round-trip through the fold lowering.
+- 正直なスコープ: "Expand all" / "Collapse all" は host が呼ぶ API です。.ame 側の単一アクションでの一括切替は
+  `host_action` + set_expansion で実現可能（binding 名は全 row で同一の `expanded`）。
+
 ## 2026-11-15 追加：Table fold/collapse（REQ follow-through: 折りたたみ可能な Data Grid の一部）
 
 - ✅ `.ame` `Table(..., depth: field, has_children: field, expanded: field, fold_action: action)` —
