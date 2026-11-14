@@ -12,7 +12,12 @@ fn main() -> ExitCode {
     // `.ame` sources walk recursively through lowering, validation, tree
     // construction, and JSON emission, and the default 8 MiB main stack
     // overflows on deeply expanded trees (REQ-367).
-    const WORKER_STACK_SIZE: usize = 64 * 1024 * 1024;
+    // kagari_studio.ame-scale sources expand through the import graph, the
+    // parser's validator, and the tree builder in a single nested-call chain;
+    // 64 MiB already overflew for some layouts. 256 MiB reserves virtual
+    // address space only (threads commit lazily), so this is headroom, not a
+    // permanent allocation.
+    const WORKER_STACK_SIZE: usize = 256 * 1024 * 1024;
     let worker = match std::thread::Builder::new()
         .stack_size(WORKER_STACK_SIZE)
         .spawn(run)
@@ -416,6 +421,9 @@ Viewport and output:
   --viewport WIDTHxHEIGHT    same as --width x --height
   --sweep-width PX           render across a width sweep
   --scale F                  scale factor (e.g. 2.0); repeat for multi-scale with {scale} in paths
+  --bindings NAME=VALUE      inject an initial binding value (true/false -> Bool, int -> Int,
+                             float -> Float, otherwise String); repeat for multiple
+                             bindings, e.g. --bindings editor_page=true
   --snapshot PATH            write a PNG capture (requires --width/--height or accepts full-page)
   --full-page / --full-bleed extend the capture beyond the viewport
   --baseline PATH            compare against a stored baseline

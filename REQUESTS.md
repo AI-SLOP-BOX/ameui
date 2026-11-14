@@ -461,6 +461,20 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs `docs/ame-language.md` updated to describe the ranking contract.
 - Linux CI pending push.
 
+## 2026-11-15 追加：REQ-372（+ REQ-367 部分対応）
+
+- ✅ **REQ-372**（`amec measure` へのバインディング初期値注入）:
+  - `amec measure FILE.ame --bindings NAME=VALUE`（繰り返し可）。NAME=VALUE は
+    `true`/`false` → Bool、整数 → Int、小数 → Float、それ以外 → String に推論。
+  - マクロ `amec measure --bindings editor_page=true --bindings item_count=3 --snapshot out.png` が
+    正しくデータあり状態で描画する（`editor_page=true`／`item_count=3` が表示に反映されることをスナップショットで確認）。
+  - 型不一致は注入時にソース位置つきで拒否（`binding `editor_page` expects Bool, got String`）、
+    未知の binding は `unknown binding` で拒否。マルチビューポート／マルチスケール再コンパイル経路でも各 iteration に注入する。
+  - `--help` に反映（REQ-371 と合わせて）。
+- **REQ-367**（`amec tree` スタックオーバーフロー）: worker スタックを 64 MiB → 256 MiB へ（予約のみ、実コミットは遅延）。
+  Kagari Studio 実ファイル（`kagari_studio.ame`）は本リポジトリに存在しないため、**実ファイルでの検証は未着手扱い**とする。
+  23ae602e の worker thread 化は既に landed。`amec tree` が実ファイルで完了したら REQ-367 を完了とする。
+
 ## 2026-11-15 追加：REQ-369 / REQ-370 / REQ-371
 
 - ✅ **REQ-369**（`opacity(0.0)` ヒットボックスボタンのヒット保証）:

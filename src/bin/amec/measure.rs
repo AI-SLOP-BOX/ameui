@@ -1,6 +1,6 @@
 use super::usage;
 use ame_ui::app::App;
-use ame_ui::lang::{AmeRuntime, compile};
+use ame_ui::lang::{AmeRuntime, Value, compile};
 use std::path::PathBuf;
 
 pub(super) enum MeasureInteraction {
@@ -172,6 +172,22 @@ pub(super) struct GapRequest {
     pub(super) expected: f32,
 }
 
+fn parse_binding_value(raw: &str) -> Value {
+    match raw {
+        "true" => Value::Bool(true),
+        "false" => Value::Bool(false),
+        _ => {
+            if let Ok(value) = raw.parse::<i64>() {
+                Value::Int(value)
+            } else if let Ok(value) = raw.parse::<f64>() {
+                Value::Float(value)
+            } else {
+                Value::String(raw.to_owned())
+            }
+        }
+    }
+}
+
 pub(super) fn run(
     path: String,
     source: String,
@@ -205,6 +221,7 @@ pub(super) fn run(
     let mut no_overflow_labels = Vec::new();
     let mut no_clip_labels = Vec::new();
     let mut output_format = "json";
+    let mut injection_bindings: Vec<(String, String)> = Vec::new();
     let mut expected_window_title: Option<String> = None;
     let mut centering_requests = Vec::new();
     let mut bounds_requests = Vec::new();
@@ -386,6 +403,22 @@ pub(super) fn run(
                     return Err("--full-bleed expects `true`".into());
                 }
                 full_bleed = true;
+            }
+            "--bindings" => {
+                // Inject initial binding values before the first frame renders:
+                // NAME=VALUE, where VALUE is typed true/false -> Bool, integer
+                // -> Int, decimal -> Float, everything else -> String. Repeat
+                // the flag for multiple bindings (values may not contain
+                // newlines; commas are allowed).
+                let value = value.trim();
+                let Some((name, raw)) = value.split_once('=') else {
+                    return Err("--bindings expects NAME=VALUE".into());
+                };
+                let name = name.trim();
+                if name.is_empty() {
+                    return Err("--bindings expects a non-empty binding name".into());
+                }
+                injection_bindings.push((name.to_owned(), raw.to_owned()));
             }
             "--scroll-y" => {
                 let offset = value
@@ -985,7 +1018,7 @@ pub(super) fn run(
         let within_minimum_window_size =
             viewport_within_minimum_size(viewport, minimum_window_size);
         for scale in scales.iter().copied() {
-            let runtime = if let Some(runtime) = first_runtime.take() {
+            let mut runtime = if let Some(runtime) = first_runtime.take() {
                 runtime
             } else {
                 let started = std::time::Instant::now();
@@ -994,6 +1027,12 @@ pub(super) fn run(
                 runtime
             };
             let started = std::time::Instant::now();
+            for (name, raw) in &injection_bindings {
+                let value = parse_binding_value(raw);
+                runtime
+                    .set_binding(name, value)
+                    .map_err(|diagnostic| format!("--bindings `{name}`: {diagnostic}"))?;
+            }
             let mut harness =
                 ame_ui::testing::UiTestHarness::new_with_scale_factor(runtime, viewport, scale)
                     .map_err(|error| error.to_string())?;
