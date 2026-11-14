@@ -3461,6 +3461,86 @@ fn a_simple_view_scene_receives_draw_tags() {
 }
 
 #[test]
+fn overlay_tall_foreground_stays_bounded_inside_window_viewport() {
+    use crate::{
+        app::Viewport,
+        testing::UiTestHarness,
+        view::{EdgeInsets, View},
+    };
+
+    let rows: Vec<View> = (0..60)
+        .map(|index| View::Text(format!("Row {index}")))
+        .collect();
+    let built = crate::view::View::overlay_with_dismissal(
+        View::Text("Backdrop".to_owned()),
+        View::Card(vec![View::VStack(rows)]),
+        "close",
+    )
+    .build()
+    .expect("overlay tree builds");
+    let tree = built.tree.clone();
+    let viewport = Viewport {
+        width: 900,
+        height: 600,
+    };
+    let mut pending = Some(tree);
+    let harness = UiTestHarness::from_view_factory(
+        move || View::embedded_tree(pending.take().expect("factory called once")),
+        viewport,
+        1.0,
+    )
+    .expect("harness builds");
+
+    let mut kinds = std::collections::HashMap::new();
+    for node in crate::testing::collect_layout_tree(&harness) {
+        let kind_name = format!("{:?}", node.kind)
+            .split_whitespace()
+            .next()
+            .unwrap_or("unknown")
+            .to_owned();
+        kinds.insert(node.id, kind_name);
+    }
+
+    let mut center_id = None;
+    let mut scroll_id = None;
+    for (id, kind) in &kinds {
+        if center_id.is_none() && kind == "Center" {
+            center_id = Some(*id);
+        }
+        if scroll_id.is_none() && kind == "ScrollView" {
+            scroll_id = Some(*id);
+        }
+    }
+    let center_id = center_id.expect("Center child present");
+    let scroll_id = scroll_id.expect("ScrollView viewport present");
+
+    let center = harness
+        .layout_bounds(center_id)
+        .expect("Center bounds reported");
+    let scroll = harness
+        .layout_bounds(scroll_id)
+        .expect("ScrollView bounds reported");
+
+    // Window viewport 600; built-in window chrome reserves 28 px.
+    let client_top = center[1];
+    let client_height = center[3];
+    assert_eq!(client_top, 0.0, "Center must start at the shell's y=0");
+    assert!((client_height - 572.0).abs() < 0.5, "client height fills the shell");
+
+    // The ScrollView must not reach past the bottom edge of the client
+    // area, and its height must stay within the 88% cap of the client.
+    assert!(scroll[1] >= client_top, "scroll viewport starts inside the client area");
+    assert!(
+        scroll[1] + scroll[3] <= client_top + client_height,
+        "scroll viewport ends inside the client area"
+    );
+    assert!(
+        scroll[3] <= client_height * 0.88 + 1.0,
+        "scroll viewport respects the 88% cap"
+    );
+}
+
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()

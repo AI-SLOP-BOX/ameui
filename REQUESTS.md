@@ -363,3 +363,17 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - 残る死んだ島: `src/widgets/interactions/`, `src/widgets/interactions.rs`, `src/widgets/frame.rs`, `src/widgets/interaction_state.rs`, `src/bin/amec/measure_tests.rs`（ヘルネス未接続）は本修正で再使われたもの以外変えていない。撤去は所有者の判断へ委譲。
 - ✅ **`AmeEvent::SystemThemeChanged { dark }`** を追加（measure `--change-theme` 用のインターフェース。レンダラには未接続）。
 - ✅ **`AmeEvent`・`AmeEvent::Focused`** など Rust 側型の機械的同期が必要な変更は影響範囲が狭い範囲で入れている（`amec` shell-out、view_tree builds、schema v69、Swift/Kotlin 側はパススルー）。
+
+## 2026-11-14 追加：モーダル前景クリップ調査（第4弾・未解決）
+
+- **現象再現**: 高コンテンツの Overlay（右辺が `ScrollView Height=88%` のキャップを持つauto-sized前景）で
+  macOSネイティブ実行時に前景Cardが窗上に食い込み、見出し/先頭行が隠れる報告。Headless harness（`amec measure --snapshot`）
+  では1) 後発で修正されたheadless harness経路、2) Overlay absolute_fill + Center CENTER + 0.88 cap によって現在のツリーが
+  必ずクライアント領域（572 logical px; 28 px chrome reserves）に収まることを確認（viewport 900x600）。
+  `overlay_tall_foreground_stays_bounded_inside_window_viewport` という回帰テストを追加したが、
+  これはあくまでヘッドレスエンジンが正しい境界を返すことだけを保証するもの。native macOS の exec/path違い（28 px reservation が
+  実機で効くか否か）はこの経路では再現できず、修正は入っていない。
+- 未達: 実機での描画ピクセル差での検証、Overlayクローム/OS navigation bar がある場合のヘッダー消失の侵害事象の再現。
+  所有は "kagari"側（window shell変更 or chromeless window になる予定があるかは先方の返答待ち）。
+- 推論: Ame側のShell予約28 pxとヘッドレスの描画余白の整合は正しい（`content_height = viewport.height - insets.top - insets.bottom - 28.0`）。
+  根本原因はApp/window側でtext bar幅4%などで padding_top を誤って2重に確保している可能性だが、该当箇所はこのワークのスコープ外とする。

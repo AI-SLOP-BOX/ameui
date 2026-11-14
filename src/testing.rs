@@ -1488,6 +1488,21 @@ impl<A: App> UiTestHarness<A> {
     }
 }
 
+
+/// Diagnostic helper used by overlay instrumentation to walk the retained tree.
+#[doc(hidden)]
+pub fn collect_layout_tree(harness: &UiTestHarness<impl crate::app::App>) -> Vec<crate::view::ViewNode> {
+    let mut out = Vec::new();
+    fn visit(node: &crate::view::ViewNode, out: &mut Vec<crate::view::ViewNode>) {
+        out.push(node.clone());
+        for child in &node.children {
+            visit(child, out);
+        }
+    }
+    visit(&harness.tree().root, &mut out);
+    out
+}
+
 impl std::fmt::Display for UiTestError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
