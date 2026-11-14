@@ -429,6 +429,27 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ViewTree schema v72 updated additively: `accessible_hit_area` kind added to `$defs.viewKind.oneOf` (98 entries at migration time, 99 now; `ViewTree::CURRENT_VERSION = 72` and both schema copies carry the entry).
 - Linux CI green on this commit pending push.
 
+## 2026-11-14 追加：REQ-265 Phase 2 — built-in window-resident toast overlay (renderer-owned)
+
+- ✅ The window pump (RedrawRequested) now **drains `App::drain_toasts()`** into the renderer
+  before layout; each presented frame's scene carries a stacked toast overlay painted at the
+  top-right of the viewport.
+  - Tone tint (info/warning/error-success) rendered as a colored strip on the left edge of each panel.
+  - FIFO bounded at 4 entries — bursts evict oldest first.
+  - Per-toast lifetime comes from the queue's `ToastEntry::duration` (default 4 s); expired entries
+    vanish silently.
+- ✅ `has_active_animations()` now reports true while `global_toasts` holds any entries — the paint
+  loop stays awake for the fade-out frame instead of freezing stale toasts on screen.
+- ✅ `WidgetRenderer::global_toasts` field added (owned, not host pointers); pruned on expiry at paint.
+- ✅ Test `widgets::tests::global_toast_stack_caps_at_four_and_expires` covers cap eviction + expiry at paint.
+- ✅ `docs/ame-language.md` updated. Desktop hosts get built-in overlay with zero configuration beyond
+  `.ame` `.toast(...)` on an action; no external renderer integration required. Android/iOS hosts would
+  receive the same `AmeEvent::ToastProposed` event and must render their own overlay there (they don't
+  share the desktop paint pipeline).
+- Honest scope: REQ-266 (embedded WebView) REQ-267 (media player) REQ-268 (PDF) remain untouched —
+  they are platform-native surface work beyond one turn. REQ-270 DPI scaling and REQ-271 file sync
+  likewise deferred.
+
 ## 2026-11-14 追加：REQ-265 Phase 1.5 — .ame `.toast(...)` lowering + runtime outcome wiring
 
 - ✅ `.ame` `.toast(on_success: "...", on_failure: "...")` modifier now lowers transparently to its interactive

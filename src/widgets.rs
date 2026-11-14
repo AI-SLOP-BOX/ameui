@@ -707,6 +707,8 @@ pub(crate) mod inspector_helpers;
 pub(crate) mod layout_motion;
 #[path = "widgets/presence.rs"]
 pub(crate) mod presence;
+#[path = "widgets/toast_overlay.rs"]
+pub(crate) mod toast_overlay;
 pub(crate) use inspector_helpers::*;
 #[path = "widgets/inspector_overlay.rs"]
 pub(crate) mod inspector_overlay;
@@ -914,6 +916,9 @@ pub struct WidgetRenderer {
     presence_records: Vec<crate::widgets::presence::PresenceRecord>,
     /// REQ-357 phase 2: re-entered nodes fading back in, keyed by NodePath.
     reentry_records: HashMap<crate::view::NodePath, crate::widgets::presence::ReentryRecord>,
+    /// Built-in overlay toasts proposed via `AmeEvent::ToastProposed` and
+    /// delivered to the window pump; drawn by `WidgetRenderer::draw_toast_overlay`.
+    global_toasts: Vec<crate::widgets::toast_overlay::ToastVisual>,
     last_painted_scale_bits: Option<u32>,
     last_painted_theme: Option<Theme>,
     svg_rasterizer: SvgRasterizer,

@@ -4207,6 +4207,60 @@ fn accessible_hit_area_paints_children_without_self_material() {
     );
 }
 #[test]
+fn global_toast_stack_caps_at_four_and_expires() {
+    let tree = View::Text("hi".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 200,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+
+    for index in 0..5 {
+        renderer.show_global_toast(
+            format!("message {index}"),
+            std::time::Duration::from_millis(1000),
+            crate::notification::ToastTone::Success,
+        );
+    }
+    assert_eq!(renderer.global_toasts.len(), 4, "stack caps at 4");
+
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw with toast overlay succeeds");
+
+    // Past the expiry window, retained toasts drop out at the next paint.
+    renderer.set_animation_time_override(Some(base + std::time::Duration::from_millis(1200)));
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw after expiry succeeds");
+    assert_eq!(
+        renderer.global_toasts.len(),
+        0,
+        "expired toasts drop out of the overlay at paint"
+    );
+}
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()

@@ -177,6 +177,12 @@ pub trait App {
     /// intended for diagnostics; avoid changing UI state from it.
     fn on_frame_metrics(&mut self, _metrics: FrameMetrics) {}
 
+    /// Drain pending host-owned toast proposals. Default: nothing to drain;
+    /// hosts that use the notification outbox override this (AmeRuntime does).
+    fn drain_toasts(&mut self) -> Vec<crate::notification::ToastEntry> {
+        Vec::new()
+    }
+
     /// Draw a non-interactive diagnostics HUD over the app's rendered scene.
     fn show_frame_metrics_overlay(&self) -> bool {
         false

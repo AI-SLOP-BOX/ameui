@@ -178,6 +178,31 @@ app ToastApp {
 }
 
 #[test]
+fn ame_toast_pump_flow_proposes_and_drains_through_app_trait() {
+    let source = r#"
+app ToastPump {
+  window { title: "Pump" size: 640, 480 min_size: 400, 300 }
+  state saved: Bool = false;
+  action save { saved = true; }
+  view {
+    Button("Save", action: save).toast(on_success: "Pumped")
+  }
+}
+"#;
+    let mut runtime = compile("toast_pump.ame", source).expect("valid app");
+    runtime.invoke_action("save").expect("save resolves");
+
+    // The desktop window pump drains through the App trait and forwards
+    // each proposal as AmeEvent::ToastProposed; this verifies the same path.
+    let drained = <AmeRuntime as crate::app::App>::drain_toasts(&mut runtime);
+    assert_eq!(drained.len(), 1);
+    assert_eq!(drained[0].message, "Pumped");
+
+    let drained_twice = <AmeRuntime as crate::app::App>::drain_toasts(&mut runtime);
+    assert_eq!(drained_twice.len(), 0, "App::drain_toasts is a true take");
+}
+
+#[test]
 fn ame_button_toast_fires_success_message() {
     let source = r#"
 app ToastAction {

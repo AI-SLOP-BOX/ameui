@@ -101,6 +101,7 @@ impl Default for WidgetRenderer {
             presence_enabled: false,
             presence_records: Vec::new(),
             reentry_records: HashMap::new(),
+            global_toasts: Vec::new(),
             layout_motion_tweens: HashMap::new(),
             previous_layout_bounds: HashMap::new(),
             layout_motion_enabled: false,

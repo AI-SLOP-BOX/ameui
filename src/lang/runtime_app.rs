@@ -25,6 +25,10 @@ impl crate::app::App for AmeRuntime {
         self.layout_motion_interpolation
     }
 
+    fn drain_toasts(&mut self) -> Vec<crate::notification::ToastEntry> {
+        AmeRuntime::drain_toasts(self)
+    }
+
     fn theme(&self) -> crate::theme::Theme {
         self.theme
     }
