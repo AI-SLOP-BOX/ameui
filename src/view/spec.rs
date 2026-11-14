@@ -225,6 +225,15 @@ impl AnimationSpec {
 /// Sample an `Easing` curve at normalized progress in `[0, 1]`. The `Spring`
 /// variant is a damped second-order step response normalized to land exactly
 /// on the target at `t = 1`.
+impl Easing {
+    /// Samples this curve at normalized progress in `[0, 1]`. Useful for hosts
+    /// that want to render the same motion the runtime uses for transitions,
+    /// e.g. to animate a host-owned overlay or to synchronize a native timer.
+    pub fn sample_progress(self, progress: f32) -> f32 {
+        apply_easing(self, progress)
+    }
+}
+
 pub(crate) fn apply_easing(easing: Easing, progress: f32) -> f32 {
     let progress = progress.clamp(0.0, 1.0);
     match easing {
