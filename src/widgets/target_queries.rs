@@ -179,6 +179,22 @@ impl WidgetRenderer {
     }
 
     /// Returns the focused built-in button and its logical-pixel rectangle.
+    /// Focused button identity, if any (test diagnostics).
+    #[doc(hidden)]
+    pub fn focused_selection_identity(&self) -> Option<&crate::view::NodePath> {
+        self.focused_button.as_ref()
+    }
+
+    /// Returns the focused SelectionItem (Table row / list row) geometry, if any.
+    pub fn focused_selection_bounds(&mut self) -> Option<(ViewId, [f32; 4])> {
+        let identity = self.focused_button.as_ref()?;
+        let bounds = self
+            .selection_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)?;
+        Some((bounds.id, [bounds.x, bounds.y, bounds.width, bounds.height]))
+    }
+
     /// Returns focused button geometry using the lazy identity index.
     /// A mutable borrow is needed when this frame has not built the index yet.
     pub fn focused_button_bounds(&mut self) -> Option<(ViewId, [f32; 4])> {

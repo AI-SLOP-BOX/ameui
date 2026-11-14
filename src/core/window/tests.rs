@@ -995,3 +995,71 @@ fn canvas_cursor_preference_wins_over_widget_cursors_while_hovering() {
         "outside the canvas the widget cursor applies"
     );
 }
+
+#[test]
+fn table_fold_keyboard_fold_toggle_fires_with_row_key() {
+    let source = r#"
+app FoldApp {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  record FoldRow {
+    id: Int;
+    name: String;
+    depth: Int;
+    has_children: Bool;
+    expanded: Bool;
+  }
+  bind rows: List<FoldRow> = [
+    { id: 1, name: "Root", depth: 0, has_children: true, expanded: false },
+    { id: 2, name: "Leaf", depth: 1, has_children: false, expanded: true }
+  ];
+  action toggle_row {}
+  action select_row {}
+  view {
+    Table(rows, key: id, height: 200, row_height: 30, overscan: 1, depth: depth, has_children: has_children, expanded: expanded, fold_action: toggle_row, selection: rows, select_action: select_row) {
+      Column(name, "Name")
+    }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("fold_app.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("lowers to a tree");
+    let view = crate::view::View::EmbeddedTree(tree);
+    let built = view.build().expect("embedded tree builds");
+    let context = StateContext::default();
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.last_view_tree = Some(Arc::new(built.tree.clone()));
+    app.actions = built.actions;
+    let mut states = context.view_state_store();
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &built.tree,
+            crate::app::Viewport {
+                width: 400,
+                height: 220,
+            },
+            &mut states,
+            &crate::theme::Theme::dark(),
+            1.0,
+        )
+        .expect("draws");
+    // Paint order: the fold disclosure button paints before the row text, so
+    // moving focus twice reaches the row's SelectionItem focus target.
+    // The SelectionItem wrapper is the first focus target painted for the
+    // row (its child Button is second), so the first move lands on the row.
+    assert!(app.widgets.move_focus(false));
+    let focused = app
+        .widgets
+        .focused_selection_bounds()
+        .map(|bounds| bounds.0);
+    assert!(focused.is_some(), "Table fold row is keyboard-focusable");
+    let (_, action_id, key) = app
+        .focused_table_fold_action("Named(ArrowRight)")
+        .expect("fold toggle available on the focused row");
+    assert_eq!(action_id, "toggle_row");
+    assert_eq!(key, "1");
+}

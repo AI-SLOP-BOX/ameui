@@ -175,6 +175,18 @@ impl WidgetRenderer {
                                 height: bounds.size.height,
                                 clips: self.active_clips.clone(),
                             });
+                            if !self.preserve_interaction_metadata {
+                                self.focus_order.push(FocusTarget {
+                                    id: node.id,
+                                    identity: node.identity.clone(),
+                                    is_text_field: false,
+                                    is_slider: false,
+                                    is_split_pane: false,
+                                    is_drag_source: false,
+                                    is_pagination: false,
+                                    is_timeline: false,
+                                });
+                            }
                             if *selected {
                                 let rect = Rect::new(
                                     f64::from(x),

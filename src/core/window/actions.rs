@@ -9,6 +9,47 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
+    /// Left/Right fold toggles for Table rows with a disclosure button.
+    /// A Table row rendered with `fold_action` carries a small "⌄"/"›" button
+    /// in its first cell; the row itself is focusable (SelectionItem focus push).
+    /// Pressing Left/Right on a focused fold row fires the sibling disclosure.
+    pub(crate) fn focused_table_fold_action(
+        &mut self,
+        key: &str,
+    ) -> Option<(crate::view::ViewId, String, String)> {
+        let focused = self.widgets.focused_selection_bounds()?.0;
+        let tree = self.last_view_tree.as_ref()?;
+        let selected = tree.node(focused)?;
+        let crate::view::ViewKind::SelectionItem { key: row_key, .. } = &selected.kind else {
+            return None;
+        };
+        let expected_label = match key {
+            "Named(ArrowRight)" => "›",
+            "Named(ArrowLeft)" => "⌄",
+            _ => return None,
+        };
+        // Table rows carry the disclosure inside the focused subtree
+        // (h_stack of the first cell), unlike Tree rows where it is a
+        // sibling of the label button. Prefer the inner lookup; fall back
+        // to the sibling walk for completeness.
+        let inner =
+            crate::core::window::find_tree_disclosure(tree.node(focused)?, row_key, expected_label);
+        if let Some((target, action_id)) = inner {
+            return Some((target, action_id, row_key.clone()));
+        }
+        let (contains_focus, disclosure) = crate::core::window::find_tree_disclosure_for_focus(
+            &tree.root,
+            focused,
+            row_key,
+            expected_label,
+        );
+        if !contains_focus {
+            return None;
+        }
+        let (target, action_id) = disclosure?;
+        Some((target, action_id, row_key.clone()))
+    }
+
     pub(crate) fn focused_tree_disclosure_action(
         &mut self,
         key: &str,

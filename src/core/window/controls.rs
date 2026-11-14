@@ -123,6 +123,16 @@ impl<A: App> AmeApplication<A> {
         else {
             return false;
         };
+        if matches!(kind, crate::view::ViewKind::SelectionItem { .. })
+            && matches!(key, "Named(Enter)" | "Named(Space)")
+        {
+            let row_key = match kind {
+                crate::view::ViewKind::SelectionItem { key, .. } => key,
+                _ => unreachable!(),
+            };
+            self.notify_selection_action(id, crate::event::ActionValue::Text(row_key.clone()));
+            return true;
+        }
         let is_activatable = matches!(
             kind,
             crate::view::ViewKind::Button { .. } | crate::view::ViewKind::Checkbox { .. }

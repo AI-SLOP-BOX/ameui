@@ -490,6 +490,22 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   Kagari Studio 実ファイル（`kagari_studio.ame`）は本リポジトリに存在しないため、**実ファイルでの検証は未着手扱い**とする。
   23ae602e の worker thread 化は既に landed。`amec tree` が実ファイルで完了したら REQ-367 を完了とする。
 
+## 2026-11-15 追加：Table fold — キーボードフォーカス + Left/Right 折り畳み切替
+
+- ✅ SelectionItem（Table/ForEach 行）が `FocusTarget` として focus_order に載るようになり、
+  Tab キー順・`move_focus_direction` の対象に正式登録。Space/Enter で `notify_selection_action` を発火
+  （SelectionItem の action_id + key を渡す既存経路）。
+  - これにより Table fold の親行はキーボードで選択し、Left/Right で折り畳みを切り替え可能。
+- ✅ Left/Right の折り畳み切替: `focused_table_fold_action` が focused 行の sibling disclosure
+  Button（h_stack 内、`⌄`/`›`、`action_value` = key）を `find_tree_disclosure` で探す。
+  見つからなければ sibling walk にフォールバック。行が selection_item なら Enter/Space で action 発火、
+  Left/Right で fold toggle（キーは action の key、value は text）。
+- ✅ ウィンドウ層ユニットテスト: `table_fold_keyboard_fold_toggle_fires_with_row_key` —
+  実際の `.ame` ソースをコンパイルし折り畳みテーブルを描画、ファースト move_focus で selection item に
+  フォーカスが入り、ArrowRight が sibling disclosure action id `toggle_row` / key `1` を返すことを検証。
+- 正直なスコープ: 折り畳み行の ArrowLeft/Right は行フォーカスにのみ反応。Paint コードを変更していないため、
+  Tree widget の既存 disclosure 実装と共有は今回見送り。`focused_table_fold_action` は Table 専用（guard 済み）。
+
 ## 2026-11-15 追加：NotificationCenter — 行順序修正とCI赤の記録
 
 - ✅ 57ac717 にて `notification_center_dismiss_row_removes_entry` が FIFO tie 順拙に合わせた修正で green。

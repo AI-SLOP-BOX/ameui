@@ -149,8 +149,9 @@ impl<A: App> AmeApplication<A> {
                         window.request_redraw();
                     }
                 } else if matches!(key.as_str(), "Named(ArrowLeft)" | "Named(ArrowRight)")
-                    && let Some((target, action_id, row_key)) =
-                        self.focused_tree_disclosure_action(key)
+                    && let Some((target, action_id, row_key)) = self
+                        .focused_table_fold_action(key)
+                        .or_else(|| self.focused_tree_disclosure_action(key))
                 {
                     // Tree rows are selectable too, so handle disclosure before generic selection arrows.
                     self.app.on_event(&AmeEvent::ActionInvoked {
