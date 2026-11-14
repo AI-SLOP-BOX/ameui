@@ -511,3 +511,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Unit test: tree root `total_count: 1000, start_index: 400, item_width: 80, children=12` passes.
 - ⏳ Phase 2 残: variable item widths (record-bound `width` field) + `variable_height`-equivalent variable-width evaluation — deferred.
 - Linux CI green on this commit pending push. macOS: 375 passed, clippy + fmt green, examples green.
+
+## 2026-11-14 追加：Backup / Version history UI (.ame host example)
+
+- ✅ `examples/backup_history.ame` — `BackupHistoryExample` demonstrates the full pattern:
+  a `VirtualList` bound to a `List<Record>` of `HistoryEntry { id, label, body_ref, size_bytes, selected }`,
+  `If`-conditional selected-tone buttons, baseline/pin/prune actions, restore action. Backends stay
+  host-owned (size_bytes/body_ref opaque ids; the host decides what to do on `restore_entry`).
+  `.ame` host-layout for Backup/restore is verified — the remaining widget-boundary piece for the
+  "backup UI" request item is not pulled into the framework; it stays as a host composition.
+  `amec check` passes.
