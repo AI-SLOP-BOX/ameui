@@ -444,3 +444,7 @@ The crate is dual-licensed under MIT or Apache-2.0; authored `.ame` application
 files retain their authors' licensing. See [the licensing notes](docs/licensing.md),
 [the asset inventory](docs/assets.md), [dependency and build records](docs/supply-chain.md),
 and the dependency policy in `deny.toml`.
+
+## Linux CI
+
+The Linux post-receive hook runs: `cargo check` -> `sh scripts/check_examples.sh` -> `cargo test --lib`.
