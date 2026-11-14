@@ -16,7 +16,7 @@ app ToastActionsExample {
     Padding(20) {
       VStack(spacing: 12) {
         Title("Toast-bound actions")
-        Button("Save project", action: save, tone: primary).toast(on_success: "Project saved", on_failure: "Save failed")
+        Button("Save project", action: save, tone: primary).toast(on_success: "Project saved", on_failure: "Save failed", priority: high)
         Caption("saved: {saved}")
       }
     }

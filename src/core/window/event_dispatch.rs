@@ -258,10 +258,20 @@ impl<A: App> AmeApplication<A> {
                 }
                 self.widgets.advance_drag_autoscroll(Instant::now());
                 // Drain any host-owned toast proposals before paint so they
-                // paint into this very frame's overlay (REQ-265).
+                // paint into this very frame's overlay (REQ-265). Also surface
+                // them as events once, in priority order.
                 for toast in self.app.drain_toasts() {
-                    self.widgets
-                        .show_global_toast(toast.message, toast.duration, toast.tone);
+                    self.app.on_event(&AmeEvent::ToastProposed {
+                        message: toast.message.clone(),
+                        tone: toast.tone,
+                        priority: toast.priority,
+                    });
+                    self.widgets.show_global_toast(
+                        toast.message,
+                        toast.duration,
+                        toast.tone,
+                        toast.priority,
+                    );
                 }
                 self.widgets
                     .set_reduced_motion(self.app.accessibility_adaptation().reduced_motion);
@@ -682,15 +692,6 @@ impl<A: App> AmeApplication<A> {
                     self.app.on_frame_metrics(metrics);
                     self.last_frame_metrics = Some(metrics);
                     self.pending_input_releases.reset();
-                    // Surface any queued host-owned toast proposals as native
-                    // events so hosts can render them however they want
-                    // (desktop banner, inbox badge, status bar, etc.).
-                    for toast in self.app.drain_toasts() {
-                        self.app.on_event(&AmeEvent::ToastProposed {
-                            message: toast.message,
-                            tone: toast.tone,
-                        });
-                    }
                     if metrics.frame_index == 1
                         && self.app.show_frame_metrics_overlay()
                         && let Some(window) = &self.window

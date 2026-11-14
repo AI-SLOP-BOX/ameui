@@ -4261,6 +4261,7 @@ fn global_toast_stack_caps_at_four_and_expires() {
             format!("message {index}"),
             std::time::Duration::from_millis(1000),
             crate::notification::ToastTone::Success,
+            crate::notification::ToastPriority::Normal,
         );
     }
     assert_eq!(renderer.global_toasts.len(), 4, "stack caps at 4");

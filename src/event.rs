@@ -241,10 +241,13 @@ pub enum AmeEvent {
     AppMessage(String),
     /// A `.ame`-side `toast(...)` call (or a host-side API) proposes a host-
     /// owned toast. Hosts decide presentation; `ToastQueue` is the shared
-    /// queue for bounded inbox consumption.
+    /// queue for bounded inbox consumption. `priority` orders the overlay and
+    /// drives eviction; missing in older events, defaults to Normal.
     ToastProposed {
         message: String,
         tone: super::notification::ToastTone,
+        #[serde(default)]
+        priority: super::notification::ToastPriority,
     },
     AssetRequested {
         asset_id: String,

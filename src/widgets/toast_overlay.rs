@@ -13,6 +13,7 @@ pub(crate) struct ToastVisual {
     pub(crate) message: String,
     pub(crate) tone: crate::notification::ToastTone,
     pub(crate) expires_at: Instant,
+    pub(crate) priority: crate::notification::ToastPriority,
 }
 
 impl WidgetRenderer {
@@ -23,6 +24,7 @@ impl WidgetRenderer {
         message: String,
         duration: std::time::Duration,
         tone: crate::notification::ToastTone,
+        priority: crate::notification::ToastPriority,
     ) {
         let now = self.animation_now();
         self.global_toasts.retain(|toast| toast.expires_at > now);
@@ -30,10 +32,19 @@ impl WidgetRenderer {
             message,
             tone,
             expires_at: now + duration,
+            priority,
         });
         if self.global_toasts.len() > 4 {
-            let excess = self.global_toasts.len() - 4;
-            self.global_toasts.drain(..excess);
+            // Evict the lowest priority entry (oldest of those) so a burst of
+            // informational spam can never displace a critical toast.
+            let evict_index = self
+                .global_toasts
+                .iter()
+                .enumerate()
+                .min_by_key(|(index, toast)| (toast.priority, *index))
+                .map(|(index, _)| index)
+                .expect("stack non-empty at capacity");
+            self.global_toasts.remove(evict_index);
         }
         self.invalidate_paint_cache();
     }
@@ -72,12 +83,18 @@ impl WidgetRenderer {
         let panel_width = PANEL_WIDTH.min(viewport_width - MARGIN * 2.0).max(140.0);
         let start_x = (viewport_width - panel_width - MARGIN).max(MARGIN);
 
-        let entries: Vec<(String, crate::notification::ToastTone)> = self
+        // Highest priority first; ties keep insertion order.
+        let mut entries: Vec<(
+            String,
+            crate::notification::ToastTone,
+            crate::notification::ToastPriority,
+        )> = self
             .global_toasts
             .iter()
-            .map(|toast| (toast.message.clone(), toast.tone))
+            .map(|toast| (toast.message.clone(), toast.tone, toast.priority))
             .collect();
-        for (index, (message, tone)) in entries.into_iter().enumerate() {
+        entries.sort_by_key(|(_, _, priority)| std::cmp::Reverse(*priority));
+        for (index, (message, tone, _priority)) in entries.into_iter().enumerate() {
             let x = start_x;
             let y = MARGIN + index as f32 * (ROW_HEIGHT + SPACING);
             if y + ROW_HEIGHT > viewport_height - MARGIN {

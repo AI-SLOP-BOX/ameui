@@ -1451,9 +1451,10 @@ impl Parser {
                 "toast" | "notification" => {
                     let mut on_success = None;
                     let mut on_failure = None;
+                    let mut priority = None;
                     while !self.at_symbol(')') {
-                        let prop =
-                            self.take_ident("notification option (on_success, on_failure)")?;
+                        let prop = self
+                            .take_ident("notification option (on_success, on_failure, priority)")?;
                         self.expect_symbol(':')?;
                         match prop.as_str() {
                             "on_success" => {
@@ -1461,6 +1462,26 @@ impl Parser {
                             }
                             "on_failure" => {
                                 on_failure = Some(self.take_string("failure alert message")?)
+                            }
+                            "priority" => {
+                                let (value_line, value_column) = self.location();
+                                let ident = self
+                                    .take_ident("toast priority (low, normal, high, critical)")?;
+                                priority = Some(match ident.as_str() {
+                                    "low" => crate::notification::ToastPriority::Low,
+                                    "normal" => crate::notification::ToastPriority::Normal,
+                                    "high" => crate::notification::ToastPriority::High,
+                                    "critical" => crate::notification::ToastPriority::Critical,
+                                    other => {
+                                        return Err(self.error_at(
+                                            value_line,
+                                            value_column,
+                                            format!(
+                                                "unknown toast priority `{other}` (expected low, normal, high, critical)"
+                                            ),
+                                        ));
+                                    }
+                                });
                             }
                             other => {
                                 return Err(self
@@ -1477,6 +1498,7 @@ impl Parser {
                     widget = Widget::NotificationToast {
                         on_success,
                         on_failure,
+                        priority,
                         child: Box::new(widget),
                     };
                 }

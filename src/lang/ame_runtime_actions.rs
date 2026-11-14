@@ -15,16 +15,24 @@ impl AmeRuntime {
         modifiers: crate::event::KeyModifiers,
     ) -> Result<(), Diagnostic> {
         let result = self.invoke_action_with_context_inner(name, value, target, modifiers);
-        if let Some((on_success, on_failure)) = self.action_toasts.get(name).cloned() {
+        if let Some(binding) = self.action_toasts.get(name).cloned() {
             match &result {
                 Ok(()) => {
-                    if let Some(message) = on_success {
-                        self.propose_toast(message, crate::notification::ToastTone::Success);
+                    if let Some(message) = binding.on_success {
+                        self.propose_toast_with_priority(
+                            message,
+                            crate::notification::ToastTone::Success,
+                            binding.priority,
+                        );
                     }
                 }
                 Err(_) => {
-                    if let Some(message) = on_failure {
-                        self.propose_toast(message, crate::notification::ToastTone::Error);
+                    if let Some(message) = binding.on_failure {
+                        self.propose_toast_with_priority(
+                            message,
+                            crate::notification::ToastTone::Error,
+                            binding.priority,
+                        );
                     }
                 }
             }

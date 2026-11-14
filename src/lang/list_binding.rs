@@ -637,32 +637,41 @@ pub(crate) fn collect_virtual_list_key_fields(
 /// Records the declared option IDs of every `Select`/`DropdownButton` so the
 /// runtime can reject host writes that would leave the binding on a value
 /// the widget cannot represent (see AmeRuntime::set_binding).
-/// Records every `.toast(on_success: ..., on_failure: ...)` binding against the
-/// innermost `Button { action: ... }` it wraps, so the runtime can propose a
-/// toast when the action resolves (success or failure).
+/// Records every `.toast(on_success: ..., on_failure: ..., priority: ...)`
+/// binding against the innermost `Button { action: ... }` it wraps, so the
+/// runtime can propose a toast when the action resolves (success or failure).
 pub(crate) fn collect_toast_proposals(
     widget: &Widget,
-    output: &mut HashMap<String, (Option<String>, Option<String>)>,
+    output: &mut HashMap<String, ActionToastBinding>,
 ) {
     if let Widget::NotificationToast {
         on_success,
         on_failure,
+        priority,
         child,
     } = widget
+        && let Some(action) = find_innermost_button_action(child)
     {
-        if std::env::var_os("AME_TOAST_DEBUG").is_some() {
-            eprintln!(
-                "collect_toast_proposals: toast found; action={:?}",
-                find_innermost_button_action(child)
-            );
-        }
-        if let Some(action) = find_innermost_button_action(child) {
-            output.insert(action, (on_success.clone(), on_failure.clone()));
-        }
+        output.insert(
+            action,
+            ActionToastBinding {
+                on_success: on_success.clone(),
+                on_failure: on_failure.clone(),
+                priority: priority.unwrap_or(crate::notification::ToastPriority::Normal),
+            },
+        );
     }
     for child in parser::validation_children(widget) {
         collect_toast_proposals(child, output);
     }
+}
+
+/// Toast outcome binding collected from `.toast(...)` modifiers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ActionToastBinding {
+    pub on_success: Option<String>,
+    pub on_failure: Option<String>,
+    pub priority: crate::notification::ToastPriority,
 }
 
 fn find_innermost_button_action(widget: &Widget) -> Option<String> {

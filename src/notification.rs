@@ -25,6 +25,30 @@ pub enum ToastTone {
     Error,
 }
 
+/// Priority class of a toast; orders the overlay and drives eviction under
+/// queue pressure (lowest priority evicted first).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum ToastPriority {
+    Low = 0,
+    #[default]
+    Normal = 1,
+    High = 2,
+    Critical = 3,
+}
+
 /// One item in the queue.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToastEntry {
@@ -33,6 +57,7 @@ pub struct ToastEntry {
     pub tone: ToastTone,
     pub duration: Duration,
     pub created_at: Instant,
+    pub priority: ToastPriority,
 }
 
 impl ToastEntry {
@@ -74,12 +99,33 @@ impl ToastQueue {
         self.push_with_duration(message, tone, Self::DEFAULT_DURATION)
     }
 
-    /// Pushes a toast with an explicit duration.
+    /// Pushes a toast with an explicit duration and default (Normal) priority.
     pub fn push_with_duration(
         &mut self,
         message: impl Into<String>,
         tone: ToastTone,
         duration: Duration,
+    ) -> u64 {
+        self.push_with_options(message, tone, duration, ToastPriority::Normal)
+    }
+
+    /// Pushes a toast with an explicit priority and default duration.
+    pub fn push_with_priority(
+        &mut self,
+        message: impl Into<String>,
+        tone: ToastTone,
+        priority: ToastPriority,
+    ) -> u64 {
+        self.push_with_options(message, tone, Self::DEFAULT_DURATION, priority)
+    }
+
+    /// Pushes a toast with an explicit duration and priority.
+    pub fn push_with_options(
+        &mut self,
+        message: impl Into<String>,
+        tone: ToastTone,
+        duration: Duration,
+        priority: ToastPriority,
     ) -> u64 {
         let message = message.into();
         let now = Instant::now();
@@ -88,6 +134,7 @@ impl ToastQueue {
         if let Some(tail) = self.entries.back_mut()
             && tail.tone == tone
             && tail.message == message
+            && tail.priority == priority
             && tail.age(now) < Duration::from_millis(1_000)
         {
             tail.created_at = now;
@@ -97,7 +144,16 @@ impl ToastQueue {
         let id = self.next_id;
         self.next_id += 1;
         if self.entries.len() == self.max_visible {
-            self.entries.pop_front();
+            // Evict the lowest priority entry (oldest of those) so a burst of
+            // informational spam can never displace a critical toast.
+            let evict_index = self
+                .entries
+                .iter()
+                .enumerate()
+                .min_by_key(|(index, entry)| (entry.priority, *index))
+                .map(|(index, _)| index)
+                .expect("queue non-empty at capacity");
+            self.entries.remove(evict_index);
         }
         self.entries.push_back(ToastEntry {
             id,
@@ -105,6 +161,7 @@ impl ToastQueue {
             tone,
             duration,
             created_at: now,
+            priority,
         });
         id
     }
@@ -121,17 +178,22 @@ impl ToastQueue {
         expired
     }
 
-    /// Returns a snapshot of the messages currently in flight.
+    /// Returns a snapshot of the messages currently in flight, highest
+    /// priority first; ties keep FIFO order.
     pub fn active(&self) -> Vec<ToastEntry> {
-        self.entries.iter().cloned().collect()
+        let mut entries: Vec<ToastEntry> = self.entries.iter().cloned().collect();
+        entries.sort_by_key(|entry| std::cmp::Reverse(entry.priority));
+        entries
     }
 
-    /// Drain the queue: returns all non-expired entries and clears the queue.
-    /// Hosts typically call this after each dispatch/action pump so a toast
-    /// is presented exactly once.
+    /// Drain the queue: returns all non-expired entries and clears the queue,
+    /// highest priority first (ties FIFO). Hosts typically call this after
+    /// each dispatch/action pump so a toast is presented exactly once.
     pub fn take(&mut self, now: Instant) -> Vec<ToastEntry> {
         self.dismiss_expired(now);
-        std::mem::take(&mut self.entries).into_iter().collect()
+        let mut entries: Vec<ToastEntry> = std::mem::take(&mut self.entries).into_iter().collect();
+        entries.sort_by_key(|entry| std::cmp::Reverse(entry.priority));
+        entries
     }
 
     /// Tone histogram for badge UIs.
@@ -188,6 +250,21 @@ mod tests {
         let entries = queue.active();
         assert_eq!(entries[0].message, "second");
         assert_eq!(entries[1].message, "third");
+    }
+
+    #[test]
+    fn toast_queue_evicts_lowest_priority_at_capacity() {
+        let mut queue = ToastQueue::with_max_visible(2);
+        queue.push_with_priority("info 0", ToastTone::Info, ToastPriority::Low);
+        queue.push_with_priority("critical", ToastTone::Error, ToastPriority::Critical);
+        queue.push_with_priority("info 1", ToastTone::Info, ToastPriority::Low);
+        let active = queue.active();
+        let messages: Vec<&str> = active.iter().map(|entry| entry.message.as_str()).collect();
+        // Critical survives; oldest Low evicted.
+        assert_eq!(active.len(), 2);
+        assert_eq!(messages[0], "critical", "priority ordering, not FIFO");
+        assert!(messages.contains(&"info 1"));
+        assert!(!messages.contains(&"info 0"));
     }
 
     #[test]

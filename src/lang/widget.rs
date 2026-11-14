@@ -679,6 +679,7 @@ pub(crate) enum Widget {
     NotificationToast {
         on_success: Option<String>,
         on_failure: Option<String>,
+        priority: Option<crate::notification::ToastPriority>,
         child: Box<Widget>,
     },
     CompositeInput {

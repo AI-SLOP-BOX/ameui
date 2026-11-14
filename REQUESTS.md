@@ -461,6 +461,26 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs `docs/ame-language.md` updated to describe the ranking contract.
 - Linux CI pending push.
 
+## 2026-11-15 追加：NotificationCenter — 優先度付き Toast 基盤（REQ-265 follow-through）
+
+- ✅ `ToastPriority { Low, Normal, High, Critical }` を `ame_ui::notification` に追加（additive,
+  serde snake_case）。`ToastEntry.priority` を必須化し、`push_with_priority` /
+  `push_with_options` を追加。`push` / `push_with_duration` は従来通り `Normal`。
+- ✅ キューが容量超過時に **最低優先度かつ最古** のエントリを追放する（以前は単純な front 追放）。
+  `active()` / `take()` は priority 降順（同一は FIFO 順）で返す。
+- ✅ `AmeEvent::ToastProposed { priority }`（`#[serde(default)]` で後方互換、古いイベントは Normal として読める）。
+  `AmeRuntime::propose_toast_with_priority` 追加。
+- ✅ `.ame` `Button(...).toast(on_success: "…", priority: critical)` — priority を low/normal/high/critical
+  でパースし、`collect_toast_proposals` → `ActionToastBinding` → `invoke_action_with_context` で
+  `propose_toast_with_priority` に流す end-to-end。`priority` 未指定は Normal。
+- ✅ 内蔵トーストオーバーレイも優先度でソートして描画・追放（`widgets/toast_overlay.rs`）。
+  pre-paint の drain が `AmeEvent::ToastProposed` を1回だけ発行するように統一し、従来の
+  二重 drain バグを直した（pre-paint drain で消費し post-frame drain は常に空になっていた）。
+- ✅ テスト: `ame_toast_priority_flows_from_dsl_to_drain`（DSL→drain 往復）、
+  `toast_queue_evicts_lowest_priority_at_capacity`（容量超過追放 + 優先度順序）。
+- 正直なスコープ: 「Notification center UI」自体（一覧パネル、tint icons、retry/cancel ポリシー）は
+  未実装。本コミットはキュー層の優先度機構のみ。ペインUI・リトライ/キャンセルウィジェットは次段階。
+
 ## 2026-11-14 追加：REQ-366 — TextField テキスト上下クリップ修正
 
 - ✅ 最小高さを見直し: `compact_control_height` を `(font_size * 1.35 + 4.0).max(22.0)` から

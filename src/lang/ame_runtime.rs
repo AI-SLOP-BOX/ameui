@@ -35,11 +35,10 @@ pub struct AmeRuntime {
     /// these on the next redraw to present however they want (banner, inbox,
     /// OS notification); headless hosts drain them with `drain_toasts()`.
     pub(crate) toast_queue: crate::notification::ToastQueue,
-    /// Action name → `(on_success, on_failure)` messages proposed by a
-    /// `.toast(...)` modifier on a button. Drained by `invoke_action_with_context`
-    /// — one entry per action id; `.toast` on a nested child wraps its immediate
-    /// interactive surface.
-    pub(crate) action_toasts: HashMap<String, (Option<String>, Option<String>)>,
+    /// Action name → toast binding proposed by a `.toast(...)` modifier on a
+    /// button. Drained by `invoke_action_with_context` — one entry per action
+    /// id; `.toast` on a nested child wraps its immediate interactive surface.
+    pub(crate) action_toasts: HashMap<String, crate::lang::list_binding::ActionToastBinding>,
     pub(crate) accessibility_adaptation: AccessibilityAdaptation,
     pub(crate) materials: HashMap<String, MaterialSpec>,
     pub(crate) settings: HashMap<String, SettingSpec>,

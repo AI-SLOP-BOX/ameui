@@ -550,6 +550,16 @@ impl AmeRuntime {
         self.toast_queue.push(message, tone);
     }
 
+    /// Propose a toast with an explicit priority class.
+    pub fn propose_toast_with_priority(
+        &mut self,
+        message: impl Into<String>,
+        tone: crate::notification::ToastTone,
+        priority: crate::notification::ToastPriority,
+    ) {
+        self.toast_queue.push_with_priority(message, tone, priority);
+    }
+
     /// Drain the proposed toasts, clearing the queue. Hosts poll this once
     /// per frame (or after each action dispatch) to see what they must
     /// surface; expired entries are dropped before draining.

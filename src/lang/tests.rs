@@ -203,6 +203,30 @@ app ToastPump {
 }
 
 #[test]
+fn ame_toast_priority_flows_from_dsl_to_drain() {
+    let source = r#"
+app ToastPriorityApp {
+  window { title: "Toast" size: 640, 480 min_size: 400, 300 }
+  state saved: Bool = false;
+  action save { saved = true; }
+  view {
+    Button("Save", action: save).toast(on_success: "Critical save", priority: critical)
+  }
+}
+"#;
+    let mut runtime = compile("toast_priority.ame", source).expect("valid app");
+    runtime.invoke_action("save").expect("save resolves");
+    let drained = runtime.drain_toasts();
+    assert_eq!(drained.len(), 1);
+    assert_eq!(drained[0].message, "Critical save");
+    assert_eq!(
+        drained[0].priority,
+        crate::notification::ToastPriority::Critical
+    );
+    assert_eq!(drained[0].tone, crate::notification::ToastTone::Success);
+}
+
+#[test]
 fn ame_button_toast_fires_success_message() {
     let source = r#"
 app ToastAction {

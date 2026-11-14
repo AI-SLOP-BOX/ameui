@@ -734,8 +734,11 @@ can opt into key bindings through `App::on_shortcut`.
   also stagger keyframes across siblings by scheduling later `duration_ms`
   values or by delaying bindings; per-child start delays are not a `.ame`
   primitive.
-  `Button("Save", action: save).toast(on_success: "Project saved", on_failure: "Save failed")`
-  binds a toast to the wrapped button's action. The action resolves through the normal
+  `Button("Save", action: save).toast(on_success: "Project saved", priority: high)`
+  binds a toast to the wrapped button's action. `priority:` accepts `low`, `normal`
+  (default), `high`, `critical` and orders the overlay; the built-in overlay and the
+  bounded queue evict the lowest priority entry first at capacity, so critical toasts
+  survive informational spam bursts. The action resolves through the normal
   `AmeRuntime::invoke_action` path; on the first invocation the runtime pushes the
   declared message into the host-owned `ame_ui::notification::ToastQueue` as a
   `Success`/`Error` proposal (1-second duplicate collapse, 4-toast cap). Desktop windows
