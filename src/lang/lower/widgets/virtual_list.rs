@@ -23,7 +23,16 @@ pub(super) fn lower_virtual_list(
                     "VirtualList source `{collection}` is not a List<Record>"
                 ));
             };
-            let total_count = items.len();
+            // Host-bound total count override: hosts that materialize only
+            // a window of the source collection (REQ-355) set the total via
+            // `set_virtual_list_size` so the window is correctly sized in
+            // the tree. Without the call, the full Vec drives the count.
+            let total_count = states.virtual_list_total(collection).unwrap_or(items.len());
+            // When the host materializes only an absolute window of the source collection,
+            // `window_start` names the absolute index represented by `items[0]`. The lowering
+            // keeps absolute indices for tree identity but works on the local slice internally.
+            let window_start = states.virtual_list_window_start(collection).unwrap_or(0);
+            let window_len = items.len();
             let grid_spec = adaptive_grid
                 .as_ref()
                 .map(|options| -> Result<crate::view::AdaptiveGridSpec, String> {
@@ -71,11 +80,23 @@ pub(super) fn lower_virtual_list(
                 .max(1)
                 * estimated_columns)
                 .min(total_count);
+            let lazy = states.virtual_list_total(collection).is_some();
             let requested = states
                 .virtual_list_range(collection)
                 .unwrap_or(0..initial_count);
-            let start_index = requested.start.min(total_count);
-            let end_index = requested.end.max(start_index).min(total_count);
+            let local_start = requested.start.min(window_len);
+            let local_end = requested.end.max(local_start).min(window_len);
+            let abs_start_limit = window_start.saturating_add(window_len);
+            let start_index = if lazy {
+                requested.start.saturating_add(window_start)
+            } else {
+                local_start
+            };
+            let end_index = if lazy {
+                abs_start_limit.min(start_index.saturating_add(local_end - local_start))
+            } else {
+                local_end
+            };
             let mut rows = Vec::with_capacity(end_index - start_index);
             if !states.virtual_list_keys_validated(collection, key_field) {
                 let mut seen_keys = HashSet::with_capacity(total_count.min(4096));
@@ -93,7 +114,7 @@ pub(super) fn lower_virtual_list(
                     }
                 }
             }
-            for item in &items[start_index..end_index] {
+            for item in &items[local_start..local_end] {
                 let Value::Record(fields) = item else {
                     continue;
                 };

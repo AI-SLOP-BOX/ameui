@@ -34,6 +34,12 @@ pub(crate) trait StateLookup {
     fn virtual_list_range(&self, _source: &str) -> Option<Range<usize>> {
         None
     }
+    fn virtual_list_total(&self, _source: &str) -> Option<usize> {
+        None
+    }
+    fn virtual_list_window_start(&self, _source: &str) -> Option<usize> {
+        None
+    }
     fn virtual_list_keys_validated(&self, _source: &str, _key_field: &str) -> bool {
         false
     }
@@ -104,6 +110,8 @@ pub(crate) struct RuntimeLookup<'a> {
     pub(crate) translation_fallback_locale: Option<&'a str>,
     pub(crate) materials: &'a HashMap<String, MaterialSpec>,
     pub(crate) virtual_list_ranges: &'a HashMap<String, Range<usize>>,
+    pub(crate) virtual_list_totals: &'a HashMap<String, usize>,
+    pub(crate) virtual_list_window_starts: &'a HashMap<String, usize>,
     pub(crate) binding_generations: &'a HashMap<String, u64>,
     pub(crate) validated_virtual_list_generations: &'a HashMap<(String, String), u64>,
     pub(crate) tree_visibility_cache: &'a TreeVisibilityCache,
@@ -176,6 +184,12 @@ impl StateLookup for RuntimeLookup<'_> {
                     .then(|| self.virtual_list_ranges.get(source).cloned())
                     .flatten()
             })
+    }
+    fn virtual_list_total(&self, source: &str) -> Option<usize> {
+        self.virtual_list_totals.get(source).copied()
+    }
+    fn virtual_list_window_start(&self, source: &str) -> Option<usize> {
+        self.virtual_list_window_starts.get(source).copied()
     }
     fn virtual_list_keys_validated(&self, source: &str, key_field: &str) -> bool {
         let generation = self
@@ -718,6 +732,14 @@ impl StateLookup for ScopedState<'_, '_> {
         self.parent.virtual_list_range(source)
     }
 
+    fn virtual_list_total(&self, source: &str) -> Option<usize> {
+        self.parent.virtual_list_total(source)
+    }
+
+    fn virtual_list_window_start(&self, source: &str) -> Option<usize> {
+        self.parent.virtual_list_window_start(source)
+    }
+
     fn virtual_list_keys_validated(&self, source: &str, key_field: &str) -> bool {
         self.parent.virtual_list_keys_validated(source, key_field)
     }
@@ -801,6 +823,14 @@ impl<S: StateLookup + ?Sized> StateLookup for RecordScope<'_, S> {
 
     fn virtual_list_range(&self, source: &str) -> Option<Range<usize>> {
         self.parent.virtual_list_range(source)
+    }
+
+    fn virtual_list_total(&self, source: &str) -> Option<usize> {
+        self.parent.virtual_list_total(source)
+    }
+
+    fn virtual_list_window_start(&self, source: &str) -> Option<usize> {
+        self.parent.virtual_list_window_start(source)
     }
 
     fn virtual_list_keys_validated(&self, source: &str, key_field: &str) -> bool {

@@ -435,6 +435,8 @@ impl AmeRuntime {
             translation_fallback_locale: self.translation_fallback_locale.as_deref(),
             materials: &self.materials,
             virtual_list_ranges: &self.virtual_list_ranges,
+            virtual_list_totals: &self.virtual_list_totals,
+            virtual_list_window_starts: &self.virtual_list_window_starts,
             binding_generations: &self.binding_generations,
             validated_virtual_list_generations: &self.validated_virtual_list_generations,
             tree_visibility_cache: &self.tree_visibility_cache,

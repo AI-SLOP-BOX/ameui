@@ -472,3 +472,22 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   `counts()` histogram returned as `[Info, Success, Warning, Error]` for badge UIs.
 - ✅ Unit tests cover duplicate collapse, eviction of oldest when full, counts, and expiry.
 - ⏳ Still pending: the actual host-rendered toast UI widget with tint-queue visuals, overflow drawer, retry/cancel policy — that is the host-side UI layer of the notification center, which is genuinely open work. The `notification:` bell widget across hosts still lacks plumbing; this commit ships the foundation (bounded queue + tone + debounce + expiry) that such a widget would consume.
+
+## 2026-11-14 追加：REQ-355 Phase 2 — host-bound lazy window for VirtualList
+
+- ✅ `AmeRuntime::set_virtual_list_window(binding, absolute_start, total_count, window)` — host registers a
+  start index and total, and the runtime treats the passed Vec as a partial window. **Lazy path engages when a
+  total is set** through this API (or through `set_virtual_list_size`); no change for materialized-all hosts.
+  - `VirtualList` lowering uses `states.virtual_list_total(...)` to override `total_count` and
+    `states.virtual_list_window_start(...)` to compute absolute `start_index` in the tree.
+  - `virtual_list_range(...)` indexes the local window slice `[local_start..local_end)` (absolute `start_index`
+    subtracting `window_start`) in the lazy branch; the legacy path (`window_start == 0, no total override`)
+    is unchanged — both paths share the same body code and the same tree `start_index` semantic.
+  - `set_virtual_list_size(...)` now also implies `window_start = 0` for backward compatibility with hosts that
+    materialize all rows starting at the beginning.
+- ✅ `AmeRuntime::virtual_list_size(binding)` returns the declared total (snapshot) for diagnostics/assertions.
+- ✅ Unit test `ame_virtual_list_window_materializes_lazily`: host binds 12 records for absolute 5000..5011
+  of a 50 000-row source; tree builds with `total_count: 50_000, start_index: 5000`; invalid window bounds
+  are rejected before state is touched.
+- Bounded to the host-side contract: `.ame` source needs no new keyword. Phase 3 residual: `.ame`
+  `lazy` keyword / source declaration diagnostics in the language server (follow-up).

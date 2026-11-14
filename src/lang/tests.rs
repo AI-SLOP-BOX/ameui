@@ -55,6 +55,53 @@ app Menubar {
 }
 
 #[test]
+fn ame_virtual_list_window_materializes_lazily() {
+    let source = r#"
+app LazyRows {
+  window { title: "Rows" size: 640, 480 min_size: 400, 300 }
+  record Row { id: Int; label: String; }
+  bind rows: List<Row> = [];
+  view { VirtualList(rows, row, key: id, height: 200, row_height: 20, overscan: 1) { Text(row.label) } }
+}
+"#;
+    let mut runtime = compile("lazy_rows.ame", source).expect("valid lazy source");
+    let window_rows: Vec<Value> = (5000..5012)
+        .map(|id| {
+            Value::Record(BTreeMap::from([
+                ("id".to_owned(), Value::Int(id)),
+                ("label".to_owned(), Value::String(format!("Row {id}"))),
+            ]))
+        })
+        .collect();
+    runtime
+        .set_virtual_list_window("rows", 5000, 50_000, window_rows)
+        .expect("window valid");
+    let tree = runtime.view_tree().expect("tree builds");
+    assert!(matches!(
+        tree.root.kind,
+        ViewKind::VirtualList {
+            total_count: 50_000,
+            start_index: 5000,
+            ..
+        }
+    ));
+    assert!(!tree.root.children.is_empty());
+    assert_eq!(runtime.virtual_list_size("rows"), Some(50_000));
+
+    // Invalid windows are rejected before state is touched.
+    assert!(
+        runtime
+            .set_virtual_list_window("rows", 50_000, 50_000, Vec::new())
+            .is_ok()
+    );
+    assert!(
+        runtime
+            .set_virtual_list_window("rows", 60_000, 50_000, Vec::new())
+            .is_err()
+    );
+}
+
+#[test]
 fn ame_virtual_list_lowers_only_the_requested_window() {
     let source = r#"
 app LazyRows {

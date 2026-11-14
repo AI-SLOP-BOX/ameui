@@ -49,6 +49,14 @@ pub struct AmeRuntime {
     pub(crate) pending_actions: Vec<HostAction>,
     pub(crate) pending_shortcut_capture: Option<PendingShortcutCapture>,
     pub(crate) virtual_list_ranges: HashMap<String, Range<usize>>,
+    /// When semantics for "remembering" the total row count for a List binding
+    /// so the host need not re-materialize the full source collection on every
+    /// `set_virtual_list_ranges` refresh. `set_virtual_list_size` writes here.
+    pub(crate) virtual_list_totals: HashMap<String, usize>,
+    /// Remembers the absolute start index for a List binding that has been
+    /// materialized with a partial window (REQ-355 phase 2); VirtualList
+    /// lowering uses it to report correct absolute positions to the host.
+    pub(crate) virtual_list_window_starts: HashMap<String, usize>,
     pub(crate) cached_view_tree: RefCell<Option<Arc<ViewTree>>>,
     // Bindings actually read by the most recently lowered tree. This lets
     // unrelated host state updates leave a valid tree cached.

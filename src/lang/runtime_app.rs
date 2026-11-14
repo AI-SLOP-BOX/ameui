@@ -529,3 +529,61 @@ impl crate::app::App for PreviewApp {
             .map_err(|error| error.to_string())
     }
 }
+impl AmeRuntime {
+    /// Declares a host-owned total row count for a List binding whose
+    /// source collection is materialized only for the current virtual
+    /// window. Call once per list to declare the authoritative total; the
+    /// runtime uses it instead of the visible Vec's length when lowering
+    /// windowed VirtualList/ForEach widgets.
+    pub fn set_virtual_list_size(&mut self, binding: &str, total_count: usize) {
+        if self.virtual_list_totals.get(binding) != Some(&total_count) {
+            self.virtual_list_totals
+                .insert(binding.to_owned(), total_count);
+            self.virtual_list_window_starts
+                .insert(binding.to_owned(), 0);
+            self.invalidate_view_tree();
+        }
+    }
+
+    /// Returns the declared total row count for a binding if set, else None.
+    pub fn virtual_list_size(&self, binding: &str) -> Option<usize> {
+        self.virtual_list_totals.get(binding).copied()
+    }
+
+    /// Declares bounds for a List binding whose source collection is
+    /// materialized only as a window starting at `absolute_start`. `window`
+    /// holds exactly the records for `[absolute_start, absolute_start + window.len())`;
+    /// the runtime overrides `total_count` in the lowered tree so the
+    /// windowed render knows the authoritative size without seeing the full
+    /// dataset. Validates bounds eagerly instead of panicking inside lowering.
+    pub fn set_virtual_list_window(
+        &mut self,
+        binding: &str,
+        absolute_start: usize,
+        total_count: usize,
+        window: Vec<Value>,
+    ) -> Result<(), crate::lang::Diagnostic> {
+        let window_len = window.len();
+        if absolute_start > total_count || window_len > total_count.saturating_sub(absolute_start) {
+            return Err(self.diagnostic(
+                1,
+                1,
+                format!(
+                    "virtual_list window len {window_len} at absolute_start {absolute_start} exceeds total {total_count}",
+                ),
+            ));
+        }
+        let totals_or_starts_changed = self.virtual_list_totals.get(binding) != Some(&total_count)
+            || self.virtual_list_window_starts.get(binding) != Some(&absolute_start);
+        self.set_binding(binding, Value::List(window))?;
+        if totals_or_starts_changed {
+            self.virtual_list_totals
+                .insert(binding.to_owned(), total_count);
+            self.virtual_list_window_starts
+                .insert(binding.to_owned(), absolute_start);
+            self.virtual_list_ranges.remove(binding);
+            self.invalidate_view_tree();
+        }
+        Ok(())
+    }
+}
