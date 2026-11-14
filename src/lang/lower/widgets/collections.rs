@@ -157,6 +157,7 @@ pub(super) fn lower_collections(
             selected_field,
             select_action,
             selection,
+            column_widths,
             columns,
             frozen_columns,
             ..
@@ -164,6 +165,62 @@ pub(super) fn lower_collections(
             let Some(Value::List(items)) = states.get(collection) else {
                 return Err(format!("Table source `{collection}` is not a List<Record>"));
             };
+            // A host-owned `column_widths` binding overrides the declared
+            // per-column widths. Drag-resize events persist through this
+            // binding, so the table re-renders with the same widths the
+            // host chose instead of snapping back to the declaration.
+            let column_widths = if let Some(binding) = column_widths {
+                match states.get(binding) {
+                    Some(Value::List(entries)) => Some(
+                        entries
+                            .iter()
+                            .filter_map(|entry| {
+                                let Value::Record(fields) = entry else {
+                                    return None;
+                                };
+                                let index: u32 = match fields.get("index")? {
+                                    Value::Int(value) => u32::try_from((*value).max(0)).ok()?,
+                                    _ => return None,
+                                };
+                                let width: u32 = match fields.get("width")? {
+                                    Value::Int(value) => {
+                                        u32::try_from((*value).clamp(40, 32_768)).ok()?
+                                    }
+                                    _ => return None,
+                                };
+                                Some((index, width))
+                            })
+                            .collect::<Vec<_>>(),
+                    ),
+                    Some(_) => {
+                        return Err(format!(
+                            "Table column_widths binding `{binding}` must be a List<Record>"
+                        ));
+                    }
+                    None => {
+                        return Err(format!(
+                            "Table column_widths binding `{binding}` is not bound"
+                        ));
+                    }
+                }
+            } else {
+                None
+            };
+            let columns = columns
+                .iter()
+                .enumerate()
+                .map(|(column_index, column)| {
+                    let mut column = column.clone();
+                    if let Some(entries) = column_widths.as_ref()
+                        && let Some((_, width)) = entries
+                            .iter()
+                            .find(|(index, _)| *index as usize == column_index)
+                    {
+                        column.width = Some(*width);
+                    }
+                    column
+                })
+                .collect::<Vec<_>>();
             let selection_ids = if let Some(binding) = selection {
                 match states.get(binding) {
                     Some(Value::List(ids)) => Some(
@@ -338,21 +395,34 @@ pub(super) fn lower_collections(
                 };
                 let mut cell_views = columns
                     .iter()
-                    .map(|column| {
+                    .enumerate()
+                    .map(|(column_index, column)| {
                         let value = fields.get(&column.field).ok_or_else(|| {
                             format!("Table row is missing field `{}`", column.field)
                         })?;
                         let cell = View::Text(value.display());
-                        Ok(if horizontal_scroll.is_some() {
-                            View::Frame {
-                                width: column.width,
-                                height: None,
-                                animation: None,
-                                child: Box::new(cell),
-                            }
+                        if horizontal_scroll.is_some() {
+                            Ok(View::table_column_track(
+                                column_index as u32,
+                                column.width,
+                                false,
+                                View::Frame {
+                                    width: column.width,
+                                    height: None,
+                                    animation: None,
+                                    child: Box::new(cell),
+                                },
+                            ))
+                        } else if column.width.is_some() {
+                            Ok(View::table_column_track(
+                                column_index as u32,
+                                column.width,
+                                false,
+                                cell,
+                            ))
                         } else {
-                            cell
-                        })
+                            Ok(cell)
+                        }
                     })
                     .collect::<Result<Vec<_>, String>>()?;
                 let cells = if let Some(viewport_width) = horizontal_scroll {
@@ -405,7 +475,8 @@ pub(super) fn lower_collections(
                 .collect::<Result<Vec<_>, String>>()?;
             let mut header_cell_views = localized_columns
                 .iter()
-                .map(|(column, label)| {
+                .enumerate()
+                .map(|(column_index, (column, label))| {
                     let cell = if let Some(action) = sort_action {
                         View::accessible(
                             View::Button({
@@ -426,7 +497,7 @@ pub(super) fn lower_collections(
                     } else {
                         View::Caption(label.clone())
                     };
-                    if horizontal_scroll.is_some() {
+                    let header = if horizontal_scroll.is_some() {
                         View::Frame {
                             width: column.width,
                             height: None,
@@ -435,6 +506,11 @@ pub(super) fn lower_collections(
                         }
                     } else {
                         cell
+                    };
+                    if column.width.is_some() {
+                        View::table_column_track(column_index as u32, column.width, true, header)
+                    } else {
+                        header
                     }
                 })
                 .collect::<Vec<_>>();

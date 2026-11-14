@@ -435,6 +435,20 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
+    pub(crate) fn notify_table_column_width_change(
+        &mut self,
+        id: crate::view::ViewId,
+        column: u32,
+        width: f32,
+    ) {
+        self.widgets.invalidate_paint_cache();
+        self.app.on_event(&AmeEvent::TableColumnWidthChanged {
+            target: id,
+            column,
+            width,
+        });
+    }
+
     pub(crate) fn notify_split_pane_change(&mut self, id: crate::view::ViewId, ratio: f32) {
         self.widgets.invalidate_paint_cache();
         self.actions.invoke_split_pane_change(id, ratio);

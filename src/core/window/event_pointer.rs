@@ -121,7 +121,13 @@ impl<A: App> AmeApplication<A> {
                     } else {
                         false
                     };
-                    let pagination_clicked = if !slider_drag_started && !split_drag_started {
+                    let table_column_drag_started = !slider_drag_started
+                        && !split_drag_started
+                        && self.widgets.begin_table_column_drag(*x, *y);
+                    let pagination_clicked = if !slider_drag_started
+                        && !split_drag_started
+                        && !table_column_drag_started
+                    {
                         self.widgets.click_pagination(*x, *y)
                     } else {
                         None
@@ -132,6 +138,7 @@ impl<A: App> AmeApplication<A> {
                     let accordion_toggled = if pagination_clicked.is_none()
                         && !slider_drag_started
                         && !split_drag_started
+                        && !table_column_drag_started
                     {
                         self.widgets.click_accordion(*x, *y)
                     } else {
@@ -140,40 +147,46 @@ impl<A: App> AmeApplication<A> {
                     if accordion_toggled && let Some(window) = &self.window {
                         window.request_redraw();
                     }
-                    let stepper_clicked =
-                        if !accordion_toggled && !slider_drag_started && !split_drag_started {
-                            self.widgets.click_stepper(*x, *y)
-                        } else {
-                            None
-                        };
+                    let stepper_clicked = if !accordion_toggled
+                        && !slider_drag_started
+                        && !split_drag_started
+                        && !table_column_drag_started
+                    {
+                        self.widgets.click_stepper(*x, *y)
+                    } else {
+                        None
+                    };
                     if let Some((id, value)) = stepper_clicked {
                         self.notify_stepper_change(id, value);
                     }
-                    let (date_picker_handled, date_picker_repaint) =
-                        if stepper_clicked.is_none() && !slider_drag_started && !split_drag_started
-                        {
-                            match self.widgets.click_date_picker(*x, *y) {
-                                crate::widgets::DatePickOutcome::Picked { id, date } => {
-                                    self.notify_date_change(id, date);
-                                    (true, true)
-                                }
-                                crate::widgets::DatePickOutcome::Navigate {
-                                    identity,
-                                    direction,
-                                } => {
-                                    self.widgets.shift_displayed_month(&identity, direction);
-                                    (true, true)
-                                }
-                                crate::widgets::DatePickOutcome::Repaint => (true, true),
-                                crate::widgets::DatePickOutcome::Missed => (false, false),
+                    let (date_picker_handled, date_picker_repaint) = if stepper_clicked.is_none()
+                        && !slider_drag_started
+                        && !split_drag_started
+                        && !table_column_drag_started
+                    {
+                        match self.widgets.click_date_picker(*x, *y) {
+                            crate::widgets::DatePickOutcome::Picked { id, date } => {
+                                self.notify_date_change(id, date);
+                                (true, true)
                             }
-                        } else {
-                            (false, false)
-                        };
+                            crate::widgets::DatePickOutcome::Navigate {
+                                identity,
+                                direction,
+                            } => {
+                                self.widgets.shift_displayed_month(&identity, direction);
+                                (true, true)
+                            }
+                            crate::widgets::DatePickOutcome::Repaint => (true, true),
+                            crate::widgets::DatePickOutcome::Missed => (false, false),
+                        }
+                    } else {
+                        (false, false)
+                    };
                     let pointer_drag_armed = if !accordion_toggled
                         && stepper_clicked.is_none()
                         && !slider_drag_started
                         && !split_drag_started
+                        && !table_column_drag_started
                         && !date_picker_handled
                     {
                         self.widgets.begin_pointer_drag(*x, *y)
@@ -185,6 +198,7 @@ impl<A: App> AmeApplication<A> {
                         || timeline_drag_started
                         || slider_drag_started
                         || split_drag_started
+                        || table_column_drag_started
                         || pointer_drag_armed;
                     if date_picker_repaint && let Some(window) = &self.window {
                         window.request_redraw();
@@ -192,7 +206,7 @@ impl<A: App> AmeApplication<A> {
                     if interaction_started {
                         self.confine_pointer_for_drag();
                     }
-                    if split_drag_started {
+                    if split_drag_started || table_column_drag_started {
                         self.widgets.set_focus_at(*x, *y);
                         self.selecting_text = false;
                     } else {
@@ -269,6 +283,7 @@ impl<A: App> AmeApplication<A> {
                         self.notify_slider_release(id, value);
                     }
                     self.widgets.end_split_pane_drag();
+                    self.widgets.end_table_column_drag();
                     if self.widgets.active_color_picker().is_some() {
                         let (changed, id, color) = self.widgets.end_color_picker_drag(*x, *y);
                         if changed {

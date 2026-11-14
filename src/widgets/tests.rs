@@ -1,7 +1,7 @@
 use super::*;
 use crate::{
     app::StateContext,
-    view::{TextAreaView, TextFieldView, View},
+    view::{TableColumn, TextAreaView, TextFieldView, View},
 };
 
 fn focused_editor(value: &str, cursor: usize, anchor: usize) -> (WidgetRenderer, ViewId) {
@@ -3278,4 +3278,117 @@ fn reveal_modifier_installs_a_reveal_node_in_the_tree() {
         node.children.iter().find_map(find_reveal)
     }
     assert!(find_reveal(&tree.root).is_some());
+}
+#[test]
+fn table_column_drag_registers_bounds_and_reports_width() {
+    let tree = View::Text("table column identity".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .table_column_resize_bounds
+        .push(TableColumnResizeBounds {
+            id: tree.root.id,
+            column: 1,
+            x: 0.0,
+            y: 0.0,
+            width: 260.0,
+            height: 40.0,
+            clips: Vec::new(),
+        });
+
+    assert!(renderer.begin_table_column_drag(259.0, 12.0));
+    assert!(renderer.active_table_column_drag.is_some());
+    assert_eq!(
+        renderer.update_table_column_drag(300.0),
+        Some((tree.root.id, 1, 301.0))
+    );
+    // Sub-pixel deltas coalesce into silence.
+    assert_eq!(renderer.update_table_column_drag(259.25), None);
+    // The reported width clamps to a practical range.
+    let (_, _, clamped) = renderer
+        .update_table_column_drag(-10_000.0)
+        .expect("width still reports after clamping");
+    assert_eq!(clamped, 40.0);
+
+    assert!(renderer.end_table_column_drag());
+    assert!(renderer.active_table_column_drag.is_none());
+    assert!(!renderer.end_table_column_drag());
+}
+
+#[test]
+fn table_column_drag_ignores_points_outside_the_divider() {
+    let tree = View::Text("table column identity".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .table_column_resize_bounds
+        .push(TableColumnResizeBounds {
+            id: tree.root.id,
+            column: 0,
+            x: 0.0,
+            y: 0.0,
+            width: 120.0,
+            height: 40.0,
+            clips: Vec::new(),
+        });
+
+    // Missing the divider entirely.
+    assert!(!renderer.begin_table_column_drag(20.0, 12.0));
+    // Below the header band.
+    assert!(!renderer.begin_table_column_drag(119.0, 64.0));
+    // No active drag: end is a no-op and update reports nothing.
+    assert_eq!(renderer.update_table_column_drag(132.0), None);
+    assert!(!renderer.end_table_column_drag());
+}
+#[test]
+fn table_header_paint_registers_column_resize_bounds() {
+    let columns = vec![
+        TableColumn::new("Name").width(200),
+        TableColumn::new("Status").width(140),
+    ];
+    let rows = (0..2).map(|index| {
+        vec![
+            View::Text(format!("Row {index}")),
+            View::Text("Active".to_string()),
+        ]
+    });
+    let tree = View::table_static(400, 32, columns, rows)
+        .build()
+        .expect("table builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let viewport = crate::app::Viewport {
+        width: 520,
+        height: 360,
+    };
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("table frame draws");
+
+    // Fixed-width header cells register one resize bound each.
+    assert_eq!(renderer.table_column_resize_bounds.len(), 2);
+    let bounds = &renderer.table_column_resize_bounds[0];
+    assert_eq!(bounds.column, 0);
+    assert!((bounds.width - 200.0).abs() < 0.01);
+
+    // Pressing the first column's right edge begins a resize drag for it.
+    let edge = f64::from(bounds.x + bounds.width);
+    assert!(renderer.begin_table_column_drag(edge - 1.5, f64::from(bounds.y + 1.0)));
+    let drag = renderer
+        .active_table_column_drag
+        .expect("divider press is captured");
+    assert_eq!(drag.1, 0);
 }

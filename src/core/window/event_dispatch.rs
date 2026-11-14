@@ -177,6 +177,7 @@ impl<A: App> AmeApplication<A> {
                                 self.notify_slider_release(id, value);
                             }
                             self.widgets.end_split_pane_drag();
+                            self.widgets.end_table_column_drag();
                         }
                         if self
                             .widgets

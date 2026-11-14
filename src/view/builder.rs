@@ -1062,6 +1062,24 @@ pub(crate) fn build_node(
                 &identity.child_slot(0),
             )?],
         ),
+        View::TableColumnTrack {
+            index,
+            width,
+            header,
+            child,
+        } => (
+            ViewKind::TableColumnTrack {
+                index,
+                width,
+                header,
+            },
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
         View::Frame {
             width,
             height,

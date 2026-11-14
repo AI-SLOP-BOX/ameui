@@ -82,6 +82,7 @@ pub(super) fn validate_collections(
             selected_field,
             select_action,
             selection,
+            column_widths,
             columns,
             frozen_columns,
             ..
@@ -139,7 +140,7 @@ pub(super) fn validate_collections(
             if !matches!(key_type, AmeType::Int | AmeType::String) {
                 return Err("Table key field must be Int or String".to_owned());
             }
-            let key_field_ty = key_type.clone();
+            let key_field_ty = *key_type;
             if selection.is_none() && selected_field.is_some() != select_action.is_some() {
                 return Err(
                     "Table selection requires either `selection: binding` or both `selected: field` and `select_action: action`"
@@ -171,6 +172,47 @@ pub(super) fn validate_collections(
             }
             if selected_field.is_some() && selection.is_some() {
                 return Err("Table `selected:` and `selection:` are mutually exclusive".to_owned());
+            }
+            if let Some(binding) = column_widths {
+                if !bindings.contains(binding)
+                    || state_types.get(binding) != Some(&AmeType::ListRecord)
+                {
+                    return Err(format!(
+                        "Table column_widths binding `{binding}` must be a List<Record> binding"
+                    ));
+                }
+                let record_name = collection_types.get(binding).ok_or_else(|| {
+                    format!("Table column_widths binding `{binding}` has no record type")
+                })?;
+                let fields = records.get(record_name).ok_or_else(|| {
+                    format!("unknown Table column_widths record type `{record_name}`")
+                })?;
+                match fields.get("index") {
+                    Some(AmeType::Int) => {}
+                    Some(other) => {
+                        return Err(format!(
+                            "Table column_widths record `{record_name}` field `index` must be Int, got {other:?}"
+                        ));
+                    }
+                    None => {
+                        return Err(format!(
+                            "Table column_widths record `{record_name}` has no `index` field"
+                        ));
+                    }
+                }
+                match fields.get("width") {
+                    Some(AmeType::Int) => {}
+                    Some(other) => {
+                        return Err(format!(
+                            "Table column_widths record `{record_name}` field `width` must be Int, got {other:?}"
+                        ));
+                    }
+                    None => {
+                        return Err(format!(
+                            "Table column_widths record `{record_name}` has no `width` field"
+                        ));
+                    }
+                }
             }
             if let Some(binding) = sort_field {
                 validate_control_value_path(

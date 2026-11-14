@@ -291,6 +291,7 @@ impl WidgetRenderer {
             self.curve_editor_bounds.clear();
             self.selection_bounds.clear();
             self.table_cell_bounds.clear();
+            self.table_column_resize_bounds.clear();
             self.split_pane_bounds.clear();
             self.drag_source_bounds.clear();
             self.drop_target_bounds.clear();

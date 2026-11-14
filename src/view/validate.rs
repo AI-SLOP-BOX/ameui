@@ -161,6 +161,7 @@ impl ViewTree {
                     },
                 ),
                 ViewKind::SyncScroll { .. } => (true, Some(1)),
+                ViewKind::TableColumnTrack { .. } => (true, Some(1)),
                 ViewKind::Frame { .. }
                 | ViewKind::RelativeFrame { .. }
                 | ViewKind::Positioned { .. }

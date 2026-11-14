@@ -1,0 +1,49 @@
+app TableColumnWidthsExample {
+  window {
+    title: "Ame — Resizable table columns"
+    size: 720, 460
+    min_size: 520, 320
+  }
+  theme dark;
+
+  record Layer {
+    id: Int;
+    name: String;
+    kind: String;
+  }
+
+  record ColumnWidth {
+    index: Int;
+    width: Int;
+  }
+
+  bind layers: List<Layer> = [
+    { id: 1, name: "Composition", kind: "Scene" },
+    { id: 2, name: "Emitter", kind: "Particles" },
+    { id: 3, name: "Force Field", kind: "Physics" },
+    { id: 4, name: "Camera", kind: "Device" }
+  ];
+
+  // Hosts persist drag-resized widths by mutating this binding and
+  // rebuilding; AmeEvent::TableColumnWidthChanged carries { target,
+  // column, width } for the host to fold back into it.
+  bind column_widths: List<ColumnWidth> = [
+    { index: 0, width: 140 },
+    { index: 1, width: 280 },
+    { index: 2, width: 170 }
+  ];
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Persistent column widths")
+        Caption("column_widths binding overrides Column widths; hosts re-declare them after drag-resize")
+        Table(layers, key: id, height: 280, row_height: 40, column_widths: column_widths) {
+          Column(id, "ID", width: 60)
+          Column(name, "Name", width: 220)
+          Column(kind, "Kind", width: 160)
+        }
+      }
+    }
+  }
+}

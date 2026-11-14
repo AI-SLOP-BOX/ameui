@@ -723,4 +723,37 @@ impl WidgetRenderer {
         bounds.ratio = ratio;
         Some((bounds.id, ratio))
     }
+
+    /// Begins dragging the divider on the right edge of a fixed table header.
+    /// Returns true when the press lands within a few logical pixels of a
+    /// header track's right edge.
+    pub fn begin_table_column_drag(&mut self, x: f64, y: f64) -> bool {
+        let Some(bounds) = self.table_column_resize_bounds.iter().rev().find(|bounds| {
+            let edge = f64::from(bounds.x + bounds.width);
+            (x - edge).abs() <= 5.0
+                && y >= f64::from(bounds.y)
+                && y < f64::from(bounds.y + bounds.height)
+                && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+        }) else {
+            return false;
+        };
+        self.active_table_column_drag = Some((bounds.id, bounds.column, x, bounds.width));
+        true
+    }
+
+    /// Reports a new width for the column being dragged. The width is clamped
+    /// to a practical range but not rounded: hosts persist the raw value and
+    /// may re-declare it on the next build.
+    pub fn update_table_column_drag(&mut self, x: f64) -> Option<(ViewId, u32, f32)> {
+        let (id, column, start_x, start_width) = *self.active_table_column_drag.as_ref()?;
+        let width = (f64::from(start_width) + x - start_x).clamp(40.0, 2400.0) as f32;
+        if (width - start_width).abs() < 0.5 {
+            return None;
+        }
+        Some((id, column, width))
+    }
+
+    pub fn end_table_column_drag(&mut self) -> bool {
+        self.active_table_column_drag.take().is_some()
+    }
 }

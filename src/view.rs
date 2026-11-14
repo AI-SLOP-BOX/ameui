@@ -479,6 +479,15 @@ pub enum View {
     Switch(SwitchView),
     TextField(TextFieldView),
     TextArea(TextAreaView),
+    /// Internal: one column slot in a fixed-header or frozen-column Table.
+    /// Carries the table-relative column index and its declared width so the
+    /// paint phase can register resize bounds for the header track.
+    TableColumnTrack {
+        index: u32,
+        width: Option<u32>,
+        header: bool,
+        child: Box<View>,
+    },
 }
 
 #[cfg(test)]

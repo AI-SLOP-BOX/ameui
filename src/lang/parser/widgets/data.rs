@@ -300,6 +300,7 @@ impl Parser {
                 let mut selected_field = None;
                 let mut select_action = None;
                 let mut selection = None;
+                let mut column_widths = None;
                 let mut options = HashSet::new();
                 while self.at_symbol(',') {
                     self.advance();
@@ -338,6 +339,9 @@ impl Parser {
                         }
                         "selection" => {
                             selection = Some(self.take_ident("Table selection binding")?)
+                        }
+                        "column_widths" => {
+                            column_widths = Some(self.take_ident("Table column widths binding")?)
                         }
                         "select_action" => {
                             select_action = Some(self.take_ident("Table selection action")?)
@@ -443,6 +447,7 @@ impl Parser {
                     selected_field,
                     select_action,
                     selection,
+                    column_widths,
                     columns,
                     frozen_columns,
                 })

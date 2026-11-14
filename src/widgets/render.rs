@@ -752,7 +752,48 @@ impl WidgetRenderer {
             | ViewKind::TextArea { .. } => {
                 self.paint_input_controls(scene, node, &bounds, x, y, states, theme)?;
             }
-            ViewKind::TableColumnTrack { .. } => {}
+            ViewKind::TableColumnTrack {
+                width,
+                index,
+                header,
+            } => {
+                if *header
+                    && !self.preserve_interaction_metadata
+                    && let Some(layout_node) = self.layout_nodes.get(&node.id)
+                    && let Ok(track) = layout.layout(*layout_node)
+                {
+                    // Only the fixed header slot registers a resize bound: the
+                    // right edge of the track is the column's divider. Body
+                    // rows keep ordinary selection-drag semantics.
+                    let width = width
+                        .map(|value| value as f32)
+                        .filter(|value| value.is_finite() && *value > 0.0)
+                        .unwrap_or_else(|| track.size.width.clamp(1.0, 32_768.0));
+                    self.table_column_resize_bounds
+                        .push(TableColumnResizeBounds {
+                            id: node.id,
+                            column: *index,
+                            x,
+                            y,
+                            width,
+                            height: track.size.height,
+                            clips: self.active_clips.clone(),
+                        });
+                }
+                self.paint_stack_or_flow(
+                    scene,
+                    layout,
+                    node,
+                    &bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                )?;
+            }
         }
         Ok(())
     }

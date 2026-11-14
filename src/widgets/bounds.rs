@@ -467,6 +467,18 @@ pub(crate) struct SplitPaneBounds {
     pub(crate) clips: Vec<ClipBounds>,
 }
 
+/// One header-cell slot whose right edge is draggable to resize the column underneath it.
+#[derive(Clone)]
+pub(crate) struct TableColumnResizeBounds {
+    pub(crate) id: ViewId,
+    pub(crate) column: u32,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) clips: Vec<ClipBounds>,
+}
+
 #[derive(Clone)]
 pub(crate) struct DragSourceBounds {
     pub(crate) id: ViewId,

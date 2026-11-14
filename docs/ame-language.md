@@ -786,9 +786,15 @@ can opt into key bindings through `App::on_shortcut`.
   sort bindings locally. The host still receives the action and owns the source
   collection. With a selected row focused, the platform copy shortcut copies
   that row's cell text as TSV; tabs, line breaks, and quotes inside a value are
-  escaped so they stay within the copied cell. This first version does not yet
-  provide column resizing or native table accessibility semantics;
-  `examples/table.ame` shows the layout.
+  escaped so they stay within the copied cell. `examples/table.ame` shows the layout.
+  Column dividers are draggable at the right edge of a fixed header cell.
+  Dragging reports `AmeEvent::TableColumnWidthChanged { target, column, width }`
+  through the normal event stream so hosts can persist the resize; native
+  table accessibility semantics are not wired yet.
+  `column_widths: binding` seeds column widths from a `List<Record>` binding of
+  `{ index: Int; width: Int }` records; the binding wins over `Column(..., width: N)`
+  for the addressed indices. Hosts persist drag-resized widths by mutating the
+  binding and rebuilding. `examples/table_column_widths.ame` shows the pattern.
   `horizontal_scroll` adds a fixed-width horizontal viewport and synchronizes
   the header with the virtualized body. In this mode every column must declare
   `width`, and the combined column width is capped at 32768 logical pixels.
@@ -1285,6 +1291,11 @@ can opt into key bindings through `App::on_shortcut`.
   `Bool` marker. The selection binding controls row highlight from the host side;
   `select_action` still fires when a row is clicked. Mutually exclusive with
   `selected:`.
+- `Table(..., column_widths: widths_binding)` binds a `List<Record>` of
+  `{ index: Int; width: Int }` records over the column indices. Indices missing
+  from the list keep their declared `Column(..., width: N)`. Dragging a header's
+  right divider fires `AmeEvent::TableColumnWidthChanged` (Rust hosts) so the
+  binding can be updated to the persisted widths.
 - `Switch("Label", binding)` (.ame control) renders the pill-shaped toggle as
   a dedicated `Switch` widget with track, knob, label, states, and a11y
   `Role::Switch`; Rust view macro: `view! { Switch("Label", state) }` →

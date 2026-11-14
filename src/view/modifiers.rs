@@ -354,10 +354,12 @@ impl View {
 
         // Build header row
         let mut header_cells = Vec::with_capacity(columns_count);
-        for col in &columns {
+        for (column_index, col) in columns.iter().enumerate() {
             let mut label_view = View::Caption(col.title.clone());
             if let Some(w) = col.width {
                 label_view = label_view.frame(Some(w), None);
+                label_view =
+                    View::table_column_track(column_index as u32, Some(w), true, label_view);
             }
             header_cells.push(label_view);
         }
@@ -370,7 +372,8 @@ impl View {
                 if let Some(col) = columns.get(idx)
                     && let Some(w) = col.width
                 {
-                    row_cells.push(cell.frame(Some(w), None));
+                    let cell = cell.frame(Some(w), None);
+                    row_cells.push(View::table_column_track(idx as u32, Some(w), false, cell));
                 } else {
                     row_cells.push(cell);
                 }
@@ -497,7 +500,15 @@ impl View {
 
         let mut header_cells = columns
             .iter()
-            .map(|column| View::Caption(column.title.clone()).frame(column.width, None))
+            .enumerate()
+            .map(|(index, column)| {
+                View::table_column_track(
+                    index as u32,
+                    column.width,
+                    true,
+                    View::Caption(column.title.clone()),
+                )
+            })
             .collect::<Vec<_>>();
         let mut sync_ids = Vec::new();
         let header = if frozen_columns > 0 {
@@ -527,7 +538,7 @@ impl View {
                 .enumerate()
                 .map(|(column_index, cell)| {
                     if let Some(column) = columns.get(column_index) {
-                        cell.frame(column.width, None)
+                        View::table_column_track(column_index as u32, column.width, false, cell)
                     } else {
                         cell
                     }
@@ -589,6 +600,22 @@ impl View {
                 false,
                 View::VStack(vec![header, body]),
             ))
+        }
+    }
+
+    /// Internal: wraps one table cell so the renderer can register the
+    /// column's resize bounds against the track at paint time.
+    pub(crate) fn table_column_track(
+        index: u32,
+        width: Option<u32>,
+        header: bool,
+        child: View,
+    ) -> Self {
+        Self::TableColumnTrack {
+            index,
+            width,
+            header,
+            child: Box::new(child),
         }
     }
 

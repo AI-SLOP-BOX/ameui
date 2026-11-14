@@ -296,6 +296,15 @@ pub enum AmeEvent {
         target: crate::view::ViewId,
         ratio: f32,
     },
+    /// Fired while a table column divider is dragged. `column` is the index of
+    /// the column whose width changed; `width` is the new width in logical
+    /// pixels. Hosts that persist table column widths re-declare the value on
+    /// their next tree build.
+    TableColumnWidthChanged {
+        target: crate::view::ViewId,
+        column: u32,
+        width: f32,
+    },
     TextFieldChanged(crate::view::ViewId, String),
     /// Serializable action dispatch shared by Rust and foreign-language frontends.
     ActionInvoked {

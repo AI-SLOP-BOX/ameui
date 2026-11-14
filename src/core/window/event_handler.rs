@@ -421,6 +421,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 }
                 self.widgets.cancel_timeline_drag();
                 self.widgets.end_split_pane_drag();
+                self.widgets.end_table_column_drag();
                 self.widgets.cancel_pointer_drag();
                 self.selecting_text = false;
                 self.cancel_canvas_pointer_capture();
@@ -667,6 +668,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     }
                     if let Some((id, ratio)) = self.widgets.update_split_pane_drag(*x, *y) {
                         self.notify_split_pane_change(id, ratio);
+                    }
+                    if let Some((id, column, width)) = self.widgets.update_table_column_drag(*x) {
+                        self.notify_table_column_width_change(id, column, width);
                     }
                     if self.selecting_text {
                         if self.block_text_selection {
