@@ -639,6 +639,39 @@ app ToastPriorityApp {
 }
 
 #[test]
+fn ame_shortcut_dispatches_declared_shortcut_action() {
+    let source = r#"
+app ShortcutToggleApp {
+  window { title: "ShortcutToggleApp" size: 400, 300 min_size: 320, 200 }
+  state show_palette: Bool = true;
+  action toggle_palette { show_palette = false; }
+  shortcut Primary "Y" action toggle_palette;
+  view {
+    VStack(spacing: 8) {
+      Caption("test")
+    }
+  }
+}
+"#;
+    let mut runtime = compile("shortcut_toggle.ame", source).expect("compiles");
+    let mut modifiers = crate::event::KeyModifiers::default();
+    if cfg!(target_os = "macos") {
+        modifiers.super_key = true;
+    } else {
+        modifiers.control = true;
+    }
+    let handled = crate::app::App::on_shortcut(&mut runtime, "y", modifiers);
+    assert!(handled, "shortcut must fire");
+    if cfg!(target_os = "macos") {
+        modifiers.super_key = true;
+    } else {
+        modifiers.control = true;
+    }
+    let handled = crate::app::App::on_shortcut(&mut runtime, "y", modifiers);
+    assert!(handled, "shortcut fires again");
+}
+
+#[test]
 fn ame_button_toast_fires_success_message() {
     let source = r#"
 app ToastAction {

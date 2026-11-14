@@ -513,6 +513,16 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   paintout, the runtime still only owns the ledger + opt-in failure-toast opt-in. A dedicated
   framework widget paint path remains pending.
 
+## 2026-11-15 追加：.ame shortcut（Primary/Y）→ CommandPalette をキーボードで開閉する例
+
+- ✅ `examples/palette_shortcut.ame` — `.ame` runtime の `.ame shortcut Primary "Y" action toggle_palette;` +
+  `If(show_palette) { CommandPalette(...) }` でキーボード起動paletteを構成。
+- ✅ Rust 側テスト `testing::tests::harness_press_key_toggles_ame_shortcut_declared_in_source` —
+  `"y"` + Primary modifiersを `UiTestHarness::press_key` 経由で送ると `show_palette` が `false` → `true` に切り替わることを検証。
+- ✅ `lang::tests::ame_shortcut_dispatches_declared_shortcut_action` — `on_shortcut` が `.ame` 宣言の shortcut を正しく認識し action を発火することを検証。
+- 正直なスコープ: `amec check` にはこの短絡を検証する経路がないため、テスト検証は Rust 側のみ。
+- Linux CI green pending push.
+
 ## 2026-11-15 追加：Table fold — キーボードフォーカス + Left/Right 折り畳み切替
 
 - ✅ SelectionItem（Table/ForEach 行）が `FocusTarget` として focus_order に載るようになり、

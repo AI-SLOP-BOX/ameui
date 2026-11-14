@@ -640,7 +640,10 @@ can opt into key bindings through `App::on_shortcut`.
   `DropdownButton` is an equivalent spelling for command-like choices such as
   `DropdownButton(bind: sort_order) { Option("recent", "Recently edited") Option("name", "Name") }`;
   it shares the same popup, selection, keyboard, and accessibility behavior.
-  `CommandPalette(action: run_command) { Command("file.save", "Save Project", hint: "⌘S") Command("file.open", "Open Project…") }`
+  `shortcut Primary "K" action toggle_palette;` wires an app-wide shortcut to a local action; headless
+  `UiTestHarness::press_key` (or `App::on_shortcut`) dispatches via the same code path the native window
+  uses, so `If(show_palette) { CommandPalette(...) } Else { ... }` becomes a keyboard-togglable palette.
+  `CommandPalette(action: run_command) { Command("file.save", "Save Project", hint: "⌘S") Command("file.open", "Open Project…") }``CommandPalette(action: run_command) { Command("file.save", "Save Project", hint: "⌘S") Command("file.open", "Open Project…") }`
   is a keyboard-first command search: a query row above a filtered, ranked
   command list. Clicking the query row focuses it; typing narrows the list
   with prefix, substring, and in-order subsequence (fuzzy) matching, and hint
