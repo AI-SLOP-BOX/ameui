@@ -1,0 +1,233 @@
+//! Bounded registry of saved/global searches for hosts (Kagari Studio's
+//! cross-project search and "saved queries" pattern, genericized).
+//!
+//! The registry tracks labels, queries, scopes and usage; *executing* a search
+//! is always the host's job (bind to a `TextField`, dispatch to your backend,
+//! feed results into your `Table` or `List`). AmeUI keeps the policy: capacity,
+//! usage ranking and least-used eviction, so every host gets the same
+//! behavior without reimplementing it.
+//!
+//! Typical flow:
+//!
+//! ```no_run
+//! # use ame_ui::search::{SavedSearchRegistry};
+//! let mut queries = SavedSearchRegistry::default();
+//! let id = queries.save("Failed builds, last 7 days", "status:failed", "builds");
+//! let query = queries.apply(id); // bumps usage
+//! let pinned = queries.most_used(5);
+//! # let _ = (query, pinned);
+//! ```
+
+use std::collections::VecDeque;
+use std::time::Instant;
+
+/// One saved query.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedSearch {
+    pub id: u64,
+    pub label: String,
+    pub query: String,
+    pub scope: String,
+    pub usage: u64,
+    pub created_at: Instant,
+}
+
+/// Bounded registry with least-used-first eviction at capacity.
+#[derive(Debug, Clone)]
+pub struct SavedSearchRegistry {
+    pub max_entries: usize,
+    entries: VecDeque<SavedSearch>,
+    next_id: u64,
+}
+
+impl SavedSearchRegistry {
+    pub const DEFAULT_MAX_ENTRIES: usize = 25;
+
+    pub fn with_capacity(max_entries: usize) -> Self {
+        let max_entries = max_entries.clamp(1, 1_000);
+        Self {
+            max_entries,
+            entries: VecDeque::with_capacity(max_entries),
+            next_id: 1,
+        }
+    }
+
+    /// Save a query. Labels may repeat (`"Failed CI · 7d"` bookmarked twice
+    /// is allowed); the registry keys by id, not by label.
+    pub fn save(
+        &mut self,
+        label: impl Into<String>,
+        query: impl Into<String>,
+        scope: impl Into<String>,
+    ) -> u64 {
+        if self.entries.len() >= self.max_entries
+            && let Some(index) = self
+                .entries
+                .iter()
+                .enumerate()
+                .min_by_key(|(index, entry)| (entry.usage, *index))
+                .map(|(index, _)| index)
+        {
+            self.entries.remove(index);
+        }
+        let id = self.next_id;
+        self.next_id += 1;
+        self.entries.push_back(SavedSearch {
+            id,
+            label: label.into(),
+            query: query.into(),
+            scope: scope.into(),
+            usage: 0,
+            created_at: Instant::now(),
+        });
+        id
+    }
+
+    /// Return the query string for this id and count one use.
+    /// Unknown id returns None.
+    pub fn apply(&mut self, id: u64) -> Option<String> {
+        let entry = self.entries.iter_mut().find(|entry| entry.id == id)?;
+        entry.usage = entry.usage.saturating_add(1);
+        Some(entry.query.clone())
+    }
+
+    /// Increment the usage counter without returning the query.
+    pub fn record_use(&mut self, id: u64) -> bool {
+        let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
+            return false;
+        };
+        entry.usage = entry.usage.saturating_add(1);
+        true
+    }
+
+    /// Rename a saved query.
+    pub fn rename(&mut self, id: u64, label: impl Into<String>) -> bool {
+        let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
+            return false;
+        };
+        entry.label = label.into();
+        true
+    }
+
+    /// Rewrite a saved query's text (keeping usage and id).
+    pub fn requery(&mut self, id: u64, query: impl Into<String>) -> bool {
+        let Some(entry) = self.entries.iter_mut().find(|entry| entry.id == id) else {
+            return false;
+        };
+        entry.query = query.into();
+        true
+    }
+
+    /// Remove one saved query. Returns true if it existed.
+    pub fn remove(&mut self, id: u64) -> bool {
+        let Some(index) = self.entries.iter().position(|entry| entry.id == id) else {
+            return false;
+        };
+        self.entries.remove(index);
+        true
+    }
+
+    /// Recency-ordered snapshot (oldest first, ties keep declaration order).
+    pub fn searches(&self) -> Vec<SavedSearch> {
+        self.entries.iter().cloned().collect()
+    }
+
+    /// Top-`limit` saved searches by usage; ties break by most recently created.
+    pub fn most_used(&self, limit: usize) -> Vec<SavedSearch> {
+        let mut entries: Vec<SavedSearch> = self.entries.iter().cloned().collect();
+        entries.sort_by(|a, b| b.usage.cmp(&a.usage).then(b.id.cmp(&a.id)));
+        entries.truncate(limit);
+        entries
+    }
+
+    /// Empty the registry.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+}
+
+impl Default for SavedSearchRegistry {
+    fn default() -> Self {
+        Self::with_capacity(Self::DEFAULT_MAX_ENTRIES)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_apply_and_usage_counter() {
+        let mut registry = SavedSearchRegistry::default();
+        let id = registry.save("name", "status:open", "builds");
+        assert_eq!(registry.apply(id).as_deref(), Some("status:open"));
+        assert_eq!(registry.apply(id).as_deref(), Some("status:open"));
+        let entries = registry.searches();
+        assert_eq!(entries[0].usage, 2);
+    }
+
+    #[test]
+    fn capacity_evicts_least_used() {
+        let mut registry = SavedSearchRegistry::with_capacity(2);
+        let a = registry.save("A", "a", "s");
+        let b = registry.save("B", "b", "s");
+        registry.apply(a); // a: 1
+        registry.apply(b); // b: 1
+        registry.apply(b); // b: 2
+        let c = registry.save("C", "c", "s"); // evicts a (least used)
+        let entries = registry.searches();
+        let labels: Vec<&str> = entries.iter().map(|entry| entry.label.as_str()).collect();
+        assert_eq!(labels, ["B", "C"]);
+        assert_eq!(registry.apply(c).as_deref(), Some("c"));
+        assert!(registry.apply(a).is_none());
+    }
+
+    #[test]
+    fn most_used_orders_by_usage_then_recency() {
+        let mut registry = SavedSearchRegistry::default();
+        let a = registry.save("A", "a", "s");
+        let b = registry.save("B", "b", "s");
+        let c = registry.save("C", "c", "s");
+        registry.apply(a);
+        registry.apply(b);
+        registry.apply(c);
+        registry.apply(c);
+        registry.apply(b);
+        let top = registry.most_used(2);
+        assert_eq!(top.len(), 2);
+        assert_eq!(top[0].label, "C");
+        assert_eq!(top[1].label, "B");
+    }
+
+    #[test]
+    fn rename_requery_and_remove() {
+        let mut registry = SavedSearchRegistry::default();
+        let id = registry.save("old", "status:open", "builds");
+        assert!(registry.rename(id, "new"));
+        assert!(registry.requery(id, "status:failed"));
+        let entry = &registry.searches()[0];
+        assert_eq!(entry.label, "new");
+        assert_eq!(entry.query, "status:failed");
+        assert_eq!(entry.usage, 0, "requery keeps usage history");
+        assert!(registry.remove(id));
+        assert!(!registry.remove(id));
+        assert!(registry.is_empty());
+    }
+
+    #[test]
+    fn clear_empties_registry() {
+        let mut registry = SavedSearchRegistry::default();
+        registry.save("A", "a", "s");
+        registry.save("B", "b", "s");
+        registry.clear();
+        assert!(registry.is_empty());
+    }
+}

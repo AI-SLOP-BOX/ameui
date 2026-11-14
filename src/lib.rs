@@ -20,6 +20,7 @@ pub mod motion;
 pub mod navigation;
 pub mod notification;
 pub mod platform;
+pub mod search;
 pub mod selection;
 pub mod state;
 pub mod svg;

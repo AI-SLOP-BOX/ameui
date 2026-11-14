@@ -269,6 +269,42 @@ app BackupApp {
 }
 
 #[test]
+fn search_registry_round_trip_through_runtime() {
+    let source = r#"
+app SearchApp {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  view { Text("hi") }
+}
+"#;
+    let mut runtime = compile("search_app.ame", source).expect("valid app");
+    let id = runtime.save_search("CI failures", "status:failed", "builds");
+    let _ = runtime.save_search("Open issues", "status:open", "tickets");
+    assert_eq!(runtime.saved_searches().len(), 2);
+    assert_eq!(
+        runtime.apply_saved_search(id).as_deref(),
+        Some("status:failed")
+    );
+    assert_eq!(
+        runtime.apply_saved_search(id).as_deref(),
+        Some("status:failed")
+    );
+    let top = runtime.most_used_searches(1);
+    assert_eq!(top.len(), 1);
+    assert_eq!(top[0].label, "CI failures");
+    assert_eq!(top[0].usage, 2);
+    assert!(runtime.rename_saved_search(id, "CI failures, last 7d"));
+    assert!(runtime.requery_saved_search(id, "status:failed AND created:>7d"));
+    assert_eq!(
+        runtime.apply_saved_search(id).as_deref(),
+        Some("status:failed AND created:>7d")
+    );
+    assert!(runtime.remove_saved_search(id));
+    assert_eq!(runtime.saved_searches().len(), 1);
+    runtime.clear_saved_searches();
+    assert_eq!(runtime.saved_searches().len(), 0);
+}
+
+#[test]
 fn ame_toast_retry_action_flows_from_dsl_to_drain() {
     // A failing local action proposes its on_failure toast carrying the
     // retry action declared on the Button's `.toast(...)` modifier.

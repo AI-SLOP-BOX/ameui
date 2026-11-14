@@ -732,6 +732,7 @@ impl Parser {
             app_event_sender: None,
             toast_queue: crate::notification::ToastQueue::default(),
             backup_history: crate::backup::BackupHistory::default(),
+            search_registry: crate::search::SavedSearchRegistry::default(),
             backup_failure_notify: false,
             selection_models,
             accessibility_adaptation: accessibility,

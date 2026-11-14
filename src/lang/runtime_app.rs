@@ -575,6 +575,56 @@ impl AmeRuntime {
         ok
     }
 
+    /// Save a query to the host-owned registry (capacity 25, least-used evicted).
+    pub fn save_search(
+        &mut self,
+        label: impl Into<String>,
+        query: impl Into<String>,
+        scope: impl Into<String>,
+    ) -> u64 {
+        self.search_registry.save(label, query, scope)
+    }
+
+    /// Snapshot of the registry (declaration order).
+    pub fn saved_searches(&self) -> Vec<crate::search::SavedSearch> {
+        self.search_registry.searches()
+    }
+
+    /// Apply a saved search: returns its query and records one use.
+    pub fn apply_saved_search(&mut self, id: u64) -> Option<String> {
+        self.search_registry.apply(id)
+    }
+
+    /// Record a use without returning the query.
+    pub fn record_search_use(&mut self, id: u64) -> bool {
+        self.search_registry.record_use(id)
+    }
+
+    /// Rename a saved search.
+    pub fn rename_saved_search(&mut self, id: u64, label: impl Into<String>) -> bool {
+        self.search_registry.rename(id, label)
+    }
+
+    /// Rewrite a saved search's query text.
+    pub fn requery_saved_search(&mut self, id: u64, query: impl Into<String>) -> bool {
+        self.search_registry.requery(id, query)
+    }
+
+    /// Remove a saved search.
+    pub fn remove_saved_search(&mut self, id: u64) -> bool {
+        self.search_registry.remove(id)
+    }
+
+    /// Clear the registry.
+    pub fn clear_saved_searches(&mut self) {
+        self.search_registry.clear();
+    }
+
+    /// Top-`limit` saved searches by usage; ties break by recency.
+    pub fn most_used_searches(&self, limit: usize) -> Vec<crate::search::SavedSearch> {
+        self.search_registry.most_used(limit)
+    }
+
     /// Enable/disable the automatic failure toast for `complete_backup(Failed)`.
     pub fn set_backup_failure_notify(&mut self, enabled: bool) {
         self.backup_failure_notify = enabled;

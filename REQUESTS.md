@@ -28,7 +28,7 @@ Resolution notes, verified against the code on 2026-11-13:
 - ⬜ Rich text outliner (embedded cards, heading fold, slash commands, search/replace) — `RichTextBuilder` exists; outliner and slash UI pending
 - ⬜ Notification center with priority — `TaskManager` supports progress; queue UI + tint icons + retry/cancel policy widget pending
 - 🟡 Backup / Version History UI — Phase 1 landed 2026-11-15: `ame_ui::backup::{BackupHistory, BackupSnapshot, BackupTrigger, BackupState}` + `AmeRuntime::{record_backup, complete_backup, set_backup_failure_notify, backup_history, latest_backup, backup_counts, prune_backup_budget}`（bounded FIFO、in-flight  never evicted、prune-to-budget retention、Failed 時 opt-in エラートースト）。残り: 手順2（差分プレビュー UI / 復元実行 UI / ペイントパス）。
-- ⬜ Global / saved search — pending
+- 🟡 Global / saved search — Phase 1 landed 2026-11-15: `ame_ui::search::{SavedSearch, SavedSearchRegistry}` + `AmeRuntime::{save_search, saved_searches, apply_saved_search, record_search_use, rename_saved_search, requery_saved_search, remove_saved_search, clear_saved_searches, most_used_searches}`（least-used-first eviction、usage ranking、scope フィールド保持）。残り: フィルタチップ UI / 保存検索ペインの paint パス / `.ame` 側の binding 接続（host example は `global_search.ame` に存在）。
 - 🟠 Form validation: `.invalid(...)` token exists; async cross-field and item-dependency linking pending (belongs in a `Form` runtime extension)
 - ⬜ Collaboration features — pending, no infrastructure
 - ✅ Animation engine: spring easing + keyframed curves + per-tween start delay landed (2026-11-13). `.ame`: `easing: spring(damping)` (100–1000), `keyframes: [(at_ms, value[, keyframe-easing]), ...]`, `delay_ms:` in `.animate(...)`. Rust: `view::AnimationSpec::with_keyframes`, `view::Keyframe`, frame/opacity/scale/SplitPane samplers all honor keyframes and delays. Stagger via `delay_ms` across siblings. `.ame` example: `examples/stagger.ame`; motion token demo at `examples/motion_tokens.ame`.
@@ -489,6 +489,23 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - **REQ-367**（`amec tree` スタックオーバーフロー）: worker スタックを 64 MiB → 256 MiB へ（予約のみ、実コミットは遅延）。
   Kagari Studio 実ファイル（`kagari_studio.ame`）は本リポジトリに存在しないため、**実ファイルでの検証は未着手扱い**とする。
   23ae602e の worker thread 化は既に landed。`amec tree` が実ファイルで完了したら REQ-367 を完了とする。
+
+## 2026-11-15 追加：Global / saved search — framework primitive Phase 1
+
+- ✅ `ame_ui::search::{SavedSearch, SavedSearchRegistry}` — bounded host-owned registry (default 25).
+  - Saved query: label, query text, scope label, usage counter, created_at; keyed by id.
+  - Eviction at capacity: least-used, oldest ties — never the newest entry even if most used.
+  - `searches()` (declaration order), `most_used(limit)` (usage desc, id desc ties).
+  - `apply(id)` returns the query string and bumps usage (atomically deterministic).
+  - `rename` / `requery` (keeps usage) / `remove` / `clear`.
+- ✅ `AmeRuntime` exposure: `save_search`, `saved_searches`, `apply_saved_search`,
+  `record_search_use`, `rename_saved_search`, `requery_saved_search`, `remove_saved_search`,
+  `clear_saved_searches`, `most_used_searches`.
+- ✅ Model tests (5): save/apply/usage, least-used eviction at capacity, usage-then-recency ordering,
+  rename/requery keeps usage, clear. Runtime test: `search_registry_round_trip_through_runtime`.
+- 正直なスコープ: Phase 1 = registry + host contract only. The painted UI (filter chips, saved-search pane,
+  keyboard accept, rank display) is not part of this commit; `examples/global_search.ame` remains the
+  host-composition reference. Search *execution* (backend dispatch, result streaming) stays host-side.
 
 ## 2026-11-15 追加：Backup / Version History — framework primitive Phase 1
 

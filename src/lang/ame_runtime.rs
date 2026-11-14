@@ -39,6 +39,9 @@ pub struct AmeRuntime {
     /// memory — hosts record snapshot metadata here and apply their own
     /// storage/retention decisions off `prune_backup_budget` results.
     pub(crate) backup_history: crate::backup::BackupHistory,
+    /// Host-owned registry of saved/global searches. AmeUI keeps capacity,
+    /// usage ranking and eviction; executing the search is the host's job.
+    pub(crate) search_registry: crate::search::SavedSearchRegistry,
     /// When enabled, a `complete_backup(.., Failed, ..)` transition proposes a
     /// failure toast through the standard queue (AmeRuntime::drain_toasts).
     pub(crate) backup_failure_notify: bool,
