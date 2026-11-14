@@ -74,6 +74,17 @@ impl WidgetRenderer {
         self.invalidate_paint_cache();
     }
 
+    /// Single-letter tone code painted inside the tone dot so colorblind
+    /// users can distinguish toasts without color.
+    fn toast_tone_glyph(tone: crate::notification::ToastTone) -> &'static str {
+        match tone {
+            crate::notification::ToastTone::Info => "i",
+            crate::notification::ToastTone::Success => "S",
+            crate::notification::ToastTone::Warning => "W",
+            crate::notification::ToastTone::Error => "E",
+        }
+    }
+
     /// Tone tint color for the left strip of each toast panel.
     fn toast_accent(theme: &Theme, tone: crate::notification::ToastTone) -> Color {
         match tone {
@@ -155,6 +166,40 @@ impl WidgetRenderer {
                 Self::toast_accent(theme, tone),
                 None,
                 &strip,
+            );
+            // Tone dot + glyph alongside the strip so colorblind users can
+            // also tell tones apart.
+            let dot = Rect::new(
+                f64::from(x + 9.0),
+                f64::from(y + ROW_HEIGHT * 0.5 - 7.0),
+                f64::from(x + 23.0),
+                f64::from(y + ROW_HEIGHT * 0.5 + 7.0),
+            );
+            scene.fill(
+                Fill::NonZero,
+                Affine::IDENTITY,
+                Self::toast_accent(theme, tone),
+                None,
+                &dot,
+            );
+            let glyph_color = if tone == crate::notification::ToastTone::Success
+                || tone == crate::notification::ToastTone::Warning
+            {
+                Color::from_rgb8(17, 20, 25)
+            } else {
+                Color::from_rgb8(238, 242, 246)
+            };
+            self.draw_text_with_scroll(
+                scene,
+                Self::toast_tone_glyph(tone),
+                x + 15.0,
+                y + ROW_HEIGHT * 0.5 - 6.5,
+                12.0,
+                13.0,
+                10.0,
+                glyph_color,
+                Wrap::None,
+                Scroll::default(),
             );
             // Text one wrapped line.
             let primary = Color::from_rgb8(238, 242, 246);
@@ -445,15 +490,34 @@ impl WidgetRenderer {
         entries.truncate(PANEL_MAX_ROWS);
         for (index, entry) in entries.into_iter().enumerate() {
             let y = panel_y + HEADER_HEIGHT + CHIPS_HEIGHT + index as f32 * ROW_HEIGHT;
-            // Tone dot
+            // Tone dot + glyph (colorblind-safe).
             let dot_color = Self::toast_accent(theme, entry.tone);
             let dot = Rect::new(
                 f64::from(panel_x + 8.0),
-                f64::from(y + ROW_HEIGHT * 0.5 - 3.0),
-                f64::from(panel_x + 14.0),
-                f64::from(y + ROW_HEIGHT * 0.5 + 3.0),
+                f64::from(y + ROW_HEIGHT * 0.5 - 7.0),
+                f64::from(panel_x + 22.0),
+                f64::from(y + ROW_HEIGHT * 0.5 + 7.0),
             );
             scene.fill(Fill::NonZero, Affine::IDENTITY, dot_color, None, &dot);
+            let glyph_color = if entry.tone == crate::notification::ToastTone::Success
+                || entry.tone == crate::notification::ToastTone::Warning
+            {
+                Color::from_rgb8(17, 20, 25)
+            } else {
+                Color::from_rgb8(238, 242, 246)
+            };
+            self.draw_text_with_scroll(
+                scene,
+                Self::toast_tone_glyph(entry.tone),
+                panel_x + 12.5,
+                y + ROW_HEIGHT * 0.5 - 6.5,
+                12.0,
+                13.0,
+                10.0,
+                glyph_color,
+                Wrap::None,
+                Scroll::default(),
+            );
             let now_for_age = self.animation_now();
             let age_secs = now_for_age
                 .saturating_duration_since(entry.created_at)

@@ -490,6 +490,17 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   Kagari Studio 実ファイル（`kagari_studio.ame`）は本リポジトリに存在しないため、**実ファイルでの検証は未着手扱い**とする。
   23ae602e の worker thread 化は既に landed。`amec tree` が実ファイルで完了したら REQ-367 を完了とする。
 
+## 2026-11-15 追加：NotificationCenter — colorblind-safe tint icons (Phase 2 tint follow-through)
+
+- ✅ Toast overlay and inbox panel now paint a filled tone dot with a glyph inside:
+  `i` (Info) / `S` (Success) / `W` (Warning) / `E` (Error) — paired with the existing
+  left-strip tone color, so tone is no longer color-only (important for colorblind hosts).
+- ✅ Glyph uses high-contrast ink for light tones (Success/Warning) and light ink for
+  dark tones (Info/Error).
+- 正直なスコープ: glyphs are single letters drawn with the same font as labels — they do NOT
+  replace the strip color (they complement it). A true icon set (check/x/info/warn) remains
+  a future improvement; the current glyph choice keeps the rasterizer path unchanged.
+
 ## 2026-11-15 追加：Table fold — キーボードフォーカス + Left/Right 折り畳み切替
 
 - ✅ SelectionItem（Table/ForEach 行）が `FocusTarget` として focus_order に載るようになり、
