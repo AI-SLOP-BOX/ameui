@@ -583,3 +583,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Test: `horizontal_virtual_list_variable_width_builds_and_conforms_to_schema` validates schema; examples/`horizontal_markers_variable.ame` passes `amec check`.
 - Note: schema `ame-view-tree-v71` is updated **additively**: `item_width` becomes `integer | null` and `variable_width?: boolean` is added — no version bump required.
 - Known gaps: no velocity preservation across windowed re-insert (REQ-356 dependency).
+
+## 2026-11-14 追加：REQ-354 Phase 2 — HVL variable widths follow-up
+
+- ✅ HorizontalVirtualList rows no longer shrink to the viewport — children are created without the
+  `parent_is_horizontal: true` min-width/shrink override, so a row with `width: 77/133/121` keeps its natural
+  width inside the leading-trailing virtual scroll (the viewport width serves only as the clip box).
+- ✅ Regression test `widgets::tests::horizontal_virtual_list_measures_row_widths_when_variable`: an HVL with
+  three rows each framed to a declared natural width measures exactly those widths in absolute-index order
+  through the real draw pipeline (layout → `finalize_responsive_branches` measurement → cached map).

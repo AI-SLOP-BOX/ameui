@@ -680,12 +680,14 @@ impl WidgetRenderer {
         self.virtual_trailing_nodes
             .insert(node.identity.clone(), trailing);
 
+        // Horizontal virtual list rows scroll outward instead of shrinking to
+        // fit the viewport, so children keep their natural or declared width.
         let body_children = node
             .children
             .iter()
             .skip(range.start)
             .take(range.end.saturating_sub(range.start))
-            .map(|child| self.create_layout_node_in_parent(layout, child, true))
+            .map(|child| self.create_layout_node_in_parent(layout, child, false))
             .collect::<Result<Vec<_>, _>>()?;
         let mut children = Vec::with_capacity(body_children.len() + 2);
         if leading_width > 0.0 {

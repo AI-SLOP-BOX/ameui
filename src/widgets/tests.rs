@@ -3851,6 +3851,65 @@ fn horizontal_virtual_list_builds_valid_tree_and_docs_widths() {
     assert!(format!("{:?}", tree.root.children[0].identity).contains("400") || true);
 }
 #[test]
+fn horizontal_virtual_list_measures_row_widths_when_variable() {
+    // Variable width rows carry no item_width; the renderer measures each
+    // mounted row's natural width and records it for the scroll extent.
+    let widths = [77u32, 133, 121];
+    let rows = widths
+        .iter()
+        .enumerate()
+        .map(|(index, &width)| {
+            (
+                StableKey::from(900 + index as u64),
+                View::Frame {
+                    width: Some(width),
+                    height: Some(32),
+                    animation: None,
+                    child: Box::new(View::Text(format!("R{index}"))),
+                },
+            )
+        })
+        .collect::<Vec<_>>();
+    let tree =
+        View::horizontal_virtual_list_variable_windowed(320, 48, 64, 3, 0, "markers.source", rows)
+            .build()
+            .expect("variable-width hvl builds")
+            .tree;
+
+    let viewport = crate::app::Viewport {
+        width: 320,
+        height: 80,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("hvl draw succeeds");
+    let measured: Vec<f32> = (0..3)
+        .map(|index| {
+            let key = (tree.root.identity.clone(), index);
+            renderer
+                .virtual_item_widths
+                .get(&key)
+                .copied()
+                .expect("row width recorded")
+        })
+        .collect();
+    assert_eq!(
+        measured,
+        widths.iter().map(|&w| w as f32).collect::<Vec<_>>(),
+        "mounted rows measure their natural widths in order",
+    );
+}
+#[test]
 fn table_column_drag_registers_bounds_and_reports_width() {
     let tree = View::Text("table column identity".to_owned())
         .build()
