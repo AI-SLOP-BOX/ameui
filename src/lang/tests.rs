@@ -429,7 +429,10 @@ app FoldScroll {
     let mut texts = Vec::new();
     collect_texts(&tree.root, &mut texts);
     assert!(texts.iter().any(|t| t == "Root"));
-    assert!(!texts.iter().any(|t| t == "Child"), "collapsed child hidden");
+    assert!(
+        !texts.iter().any(|t| t == "Child"),
+        "collapsed child hidden"
+    );
     assert!(texts.iter().any(|t| t == "Sibling"));
 }
 
