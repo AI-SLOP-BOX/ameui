@@ -3023,8 +3023,1014 @@
             }
           },
           "description": "Scales a child subtree around its layout center while retaining its layout slot and hit area."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "offset"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "x",
+                "y"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "integer"
+                },
+                "y": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "description": "Paint and hit bounds are shifted by (x, y) logical pixels without reflowing siblings."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "material"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "spec"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "spec": {
+                  "type": "object",
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Canonical values: liquid_glass, neumorphic, bloom, mesh_gradient, iridescent, liquid_shape, grain, gradient_border, custom."
+                    },
+                    "blur": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 128.0
+                    },
+                    "refraction": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    },
+                    "tint": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 4,
+                      "maxItems": 4
+                    },
+                    "specular_border": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 100.0
+                    },
+                    "iridescence": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    },
+                    "intensity": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    },
+                    "radius": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1024.0
+                    },
+                    "elevation": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 64.0
+                    },
+                    "light_angle": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 360.0
+                    },
+                    "roughness": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    },
+                    "grain_density": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    },
+                    "border_width": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 128.0
+                    },
+                    "drift": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "description": "A panel-like material: liquid glass, neumorphic, bloom, mesh gradient, iridescent, liquid shape, grain or gradient-border treatment."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "pointer_lighting"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "enabled"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Whether the highlight follows the pointer."
+                }
+              }
+            }
+          },
+          "description": "Paints a soft radial highlight under the pointer while hovered."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "shimmer"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "A diagonal highlight band sweeping across the subtree; loading placeholder."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "liquid"
+            },
+            "value": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {}
+            }
+          },
+          "description": "Animated gooey surface: blobs drift and fuse against the panel."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "pendulum"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "frequency_hz",
+                "amplitude_rad",
+                "damping_seconds"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "frequency_hz": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 8.0,
+                  "description": "Drive frequency in hertz."
+                },
+                "amplitude_rad": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 1.5,
+                  "description": "Initial angular amplitude in radians."
+                },
+                "damping_seconds": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 10.0,
+                  "description": "Damping time-constant in seconds."
+                }
+              }
+            }
+          },
+          "description": "Hanging ornament: the subtree swings around its top edge like a pendulum."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "border_tracer"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "speed"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "speed": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 16.0,
+                  "description": "Cycles per second."
+                }
+              }
+            }
+          },
+          "description": "A bright band chases the rounded border clockwise."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "reveal"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "Left-to-right wipe reveal on mount."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "haze"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "amplitude_rad",
+                "frequency_hz"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "amplitude_rad": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 0.5
+                },
+                "frequency_hz": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 8.0
+                }
+              }
+            }
+          },
+          "description": "Heat-haze displacement; sinusoidal skew of the subtree."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "glow"
+            },
+            "value": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {}
+            }
+          },
+          "description": "A pulsing halo around the subtree."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "float"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "amplitude"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "amplitude": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 0.5,
+                  "description": "Depth multiplier of the shadow oscillation."
+                }
+              }
+            }
+          },
+          "description": "Floating hover card with a breathing drop shadow."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "tilt"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "amplitude_rad"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "amplitude_rad": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 0.5
+                }
+              }
+            }
+          },
+          "description": "Card that leans toward the pointer."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "orbit"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "revolutions_per_second"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "revolutions_per_second": {
+                  "type": "number",
+                  "minimum": 0.01,
+                  "maximum": 4.0
+                }
+              }
+            }
+          },
+          "description": "Children revolve around the wrapper center."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "radiate"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "Children deploy outward from the wrapper center on mount."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "typewriter"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "chars_per_second"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "chars_per_second": {
+                  "type": "number",
+                  "minimum": 1.0,
+                  "maximum": 100.0
+                }
+              }
+            }
+          },
+          "description": "Char-by-char reveal with a blinking caret."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "motion_blur"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "spread"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "spread": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 64.0
+                }
+              }
+            }
+          },
+          "description": "Directional ghost: paints the subtree with an offset-trail effect."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "page_curl"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "peel_deg"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "peel_deg": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 80.0,
+                  "description": "Degrees peeled back at rest."
+                }
+              }
+            }
+          },
+          "description": "Paper curl at the top-left corner."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "chain"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "frequency_hz"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "frequency_hz": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 8.0,
+                  "description": "Drive frequency in hertz."
+                }
+              }
+            }
+          },
+          "description": "Children sway in phase like a chain."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "collision"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "frequency_hz"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "frequency_hz": {
+                  "type": "number",
+                  "minimum": 0.05,
+                  "maximum": 8.0,
+                  "description": "Impact frequency in hertz."
+                }
+              }
+            }
+          },
+          "description": "Bounce and squash on impact."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "flocking"
+            },
+            "value": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {}
+            }
+          },
+          "description": "A flock of small markers orbits a wandering target."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "height_reveal"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "Clip grows the subtree in top-to-bottom."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "minimize"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "Shrinks the subtree into a low dock slot on mount."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "rolling_number"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "value",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "minimum": -9223372036854775808,
+                  "maximum": 9223372036854775807
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "Odometer-style rolling integer readout."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "chart_line"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "A line chart that draws itself left to right."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "progress_morph"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "Auto-progress morphs into a checkmark at 100%."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "hover_action"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "exit_delay_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "enter_action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "description": "Action id fired on pointer enter."
+                },
+                "exit_action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "description": "Action id fired on pointer exit."
+                },
+                "exit_delay_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000,
+                  "description": "Delay before the exit action fires."
+                },
+                "hover_group_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "description": "Hovering any member keeps this group entered."
+                }
+              }
+            }
+          },
+          "description": "Fires hover enter/exit actions with an optional group."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "magnify"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "max_scale",
+                "radius"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "max_scale": {
+                  "type": "number",
+                  "minimum": 1.0,
+                  "maximum": 8.0,
+                  "description": "Peak scale at the pointer."
+                },
+                "radius": {
+                  "type": "number",
+                  "minimum": 1.0,
+                  "maximum": 512.0,
+                  "description": "Proximity radius in logical pixels."
+                }
+              }
+            }
+          },
+          "description": "Dock-style magnification: the subtree grows as the pointer approaches its center."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "table_column_track"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "index",
+                "header"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "header": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "description": "Internal: one Table column's width and head/body split."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "text_weighted"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "text",
+                "size",
+                "role",
+                "weight"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 256
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "body",
+                    "title",
+                    "caption",
+                    "low",
+                    "accent"
+                  ]
+                },
+                "weight": {
+                  "type": "string",
+                  "enum": [
+                    "regular",
+                    "medium",
+                    "semibold",
+                    "bold"
+                  ]
+                }
+              }
+            }
+          },
+          "description": "Standalone text with independent role and weight control."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "switch"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "label",
+                "checked"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "checked": {
+                  "type": "boolean"
+                },
+                "disabled": {
+                  "type": "boolean",
+                  "description": "Render as a disabled toggle."
+                },
+                "action_id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "description": "Controlled on/off toggle with a pill-shaped track."
         }
-      ]
+      ],
+      "description": "Enumerator of every Ame ViewTree node kind. v69 covers the complete runtime set, including the 2026-11-14 motion wrappers (Shimmer, Liquid, Haze, Glow, Float, Tilt, Orbit, Radiate, Typewriter), the 2026-11-13 effect wrappers (Pendulum, BorderTracer, Reveal), and the 2026-11-14 motion-blur/page-curl/chain/collision/flocking and animated roll/morph family (RollingNumber, ChartLine, ProgressMorph)."
     },
     "node": {
       "type": "object",
