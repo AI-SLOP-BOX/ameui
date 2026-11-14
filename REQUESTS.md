@@ -29,7 +29,7 @@ Resolution notes, verified against the code on 2026-11-13:
 - ⬜ Notification center with priority — `TaskManager` supports progress; queue UI + tint icons + retry/cancel policy widget pending
 - 🟡 Backup / Version History UI — Phase 1 landed 2026-11-15: `ame_ui::backup::{BackupHistory, BackupSnapshot, BackupTrigger, BackupState}` + `AmeRuntime::{record_backup, complete_backup, set_backup_failure_notify, backup_history, latest_backup, backup_counts, prune_backup_budget}`（bounded FIFO、in-flight  never evicted、prune-to-budget retention、Failed 時 opt-in エラートースト）。残り: 手順2（差分プレビュー UI / 復元実行 UI / ペイントパス）。
 - 🟡 Global / saved search — Phase 1 landed 2026-11-15: `ame_ui::search::{SavedSearch, SavedSearchRegistry}` + `AmeRuntime::{save_search, saved_searches, apply_saved_search, record_search_use, rename_saved_search, requery_saved_search, remove_saved_search, clear_saved_searches, most_used_searches}`（least-used-first eviction、usage ranking、scope フィールド保持）。残り: フィルタチップ UI / 保存検索ペインの paint パス / `.ame` 側の binding 接続（host example は `global_search.ame` に存在）。
-- 🟠 Form validation: `.invalid(...)` token exists; async cross-field and item-dependency linking pending (belongs in a `Form` runtime extension)
+- 🟡 Form validation: `.invalid(...)` token exists; `ame_ui::form::FormState::add_cross_field_validator` landed 2026-11-15 (item-to-item dependency: watched→field, reactive on set_value for previously validated fields, field-validator errors win). Remaining: .ame surface for cross-field linking, `.invalid(...)` live-region wiring
 - ⬜ Collaboration features — pending, no infrastructure
 - ✅ Animation engine: spring easing + keyframed curves + per-tween start delay landed (2026-11-13). `.ame`: `easing: spring(damping)` (100–1000), `keyframes: [(at_ms, value[, keyframe-easing]), ...]`, `delay_ms:` in `.animate(...)`. Rust: `view::AnimationSpec::with_keyframes`, `view::Keyframe`, frame/opacity/scale/SplitPane samplers all honor keyframes and delays. Stagger via `delay_ms` across siblings. `.ame` example: `examples/stagger.ame`; motion token demo at `examples/motion_tokens.ame`.
 - ✅ Accordion Motion (via reveal wrap): panels expand with a smooth wipe on toggle, matching the reveal animation pattern (`examples/reveal.ame`). Need layout-wide height tween for a native animated accordion — noted in backlog.
@@ -564,6 +564,22 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Dismiss (×) on a row now also marks the entry as acknowledged before eviction.
 - ✅ Unit test `notification_center_tracks_unacknowledged_entries` paints a 2-entry inbox,
   clicks `Read all`, and asserts every `NotificationInboxEntry.acknowledged == true`.
+
+## 2026-11-15 追加：Form validation — item-to-item dependency linking (cross-field validators)
+
+- ✅ `FormState::add_cross_field_validator(field, watched, validator)` — attaches a dependency validator
+  to `field` that reads a snapshot of every field value (e.g. `start <= end`, `quantity <= available`).
+  Per-field `add_validator` errors take precedence; cross errors apply only when the local validators pass.
+- ✅ Reactive re-validation on edit: `set_value(id)` re-runs the full pipeline for `id` and for every
+  previously validated field whose cross-validator watches `id`; `validate_field` and `validate()` also
+  run the pipeline so a form-wide pass includes dependencies.
+- ✅ `add_cross_field_validator` validates registrations: the target field must exist, every `watched`
+  field must exist, `watched` must be non-empty.
+- ✅ Unit tests (4): range validator flags end-before-start and clears reactively on edit; duplicate/missing
+  registration rejections; per-field error wins over cross error; dependent error resolves when the watched
+  field catches up.
+- 正直なスコープ: no `.ame` DSL surface for cross-field rules yet (this is the Rust `ame_ui::form` module);
+  async cross-field validation (await-based) remains host-side via the existing async validator API.
 
 ## 2026-11-15 追加：NotificationCenter — Read-all hidden when no unread entries
 

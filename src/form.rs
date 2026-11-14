@@ -3,6 +3,8 @@
 use std::collections::HashMap;
 
 type Validator = Box<dyn Fn(&str) -> Option<String> + Send + Sync + 'static>;
+type CrossValidator =
+    Box<dyn Fn(&HashMap<String, String>) -> Option<String> + Send + Sync + 'static>;
 
 /// Observable state for one form field.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +34,14 @@ struct FormField {
     validation_revision: u64,
 }
 
+/// A validator that watches other fields ("item-to-item dependency") and
+/// attaches its message to `field_id`, e.g. a range like `start <= end`.
+struct FormLink {
+    field_id: String,
+    watched: Vec<String>,
+    validator: CrossValidator,
+}
+
 /// Owns named text fields and runs their synchronous validators together.
 ///
 /// This model deliberately leaves asynchronous validation to task scopes; a
@@ -40,6 +50,7 @@ struct FormField {
 #[derive(Default)]
 pub struct FormState {
     fields: HashMap<String, FormField>,
+    links: Vec<FormLink>,
 }
 
 impl FormState {
@@ -83,6 +94,33 @@ impl FormState {
         true
     }
 
+    /// Append an item-to-item dependency validator. The validator receives a
+    /// snapshot of every field value and returns a message (or none) which is
+    /// attached to `field`. Editing any `watched` field re-runs the pipeline
+    /// for `field` (same "previously validated only" policy as per-field
+    /// validators), so related fields converge on a consistent state as the
+    /// user edits. `add_validator` errors take precedence over cross-field
+    /// errors for the same field.
+    pub fn add_cross_field_validator(
+        &mut self,
+        field: &str,
+        watched: &[&str],
+        validator: impl Fn(&HashMap<String, String>) -> Option<String> + Send + Sync + 'static,
+    ) -> bool {
+        if watched.is_empty() || !self.fields.contains_key(field) {
+            return false;
+        }
+        if watched.iter().any(|name| !self.fields.contains_key(*name)) {
+            return false;
+        }
+        self.links.push(FormLink {
+            field_id: field.to_owned(),
+            watched: watched.iter().map(|name| (*name).to_owned()).collect(),
+            validator: Box::new(validator),
+        });
+        true
+    }
+
     /// Set a value and update its dirty flag against the registered initial value.
     /// Validation is rerun only after the field has been validated once.
     pub fn set_value(&mut self, id: &str, value: impl Into<String>) -> bool {
@@ -97,9 +135,29 @@ impl FormState {
         field.state.is_dirty = field.state.value != field.state.initial_value;
         field.validation_revision = field.validation_revision.wrapping_add(1);
         field.state.is_validating = false;
-        if field.state.is_validated {
-            validate_field(field);
-            field.state.should_show_error &= field.state.error.is_some();
+        let _ = field; // drop the field borrow; revalidation uses the pipeline
+        // Re-validate the changed field, plus every previously validated field
+        // that declares a dependency on `id`, in a stable order.
+        let mut targets = vec![id.to_owned()];
+        for link in &self.links {
+            if link.watched.iter().any(|name| name == id) {
+                targets.push(link.field_id.clone());
+            }
+        }
+        targets.sort();
+        targets.dedup();
+        for target in targets {
+            if !self
+                .fields
+                .get(&target)
+                .is_some_and(|f| f.state.is_validated)
+            {
+                continue;
+            }
+            self.run_pipeline(&target);
+            if let Some(field) = self.fields.get_mut(&target) {
+                field.state.should_show_error &= field.state.error.is_some();
+            }
         }
         true
     }
@@ -115,13 +173,21 @@ impl FormState {
 
     /// Validate one field and return whether it passed.
     pub fn validate_field(&mut self, id: &str) -> Option<bool> {
-        let field = self.fields.get_mut(id)?;
-        field.validation_revision = field.validation_revision.wrapping_add(1);
-        field.state.is_validating = false;
-        validate_field(field);
-        field.state.is_touched = true;
-        field.state.should_show_error = field.state.error.is_some();
-        Some(field.state.error.is_none())
+        if !self.fields.contains_key(id) {
+            return None;
+        }
+        if let Some(field) = self.fields.get_mut(id) {
+            field.validation_revision = field.validation_revision.wrapping_add(1);
+            field.state.is_validating = false;
+        }
+        self.run_pipeline(id);
+        if let Some(field) = self.fields.get_mut(id) {
+            field.state.is_touched = true;
+            field.state.should_show_error = field.state.error.is_some();
+            Some(field.state.error.is_none())
+        } else {
+            None
+        }
     }
 
     /// Begins an asynchronous validation for the field's current value. Apply
@@ -162,13 +228,18 @@ impl FormState {
     /// Validate every registered field. Returns whether the whole form passed.
     pub fn validate(&mut self) -> bool {
         let mut valid = true;
-        for field in self.fields.values_mut() {
-            field.validation_revision = field.validation_revision.wrapping_add(1);
-            field.state.is_validating = false;
-            validate_field(field);
-            field.state.is_touched = true;
-            field.state.should_show_error = field.state.error.is_some();
-            valid &= field.state.error.is_none();
+        let ids: Vec<String> = self.fields.keys().cloned().collect();
+        for id in ids {
+            if let Some(field) = self.fields.get_mut(&id) {
+                field.validation_revision = field.validation_revision.wrapping_add(1);
+                field.state.is_validating = false;
+            }
+            self.run_pipeline(&id);
+            if let Some(field) = self.fields.get_mut(&id) {
+                field.state.is_touched = true;
+                field.state.should_show_error = field.state.error.is_some();
+                valid &= field.state.error.is_none();
+            }
         }
         valid
     }
@@ -201,6 +272,39 @@ impl FormState {
         self.fields.values().any(|field| field.state.is_touched)
     }
 
+    /// Run the full validation pipeline for one field: its own validators
+    /// first (first message wins), then the registered cross-field dependency
+    /// validators in declaration order. Sets `is_validated` and the `error`
+    /// slot; leaves `is_touched`/`should_show_error` to the callers.
+    fn run_pipeline(&mut self, id: &str) {
+        // Snapshot values before borrowing the target field mutably.
+        let snapshot: HashMap<String, String> = self
+            .fields
+            .iter()
+            .map(|(key, field)| (key.clone(), field.state.value.clone()))
+            .collect();
+        let Self { fields, links } = self;
+        let Some(field) = fields.get_mut(id) else {
+            return;
+        };
+        field.state.is_validated = true;
+        field.state.error = field
+            .validators
+            .iter()
+            .find_map(|validator| validator(&field.state.value));
+        if field.state.error.is_none() {
+            for link in links.iter() {
+                if link.field_id != id {
+                    continue;
+                }
+                if let Some(message) = (link.validator)(&snapshot) {
+                    field.state.error = Some(message);
+                    break;
+                }
+            }
+        }
+    }
+
     pub fn reset(&mut self) {
         for field in self.fields.values_mut() {
             field.validation_revision = field.validation_revision.wrapping_add(1);
@@ -215,17 +319,100 @@ impl FormState {
     }
 }
 
-fn validate_field(field: &mut FormField) {
-    field.state.is_validated = true;
-    field.state.error = field
-        .validators
-        .iter()
-        .find_map(|validator| validator(&field.state.value));
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cross_field_range_validator_flags_end_before_start() {
+        let mut form = FormState::default();
+        assert!(form.add_field("start", "2027-06-01"));
+        assert!(form.add_field("end", "2026-12-31"));
+        assert!(
+            form.add_cross_field_validator("end", &["start", "end"], |values| {
+                match (values.get("start"), values.get("end")) {
+                    (Some(start), Some(end)) if start > end => {
+                        Some("End must be on or after Start".to_owned())
+                    }
+                    _ => None,
+                }
+            })
+        );
+        // Dependent not validated yet: no error, form validates the bad range in validation.
+        assert_eq!(form.field("end").unwrap().error, None);
+        assert!(!form.validate());
+        assert_eq!(
+            form.field("end").unwrap().error.as_deref(),
+            Some("End must be on or after Start")
+        );
+
+        // Fixing Start clears the cross error reactively through the watched-field path.
+        assert!(form.set_value("start", "2026-01-01"));
+        assert_eq!(form.field("end").unwrap().error, None);
+        assert!(form.is_valid());
+        // Breaking Start again returns the cross error without another validate() call.
+        assert!(form.set_value("start", "2028-06-01"));
+        assert_eq!(
+            form.field("end").unwrap().error.as_deref(),
+            Some("End must be on or after Start")
+        );
+    }
+
+    #[test]
+    fn cross_field_validator_requires_registered_fields() {
+        let mut form = FormState::default();
+        assert!(form.add_field("a", ""));
+        assert!(!form.add_cross_field_validator("a", &["missing"], |_| None));
+        assert!(!form.add_cross_field_validator("missing_field", &["a"], |_| None));
+        assert!(!form.add_cross_field_validator("a", &[], |_| None));
+    }
+
+    #[test]
+    fn cross_field_validator_defers_to_field_validator_error() {
+        let mut form = FormState::default();
+        assert!(form.add_field("start", ""));
+        assert!(form.add_field("end", ""));
+        // Per-field validator fires on both fields before any cross validator.
+        assert!(form.add_validator("end", |value| {
+            value.is_empty().then(|| "End is required".to_owned())
+        }));
+        assert!(
+            form.add_cross_field_validator("end", &["start", "end"], |_values| {
+                Some("cross message that must lose".to_owned())
+            })
+        );
+        assert!(!form.validate());
+        assert_eq!(
+            form.field("end").unwrap().error.as_deref(),
+            Some("End is required")
+        );
+    }
+
+    #[test]
+    fn cross_field_dependent_error_resolves_when_watched_field_catches_up() {
+        let mut form = FormState::default();
+        assert!(form.add_field("start", ""));
+        assert!(form.add_field("end", ""));
+        assert!(
+            form.add_cross_field_validator("end", &["start", "end"], |values| {
+                let start = values.get("start").map(String::as_str).unwrap_or("");
+                let end = values.get("end").map(String::as_str).unwrap_or("");
+                (!start.is_empty() && !end.is_empty() && start > end)
+                    .then(|| "Start cannot be after End".to_owned())
+            })
+        );
+        assert!(form.validate());
+        // Break the invariant via the watched field only.
+        assert!(form.set_value("start", "2027-01-01"));
+        assert_eq!(form.field("end").unwrap().error, None);
+        // Now break via the dependent field and watch it re-run through typing.
+        assert!(form.set_value("end", "2026-01-01"));
+        assert!(!form.is_valid());
+        assert_eq!(
+            form.field("end").unwrap().error.as_deref(),
+            Some("Start cannot be after End")
+        );
+    }
 
     #[test]
     fn validation_tracks_dirty_touched_and_revalidates_after_edit() {
