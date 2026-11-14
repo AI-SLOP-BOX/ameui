@@ -737,9 +737,17 @@ pub fn Spacer() -> View {
 /// regions in VStack-like containers.
 #[allow(non_snake_case)]
 pub fn Divider() -> View {
+    DividerWithThickness(1)
+}
+
+/// Full-width horizontal separator with an explicit thickness in logical pixels.
+/// `thickness` is clamped to `1..=16`.
+#[allow(non_snake_case)]
+pub fn DividerWithThickness(thickness: u32) -> View {
+    let thickness = thickness.clamp(1, 16);
     View::Frame {
         width: None,
-        height: Some(1),
+        height: Some(thickness),
         animation: None,
         child: Box::new(View::Card(Vec::new())),
     }

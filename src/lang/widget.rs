@@ -307,7 +307,9 @@ pub(crate) enum Widget {
         child: Box<Widget>,
     },
     Spacer,
-    Divider,
+    Divider {
+        thickness: u32,
+    },
     Text(String),
     Markdown(String),
     SelectableText(String),

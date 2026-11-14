@@ -12,7 +12,42 @@ impl Parser {
     ) -> Result<Option<Widget>, Diagnostic> {
         let widget = match kind {
             "Spacer" => Ok(Widget::Spacer),
-            "Divider" => Ok(Widget::Divider),
+            "Divider" => {
+                let mut thickness = 1_u32;
+                if self.at_symbol('(') {
+                    self.advance();
+                    while !self.at_symbol(')') {
+                        let line = self.location().0;
+                        let column = self.location().1;
+                        match self.take_ident("divider option")?.as_str() {
+                            "thickness" => {
+                                self.expect_symbol(':')?;
+                                let value = self.take_u32("divider thickness")?;
+                                if value == 0 || value > 16 {
+                                    return Err(self.error_at(
+                                        line,
+                                        column,
+                                        "divider thickness must be 1-16 logical pixels",
+                                    ));
+                                }
+                                thickness = value;
+                            }
+                            other => {
+                                return Err(self.error_at(
+                                    line,
+                                    column,
+                                    format!("unknown Divider option `{other}`"),
+                                ));
+                            }
+                        }
+                        if !self.at_symbol(')') {
+                            self.expect_symbol(',')?;
+                        }
+                    }
+                    self.expect_symbol(')')?;
+                }
+                Ok(Widget::Divider { thickness })
+            }
             "ProgressBar" => {
                 self.expect_symbol('(')?;
                 let value = if matches!(&self.tokens[self.cursor].kind, TokenKind::Int(_)) {

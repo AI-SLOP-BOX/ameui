@@ -1,0 +1,26 @@
+app DividerThickness {
+  theme dark;
+  window {
+    title: "Divider thickness"
+    size: 640, 480
+    min_size: 360, 280
+  }
+
+  view {
+    Padding(20) {
+      VStack(spacing: 10) {
+        Title("Dividers")
+        Caption("Hairline default")
+        Divider
+        Text("Very thin (1px)")
+        Divider()
+        Text("Standard section (4px)")
+        Divider(thickness: 4)
+        Text("Strong rule (8px)")
+        Divider(thickness: 8)
+        Text("Capped at 16px")
+        Divider(thickness: 16)
+      }
+    }
+  }
+}

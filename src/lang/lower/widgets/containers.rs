@@ -751,7 +751,7 @@ pub(super) fn lower_containers(
                 .collect::<Result<_, _>>()?,
         },
         Widget::Spacer => View::Spacer,
-        Widget::Divider => crate::view::Divider(),
+        Widget::Divider { thickness } => crate::view::DividerWithThickness(*thickness),
 
         _ => return Ok(None),
     };

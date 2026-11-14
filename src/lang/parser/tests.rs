@@ -564,6 +564,55 @@ app DividerDemo {
 }
 
 #[test]
+fn divider_with_thickness_lowers_to_a_taller_frame() {
+    let src = r#"
+app DividerThickDemo {
+  window { title: "DividerThickness" size: 640, 480 min_size: 400, 300 }
+  view {
+    VStack(spacing: 8) {
+      Text("before")
+      Divider(thickness: 4)
+      Text("middle")
+      Divider(thickness: 1)
+      Text("after")
+    }
+  }
+}
+"#;
+    let runtime = parse("divider_thick.ame".to_string(), src).expect("thick divider should parse");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_dividers(node: &crate::view::ViewNode, into: &mut Vec<u32>) {
+        if let crate::view::ViewKind::Frame { height: Some(h), .. } = node.kind
+            && (h == 1 || h == 4)
+        {
+            into.push(h);
+        }
+        for child in &node.children {
+            find_dividers(child, into);
+        }
+    }
+    let mut found = Vec::new();
+    find_dividers(&tree.root, &mut found);
+    assert_eq!(found, vec![4, 1]);
+}
+
+#[test]
+fn divider_rejects_out_of_range_thickness() {
+    let src = r#"
+app DividerInvalid {
+  window { title: "Invalid" size: 640, 480 min_size: 400, 300 }
+  view {
+    VStack(spacing: 8) {
+      Divider(thickness: 0)
+    }
+  }
+}
+"#;
+    let runtime = parse("divider_invalid.ame".to_string(), src);
+    assert!(runtime.is_err());
+}
+
+#[test]
 fn spring_and_keyframe_easings_parse() {
     let src = r#"
 app SpringDemo {
