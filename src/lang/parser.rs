@@ -15,6 +15,7 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "AsyncBoundary",
     "AttachedButton",
     "Badge",
+    "Breadcrumb",
     "Button",
     "Canvas",
     "Caption",

@@ -617,6 +617,18 @@ pub(super) fn lower_containers(
             name.clone(),
             action_id.clone(),
         ),
+        Widget::Breadcrumb { action, items } => {
+            let entries = items
+                .iter()
+                .map(|item| {
+                    crate::view::BreadcrumbItem::new(
+                        item.label.clone(),
+                        item.target.clone().unwrap_or_default(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            crate::view::Breadcrumb(entries, action.clone())
+        }
         Widget::PaddingXY {
             horizontal,
             vertical,

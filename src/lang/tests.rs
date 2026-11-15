@@ -444,6 +444,87 @@ app CollisionApp {
 }
 
 #[test]
+fn ame_breadcrumb_lowers_to_accessible_hstack_with_navigable_buttons() {
+    let source = r#"
+app BreadcrumbApp {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  action navigate {}
+  view {
+    Breadcrumb(action: navigate) {
+      Item("Home", target: "home")
+      Item("Projects", target: "projects")
+      Item("Acme")
+    }
+  }
+}
+"#;
+    let runtime = compile("breadcrumb_app.ame", source).expect("valid app");
+    let tree = runtime.view_tree().expect("lowers to a tree");
+    fn walk<'a>(node: &'a crate::view::ViewNode, out: &mut Vec<&'a crate::view::ViewNode>) {
+        out.push(node);
+        for child in &node.children {
+            walk(child, out);
+        }
+    }
+    let mut nodes = Vec::new();
+    walk(&tree.root, &mut nodes);
+    // Navigable earlier items become small secondary buttons dispatching the
+    // shared action with the target as the action value; the last is a Text.
+    let button_values: Vec<&str> = nodes
+        .iter()
+        .filter_map(|node| match &node.kind {
+            crate::view::ViewKind::Button {
+                action_id,
+                action_value,
+                ..
+            } if action_id.as_deref() == Some("navigate") => action_value.as_deref(),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(button_values, vec!["home", "projects"]);
+    let texts: Vec<&str> = nodes
+        .iter()
+        .filter_map(|node| match &node.kind {
+            crate::view::ViewKind::Text(text) => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(texts.contains(&"Acme"), "current page renders as text");
+    // Wrapper carries the breadcrumb accessibility group role and name.
+    let accessible = nodes.iter().find(|node| {
+        matches!(
+            node.accessibility.as_ref().and_then(|a| a.role),
+            Some(crate::view::AccessibilityRole::Group)
+        ) && node.accessibility.as_ref().and_then(|a| a.name.as_deref()) == Some("Breadcrumb")
+    });
+    assert!(accessible.is_some(), "breadcrumb group is accessible");
+}
+
+#[test]
+fn ame_breadcrumb_rejects_missing_target_on_a_nav_item() {
+    let source = r#"
+app BreadcrumbApp {
+  window { title: "T" size: 640, 480 min_size: 400, 300 }
+  action navigate {}
+  view {
+    Breadcrumb(action: navigate) {
+      Item("Home")
+      Item("Acme")
+    }
+  }
+}
+"#;
+    let error = compile("breadcrumb_bad.ame", source).unwrap_err();
+    assert!(
+        error
+            .message
+            .contains("every Breadcrumb item except the last"),
+        "got: {}",
+        error.message
+    );
+}
+
+#[test]
 fn table_fold_with_horizontal_scroll_and_frozen_columns_lowers() {
     // Fold pruning happens on the flat preorder index list; the scrollbar
     // just clips the cell row. Verify both features coexist.

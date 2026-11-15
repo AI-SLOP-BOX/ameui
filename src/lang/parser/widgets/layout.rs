@@ -339,6 +339,69 @@ impl Parser {
                     child: Box::new(child),
                 })
             }
+            "Breadcrumb" => {
+                self.expect_symbol('(')?;
+                self.expect_keyword("action")?;
+                self.expect_symbol(':')?;
+                let action = self.take_ident("breadcrumb navigation action")?;
+                if action.is_empty() {
+                    return Err(
+                        self.error_here("Breadcrumb action must be a non-empty action name")
+                    );
+                }
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let mut items: Vec<crate::lang::widget::BreadcrumbEntry> = Vec::new();
+                while !self.at_symbol('}') {
+                    let (item_line, item_column) = self.location();
+                    self.expect_keyword("Item")?;
+                    self.expect_symbol('(')?;
+                    let label = self.take_string("breadcrumb item label")?;
+                    if label.chars().count() == 0 || label.chars().count() > 128 {
+                        return Err(self.error_at(
+                            item_line,
+                            item_column,
+                            "Breadcrumb item label must be 1-128 characters",
+                        ));
+                    }
+                    let mut target = None;
+                    if self.at_symbol(',') {
+                        self.advance();
+                        self.expect_keyword("target")?;
+                        self.expect_symbol(':')?;
+                        let value = self.take_string("breadcrumb item target")?;
+                        if value.trim().is_empty() {
+                            return Err(self.error_at(
+                                item_line,
+                                item_column,
+                                "Breadcrumb item target cannot be empty",
+                            ));
+                        }
+                        target = Some(value);
+                    }
+                    self.expect_symbol(')')?;
+                    items.push(crate::lang::widget::BreadcrumbEntry { label, target });
+                    if items.len() > 32 {
+                        return Err(self.error_at(
+                            item_line,
+                            item_column,
+                            "Breadcrumbs support at most 32 items",
+                        ));
+                    }
+                }
+                self.expect_symbol('}')?;
+                if items.is_empty() {
+                    return Err(self.error_here("Breadcrumb requires at least one Item"));
+                }
+                for entry in &items[..items.len() - 1] {
+                    if entry.target.is_none() {
+                        return Err(self.error_here(
+                            "every Breadcrumb item except the last must declare `target:`",
+                        ));
+                    }
+                }
+                Ok(Widget::Breadcrumb { action, items })
+            }
             "SettingsCard" => {
                 self.expect_symbol('(')?;
                 let title = self.take_string("settings card title")?;

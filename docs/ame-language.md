@@ -830,7 +830,13 @@ can opt into key bindings through `App::on_shortcut`.
   Collapsing a parent hides its descendants until `expanded` flips back; the
   virtual list sees only the visible rows. Fold cannot be combined with `sort_*`
   or `filter` bindings — preorder fold semantics and re-ordering don't mix.
-  `Badge("3 unread", tone: neutral)` lowers to the shared `Badge` pill widget
+  `Breadcrumb(action: navigate) { Item("Home", target: "home") Item("Acme") }` lowers to the
+  shared accessible breadcrumb (`View::accessible` over an HStack): every item except the last
+  becomes a small secondary ghost button dispatching `action` with the item's `target` as the
+  action value; the last item renders as plain text (the current page). `Item` requires
+  `target:` on all but the last entry; the current-page item may omit it. Intended for host
+  navigation handlers paired with the Rust `ame_ui::view::Breadcrumb` helper.
+  `Badge("3 unread", tone: neutral)` lowers to the shared `Badge` pill widget  `Badge("3 unread", tone: neutral)` lowers to the shared `Badge` pill widget
   (tones: `neutral` (default), `primary`, `destructive`). The template supports `{interpolation}`
   like `Text(...)`. `HitArea(label, action: save, role: button) { ... }` lowers to a paint-free  `HitArea(label, action: save, role: button) { ... }` lowers to a paint-free
   `AccessibleHitArea` wrapper (role is optional, defaults to `button`; known

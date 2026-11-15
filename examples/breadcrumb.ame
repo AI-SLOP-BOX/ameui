@@ -1,0 +1,21 @@
+app BreadcrumbExample {
+  window { title: "Breadcrumb demo" size: 520, 240 min_size: 320, 200 }
+  theme dark;
+  bind route: String = "projects";
+  action navigate {
+    // navigation handled by the host
+  }
+  view {
+    Padding(12) {
+      VStack(spacing: 12) {
+        Title("Breadcrumb")
+        Breadcrumb(action: navigate) {
+          Item("Home", target: "home")
+          Item("Projects", target: "projects")
+          Item("Acme")
+        }
+        Caption("Home and Projects are buttons; Acme is the current page.")
+      }
+    }
+  }
+}

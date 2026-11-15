@@ -1,5 +1,12 @@
 use super::*;
 
+/// One `Item(...)` entry inside an `.ame` `Breadcrumb` block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BreadcrumbEntry {
+    pub(crate) label: String,
+    pub(crate) target: Option<String>,
+}
+
 #[derive(Debug, Clone)]
 pub(crate) enum Widget {
     Canvas(String),
@@ -279,6 +286,13 @@ pub(crate) enum Widget {
     Align {
         alignment: CrossAlignment,
         child: Box<Widget>,
+    },
+    /// One entry in a `Breadcrumb(...)` block: a label and an optional
+    /// `target`. Every item except the last must carry a target; the last
+    /// is the current page and renders as plain text.
+    Breadcrumb {
+        action: String,
+        items: Vec<BreadcrumbEntry>,
     },
     Dialog {
         open: Expr,
