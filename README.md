@@ -57,7 +57,7 @@ historical implementation snapshots, not separate product finish lines.
 
 The project direction and versioned cross-language tree contract are recorded
 in [docs/architecture.md](docs/architecture.md). The current JSON Schema is
-[`docs/history/schemas/ame-view-tree-v50.schema.json`](docs/history/schemas/ame-view-tree-v50.schema.json).
+[`schemas/ame-view-tree.schema.json`](schemas/ame-view-tree.schema.json) (v72; versioned snapshots live in `schemas/ame-view-tree-v72.schema.json`).
 JSON host asset responses use the separately versioned
 [`schemas/ame-host-protocol-v9.schema.json`](schemas/ame-host-protocol-v9.schema.json).
 Ame is intended to support fast iteration and production hardening over the
@@ -137,7 +137,9 @@ for a disk write.
 
 The CI workflow is configured to run formatting, all unit/integration/example
 targets, and platform-native checks on Linux, macOS, and Windows for every push
-and pull request. Its hosted result is pending the first push. To run the local checks:
+and pull request. In addition, the canonical `linux` remote runs a post-receive
+hook (`cargo check` → `scripts/check_examples.sh` → Python unittest → `cargo test --lib`);
+`UNIT TEST OK` on that hook is the current green signal for pushes to it. To run the local checks:
 
 ```sh
 cargo fmt --all -- --check
@@ -247,12 +249,12 @@ in `.ame` to place a centered foreground above a full-size base. Use
 `View::overlay_with_dismissal(..., "close")` or
 `Overlay(action: close) { ... }` to invoke a named action from backdrop clicks
 and Escape. Only the foreground receives pointer and keyboard focus; the shared
-v27 tree carries this behavior to other frontends.
+shared tree carries this behavior to other frontends.
 
 For language-neutral actions, set `.action_id("save_document")` on a button or
 `.action_id("sync_changed")` on a `CheckboxView`, or set
 `.change_action_id("query_changed")` / `.submit_action_id("search")` on a text
-field. These names are included in the v27 tree; the host receives
+field. These names travel in the shared tree; the host receives
 `AmeEvent::ActionInvoked { target, action_id, value }`. Text actions serialize
 their value as a JSON string, checkbox actions as a JSON boolean, slider actions
 as a JSON number, and buttons may include an explicit string payload. A Rust,
@@ -288,7 +290,7 @@ responses, and yields typed
 JSONL event records; applications can keep their own process discovery and
 model logic. `asset_image` adds an opaque ID and revision while the Python host
 owns loading and bytes. Raster and SVG builders accept `fit="contain"` (default),
-`fit="cover"`, or `fit="fill"`; Rust, Python, and other hosts serialize the same v50 contract.
+`fit="cover"`, or `fit="fill"`; Rust, Python, and other hosts serialize the same shared tree contract.
 To check the generated tree without
 opening a window, run:
 
