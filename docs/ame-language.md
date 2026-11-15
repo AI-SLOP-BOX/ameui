@@ -1772,7 +1772,10 @@ plain `Status` rows keep their polite default.
 ### Accessibility adaptations
 
 `accessibility { ... }` declares app-level accessibility adaptations that the
-renderer honours. `reduced_motion: true` collapses all explicit UI animations to
+renderer honours. `focus_ring: false` suppresses the built-in focus ring
+painted by the toolkit — hosts embedding Ame as a sub-UI (for example a
+toolbar) typically opt out when they paint their own focus affordance;
+`focus_ring: true` (default) keeps the keyboard focus ring visible. `reduced_motion: true` collapses all explicit UI animations to
 their end states at the next redraw (no intermediate frames, no retained tween state);
 `high_contrast: true` is accepted and forwarded to the host but is not yet wired into
 built-in theme resolution. `layout_motion: true` opts the whole app into REQ-358
@@ -1792,6 +1795,7 @@ accessibility {
   reduced_motion: true
   layout_motion: true
   exit_retention: true
+  focus_ring: true
 }
 ```
 

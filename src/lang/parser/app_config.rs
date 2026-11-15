@@ -99,7 +99,10 @@ impl Parser {
                             "layout_motion" => {
                                 accessibility.layout_motion = self.take_bool("layout_motion")?;
                             }
-                            other => return Err(self.error_here(format!("unknown accessibility option `{other}`; expected `high_contrast`, `reduced_motion`, `exit_retention`, or `layout_motion`"))),
+                            "focus_ring" => {
+                                accessibility.focus_ring = self.take_bool("focus_ring")?;
+                            }
+                            other => return Err(self.error_here(format!("unknown accessibility option `{other}`; expected `high_contrast`, `reduced_motion`, `exit_retention`, `layout_motion`, or `focus_ring`"))),
                         }
                     if self.at_symbol(';') {
                         self.advance();

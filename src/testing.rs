@@ -1296,6 +1296,7 @@ impl<A: App> UiTestHarness<A> {
                 toast.cancel_action,
             );
         }
+        let theme = self.visible_theme();
         let mut scene = vello::Scene::new();
         self.renderer
             .draw_with_assets(
@@ -1303,7 +1304,7 @@ impl<A: App> UiTestHarness<A> {
                 &self.tree,
                 self.viewport,
                 &mut self.state,
-                &self.app.theme(),
+                &theme,
                 1.0,
                 false,
                 &AssetStore::default(),
@@ -1391,6 +1392,16 @@ impl<A: App> UiTestHarness<A> {
         &self,
     ) -> Option<crate::widgets::toast_overlay::NotificationFocusItem> {
         self.renderer.notification_panel_focus_item()
+    }
+
+    /// Theme to paint with — transparent focus ring when the host app opts out of
+    /// the built-in ring (accessibility { focus_ring: false }).
+    pub fn visible_theme(&self) -> crate::theme::Theme {
+        let mut theme = self.app.theme();
+        if !self.app.accessibility_adaptation().focus_ring {
+            theme.focus_ring = vello::peniko::Color::TRANSPARENT;
+        }
+        theme
     }
 
     /// The focused built-in interactive node's identity, if any.
@@ -2563,6 +2574,7 @@ impl<A: App> UiTestHarness<A> {
                 "snapshot dimensions must be positive".into(),
             ));
         }
+        let theme = self.visible_theme();
         let mut scene = vello::Scene::new();
         self.renderer
             .draw_with_assets(
@@ -2570,7 +2582,7 @@ impl<A: App> UiTestHarness<A> {
                 &self.tree,
                 self.viewport,
                 &mut self.state,
-                &self.app.theme(),
+                &theme,
                 self.scale_factor,
                 false,
                 assets,

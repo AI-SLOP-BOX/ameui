@@ -457,7 +457,13 @@ impl<A: App> AmeApplication<A> {
                     let reuse_layout = same_tree
                         && self.last_layout_scale_bits == Some((scale_factor as f32).to_bits())
                         && !self.widgets.has_active_animations();
-                    let theme = self.app.theme();
+                    // Accessibility adaptation: `.ame accessibility { focus_ring: false }`
+                    // substitutes a fully transparent focus ring so paint sites keep their
+                    // call shape while keyboard indications come from the host's own chrome.
+                    let mut theme = self.app.theme();
+                    if !self.app.accessibility_adaptation().focus_ring {
+                        theme.focus_ring = vello::peniko::Color::TRANSPARENT;
+                    }
                     // Host-declared insets plus the OS safe area (iOS notch /
                     // home indicator), re-evaluated per frame so rotation
                     // updates land.

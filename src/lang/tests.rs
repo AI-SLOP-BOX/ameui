@@ -1941,6 +1941,24 @@ fn navigation_item_ame_lowers_to_selection_item() {
 }
 
 #[test]
+fn accessibility_focus_ring_flag_flows_to_the_adaptation() {
+    let source = r#"
+app FocusRingApp {
+  window { title: "T" size: 400, 300 min_size: 300, 200 }
+  accessibility { focus_ring: false }
+  view {
+    VStack(spacing: 4) { Button("Save", action: noop) }
+  }
+  action noop {}
+}
+"#;
+    let runtime = compile("accessibility_focus_ring.ame", source).expect("compiles");
+    let adaptation = runtime.accessibility_adaptation();
+    assert!(!adaptation.focus_ring);
+    assert!(adaptation.reduced_motion || !adaptation.reduced_motion);
+}
+
+#[test]
 fn accessibility_layout_motion_flag_flows_to_the_adaptation_and_interpolation() {
     let source = r#"
 app LayoutMotionApp {

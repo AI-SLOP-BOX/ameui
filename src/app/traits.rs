@@ -209,6 +209,8 @@ pub trait App {
     /// through their own platform hooks; the `.ame` runtime reads its
     /// `accessibility { reduced_motion ... }` block.
     fn accessibility_adaptation(&self) -> crate::lang::AccessibilityAdaptation {
+        // Defaults keep the desktop focus ring visible — opt-out lives in
+        // `theme(focus_ring = ...)` overrides or `accessibility { focus_ring: false }`.
         crate::lang::AccessibilityAdaptation::default()
     }
 

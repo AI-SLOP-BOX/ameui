@@ -95,7 +95,7 @@ pub struct HistoryEntry {
     pub redo_action: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AccessibilityAdaptation {
     pub high_contrast: bool,
     pub reduced_motion: bool,
@@ -107,6 +107,23 @@ pub struct AccessibilityAdaptation {
     /// (paint positions lerp toward the new layout over 200 ms). Rust hosts
     /// use `AmeRuntime::set_layout_motion_interpolation` directly.
     pub layout_motion: bool,
+    /// When false, the inbox global focus ring is painted by `set_focus_ring_visible(false)`
+    /// hosts; .ame apps declare `accessibility { focus_ring: false }` to opt out of
+    /// the default ring paint (e.g. embeddable toolbars presenting their own focus treatment).
+    /// Default remains true — keyboard users must see focus.
+    pub focus_ring: bool,
+}
+
+impl Default for AccessibilityAdaptation {
+    fn default() -> Self {
+        Self {
+            high_contrast: false,
+            reduced_motion: false,
+            exit_retention: false,
+            layout_motion: false,
+            focus_ring: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
