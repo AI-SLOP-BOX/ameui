@@ -1,0 +1,15 @@
+app BackupDiffPreview {
+  window { title: "Backup diff preview" size: 640, 480 min_size: 480, 320 }
+  theme dark;
+  bind old_text: String = "name: ame\nversion: 0.1.0\ndescription: a UI framework";
+  bind new_text: String = "name: ame\nversion: 0.2.0\ndescription: a faster UI framework";
+  bind diff_mode: String = "unified";
+  action preview_done;
+  view {
+    Padding(12) {
+      Title("Compare snapshot")
+      Diff(old_text, new_text, mode: unified)
+      Caption("Rows are resolved from the host-owned bindings; switch to split view by changing the mode here.")
+    }
+  }
+}

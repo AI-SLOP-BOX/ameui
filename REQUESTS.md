@@ -462,6 +462,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI pending push.
 
 
+## 2026-11-15 追加：REQ-046 — Backup diff-preview UI
+
+- ✅ New `examples/backup_diff_preview.ame` — renders `Diff(old_text, new_text, mode: unified)`
+  driven entirely by `.ame` bindings, proving the diff-preview widget works against host-owned
+  snapshot text without any runtime code path changes.
+- ✅ REQ-046 remaining item ("差分プレビュー UI") is now covered by a concrete `.ame` example;
+  paired with `examples/backup_restore_runtime.{ame,rs}` (restore execution) and
+  `examples/ledger_pane.ame` (dedicated paint pane) all three deliverables from that row are in-tree.
+
 ## 2026-11-15 追加：Saved-search Ledger — paint-and-node verification test
 
 - ✅ `widgets::tests::saved_searches_ledger_paint_fills_header_below_and_hits_first_row` —
