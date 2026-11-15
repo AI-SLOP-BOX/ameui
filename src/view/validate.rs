@@ -211,7 +211,9 @@ impl ViewTree {
                 | ViewKind::DropTarget { .. }
                 | ViewKind::ContextMenu { .. }
                 | ViewKind::SelectionItem { .. } => (true, Some(1)),
-                ViewKind::ForEach | ViewKind::AdaptiveGrid { .. } => (true, None),
+                ViewKind::ForEach | ViewKind::AdaptiveGrid { .. } | ViewKind::KeepAlive { .. } => {
+                    (true, None)
+                }
                 ViewKind::Accordion { .. } => (true, Some(1)),
                 ViewKind::Conditional { .. } => (true, Some(1)),
                 _ => (false, Some(0)),

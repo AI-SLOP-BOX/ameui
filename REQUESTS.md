@@ -1594,6 +1594,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `examples/stream_feed.ame` — 実例（host-fed feed → `Async(status)` 分岐切替 → VirtualList に list binding で表示）。`amec check` green。
 - ✅ `docs/ame-language.md` に Future/Stream パターン（binding + Async）がワイヤ・バージョンを増やさず目的を満たすことを明記。専用キーワードは追加しない方針。
 
+## 2026-11-15 追加：REQ-234 — Tabs KeepAlive 画面保持 wiring (ViewTree v76)
+
+- ✅ `Tabs(..., keep_alive: true)` — every child page stays mounted; `selected` binding drives a new additive `keep_alive` container kind (`value.selected: integer`). Hidden pages lay out at zero size and register no focus/hit targets, but the view-state store keeps their identities for the lifetime of the app — caret, scroll, and focused widget state survive tab switches.
+- ✅ `View::KeepAlive { selected, children }` in Rust host API; `ViewKind::KeepAlive { selected: u32 }` on the wire.
+- ✅ Wire additive: schema `ame-view-tree.schema.json` + v76 snapshot adds `keep_alive` (mount, `minItems: 1`); `.ame` `Tabs(keep_alive: true)` lowering emits the container. Canonical bumped to v76 (`CURRENT_VERSION=76`, six adapters v76, fixture `view-tree-v76.json` 40 cases, Python/Go/JS/Swift/Java/Kotlin round-trip tests green).
+- ✅ Docs: `docs/ame-language.md` Tabs keep_alive note, `docs/schema-compatibility.md` v76, `docs/roadmap-status.md` API row, `EXAMPLES`: `examples/tabs_keep_alive.ame` (`amec check` green).
+- ✅ Tests: `lang::tests::keep_alive_tabs_retain_page_state_across_selection_round_trip`, `keep_alive_tabs_flag_round_trips_through_compile`; Python `test_view.py` covers KeepAlive fixture cases.
+- 正直な残件: REQ-233（リスト軽量更新）未対応。REQ-234 完了。
+
 ## 2026-11-15 追加：REQ-233〜235 — 業務リストのキーボード操作連鎖 (keyboard chain 完成)
 
 - ✅ `.ame Table(jobs, key: id, ..., select_action: select_job) { ... }` の行チェーンを完成させた:

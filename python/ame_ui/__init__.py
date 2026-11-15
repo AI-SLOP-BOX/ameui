@@ -17,7 +17,7 @@ import math
 import re
 
 
-TREE_VERSION = 75
+TREE_VERSION = 76
 HOST_PROTOCOL_VERSION = 9
 
 
@@ -552,7 +552,7 @@ def validate_tree(tree: Any) -> None:
 
     ids: set[int] = set()
     paths: set[tuple[Any, ...]] = set()
-    containers = {"v_stack", "h_stack", "center", "overlay", "card", "scroll_view", "for_each", "grid", "virtual_list", "z_stack"}
+    containers = {"v_stack", "h_stack", "center", "overlay", "card", "scroll_view", "for_each", "keep_alive", "grid", "virtual_list", "z_stack"}
     single_child = {"frame", "aligned", "max_width", "layout_limits", "padding", "grid_span", "context_menu", "positioned", "accordion"}
     leaves = {
         "spacer", "text", "title", "caption", "text_sized", "progress_bar", "slider",
@@ -581,7 +581,10 @@ def validate_tree(tree: Any) -> None:
 
     def validate_kind_value(kind: str, value: Any, has_value: bool) -> None:
         no_value = {"v_stack", "h_stack", "center", "card", "spacer", "for_each", "z_stack"}
-        if kind in no_value:
+        if kind == "keep_alive":
+            value = require_mapping(value, {"selected"}, "keep_alive value")
+            safe_dimension(value["selected"], "keep_alive selected")
+        elif kind in no_value:
             if has_value:
                 raise ValueError(f"{kind} does not take a value")
         elif kind == "overlay":
@@ -1019,7 +1022,12 @@ def validate_tree(tree: Any) -> None:
             raise ValueError("overlay requires exactly a base and foreground child")
         if kind == "z_stack" and not children:
             raise ValueError("ZStack requires at least one child")
-        if kind in containers and value is not None and kind not in {"scroll_view", "grid", "virtual_list", "overlay"}:
+        if kind == "keep_alive":
+            if len(children) < 1:
+                raise ValueError("keep_alive requires at least one child")
+            if type(value["selected"]) is not int or not 0 <= value["selected"] < len(children):
+                raise ValueError("keep_alive selected must be an in-range index")
+        if kind in containers and value is not None and kind not in {"scroll_view", "grid", "virtual_list", "overlay", "keep_alive"}:
             raise ValueError(f"{kind} does not take a value")
         if kind == "text_area":
             require_mapping(value, {"value", "placeholder", "height", "change_action_id", "submit_action_id"} - {"change_action_id", "submit_action_id"} | (set(value) & {"change_action_id", "submit_action_id"}), "text area value")

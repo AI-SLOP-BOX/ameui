@@ -7,7 +7,7 @@ version.
 
 ## Current pre-1.0 policy
 
-- View tree **v75 is the only version accepted by the current runtime**. v75 is additive over v74: the v74 surface is carried unchanged. v74 added the optional `reading_order` integer on accessibility properties (explicit reading order for assistive-technology traversal). v75 adds `debounce_ms?: integer` to the TextField value object so hosts can coalesce rapid keystrokes into a single action dispatch.
+- View tree **v76 is the only version accepted by the current runtime**. v76 is additive over v74: the v74 surface is carried unchanged. v74 added the optional `reading_order` integer on accessibility properties (explicit reading order for assistive-technology traversal). v76 adds `debounce_ms?: integer` to the TextField value object so hosts can coalesce rapid keystrokes into a single action dispatch, and the `keep_alive` container kind that mounts every child while displaying the `selected` slot only — hidden children stay in the tree so the view-state store keeps their state across tab switches (REQ-234).
 - v72 remains in-tree for reference; it is not accepted by the current runtime.
 - The v1-v72 schema files are historical records of development and live in `schemas/ame-view-tree-v72.schema.json` or
   `docs/history/schemas/`. They are not supported input formats, and no automatic migration from them is provided.
@@ -17,21 +17,26 @@ version.
 - Old schema files stay in the repository for review and history; their
   presence does not imply compatibility.
 
-## View tree v73 to v75
+## View tree v73 to v76 (carrying through v75)
 
-The v75 bump keeps the v74 surface untouched: `reading_order` on accessibility properties
-from v74 is carried forward verbatim. It adds exactly one additive nullable member to the
-`text_field` value object:
+The v75 bump kept the v74 surface untouched: `reading_order` on accessibility properties
+from v74 is carried forward verbatim. The v76 bump adds two additive members and one new
+container kind:
 
 - `text_field` value gains the optional `debounce_ms?: integer` (0–5000). It is the host's
   declared quiet window for the bound action: the runtime dispatches the action at most once
   per quiet period, even when the field value changes every keystroke. The `.ame` TextField
-  additionally accepts `debounce_ms: N` in its options list (bounded 0–5000).
-- No required fields added or removed; no kind added or removed; no structure moved.
+  additionally accepts `debounce_ms: N` in its options list (bounded 0–5000). (Landed at v75;
+  kept in v76.)
+- The `keep_alive` kind mounts every child; `value.selected` (integer) picks the visible child
+  index. Hidden children are painted with zero-size bounds and register no interaction targets,
+  but stay in the tree so the view-state store retains their identity and state across selection
+  changes. `.ame` exposes it as `Tabs(binding, action: action, keep_alive: true) { ... }` (REQ-234).
+- No required fields added or removed; one additive kind; no structure moved.
 
-Pre-v75 readers reject unknown fields (`deny_unknown_fields`), so this bump is breaking for
-pre-1.0 consumers. The v73→v75 migration renamed the fixture file to `view-tree-v75.json`
-with every case bumped to 75.
+Pre-v76 readers reject unknown fields and kinds (`deny_unknown_fields`), so this bump is breaking
+for pre-1.0 consumers. The v74 → v75 → v76 migrations renamed the fixture file to
+`view-tree-v76.json` with every case bumped to 76.
 
 ## View tree v72 to v73
 

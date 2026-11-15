@@ -518,6 +518,7 @@ pub(super) fn lower_pickers(
         Widget::Tabs {
             binding,
             action,
+            keep_alive,
             tabs,
         } => {
             let Some(Value::String(selected)) = states.get(binding) else {
@@ -541,20 +542,50 @@ pub(super) fn lower_pickers(
                     }))
                 })
                 .collect::<Result<Vec<_>, String>>()?;
-            View::Stack {
-                axis: StackAxis::Vertical,
-                spacing: 12,
-                children: vec![
-                    View::Stack {
-                        axis: StackAxis::Horizontal,
-                        spacing: 6,
-                        children: buttons,
-                    },
-                    View::ForEach(vec![(
-                        StableKey::String(selected.clone()),
-                        lower_widget(&active.content, states, components, component_stack)?,
-                    )]),
-                ],
+            if *keep_alive {
+                // All pages stay mounted at their declaration slots; identity of
+                // each page is slot-stable, so the view-state store retains
+                // per-page state (text caret, scroll, counters, ...) across
+                // selection changes (REQ-234). `active` is the selected tab.
+                let children: Vec<View> = tabs
+                    .iter()
+                    .map(|tab| lower_widget(&tab.content, states, components, component_stack))
+                    .collect::<Result<Vec<_>, String>>()?;
+                let selected_index = tabs
+                    .iter()
+                    .position(|tab| &tab.id == selected)
+                    .expect("active tab was validated above");
+                View::Stack {
+                    axis: StackAxis::Vertical,
+                    spacing: 12,
+                    children: vec![
+                        View::Stack {
+                            axis: StackAxis::Horizontal,
+                            spacing: 6,
+                            children: buttons,
+                        },
+                        View::KeepAlive {
+                            selected: selected_index as u32,
+                            children,
+                        },
+                    ],
+                }
+            } else {
+                View::Stack {
+                    axis: StackAxis::Vertical,
+                    spacing: 12,
+                    children: vec![
+                        View::Stack {
+                            axis: StackAxis::Horizontal,
+                            spacing: 6,
+                            children: buttons,
+                        },
+                        View::ForEach(vec![(
+                            StableKey::String(selected.clone()),
+                            lower_widget(&active.content, states, components, component_stack)?,
+                        )]),
+                    ],
+                }
             }
         }
 

@@ -165,6 +165,13 @@ pub enum View {
         name: String,
         child: Box<View>,
     },
+    /// Renders all children but displays only the selected one (REQ-234).
+    /// Hidden children stay mounted so the view-state store retains their
+    /// state across selection changes — this is how `.ame Tabs(keep_alive: true)` works.
+    KeepAlive {
+        selected: u32,
+        children: Vec<View>,
+    },
     /// Applies a declarative material treatment to the wrapped subtree.
     /// Effects render around and over the child; unsupported parameter
     /// combinations fail tree validation instead of silently doing nothing.

@@ -61,7 +61,7 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         // Responsive branches are alternatives, not simultaneous children.
         // Reserve the largest branch weight so changing width does not leave
         // a selected branch's Grow without the height it was declared to use.
-        ViewKind::Responsive { .. } => node
+        ViewKind::Responsive { .. } | ViewKind::KeepAlive { .. } => node
             .children
             .iter()
             .map(vertical_flex_grow_weight)
@@ -184,6 +184,16 @@ impl WidgetRenderer {
         mut parent_y: f32,
         canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<(), String> {
+        // Nodes with zero layout size paint nothing and register no hit/focus
+        // targets (hidden KeepAlive / Responsive branches stay mounted but hidden).
+        if let Some(layout_node) = self.layout_nodes.get(&node.id).copied() {
+            match layout.layout(layout_node) {
+                Ok(box_bounds) if box_bounds.size.width <= 0.0 || box_bounds.size.height <= 0.0 => {
+                    return Ok(());
+                }
+                _ => {}
+            }
+        }
         // REQ-358 layout-move interpolation. The node paints at an eased
         // position between its laid-out back pinned position and where it
         // drew last frame. Layout stays final; only paint shifts.
@@ -658,6 +668,11 @@ impl WidgetRenderer {
         // same viewport-space origin.
         let x = parent_x + bounds.location.x;
         let y = parent_y + bounds.location.y;
+        // Nodes with zero layout size paint nothing and register no hit/focus
+        // targets (hidden KeepAlive / Responsive branches are mounted but hidden).
+        if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
+            return Ok(());
+        }
         if self.inspector_enabled || self.accessibility_enabled {
             let (clip_left, clip_top, clip_right, clip_bottom) = self.active_clips.iter().fold(
                 (x, y, x + bounds.size.width, y + bounds.size.height),
@@ -819,6 +834,7 @@ impl WidgetRenderer {
             | ViewKind::Padding { .. }
             | ViewKind::Opacity { .. }
             | ViewKind::Cursor { .. }
+            | ViewKind::KeepAlive { .. }
             | ViewKind::Offset { .. }
             | ViewKind::Scale { .. }
             | ViewKind::Magnify { .. }

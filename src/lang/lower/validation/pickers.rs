@@ -311,6 +311,7 @@ pub(super) fn validate_pickers(
         Widget::Tabs {
             binding,
             action,
+            keep_alive: _,
             tabs,
         } => {
             validate_control_value_path(binding, AmeType::String, "Tabs", state_types, bindings)?;

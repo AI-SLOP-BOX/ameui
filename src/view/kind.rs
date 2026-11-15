@@ -135,9 +135,13 @@ pub enum ViewKind {
     },
     /// Marks the subtree as inside a named custom cursor region: hosts point
     /// at a registered cursor by name and the native window installs it while
-    /// the pointer is over this node. Wire-additive since v75.
+    /// the pointer is over this node. Wire-additive since v76.
     Cursor {
         name: String,
+    },
+    /// Displays exactly one of its children; hidden children stay mounted so the view-state store retains their state (REQ-234). Wire-additive since v76.
+    KeepAlive {
+        selected: u32,
     },
     Material {
         spec: MaterialSpec,

@@ -394,6 +394,29 @@ pub(crate) fn build_node(
                 )?],
             )
         }
+        View::KeepAlive { selected, children } => {
+            if children.is_empty() {
+                return Err(ViewBuildError::InvalidTree(
+                    "keep-alive container requires at least one child".to_owned(),
+                ));
+            }
+            if (selected as usize) >= children.len() {
+                return Err(ViewBuildError::InvalidTree(format!(
+                    "keep-alive selected index {selected} out of range ({} children)",
+                    children.len()
+                )));
+            }
+            (
+                ViewKind::KeepAlive { selected },
+                children
+                    .into_iter()
+                    .enumerate()
+                    .map(|(slot, child)| {
+                        build_node(child, next_id, actions, &identity.child_slot(slot as u32))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+            )
+        }
         View::Cursor { name, child } => {
             if name.is_empty()
                 || name.chars().count() > 64

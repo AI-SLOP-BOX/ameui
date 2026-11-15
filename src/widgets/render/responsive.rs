@@ -111,6 +111,34 @@ impl WidgetRenderer {
                 spec.max_item_width.map(|value| value as f32),
             )?;
         }
+        if let ViewKind::KeepAlive { selected } = node.kind {
+            let keep_layout = *self
+                .layout_nodes
+                .get(&node.id)
+                .ok_or_else(|| "missing KeepAlive layout node".to_owned())?;
+            for (index, child) in node.children.iter().enumerate() {
+                let child_layout = *self
+                    .layout_nodes
+                    .get(&child.id)
+                    .ok_or_else(|| "missing KeepAlive branch layout node".to_owned())?;
+                let display = if index == selected as usize {
+                    taffy::style::Display::Flex
+                } else {
+                    taffy::style::Display::None
+                };
+                changed |= layout.set_display(child_layout, display)?;
+            }
+            if let Some(child) = node.children.get(selected as usize)
+                && let Some(child_layout) = self.layout_nodes.get(&child.id).copied()
+            {
+                let branch_height = layout.layout(child_layout)?.size.height;
+                if branch_height.is_finite() && branch_height > 0.0 {
+                    // Hidden branches stay retained for stable identity; only the
+                    // selected branch should determine the row's height.
+                    changed |= layout.set_fixed_height(keep_layout, branch_height)?;
+                }
+            }
+        }
         if let ViewKind::Responsive {
             breakpoint,
             regular_breakpoint,

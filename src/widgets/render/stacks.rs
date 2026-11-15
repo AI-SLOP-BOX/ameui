@@ -76,6 +76,7 @@ impl WidgetRenderer {
             | ViewKind::ContextMenu { .. }
             | ViewKind::SelectionItem { .. }
             | ViewKind::ForEach
+            | ViewKind::KeepAlive { .. }
             | ViewKind::Conditional { .. } => {
                 if !self.preserve_interaction_metadata {
                     match &node.kind {

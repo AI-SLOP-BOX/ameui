@@ -3308,3 +3308,71 @@ fn stream_feed_example_compiles_and_renders_the_host_fed_feed() {
     assert!(json.contains("lint passed"));
     assert!(!json.contains("Subscribing…"));
 }
+
+#[test]
+fn keep_alive_tabs_retain_page_state_across_selection_round_trip() {
+    let source = include_str!("../../examples/tabs_keep_alive.ame");
+    let mut runtime = compile("tabs_keep_alive.ame", source).expect("example compiles");
+    let before = runtime.view_tree().expect("builds");
+    let field_id = |tree: &crate::view::ViewTree| {
+        fn find(node: &crate::view::ViewNode) -> Option<u64> {
+            if let crate::view::ViewKind::TextField { .. } = &node.kind {
+                return Some(node.id.0);
+            }
+            node.children.iter().find_map(find)
+        }
+        find(&tree.root)
+    };
+    let first_id = field_id(&before).expect("first page mounted");
+    // Switch to second tab; the first page is unmounted in the view but stays
+    // mounted as a hidden KeepAlive branch — its node identity must be slot-stable.
+    runtime
+        .set_binding("section", Value::String("second".to_owned()))
+        .expect("tab bind");
+    let second = runtime.view_tree().expect("second page builds");
+    assert_eq!(
+        field_id(&second),
+        Some(first_id),
+        "keep_alive: TextField node must stay mounted (retained) on the second tab, not replaced"
+    );
+    runtime
+        .set_binding("section", Value::String("first".to_owned()))
+        .expect("tab bind");
+    let restored = runtime.view_tree().expect("first page rebuilt");
+    assert_eq!(
+        field_id(&restored),
+        Some(first_id),
+        "keep_alive: TextField node id must be slot-stable across tab round trip"
+    );
+}
+
+#[test]
+fn keep_alive_tabs_flag_round_trips_through_compile() {
+    let source = r#"
+app KeepAliveFlagProbe {
+  window { title: "Probe" size: 640, 480 min_size: 400, 300 }
+  theme dark;
+  bind section: String = "a";
+  action section_changed;
+  view {
+    Tabs(section, action: section_changed, keep_alive: true) {
+      Tab("a", "A") { Text("A") }
+      Tab("b", "B") { Text("B") }
+    }
+  }
+}
+"#;
+    let runtime = compile("keep_alive_flag.ame", source).expect("keep_alive parses and lowers");
+    let tree = runtime.view_tree().expect("tree builds");
+    fn has_kind(node: &crate::view::ViewNode, want: &str) -> bool {
+        let kind = serde_json::to_value(&node.kind).unwrap();
+        if kind["type"] == want {
+            return true;
+        }
+        node.children.iter().any(|child| has_kind(child, want))
+    }
+    assert!(
+        has_kind(&tree.root, "keep_alive"),
+        "lowering must emit KeepAlive for keep_alive: true"
+    );
+}

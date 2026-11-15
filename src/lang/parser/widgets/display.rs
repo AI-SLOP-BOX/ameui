@@ -262,6 +262,13 @@ impl Parser {
                 self.expect_keyword("action")?;
                 self.expect_symbol(':')?;
                 let action = self.take_ident("tab selection action")?;
+                let mut keep_alive = false;
+                if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("keep_alive")?;
+                    self.expect_symbol(':')?;
+                    keep_alive = self.take_bool("keep_alive")?;
+                }
                 self.expect_symbol(')')?;
                 self.expect_symbol('{')?;
                 let mut tabs = Vec::new();
@@ -306,6 +313,7 @@ impl Parser {
                 Ok(Widget::Tabs {
                     binding,
                     action,
+                    keep_alive,
                     tabs,
                 })
             }

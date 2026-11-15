@@ -1,0 +1,36 @@
+// REQ-234 — keep-alive tabs: every page stays mounted, identity is slot-stable,
+// so per-page state (text caret, scroll, counters) survives switching tabs.
+app TabsKeepAlive {
+  window { title: "Keep-alive tabs" size: 720, 420 min_size: 480, 320 }
+  theme dark;
+
+  bind section: String = "first";
+  bind query: String = "";
+  bind counter: Int = 0;
+  action section_changed;
+  action query_changed;
+  action bump;
+
+  view {
+    Padding(16) {
+      VStack(spacing: 12) {
+        Tabs(section, action: section_changed, keep_alive: true) {
+          Tab("first", "First") {
+            VStack(spacing: 8) {
+              Title("First tab")
+              TextField(query, "Type into me", action: query_changed)
+              Text("Query: {query}")
+            }
+          }
+          Tab("second", "Second") {
+            VStack(spacing: 8) {
+              Title("Second tab")
+              Text("Counter: {counter}")
+              Button("Bump", action: bump)
+            }
+          }
+        }
+      }
+    }
+  }
+}

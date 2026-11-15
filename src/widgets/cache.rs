@@ -194,6 +194,7 @@ pub(crate) fn collect_cacheable_scene_paths(
                 | ViewKind::LayoutLimits { .. }
                 | ViewKind::Padding { .. }
                 | ViewKind::ForEach
+                | ViewKind::KeepAlive { .. }
                 | ViewKind::Conditional { .. }
         );
         let children = if matches!(

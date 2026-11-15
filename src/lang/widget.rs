@@ -467,6 +467,7 @@ pub(crate) enum Widget {
     Tabs {
         binding: String,
         action: String,
+        keep_alive: bool,
         tabs: Vec<TabItem>,
     },
     Button {

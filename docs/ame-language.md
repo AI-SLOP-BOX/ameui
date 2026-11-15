@@ -1040,6 +1040,15 @@ can opt into key bindings through `App::on_shortcut`.
   letters, digits, `_`, or `-`. Inactive pages leave the tree and their
   transient widget state is discarded, matching the runtime's normal removal
   policy.
+  `Tabs(selection, action: selection_changed, keep_alive: true) { ... }`
+  keeps every page mounted while only the bound page is painted and interactive.
+  Hidden pages are laid out at zero size and register no focus or hit test, so
+  they cost neither input handling nor raster time — but the view-state store keeps
+  their identities (and transitively every descendant widget's remembered state,
+  such as caret position, scroll, and focus) for the lifetime of the app. This is
+  how business-class screens keep their tabs alive. `keep_alive:` defaults to
+  `false`, which preserves the unmount-on-switch behavior described above.
+  See `examples/tabs_keep_alive.ame`.
   `Image(data_uri, width, height)` displays a bounded
   PNG, JPEG, WebP, or GIF base64 data URI using cover fitting. GIF data URIs
   with multiple frames play automatically; PNG/APNG and animated WebP still
