@@ -1,3 +1,102 @@
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn custom_cursor_spec_validates_dimensions_bytes_and_hotspot() {
+        let valid = CustomCursorSpec {
+            name: "pencil".to_owned(),
+            rgba: vec![255; 16 * 16 * 4],
+            width: 16,
+            height: 16,
+            hotspot_x: 0,
+            hotspot_y: 15,
+        };
+        valid.validate().expect("valid spec passes");
+
+        // Wrong rgba length
+        let mut bad = valid.clone();
+        bad.rgba = vec![0; 10];
+        assert!(bad.validate().is_err());
+        // Zero-dimensions
+        let mut bad = valid.clone();
+        bad.width = 0;
+        assert!(bad.validate().is_err());
+        // Hotspot out of bounds
+        let mut bad = valid.clone();
+        bad.hotspot_x = 16;
+        assert!(bad.validate().is_err());
+        // Name must fit charset
+        let mut bad = valid.clone();
+        bad.name = "bad name!".to_owned();
+        assert!(bad.validate().is_err());
+        // Duplicate names matter to the registry, not the spec; test a long name
+        let mut bad = valid.clone();
+        bad.name = "a".repeat(65);
+        assert!(bad.validate().is_err());
+    }
+}
+
+/// Name and pixel data for a host-registered custom cursor./// Name and pixel data for a host-registered custom cursor. The host has no
+/// filesystem or platform image dependencies here; it is expected to supply
+/// RGBA bytes it already holds (embedded assets, generated glyphs).
+#[derive(Debug, Clone)]
+pub struct CustomCursorSpec {
+    pub name: String,
+    pub rgba: Vec<u8>,
+    pub width: u16,
+    pub height: u16,
+    pub hotspot_x: u16,
+    pub hotspot_y: u16,
+}
+
+impl CustomCursorSpec {
+    pub const MAX_DIMENSION: u16 = 2048;
+
+    /// Validates the spec in the same order winit will reject it, so headless
+    /// tests can pin the contract without creating an event loop.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.name.is_empty()
+            || self.name.chars().count() > 64
+            || !self
+                .name
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        {
+            return Err(format!(
+                "custom cursor name `{}` must be 1-64 chars of [a-zA-Z0-9_-]",
+                self.name.chars().take(32).collect::<String>()
+            ));
+        }
+        if self.width == 0 || self.height == 0 {
+            return Err(format!("custom cursor `{}` has zero dimensions", self.name));
+        }
+        if self.width > Self::MAX_DIMENSION || self.height > Self::MAX_DIMENSION {
+            return Err(format!(
+                "custom cursor `{}` exceeds {}x{}",
+                self.name,
+                Self::MAX_DIMENSION,
+                Self::MAX_DIMENSION
+            ));
+        }
+        let expected = usize::from(self.width) * usize::from(self.height) * 4;
+        if self.rgba.len() != expected {
+            return Err(format!(
+                "custom cursor `{}` expects {} rgba bytes, got {}",
+                self.name,
+                expected,
+                self.rgba.len()
+            ));
+        }
+        if self.hotspot_x >= self.width || self.hotspot_y >= self.height {
+            return Err(format!(
+                "custom cursor `{}` hotspot ({}, {}) is outside {}x{}",
+                self.name, self.hotspot_x, self.hotspot_y, self.width, self.height
+            ));
+        }
+        Ok(())
+    }
+}
 /// Initial native window settings for an Ame application.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WindowConfig {
@@ -16,6 +115,9 @@ pub struct WindowConfig {
     pub transparent: bool,
     /// Request that the window remain above normal windows. The OS may ignore it.
     pub always_on_top: bool,
+    /// Name of a registered custom cursor (`AmeApplication::register_custom_cursor`)
+    /// to use as the default pointer cursor for this window. `None` keeps the OS default.
+    pub default_cursor: Option<String>,
 }
 
 /// A native placement preset for a runtime window configuration.
@@ -220,6 +322,7 @@ impl Default for WindowConfig {
             titlebar_hidden: false,
             transparent: false,
             always_on_top: false,
+            default_cursor: None,
         }
     }
 }

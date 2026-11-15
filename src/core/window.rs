@@ -1,9 +1,8 @@
 #![allow(clippy::items_after_test_module)]
 
-#[cfg(target_os = "android")]
-use std::collections::HashMap;
 use std::{
     borrow::Cow,
+    collections::HashMap,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -195,6 +194,12 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) canvas_only_redraw: bool,
     pub(crate) event_entry_instant: Instant,
     pub(crate) pending_input_releases: PendingInputReleaseStats,
+    /// Pending custom cursor registrations: (name, rgba, width, height,
+    /// hotspot_x, hotspot_y). Created on the event loop once a window exists.
+    pub(crate) pending_custom_cursors: Vec<(String, Vec<u8>, u16, u16, u16, u16)>,
+    /// Custom cursors created from `pending_custom_cursors`, keyed by name.
+    pub(crate) custom_cursors: HashMap<String, winit::window::CustomCursor>,
+    /// Active named cursor: (name, Cursor to apply before the window paints).
     pub(crate) frame_index: u64,
     pub(crate) last_presented_frame: Option<Instant>,
     pub(crate) last_frame_metrics: Option<FrameMetrics>,

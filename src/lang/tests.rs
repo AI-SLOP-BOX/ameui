@@ -2887,3 +2887,22 @@ app ReorderableMarkers {
     assert!(narrowed.contains("Marker 6"));
     assert!(!narrowed.contains("Marker 7"));
 }
+
+#[test]
+fn ame_window_cursor_flows_to_window_config_default_cursor() {
+    let source = r#"
+app CursorDemo {
+  window { title: "Cursor" size: 640, 480 min_size: 400, 300 cursor: "pencil" }
+  view { Text("probe") }
+}
+"#;
+    let runtime = compile("cursor_demo.ame", source).expect("compiles");
+    assert_eq!(runtime.window.default_cursor.as_deref(), Some("pencil"));
+    let source = r#"
+app CursorInvalid {
+  window { title: "Cursor" size: 640, 480 min_size: 400, 300 cursor: "bad name!" }
+  view { Text("probe") }
+}
+"#;
+    assert!(compile("cursor_invalid.ame", source).is_err());
+}

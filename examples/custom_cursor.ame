@@ -1,0 +1,11 @@
+app CustomCursorDemo {
+  window { title: "Custom cursor" size: 480, 360 min_size: 320, 240 cursor: "pencil" }
+  theme dark;
+  view {
+    VStack(spacing: 12) {
+      Title("Custom cursor demo")
+      Caption("The window registers a host-provided pencil cursor image at startup; `cursor: \"pencil\"` declares it as the window default.")
+      Text("The host registers the cursor image through the App trait's custom_cursors() hook — the .ame references it by name.")
+    }
+  }
+}

@@ -79,6 +79,15 @@ pub trait App {
     /// Handle a command selected from the native menu bar.
     fn on_native_menu_action(&mut self, _id: &str) {}
 
+    /// Custom cursor images to create before the first window paints. Hosts
+    /// supply RGBA pixel data directly — no filesystem or platform image
+    /// dependency. Names referenced here (`window { cursor: "name" }` in
+    /// `.ame`) are resolved at window creation; undeclared references are
+    /// logged and ignored.
+    fn custom_cursors(&self) -> Vec<crate::app::CustomCursorSpec> {
+        Vec::new()
+    }
+
     /// Configure an optional desktop system-tray icon. The icon is built on
     /// the native event-loop thread and remains alive until the application
     /// exits. Linux availability depends on a StatusNotifier-compatible host.

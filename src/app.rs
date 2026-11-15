@@ -41,6 +41,9 @@ pub use config::{
     NativeMenu, NativeMenuItem, SystemTrayConfig, TrayMenuItem, Viewport, WindowConfig,
     WindowPlacement, WindowRuntimeConfig,
 };
+
+#[doc(inline)]
+pub use config::CustomCursorSpec;
 pub use traits::{App, CanvasSlotDispatch, ClosureCanvasDispatch};
 
 /// Thread-safe sender for messages delivered to an app on Ame's native event

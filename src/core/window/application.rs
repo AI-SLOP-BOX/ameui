@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashMap;
 
 #[derive(Default)]
 pub(crate) struct PointerDispatchProfile {
@@ -58,6 +59,35 @@ impl<A: App> AmeApplication<A> {
         widgets.set_font_family(app.font_family());
         widgets.set_font_profile(app.font_profile());
         widgets.set_full_bleed(app.full_bleed_layout());
+        let mut seen_cursor_names = std::collections::HashSet::new();
+        let pending_custom_cursors = app
+            .custom_cursors()
+            .into_iter()
+            .filter_map(|spec| match spec.validate() {
+                Ok(()) => {
+                    if !seen_cursor_names.insert(spec.name.clone()) {
+                        eprintln!(
+                            "Ame UI ignored duplicate custom cursor registration `{}`; the first entry wins",
+                            spec.name
+                        );
+                        None
+                    } else {
+                        Some((
+                            spec.name,
+                            spec.rgba,
+                            spec.width,
+                            spec.height,
+                            spec.hotspot_x,
+                            spec.hotspot_y,
+                        ))
+                    }
+                }
+                Err(error) => {
+                    eprintln!("Ame UI ignored an invalid custom cursor registration: {error}");
+                    None
+                }
+            })
+            .collect();
         Self {
             context: RenderContext::new(),
             window: None,
@@ -110,6 +140,8 @@ impl<A: App> AmeApplication<A> {
             canvas_only_redraw: false,
             event_entry_instant: Instant::now(),
             pending_input_releases: Default::default(),
+            pending_custom_cursors,
+            custom_cursors: HashMap::new(),
             frame_index: 0,
             last_presented_frame: None,
             last_frame_metrics: None,
@@ -261,6 +293,39 @@ impl<A: App> AmeApplication<A> {
         }
     }
 
+    /// Creates any CustomCursorSource registrations recorded before the
+    /// first window existed. Idempotent: already-created cursors stay cached.
+    pub(crate) fn create_custom_cursors(&mut self, event_loop: &ActiveEventLoop) {
+        let pending = std::mem::take(&mut self.pending_custom_cursors);
+        for (name, rgba, width, height, hotspot_x, hotspot_y) in pending {
+            match winit::window::CustomCursor::from_rgba(rgba, width, height, hotspot_x, hotspot_y)
+            {
+                Ok(source) => {
+                    self.custom_cursors
+                        .insert(name, event_loop.create_custom_cursor(source));
+                }
+                Err(error) => {
+                    eprintln!("Ame UI could not create custom cursor `{name}`: {error}");
+                }
+            }
+        }
+    }
+
+    /// Applies a named registered cursor to the active window. Returns an
+    /// error instead of panicking when the name is unknown.
+    pub(crate) fn set_named_cursor(&mut self, name: &str) -> Result<(), String> {
+        let Some(cursor) = self.custom_cursors.get(name) else {
+            return Err(format!(
+                "custom cursor `{name}` was not registered or failed to create"
+            ));
+        };
+        let Some(window) = self.window.as_ref() else {
+            return Ok(());
+        };
+        window.set_cursor(winit::window::Cursor::Custom(cursor.clone()));
+        Ok(())
+    }
+
     pub(crate) fn initialize(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
         if self.window.is_some() {
             return Ok(());
@@ -317,6 +382,12 @@ impl<A: App> AmeApplication<A> {
             width: (f64::from(size.width) / scale_factor).round() as u32,
             height: (f64::from(size.height) / scale_factor).round() as u32,
         });
+        self.create_custom_cursors(event_loop);
+        if let Some(name) = config.default_cursor.as_deref()
+            && let Err(error) = self.set_named_cursor(name)
+        {
+            eprintln!("Ame UI: window cursor setting could not be applied: {error}");
+        }
         let surface = pollster::block_on(self.context.create_surface(
             window.clone(),
             size.width.max(1),

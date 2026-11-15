@@ -283,6 +283,7 @@ impl Parser {
         let mut titlebar_hidden = None;
         let mut transparent = None;
         let mut always_on_top = None;
+        let mut default_cursor: Option<String> = None;
         while !self.at_symbol('}') {
             let (line, column) = self.location();
             let field = self.take_ident("window setting")?;
@@ -317,10 +318,25 @@ impl Parser {
                 "transparent" if transparent.is_none() => {
                     transparent = Some(self.take_bool("transparent")?);
                 }
+                "cursor" if default_cursor.is_none() => {
+                    let name = self.take_string("default cursor name")?;
+                    if name.is_empty()
+                        || name.chars().count() > 64
+                        || !name
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                    {
+                        return Err(self.error_here(format!(
+                            "default cursor name `{name}` must be 1-64 chars of [a-zA-Z0-9_-]"
+                        )));
+                    }
+                    default_cursor = Some(name);
+                }
                 "always_on_top" if always_on_top.is_none() => {
                     always_on_top = Some(self.take_bool("always_on_top")?);
                 }
-                "title" | "size" | "min_size" | "titlebar" | "transparent" | "always_on_top" => {
+                "title" | "size" | "min_size" | "titlebar" | "transparent" | "always_on_top"
+                | "cursor" => {
                     return Err(self.error_at(
                         line,
                         column,
@@ -365,6 +381,7 @@ impl Parser {
             titlebar_hidden: titlebar_hidden.unwrap_or(false),
             transparent: transparent.unwrap_or(false),
             always_on_top: always_on_top.unwrap_or(false),
+            default_cursor,
         })
     }
 

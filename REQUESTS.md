@@ -1494,6 +1494,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Note: schema `ame-view-tree-v71` is updated **additively**: `item_width` becomes `integer | null` and `variable_width?: boolean` is added — no version bump required.
 - Known gaps: no velocity preservation across windowed re-insert (REQ-356 dependency).
 
+## 2026-11-15 追加：REQ-049 residual — カスタムカーソル登録と DSL 接続
+
+- ✅ `AmeApplication` registries built from the host's `App::custom_cursors()` hook: `CustomCursorSpec { name, rgba, width, height, hotspot_x, hotspot_y }` with full `validate()` (name charset, zero/oversize dimensions ≤2048, exact rgba byte length, hotspot in-bounds); duplicate names log and the first wins.
+- ✅ `AmeApplication::create_custom_cursors` runs at window creation; `.ame window { ..., cursor: "pencil" }` parses into `WindowConfig::default_cursor` (charset validated at parse), and the window pump applies the named cursor at startup.
+- ✅ Host example: `examples/custom_cursor.ame` (`window { cursor: "pencil" }`) + `examples/custom_cursor.rs` implementing `custom_cursors()` with a procedural 16×16 pencil glyph (no filesystem/platform image dependency). `amec check examples/custom_cursor.ame` green.
+- ✅ Tests: `app::config::tests::custom_cursor_spec_validates_dimensions_bytes_and_hotspot`（dims/bytes/hotspot/charset）、`lang::tests::ame_window_cursor_flows_to_window_config_default_cursor`（`.ame` から WindowConfig への往復）。
+- 正直な残件: per-widget/element cursor naming (`Button(...){ cursor: "crosshair" }` 相当) と runtime 中の `set_named_cursor` 呼び出し元の wiring は別残件。Window default + host registration is the connected contract.
+
 ## 2026-11-15 追加：REQ-356 — Spring Motion API の受け入れ条件を全て検証・担保
 
 - ✅ 契約: `ame_ui::motion::spring::{Spring, SpringState, SpringDriver}`（velocity を carry する spring）— 既存。`.ame` の `.animate(duration_ms: N, easing: spring_physics(stiffness, damping, mass_milli))` に対応し `examples/spring_physics_motion.ame` で実証。`Easing::Spring`（有限時間曲線）・スクロール専用物理と区別されている。

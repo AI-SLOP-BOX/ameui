@@ -109,10 +109,14 @@ after startup does not yet relabel the OS menu.
 ```text
 program       = "app" identifier "{" declaration* "}"
 declaration   = window | theme | enum | const | state | binding | record | translations | component | view | action | shortcut | menu
-window        = "window" "{" title size min-size "}"
+window        = "window" "{" title size min-size option* "}"
 title         = "title" ":" string
 size          = "size" ":" integer "," integer
 min-size      = "min_size" ":" integer "," integer
+option        = "titlebar" ":" "hidden" | "titlebar" ":" "visible"
+              | "transparent" ":" bool
+              | "always_on_top" ":" bool
+              | "cursor" ":" string   // name of a host-registered custom cursor
 theme         = "theme" (("light" | "dark") ";" | "{" theme-token* "}")
 theme-token   = identifier ":" (number | string | ("light" | "dark")) ";"
 enum          = "enum" identifier "{" identifier ("," identifier)* [","] "}"
@@ -1722,7 +1726,12 @@ limited to 32,768 nodes. UI actions remain the place for state changes.
 ### Desktop window presentation
 
 `window` accepts optional `titlebar: hidden|visible`, `transparent: true|false`,
-and `always_on_top: true|false` settings. They are initial native-window hints;
+and `always_on_top: true|false` settings, and `cursor: "name"` — the name of a
+custom cursor registered by the host via `App::custom_cursors()`. The window
+creates the winit custom cursor at startup from the same name; undeclared
+references are logged and fall back to the OS default cursor. The DSL does not
+decode image files — the host supplies RGBA bytes, mirroring the AssetImage
+philosophy. They are initial native-window hints;
 the operating system may constrain transparency or topmost behavior. Hiding the
 titlebar removes native decorations, so the application must provide its own
 window controls and a window-drag region. It does not provide macOS full-size
