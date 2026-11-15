@@ -595,16 +595,28 @@ impl<A: App> AmeApplication<A> {
                 key,
                 pressed: true,
                 repeat: false,
+                modifiers,
                 ..
             } if !self.ime_composing
                 && !self.widgets.has_text_focus()
                 && !self.widgets.palette_focused()
                 && !self.widgets.context_menu_open()
                 && self.widgets.notification_center_is_open()
-                && (key == "Named(ArrowLeft)" || key == "Named(ArrowRight)") =>
+                && matches!(
+                    key.as_str(),
+                    "Named(ArrowLeft)"
+                        | "Named(ArrowRight)"
+                        | "Named(ArrowUp)"
+                        | "Named(ArrowDown)"
+                        | "Named(Tab)"
+                ) =>
             {
-                let direction = if key == "Named(ArrowRight)" { 1 } else { -1 };
-                if self.widgets.notification_center_move_chip(direction)
+                let direction = match key.as_str() {
+                    "Named(ArrowLeft)" | "Named(ArrowUp)" => -1,
+                    "Named(Tab)" if modifiers.shift => -1,
+                    _ => 1,
+                };
+                if self.widgets.notification_panel_move(direction)
                     && let Some(window) = &self.window
                 {
                     window.request_redraw();
@@ -622,9 +634,23 @@ impl<A: App> AmeApplication<A> {
                 && self.widgets.notification_center_is_open()
                 && (key == "Named(Enter)" || key == "Named(Space)") =>
             {
-                if self.widgets.notification_center_toggle_focused_chip()
-                    && let Some(window) = &self.window
-                {
+                match self.widgets.notification_panel_activate_focused() {
+                    Some(crate::widgets::toast_overlay::NotificationPanelAction::Retry(
+                        action_id,
+                    )) => {
+                        self.app
+                            .on_event(&crate::event::AmeEvent::NotificationRetry { action_id });
+                    }
+                    Some(crate::widgets::toast_overlay::NotificationPanelAction::Cancel(
+                        action_id,
+                    )) => {
+                        self.app
+                            .on_event(&crate::event::AmeEvent::NotificationCancel { action_id });
+                    }
+                    Some(_) => {}
+                    None => {}
+                }
+                if let Some(window) = &self.window {
                     window.request_redraw();
                 }
             }

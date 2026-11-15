@@ -130,6 +130,7 @@ pub(crate) fn build_node(
                     name: Some(name),
                     description: None,
                     live: None,
+                    reading_order: None,
                 },
             };
             let child = build_node(accessible_view, next_id, actions, &identity.child_slot(0))?;

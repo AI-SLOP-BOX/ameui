@@ -7,7 +7,7 @@ version.
 
 ## Current pre-1.0 policy
 
-- View tree **v73 is the only version accepted by the current runtime**. v73 adds the `Ledger` kind (dedicated backup-history / saved-search panes): `{ type: "ledger", kind: "backup" | "saved_search", title: string }`, painted as a header band with a kind-specific caption on the left (`PRE-RESTORE SAFETY` for `backup`, `SAVED SEARCHES` for `saved_search`) and `title` on the right; rows are ordinary composed children painted below the band.
+- View tree **v74 is the only version accepted by the current runtime**. v74 adds the optional `reading_order` integer on accessibility properties (explicit reading order for assistive-technology traversal); v73 remains in-tree for reference and is not accepted by the current runtime.
 - v72 remains in-tree for reference; it is not accepted by the current runtime.
 - The v1-v72 schema files are historical records of development and live in `schemas/ame-view-tree-v72.schema.json` or
   `docs/history/schemas/`. They are not supported input formats, and no automatic migration from them is provided.
@@ -16,6 +16,14 @@ version.
   the compatibility notes together.
 - Old schema files stay in the repository for review and history; their
   presence does not imply compatibility.
+
+## View tree v73 to v74
+
+v74 adds `reading_order?: integer` to the accessibility properties object: nodes may declare an
+explicit traversal slot (lower = earlier); nodes without an order keep document order among
+themselves after the ordered group. Pre-v74 readers reject unknown fields (`deny_unknown_fields`),
+so this bump is breaking for pre-1.0 consumers. The v73 fixture file was renamed to
+`view-tree-v74.json` with every case bumped to 74.
 
 ## View tree v72 to v73
 

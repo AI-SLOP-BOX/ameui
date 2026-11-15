@@ -29,6 +29,11 @@ pub struct AccessibilityProperties {
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub live: Option<AccessibilityLive>,
+    /// Explicit reading-order slot used by assistive technology traversal.
+    /// Lower numbers come first; nodes without an order keep document order
+    /// among themselves (after the ordered group).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reading_order: Option<u32>,
 }
 
 /// The accessibility live-region announcement level for dynamic text:

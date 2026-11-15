@@ -339,7 +339,26 @@ impl View {
                 name: Some(name.into()),
                 description: None,
                 live: None,
+                reading_order: None,
             },
+        }
+    }
+
+    /// Declares the explicit reading-order slot for assistive-technology
+    /// traversal. Lower numbers are announced first; nodes without an order
+    /// keep document order among themselves after the ordered group.
+    pub fn with_reading_order(mut self, order: u32) -> Self {
+        if let Self::Accessible { properties, .. } = &mut self {
+            properties.reading_order = Some(order);
+            self
+        } else {
+            Self::Accessible {
+                child: Box::new(self),
+                properties: AccessibilityProperties {
+                    reading_order: Some(order),
+                    ..Default::default()
+                },
+            }
         }
     }
 
@@ -357,6 +376,7 @@ impl View {
                     name: None,
                     description: None,
                     live: Some(live),
+                    reading_order: None,
                 },
             }
         }
@@ -375,6 +395,7 @@ impl View {
                     name: None,
                     description: Some(description.into()),
                     live: None,
+                    reading_order: None,
                 },
             }
         }

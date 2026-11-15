@@ -21,7 +21,7 @@ import (
 
 const (
 	ProtocolVersion = 9
-	TreeVersion     = 73
+	TreeVersion     = 74
 )
 
 // Host owns one native Ame process. Send the initial ViewTree before reading

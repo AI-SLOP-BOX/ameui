@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ame-ui:schema:view-tree:v73",
-  "title": "Ame View Tree v73",
+  "$id": "urn:ame-ui:schema:view-tree:v74",
+  "title": "Ame ViewTree v74",
   "description": "Language-neutral UI structure. Buttons may contain one presentational child view. Cards may declare optional inner padding and vertical spacing.",
   "type": "object",
   "additionalProperties": false,
@@ -11,7 +11,7 @@
   ],
   "properties": {
     "version": {
-      "const": 73
+      "const": 74
     },
     "root": {
       "$ref": "#/$defs/node"
@@ -4315,6 +4315,11 @@
                 "polite",
                 "assertive"
               ]
+            },
+            "reading_order": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
             }
           },
           "anyOf": [

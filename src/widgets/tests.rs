@@ -5361,3 +5361,64 @@ fn overlay_tall_modal_bounds_stay_inside_viewport() {
         heading[3]
     );
 }
+#[test]
+fn declared_reading_order_reorders_accessibility_siblings() {
+    let unordered_a = crate::view::View::Caption("Charlie".to_owned());
+    let alpha = crate::view::View::accessible(
+        crate::view::View::Caption("Alpha".to_owned()),
+        crate::view::AccessibilityRole::Status,
+        "Alpha",
+    )
+    .with_reading_order(2);
+    let bravo = crate::view::View::accessible(
+        crate::view::View::Caption("Bravo".to_owned()),
+        crate::view::AccessibilityRole::Status,
+        "Bravo",
+    )
+    .with_reading_order(1);
+    let unordered_b = crate::view::View::Caption("Delta".to_owned());
+    let tree = crate::view::View::VStack(vec![unordered_a, alpha, bravo, unordered_b])
+        .build()
+        .expect("tree builds")
+        .tree;
+    let renderer = WidgetRenderer::new();
+    let update = renderer.accessibility_tree_update(&tree, "Test", &Default::default());
+    let root_id = update.tree.as_ref().expect("tree").root;
+    let root_node = update
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == root_id)
+        .expect("root node")
+        .1
+        .clone();
+    let children = root_node.children().to_vec();
+    assert_eq!(
+        children.len(),
+        1,
+        "window root contains the single VStack child"
+    );
+    let vstack = update
+        .nodes
+        .iter()
+        .find(|(id, _)| *id == children[0])
+        .expect("vstack node")
+        .1
+        .clone();
+    let order = vstack
+        .children()
+        .iter()
+        .map(|child_id| {
+            update
+                .nodes
+                .iter()
+                .find(|(id, _)| id == child_id)
+                .and_then(|(_, node)| node.label().map(str::to_owned))
+                .unwrap_or_default()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        order,
+        vec!["Bravo", "Alpha", "Charlie", "Delta"],
+        "ordered children precede unordered siblings; unordered keep document order"
+    );
+}

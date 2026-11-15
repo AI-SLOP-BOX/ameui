@@ -37,7 +37,7 @@ class JsonHostTests(unittest.TestCase):
     def test_sends_validated_tree_and_theme_and_reads_protocol_events(self):
         host_program = r'''
 import json, sys
-print(json.dumps({"type":"ready", "protocol_version":9, "tree_version":73}), flush=True)
+print(json.dumps({"type":"ready", "protocol_version":9, "tree_version":74}), flush=True)
 for _ in range(4):
     line = sys.stdin.readline()
     if not line:
@@ -60,8 +60,8 @@ for _ in range(4):
         self.assertEqual(
             events,
             [
-                {"type": "ready", "protocol_version": 9, "tree_version": 73},
-                {"type": "tree_seen", "version": 73},
+                {"type": "ready", "protocol_version": 9, "tree_version": 74},
+                {"type": "tree_seen", "version": 74},
                 {"type": "theme_seen", "theme": "dark"},
                 {"type": "binding_seen", "name": "query", "value": "東京"},
                 {"type": "binding_seen", "name": "subtitle", "value": None},

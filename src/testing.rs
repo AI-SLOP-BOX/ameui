@@ -507,12 +507,38 @@ impl<A: App> UiTestHarness<A> {
             }
             let mut handled = false;
             match key {
-                "Named(ArrowLeft)" | "Named(ArrowRight)" => {
-                    let direction = if key == "Named(ArrowRight)" { 1 } else { -1 };
-                    handled = self.renderer.notification_center_move_chip(direction);
+                "Named(ArrowLeft)" | "Named(ArrowUp)" => {
+                    handled = self.renderer.notification_panel_move(-1);
+                }
+                "Named(ArrowRight)" | "Named(ArrowDown)" => {
+                    handled = self.renderer.notification_panel_move(1);
+                }
+                "Named(Tab)" => {
+                    handled =
+                        self.renderer
+                            .notification_panel_move(if modifiers.shift { -1 } else { 1 });
                 }
                 "Named(Enter)" | "Named(Space)" => {
-                    handled = self.renderer.notification_center_toggle_focused_chip();
+                    handled = match self.renderer.notification_panel_activate_focused() {
+                        Some(crate::widgets::toast_overlay::NotificationPanelAction::Retry(
+                            action_id,
+                        )) => {
+                            self.app
+                                .on_event(&crate::event::AmeEvent::NotificationRetry { action_id });
+                            true
+                        }
+                        Some(crate::widgets::toast_overlay::NotificationPanelAction::Cancel(
+                            action_id,
+                        )) => {
+                            self.app
+                                .on_event(&crate::event::AmeEvent::NotificationCancel {
+                                    action_id,
+                                });
+                            true
+                        }
+                        Some(_) => true,
+                        None => false,
+                    };
                 }
                 _ => {}
             }
@@ -1358,6 +1384,13 @@ impl<A: App> UiTestHarness<A> {
     /// Focused tone chip index (0 = All), if any.
     pub fn notification_chip_focus(&self) -> Option<usize> {
         self.renderer.notification_chip_focus()
+    }
+
+    /// The focused panel item, if any (for headless keyboard-navigation tests).
+    pub fn notification_panel_focus_item(
+        &self,
+    ) -> Option<crate::widgets::toast_overlay::NotificationFocusItem> {
+        self.renderer.notification_panel_focus_item()
     }
 
     /// The focused built-in interactive node's identity, if any.
@@ -2913,13 +2946,23 @@ app ToastHarness {
         let _ = harness.click_at(pill_x, pill_y);
         assert!(harness.notification_center_open());
         assert_eq!(harness.notification_tone_filter_mask(), 0b1111);
-        // Arrow right once focuses the "All" chip (index 0); Enter resets All.
-        assert!(
-            harness
-                .press_key("Named(ArrowRight)", crate::event::KeyModifiers::default())
-                .unwrap_or(false)
+        assert_eq!(harness.notification_chip_focus(), None);
+        // Focus order follows paint order: Clear all, Read all, All, Info, ...
+        // Press Right to walk past the header into the chips row.
+        for _ in 0..3 {
+            assert!(
+                harness
+                    .press_key("Named(ArrowRight)", crate::event::KeyModifiers::default())
+                    .unwrap_or(false)
+            );
+        }
+        assert_eq!(
+            harness.notification_panel_focus_item(),
+            Some(crate::widgets::toast_overlay::NotificationFocusItem::Chip(
+                0
+            )),
+            "focus lands on the All chip after navigating the header"
         );
-        assert_eq!(harness.notification_chip_focus(), Some(0));
         assert!(
             harness
                 .press_key("Named(Enter)", crate::event::KeyModifiers::default())
@@ -2954,6 +2997,68 @@ app ToastHarness {
         );
         assert!(!harness.notification_center_open());
         assert!(harness.notification_chip_focus().is_none());
+    }
+
+    #[test]
+    fn retry_pill_activates_via_keyboard_focus_and_enter() {
+        let source = r#"
+app RetryKeyboard {
+  window { title: "T" size: 400, 300 min_size: 300, 200 }
+  theme dark;
+  bind counter: Int = 9223372036854775807;
+  action boom { counter = counter + 1; }
+  action refresh { counter = 0; }
+  view {
+    Button("Save", action: boom, tone: primary).toast(on_failure: "Save failed", priority: high, retry: refresh)
+  }
+}
+"#;
+        let runtime = crate::lang::compile("retry_keyboard.ame", source).expect("compiles");
+        let mut harness = crate::testing::UiTestHarness::new(
+            runtime,
+            crate::app::Viewport {
+                width: 400,
+                height: 300,
+            },
+        )
+        .expect("harness builds");
+        // Fire the failing action — the .toast(retry: refresh) proposal must
+        // become an Error toast with a Retry pill in the inbox.
+        let _ = harness.click_at(60.0, 60.0);
+        let pill_x = 400.0 - 12.0 - 48.0;
+        let pill_y = 12.0 + 10.0;
+        let _ = harness.click_at(pill_x, pill_y);
+        assert!(harness.notification_center_open());
+        assert_eq!(harness.notification_panel_focus_item(), None);
+        // Walk the panel focus order with Down and find the Retry pill.
+        let mut retry_found = false;
+        for _ in 0..16 {
+            assert!(
+                harness
+                    .press_key("Named(ArrowDown)", crate::event::KeyModifiers::default())
+                    .unwrap_or(false)
+            );
+            if harness.notification_panel_focus_item()
+                == Some(crate::widgets::toast_overlay::NotificationFocusItem::Retry(
+                    0,
+                ))
+            {
+                retry_found = true;
+                break;
+            }
+        }
+        assert!(retry_found, "keyboard navigation reaches the Retry pill");
+        // Pressing Enter re-dispatches the named retry action (refresh).
+        assert!(
+            harness
+                .press_key("Named(Enter)", crate::event::KeyModifiers::default())
+                .unwrap_or(false)
+        );
+        assert_eq!(
+            harness.state_json("counter"),
+            Some(serde_json::json!(0)),
+            "the Retry pill re-invokes the named action"
+        );
     }
 
     #[test]

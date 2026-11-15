@@ -30,6 +30,41 @@ pub(crate) struct NotificationInboxEntry {
     pub(crate) acknowledged: bool,
 }
 
+/// One focusable element inside the open notification inbox panel.
+/// Order matches paint order (header → chips → rows) for linear navigation.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NotificationFocusItem {
+    /// Index into `notification_chip_bounds` (0 = All, 1..=4 = tones).
+    Chip(usize),
+    /// "Clear all" button in the header.
+    ClearAll,
+    /// "Read all" button (only painted when unread entries exist).
+    ReadAll,
+    /// Index into `notification_retry_bounds`.
+    Retry(usize),
+    /// Index into `notification_cancel_bounds`.
+    Cancel(usize),
+    /// Index into `notification_dismiss_bounds`.
+    Dismiss(usize),
+}
+
+/// What the focused item triggered, for the window pump to finish.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum NotificationPanelAction {
+    /// A chip was toggled (no host event needed).
+    ChipToggled,
+    /// The inbox was emptied and the panel closed.
+    Cleared,
+    /// All unread entries were acknowledged.
+    AcknowledgedAll,
+    /// A row was dismissed inline (no host event).
+    DismissedRow,
+    /// The host must re-invoke the named action via `AmeEvent::NotificationRetry`.
+    Retry(String),
+    /// The host must re-invoke the named action via `AmeEvent::NotificationCancel`.
+    Cancel(String),
+}
+
 impl WidgetRenderer {
     /// Push a host-owned toast onto the built-in overlay. Cap of 4 entries;
     /// oldest evicted first so a burst never floods the window.
@@ -255,6 +290,7 @@ impl WidgetRenderer {
         self.notification_dismiss_bounds.clear();
         self.notification_retry_bounds.clear();
         self.notification_chip_bounds.clear();
+        self.notification_panel_focusables.clear();
         self.notification_dismiss_ids.clear();
         self.notification_cancel_bounds.clear();
         self.notification_cancel_bounds.clear();
@@ -369,6 +405,8 @@ impl WidgetRenderer {
             Scroll::default(),
         );
         self.notification_clear_all_bounds = Some([clear_x, panel_y, 58.0, HEADER_HEIGHT]);
+        self.notification_panel_focusables
+            .push(NotificationFocusItem::ClearAll);
         // "Read all" only paints when there is unread inbox content; dismissed
         // all rows stay acknowledged so the button wouldn't do anything.
         let unread_count = self
@@ -378,6 +416,8 @@ impl WidgetRenderer {
             .count();
         if unread_count > 0 {
             let ack_x = panel_x + panel_width - 140.0;
+            self.notification_panel_focusables
+                .push(NotificationFocusItem::ReadAll);
             self.draw_text_with_scroll(
                 scene,
                 "Read all",
@@ -430,6 +470,10 @@ impl WidgetRenderer {
             let pad = 14.0;
             let bounds = [chip_x, chips_y, chip_w + pad, CHIP_HEIGHT];
             self.notification_chip_bounds.push((bounds, 0b1111));
+            self.notification_panel_focusables
+                .push(NotificationFocusItem::Chip(
+                    self.notification_chip_bounds.len() - 1,
+                ));
             let all_on = self.notification_tone_filter == 0b1111;
             let chip = RoundedRect::new(
                 f64::from(chip_x),
@@ -471,6 +515,10 @@ impl WidgetRenderer {
             let active = self.notification_tone_filter & mask != 0;
             let bounds = [chip_x, chips_y, chip_w + pad, CHIP_HEIGHT];
             self.notification_chip_bounds.push((bounds, mask));
+            self.notification_panel_focusables
+                .push(NotificationFocusItem::Chip(
+                    self.notification_chip_bounds.len() - 1,
+                ));
             let chip = RoundedRect::new(
                 f64::from(chip_x),
                 f64::from(chips_y),
@@ -508,24 +556,6 @@ impl WidgetRenderer {
             chip_x += chip_w + pad + CHIP_GAP;
         }
 
-        if let Some(focus_index) = self.notification_chip_focus
-            && let Some((bounds, _)) = self.notification_chip_bounds.get(focus_index)
-        {
-            let ring = RoundedRect::new(
-                f64::from(bounds[0] - 2.0),
-                f64::from(bounds[1] - 2.0),
-                f64::from(bounds[0] + bounds[2] + 4.0),
-                f64::from(bounds[1] + bounds[3] + 4.0),
-                f64::from((bounds[3] + 4.0) * 0.5),
-            );
-            scene.stroke(
-                &vello::kurbo::Stroke::new(2.0),
-                Affine::IDENTITY,
-                theme.accent,
-                None,
-                &ring,
-            );
-        }
         let filter = self.notification_tone_filter;
         let mut entries: Vec<NotificationInboxEntry> = self
             .notification_history
@@ -628,6 +658,10 @@ impl WidgetRenderer {
                     cancel_bounds,
                     entry.cancel_action.clone().expect("is_some checked"),
                 ));
+                self.notification_panel_focusables
+                    .push(NotificationFocusItem::Cancel(
+                        self.notification_cancel_bounds.len() - 1,
+                    ));
                 let cancel = RoundedRect::new(
                     f64::from(cancel_x),
                     f64::from(y + 4.0),
@@ -663,6 +697,10 @@ impl WidgetRenderer {
                     retry_bounds,
                     entry.retry_action.clone().expect("is_some checked"),
                 ));
+                self.notification_panel_focusables
+                    .push(NotificationFocusItem::Retry(
+                        self.notification_retry_bounds.len() - 1,
+                    ));
                 let retry = RoundedRect::new(
                     f64::from(retry_x),
                     f64::from(y + 4.0),
@@ -696,6 +734,10 @@ impl WidgetRenderer {
             let x_bounds = [x_x, y, 18.0, ROW_HEIGHT];
             self.notification_dismiss_bounds.push(x_bounds);
             self.notification_dismiss_ids.push(entry.id);
+            self.notification_panel_focusables
+                .push(NotificationFocusItem::Dismiss(
+                    self.notification_dismiss_bounds.len() - 1,
+                ));
             self.draw_text_with_scroll(
                 scene,
                 "×",
@@ -741,6 +783,26 @@ impl WidgetRenderer {
                 Scroll::default(),
             );
         }
+        // Draw the focus ring on top of everything else in the panel when
+        // keyboard/aria focus has landed on one of its items.
+        if let Some(index) = self.notification_panel_focus
+            && let Some(bounds) = self.notification_focus_bounds(index)
+        {
+            let ring = RoundedRect::new(
+                f64::from(bounds[0] - 2.0),
+                f64::from(bounds[1] - 2.0),
+                f64::from(bounds[0] + bounds[2] + 4.0),
+                f64::from(bounds[1] + bounds[3] + 4.0),
+                f64::from((bounds[3] + 4.0).min(18.0) * 0.5),
+            );
+            scene.stroke(
+                &vello::kurbo::Stroke::new(2.0),
+                Affine::IDENTITY,
+                theme.accent,
+                None,
+                &ring,
+            );
+        }
     }
 
     fn entries_is_empty(renderer: &WidgetRenderer) -> bool {
@@ -757,6 +819,122 @@ impl WidgetRenderer {
     }
 
     /// Whether the notification center panel is open.
+    fn notification_focus_bounds(&self, index: usize) -> Option<[f32; 4]> {
+        match self.notification_panel_focusables.get(index)? {
+            NotificationFocusItem::Chip(i) => self
+                .notification_chip_bounds
+                .get(*i)
+                .map(|(bounds, _)| *bounds),
+            NotificationFocusItem::ClearAll => self.notification_clear_all_bounds,
+            NotificationFocusItem::ReadAll => self.notification_ack_all_bounds,
+            NotificationFocusItem::Retry(i) => self
+                .notification_retry_bounds
+                .get(*i)
+                .map(|(bounds, _)| *bounds),
+            NotificationFocusItem::Cancel(i) => self
+                .notification_cancel_bounds
+                .get(*i)
+                .map(|(bounds, _)| *bounds),
+            NotificationFocusItem::Dismiss(i) => self.notification_dismiss_bounds.get(*i).copied(),
+        }
+    }
+
+    /// The focused panel item itself (for headless assertions).
+    pub(crate) fn notification_panel_focus_item(&self) -> Option<NotificationFocusItem> {
+        self.notification_panel_focusables
+            .get(self.notification_panel_focus?)
+            .copied()
+    }
+
+    /// Moves the panel focus one step in `direction` (positive = forward),
+    /// wrapping around. Returns true when focus moved.
+    pub(crate) fn notification_panel_move(&mut self, direction: i32) -> bool {
+        let count = self.notification_panel_focusables.len();
+        if count == 0 {
+            return false;
+        }
+        let next = match self.notification_panel_focus {
+            None => {
+                if direction >= 0 {
+                    0
+                } else {
+                    count - 1
+                }
+            }
+            Some(current) => (current as i32 + direction).rem_euclid(count as i32) as usize,
+        };
+        self.notification_panel_focus = Some(next);
+        true
+    }
+
+    /// Activates the focused panel item (chip reset/toggle, clear-all,
+    /// read-all, row dismiss, or row Retry/Cancel action re-dispatch).
+    pub(crate) fn notification_panel_activate_focused(
+        &mut self,
+    ) -> Option<NotificationPanelAction> {
+        let index = self.notification_panel_focus?;
+        let item = *self.notification_panel_focusables.get(index)?;
+        match item {
+            NotificationFocusItem::Chip(chip_index) => {
+                let mask = self
+                    .notification_chip_bounds
+                    .get(chip_index)
+                    .map(|(_, mask)| *mask)?;
+                if mask == 0b1111 {
+                    self.notification_tone_filter = 0b1111;
+                } else {
+                    self.notification_tone_filter ^= mask;
+                }
+                Some(NotificationPanelAction::ChipToggled)
+            }
+            NotificationFocusItem::ClearAll => {
+                self.notification_history.clear();
+                self.notification_panel_focus = None;
+                self.notification_center_open = false;
+                Some(NotificationPanelAction::Cleared)
+            }
+            NotificationFocusItem::ReadAll => {
+                for entry in &mut self.notification_history {
+                    entry.acknowledged = true;
+                }
+                Some(NotificationPanelAction::AcknowledgedAll)
+            }
+            NotificationFocusItem::Dismiss(row_index) => {
+                let id = self.notification_dismiss_ids.get(row_index).copied()?;
+                if let Some(entry) = self
+                    .notification_history
+                    .iter_mut()
+                    .find(|entry| entry.id == id)
+                {
+                    entry.acknowledged = true;
+                }
+                self.notification_history.retain(|entry| entry.id != id);
+                Some(NotificationPanelAction::DismissedRow)
+            }
+            NotificationFocusItem::Retry(row_index) => {
+                let action_id = self.notification_retry_bounds.get(row_index)?.1.clone();
+                Some(NotificationPanelAction::Retry(action_id))
+            }
+            NotificationFocusItem::Cancel(row_index) => {
+                let action_id = self.notification_cancel_bounds.get(row_index)?.1.clone();
+                Some(NotificationPanelAction::Cancel(action_id))
+            }
+        }
+    }
+
+    // Kept for call sites that still use the chip-focus helpers;
+    // they forward to the unified panel focus model.
+    pub(crate) fn notification_chip_focus(&self) -> Option<usize> {
+        match self.notification_panel_focus {
+            Some(index) => match self.notification_panel_focusables.get(index)? {
+                NotificationFocusItem::Chip(chip_index) => Some(*chip_index),
+                _ => None,
+            },
+            None => None,
+        }
+    }
+
+    /// Whether the notification center panel is open.
     pub(crate) fn notification_center_is_open(&self) -> bool {
         self.notification_center_open
     }
@@ -770,7 +948,8 @@ impl WidgetRenderer {
     pub fn close_notification_center(&mut self) -> bool {
         let was_open = self.notification_center_open;
         self.notification_center_open = false;
-        self.notification_chip_focus = None;
+        self.notification_panel_focus = None;
+        self.notification_panel_focusables.clear();
         was_open
     }
 
@@ -804,53 +983,10 @@ impl WidgetRenderer {
 
     /// The currently focused tone filter chip, if the panel is open and the
     /// user navigated onto one. Reset to `None` when the panel closes.
-    pub(crate) fn notification_chip_focus(&self) -> Option<usize> {
-        self.notification_chip_focus
-    }
-
     /// Tone filter bitmask (All = 0b1111). Used by headless tests to assert
     /// keyboard toggling matches click toggling.
     pub(crate) fn notification_tone_filter(&self) -> u8 {
         self.notification_tone_filter
-    }
-
-    /// Moves the chip focus one step in `direction` (positive = right),
-    /// wrapping around the row. Returns true when focus was moved.
-    pub(crate) fn notification_center_move_chip(&mut self, direction: i32) -> bool {
-        let count = self.notification_chip_bounds.len();
-        if count == 0 {
-            return false;
-        }
-        let next = match self.notification_chip_focus {
-            None => {
-                if direction >= 0 {
-                    0
-                } else {
-                    count - 1
-                }
-            }
-            Some(current) => (current as i32 + direction).rem_euclid(count as i32) as usize,
-        };
-        self.notification_chip_focus = Some(next);
-        true
-    }
-
-    /// Applies the focused chip's semantics (All resets, tones toggle bits).
-    /// Returns true when a chip was toggled.
-    pub(crate) fn notification_center_toggle_focused_chip(&mut self) -> bool {
-        let Some(index) = self.notification_chip_focus else {
-            return false;
-        };
-        let Some((_, mask)) = self.notification_chip_bounds.get(index).copied() else {
-            self.notification_chip_focus = None;
-            return false;
-        };
-        if mask == 0b1111 {
-            self.notification_tone_filter = 0b1111;
-        } else {
-            self.notification_tone_filter ^= mask;
-        }
-        true
     }
 
     /// Click routing for the notification center. Returns true if the click
@@ -868,7 +1004,7 @@ impl WidgetRenderer {
             .iter()
             .position(|(bounds, _)| contains(bounds));
         if let Some(index) = chip_hit {
-            self.notification_chip_focus = Some(index);
+            self.notification_panel_focus = None;
             let mask = self.notification_chip_bounds[index].1;
             if mask == 0b1111 {
                 self.notification_tone_filter = 0b1111;
@@ -883,7 +1019,7 @@ impl WidgetRenderer {
             .is_some_and(contains)
         {
             self.notification_center_open = !self.notification_center_open;
-            self.notification_chip_focus = None;
+            self.notification_panel_focus = None;
             return true;
         }
         if self
@@ -893,6 +1029,7 @@ impl WidgetRenderer {
         {
             self.notification_history.clear();
             self.notification_center_open = false;
+            self.notification_panel_focus = None;
             return true;
         }
         if self

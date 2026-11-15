@@ -263,10 +263,27 @@ pub(super) fn append_accessibility_nodes(
         x1: physical(x + width),
         y1: physical(y + height),
     });
-    let mut child_ids = view
+    // Explicit reading_order overrides document order among siblings.
+    // Stable: unordered children keep their paint-order among themselves.
+    let mut indexed: Vec<(usize, Option<u32>, ViewId)> = view
         .children
         .iter()
-        .map(|child| accesskit_id(child.id))
+        .enumerate()
+        .map(|(index, child)| {
+            (
+                index,
+                child
+                    .accessibility
+                    .as_ref()
+                    .and_then(|properties| properties.reading_order),
+                child.id,
+            )
+        })
+        .collect();
+    indexed.sort_by_key(|(_, order, _)| order.unwrap_or(u32::MAX));
+    let mut child_ids = indexed
+        .into_iter()
+        .map(|(_, _, id)| accesskit_id(id))
         .collect::<Vec<_>>();
     if matches!(
         view.kind,

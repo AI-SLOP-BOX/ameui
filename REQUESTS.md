@@ -491,6 +491,27 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   Panel search/sort noted in the Phase 2 polish entry is unchanged.
 - Linux CI pending push.
 
+## 2026-11-15 追加：ViewTree v74 — explicit reading_order for assistive technology (REQ-049〜057 residual)
+
+- ✅ `AccessibilityProperties` gains `reading_order?: integer` — an explicit traversal slot
+  for assistive technologies. Lower numbers announce first; unordered nodes keep document
+  order among themselves after the ordered group.
+- ✅ AccessKit lane honours the order: `append_accessibility_nodes` now stable-sorts
+  child AccessKit nodes by their declared `reading_order`; Rock-paper-scissors ordering is
+  encoded in `.ame`/`Rust View::accessible(...).with_reading_order(n)` / the new
+  `View::with_reading_order(n)` builder.
+- ✅ Schema v73 → v74 (`scheme/compatibility.md`, `CURRENT_VERSION=74`, all 36 fixtures
+  bumped, all six host adapters + READMEs at 74, `schemas/ame-view-tree-v74.schema.json` +
+  canonical).
+- ✅ Accessibility tree test `declared_reading_order_reorders_accessibility_siblings`
+  (widgets/tests.rs) — declares Alpha(2), Bravo(1) + two unordered siblings; the AccessKit
+  children are emitted in order Bravo, Alpha, Charlie, Delta.
+- ✅ Go adapter full test suite green (`go test ./...`); Python suite green; Java/Swift/
+  Kotlin/JavaScript sources bumped and build-checked where the tooling is available.
+- RTL (BiDi) reading direction remains explicitly post-1.0; high-contrast adaptation still
+  reaches the host (flag accepted, not wired to theme resolution).
+- Linux CI pending push.
+
 ## 2026-11-15 追加：REQ-358 Phase 1 — `.ame` layout-motion opt-in (`accessibility { layout_motion: true }`)
 
 - ✅ `accessibility { layout_motion: true }` opts the whole app into REQ-358 layout-motion
