@@ -231,3 +231,163 @@ mod tests {
         assert!(registry.is_empty());
     }
 }
+
+/// Latest-wins debouncer with quiet-window semantics. Higher level hosts use
+/// it to throttle expensive searches: every `push` supersedes the previous
+/// pending value, and `take_due` yields only after `duration` of quiet
+/// typing has elapsed — at most one execution per pause.
+///
+/// The registry is intentionally host-agnostic; nothing here touches the
+/// bind or the view tree. The typical flow is: TextField emits `query_changed`
+/// on every keystroke → host pushes the query → the next frame/tick calls
+/// `take_due` → the host runs its query path once.
+#[derive(Debug, Clone)]
+pub struct Debouncer<T> {
+    delay: std::time::Duration,
+    pending: Option<Pending<T>>,
+    sequence: u64,
+}
+
+#[derive(Debug, Clone)]
+struct Pending<T> {
+    value: T,
+    stamp: Instant,
+}
+
+impl<T> Debouncer<T> {
+    /// Creates a debouncer with the given quiet-window.
+    /// `Duration::ZERO` degenerates into a straight-through dispatch.
+    pub fn new(delay: std::time::Duration) -> Self {
+        Self {
+            delay,
+            pending: None,
+            sequence: 0,
+        }
+    }
+
+    /// Records a new event. The newest value wins; callers starting a new
+    /// burst supersede older queued work.
+    pub fn push(&mut self, value: T) {
+        self.sequence = self.sequence.saturating_add(1);
+        self.pending = Some(Pending {
+            value,
+            stamp: Instant::now(),
+        });
+    }
+
+    /// Records an event with an explicit timestamp. Useful in tests and in
+    /// hosts driven by an external clock.
+    pub fn push_at(&mut self, value: T, at: Instant) {
+        self.sequence = self.sequence.saturating_add(1);
+        self.pending = Some(Pending { value, stamp: at });
+    }
+
+    /// Returns a reference to the pending value, or `None` when idle.
+    pub fn peek(&self) -> Option<&T> {
+        self.pending.as_ref().map(|pending| &pending.value)
+    }
+
+    /// True when `duration` of quiet time has elapsed since the last push
+    /// and the host may take the value.
+    pub fn take_due(&mut self) -> Option<T> {
+        let due = self.pending.as_ref().is_some_and(|pending| {
+            std::time::Instant::now().duration_since(pending.stamp) >= self.delay
+        });
+        if due {
+            self.pending.take().map(|pending| pending.value)
+        } else {
+            None
+        }
+    }
+
+    /// Same semantics as `take_due` with an external clock.
+    pub fn take_due_at(&mut self, now: Instant) -> Option<T> {
+        let due = self
+            .pending
+            .as_ref()
+            .is_some_and(|pending| now.duration_since(pending.stamp) >= self.delay);
+        if due {
+            self.pending.take().map(|pending| pending.value)
+        } else {
+            None
+        }
+    }
+
+    /// Flushes whatever is pending, regardless of the quiet window.
+    pub fn take_now(&mut self) -> Option<T> {
+        self.pending.take().map(|pending| pending.value)
+    }
+
+    /// Sequence number of the most recent push; monotonically increasing.
+    pub fn sequence(&self) -> u64 {
+        self.sequence
+    }
+
+    /// Quiet window for this debouncer.
+    pub fn delay(&self) -> std::time::Duration {
+        self.delay
+    }
+
+    /// Drops the pending value without executing it.
+    pub fn cancel(&mut self) -> bool {
+        self.pending.take().is_some()
+    }
+}
+
+#[cfg(test)]
+mod debounce_tests {
+    use super::Debouncer;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn push_replaces_quiet_window_and_latest_wins() {
+        let start = Instant::now();
+        let mut debouncer = Debouncer::new(Duration::from_millis(100));
+        debouncer.push_at("alpha", start);
+        debouncer.push_at("beta", start + Duration::from_millis(50));
+        debouncer.push_at("gamma", start + Duration::from_millis(75));
+        assert_eq!(
+            debouncer.take_due_at(start + Duration::from_millis(90)),
+            None
+        );
+        assert_eq!(
+            debouncer.take_due_at(start + Duration::from_millis(200)),
+            Some("gamma")
+        );
+        // Second call does not re-emit.
+        assert_eq!(
+            debouncer.take_due_at(start + Duration::from_millis(300)),
+            None
+        );
+    }
+
+    #[test]
+    fn take_now_flushes_immediately_and_cancel_drops() {
+        let mut debouncer = Debouncer::new(Duration::from_secs(60));
+        debouncer.push(1u32);
+        assert_eq!(debouncer.take_now(), Some(1));
+        debouncer.push(2u32);
+        assert!(debouncer.cancel());
+        assert_eq!(debouncer.take_now(), None);
+    }
+
+    #[test]
+    fn sequence_increments_and_zero_delay_dispatches_immediately() {
+        let start = Instant::now();
+        let mut debouncer = Debouncer::new(Duration::ZERO);
+        assert_eq!(debouncer.sequence(), 0);
+        debouncer.push_at("live", start);
+        assert_eq!(debouncer.sequence(), 1);
+        assert_eq!(debouncer.take_due_at(start), Some("live"));
+    }
+
+    #[test]
+    fn peek_does_not_consume() {
+        let start = Instant::now();
+        let mut debouncer = Debouncer::new(Duration::from_millis(50));
+        debouncer.push_at("sticky", start);
+        assert_eq!(debouncer.peek(), Some(&"sticky"));
+        assert!(debouncer.peek().is_some(), "peek must not take the value");
+        assert_eq!(debouncer.peek(), Some(&"sticky"));
+    }
+}

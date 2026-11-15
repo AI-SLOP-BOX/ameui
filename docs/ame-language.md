@@ -500,6 +500,15 @@ can opt into key bindings through `App::on_shortcut`.
   `Button("Apply") { state_value = state_value + 1; }` is an inline local action
   for `.ame` state. Inline blocks currently update `.ame` state only; they do not
   call host functions or capture row values as host-action arguments.
+  When a host binds a `TextField` to its query and wants to avoid running an
+  expensive search on every keystroke, it should throttle at the host side:
+  `ame_ui::search::Debouncer` accepts `Duration::from_millis(N)` and supersedes
+  every `push` with the latest value. The host's `on_event` pushes the query;
+  a tick (or the next frame flag) calls `take_due()`, which yields only after
+  the quiet window elapsed. Gates: host-supplied `take_due` returns `Some(value)`
+  exactly once per pause burst; use `take_now` to flush regardless of quiet
+  window. The `.ame` runtime intentionally does not defer actions across the
+  binding; the host owns the expensive work.
 - `TextField(binding, placeholder, action: changed, invalid: has_error)` requires a `String` app
   binding or a scalar String field inside `ForEach`; `Checkbox(label, binding,
   action: changed)` accepts a Bool app binding or row field. Add `mixed: some_selected`

@@ -1502,6 +1502,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Tests: `app::config::tests::custom_cursor_spec_validates_dimensions_bytes_and_hotspot`（dims/bytes/hotspot/charset）、`lang::tests::ame_window_cursor_flows_to_window_config_default_cursor`（`.ame` から WindowConfig への往復）。
 - 正直な残件: per-widget/element cursor naming (`Button(...){ cursor: "crosshair" }` 相当) と runtime 中の `set_named_cursor` 呼び出し元の wiring は別残件。Window default + host registration is the connected contract.
 
+## 2026-11-15 追加：REQ-232 — 検索デバウンス（host 側 Debouncer）+ list reconcile 確認
+
+- ✅ `ame_ui::search::Debouncer<T>` — latest-wins quiet-window debouncer (`push`, `peek`, `take_due`, `take_now`, `sequence`, `cancel`); zero-delay degenerates to direct dispatch; non-mutating peek; monotonically increasing sequence; 4 tests.
+- ✅ `docs/ame-language.md` semantics documents the host throttle pattern for `TextField` query bindings; the `.ame` runtime deliberately does not defer actions across the binding.
+- ✅ リスト差分更新シナリオ (REQ-232 残件): virtual lists already reconcile rows by stable key; tests `horizontal_virtual_list_reorder_and_filter_keep_stable_keys` (dedup, reorder flip order, filter drop invisible rows) と `branch_virtual_list_then_and_else_ranges_resolve_to_distinct_ids` (REQ-374) が再現を担保。
+- 正直な残件: `.ame` キーワード `debounce_ms:` 相当の直接構文は未実装 (host-side tick の配線が必要); 本REQは「host で検索を throttle する責務」の解消のみ。REQ-231 (View-level incremental re-lowering) は未着手。
+
 ## 2026-11-15 追加：REQ-356 — Spring Motion API の受け入れ条件を全て検証・担保
 
 - ✅ 契約: `ame_ui::motion::spring::{Spring, SpringState, SpringDriver}`（velocity を carry する spring）— 既存。`.ame` の `.animate(duration_ms: N, easing: spring_physics(stiffness, damping, mass_milli))` に対応し `examples/spring_physics_motion.ame` で実証。`Easing::Spring`（有限時間曲線）・スクロール専用物理と区別されている。
