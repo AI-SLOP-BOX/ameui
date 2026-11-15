@@ -121,6 +121,72 @@ app LazyRows {
 }
 
 #[test]
+fn list_binding_export_import_round_trip_through_preferences() {
+    // Table `column_widths`-style persistence: a host-owned flat List<Record>
+    // binding serializes to versioned JSON and re-imports atomically.
+    let source = r#"
+app TableLayoutProbe {
+  window { title: "Layout" size: 640, 480 min_size: 400, 300 }
+  record ColumnWidth { index: Int; width: Int; }
+  bind column_widths: List<ColumnWidth> = [];
+  view { Text("probe") }
+}
+"#;
+    let mut runtime = compile("table_layout.ame", source).expect("compiles");
+    let make = |entries: &[(i64, i64)]| {
+        Value::List(
+            entries
+                .iter()
+                .map(|&(index, width)| {
+                    Value::Record(BTreeMap::from([
+                        ("index".to_owned(), Value::Int(index)),
+                        ("width".to_owned(), Value::Int(width)),
+                    ]))
+                })
+                .collect(),
+        )
+    };
+    runtime
+        .set_binding("column_widths", make(&[(0, 240), (1, 320)]))
+        .expect("seed binds");
+    let exported = runtime
+        .export_list_binding("column_widths")
+        .expect("export");
+    assert!(exported.contains(r#""binding":"column_widths""#));
+    assert!(exported.contains(r#""width":320"#));
+    // Host persists JSON; later restores it.
+    runtime
+        .set_binding("column_widths", make(&[(0, 1)]))
+        .expect("clear");
+    runtime
+        .import_list_binding("column_widths", &exported)
+        .expect("import round-trips");
+    let restored = runtime.state("column_widths").expect("bound").clone();
+    assert_eq!(restored, make(&[(0, 240), (1, 320)]));
+    // Bad imports are rejected wholesale; the previous binding survives.
+    assert!(
+        runtime
+            .import_list_binding("column_widths", r#"{"version":2}"#)
+            .is_err()
+    );
+    assert!(
+        runtime
+            .import_list_binding(
+                "column_widths",
+                r#"{"version":1,"binding":"other","entries":[]}"#
+            )
+            .is_err()
+    );
+    assert!(runtime
+        .import_list_binding("column_widths", r#"{"version":1,"binding":"column_widths","entries":[{"index":"not-a-number","width":40}]}"#)
+        .is_err());
+    let still = runtime.state("column_widths").expect("bound").clone();
+    assert_eq!(still, make(&[(0, 240), (1, 320)]));
+    // Unknown binding name.
+    assert!(runtime.export_list_binding("missing").is_err());
+}
+
+#[test]
 fn horizontal_virtual_list_lazy_flag_requires_a_host_pushed_window() {
     let source = r#"
 app LazyMarkers {

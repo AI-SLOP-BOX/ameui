@@ -227,6 +227,18 @@ pub(crate) struct ShortcutBindingsFile {
     pub(crate) bindings: std::collections::BTreeMap<String, String>,
 }
 
+/// Versioned JSON container for host-owned `List<Record>` bindings — Table
+/// `column_widths`, Table `selection`, and any flat record list a host wants
+/// to persist as app settings. Each entry is a flat object of Int, Float,
+/// Bool, String, or null fields.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BoundListFile {
+    pub(crate) version: u32,
+    pub(crate) binding: String,
+    pub(crate) entries: Vec<std::collections::BTreeMap<String, serde_json::Value>>,
+}
+
 /// One side of a `Diff` widget: a literal template or a runtime expression.
 #[derive(Debug, Clone)]
 pub(crate) enum DiffSource {

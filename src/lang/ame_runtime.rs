@@ -122,6 +122,142 @@ impl AmeRuntime {
 
     /// Import a versioned JSON document produced by `export_shortcut_bindings`.
     /// The update is validated in full before any live binding is changed.
+    /// Serialize a host-owned `List<Record>` binding as versioned JSON suitable
+    /// for app-settings persistence (Table `column_widths`, Table `selection`).
+    /// Each record becomes one flat JSON object of Int/Float/Bool/String/null
+    /// fields; enum and non-scalar fields are rejected.
+    pub fn export_list_binding(&self, binding: &str) -> Result<String, Diagnostic> {
+        if !self.bindings.contains(binding) {
+            return Err(self.diagnostic(1, 1, format!("unknown binding `{binding}`")));
+        }
+        let Some(Value::List(items)) = self.states.get(binding) else {
+            return Err(self.diagnostic(1, 1, format!("binding `{binding}` is not a List")));
+        };
+        let mut entries = Vec::with_capacity(items.len());
+        for item in items {
+            let Value::Record(fields) = item else {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!("binding `{binding}` contains a non-record item"),
+                ));
+            };
+            let mut entry = std::collections::BTreeMap::new();
+            for (field, value) in fields {
+                let json = match value {
+                    Value::Int(value) => serde_json::Value::from(*value),
+                    Value::Float(value) => serde_json::Value::from(*value),
+                    Value::Bool(value) => serde_json::Value::from(*value),
+                    Value::String(value) => serde_json::Value::from(value.as_str()),
+                    Value::Optional(Some(value)) => match value.as_ref() {
+                        Value::Int(value) => serde_json::Value::from(*value),
+                        Value::Float(value) => serde_json::Value::from(*value),
+                        Value::Bool(value) => serde_json::Value::from(*value),
+                        Value::String(value) => serde_json::Value::from(value.as_str()),
+                        _ => {
+                            return Err(self.diagnostic(
+                                1,
+                                1,
+                                format!(
+                                    "binding `{binding}` field `{field}` is not a scalar; nested values cannot be persisted"
+                                ),
+                            ));
+                        }
+                    },
+                    Value::Optional(None) => serde_json::Value::Null,
+                    _ => {
+                        return Err(self.diagnostic(
+                            1,
+                            1,
+                            format!(
+                                "binding `{binding}` field `{field}` is not a scalar; nested values cannot be persisted"
+                            ),
+                        ));
+                    }
+                };
+                entry.insert(field.clone(), json);
+            }
+            entries.push(entry);
+        }
+        serde_json::to_string(&crate::lang::BoundListFile {
+            version: 1,
+            binding: binding.to_owned(),
+            entries,
+        })
+        .map_err(|error| {
+            self.diagnostic(
+                1,
+                1,
+                format!("could not serialize binding `{binding}`: {error}"),
+            )
+        })
+    }
+
+    /// Restore a `List<Record>` binding from JSON produced by
+    /// `export_list_binding`. Validation happens in full before any live
+    /// binding changes; on error the binding retains its previous value.
+    pub fn import_list_binding(&mut self, binding: &str, json: &str) -> Result<(), Diagnostic> {
+        let file: crate::lang::BoundListFile = serde_json::from_str(json).map_err(|error| {
+            self.diagnostic(1, 1, format!("invalid binding settings JSON: {error}"))
+        })?;
+        if file.version != 1 {
+            return Err(self.diagnostic(
+                1,
+                1,
+                format!("unsupported binding settings version {}", file.version),
+            ));
+        }
+        if file.binding != binding {
+            return Err(self.diagnostic(
+                1,
+                1,
+                format!(
+                    "settings JSON is for binding `{}`, not the requested `{binding}`",
+                    file.binding
+                ),
+            ));
+        }
+        let mut items = Vec::with_capacity(file.entries.len());
+        for entry in file.entries {
+            let mut fields = std::collections::BTreeMap::new();
+            for (field, value) in entry {
+                let record_value = match value {
+                    serde_json::Value::Number(number) => {
+                        if let Some(integer) = number.as_i64() {
+                            Value::Int(integer)
+                        } else if let Some(float) = number.as_f64() {
+                            Value::Float(float)
+                        } else {
+                            return Err(self.diagnostic(
+                                1,
+                                1,
+                                format!("field `{field}` contains an out-of-range number"),
+                            ));
+                        }
+                    }
+                    serde_json::Value::Bool(value) => Value::Bool(value),
+                    serde_json::Value::String(value) => Value::String(value),
+                    serde_json::Value::Null => Value::Optional(None),
+                    _ => {
+                        return Err(self.diagnostic(
+                            1,
+                            1,
+                            format!(
+                                "field `{field}` is not a scalar; nested values are not supported"
+                            ),
+                        ));
+                    }
+                };
+                fields.insert(field, record_value);
+            }
+            items.push(Value::Record(fields));
+        }
+        // `set_binding` performs the full type/record/key validation; on a
+        // bad entry it rejects the whole write, leaving the binding intact.
+        self.set_binding(binding, Value::List(items))?;
+        Ok(())
+    }
+
     pub fn import_shortcut_bindings(&mut self, json: &str) -> Result<(), Diagnostic> {
         let file: ShortcutBindingsFile = serde_json::from_str(json).map_err(|error| {
             self.diagnostic(1, 1, format!("invalid shortcut settings JSON: {error}"))
