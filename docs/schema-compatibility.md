@@ -7,10 +7,9 @@ version.
 
 ## Current pre-1.0 policy
 
-- View tree **v70 is the only version accepted by the current runtime**. v70 adds `RelativeWidth` at the top-level
-  `ViewKind::RelativeWidth` for proportional widths with optional pixel bounds.
 - View tree **v72 is the only version accepted by the current runtime**. v72 adds the `spring_physics` easing object (`Easing::SpringPhysics { stiffness, damping, mass_milli }`) for velocity-carrying explicit animations; non-spring easings now share one `$defs.easing` with the prior built-ins plus `spring`.
-- The v1-v70 schema files are historical records of development and live in `schemas/ame-view-tree-v70.schema.json` or
+- v70/v71 remain historical records too; only the current v72 wire format is accepted.
+- The v1-v71 schema files are historical records of development and live in `schemas/ame-view-tree-v71.schema.json` or
   `docs/history/schemas/`. They are not supported input formats, and no automatic migration from them is provided.
 - Before Ame UI 1.0, schema changes may be breaking. A schema bump must update
   `ViewTree::CURRENT_VERSION`, the current schema, its producer/consumer, and
