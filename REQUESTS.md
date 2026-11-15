@@ -473,6 +473,21 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - RTF file (`arboard 3.7`): no RTF support exists in the resolved dependency; unchanged (honest).
 - Linux CI pending push.
 
+## 2026-11-15 追加：REQ-358 Phase 1 — `.ame` layout-motion opt-in (`accessibility { layout_motion: true }`)
+
+- ✅ `accessibility { layout_motion: true }` opts the whole app into REQ-358 layout-motion
+  interpolation (paint-position lerp toward the new layout over 200 ms `EaseOutCubic`; positions
+  only, size changes snap; stable-keyed `ForEach`/`Grid` children animate through reorders).
+- Implementation: `AccessibilityAdaptation` gains `layout_motion`; `.ame` parser accepts the
+  keyword; `AmeRuntime::layout_motion_interpolation` now returns the `.ame`-declared flag when
+  the host never called `set_layout_motion_interpolation` (preserving host precedence).
+- Test: `accessibility_layout_motion_flag_flows_to_the_adaptation_and_interpolation` — the
+  `App::layout_motion_interpolation` contract honours the adaptation end-to-end.
+- `examples/layout_motion.ame` (amec check green). Docs updated.
+- Rust side per-node control already exists (`set_layout_motion_interpolation(bool)`);
+  `amec preview --layout-motion` CLI remains the documented Rust-side toggle.
+- Linux CI pending push.
+
 ## 2026-11-15 追加：REQ-357 Phase 2 — `.ame` exit-presence gate (`accessibility { exit_retention: true }`)
 
 - ✅ `accessibility { exit_retention: true }` now opts the whole app into REQ-357 exit

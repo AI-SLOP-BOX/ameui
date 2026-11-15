@@ -1941,6 +1941,27 @@ fn navigation_item_ame_lowers_to_selection_item() {
 }
 
 #[test]
+fn accessibility_layout_motion_flag_flows_to_the_adaptation_and_interpolation() {
+    let source = r#"
+app LayoutMotionApp {
+  window { title: "T" size: 400, 300 min_size: 300, 200 }
+  accessibility { layout_motion: true }
+  view { Text("hello") }
+}
+"#;
+    let runtime = compile("layout_motion.ame", source).expect("compiles");
+    let adaptation = runtime.accessibility_adaptation();
+    assert!(adaptation.layout_motion);
+    assert!(!adaptation.exit_retention);
+    assert!(!adaptation.reduced_motion);
+    // The `App` contract honours the `.ame`-declared flag even when the
+    // host never calls `set_layout_motion_interpolation`.
+    assert!(<_ as crate::app::App>::layout_motion_interpolation(
+        &runtime
+    ));
+}
+
+#[test]
 fn accessibility_exit_retention_flag_flows_to_the_adaptation() {
     let source = r#"
 app ExitRetentionApp {

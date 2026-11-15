@@ -103,6 +103,10 @@ pub struct AccessibilityAdaptation {
     /// as fading ghosts (REQ-357 exit presence retention), driven by the host
     /// runtime for `.ame` apps that render ephemeral branches.
     pub exit_retention: bool,
+    /// When true, `.ame` apps opt into REQ-358 layout-motion interpolation
+    /// (paint positions lerp toward the new layout over 200 ms). Rust hosts
+    /// use `AmeRuntime::set_layout_motion_interpolation` directly.
+    pub layout_motion: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

@@ -1,0 +1,24 @@
+app LayoutMotionDemo {
+  window { title: "Layout motion" size: 560, 420 min_size: 400, 300 }
+  theme dark;
+  record Item { id: Int; name: String; }
+  bind items: List<Item> = [
+    { id: 1, name: "Alpha" },
+    { id: 2, name: "Bravo" },
+    { id: 3, name: "Charlie" }
+  ];
+  action reorder;
+  accessibility { layout_motion: true }
+  view {
+    Padding(16) {
+      VStack(spacing: 12) {
+        Title("Layout motion (REQ-358)")
+        Caption("Reordering or inserting rows lerps their paint positions.")
+        ForEach(items, item, key: id) {
+          Card { Padding(8) { Text("{item.name}") } }
+        }
+        Button("Shuffle order", action: reorder)
+      }
+    }
+  }
+}

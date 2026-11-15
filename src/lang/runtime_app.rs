@@ -22,7 +22,7 @@ impl crate::app::App for AmeRuntime {
     }
 
     fn layout_motion_interpolation(&self) -> bool {
-        self.layout_motion_interpolation
+        self.layout_motion_interpolation || self.accessibility_adaptation.layout_motion
     }
 
     fn drain_toasts(&mut self) -> Vec<crate::notification::ToastEntry> {
