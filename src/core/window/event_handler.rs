@@ -78,6 +78,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             .widgets
             .has_active_animations()
             .then_some(now + Duration::from_millis(16));
+        let debounce_due = self.debounce_due;
         if self.widgets.activate_hover_exits_if_due(now) {
             self.notify_hover_actions();
             if let Some(window) = &self.window {
@@ -92,6 +93,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             tooltip_tick,
             animation_tick,
             self.widgets.hover_exit_deadline(),
+            debounce_due,
             self.task_manager
                 .as_ref()
                 .and_then(|tasks| tasks.next_deadline()),
@@ -119,6 +121,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 {
                     self.canvas_only_redraw = true;
                     self.canvas_redraw_due = Some(now + interval);
+                }
+                if self.debounce_due.is_some_and(|due| due <= now) {
+                    self.flush_debounced_text_changes(now);
                 }
                 self.widgets.activate_tooltip_if_due(now);
                 event_loop.set_control_flow(ControlFlow::Wait);

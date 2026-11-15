@@ -755,6 +755,7 @@ pub(super) fn build_leaves(
                     allow_reveal: field.allow_reveal,
                     change_action_id: field.change_action_id,
                     submit_action_id: field.submit_action_id,
+                    debounce_ms: field.debounce_ms,
                 },
                 Vec::new(),
             )

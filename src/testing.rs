@@ -60,6 +60,8 @@ pub struct UiTestHarness<A: App> {
     /// Headless window-focus latch for measuring focus-loss behavior;
     /// the native runtime owns the real latch.
     window_focused: bool,
+    /// Latest pending debounced text change per node id: (expiry, value).
+    text_change_debounces: std::collections::HashMap<ViewId, (Instant, String)>,
 }
 
 impl<A: App> UiTestHarness<A> {
@@ -106,6 +108,7 @@ impl<A: App> UiTestHarness<A> {
             animation_time,
             last_focused_text: None,
             window_focused: true,
+            text_change_debounces: std::collections::HashMap::new(),
         };
         harness.rebuild()?;
         Ok(harness)
@@ -1327,8 +1330,75 @@ impl<A: App> UiTestHarness<A> {
         }
     }
 
+    fn debounce_ms_for_node(&self, id: ViewId) -> Option<u32> {
+        self.tree.node(id).and_then(|node| match &node.kind {
+            crate::view::ViewKind::TextField { debounce_ms, .. } => *debounce_ms,
+            _ => None,
+        })
+    }
+
+    pub fn debounced_text_change_count(&self) -> usize {
+        self.text_change_debounces.len()
+    }
+
+    /// Fire any due (quiet-window-expired) debounced text changes. Used by
+    /// hosts and tests to drive the debounce window deterministically.
+    pub fn flush_debounced_text_changes(&mut self) -> usize {
+        let now = self.animation_time;
+        let due: Vec<ViewId> = self
+            .text_change_debounces
+            .iter()
+            .filter(|(_, (due, _))| *due <= now)
+            .map(|(id, _)| *id)
+            .collect();
+        self.dispatch_debounced_keys(due)
+    }
+
+    /// Advance the animation clock just enough to expire the soonest pending
+    /// debounce and fire it. Returns the number of dispatched changes.
+    pub fn flush_earliest_text_change_debounce(&mut self) -> usize {
+        let due_order: Vec<(ViewId, Instant)> = self
+            .text_change_debounces
+            .iter()
+            .map(|(id, (due, _))| (*id, *due))
+            .collect();
+        let Some(&(id, due)) = due_order.iter().min_by_key(|(_, due)| *due) else {
+            return 0;
+        };
+        self.animation_time = due;
+        self.dispatch_debounced_keys(vec![id])
+    }
+
+    fn dispatch_debounced_keys(&mut self, due: Vec<ViewId>) -> usize {
+        let mut dispatched = 0;
+        for id in due {
+            let Some((_, value)) = self.text_change_debounces.remove(&id) else {
+                continue;
+            };
+            self.actions.invoke_text_change(id, value.clone());
+            self.app
+                .on_event(&crate::event::AmeEvent::TextFieldChanged(id, value.clone()));
+
+            if let Some(action) = crate::event::action_invoked(
+                &self.tree,
+                id,
+                crate::event::ActionKind::TextChange,
+                Some(crate::event::ActionValue::Text(value)),
+            ) {
+                self.app.on_event(&action);
+            }
+            dispatched += 1;
+        }
+        dispatched
+    }
+
     fn notify_text_change(&mut self, id: ViewId, value: String) {
         self.actions.invoke_text_change(id, value.clone());
+        if let Some(ms) = self.debounce_ms_for_node(id).filter(|ms| *ms > 0) {
+            let due = self.animation_time + std::time::Duration::from_millis(u64::from(ms));
+            self.text_change_debounces.insert(id, (due, value));
+            return;
+        }
         self.app
             .on_event(&crate::event::AmeEvent::TextFieldChanged(id, value.clone()));
         if let Some(action) = crate::event::action_invoked(
@@ -3258,6 +3328,127 @@ app ToastHarness {
     use super::*;
     use std::cell::RefCell;
     use std::rc::Rc;
+
+    #[test]
+    fn debounce_ms_keyword_on_textfield_compiles_through_ame() {
+        let source = include_str!("../examples/search_debounce.ame");
+        let runtime = crate::lang::compile("search_debounce.ame", source).expect("compiles");
+        use crate::app::Viewport;
+        let harness = crate::testing::UiTestHarness::new(
+            runtime,
+            Viewport {
+                width: 480,
+                height: 320,
+            },
+        )
+        .expect("harness builds");
+        let tree = harness.tree();
+        fn find_text_field(node: &crate::view::ViewNode) -> Option<&crate::view::ViewKind> {
+            if matches!(node.kind, crate::view::ViewKind::TextField { .. }) {
+                return Some(&node.kind);
+            }
+            node.children.iter().find_map(find_text_field)
+        }
+        let kind = find_text_field(&tree.root).expect("text field present");
+        let crate::view::ViewKind::TextField { debounce_ms, .. } = kind else {
+            panic!("expected text_field kind");
+        };
+        assert_eq!(*debounce_ms, Some(200));
+    }
+
+    #[test]
+    fn debounced_search_flushes_after_quiet_window_elapsed() {
+        use crate::app::Viewport;
+        use crate::view::{TextFieldView, View};
+
+        struct SearchApp(Rc<RefCell<Vec<String>>>);
+        impl crate::app::App for SearchApp {
+            fn view(&mut self) -> View {
+                View::VStack(vec![View::TextField(
+                    TextFieldView::new("", "Search")
+                        .change_action_id("query_changed")
+                        .with_debounce_ms(200),
+                )])
+            }
+            fn on_event(&mut self, event: &crate::event::AmeEvent) {
+                if let crate::event::AmeEvent::ActionInvoked {
+                    action_id, value, ..
+                } = event
+                    && action_id == "query_changed"
+                    && let Some(crate::event::ActionValue::Text(text)) = value
+                {
+                    self.0.borrow_mut().push(text.clone());
+                }
+            }
+        }
+
+        let hits = Rc::new(RefCell::new(Vec::<String>::new()));
+        let mut harness = UiTestHarness::new(
+            SearchApp(Rc::clone(&hits)),
+            Viewport {
+                width: 400,
+                height: 160,
+            },
+        )
+        .expect("harness builds");
+        // Type `ab` in quick succession — both insert_text events coalesce.
+        harness
+            .type_text_in_field("Search", "ab")
+            .expect("focus + type");
+        let hits_now = hits.borrow();
+        assert_eq!(hits_now.len(), 0, "debounce must not have fired yet");
+        drop(hits_now);
+        let mut fired = 0;
+        // Let the debounce window elapse and flush once.
+        for _ in 0..3 {
+            fired += harness.flush_earliest_text_change_debounce();
+        }
+        assert_eq!(fired, 1, "exactly one dispatch fires for the quiet window");
+        let hits_now = hits.borrow();
+        assert_eq!(hits_now.len(), 1, "exactly one action invoked after quiet");
+        assert_eq!(hits_now[0], "ab");
+    }
+
+    #[test]
+    fn debounce_ms_lowering_on_textfield_reaches_the_wire_tree() {
+        use crate::app::Viewport;
+        use crate::view::{TextFieldView, View};
+
+        struct ProbeApp;
+        impl crate::app::App for ProbeApp {
+            fn view(&mut self) -> View {
+                View::VStack(vec![View::TextField(
+                    TextFieldView::new("", "Search")
+                        .change_action_id("q")
+                        .with_debounce_ms(1500),
+                )])
+            }
+        }
+
+        let mut harness = UiTestHarness::new(
+            ProbeApp,
+            Viewport {
+                width: 320,
+                height: 120,
+            },
+        )
+        .expect("harness builds");
+        let id = harness.find_text_field("Search").expect("field must exist");
+        let tree = harness.tree();
+        let node = tree.node(id).expect("field node lookup");
+        let crate::view::ViewKind::TextField { debounce_ms, .. } = &node.kind else {
+            panic!("node must be a text_field");
+        };
+        assert_eq!(*debounce_ms, Some(1500));
+        // harness debug accesses: the invalidation path persists the wire payload
+        let json = serde_json::to_value(tree).unwrap();
+        assert_eq!(
+            json["root"]["children"][0]["kind"]["value"]["debounce_ms"],
+            1500
+        );
+        // Advance and flush to exercise take path once more
+        harness.flush_debounced_text_changes();
+    }
 
     #[test]
     fn accessibility_action_click_activates_the_button_like_the_native_runtime() {

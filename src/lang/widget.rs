@@ -484,6 +484,7 @@ pub(crate) enum Widget {
         invalid: Option<Expr>,
         password: Option<Expr>,
         allow_reveal: Option<Expr>,
+        debounce_ms: Option<u32>,
     },
     FormField {
         label: String,

@@ -192,6 +192,11 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) caret_blink_due: Option<Instant>,
     pub(crate) canvas_redraw_due: Option<Instant>,
     pub(crate) canvas_only_redraw: bool,
+    /// Expiry of the soonest `TextField` debounce window (`debounce_ms`).
+    pub(crate) debounce_due: Option<Instant>,
+    /// Latest pending debounced change per node id: `(expiries, value)`.
+    pub(crate) text_change_debounces:
+        std::collections::HashMap<crate::view::ViewId, (Instant, String)>,
     pub(crate) event_entry_instant: Instant,
     pub(crate) pending_input_releases: PendingInputReleaseStats,
     /// Pending custom cursor registrations: (name, rgba, width, height,

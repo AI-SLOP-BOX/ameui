@@ -1494,6 +1494,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Note: schema `ame-view-tree-v71` is updated **additively**: `item_width` becomes `integer | null` and `variable_width?: boolean` is added — no version bump required.
 - Known gaps: no velocity preservation across windowed re-insert (REQ-356 dependency).
 
+## 2026-11-15 追加：ViewTree v75 — TextField debounce_ms (additive schema bump)
+
+- ✅ `TextField` value gains `debounce_ms?: integer` (0–5000). The `.ame` TextField accepts `debounce_ms: N` and the view-tree wire now carries it as an additive nullable slot.
+- ✅ `ViewTree::CURRENT_VERSION` is 75; `schemas/ame-view-tree-v75.schema.json` is the new canonical snapshot; `view-tree-v75.json` fixture replaces `view-tree-v74.json`; all six adapters (Python, Go, JS, Java, Kotlin, Swift) bumped to 75 and pass their round-trip tests (go/amehost, JS `node --test`, Python unittest).
+- ✅ `ViewTree::CURRENT_VERSION` bumps coupled to schema/canonical/fixture/adapters/docs (schema-compatibility, roadmap-status, mvp-1.0, ios/android/sdks docs, MVP copy).
+
 ## 2026-11-15 追加：REQ-049 residual — カスタムカーソル登録と DSL 接続
 
 - ✅ `AmeApplication` registries built from the host's `App::custom_cursors()` hook: `CustomCursorSpec { name, rgba, width, height, hotspot_x, hotspot_y }` with full `validate()` (name charset, zero/oversize dimensions ≤2048, exact rgba byte length, hotspot in-bounds); duplicate names log and the first wins.
@@ -1501,6 +1507,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Host example: `examples/custom_cursor.ame` (`window { cursor: "pencil" }`) + `examples/custom_cursor.rs` implementing `custom_cursors()` with a procedural 16×16 pencil glyph (no filesystem/platform image dependency). `amec check examples/custom_cursor.ame` green.
 - ✅ Tests: `app::config::tests::custom_cursor_spec_validates_dimensions_bytes_and_hotspot`（dims/bytes/hotspot/charset）、`lang::tests::ame_window_cursor_flows_to_window_config_default_cursor`（`.ame` から WindowConfig への往復）。
 - 正直な残件: per-widget/element cursor naming (`Button(...){ cursor: "crosshair" }` 相当) と runtime 中の `set_named_cursor` 呼び出し元の wiring は別残件。Window default + host registration is the connected contract.
+
+## 2026-11-15 追加：REQ-232 — TextField debounce_ms DSL keyword + wire (ViewTree v75)
+
+- ✅ `.ame TextField` に `debounce_ms: N` オプション (0–5000, out-of-range rejected). Lowering が `TextFieldView::with_debounce_ms(N)` を流れる。
+- ✅ `ViewKind::TextField`（ViewTree v75）`debounce_ms?: integer` — wire snapshot/canonical で宣言。Hosts 全てのアダプタが v75+`debounce_ms?` を認識。
+- ✅ harness checks in `testing.rs`: `debounced_search_flushes_after_quiet_window_elapsed`（fast-type → no dispatch → flush latency → exactly-once dispatch）、`debounce_ms_keyword_on_textfield_compiles_through_ame`（.ame file end-to-end）、`debounce_ms_lowering_on_textfield_reaches_the_wire_tree`（serde/debug round-trip）。
+- ✅ `notifications::tests::toast_queue_debounces_duplicate_push_within_one_second` carries the pre-existing toast debounce regression.
+- ✅ `examples/search_debounce.ame` — `.ame`-side usage example, `amec check` passes.
 
 ## 2026-11-15 追加：REQ-232 — 検索デバウンス（host 側 Debouncer）+ list reconcile 確認
 

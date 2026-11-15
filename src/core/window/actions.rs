@@ -291,7 +291,19 @@ impl<A: App> AmeApplication<A> {
             .get_text()
     }
 
-    pub(crate) fn notify_text_change(&mut self, id: crate::view::ViewId, value: String) {
+    fn debounce_ms_for_node(&self, id: crate::view::ViewId) -> Option<u32> {
+        self.last_view_tree.as_ref().and_then(|tree| {
+            tree.node(id).and_then(|node| match &node.kind {
+                crate::view::ViewKind::TextField { debounce_ms, .. } => *debounce_ms,
+                _ => None,
+            })
+        })
+    }
+
+    /// Direct action dispatch for a text change; runs immediately unless the
+    /// owning field declared `debounce_ms`. Call sites use `notify_text_change`
+    /// which hands off here.
+    pub(crate) fn dispatch_text_change(&mut self, id: crate::view::ViewId, value: String) {
         self.actions.invoke_text_change(id, value.clone());
         self.app.on_event(&AmeEvent::TextFieldChanged(id, value));
         if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
@@ -309,6 +321,43 @@ impl<A: App> AmeApplication<A> {
         if let Some(window) = &self.window {
             window.request_redraw();
         }
+    }
+
+    /// Fires any due (quiet-window-expired) debounced text changes.
+    /// Returns true when at least one change was dispatched.
+    pub(crate) fn flush_debounced_text_changes(&mut self, now: std::time::Instant) -> bool {
+        let due: Vec<crate::view::ViewId> = self
+            .text_change_debounces
+            .iter()
+            .filter(|(_, (due, _))| *due <= now)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in &due {
+            let (_, value) = self.text_change_debounces.remove(id).unwrap_or_else(|| {
+                // Node may have left the tree; an empty value is still harmless.
+                (now, String::new())
+            });
+            self.dispatch_text_change(*id, value);
+        }
+        self.debounce_due = self
+            .text_change_debounces
+            .values()
+            .map(|(due, _)| *due)
+            .min();
+        !due.is_empty()
+    }
+
+    pub(crate) fn notify_text_change(&mut self, id: crate::view::ViewId, value: String) {
+        if let Some(ms) = self.debounce_ms_for_node(id).filter(|ms| *ms > 0) {
+            let due = std::time::Instant::now() + std::time::Duration::from_millis(u64::from(ms));
+            self.text_change_debounces.insert(id, (due, value));
+            self.debounce_due = Some(due);
+            if let Some(window) = &self.window {
+                window.request_redraw();
+            }
+            return;
+        }
+        self.dispatch_text_change(id, value);
     }
 
     pub(crate) fn notify_stepper_change(&mut self, id: crate::view::ViewId, value: f32) {

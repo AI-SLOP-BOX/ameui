@@ -1,0 +1,15 @@
+app SearchDebounceProbe {
+  window { title: "Search debounce" size: 480, 320 min_size: 320, 200 }
+  theme dark;
+  bind query: String = "";
+  action debounced_query;
+  view {
+    Padding(12) {
+      VStack(spacing: 8) {
+        Text("Filtered results")
+        TextField(query, "Type to filter…", action: debounced_query, debounce_ms: 200)
+        Caption("Results refresh only after the caret stops moving for 200ms.")
+      }
+    }
+  }
+}

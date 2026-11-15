@@ -138,6 +138,8 @@ impl<A: App> AmeApplication<A> {
             caret_blink_due: None,
             canvas_redraw_due: None,
             canvas_only_redraw: false,
+            debounce_due: None,
+            text_change_debounces: std::collections::HashMap::new(),
             event_entry_instant: Instant::now(),
             pending_input_releases: Default::default(),
             pending_custom_cursors,

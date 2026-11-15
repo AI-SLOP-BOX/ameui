@@ -127,6 +127,7 @@ pub struct TextFieldView {
     pub(crate) on_change: Option<Box<dyn FnMut(String)>>,
     pub(crate) on_submit: Option<Box<dyn FnMut()>>,
     pub(crate) on_focus_change: Option<Box<dyn FnMut(bool)>>,
+    pub(crate) debounce_ms: Option<u32>,
 }
 
 impl TextFieldView {
@@ -151,6 +152,7 @@ impl TextFieldView {
             on_change: None,
             on_submit: None,
             on_focus_change: None,
+            debounce_ms: None,
         }
     }
 
@@ -191,6 +193,16 @@ impl TextFieldView {
     /// Names the submit action for language-neutral frontends.
     pub fn submit_action_id(mut self, id: impl Into<String>) -> Self {
         self.submit_action_id = Some(id.into());
+        self
+    }
+
+    /// Declares the host's quiet-window before change actions fire. Editing
+    /// still updates the controlled text eagerly; only the host-action
+    /// dispatch is coalesced. `None` (default) keeps immediate dispatch.
+    /// Useful for search-as-you-type fields. The value is clamped to
+    /// `0..=5000` at the wire layer.
+    pub fn with_debounce_ms(mut self, ms: u32) -> Self {
+        self.debounce_ms = Some(ms.min(5000));
         self
     }
 

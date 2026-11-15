@@ -73,6 +73,7 @@ pub(super) fn lower_inputs(
             invalid,
             password,
             allow_reveal,
+            debounce_ms,
         } => {
             let value = states
                 .get(binding)
@@ -111,6 +112,9 @@ pub(super) fn lower_inputs(
                 .allow_reveal(allow_reveal);
             if let Some(submit_action) = submit_action {
                 field = field.submit_action_id(submit_action.clone());
+            }
+            if let Some(ms) = debounce_ms {
+                field = field.with_debounce_ms(*ms);
             }
             View::TextField(field)
         }
