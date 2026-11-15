@@ -750,6 +750,22 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   `cancelled`/`error`) remain what the host writes; streams reuse the same String status +
   Float? progress + String? result bindings.
 
+## 2026-11-15 追加：REQ-251 / REQ-046〜047 — row status corrections
+
+- ✅ REQ-251 ("Tableの選択ID集合の直接バインドと列幅のアプリ設定への永続化") is satisfied by
+  framework work already landed:
+  - Direct selection binding: `.ame Table(rows, ..., selection: selected)` a `List<Record>` binding naming
+    selected row IDs; the `selected:` field form remains supported.
+  - Column width persistence: drag-resize emits `AmeEvent::TableColumnWidthChanged { target, column, width }`
+    (2026-11-14); the host persists widths through `.ame Table(column_widths: binding)` with
+    `List<Record> { index: Int; width: Int }` — exactly the "app settings persistence" this REQ asks for;
+    layout survives restarts because the host rebuilds from the binding.
+- ✅ REQ-046/047: APNG (2026-11-15), animated WebP decode (same path; static WebP verified end-to-end —
+  VP8X/ANMF fixture out of scope for this dep set), rich-MIME clipboard HTML (2026-11-15,
+  `ame_ui::clipboard::Clipboard::read_html/write_html`, window `ClipboardAccess::{get_html,set_html}`),
+  GIF frame replay (pre-existing). Remaining: animated-WebP fixture; HTML→text flavor policy (by design); RTF (arboard 3.7).
+- 正直なスコープ: these are tracking-note closures; the framework already exposes everything the host needs.
+
 ## 2026-11-15 追加：Backup paint verification + Table fold × horizontal_scroll
 
 - ✅ `amec measure examples/backup_history_runtime.ame --bindings 'backups=[…]' --snapshot out.png` —
