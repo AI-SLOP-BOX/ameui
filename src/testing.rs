@@ -1225,6 +1225,8 @@ impl<A: App> UiTestHarness<A> {
         // the same reduced-motion behavior the native window runtime does.
         self.renderer
             .set_reduced_motion(self.app.accessibility_adaptation().reduced_motion);
+        self.renderer
+            .set_presence_enabled(self.app.accessibility_adaptation().exit_retention);
         // Mirror the desktop window pump: drain queued toast proposals before
         // paint so pending overlays are visible in headless captures too.
         for toast in self.app.drain_toasts() {
@@ -1883,6 +1885,13 @@ impl<A: App> UiTestHarness<A> {
         draw_result?;
         restore_result?;
         Ok(nodes)
+    }
+
+    /// Number of exit-presence ghosts the renderer is currently retaining.
+    /// A vanishing subtree stays painted as a fading ghost when the app
+    /// declares `accessibility { exit_retention: true }`.
+    pub fn presence_record_count(&self) -> usize {
+        self.renderer.presence_record_count()
     }
 
     /// Invoke an accessibility action on one node, mirroring the native
@@ -2790,6 +2799,46 @@ app ShortcutToggleApp {
         assert_eq!(
             harness.state_json("show_palette"),
             Some(serde_json::json!(true))
+        );
+    }
+
+    #[test]
+    fn harness_exit_retention_retains_vanishing_branch_ghost() {
+        let source = r#"
+app ExitRetentionApp {
+  window { title: "T" size: 400, 300 min_size: 300, 200 }
+  theme dark;
+  state show: Bool = true;
+  action toggle { show = !show; }
+  accessibility { exit_retention: true }
+  view {
+    If(show) { Button("Ghost", action: toggle) }
+  }
+}
+"#;
+        let runtime = crate::lang::compile("exit_retention.ame", source).expect("compiles");
+        let mut harness = crate::testing::UiTestHarness::new(
+            runtime,
+            crate::app::Viewport {
+                width: 400,
+                height: 200,
+            },
+        )
+        .expect("harness builds");
+        assert_eq!(harness.presence_record_count(), 0);
+        // Find the ghost button and click it: the If branch vanishes and the
+        // renderer must retain it as an exit-presence ghost.
+        let nodes = harness.painted_nodes().expect("painted");
+        let ghost = nodes
+            .iter()
+            .find(|node| node.label.contains("Ghost"))
+            .expect("ghost button paints");
+        let [x, y, w, h] = ghost.bounds;
+        let _ = harness.click_at(x as f64 + w as f64 / 2.0, y as f64 + h as f64 / 2.0);
+        assert_eq!(
+            harness.presence_record_count(),
+            1,
+            "the vanishing If branch is retained as a ghost"
         );
     }
 

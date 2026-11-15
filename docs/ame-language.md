@@ -1769,12 +1769,17 @@ plain `Status` rows keep their polite default.
 renderer honours. `reduced_motion: true` collapses all explicit UI animations to
 their end states at the next redraw (no intermediate frames, no retained tween state);
 `high_contrast: true` is accepted and forwarded to the host but is not yet wired into
-built-in theme resolution. Shape:
+built-in theme resolution. `exit_retention: true` opts the whole app into REQ-357 exit
+presence — a subtree that vanishes between frames is retained as a fading ghost clipped
+to its last bounds for 220 ms (then unmounted). Ghosts do not accept input and are not
+interactive; a subtree that re-enters during its ghost fade resumes from the ghost's
+appearance, keeping continuity of motion. Shape:
 
 ```ame
 accessibility {
   high_contrast: true
   reduced_motion: true
+  exit_retention: true
 }
 ```
 

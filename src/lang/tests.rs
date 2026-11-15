@@ -1847,6 +1847,88 @@ fn deeply_nested_widget_source_builds_a_tree() {
 }
 
 #[test]
+fn parser_rejects_widget_nesting_beyond_the_128_level_limit() {
+    // The parser nesting guard applies to widget blocks too (not just
+    // expressions/actions), so pathological sources cannot overflow the
+    // parser worker's (or any host thread's) stack — they fail with a
+    // source-level diagnostic instead (REQ-367).
+    fn pad_block(depth: usize) -> String {
+        let mut source = String::from(
+            "app DepthLimit {\n  window { title: \"D\" size: 320, 240 min_size: 320, 240 }\n  view {\n",
+        );
+        for _ in 0..depth {
+            source.push_str("    VStack(spacing: 1) {\n");
+        }
+        source.push_str("      Text(\"innermost\")\n");
+        for _ in 0..depth {
+            source.push_str("    }\n");
+        }
+        source.push_str("  }\n}\n");
+        source
+    }
+
+    // The rejection happens inside the parser worker, which is spawned with a
+    // large bounded stack inside `compile` — the calling thread never sees the
+    // frames. The boundary case exercises the lowering path, which has debug
+    // frames that are also large; run it on a sized worker like the other
+    // deep-nesting regressions.
+    let error = compile("too_deep.ame", &pad_block(200))
+        .expect_err("200 levels of widget nesting must be rejected");
+    assert!(
+        error.message.contains("128-level limit"),
+        "expected a nesting-limit diagnostic, got: {}",
+        error.message
+    );
+
+    let source = pad_block(120);
+    let handle = std::thread::Builder::new()
+        .stack_size(64 * 1024 * 1024)
+        .spawn(move || {
+            let runtime = compile("at_limit.ame", &source).expect("120 levels is within the limit");
+            let tree = runtime.view_tree().expect("tree builds at the boundary");
+            !matches!(tree.root.kind, ViewKind::Canvas { .. })
+        })
+        .expect("worker spawn");
+    assert!(handle.join().expect("worker joined"));
+}
+
+#[test]
+fn view_tree_depth_cap_returns_an_error_instead_of_overflowing() {
+    // Rust-side View builders are bounded by MAX_VIEW_TREE_DEPTH = 256; a
+    // host that nests past it gets a typed error, not a crash (REQ-367).
+    // The lowering recursion uses debug frames sized generously, so run it
+    // on a sized worker for the same reason as the other deep-tree tests.
+    use crate::view::{StackAxis, View};
+    let handle = std::thread::Builder::new()
+        .stack_size(64 * 1024 * 1024)
+        .spawn(move || -> Result<String, String> {
+            let mut view = View::Text("leaf".to_owned());
+            for _ in 0..300 {
+                view = View::Stack {
+                    axis: StackAxis::Vertical,
+                    spacing: 1,
+                    children: vec![view],
+                };
+            }
+            let error = view
+                .build()
+                .err()
+                .map(|error| format!("{error:?}"))
+                .ok_or_else(|| "oversized View tree must be rejected".to_owned())?;
+            Ok(error)
+        })
+        .expect("worker spawn");
+    let text = handle
+        .join()
+        .expect("worker joined")
+        .expect("rejected with a diagnostic");
+    assert!(
+        text.contains("256") || text.contains("nesting limit"),
+        "expected the depth cap in the diagnostic, got: {text}"
+    );
+}
+
+#[test]
 fn navigation_item_ame_lowers_to_selection_item() {
     let source = include_str!("../../examples/nav_sidebar.ame");
     let runtime = compile("nav_sidebar.ame", source).unwrap();
@@ -1856,6 +1938,37 @@ fn navigation_item_ame_lowers_to_selection_item() {
         nodes >= 4,
         "expected at least root + three navigation items, got {nodes}"
     );
+}
+
+#[test]
+fn accessibility_exit_retention_flag_flows_to_the_adaptation() {
+    let source = r#"
+app ExitRetentionApp {
+  window { title: "T" size: 400, 300 min_size: 300, 200 }
+  accessibility { exit_retention: true }
+  view { Text("hello") }
+}
+"#;
+    let runtime = compile("exit_retention.ame", source).expect("compiles");
+    let adaptation = runtime.accessibility_adaptation();
+    assert!(adaptation.exit_retention);
+    assert!(!adaptation.reduced_motion);
+    assert!(!adaptation.high_contrast);
+}
+
+#[test]
+fn reduced_motion_flag_flows_through_unchanged() {
+    let source = r#"
+app ReducedMotionApp {
+  window { title: "T" size: 400, 300 min_size: 300, 200 }
+  accessibility { reduced_motion: true }
+  view { Text("hello") }
+}
+"#;
+    let runtime = compile("reduced_motion.ame", source).expect("compiles");
+    let adaptation = runtime.accessibility_adaptation();
+    assert!(adaptation.reduced_motion);
+    assert!(!adaptation.exit_retention);
 }
 
 #[test]

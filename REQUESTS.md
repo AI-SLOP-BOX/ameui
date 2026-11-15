@@ -473,6 +473,28 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - RTF file (`arboard 3.7`): no RTF support exists in the resolved dependency; unchanged (honest).
 - Linux CI pending push.
 
+## 2026-11-15 追加：REQ-357 Phase 2 — `.ame` exit-presence gate (`accessibility { exit_retention: true }`)
+
+- ✅ `accessibility { exit_retention: true }` now opts the whole app into REQ-357 exit
+  presence — a subtree that vanishes between frames is retained as a fading ghost clipped to
+  its last bounds for 220 ms (then unmounted). Ghosts do not accept input and do not
+  re-register actions.
+- Implementation: `AccessibilityAdaptation` gains `exit_retention`; `.ame` parser accepts the
+  keyword; the window runtime applies it every frame via `set_presence_enabled` (same pattern
+  as `reduced_motion` and `layout_motion_interpolation`); the headless harness mirrors the
+  desktop pump so `amec measure`/screenshot probes observe the same ghosts.
+- End-to-end harness test `harness_exit_retention_retains_vanishing_branch_ghost` — an `.ame`
+  app with an `If(show)` branch that the test toggles off through a real button click retains
+  the ghost (`presence_record_count() == 1`).
+- Tests: `accessibility_exit_retention_flag_flows_to_the_adaptation`,
+  `reduced_motion_flag_flows_through_unchanged`, plus the new harness test.
+- `examples/exit_retention.ame` exercises the declaration (amec check green).
+- Honest residual: per-node presence declarations (`View::animated_visibility`-style scoped to
+  a specific disappearing branch instead of the whole app) remain pending; the whole-app gate
+  is the corresponding documented `accessibility`-adaptation style, consistent with the
+  existing `reduced_motion` path.
+- Linux CI pending push.
+
 ## 2026-11-15 追加：REQ-373 IME commit headless harness integration test + REQ-366 pinning regression + REQ-355 lazy VirtualList declaration
 
 - ✅ `testing::tests::harness_ime_commit_updates_binding_and_keeps_text` — drives the full

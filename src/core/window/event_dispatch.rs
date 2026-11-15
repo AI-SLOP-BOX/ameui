@@ -277,6 +277,11 @@ impl<A: App> AmeApplication<A> {
                         toast.cancel_action,
                     );
                 }
+                // `.ame`: `accessibility { exit_retention: true }` opts into
+                // REQ-357 exit-presence ghosts for the whole app (Rust hosts
+                // use WidgetRenderer::set_presence_enabled directly).
+                self.widgets
+                    .set_presence_enabled(self.app.accessibility_adaptation().exit_retention);
                 self.widgets
                     .set_reduced_motion(self.app.accessibility_adaptation().reduced_motion);
                 self.widgets

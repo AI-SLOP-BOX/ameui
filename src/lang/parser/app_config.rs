@@ -93,7 +93,10 @@ impl Parser {
                             "reduced_motion" => {
                                 accessibility.reduced_motion = self.take_bool("reduced_motion")?;
                             }
-                            other => return Err(self.error_here(format!("unknown accessibility option `{other}`; expected `high_contrast` or `reduced_motion`"))),
+                            "exit_retention" => {
+                                accessibility.exit_retention = self.take_bool("exit_retention")?;
+                            }
+                            other => return Err(self.error_here(format!("unknown accessibility option `{other}`; expected `high_contrast`, `reduced_motion`, or `exit_retention`"))),
                         }
                     if self.at_symbol(';') {
                         self.advance();

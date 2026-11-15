@@ -1,0 +1,25 @@
+app ExitRetentionDemo {
+  window { title: "Exit retention" size: 480, 320 min_size: 360, 240 }
+  theme dark;
+  state show: Bool = true;
+  action toggle { show = !show; }
+  accessibility { exit_retention: true }
+  view {
+    Padding(16) {
+      VStack(spacing: 12) {
+        Title("Exit retention (REQ-357)")
+        If(show) {
+          Card {
+            Padding(12) {
+              VStack(spacing: 4) {
+                Text("I am a transient panel.")
+                Caption("Toggle me off — I linger as a fading ghost, then unmount.")
+              }
+            }
+          }
+        }
+        Button("Toggle panel", action: toggle)
+      }
+    }
+  }
+}

@@ -99,6 +99,10 @@ pub struct HistoryEntry {
 pub struct AccessibilityAdaptation {
     pub high_contrast: bool,
     pub reduced_motion: bool,
+    /// When true, subtree roots that disappear between frames are retained
+    /// as fading ghosts (REQ-357 exit presence retention), driven by the host
+    /// runtime for `.ame` apps that render ephemeral branches.
+    pub exit_retention: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]

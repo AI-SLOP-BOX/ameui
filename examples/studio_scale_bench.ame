@@ -1,0 +1,1375 @@
+app StudioBench {
+  window { title: "StudioBench" size: 1600, 1000 min_size: 1024, 768 }
+  theme dark;
+
+  record Row0 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row1 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row2 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row3 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row4 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row5 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row6 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row7 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row8 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row9 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row10 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row11 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row12 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row13 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row14 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row15 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row16 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row17 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row18 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row19 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row20 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row21 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row22 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row23 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row24 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row25 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row26 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row27 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row28 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  record Row29 {
+    id: Int;
+    name: String;
+    value: Int;
+    enabled: Bool;
+  }
+
+  bind rows_0: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_1: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_2: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_3: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_4: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_5: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_6: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_7: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_8: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_9: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_10: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_11: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_12: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_13: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_14: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_15: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_16: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_17: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_18: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  bind rows_19: List<Row0> = [
+    { id: 1, name: "first", value: 10, enabled: true },
+    { id: 2, name: "second", value: 20, enabled: false },
+    { id: 3, name: "third", value: 30, enabled: true }
+  ];
+
+  action bench_0 {}
+  action bench_1 {}
+  action bench_2 {}
+  action bench_3 {}
+  action bench_4 {}
+  action bench_5 {}
+  action bench_6 {}
+  action bench_7 {}
+  action bench_8 {}
+  action bench_9 {}
+  action bench_10 {}
+  action bench_11 {}
+  action bench_12 {}
+  action bench_13 {}
+  action bench_14 {}
+  action bench_15 {}
+  action bench_16 {}
+  action bench_17 {}
+  action bench_18 {}
+  action bench_19 {}
+  action bench_20 {}
+  action bench_21 {}
+  action bench_22 {}
+  action bench_23 {}
+  action bench_24 {}
+  action bench_25 {}
+  action bench_26 {}
+  action bench_27 {}
+  action bench_28 {}
+  action bench_29 {}
+  action bench_30 {}
+  action bench_31 {}
+  action bench_32 {}
+  action bench_33 {}
+  action bench_34 {}
+  action bench_35 {}
+  action bench_36 {}
+  action bench_37 {}
+  action bench_38 {}
+  action bench_39 {}
+
+  component Panel0(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel1(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel2(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel3(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel4(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel5(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel6(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel7(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel8(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel9(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel10(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel11(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel12(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel13(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel14(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel15(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel16(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel17(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel18(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel19(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel20(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel21(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel22(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel23(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel24(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel25(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel26(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel27(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel28(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel29(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel30(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel31(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel32(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel33(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel34(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel35(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel36(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel37(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel38(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel39(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel40(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel41(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel42(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel43(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel44(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel45(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel46(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel47(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel48(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel49(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel50(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel51(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel52(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel53(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel54(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel55(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel56(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel57(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel58(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  component Panel59(title: String) {
+    Card {
+      Padding(12) {
+        VStack(spacing: 8) {
+          Title("{title}")
+          ForEach(rows_0, row, key: id) {
+            HStack(spacing: 8) {
+              Text("{row.name}")
+              Caption("{row.value}")
+            }
+          }
+        }
+      }
+    }
+  }
+
+  view {
+    Padding(12) {
+      ScrollView(420) {
+        VStack(spacing: 16) {
+          Title("Studio bench")
+          Panel0(title: "Panel 0")
+          Panel1(title: "Panel 1")
+          Panel2(title: "Panel 2")
+          Panel3(title: "Panel 3")
+          Panel4(title: "Panel 4")
+          Panel5(title: "Panel 5")
+          Panel6(title: "Panel 6")
+          Panel7(title: "Panel 7")
+          Panel8(title: "Panel 8")
+          Panel9(title: "Panel 9")
+          Panel10(title: "Panel 10")
+          Panel11(title: "Panel 11")
+          Panel12(title: "Panel 12")
+          Panel13(title: "Panel 13")
+          Panel14(title: "Panel 14")
+          Panel15(title: "Panel 15")
+          Panel16(title: "Panel 16")
+          Panel17(title: "Panel 17")
+          Panel18(title: "Panel 18")
+          Panel19(title: "Panel 19")
+          Panel20(title: "Panel 20")
+          Panel21(title: "Panel 21")
+          Panel22(title: "Panel 22")
+          Panel23(title: "Panel 23")
+          Panel24(title: "Panel 24")
+          Panel25(title: "Panel 25")
+          Panel26(title: "Panel 26")
+          Panel27(title: "Panel 27")
+          Panel28(title: "Panel 28")
+          Panel29(title: "Panel 29")
+        }
+      }
+    }
+  }
+}

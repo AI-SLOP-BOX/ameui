@@ -44,6 +44,13 @@ impl WidgetRenderer {
         self.presence_enabled
     }
 
+    /// Number of exit-presence ghosts currently retained by the renderer.
+    /// Used by the headless harness and tests to assert retention without
+    /// relying on paint-side effects.
+    pub(crate) fn presence_record_count(&self) -> usize {
+        self.presence_records.len()
+    }
+
     fn collect_tree_paths(node: &ViewNode, into: &mut HashSet<crate::view::NodePath>) {
         into.insert(node.identity.clone());
         for child in &node.children {
