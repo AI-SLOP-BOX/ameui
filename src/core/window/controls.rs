@@ -71,6 +71,9 @@ impl<A: App> AmeApplication<A> {
             }
             _ => {}
         }
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
     }
 
     pub(crate) fn activate_overlay_dismiss(&mut self, id: crate::view::ViewId) {
@@ -78,6 +81,9 @@ impl<A: App> AmeApplication<A> {
             event::action_invoked(tree, id, event::ActionKind::OverlayDismiss, None)
         }) {
             self.app.on_event(&action);
+        }
+        if let Some(window) = &self.window {
+            window.request_redraw();
         }
     }
 

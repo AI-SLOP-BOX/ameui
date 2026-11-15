@@ -1,0 +1,27 @@
+app ClickLatencyRepro {
+  window { title: "Latency repro" size: 960, 640 min_size: 640, 480 }
+  theme dark;
+  bind home_page: Bool = true;
+  bind editor_page: Bool = false;
+  action open_editor {
+    home_page = false;
+    editor_page = true;
+  }
+  action open_home {
+    home_page = true;
+    editor_page = false;
+  }
+  view {
+    If(home_page) {
+      VStack(spacing: 12) {
+        Title("Home")
+        Button("Open Editor", action: open_editor, tone: primary)
+      }
+    } else {
+      VStack(spacing: 12) {
+        Title("Editor")
+        Button("Back Home", action: open_home, tone: secondary)
+      }
+    }
+  }
+}

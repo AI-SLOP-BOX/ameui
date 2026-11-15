@@ -384,6 +384,9 @@ impl<A: App> AmeApplication<A> {
                                 action_id,
                                 value: Some(value),
                             });
+                            if let Some(window) = &self.window {
+                                window.request_redraw();
+                            }
                             self.widgets.cancel_button_press();
                         } else if let Some(id) = self.widgets.end_button_press(*x, *y) {
                             self.activate_control(id, *x, *y);

@@ -306,6 +306,9 @@ impl<A: App> AmeApplication<A> {
         }) {
             self.app.on_event(&action);
         }
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
     }
 
     pub(crate) fn notify_stepper_change(&mut self, id: crate::view::ViewId, value: f32) {
@@ -320,6 +323,9 @@ impl<A: App> AmeApplication<A> {
         }) {
             self.app.on_event(&action);
         }
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
     }
 
     pub(crate) fn notify_pagination_change(&mut self, id: crate::view::ViewId, page: i64) {
@@ -332,6 +338,9 @@ impl<A: App> AmeApplication<A> {
             )
         }) {
             self.app.on_event(&action);
+        }
+        if let Some(window) = &self.window {
+            window.request_redraw();
         }
     }
 
@@ -347,6 +356,9 @@ impl<A: App> AmeApplication<A> {
         }) {
             self.app.on_event(&action);
         }
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
     }
 
     pub(crate) fn notify_color_change(&mut self, id: crate::view::ViewId, color: String) {
@@ -360,6 +372,9 @@ impl<A: App> AmeApplication<A> {
             )
         }) {
             self.app.on_event(&action);
+        }
+        if let Some(window) = &self.window {
+            window.request_redraw();
         }
     }
 
@@ -532,6 +547,9 @@ impl<A: App> AmeApplication<A> {
             action_id,
             value: Some(event::ActionValue::Text(payload)),
         });
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
     }
 
     pub(crate) fn notify_drop_action(
@@ -546,6 +564,9 @@ impl<A: App> AmeApplication<A> {
             action_id,
             value: Some(event::ActionValue::Drop { payload, position }),
         });
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
     }
 
     pub(crate) fn notify_select_change(&mut self, id: crate::view::ViewId, value: String) {
@@ -671,6 +692,9 @@ impl<A: App> AmeApplication<A> {
             )
         }) {
             self.app.on_event(&action);
+        }
+        if let Some(window) = &self.window {
+            window.request_redraw();
         }
     }
 }
