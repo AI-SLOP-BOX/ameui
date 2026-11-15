@@ -1577,3 +1577,9 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Regression test `widgets::tests::horizontal_virtual_list_measures_row_widths_when_variable`: an HVL with
   three rows each framed to a declared natural width measures exactly those widths in absolute-index order
   through the real draw pipeline (layout → `finalize_responsive_branches` measurement → cached map).
+
+## 2026-11-15 追加：REQ-231 regression pins — dependency-driven tree cache
+
+- ✅ `lang::tests::unread_binding_updates_preserve_the_cached_tree` — `Text("hello")` reads no bindings; `set_binding("unrelated", ...)` leaves `cached_view_tree_arc()` as the same Arc.
+- ✅ `lang::tests::unrelated_binding_updates_rebuild_the_tree` — both `If` branches lower eagerly, so the dependency set already contains `rows`; `set_binding("rows", ...)` invalidates the cache and rebuilds.
+- These are pins, not behavior changes: the dependency tracking lives in `view_binding_dependencies` / `invalidate_view_tree_for_bindings`. Incremental re-lowering itself remains an open follow-through (large refactor, design required).
