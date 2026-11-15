@@ -16,6 +16,9 @@ pub(super) fn lower_virtual_list(
             item_width,
             variable_width,
             overscan,
+            filter,
+            sort_by,
+            sort_descending,
             lazy,
             body,
         } => {
@@ -29,7 +32,23 @@ pub(super) fn lower_virtual_list(
                     "HorizontalVirtualList source `{collection}` is not a List<Record>"
                 ));
             };
-            let total_count = states.virtual_list_total(collection).unwrap_or(items.len());
+            let selected_indices = states.foreach_selection(
+                items,
+                ForEachSelectionSpec {
+                    source_id: collection.as_str(),
+                    collection,
+                    item_name,
+                    key_field,
+                    filter: filter.as_ref(),
+                    sort_by: sort_by.as_deref(),
+                    sort_descending: *sort_descending,
+                    validate_keys: true,
+                },
+            )?;
+            let selected_count = selected_indices.len();
+            let total_count = states
+                .virtual_list_total(collection)
+                .unwrap_or(selected_count);
             let window_start = states.virtual_list_window_start(collection).unwrap_or(0);
             let window_len = items.len();
             let default_item_width = item_width.unwrap_or(128) as usize;
@@ -55,30 +74,17 @@ pub(super) fn lower_virtual_list(
             } else {
                 local_end
             };
-            if !states.virtual_list_keys_validated(collection, key_field) {
-                let mut seen_keys = HashSet::with_capacity(total_count.min(4096));
-                for item in items {
-                    let Value::Record(fields) = item else {
-                        return Err(format!(
-                            "HorizontalVirtualList source `{collection}` contains a non-record item"
-                        ));
-                    };
-                    let key = stable_key(fields.get(key_field).ok_or_else(|| {
-                        format!(
-                            "HorizontalVirtualList key field `{key_field}` is missing from an item"
-                        )
-                    })?)?;
-                    if !seen_keys.insert(key.clone()) {
-                        return Err(format!(
-                            "HorizontalVirtualList contains duplicate key `{key:?}`"
-                        ));
-                    }
-                }
-            }
             let mut rows = Vec::with_capacity(local_end - local_start);
-            for item in &items[local_start..local_end] {
+            for index in &selected_indices[local_start..local_end] {
+                let Some(item) = items.get(*index) else {
+                    return Err(format!(
+                        "HorizontalVirtualList source `{collection}` selection index is out of range"
+                    ));
+                };
                 let Value::Record(fields) = item else {
-                    continue;
+                    return Err(format!(
+                        "HorizontalVirtualList source `{collection}` contains a non-record item"
+                    ));
                 };
                 let key = stable_key(fields.get(key_field).ok_or_else(|| {
                     format!("HorizontalVirtualList key field `{key_field}` is missing from an item")
@@ -119,6 +125,9 @@ pub(super) fn lower_virtual_list(
             height,
             row_height,
             overscan,
+            filter,
+            sort_by,
+            sort_descending,
             adaptive_grid,
             variable_height,
             lazy,
@@ -134,11 +143,30 @@ pub(super) fn lower_virtual_list(
                     "VirtualList source `{collection}` is not a List<Record>"
                 ));
             };
+            // Route through the same selection helper as ForEach so
+            // filtering, ordering and duplicate-key detection happen in one
+            // place (and produce the same cached indices across builds).
+            let selected_indices = states.foreach_selection(
+                items,
+                ForEachSelectionSpec {
+                    source_id: collection.as_str(),
+                    collection,
+                    item_name,
+                    key_field,
+                    filter: filter.as_ref(),
+                    sort_by: sort_by.as_deref(),
+                    sort_descending: *sort_descending,
+                    validate_keys: true,
+                },
+            )?;
+            let selected_count = selected_indices.len();
             // Host-bound total count override: hosts that materialize only
             // a window of the source collection (REQ-355) set the total via
             // `set_virtual_list_size` so the window is correctly sized in
-            // the tree. Without the call, the full Vec drives the count.
-            let total_count = states.virtual_list_total(collection).unwrap_or(items.len());
+            // the tree. Without the call, the selected indices drive the count.
+            let total_count = states
+                .virtual_list_total(collection)
+                .unwrap_or(selected_count);
             // When the host materializes only an absolute window of the source collection,
             // `window_start` names the absolute index represented by `items[0]`. The lowering
             // keeps absolute indices for tree identity but works on the local slice internally.
@@ -210,25 +238,16 @@ pub(super) fn lower_virtual_list(
                 local_end
             };
             let mut rows = Vec::with_capacity(end_index - start_index);
-            if !states.virtual_list_keys_validated(collection, key_field) {
-                let mut seen_keys = HashSet::with_capacity(total_count.min(4096));
-                for item in items {
-                    let Value::Record(fields) = item else {
-                        return Err(format!(
-                            "VirtualList source `{collection}` contains a non-record item"
-                        ));
-                    };
-                    let key = stable_key(fields.get(key_field).ok_or_else(|| {
-                        format!("VirtualList key field `{key_field}` is missing from an item")
-                    })?)?;
-                    if !seen_keys.insert(key.clone()) {
-                        return Err(format!("VirtualList contains duplicate key `{key:?}`"));
-                    }
-                }
-            }
-            for item in &items[local_start..local_end] {
+            for index in &selected_indices[local_start..local_end] {
+                let Some(item) = items.get(*index) else {
+                    return Err(format!(
+                        "VirtualList source `{collection}` selection index is out of range"
+                    ));
+                };
                 let Value::Record(fields) = item else {
-                    continue;
+                    return Err(format!(
+                        "VirtualList source `{collection}` contains a non-record item"
+                    ));
                 };
                 let key = stable_key(fields.get(key_field).ok_or_else(|| {
                     format!("VirtualList key field `{key_field}` is missing from an item")

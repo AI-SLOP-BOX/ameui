@@ -1,0 +1,33 @@
+app VirtualListSortFilter {
+  window { title: "VirtualList sort/filter" size: 720, 480 min_size: 480, 320 }
+  theme dark;
+
+  record Entry {
+    id: Int;
+    label: String;
+    done: Bool;
+    order: Int;
+  }
+
+  bind entries: List<Entry> = [
+    { id: 1, label: "Beta",  done: false, order: 2 },
+    { id: 2, label: "Alpha", done: true,  order: 1 },
+    { id: 3, label: "Delta", done: false, order: 4 },
+    { id: 4, label: "Gamma", done: false, order: 3 }
+  ];
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Active entries (sorted asc)")
+        VirtualList(entries, entry, key: id, height: 220, row_height: 44, overscan: 1, where: !entry.done, sort_by: label) {
+          HStack(spacing: 8) {
+            Checkbox("done-{entry.id}", entry.done, action: noop)
+            Text("{entry.label}")
+          }
+        }
+      }
+    }
+  }
+  action noop;
+}

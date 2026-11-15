@@ -1107,6 +1107,17 @@ can opt into key bindings through `App::on_shortcut`.
   already know every row's height, keep the estimate and supply heights in
   the host language instead.
   `HorizontalVirtualList(items, item, key: id, width: 900, height: 64, item_width: 160, overscan: 2) { ... }` — append `, lazy: true` to require a host-pushed window via `AmeRuntime::set_virtual_list_window` / `set_virtual_list_size` before the tree is built (diagnostic if missing). `item_width: auto` selects variable-width rows measured at render time.
+  Both `VirtualList` and `HorizontalVirtualList` also accept `where: <expression>`,
+  `sort_by: <field>`, and `sort_order: descending` (default ascending) clauses —
+  the same surface the `ForEach` collection accepts. The lowerer filters the
+  collection through the shared `foreach_selection` helper (which also detects
+  duplicate keys), sorts by the declared field, and slices only the visible
+  rows plus overscan; invisible rows never reach the tree. Same contract as
+  `ForEach: `item\`-predicates type-check against the record's fields; `sort_by:` takes a
+  bare path; `where:` takes any `Bool` expression. See
+  `examples/virtual_list_filters/virtual_list_sort_filter.ame` for the minimal
+  case and `lang::tests::virtual_list_where_and_sort_filter_apply_consistently_to_the_selected_indices`
+  for the contract test.
   is the same contract across the x axis: it emits only the visible slice plus overscan, lays rows out in
   a Row-direction container, tracks the absolute scroll window via the usual `total_count`/`start_index`
   record on the `horizontal_virtual_list` view kind (ViewTree v71+), and paints only the mounted rows

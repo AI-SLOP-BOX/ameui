@@ -1578,6 +1578,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   three rows each framed to a declared natural width measures exactly those widths in absolute-index order
   through the real draw pipeline (layout → `finalize_responsive_branches` measurement → cached map).
 
+## 2026-11-15 追加：REQ-303 — VirtualList / HorizontalVirtualList gains `where:` / `sort_by:` / `sort_order:`
+
+- ✅ `.ame` grammar: `VirtualList(entries, entry, key: id, ..., where: !entry.done, sort_by: label, sort_order: descending)` parses and lowers the same way as `ForEach(where: ..., sort_by: ...)` — same `foreach_selection` path, same sorted/filtered indices, same duplicate-key diagnostic, same overscan windowing.
+- ✅ `HorizontalVirtualList(..., where: !entry.done, sort_by: label)` — same surface on the x axis.
+- ✅ Lowering slices the selected indices only (no per-row filter branch), so filter cost inside a correct-but-declared collection matches ForEach regardless of window size. Host-bound totals still win via `set_virtual_list_size` for lazy collections.
+- ✅ `examples/virtual_list_filters/virtual_list_sort_filter.ame` — compiles and shows filtered + sorted rows (alphabetical beta → gamma → zeta for the inline list); `lang::tests::virtual_list_where_and_sort_filter_apply_consistently_to_the_selected_indices` covers the contract with a runtime-driven binding swap.
+- ✅ Docs: `docs/ame-language.md` lists the three clauses explicitly and points at the example and the test.
+
 ## 2026-11-15 追加：REQ-231 regression pins — dependency-driven tree cache
 
 - ✅ `lang::tests::unread_binding_updates_preserve_the_cached_tree` — `Text("hello")` reads no bindings; `set_binding("unrelated", ...)` leaves `cached_view_tree_arc()` as the same Arc.

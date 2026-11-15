@@ -3069,3 +3069,49 @@ app DepsCache {
         "updating an unread binding must not invalidate the cached tree"
     );
 }
+
+#[test]
+fn virtual_list_where_and_sort_filter_apply_consistently_to_the_selected_indices() {
+    let source = r#"
+app VirtualListSortFilterProbe {
+  window { title: "VirtualListProbe" size: 720, 240 min_size: 480, 160 }
+  theme dark;
+  record Entry { id: Int; label: String; done: Bool; }
+  bind entries: List<Entry> = [];
+  view {
+    VirtualList(entries, entry, key: id, height: 320, row_height: 24, overscan: 1, where: !entry.done, sort_by: label) {
+      Text("{entry.label}")
+    }
+  }
+}
+"#;
+    let mut runtime = compile("virtual_list_sort_filter.ame", source).expect("compiles");
+    let mk = |id: i64, label: &str, done: bool| {
+        Value::Record(BTreeMap::from([
+            ("label".to_owned(), Value::String(label.to_owned())),
+            ("done".to_owned(), Value::Bool(done)),
+            ("id".to_owned(), Value::Int(id)),
+        ]))
+    };
+    runtime
+        .set_binding(
+            "entries",
+            Value::List(vec![
+                mk(4, "zeta", false),
+                mk(1, "alpha", true),
+                mk(2, "beta", false),
+                mk(3, "gamma", false),
+            ]),
+        )
+        .expect("set_binding entries");
+    let json = serde_json::to_string(&runtime.view_tree().expect("tree builds")).unwrap();
+    let beta_pos = json.find("beta").expect("beta present");
+    let gamma_pos = json.find("gamma").expect("gamma present");
+    let zeta_pos = json.find("zeta").expect("zeta present");
+    assert!(
+        beta_pos < gamma_pos && gamma_pos < zeta_pos,
+        "filtered rows must be sorted alphabetically: json={json}"
+    );
+    assert!(json.contains("beta") && json.contains("gamma") && json.contains("zeta"));
+    assert!(!json.contains("alpha"), "done row must be filtered out");
+}

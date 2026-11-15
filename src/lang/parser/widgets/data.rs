@@ -601,17 +601,43 @@ impl Parser {
                 self.expect_symbol(':')?;
                 let overscan = self.take_u32("horizontal virtual list overscan")?;
                 let mut lazy = false;
+                let mut filter: Option<Expr> = None;
+                let mut sort_by: Option<String> = None;
+                let mut sort_descending = false;
                 while self.at_symbol(',') {
                     self.advance();
-                    let option = self.take_ident("horizontal virtual list option (lazy)")?;
+                    let option_line = self.current().line;
+                    let option_column = self.current().column;
+                    let option = self.take_ident(
+                        "horizontal virtual list option (lazy, where, sort_by, sort_order)",
+                    )?;
                     self.expect_symbol(':')?;
                     match option.as_str() {
                         "lazy" => {
                             lazy = self.take_bool("lazy VirtualList window flag")?;
                         }
+                        "where" if filter.is_none() => filter = Some(self.parse_expression()?),
+                        "sort_by" if sort_by.is_none() => {
+                            sort_by = Some(self.take_path("sort field")?);
+                        }
+                        "sort_order" => {
+                            sort_descending = match self.take_ident("sort order")?.as_str() {
+                                "ascending" => false,
+                                "descending" => true,
+                                other => {
+                                    return Err(self.error_at(
+                                        option_line,
+                                        option_column,
+                                        format!(
+                                            "sort_order must be `ascending` or `descending`, got `{other}`"
+                                        ),
+                                    ));
+                                }
+                            };
+                        }
                         other => {
                             return Err(self.error_here(format!(
-                                "unknown horizontal virtual list option `{other}`; expected `lazy`"
+                                "unknown horizontal virtual list option `{other}`; expected `lazy`, `where`, `sort_by`, or `sort_order`"
                             )));
                         }
                     }
@@ -627,6 +653,9 @@ impl Parser {
                     item_width,
                     variable_width,
                     overscan,
+                    filter,
+                    sort_by,
+                    sort_descending,
                     lazy,
                     body: Box::new(body),
                 })
@@ -655,13 +684,37 @@ impl Parser {
                 let mut adaptive_grid = None;
                 let mut variable_height: Option<Expr> = None;
                 let mut lazy = false;
+                let mut filter: Option<Expr> = None;
+                let mut sort_by: Option<String> = None;
+                let mut sort_descending = false;
                 while self.at_symbol(',') {
                     self.advance();
+                    let option_line = self.current().line;
+                    let option_column = self.current().column;
                     let option = self.take_ident(
-                        "virtual list option (min_item_width, max_columns, max_item_width, spacing, variable_height)",
+                        "virtual list option (min_item_width, max_columns, max_item_width, spacing, variable_height, where, sort_by, sort_order)",
                     )?;
                     self.expect_symbol(':')?;
                     match option.as_str() {
+                        "where" if filter.is_none() => filter = Some(self.parse_expression()?),
+                        "sort_by" if sort_by.is_none() => {
+                            sort_by = Some(self.take_path("sort field")?);
+                        }
+                        "sort_order" => {
+                            sort_descending = match self.take_ident("sort order")?.as_str() {
+                                "ascending" => false,
+                                "descending" => true,
+                                other => {
+                                    return Err(self.error_at(
+                                        option_line,
+                                        option_column,
+                                        format!(
+                                            "sort_order must be `ascending` or `descending`, got `{other}`"
+                                        ),
+                                    ));
+                                }
+                            };
+                        }
                         "variable_height" => {
                             variable_height = Some(self.parse_expression()?);
                             continue;
@@ -730,6 +783,9 @@ impl Parser {
                     height,
                     row_height,
                     overscan,
+                    filter,
+                    sort_by,
+                    sort_descending,
                     adaptive_grid,
                     variable_height,
                     lazy,
