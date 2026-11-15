@@ -5,6 +5,9 @@ edition = "2024"
 rust-version = "1.90"
 description = "A cross-platform UI foundation built with winit, wgpu, and Vello."
 license = "MIT OR Apache-2.0"
+documentation = "https://docs.rs/ame-ui"
+keywords = ["ui", "gui", "wgpu", "vello", "cross-platform"]
+categories = ["gui"]
 include = [
     "LICENSE-*",
     "src/**",
