@@ -1585,6 +1585,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Test `lang::tests::adaptive_grid_foreach_with_where_and_sort_by_renders_only_matching_rows_in_order` validates filter exclusion + ordering + adaptive-grid windowing.
 - 正直な残件: `Table` の `sort_action` + `sort_field` の host-driven column sort remains the non-virtualized path; the column-sort bindings are wired but tapping header does not pipeline into the adaptive grid nor the virtualized path — it requires host acceptance loop.
 
+## 2026-11-15 追加：REQ-105 — Overlay clamp headless contract pinned (human visual check remains)
+
+- ✅ `widgets::tests::overlay_tall_foreground_stays_bounded_inside_window_viewport` — 60-row overlay on a 900x600 client: scroll viewport `y>=client.top`, `y+h<=client.top+client.height`, `h<=client.height*0.88+1.0`.
+- ✅ `widgets::tests::overlay_tall_modal_bounds_stay_inside_viewport` — 24-row taller-than-viewport modal: every Title/Text node stays inside the window; heading stays inside (`y>=0`, `y+h<=viewport.height`).
+- ✅ Paint correctness is verified headlessly for the bounded case; the last open residual is the human eyeball check of the mounted dialog on real hardware (multi-DPI) — that work cannot be faked, scripted, or re-run in CI.
+- 正直な残件: REQ-105 "実描画の確認" は人が見なければ完結しない。AmeUI 側で element 測定・layout 経路の境界を全て固定済。
+
 ## 2026-11-15 追加：REQ-303 — VirtualList / HorizontalVirtualList gains `where:` / `sort_by:` / `sort_order:`
 
 - ✅ `.ame` grammar: `VirtualList(entries, entry, key: id, ..., where: !entry.done, sort_by: label, sort_order: descending)` parses and lowers the same way as `ForEach(where: ..., sort_by: ...)` — same `foreach_selection` path, same sorted/filtered indices, same duplicate-key diagnostic, same overscan windowing.
