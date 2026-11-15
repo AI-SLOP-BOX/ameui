@@ -151,7 +151,7 @@ impl WidgetRenderer {
                     align_items: taffy::AlignItems::STRETCH,
                     size: LayoutSize {
                         width: length((*width).max(1) as f32),
-                        height: taffy::style::Dimension::percent(1.0),
+                        height: taffy::style::Dimension::auto(),
                     },
                     min_size: LayoutSize {
                         width: length(1.0),
@@ -160,6 +160,15 @@ impl WidgetRenderer {
                     overflow: taffy::geometry::Point {
                         x: taffy::style::Overflow::Hidden,
                         y: taffy::style::Overflow::Hidden,
+                    },
+                    // Clamp the declared viewport width to the parent's
+                    // available cross-axis track instead of overflowing
+                    // siblings (REQ-375). Cross-axis sizes take no notice of
+                    // flex_shrink, so a percent max-size does the clamping;
+                    // the scroll viewport keeps a 1px minimum.
+                    max_size: LayoutSize {
+                        width: taffy::style::LengthPercentageAuto::percent(1.0),
+                        height: taffy::style::LengthPercentageAuto::auto(),
                     },
                     flex_shrink: 0.0,
                     ..Default::default()

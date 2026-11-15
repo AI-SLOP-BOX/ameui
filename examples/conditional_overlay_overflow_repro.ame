@@ -1,0 +1,21 @@
+app ConditionalOverlayOverflowRepro {
+  window { title: "Repro" size: 480, 320 min_size: 320, 240 }
+  theme dark;
+  bind outer: Bool = false;
+  bind show_modal: Bool = true;
+  action close_modal {}
+  view {
+    If(outer) {
+      Text("Outer")
+    } else {
+      If(show_modal) {
+        Overlay {
+          Padding(12) { VStack(spacing: 8) { Title("Base") Text("Body") } }
+          Center { Card { Padding(8) { Button("Close", action: close_modal, tone: primary) } } }
+        }
+      } else {
+        Padding(12) { VStack(spacing: 8) { Title("Base") Text("Body") } }
+      }
+    }
+  }
+}

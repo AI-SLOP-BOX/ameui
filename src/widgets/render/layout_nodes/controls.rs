@@ -327,7 +327,7 @@ impl WidgetRenderer {
                         height: length(32.0),
                     },
                     min_size: LayoutSize {
-                        width: length(96.0),
+                        width: length(48.0),
                         height: length(32.0),
                     },
                     flex_grow: 1.0,

@@ -1494,6 +1494,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Note: schema `ame-view-tree-v71` is updated **additively**: `item_width` becomes `integer | null` and `variable_width?: boolean` is added — no version bump required.
 - Known gaps: no velocity preservation across windowed re-insert (REQ-356 dependency).
 
+## 2026-11-15 追加：REQ-375 — DragValue Slider はみ出し / HorizontalScrollView 高膨張 / If 内 Overlay 高さ0 潰れ
+
+- ✅ `DragValue`: `Slider` の layout `min_size.width` を 96 → 48px に引き下げ（`src/widgets/render/layout_nodes/controls.rs`）。`controls.rs:659-662` の `HStack([TextField(96), Slider])` 展開で、親が狭い時に外側 Frame が内側 Slider の最小幅を下回れずはみ出すのを回避。
+- ✅ `HorizontalScrollView`: スタイルの `height: Dimension::percent(1.0)` を `height: auto` に（`src/widgets/render/layout_nodes/scroll_and_frames.rs`）。VStack 内で親スタック高さの100%を占有して兄弟を押し出していた問題。declared `width` は `max_size.width: percent(1.0)` でクランプされるので狭い親では viewport track が parent width に縮む（cross-axis は flex_shrink を無視するため max-size による）。
+- ✅ `Overlay` (If 分岐内): `vertical_flex_grow_weight` で `Overlay { .. }` に `1.0` を付与し、`create_..._layout_node` の Conditional arm が `is_overlay(...)` 検出（直接子または 1 階層深い Stack wrapper を走査）した場合 `fill_frame_child(child, true, true)` を該当 Stack wrapper に適用。Overlay 本体は `size: auto` + `flex_grow: 1.0` に変更し、**base 子は通常フロー（intrinsic height を構成）／foreground 子だけ absolute fill** に修整。これにより `If(...){ Overlay {...} }` が垂直 auto-height 親でも 0px 高潰れせず、base コンテンツ高さで表示される（`node 4..5` 等が実測 82px）。`amec measure examples/conditional_overlay_overflow_repro.ame --width 480 --height 320` → **overflows: []**。
+- ✅ `examples/drag_value_and_horizontal_scroll_overflow_repro.ame` / `conditional_overlay_overflow_repro.ame` をリポジトリに追加。`amec measure --width 320 --height 240` / `--width 480 --height 320` で `layout_overflows: 0` 確認。
+
 ## 2026-11-15 追加：REQ-368 — クリック操作後の再描画漏れ（P0）
 
 - ✅ actions.rs / controls.rs / event_pointer.rs の全 action-dispatch 経路に `window.request_redraw()` を追加（`.ame` バインディング更新→後続フレームで surface commit されない欠落）。`selection_action_at`（PointerUp）にも追加。複数パスで再描画が発火しても winit 側で coalescing されるので重複コストは最小。

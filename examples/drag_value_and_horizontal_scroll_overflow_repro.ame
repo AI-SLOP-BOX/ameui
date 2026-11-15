@@ -1,0 +1,27 @@
+app DragValueAndHorizontalScrollOverflowRepro {
+  window { title: "Repro" size: 320, 240 min_size: 280, 200 }
+  theme dark;
+  bind val_x: Float = 100.0;
+  bind val_y: Float = 200.0;
+  action val_x_changed {}
+  action val_y_changed {}
+  action btn_clicked {}
+  view {
+    Padding(12) {
+      VStack(spacing: 8) {
+        HStack(spacing: 4) {
+          Text("XY")
+          DragValue(val_x, min: 0.0, max: 500.0, action: val_x_changed)
+          DragValue(val_y, min: 0.0, max: 500.0, action: val_y_changed)
+        }
+        HorizontalScrollView(260) {
+          HStack(spacing: 4) {
+            Button("One", action: btn_clicked, tone: secondary, size: small)
+            Button("Two", action: btn_clicked, tone: secondary, size: small)
+          }
+        }
+        Text("Below HorizontalScrollView")
+      }
+    }
+  }
+}

@@ -72,18 +72,21 @@ impl WidgetRenderer {
                     // It stays compact for short dialogs and becomes scrollable at the cap.
                     layout.constrain_to_parent_fraction(*content_layout, 0.92, 0.88)?;
                 }
-                // The overlay viewport and Center wrapper fill the window;
-                // the dialog nested inside Center keeps its intrinsic size.
-                for child in &children {
-                    layout.set_absolute_fill(*child)?;
+                // Base child flows normally so it carries the overlay's
+                // intrinsic height; the dialog/foreground child floats
+                // absolutely on top. `align_items: Stretch` gives the base
+                // the overlay's width.
+                if let Some(foreground) = children.get(1) {
+                    layout.set_absolute_fill(*foreground)?;
                 }
                 let style = FlexStyle {
                     flex_direction: taffy::FlexDirection::Column,
                     position: taffy::style::Position::Relative,
                     size: LayoutSize {
-                        width: taffy::style::Dimension::percent(1.0),
-                        height: taffy::style::Dimension::percent(1.0),
+                        width: taffy::style::Dimension::auto(),
+                        height: taffy::style::Dimension::auto(),
                     },
+                    flex_grow: 1.0,
                     min_size: LayoutSize {
                         width: length(0.0),
                         height: length(0.0),
@@ -385,13 +388,31 @@ impl WidgetRenderer {
                         )
                     })
                     .collect::<Result<Vec<_>, _>>()?;
+                // Overlays inside condition branches appear wrapped in a
+                // Stack (Widget::If lowering); search one wrapper level deep
+                // for the overlay so `fill_frame_child` applies there too.
+                // An overlay anywhere in the condition's surviving branch needs
+                // the ancestor's free space (REQ-375). The branch may be the
+                // overlay directly or wrapped in a stack by the lowering.
+                let is_overlay = |view: &ViewNode| -> bool {
+                    matches!(view.kind, ViewKind::Overlay { .. })
+                        || (matches!(&view.kind, ViewKind::Stack { .. })
+                            && view.children.first().is_some_and(|inner| {
+                                matches!(inner.kind, ViewKind::Overlay { .. })
+                            }))
+                };
+
                 let conditional_overlay = matches!(node.kind, ViewKind::Conditional { .. })
-                    && node
-                        .children
-                        .first()
-                        .is_some_and(|child| matches!(child.kind, ViewKind::Overlay { .. }));
-                if conditional_overlay && let Some(child) = children.first() {
-                    layout.fill_frame_child(*child, true, true)?;
+                    && node.children.iter().any(is_overlay);
+                if conditional_overlay {
+                    for (child, view) in children.iter().zip(node.children.iter()) {
+                        if is_overlay(view) {
+                            // fill_frame_child walks single-child wrappers,
+                            // so a Stack wrapper around the Overlay is
+                            // filled first and the Overlay inherits it.
+                            layout.fill_frame_child(*child, true, true)?;
+                        }
+                    }
                 }
                 let centered = matches!(&node.kind, ViewKind::Center);
                 let card = matches!(&node.kind, ViewKind::Card | ViewKind::CardStyled { .. });
