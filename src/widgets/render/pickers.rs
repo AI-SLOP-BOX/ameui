@@ -418,6 +418,7 @@ impl WidgetRenderer {
                             Some(Ellipsize::End(EllipsizeHeightLimit::Height(
                                 preview_height * self.scale_factor,
                             ))),
+                            None,
                         );
                     }
                     let _ = name_height;

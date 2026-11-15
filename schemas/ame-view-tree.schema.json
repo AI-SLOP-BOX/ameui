@@ -2571,6 +2571,11 @@
                   "minimum": 1,
                   "maximum": 512
                 },
+                "line_height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 512
+                },
                 "role": {
                   "enum": [
                     "body",
@@ -4164,6 +4169,11 @@
                   "type": "integer",
                   "minimum": 1,
                   "maximum": 256
+                },
+                "line_height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 512
                 },
                 "role": {
                   "type": "string",

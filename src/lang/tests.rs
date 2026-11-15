@@ -1962,6 +1962,57 @@ app LayoutMotionApp {
 }
 
 #[test]
+fn line_height_modifier_lands_on_text_wire_node() {
+    let source = r#"
+app LineHeightApp {
+  window { title: "T" size: 400, 300 min_size: 300, 200 }
+  view {
+    VStack(spacing: 4) {
+      Text("default")
+      Text("tight").line_height(18)
+      Text("loose").line_height(32)
+    }
+  }
+}
+"#;
+    let runtime = compile("line_height.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    let tight = tree
+        .root
+        .children
+        .iter()
+        .find(|node| matches!(&node.kind, crate::view::ViewKind::TextWeighted { text, .. } if text == "tight"))
+        .expect("tight row present");
+    let loose = tree
+        .root
+        .children
+        .iter()
+        .find(|node| matches!(&node.kind, crate::view::ViewKind::TextWeighted { text, .. } if text == "loose"))
+        .expect("loose row present");
+    let default = tree
+        .root
+        .children
+        .iter()
+        .find(|node| matches!(&node.kind, crate::view::ViewKind::Text(text) if text == "default"))
+        .expect("default row present");
+    assert!(matches!(
+        &tight.kind,
+        crate::view::ViewKind::TextWeighted {
+            line_height: Some(18),
+            ..
+        }
+    ));
+    assert!(matches!(
+        &loose.kind,
+        crate::view::ViewKind::TextWeighted {
+            line_height: Some(32),
+            ..
+        }
+    ));
+    assert!(matches!(&default.kind, crate::view::ViewKind::Text(_)));
+}
+
+#[test]
 fn accessibility_exit_retention_flag_flows_to_the_adaptation() {
     let source = r#"
 app ExitRetentionApp {

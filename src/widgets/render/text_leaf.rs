@@ -140,6 +140,17 @@ impl WidgetRenderer {
                         is_timeline: false,
                     });
                 }
+                let text_line_height = match &node.kind {
+                    ViewKind::TextSized {
+                        line_height: Some(n),
+                        ..
+                    }
+                    | ViewKind::TextWeighted {
+                        line_height: Some(n),
+                        ..
+                    } => Some(*n as f32),
+                    _ => None,
+                };
                 if let ViewKind::TextWeighted { weight, .. } = &node.kind {
                     let style = match *weight {
                         TextWeight::Regular => TextSpanStyle::Plain,
@@ -170,9 +181,10 @@ impl WidgetRenderer {
                         Some(Ellipsize::End(EllipsizeHeightLimit::Height(
                             bounds.size.height * self.scale_factor,
                         ))),
+                        text_line_height,
                     );
                 } else {
-                    self.draw_text(
+                    self.draw_text_with_line_height(
                         scene,
                         text,
                         x + 1.0,
@@ -181,6 +193,7 @@ impl WidgetRenderer {
                         bounds.size.height,
                         font_size,
                         color,
+                        text_line_height,
                         if selectable || bounds.size.width <= font_size * 4.0 {
                             Wrap::None
                         } else {

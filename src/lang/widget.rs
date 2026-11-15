@@ -349,6 +349,11 @@ pub(crate) enum Widget {
         weight: TextWeight,
         child: Box<Widget>,
     },
+    /// Explicit line-height override; cascades transparently onto text views.
+    LineHeight {
+        height: u32,
+        child: Box<Widget>,
+    },
     /// Inline italic/underline treatment for plain Text and Text expressions.
     TextDecoration {
         style: Option<crate::view::TextSpanStyle>,

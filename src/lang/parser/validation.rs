@@ -180,7 +180,8 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::Grow { child, .. }
         | Widget::Align { child, .. }
         | Widget::TextWeight { child, .. }
-        | Widget::TextContrast { child, .. } => vec![child],
+        | Widget::TextContrast { child, .. }
+        | Widget::LineHeight { child, .. } => vec![child],
         Widget::Dialog { base, content, .. } => vec![base, content],
         Widget::If {
             then_widget,

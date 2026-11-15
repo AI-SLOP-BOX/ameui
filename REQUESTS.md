@@ -508,6 +508,17 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   Panel search/sort noted in the Phase 2 polish entry is unchanged.
 - Linux CI pending push.
 
+## 2026-11-15 追加：.ame `Text(...).line_height(N)` — explicit line-box override
+
+- ✅ `.ame` parser accepts `.line_height(N)` (1-512, 0 and >512 rejected) as a text modifier.
+  Lowering unwraps to `View::line_height(...)` → `ViewKind::TextWeighted/TextSized { line_height: Some(N) }`.
+- ✅ Paint honors the override in cosmic-text `Metrics` and in raster height for the text leaf;
+  `draw_text_with_line_height` and `draw_styled_text_with_scroll` accept `line_height` and
+  apply it only to the spans being drawn.
+- ✅ Wire schema (additive optional): `text_sized`/`text_weighted` gain `line_height?: integer (1-512)`
+  in both canonical and v74 snapshots; fixture untouched (additive, no bump) per v71 precedent.
+- ✅ Test: `lang::tests::line_height_modifier_lands_on_text_wire_node` — tight=Some(18), loose=Some(32), default=`Text` (no LH) successfully lowers.
+
 ## 2026-11-15 追加：ViewTree v74 — explicit reading_order for assistive technology (REQ-049〜057 residual)
 
 - ✅ `AccessibilityProperties` gains `reading_order?: integer` — an explicit traversal slot

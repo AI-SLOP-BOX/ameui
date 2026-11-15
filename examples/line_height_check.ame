@@ -1,0 +1,10 @@
+app LineHeightCheck {
+  window { title: "Line height" size: 400, 300 min_size: 300, 200 }
+  view {
+    VStack(spacing: 8) {
+      Text("Default body")
+      Text("Compact body").line_height(18)
+      Text("Loose body").line_height(32)
+    }
+  }
+}

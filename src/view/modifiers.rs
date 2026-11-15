@@ -751,6 +751,59 @@ impl View {
             text,
             size: size.clamp(1, 512),
             role,
+            line_height: None,
+        }
+    }
+
+    /// Sets the line height (logical pixels) for text views. Explicit values
+    /// are carried through to the renderer; absent values keep the theme's
+    /// default 1.35× font-size spacing.
+    pub fn line_height(self, height: u32) -> Self {
+        let height = height.clamp(1, 512);
+        match self {
+            Self::Text(text) => Self::TextWeighted {
+                text,
+                size: 16,
+                role: TextRole::Body,
+                weight: TextWeight::Regular,
+                line_height: Some(height),
+            },
+            Self::Title(text) => Self::TextWeighted {
+                text,
+                size: 28,
+                role: TextRole::Title,
+                weight: TextWeight::Regular,
+                line_height: Some(height),
+            },
+            Self::Caption(text) => Self::TextWeighted {
+                text,
+                size: 13,
+                role: TextRole::Caption,
+                weight: TextWeight::Regular,
+                line_height: Some(height),
+            },
+            Self::TextSized {
+                text, size, role, ..
+            } => Self::TextSized {
+                text,
+                size,
+                role,
+                line_height: Some(height),
+            },
+            Self::TextWeighted {
+                text,
+                size,
+                role,
+                weight,
+                ..
+            } => Self::TextWeighted {
+                text,
+                size,
+                role,
+                weight,
+                line_height: Some(height),
+            },
+            other => other,
         }
     }
 
@@ -760,7 +813,9 @@ impl View {
             Self::Text(text) => (text, 16, TextRole::Body),
             Self::Title(text) => (text, 28, TextRole::Title),
             Self::Caption(text) => (text, 13, TextRole::Caption),
-            Self::TextSized { text, size, role }
+            Self::TextSized {
+                text, size, role, ..
+            }
             | Self::TextWeighted {
                 text, size, role, ..
             } => (text, size, role),
@@ -771,6 +826,7 @@ impl View {
             size,
             role,
             weight,
+            line_height: None,
         }
     }
 
@@ -810,6 +866,7 @@ impl View {
             size,
             role,
             weight,
+            line_height: None,
         }
     }
 }

@@ -464,6 +464,7 @@ pub enum View {
         text: String,
         size: u32,
         role: TextRole,
+        line_height: Option<u32>,
     },
     /// Text with an explicit font weight, retained through layout and painting.
     TextWeighted {
@@ -471,6 +472,7 @@ pub enum View {
         size: u32,
         role: TextRole,
         weight: TextWeight,
+        line_height: Option<u32>,
     },
     Title(String),
     Caption(String),

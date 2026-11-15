@@ -269,6 +269,7 @@ impl View {
                 text: label.to_string(),
                 size: 15,
                 role: label_role,
+                line_height: None,
             }),
         };
         let content = View::Stack {

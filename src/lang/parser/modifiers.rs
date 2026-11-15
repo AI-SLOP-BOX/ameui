@@ -1163,6 +1163,21 @@ impl Parser {
                         child: Box::new(widget),
                     };
                 }
+                "line_height" => {
+                    let height = self.take_u32("line height in logical pixels")?;
+                    self.expect_symbol(')')?;
+                    if height == 0 || height > 512 {
+                        return Err(self.error_here(format!(
+                            "line_height must be between 1 and 512, got `{height}`"
+                        )));
+                    }
+                    // Wrap: lowering applies the override to text views
+                    // transparently.
+                    widget = Widget::LineHeight {
+                        height,
+                        child: Box::new(widget),
+                    };
+                }
                 "contrast" => {
                     let contrast =
                         match self.take_ident("text contrast")?.as_str() {

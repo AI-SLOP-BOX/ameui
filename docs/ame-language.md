@@ -144,7 +144,8 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".min_width" "(" integer ")"
                 | ".grow" "(" integer ")"
                 | ".align" "(" ("start" | "center" | "end" | "stretch" | "baseline") ")"
-                | ".font_size" "(" integer ")"  // Text only
+                | ".font_size" "(" integer ")"       // Text only
+                | ".line_height" "(" integer ")"    // Text only; explicit line-box height in logical px (1-512)
                 | ".weight" "(" ("regular" | "medium" | "semibold" | "bold") ")" // Text only
                 | ".letter_spacing" "(" integer ")" // Text only; -10..100 logical pixels
                 | ".font_family" "(" string ")" // Text only; system or app-registered family
@@ -1243,6 +1244,11 @@ can opt into key bindings through `App::on_shortcut`.
   `examples/theme.ame` and `examples/proportional_layout.ame`.
   Layout wrappers can also be chained as postfix modifiers:
   `Text("Hello").font_size(20).padding(8).align(center)`.
+  `Text("Hello").line_height(18)` — explicit line-box height override. Text rasterization
+  follows this height instead of the theme's 1.35× spacing; `1`–`512` (0 and >512 rejected).
+  Chain `.line_height()` after `.font_size()` to match the chosen size. Payloads: `.ame`
+  accepts the same values on `TextSecondarySized`/`TextAccentSized`; the wire
+  carries `line_height?: integer` on `text_sized` and `text_weighted`.
   Inputs compose with the same wrappers: `TextField(query, "Search", action: query_changed).frame(width: 320)`
   sizes the field to a fixed 320-logical-pixel column, `.relative_width(width: 0.4, min_width: 140, max_width: 320)`
   scales to 40% of the surrounding viewport with bounds, and `.grow(1)` fills the remaining horizontal slot.

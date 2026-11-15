@@ -49,6 +49,50 @@ impl WidgetRenderer {
             Some(Ellipsize::End(EllipsizeHeightLimit::Height(
                 height * self.scale_factor,
             ))),
+            None,
+        );
+    }
+
+    /// Paints text like `draw_text` but honors an explicit line-height override.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn draw_text_with_line_height(
+        &mut self,
+        scene: &mut Scene,
+        text: &str,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        font_size: f32,
+        color: Color,
+        line_height: Option<f32>,
+        wrap: Wrap,
+    ) {
+        let spans = [TextSpan {
+            text: text.to_owned(),
+            style: TextSpanStyle::Plain,
+            role: None,
+            target: None,
+            letter_spacing: None,
+            font_family: None,
+            font_scale_per_mille: None,
+        }];
+        self.draw_styled_text_with_scroll(
+            scene,
+            &spans,
+            x,
+            y,
+            width,
+            height,
+            font_size,
+            color,
+            wrap,
+            Scroll::default(),
+            None,
+            Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+                height * self.scale_factor,
+            ))),
+            line_height,
         );
     }
 
@@ -76,7 +120,7 @@ impl WidgetRenderer {
             font_scale_per_mille: None,
         }];
         self.draw_styled_text_with_scroll(
-            scene, &spans, x, y, width, height, font_size, color, wrap, scroll, None, None,
+            scene, &spans, x, y, width, height, font_size, color, wrap, scroll, None, None, None,
         );
     }
 
@@ -107,6 +151,7 @@ impl WidgetRenderer {
             Some(Ellipsize::End(EllipsizeHeightLimit::Height(
                 height * self.scale_factor,
             ))),
+            None,
         );
     }
 
@@ -125,6 +170,7 @@ impl WidgetRenderer {
         scroll: Scroll,
         theme: Option<&Theme>,
         ellipsize: Option<Ellipsize>,
+        line_height: Option<f32>,
     ) {
         let profiled_spans = self
             .font_profile
@@ -164,9 +210,12 @@ impl WidgetRenderer {
         let x = snap_to_physical_pixel(x, scale_factor);
         let y = snap_to_physical_pixel(y, scale_factor);
         let scaled_font_size = (font_size * scale_factor).round().max(1.0);
+        let physical_line_height = line_height.map_or(scaled_font_size * 1.35, |logical| {
+            (logical * scale_factor).max(1.0)
+        });
         let rgba = color.to_rgba8();
         let raster_width = (width * scale_factor).ceil().max(1.0) as u32;
-        let raster_height = (height * scale_factor).ceil().max(scaled_font_size) as u32;
+        let raster_height = (height * scale_factor).ceil().max(physical_line_height) as u32;
         let wrap_key = match wrap {
             Wrap::None => 0,
             Wrap::Glyph => 1,
@@ -278,7 +327,7 @@ impl WidgetRenderer {
         let buffer = text_buffers.entry(key).or_insert_with(|| {
             let mut buffer = Buffer::new(
                 font_system,
-                Metrics::new(scaled_font_size, scaled_font_size * 1.35),
+                Metrics::new(scaled_font_size, physical_line_height),
             );
             let default_attrs = ui_font_attrs_with(font_family.as_deref());
             let rich_spans = spans

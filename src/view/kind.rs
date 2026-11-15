@@ -434,12 +434,16 @@ pub enum ViewKind {
         text: String,
         size: u32,
         role: TextRole,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line_height: Option<u32>,
     },
     TextWeighted {
         text: String,
         size: u32,
         role: TextRole,
         weight: TextWeight,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line_height: Option<u32>,
     },
     /// Backup history / saved-search ledger pane. Paints a header band and
     /// ordered row slots for composed children; row actions come from the

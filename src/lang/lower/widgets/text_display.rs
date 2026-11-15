@@ -95,41 +95,49 @@ pub(super) fn lower_text_display(
             text: render_template(template, states)?,
             size: 16,
             role: TextRole::Caption,
+            line_height: None,
         },
         Widget::TextExpressionSecondary(expression) => View::TextSized {
             text: evaluate(expression, states)?.display(),
             size: 16,
             role: TextRole::Caption,
+            line_height: None,
         },
         Widget::TextAccent(template) => View::TextSized {
             text: render_template(template, states)?,
             size: 16,
             role: TextRole::Accent,
+            line_height: None,
         },
         Widget::TextExpressionAccent(expression) => View::TextSized {
             text: evaluate(expression, states)?.display(),
             size: 16,
             role: TextRole::Accent,
+            line_height: None,
         },
         Widget::TextSecondarySized(template, size) => View::TextSized {
             text: render_template(template, states)?,
             size: *size,
             role: TextRole::Caption,
+            line_height: None,
         },
         Widget::TextExpressionSecondarySized(expression, size) => View::TextSized {
             text: evaluate(expression, states)?.display(),
             size: *size,
             role: TextRole::Caption,
+            line_height: None,
         },
         Widget::TextAccentSized(template, size) => View::TextSized {
             text: render_template(template, states)?,
             size: *size,
             role: TextRole::Accent,
+            line_height: None,
         },
         Widget::TextExpressionAccentSized(expression, size) => View::TextSized {
             text: evaluate(expression, states)?.display(),
             size: *size,
             role: TextRole::Accent,
+            line_height: None,
         },
         Widget::TextExpressionSized { expression, size } => {
             View::Text(evaluate(expression, states)?.display()).font_size(*size)
@@ -139,6 +147,9 @@ pub(super) fn lower_text_display(
         }
         Widget::TextWeight { weight, child } => {
             lower_widget(child, states, components, component_stack)?.weight(*weight)
+        }
+        Widget::LineHeight { height, child } => {
+            lower_widget(child, states, components, component_stack)?.line_height(*height)
         }
         Widget::TextContrast { contrast, child } => {
             lower_widget(child, states, components, component_stack)?.contrast(*contrast)

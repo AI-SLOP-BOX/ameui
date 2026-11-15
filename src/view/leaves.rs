@@ -155,20 +155,33 @@ pub(super) fn build_leaves(
         }
         View::Title(text) => (ViewKind::Title(text), Vec::new()),
         View::Caption(text) => (ViewKind::Caption(text), Vec::new()),
-        View::TextSized { text, size, role } => {
-            (ViewKind::TextSized { text, size, role }, Vec::new())
-        }
+        View::TextSized {
+            text,
+            size,
+            role,
+            line_height,
+        } => (
+            ViewKind::TextSized {
+                text,
+                size,
+                role,
+                line_height,
+            },
+            Vec::new(),
+        ),
         View::TextWeighted {
             text,
             size,
             role,
             weight,
+            line_height,
         } => (
             ViewKind::TextWeighted {
                 text,
                 size,
                 role,
                 weight,
+                line_height,
             },
             Vec::new(),
         ),
