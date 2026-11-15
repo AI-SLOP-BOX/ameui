@@ -393,7 +393,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 .map_or(1.0, |window| window.scale_factor())
                 .max(0.001);
             let (x, y) = (position.x / scale, position.y / scale);
-            let cursor = self.cursor_icon_for_pointer(x, y);
+            let cursor = self.cursor_for_pointer(x, y);
             if let Some(window) = &self.window {
                 window.set_cursor(cursor);
             }
@@ -401,7 +401,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             self.pointer_position = None;
             self.handle_pointer_left();
             if let Some(window) = &self.window {
-                window.set_cursor(winit::window::CursorIcon::Default);
+                window.set_cursor(winit::window::Cursor::Icon(
+                    winit::window::CursorIcon::Default,
+                ));
             }
         }
 

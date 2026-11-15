@@ -44,6 +44,7 @@ impl Default for WidgetRenderer {
             hovered_button_identities: HashSet::new(),
             hovered_card: None,
             hover_action_bounds: Vec::new(),
+            cursor_bounds: Vec::new(),
             active_hover_actions: HashMap::new(),
             pending_hover_actions: Vec::new(),
             card_hover_tweens: HashMap::new(),

@@ -72,6 +72,7 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         ViewKind::Padding { .. }
         | ViewKind::LayoutLimits { .. }
         | ViewKind::Opacity { .. }
+        | ViewKind::Cursor { .. }
         | ViewKind::Offset { .. }
         | ViewKind::Material { .. }
         | ViewKind::PointerLighting { .. }
@@ -817,6 +818,7 @@ impl WidgetRenderer {
             | ViewKind::LayoutLimits { .. }
             | ViewKind::Padding { .. }
             | ViewKind::Opacity { .. }
+            | ViewKind::Cursor { .. }
             | ViewKind::Offset { .. }
             | ViewKind::Scale { .. }
             | ViewKind::Magnify { .. }

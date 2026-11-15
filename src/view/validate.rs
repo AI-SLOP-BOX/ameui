@@ -174,6 +174,7 @@ impl ViewTree {
                 | ViewKind::LayoutLimits { .. }
                 | ViewKind::Padding { .. }
                 | ViewKind::Opacity { .. }
+                | ViewKind::Cursor { .. }
                 | ViewKind::Offset { .. }
                 | ViewKind::Scale { .. }
                 | ViewKind::Magnify { .. }
@@ -252,6 +253,7 @@ impl ViewTree {
                     | ViewKind::LayoutLimits { .. }
                     | ViewKind::Padding { .. }
                     | ViewKind::Opacity { .. }
+                    | ViewKind::Cursor { .. }
                     | ViewKind::Scale { .. }
                     | ViewKind::Magnify { .. }
                     | ViewKind::DragSource { .. }

@@ -31,6 +31,15 @@ pub(crate) struct CardBounds {
     pub(crate) clips: Vec<ClipBounds>,
 }
 
+/// A subtree whose pointer is inside a named custom cursor region.
+pub(crate) struct CursorBounds {
+    pub(crate) name: String,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+}
+
 /// A subtree whose pointer enter/exit drives named actions.
 pub(crate) struct HoverActionBounds {
     pub(crate) id: ViewId,

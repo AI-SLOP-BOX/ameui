@@ -1500,6 +1500,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `ViewTree::CURRENT_VERSION` is 75; `schemas/ame-view-tree-v75.schema.json` is the new canonical snapshot; `view-tree-v75.json` fixture replaces `view-tree-v74.json`; all six adapters (Python, Go, JS, Java, Kotlin, Swift) bumped to 75 and pass their round-trip tests (go/amehost, JS `node --test`, Python unittest).
 - ✅ `ViewTree::CURRENT_VERSION` bumps coupled to schema/canonical/fixture/adapters/docs (schema-compatibility, roadmap-status, mvp-1.0, ios/android/sdks docs, MVP copy).
 
+## 2026-11-15 追加：REQ-049 residual — per-widget `.cursor("name")` wiring (ViewTree v75)
+
+- ✅ `.ame` modifier `.cursor("name")` wired end-to-end on any widget (`Modifiers → Widget::Cursor → lowering → View::Cursor → ViewKind::Cursor { name }`). Names validated at parse and at build ([a-zA-Z0-9_-], 1-64 chars).
+- ✅ Palette reg registers the named region at paint time; `AmeApplication::cursor_for_pointer` returns `Cursor::Custom` for hits over named regions (innermost wins). Falls back to widget/icon cursors and finally `Default`.
+- ✅ Wire `cursor` kind added to canonical + v75 schema snapshot (additive over v74, pre-1.0 Swift/Java first app push gets the new slot).
+- ✅ Host example: `examples/custom_cursor_button.ame` (binds `pencil`+`save` names, `amec check` green).
+- ✅ Tests: `named_custom_cursor_under_region_is_reported_by_harness` + `named_custom_cursor_inner_region_wins_over_outer` (innermost wins on nesting); schema/adapters all green (go test OK, node --test OK, python OK, 498 macOS tests + clippy clean).
+- 正直なスコープ: runtime `set_cursor` resolution ordering: named custom region → canvas override → widget defaults. Unregistered name resolves only when the canvas cursor is set (currently not), otherwise it falls through to widget icon / default.
+
 ## 2026-11-15 追加：REQ-049 residual — カスタムカーソル登録と DSL 接続
 
 - ✅ `AmeApplication` registries built from the host's `App::custom_cursors()` hook: `CustomCursorSpec { name, rgba, width, height, hotspot_x, hotspot_y }` with full `validate()` (name charset, zero/oversize dimensions ≤2048, exact rgba byte length, hotspot in-bounds); duplicate names log and the first wins.

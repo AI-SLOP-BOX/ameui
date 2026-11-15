@@ -196,6 +196,7 @@ impl WidgetRenderer {
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
             }
             ViewKind::Opacity { .. }
+            | ViewKind::Cursor { .. }
             | ViewKind::Scale { .. }
             | ViewKind::Magnify { .. }
             | ViewKind::Liquid { .. }

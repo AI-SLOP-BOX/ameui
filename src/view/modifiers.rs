@@ -95,6 +95,15 @@ impl View {
     }
 
     /// Constrains this view to a fixed width and/or height, in logical pixels.
+    /// Registers this subtree as a named cursor region.
+    pub fn cursor(self, name: impl Into<String>) -> Self {
+        let name = name.into();
+        Self::Cursor {
+            name,
+            child: Box::new(self),
+        }
+    }
+
     pub fn frame(self, width: Option<u32>, height: Option<u32>) -> Self {
         Self::Frame {
             width,

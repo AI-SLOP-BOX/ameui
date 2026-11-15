@@ -1053,6 +1053,24 @@ impl Parser {
                         child: Box::new(widget),
                     };
                 }
+                "cursor" => {
+                    let name = self.take_string("cursor name")?;
+                    self.expect_symbol(')')?;
+                    if name.is_empty()
+                        || name.chars().count() > 64
+                        || !name
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                    {
+                        return Err(self.error_here(format!(
+                            "cursor name `{name}` must be 1-64 chars of [a-zA-Z0-9_-]"
+                        )));
+                    }
+                    widget = Widget::Cursor {
+                        name,
+                        child: Box::new(widget),
+                    };
+                }
                 "min_width" => {
                     let width = self.take_u32("minimum width")?;
                     self.expect_symbol(')')?;

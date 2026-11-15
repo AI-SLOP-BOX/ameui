@@ -48,6 +48,10 @@ pub(crate) enum Widget {
         animation: Option<AnimationSpec>,
         child: Box<Widget>,
     },
+    Cursor {
+        name: String,
+        child: Box<Widget>,
+    },
     Scale {
         factor: Expr,
         animation: Option<AnimationSpec>,

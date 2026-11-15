@@ -150,6 +150,7 @@ modifier      = ".padding" "(" (integer | padding-axes) ")"
                 | ".align" "(" ("start" | "center" | "end" | "stretch" | "baseline") ")"
                 | ".font_size" "(" integer ")"       // Text only
                 | ".line_height" "(" integer ")"    // Text only; explicit line-box height in logical px (1-512)
+                | ".cursor" "(" string ")"         // Any widget; marks the subtree as a named custom cursor region
                 | ".weight" "(" ("regular" | "medium" | "semibold" | "bold") ")" // Text only
                 | ".letter_spacing" "(" integer ")" // Text only; -10..100 logical pixels
                 | ".font_family" "(" string ")" // Text only; system or app-registered family
@@ -1260,6 +1261,13 @@ can opt into key bindings through `App::on_shortcut`.
   `examples/theme.ame` and `examples/proportional_layout.ame`.
   Layout wrappers can also be chained as postfix modifiers:
   `Text("Hello").font_size(20).padding(8).align(center)`.
+  `Button("Save", action: save).cursor("pencil")` — marks the button (or any widget subtree)
+  as a named custom cursor region. The host registers the image through
+  `App::custom_cursors()`; Ame applies it while the pointer hovers the region.
+  Names follow the cursor naming rules (1–64 chars of [a-zA-Z0-9_-]).
+  Inner regions win over outer regions; unregistered names fall back to the
+  pointer default. The window's default system cursor is unchanged unless the
+  host installs a default via `window { cursor: "name" }`.
   `Text("Hello").line_height(18)` — explicit line-box height override. Text rasterization
   follows this height instead of the theme's 1.35× spacing; `1`–`512` (0 and >512 rejected).
   Chain `.line_height()` after `.font_size()` to match the chosen size. Payloads: `.ame`

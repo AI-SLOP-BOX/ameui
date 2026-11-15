@@ -610,7 +610,8 @@ pub(super) fn validate_containers(
         Widget::TextWeight { child, .. }
         | Widget::TextContrast { child, .. }
         | Widget::LineHeight { child, .. }
-        | Widget::TextDecoration { child, .. } => validate_widget(
+        | Widget::TextDecoration { child, .. }
+        | Widget::Cursor { child, .. } => validate_widget(
             child,
             state_types,
             actions,

@@ -1027,18 +1027,18 @@ fn canvas_cursor_preference_wins_over_widget_cursors_while_hovering() {
     let slot_x = f64::from(bounds.x);
 
     assert_eq!(
-        app.cursor_icon_for_pointer(slot_x + 10.0, f64::from(bounds.y) + 10.0),
-        CursorIcon::EwResize,
+        app.cursor_for_pointer(slot_x + 10.0, f64::from(bounds.y) + 10.0),
+        winit::window::Cursor::Icon(CursorIcon::EwResize),
         "the trim edge must show the host-declared cursor"
     );
     assert_ne!(
-        app.cursor_icon_for_pointer(slot_x + 60.0, f64::from(bounds.y) + 10.0),
-        CursorIcon::EwResize,
+        app.cursor_for_pointer(slot_x + 60.0, f64::from(bounds.y) + 10.0),
+        winit::window::Cursor::Icon(CursorIcon::EwResize),
         "inside the canvas but off the trim edge the widget cursor applies"
     );
     assert_ne!(
-        app.cursor_icon_for_pointer(0.0, 0.0),
-        CursorIcon::EwResize,
+        app.cursor_for_pointer(0.0, 0.0),
+        winit::window::Cursor::Icon(CursorIcon::EwResize),
         "outside the canvas the widget cursor applies"
     );
 }

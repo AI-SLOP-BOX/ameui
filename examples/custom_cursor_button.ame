@@ -1,0 +1,17 @@
+app CustomCursorButton {
+  window { title: "Custom cursor demo" size: 480, 320 min_size: 320, 200 cursor: "pencil" }
+  action save;
+  view {
+    VStack(spacing: 12) {
+      Padding(16) {
+        VStack(spacing: 8) {
+          Title("Custom cursors")
+          Text("Buttons can frame their own cursor image.").cursor("pencil")
+        }
+      }
+      Padding(16) {
+        Button("Save document", action: save).cursor("save")
+      }
+    }
+  }
+}

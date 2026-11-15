@@ -202,18 +202,24 @@ impl<A: App> AmeApplication<A> {
         consumed || captured
     }
 
-    /// Picks the cursor icon for a logical pointer position: a host-declared
-    /// canvas cursor wins inside a canvas slot, otherwise widget cursors and
-    /// the default apply.
-    pub(crate) fn cursor_icon_for_pointer(&mut self, x: f64, y: f64) -> winit::window::CursorIcon {
+    /// Picks the cursor for a logical pointer position: a host-declared
+    /// canvas cursor wins inside a canvas slot, otherwise a named custom
+    /// cursor under the pointer, otherwise widget icons and the default apply.
+    pub(crate) fn cursor_for_pointer(&mut self, x: f64, y: f64) -> winit::window::Cursor {
+        if let Some(name) =
+            crate::widgets::named_cursor_at(&self.widgets.cursor_bounds, x as f32, y as f32)
+            && let Some(cursor) = self.custom_cursors.get(&name)
+        {
+            return winit::window::Cursor::Custom(cursor.clone());
+        }
         if let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) {
             let local_x = x - f64::from(bounds.x);
             let local_y = y - f64::from(bounds.y);
             if let Some(icon) = self.app.canvas_cursor(canvas_id, local_x, local_y) {
-                return icon;
+                return winit::window::Cursor::Icon(icon);
             }
         }
-        self.widgets.cursor_icon_at(x, y)
+        winit::window::Cursor::Icon(self.widgets.cursor_icon_at(x, y))
     }
 
     /// Delivers wheel input to a timeline under the pointer before scroll

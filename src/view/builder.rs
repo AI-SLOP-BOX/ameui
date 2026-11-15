@@ -394,6 +394,27 @@ pub(crate) fn build_node(
                 )?],
             )
         }
+        View::Cursor { name, child } => {
+            if name.is_empty()
+                || name.chars().count() > 64
+                || !name
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            {
+                return Err(ViewBuildError::InvalidTree(
+                    "cursor name must be 1-64 chars of [a-zA-Z0-9_-]".to_owned(),
+                ));
+            }
+            (
+                ViewKind::Cursor { name },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
         View::Offset { x, y, child } => (
             ViewKind::Offset { x, y },
             vec![build_node(

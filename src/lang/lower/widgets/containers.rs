@@ -141,6 +141,10 @@ pub(super) fn lower_containers(
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
+        Widget::Cursor { name, child } => View::Cursor {
+            name: name.clone(),
+            child: Box::new(lower_widget(child, states, components, component_stack)?),
+        },
         Widget::Scale {
             factor,
             animation,

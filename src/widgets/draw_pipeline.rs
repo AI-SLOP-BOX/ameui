@@ -276,6 +276,7 @@ impl WidgetRenderer {
             self.painted_modal_paths.clear();
             self.button_bounds.clear();
             self.hover_action_bounds.clear();
+            self.cursor_bounds.clear();
             self.card_bounds.clear();
             self.button_hit_index.invalidate();
             self.text_field_hit_index.invalidate();

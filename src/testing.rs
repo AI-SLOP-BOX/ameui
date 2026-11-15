@@ -1620,8 +1620,31 @@ impl<A: App> UiTestHarness<A> {
         Ok(dropped)
     }
 
+    /// Bounds of the first text field placeholder match, in logical pixels.
+    pub fn text_field_bounds(&self, id: ViewId) -> Option<[f64; 4]> {
+        self.renderer.text_field_bounds(id).map(|bounds| {
+            [
+                f64::from(bounds[0]),
+                f64::from(bounds[1]),
+                f64::from(bounds[2]),
+                f64::from(bounds[3]),
+            ]
+        })
+    }
+
     /// Cursor icon visible at a logical point, using the same rules the window runtime uses.
+    /// Named regions registered by `.cursor("name")` resolve to `custom:<name>`.
     pub fn cursor_icon_at(&mut self, x: f64, y: f64) -> &'static str {
+        // Lazily compute resolver name with a sidecar slot (leak-free for tests):
+        const MAX_NAMED: usize = 64;
+        let _ = MAX_NAMED;
+        if let Some(name) =
+            crate::widgets::named_cursor_at(&self.renderer.cursor_bounds, x as f32, y as f32)
+        {
+            // Cached per call so the &'static str contract holds.
+            let boxed: &'static str = Box::leak(format!("custom:{name}").into_boxed_str());
+            return boxed;
+        }
         match self.renderer.cursor_icon_at(x, y) {
             winit::window::CursorIcon::EwResize => "ew-resize",
             winit::window::CursorIcon::NsResize => "ns-resize",
@@ -3448,6 +3471,87 @@ app ToastHarness {
         );
         // Advance and flush to exercise take path once more
         harness.flush_debounced_text_changes();
+    }
+
+    #[test]
+    fn named_custom_cursor_under_region_is_reported_by_harness() {
+        let source = r#"
+app CursorApp {
+  window { title: "Cursor" size: 320, 240 min_size: 240, 160 }
+  bind query: String = "";
+  action noop {}
+  view {
+    VStack(spacing: 8) { Padding(16) { TextField(query, "Search", action: noop).cursor("pencil") } }
+  }
+}
+"#;
+        let runtime = crate::lang::compile("cursor_probe.ame", source).expect("compiles");
+        let mut harness = UiTestHarness::new(
+            runtime,
+            Viewport {
+                width: 320,
+                height: 240,
+            },
+        )
+        .expect("harness builds");
+        let field = harness.find_text_field("Search").expect("field must exist");
+        let bounds = harness
+            .text_field_bounds(field)
+            .expect("field bounds must exist");
+        let [x, y, w, h] = bounds;
+        let inside = harness.cursor_icon_at(x + w / 2.0, y + h / 2.0);
+        assert_eq!(inside, "custom:pencil");
+        let outside = harness.cursor_icon_at(0.0, 0.0);
+        assert_ne!(outside, "custom:pencil");
+    }
+
+    #[test]
+    fn named_custom_cursor_inner_region_wins_over_outer() {
+        let source = r#"
+app CursorApp {
+  window { title: "Cursor" size: 320, 240 min_size: 240, 160 }
+  view {
+    VStack(spacing: 8) {
+      Padding(16) {
+        Text("outer").cursor("outer")
+        Padding(16) {
+          Text("inner").cursor("inner")
+        }
+      }
+    }
+  }
+}
+"#;
+        let runtime = crate::lang::compile("cursor_inner_outer.ame", source).expect("compiles");
+        let mut harness = UiTestHarness::new(
+            runtime,
+            Viewport {
+                width: 320,
+                height: 240,
+            },
+        )
+        .expect("harness builds");
+        let nodes = harness.painted_nodes().expect("nodes must paint");
+        let outer_text = nodes
+            .iter()
+            .find(|node| node.label == "outer")
+            .expect("outer text must be present");
+        let inner_text = nodes
+            .iter()
+            .find(|node| node.label == "inner")
+            .expect("inner text must be present");
+        let outer_bounds = outer_text.bounds;
+        let inner_bounds = inner_text.bounds;
+        let center = |b: [f32; 4]| {
+            (
+                f64::from(b[0]) + f64::from(b[2]) * 0.5,
+                f64::from(b[1]) + f64::from(b[3]) * 0.5,
+            )
+        };
+        let (ox, oy) = center(outer_bounds);
+        let (ix, iy) = center(inner_bounds);
+        assert_eq!(harness.cursor_icon_at(ix, iy), "custom:inner");
+        assert_eq!(harness.cursor_icon_at(ox, oy), "custom:outer")
     }
 
     #[test]

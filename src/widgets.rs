@@ -660,6 +660,22 @@ impl FrameTween {
 
 #[path = "widgets/bounds.rs"]
 pub(crate) mod bounds;
+/// Find the innermost named cursor under `(x, y)` and return its name.
+/// Union-find style: innermost match wins (pushed later → skipped first by
+/// reverse iteration).
+pub(crate) fn named_cursor_at(cursor_bounds: &[CursorBounds], x: f32, y: f32) -> Option<String> {
+    cursor_bounds
+        .iter()
+        .rev()
+        .find(|bounds| {
+            x >= bounds.x
+                && x < bounds.x + bounds.width
+                && y >= bounds.y
+                && y < bounds.y + bounds.height
+        })
+        .map(|bounds| bounds.name.clone())
+}
+
 pub(crate) use bounds::*;
 #[path = "widgets/accessibility.rs"]
 pub(super) mod accessibility;
@@ -760,6 +776,7 @@ pub struct WidgetRenderer {
     hovered_button_identities: HashSet<crate::view::NodePath>,
     hovered_card: Option<crate::view::NodePath>,
     hover_action_bounds: Vec<HoverActionBounds>,
+    pub(crate) cursor_bounds: Vec<CursorBounds>,
     active_hover_actions: HashMap<crate::view::NodePath, ActiveHoverAction>,
     pending_hover_actions: Vec<(ViewId, String)>,
     card_hover_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,

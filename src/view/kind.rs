@@ -133,6 +133,12 @@ pub enum ViewKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         animation: Option<AnimationSpec>,
     },
+    /// Marks the subtree as inside a named custom cursor region: hosts point
+    /// at a registered cursor by name and the native window installs it while
+    /// the pointer is over this node. Wire-additive since v75.
+    Cursor {
+        name: String,
+    },
     Material {
         spec: MaterialSpec,
     },

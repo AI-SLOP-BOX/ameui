@@ -42,6 +42,7 @@ impl WidgetRenderer {
             | ViewKind::LayoutLimits { .. }
             | ViewKind::Padding { .. }
             | ViewKind::Opacity { .. }
+            | ViewKind::Cursor { .. }
             | ViewKind::Offset { .. }
             | ViewKind::Scale { .. }
             | ViewKind::Magnify { .. }
@@ -136,6 +137,15 @@ impl WidgetRenderer {
                                 width: bounds.size.width,
                                 height: bounds.size.height,
                                 clips: self.active_clips.clone(),
+                            });
+                        }
+                        ViewKind::Cursor { name } => {
+                            self.cursor_bounds.push(super::CursorBounds {
+                                name: name.clone(),
+                                x,
+                                y,
+                                width: bounds.size.width,
+                                height: bounds.size.height,
                             });
                         }
                         ViewKind::HoverAction {

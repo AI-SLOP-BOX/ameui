@@ -160,6 +160,11 @@ pub enum View {
         animation: Option<AnimationSpec>,
         child: Box<View>,
     },
+    /// Registers a named custom cursor offered by this subtree.
+    Cursor {
+        name: String,
+        child: Box<View>,
+    },
     /// Applies a declarative material treatment to the wrapped subtree.
     /// Effects render around and over the child; unsupported parameter
     /// combinations fail tree validation instead of silently doing nothing.
