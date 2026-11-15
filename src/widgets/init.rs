@@ -106,6 +106,7 @@ impl Default for WidgetRenderer {
             notification_history: std::collections::VecDeque::with_capacity(30),
             notification_next_id: 1,
             notification_center_open: false,
+            notification_chip_focus: None,
             notification_toggle_bounds: None,
             notification_clear_all_bounds: None,
             notification_dismiss_bounds: Vec::new(),

@@ -934,6 +934,7 @@ pub struct WidgetRenderer {
     notification_retry_bounds: Vec<([f32; 4], String)>,
     notification_cancel_bounds: Vec<([f32; 4], String)>,
     notification_chip_bounds: Vec<([f32; 4], u8)>,
+    notification_chip_focus: Option<usize>,
     notification_tone_filter: u8,
     notification_ack_all_bounds: Option<[f32; 4]>,
     last_painted_scale_bits: Option<u32>,

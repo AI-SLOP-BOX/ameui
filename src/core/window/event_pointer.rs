@@ -595,6 +595,43 @@ impl<A: App> AmeApplication<A> {
                 key,
                 pressed: true,
                 repeat: false,
+                ..
+            } if !self.ime_composing
+                && !self.widgets.has_text_focus()
+                && !self.widgets.palette_focused()
+                && !self.widgets.context_menu_open()
+                && self.widgets.notification_center_is_open()
+                && (key == "Named(ArrowLeft)" || key == "Named(ArrowRight)") =>
+            {
+                let direction = if key == "Named(ArrowRight)" { 1 } else { -1 };
+                if self.widgets.notification_center_move_chip(direction)
+                    && let Some(window) = &self.window
+                {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
+                ..
+            } if !self.ime_composing
+                && !self.widgets.has_text_focus()
+                && !self.widgets.palette_focused()
+                && !self.widgets.context_menu_open()
+                && self.widgets.notification_center_is_open()
+                && (key == "Named(Enter)" || key == "Named(Space)") =>
+            {
+                if self.widgets.notification_center_toggle_focused_chip()
+                    && let Some(window) = &self.window
+                {
+                    window.request_redraw();
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                repeat: false,
                 modifiers,
             } if key == "Named(Tab)" => {
                 self.widgets.release_focused_button();

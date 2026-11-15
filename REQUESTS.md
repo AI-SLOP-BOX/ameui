@@ -473,6 +473,24 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - RTF file (`arboard 3.7`): no RTF support exists in the resolved dependency; unchanged (honest).
 - Linux CI pending push.
 
+## 2026-11-15 追加：NotificationCenter — keyboard navigation for tone filter chips
+
+- ✅ Filter chips (`All N / Info N / Success N / Warning N / Error N`) are now reachable and
+  activatable from the keyboard when the inbox panel is open and no text input is focused:
+  `←`/`→` cycle through chips (wraps), `Enter`/`Space` applies the focused chip's semantics
+  (All resets to all tones, tone chips toggle their bit), `Escape` closes the panel and
+  clears chip focus.
+- The focused chip paints an accent ring; a chip click also sets focus (mouse and keyboard
+  stay in sync). Reset on close.
+- Headless harness mirrors the desktop pump: `harness.press_key` routes ←/→/Enter/Space/Esc the
+  same way when the panel is open and no text target/selection menu owns the key.
+- Test: `notification_chips_toggle_via_keyboard_arrows_and_enter` — pill click opens the panel,
+  Right arrow focuses All (index 0), Enter resets, Right cycles to Info (index 1), Enter drops
+  the Info bit (filter 0b1110), Enter restores (0b1111), Escape closes and clears focus.
+- Honest residual: row dismiss/retry/cancel pills and the Clear-all button remain click-only.
+  Panel search/sort noted in the Phase 2 polish entry is unchanged.
+- Linux CI pending push.
+
 ## 2026-11-15 追加：REQ-358 Phase 1 — `.ame` layout-motion opt-in (`accessibility { layout_motion: true }`)
 
 - ✅ `accessibility { layout_motion: true }` opts the whole app into REQ-358 layout-motion

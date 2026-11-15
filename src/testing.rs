@@ -491,6 +491,37 @@ impl<A: App> UiTestHarness<A> {
                 return Ok(true);
             }
         }
+        // Notification inbox keyboard routing mirrors the window runtime:
+        // when the panel is open and no text input is focused, arrows cycle
+        // the tone filter chips and Enter/Space toggles the focused chip.
+        if self.renderer.notification_center_is_open()
+            && self.renderer.focused_text_field_id().is_none()
+            && !self.renderer.palette_focused()
+        {
+            if key == "Named(Escape)" {
+                // Desktop closes the inbox on Escape; mirror that here.
+                self.renderer.close_notification_center();
+                self.renderer.invalidate_paint_cache();
+                self.draw_current()?;
+                return Ok(true);
+            }
+            let mut handled = false;
+            match key {
+                "Named(ArrowLeft)" | "Named(ArrowRight)" => {
+                    let direction = if key == "Named(ArrowRight)" { 1 } else { -1 };
+                    handled = self.renderer.notification_center_move_chip(direction);
+                }
+                "Named(Enter)" | "Named(Space)" => {
+                    handled = self.renderer.notification_center_toggle_focused_chip();
+                }
+                _ => {}
+            }
+            if handled {
+                self.renderer.invalidate_paint_cache();
+                self.draw_current()?;
+                return Ok(true);
+            }
+        }
         let has_text_target = self.renderer.focused_text_field_id().is_some();
         if !self.renderer.focused_text_editable()
             && self.app.has_global_shortcuts()
@@ -1316,6 +1347,17 @@ impl<A: App> UiTestHarness<A> {
     /// Current number of entries in the (paint-side) notification inbox.
     pub fn notification_history_len(&self) -> usize {
         self.renderer.notification_history_count()
+    }
+
+    /// Tone filter bitmask of the notification inbox chips (All = 0b1111).
+    /// Test-only accessor for headless keyboard-focus assertions.
+    pub fn notification_tone_filter_mask(&self) -> u8 {
+        self.renderer.notification_tone_filter()
+    }
+
+    /// Focused tone chip index (0 = All), if any.
+    pub fn notification_chip_focus(&self) -> Option<usize> {
+        self.renderer.notification_chip_focus()
     }
 
     /// The focused built-in interactive node's identity, if any.
@@ -2840,6 +2882,78 @@ app ExitRetentionApp {
             1,
             "the vanishing If branch is retained as a ghost"
         );
+    }
+
+    #[test]
+    fn notification_chips_toggle_via_keyboard_arrows_and_enter() {
+        let source = r#"
+app ToastHarness {
+  window { title: "T" size: 400, 300 min_size: 300, 200 }
+  theme dark;
+  state count: Int = 0;
+  action increment { count = count + 1; }
+  view {
+    Button("Bump", action: increment).toast(on_success: "Bumped")
+  }
+}
+"#;
+        let runtime = crate::lang::compile("toast_keyboard.ame", source).expect("compiles");
+        let mut harness = crate::testing::UiTestHarness::new(
+            runtime,
+            crate::app::Viewport {
+                width: 400,
+                height: 300,
+            },
+        )
+        .expect("harness builds");
+        // Push a failure toast so the inbox is non-empty, then open the panel.
+        let _ = harness.click_at(60.0, 60.0);
+        let pill_x = 400.0 - 12.0 - 48.0;
+        let pill_y = 12.0 + 10.0;
+        let _ = harness.click_at(pill_x, pill_y);
+        assert!(harness.notification_center_open());
+        assert_eq!(harness.notification_tone_filter_mask(), 0b1111);
+        // Arrow right once focuses the "All" chip (index 0); Enter resets All.
+        assert!(
+            harness
+                .press_key("Named(ArrowRight)", crate::event::KeyModifiers::default())
+                .unwrap_or(false)
+        );
+        assert_eq!(harness.notification_chip_focus(), Some(0));
+        assert!(
+            harness
+                .press_key("Named(Enter)", crate::event::KeyModifiers::default())
+                .unwrap_or(false)
+        );
+        assert_eq!(harness.notification_tone_filter_mask(), 0b1111);
+        // Cycle to the Info chip (index 1) and toggle it off.
+        assert!(
+            harness
+                .press_key("Named(ArrowRight)", crate::event::KeyModifiers::default())
+                .unwrap_or(false)
+        );
+        assert_eq!(harness.notification_chip_focus(), Some(1));
+        assert!(
+            harness
+                .press_key("Named(Enter)", crate::event::KeyModifiers::default())
+                .unwrap_or(false)
+        );
+        assert_eq!(harness.notification_tone_filter_mask(), 0b1110);
+        // Enter toggles the same chip back on.
+        assert!(
+            harness
+                .press_key("Named(Enter)", crate::event::KeyModifiers::default())
+                .unwrap_or(false)
+        );
+        assert_eq!(harness.notification_tone_filter_mask(), 0b1111);
+        // Escape closes the panel and clears chip focus.
+        assert!(
+            harness
+                .press_key("Named(Escape)", crate::event::KeyModifiers::default())
+                .unwrap_or(false)
+        );
+        assert!(!harness.notification_center_open());
+        assert!(harness.notification_chip_focus().is_none());
     }
 
     #[test]

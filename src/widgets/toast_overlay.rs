@@ -508,6 +508,24 @@ impl WidgetRenderer {
             chip_x += chip_w + pad + CHIP_GAP;
         }
 
+        if let Some(focus_index) = self.notification_chip_focus
+            && let Some((bounds, _)) = self.notification_chip_bounds.get(focus_index)
+        {
+            let ring = RoundedRect::new(
+                f64::from(bounds[0] - 2.0),
+                f64::from(bounds[1] - 2.0),
+                f64::from(bounds[0] + bounds[2] + 4.0),
+                f64::from(bounds[1] + bounds[3] + 4.0),
+                f64::from((bounds[3] + 4.0) * 0.5),
+            );
+            scene.stroke(
+                &vello::kurbo::Stroke::new(2.0),
+                Affine::IDENTITY,
+                theme.accent,
+                None,
+                &ring,
+            );
+        }
         let filter = self.notification_tone_filter;
         let mut entries: Vec<NotificationInboxEntry> = self
             .notification_history
@@ -752,6 +770,7 @@ impl WidgetRenderer {
     pub fn close_notification_center(&mut self) -> bool {
         let was_open = self.notification_center_open;
         self.notification_center_open = false;
+        self.notification_chip_focus = None;
         was_open
     }
 
@@ -783,6 +802,57 @@ impl WidgetRenderer {
             .map(|(_, action_id)| action_id.clone())
     }
 
+    /// The currently focused tone filter chip, if the panel is open and the
+    /// user navigated onto one. Reset to `None` when the panel closes.
+    pub(crate) fn notification_chip_focus(&self) -> Option<usize> {
+        self.notification_chip_focus
+    }
+
+    /// Tone filter bitmask (All = 0b1111). Used by headless tests to assert
+    /// keyboard toggling matches click toggling.
+    pub(crate) fn notification_tone_filter(&self) -> u8 {
+        self.notification_tone_filter
+    }
+
+    /// Moves the chip focus one step in `direction` (positive = right),
+    /// wrapping around the row. Returns true when focus was moved.
+    pub(crate) fn notification_center_move_chip(&mut self, direction: i32) -> bool {
+        let count = self.notification_chip_bounds.len();
+        if count == 0 {
+            return false;
+        }
+        let next = match self.notification_chip_focus {
+            None => {
+                if direction >= 0 {
+                    0
+                } else {
+                    count - 1
+                }
+            }
+            Some(current) => (current as i32 + direction).rem_euclid(count as i32) as usize,
+        };
+        self.notification_chip_focus = Some(next);
+        true
+    }
+
+    /// Applies the focused chip's semantics (All resets, tones toggle bits).
+    /// Returns true when a chip was toggled.
+    pub(crate) fn notification_center_toggle_focused_chip(&mut self) -> bool {
+        let Some(index) = self.notification_chip_focus else {
+            return false;
+        };
+        let Some((_, mask)) = self.notification_chip_bounds.get(index).copied() else {
+            self.notification_chip_focus = None;
+            return false;
+        };
+        if mask == 0b1111 {
+            self.notification_tone_filter = 0b1111;
+        } else {
+            self.notification_tone_filter ^= mask;
+        }
+        true
+    }
+
     /// Click routing for the notification center. Returns true if the click
     /// was consumed (toggle, dismiss row, or clear-all).
     pub fn notification_center_consume_click(&mut self, x: f64, y: f64) -> bool {
@@ -798,6 +868,7 @@ impl WidgetRenderer {
             .iter()
             .position(|(bounds, _)| contains(bounds));
         if let Some(index) = chip_hit {
+            self.notification_chip_focus = Some(index);
             let mask = self.notification_chip_bounds[index].1;
             if mask == 0b1111 {
                 self.notification_tone_filter = 0b1111;
@@ -812,6 +883,7 @@ impl WidgetRenderer {
             .is_some_and(contains)
         {
             self.notification_center_open = !self.notification_center_open;
+            self.notification_chip_focus = None;
             return true;
         }
         if self
