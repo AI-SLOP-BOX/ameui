@@ -5024,6 +5024,59 @@ fn ledger_band_paints_and_children_layout_below_the_header() {
 }
 
 #[test]
+fn saved_searches_ledger_paint_fills_header_below_and_hits_first_row() {
+    let tree = crate::view::View::Ledger {
+        kind: crate::view::LedgerKind::SavedSearch,
+        title: "Saved searches".to_owned(),
+        children: vec![
+            crate::view::View::Text("Row 1".to_owned()),
+            crate::view::View::Text("Row 2".to_owned()),
+        ],
+    }
+    .build()
+    .expect("saved_search ledger builds")
+    .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 400,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_accessibility_enabled(true);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("saved_search ledger paints");
+    let nodes = renderer.measured_paint_nodes();
+    renderer.set_accessibility_enabled(false);
+    assert!(
+        nodes.iter().any(|(id, _, _)| *id == tree.root.id),
+        "saved-search ledger container is painted"
+    );
+    // Both row children must sit below the 34px header.
+    let child_ids: Vec<crate::view::ViewId> = tree
+        .root
+        .children
+        .iter()
+        .map(|node| node.id)
+        .collect();
+    for child_id in &child_ids {
+        let row = nodes
+            .iter()
+            .find(|(id, _, _)| id == child_id)
+            .expect("row painted");
+        assert!(row.1[1] >= 34.0, "row {} paints below the 34px header band", child_id.0);
+    }
+}
+
+#[test]
 fn saved_searches_ledger_registered_under_accessible_role() {
     let tree = crate::view::View::Ledger {
         kind: crate::view::LedgerKind::SavedSearch,

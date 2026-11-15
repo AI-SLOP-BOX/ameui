@@ -1,5 +1,5 @@
 app LedgerPane {
-  window { title: "Ledger pane demo" size: 640, 480 min_size: 400, 300 }
+  window { title: "Ledger pane demo" size: 760, 480 min_size: 560, 400 }
   theme dark;
 
   record BackupRow {
@@ -9,33 +9,64 @@ app LedgerPane {
     size_bytes: Int;
     state: String;
   }
+  record SavedSearch {
+    id: Int;
+    label: String;
+    scope: String;
+    usage: Int;
+  }
 
   bind snapshots: List<BackupRow> = [
     { id: 3, label: "Auto-save", trigger: "autosave", size_bytes: 229376, state: "completed" },
     { id: 2, label: "Pre-restore safety", trigger: "prerestore", size_bytes: 1048576, state: "verifying" },
     { id: 1, label: "Manual snapshot", trigger: "manual", size_bytes: 512, state: "pending" }
   ];
+  bind saved: List<SavedSearch> = [
+    { id: 7, label: "ame-glyph", scope: "repo", usage: 14 },
+    { id: 8, label: "backup-history", scope: "repo", usage: 9 }
+  ];
 
-  action restore_row;
+  action restore_backup;
+  action apply_saved;
 
   view {
     Padding(12) {
-      Title("Backup history")
-      Ledger("Recent backups", kind: backup) {
-        ForEach(snapshots, snap, key: id) {
-          Card {
-            HStack(spacing: 8) {
-              VStack(spacing: 2) {
-                Text("{snap.label}")
-                Caption("{snap.trigger} · {snap.size_bytes} B · {snap.state}")
+      Title("Backup history and saved searches")
+      HStack(spacing: 16) {
+        VStack(spacing: 8) {
+          Ledger("Recent backups", kind: backup) {
+            ForEach(snapshots, snap, key: id) {
+              Card {
+                HStack(spacing: 8) {
+                  VStack(spacing: 2) {
+                    Text("{snap.label}")
+                    Caption("{snap.trigger} · {snap.size_bytes} B · {snap.state}")
+                  }
+                  Spacer
+                  Button("Restore", action: restore_backup, tone: secondary, size: small)
+                }
               }
-              Spacer
-              Button("Restore", action: restore_row, tone: secondary, size: small)
             }
           }
-        }
+        }.grow(1)
+        VStack(spacing: 8) {
+          Ledger("Saved searches", kind: saved_search) {
+            ForEach(saved, hit, key: id) {
+              Card {
+                HStack(spacing: 8) {
+                  VStack(spacing: 2) {
+                    Text("{hit.label}")
+                    Caption("{hit.scope} · used {hit.usage}×")
+                  }
+                  Spacer
+                  Button("Apply", action: apply_saved, tone: secondary, size: small)
+                }
+              }
+            }
+          }
+        }.grow(1)
       }
-      Caption("Ledger rows render through a dedicated painted pane")
+      Caption("Ledger renders both panes from host-owned bindings")
     }
   }
 }

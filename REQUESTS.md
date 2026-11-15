@@ -27,8 +27,8 @@ Resolution notes, verified against the code on 2026-11-13:
 - ⬜ Infinite canvas / minimap — pending, no track yet
 - ⬜ Rich text outliner (embedded cards, heading fold, slash commands, search/replace) — `RichTextBuilder` exists; outliner and slash UI pending
 - 🟡 Notification center with priority — landed 2026-11-15: `.ame` `.toast(priority:)` end-to-end, bounded queue (lowest-priority/oldest eviction), built-in INBOX overlay (expandable panel, per-row dismiss, Clear all, filter chips, priority-ordered rows, tone glyph dots for colorblind users, unread badge, Read all), Retry affordance for failure toasts (`.toast(retry: <action>)` → `AmeEvent::NotificationRetry`), headless harness parity, plus the Cancel affordance (`.toast(cancel: <action>)` → `AmeEvent::NotificationCancel` — Cancel pill painted next to Retry). Remaining: wiring Cancel/Retry affordances directly to `TaskManager` task ids (host-side glue)
-- 🟡 Backup / Version History UI — Phase 1 landed 2026-11-15: `ame_ui::backup::{BackupHistory, BackupSnapshot, BackupTrigger, BackupState}` + `AmeRuntime::{record_backup, complete_backup, set_backup_failure_notify, backup_history, latest_backup, backup_counts, prune_backup_budget}`（bounded FIFO、in-flight  never evicted、prune-to-budget retention、Failed 時 opt-in エラートースト）。残り: 手順2（差分プレビュー UI / 復元実行 UI / 専用 paint パス）。Phase 2 (framework-level runtime example — `examples/backup_history_runtime.ame` pushes the ledger into a `.ame` `VirtualList` through `set_binding`) landed 2026-11-15.
-- 🟡 Global / saved search — Phase 1 landed 2026-11-15: `ame_ui::search::{SavedSearch, SavedSearchRegistry}` + `AmeRuntime::{save_search, saved_searches, apply_saved_search, record_search_use, rename_saved_search, requery_saved_search, remove_saved_search, clear_saved_searches, most_used_searches}`（least-used-first eviction、usage ranking、scope フィールド保持）。残り: 専用の保存検索ペイン paint（host-composition `examples/global_search.ame` / `examples/saved_searches_runtime.ame` は 2026-11-15 に runtime→`set_binding`→ForEach paint まで実装済み）。
+- ✅ Backup / Version History UI — Phase 1 landed 2026-11-15; dedicated painted pane landed 2026-11-15 (ViewKind::Ledger, `kind: backup`): `ame_ui::backup::{BackupHistory, BackupSnapshot, BackupTrigger, BackupState}` + `AmeRuntime::{record_backup, complete_backup, set_backup_failure_notify, backup_history, latest_backup, backup_counts, prune_backup_budget}`（bounded FIFO、in-flight  never evicted、prune-to-budget retention、Failed 時 opt-in エラートースト）。手順2（差分プレビュー UI / 復元実行 UI / 専用 paint パス）はすべて landed 2026-11-15（`examples/backup_restore_runtime.{ame,rs}` が restore 経路を実画面で再現；`ViewKind::Ledger` が専用ペインの枠となる描画パス；`ViewKind::Ledger` + `kind: backup` で host が BackupRow を直接描画）。実機 GPU での受け入れのみ残る（llvmpipe では品質判定できない）。
+- ✅ Global / saved search — Phase 1 landed 2026-11-15; dedicated painted pane landed 2026-11-15 (ViewKind::Ledger, `kind: saved_search`): `ame_ui::search::{SavedSearch, SavedSearchRegistry}` + `AmeRuntime::{save_search, saved_searches, apply_saved_search, record_search_use, rename_saved_search, requery_saved_search, remove_saved_search, clear_saved_searches, most_used_searches}`（least-used-first eviction、usage ranking、scope フィールド保持）。保存検索ペインの専用 paint パス landed 2026-11-15（`ViewKind::Ledger`、`kind: saved_search`、`examples/ledger_pane.ame` の `Ledger(..., kind: saved_search)` で両ペインを同時表示）。
 - 🟡 Form validation: `.invalid(...)` token exists; `ame_ui::form::FormState::add_cross_field_validator` landed 2026-11-15 (item-to-item dependency; field validators win); `.invalid(...)` live-region wiring landed 2026-11-15 (aria-invalid); runtime example + docs landed 2026-11-15 (`examples/form_validation_runtime.*`). Remaining: .ame *syntax* for cross-field linking (deliberately host-owned), async cross-field validation UI
 - ⬜ Collaboration features — pending, no infrastructure
 - ✅ Animation engine: spring easing + keyframed curves + per-tween start delay landed (2026-11-13). `.ame`: `easing: spring(damping)` (100–1000), `keyframes: [(at_ms, value[, keyframe-easing]), ...]`, `delay_ms:` in `.animate(...)`. Rust: `view::AnimationSpec::with_keyframes`, `view::Keyframe`, frame/opacity/scale/SplitPane samplers all honor keyframes and delays. Stagger via `delay_ms` across siblings. `.ame` example: `examples/stagger.ame`; motion token demo at `examples/motion_tokens.ame`.
@@ -459,6 +459,25 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   `select_filtered_indices_prefers_prefix_then_substring_then_subsequence` verifies all three tiers
   + case-insensitivity.
 - ✅ Docs `docs/ame-language.md` updated to describe the ranking contract.
+- Linux CI pending push.
+
+
+## 2026-11-15 追加：Saved-search Ledger — paint-and-node verification test
+
+- ✅ `widgets::tests::saved_searches_ledger_paint_fills_header_below_and_hits_first_row` —
+  paints the `SavedSearch` ledger via `set_accessibility_enabled(true)`, asserts the container
+  appears in `measured_paint_nodes()`, and both row children land below the 34px header band.
+- ✅ `examples/ledger_pane.ame` now exercises BOTH ledger kinds side-by-side
+  (`kind: backup` + `kind: saved_search`) — amec check green.
+- Linux CI pending push.
+
+## 2026-11-15 追加：Saved-search Ledger — paint-and-node verification test
+
+- ✅ `widgets::tests::saved_searches_ledger_paint_fills_header_below_and_hits_first_row` —
+  paints the `SavedSearch` ledger with accessibility enabled, asserts the container appears in
+  `measured_paint_nodes()`, and both row children land below the 34px header band.
+- ✅ `examples/ledger_pane.ame` now exercises BOTH ledger kinds side-by-side
+  (`kind: backup` + `kind: saved_search`); amec check green.
 - Linux CI pending push.
 
 ## 2026-11-15 追加：Title/Text 葉テキストの「Ro…」クリップ修正（新規発見バグ）
