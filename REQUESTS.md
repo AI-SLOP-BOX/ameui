@@ -598,6 +598,9 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Bounded rules identical to GIF: frames cap 48, bytes cap 32 MiB, animation cache cap 4 entries.
 - ✅ Unit tests: `animated_apng_decodes_bounded_frames` (encodes a real 2-frame APNG with the
   `png` crate — dev-dependency, same version as image's optional png dep), `static_png_is_not_treated_as_animated`.
+  `static_webp_is_not_treated_as_animated` round-trips a real WebP through `ImageFormat::WebP`
+  encoding and asserts `decode_animated_frame` reports no animation (WebP decode path verified
+  end-to-end; a VP8X+ANMF fixture is still out of scope for this dependency set).
 - 正直なスコープ: APNG verified by fixture test; animated WebP decode is wired through the same code
   path and compile-verified, but not exercised by a fixture test (no animated-WebP encoder available
   in this dependency set; a hand-crafted VP8X+ANMF fixture is a follow-up). REQ-046's rich-MIME

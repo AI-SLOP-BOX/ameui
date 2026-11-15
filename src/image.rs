@@ -609,6 +609,29 @@ mod tests {
     }
 
     #[test]
+    fn static_webp_is_not_treated_as_animated() {
+        // A static WebP (single frame) yields zero animation frames, so
+        // decode_animated_frame must return None — same contract as static PNG.
+        // Transcode the built-in PNG fixture into WebP through the image crate.
+        let source = gradient_png_uri();
+        let payload = source.split(',').nth(1).expect("data uri has a payload");
+        let png_bytes = base64::engine::general_purpose::STANDARD.decode(payload).unwrap();
+        let decoded = image::load_from_memory(&png_bytes).expect("png fixture decodes");
+        let mut webp_bytes = Cursor::new(Vec::new());
+        decoded
+            .write_to(&mut webp_bytes, image::ImageFormat::WebP)
+            .expect("webp encodes");
+        let webp_uri = format!(
+            "data:image/webp;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(webp_bytes.into_inner())
+        );
+        let frame = ImageDecoder::default()
+            .decode_animated_frame(&webp_uri, 4, 2, ImageFit::Contain)
+            .expect("decode_animated_frame succeeds for static webp");
+        assert!(frame.is_none());
+    }
+
+    #[test]
     fn static_png_is_not_treated_as_animated() {
         // A static APNG's iterator is empty, so decode_animated_frame must
         // return None — mirroring the encoded-GIF contract.
