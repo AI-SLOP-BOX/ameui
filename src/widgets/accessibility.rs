@@ -355,6 +355,33 @@ pub(super) fn append_accessibility_nodes(
         node.set_description(description);
     }
 
+    // Live-region announcements for assistive tech. An explicit
+    // `view.accessibility.live` declaration wins; plain Status rows keep the
+    // documented polite default so dynamic status text announces politely.
+    match view
+        .accessibility
+        .as_ref()
+        .and_then(|properties| properties.live)
+    {
+        Some(crate::view::AccessibilityLive::Off) => node.set_live(accesskit::Live::Off),
+        Some(crate::view::AccessibilityLive::Polite) => node.set_live(accesskit::Live::Polite),
+        Some(crate::view::AccessibilityLive::Assertive) => {
+            node.set_live(accesskit::Live::Assertive)
+        }
+        None => {
+            if matches!(declared_role, Some(crate::view::AccessibilityRole::Status)) {
+                node.set_live(accesskit::Live::Polite);
+            }
+        }
+    }
+
+    // Form-control invalid state maps onto AccessKit's aria-invalid
+    // expression (`True` — we cannot distinguish grammar vs spelling) so a
+    // screen reader announces "invalid" for the failing field.
+    if matches!(&view.kind, ViewKind::TextField { invalid: true, .. }) {
+        node.set_invalid(accesskit::Invalid::True);
+    }
+
     match &view.kind {
         ViewKind::Button {
             disabled, selected, ..

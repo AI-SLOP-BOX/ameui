@@ -4892,6 +4892,86 @@ fn notification_center_hides_read_all_when_all_acknowledged() {
     );
 }
 #[test]
+fn accessibility_tree_wires_live_regions_and_invalid_field_semantics() {
+    let tree = View::VStack(vec![
+        View::accessible(
+            View::Text("Rendering finished".to_owned()),
+            crate::view::AccessibilityRole::Status,
+            "Rendering finished",
+        ),
+        View::accessible(
+            View::Text("Upload complete".to_owned()),
+            crate::view::AccessibilityRole::Status,
+            "Upload complete",
+        )
+        .with_live(crate::view::AccessibilityLive::Assertive),
+        View::accessible(
+            View::Text("Quiet log".to_owned()),
+            crate::view::AccessibilityRole::Status,
+            "Quiet log",
+        )
+        .with_live(crate::view::AccessibilityLive::Off),
+        View::Text("plain caption".to_owned()),
+        View::TextField(
+            crate::view::TextFieldView::new("draft", "Task name")
+                .invalid(true)
+                .change_action_id("document.title.changed"),
+        ),
+    ])
+    .build()
+    .expect("tree builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_accessibility_enabled(true);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 400,
+                height: 320,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("accessibility paint succeeds");
+    let canvas_items = HashMap::new();
+    let update = renderer.accessibility_tree_update(&tree, "A11y test", &canvas_items);
+
+    let node_labeled = |label: &str| {
+        update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some(label))
+            .map(|(_, node)| node.clone())
+            .unwrap_or_else(|| panic!("no node labeled {label:?}"))
+    };
+
+    // Plain Status row keeps the documented polite default.
+    let implicit = node_labeled("Rendering finished");
+    assert_eq!(implicit.live(), Some(accesskit::Live::Polite));
+    // Explicit declarations win over the default.
+    let assertive = node_labeled("Upload complete");
+    assert_eq!(assertive.live(), Some(accesskit::Live::Assertive));
+    let off = node_labeled("Quiet log");
+    assert_eq!(off.live(), Some(accesskit::Live::Off));
+    // Plain text carries no live region.
+    let plain = node_labeled("plain caption");
+    assert_eq!(plain.live(), None);
+    // Invalid form controls map onto AccessKit's aria-invalid expression.
+    let field = update
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == accesskit::Role::TextInput)
+        .map(|(_, node)| node.clone())
+        .expect("text input is in the tree");
+    assert_eq!(field.invalid(), Some(accesskit::Invalid::True));
+}
+
+#[test]
 fn notification_center_cancel_button_returns_action_id() {
     let tree = View::Text("hi".to_owned())
         .build()

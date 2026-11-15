@@ -515,8 +515,10 @@ can opt into key bindings through `App::on_shortcut`.
   host decides validation, persistence, and
   application behavior, then writes accepted values back with `set_binding`.
   The optional `invalid:` expression must be `Bool`; when true, the field uses
-  the theme's error border. Place a conditional `Caption` beside it for the
-  validation message. The validation rule and message remain app-owned.
+  the theme's error border and the host accessibility tree maps the field's
+  AccessKit node to `aria-invalid` (`accesskit::Invalid::True`) so screen
+  readers announce the invalid state. Place a conditional `Caption` beside it
+  for the validation message. The validation rule and message remain app-owned.
   `FormField("Email", error: email_error) { TextField(email, "name@example.com") }`
   provides the common vertical label/control/error arrangement. `email_error`
   must be a String binding, and its caption is omitted while the string is empty.
