@@ -1494,6 +1494,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Note: schema `ame-view-tree-v71` is updated **additively**: `item_width` becomes `integer | null` and `variable_width?: boolean` is added — no version bump required.
 - Known gaps: no velocity preservation across windowed re-insert (REQ-356 dependency).
 
+## 2026-11-15 追加：REQ-368 — クリック操作後の再描画漏れ（P0）
+
+- ✅ actions.rs / controls.rs / event_pointer.rs の全 action-dispatch 経路に `window.request_redraw()` を追加（`.ame` バインディング更新→後続フレームで surface commit されない欠落）。`selection_action_at`（PointerUp）にも追加。複数パスで再描画が発火しても winit 側で coalescing されるので重複コストは最小。
+- ✅ `examples/click_latency_repro.ame` — インライン ClickLatencyRepro（If/else + Bool の page switch）を追加。`amec measure --click "Open Editor" --click "Back Home" --max-click-dispatch-ms 8.3` → 3.246 ms / 0.551 ms（budget pass）。`click_dispatch_budget_passed: true`、`headless_frame_max_ms: 3.14`。
+- ✅ `testing::tests::harness_open_editor_button_flips_conditional_branch` — クリック→`editor_page=true`（binding flip）→再paintで Editor 分岐が mount されることを検証。
+- 正直な残件: Kagari側の実アプリ（kagari_studio.ame）での 120fps present 計測は Kagari リポジトリ側で行う。AmeUI側の `amec measure` は headless CPU タイミングであって GPU present 自体の計測ではない。
+
 ## 2026-11-15 追加：REQ-355 / REQ-354 residuals — lazy HorizontalVirtualList & 100k-scale headless coverage
 
 - ✅ `HorizontalVirtualList(..., lazy: true)` — `.ame` flag mirrors `VirtualList(lazy: true)`: building the tree is rejected with a source-level diagnostic unless the host pushes a window (`AmeRuntime::set_virtual_list_window(binding, absolute_start, total_count, window)` / `set_virtual_list_size`). Lowering threads the absolute `window_start` and the allocator-stamped `requested_id` (REQ-374) so `start_index` stays absolute and `set_virtual_list_ranges` keying stays stable.
