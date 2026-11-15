@@ -1500,6 +1500,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `ViewTree::CURRENT_VERSION` is 75; `schemas/ame-view-tree-v75.schema.json` is the new canonical snapshot; `view-tree-v75.json` fixture replaces `view-tree-v74.json`; all six adapters (Python, Go, JS, Java, Kotlin, Swift) bumped to 75 and pass their round-trip tests (go/amehost, JS `node --test`, Python unittest).
 - ✅ `ViewTree::CURRENT_VERSION` bumps coupled to schema/canonical/fixture/adapters/docs (schema-compatibility, roadmap-status, mvp-1.0, ios/android/sdks docs, MVP copy).
 
+## 2026-11-15 追加：REQ-049 residual — FormField ↔ 入力イベント統合 (Form 統合)
+
+- ✅ `.ame FormField("label", error: error_binding) { TextField/... }` lowering 経由でラベル Caption + 子 +（任意の）エラー Caption を連結。 error_binding は app-level `bind` または ForEach 内 Field のみを受け付け、欠如は診断。
+- ✅ error_binding は再描画のたびに読まれ、空（または空白のまま）では誤り Caption が 省略。
+- ✅ `FormFieldProbe` integration test（`lang::tests::form_field_*`）: ラベル常時描画、エラー Caption の表示/非表示切り替え、error_binding 欠如診断、子の TextField が wire に届くこと、の計4件をカバー。
+- ✅ `examples/form_field.ame` (AcmeField example) も本チェーンで `amec check` 通過済。
+
 ## 2026-11-15 追加：REQ-049 residual — per-widget `.cursor("name")` wiring (ViewTree v75)
 
 - ✅ `.ame` modifier `.cursor("name")` wired end-to-end on any widget (`Modifiers → Widget::Cursor → lowering → View::Cursor → ViewKind::Cursor { name }`). Names validated at parse and at build ([a-zA-Z0-9_-], 1-64 chars).

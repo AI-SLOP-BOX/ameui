@@ -2906,3 +2906,100 @@ app CursorInvalid {
 "#;
     assert!(compile("cursor_invalid.ame", source).is_err());
 }
+
+#[test]
+fn form_field_renders_label_and_error_caption_from_bindings() {
+    let source = r#"
+app FormFieldProbe {
+  window { title: "Probe" size: 320, 320 min_size: 240, 200 }
+  bind email: String = "";
+  bind email_error: String = "";
+  action submit;
+  view {
+    FormField("Email address", error: email_error) {
+      TextField(email, "name@example.com", action: submit)
+    }
+  }
+}
+"#;
+    let runtime = compile("form_field.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("tree builds");
+    let json = serde_json::to_string(&tree).unwrap();
+    assert!(json.contains("\"Email address\""));
+    assert!(!json.contains("Enter a valid"));
+}
+
+#[test]
+fn form_field_shows_and_hides_the_error_caption_on_binding_change() {
+    let source = r#"
+app FormFieldProbe {
+  window { title: "Probe" size: 320, 320 min_size: 240, 200 }
+  bind email: String = "";
+  bind email_error: String = "";
+  action submit;
+  view {
+    FormField("Email address", error: email_error) {
+      TextField(email, "name@example.com", action: submit)
+    }
+  }
+}
+"#;
+    let mut runtime = compile("form_field.ame", source).expect("compiles");
+    runtime
+        .set_binding(
+            "email_error",
+            Value::String("Enter a valid email".to_owned()),
+        )
+        .expect("error binds");
+    let json = serde_json::to_string(&runtime.view_tree().expect("tree builds")).unwrap();
+    assert!(json.contains("Enter a valid email"));
+    runtime
+        .set_binding("email_error", Value::String("".to_owned()))
+        .expect("error cleared");
+    let json = serde_json::to_string(&runtime.view_tree().expect("tree builds")).unwrap();
+    assert!(!json.contains("Enter a valid email"));
+}
+
+#[test]
+fn form_field_reports_missing_error_binding() {
+    let source = r#"
+app FormFieldProbe {
+  window { title: "Probe" size: 320, 320 min_size: 240, 200 }
+  bind email: String = "";
+  action submit;
+  view {
+    FormField("Email address", error: bogus_error) {
+      TextField(email, "name@example.com", action: submit)
+    }
+  }
+}
+"#;
+    let err = compile("form_field_missing.ame", source).expect_err("missing binding is an error");
+    assert!(
+        err.message.contains("bogus_error"),
+        "error should name the missing binding, got: {}",
+        err.message
+    );
+}
+
+#[test]
+fn form_field_passes_the_child_textfield_through_into_the_tree() {
+    let source = r#"
+app FormFieldProbe {
+  window { title: "Probe" size: 320, 320 min_size: 240, 200 }
+  bind email: String = "hello@example.com";
+  action submit;
+  view {
+    FormField("Email address") {
+      TextField(email, "name@example.com", action: submit)
+    }
+  }
+}
+"#;
+    let runtime = compile("form_field.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("tree builds");
+    let json = serde_json::to_string(&tree).unwrap();
+    // The child TextField is reachable through the FormField in the tree.
+    assert!(json.contains("hello@example.com"));
+    assert!(json.contains("text_field"));
+}
