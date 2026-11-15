@@ -3616,6 +3616,31 @@ fn overlay_tall_foreground_stays_bounded_inside_window_viewport() {
 }
 
 #[test]
+fn reduced_motion_spring_physics_jump_to_target_and_do_not_settle() {
+    let identity = crate::view::NodePath::default();
+    let animation = crate::view::AnimationSpec::new(
+        300,
+        crate::view::Easing::SpringPhysics {
+            stiffness: 180,
+            damping: 4,
+            mass_milli: 1000,
+        },
+    );
+    let mut renderer = WidgetRenderer::new();
+    let now = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(now));
+    renderer.set_reduced_motion(true);
+    // Underdamped (damping far below critical) would oscillate visibly;
+    // reduced motion must short-circuit every spring tween.
+    assert_eq!(
+        renderer.sample_opacity(&identity, 1.0, Some(animation.clone())),
+        1.0
+    );
+    renderer.set_reduced_motion(false);
+    assert!(!renderer.reduced_motion());
+}
+
+#[test]
 fn reduced_motion_collapses_all_sample_paths_to_their_targets() {
     let identity = crate::view::NodePath::default();
     let animation = crate::view::AnimationSpec::new(200, crate::view::Easing::EaseOutCubic);

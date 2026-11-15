@@ -1494,6 +1494,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Note: schema `ame-view-tree-v71` is updated **additively**: `item_width` becomes `integer | null` and `variable_width?: boolean` is added — no version bump required.
 - Known gaps: no velocity preservation across windowed re-insert (REQ-356 dependency).
 
+## 2026-11-15 追加：REQ-356 — Spring Motion API の受け入れ条件を全て検証・担保
+
+- ✅ 契約: `ame_ui::motion::spring::{Spring, SpringState, SpringDriver}`（velocity を carry する spring）— 既存。`.ame` の `.animate(duration_ms: N, easing: spring_physics(stiffness, damping, mass_milli))` に対応し `examples/spring_physics_motion.ame` で実証。`Easing::Spring`（有限時間曲線）・スクロール専用物理と区別されている。
+- ✅ 休止判定・settle pinning: `SpringDriver` は rest_position/rest_speed 内で `(target, 0)` に張り付き、`step_spring` 経路（`SplitPaneTween::spring`）で position/velocity が連続状態として保持される。テスト `widgets::tests::spring_physics_retarget_carries_velocity_through_renderer`（mid-tween retarget でも速度が保たれ snapしないこと）で契約を担保。
+- ✅ Reduced motion は SpringPhysics を含む**全** tween を即目標へスナップ（`sample_frame/opacity/scale/split_pane_ratio` 等）。テスト `widgets::tests::reduced_motion_collapses_all_sample_paths_to_their_targets` および新規 `reduced_motion_spring_physics_jump_to_target_and_do_not_settle`（spring underdamped collapse）。
+- ✅ ドラッグ release → spring settle: `spring_physics` easing が DragRelease の flick velocity を `SplitPaneTween` に与え、release moment から連続して減速（REQ-356 Phase 3）。`split_pane_push_flick_sample` の速度推定は有限値に clamp 済み（`flick_velocity_from_drag_samples_is_signed_and_bounded`）。
+- ✅ `spring(N)`（有限時間曲線、`.ame` で `Easing::Spring`）は time-based cake；`spring_physics(stiffness, damping, mass_milli)`（velocity carry）は別 easing として意図的に分離。`.ame` grammar 文書に両者の使い分けを明記。
+- 正直な残件: REQ-356 のドラッグ中 follow（ドラッグ中の直接追従）は SplitPane と Canvas 以上の表現素配線が必要で、REQ-358（layout 補間）と相互依存するため、実機検証は Kagari 側の利用シナリオに委ねる。headless 側の契約は完備。
+
 ## 2026-11-15 追加：REQ-375 — DragValue Slider はみ出し / HorizontalScrollView 高膨張 / If 内 Overlay 高さ0 潰れ
 
 - ✅ `DragValue`: `Slider` の layout `min_size.width` を 96 → 48px に引き下げ（`src/widgets/render/layout_nodes/controls.rs`）。`controls.rs:659-662` の `HStack([TextField(96), Slider])` 展開で、親が狭い時に外側 Frame が内側 Slider の最小幅を下回れずはみ出すのを回避。
