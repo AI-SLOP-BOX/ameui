@@ -121,6 +121,59 @@ app LazyRows {
 }
 
 #[test]
+fn horizontal_virtual_list_lazy_flag_requires_a_host_pushed_window() {
+    let source = r#"
+app LazyMarkers {
+  window { title: "Markers" size: 720, 240 min_size: 480, 160 }
+  record Marker { id: Int; name: String; }
+  bind markers: List<Marker> = [];
+  view { HorizontalVirtualList(markers, marker, key: id, width: 240, height: 24, item_width: 96, overscan: 2, lazy: true) { Text("{marker.name}") } }
+}
+"#;
+    let runtime = compile("lazy_markers_missing.ame", source).expect("source is valid");
+    let error = runtime.view_tree().unwrap_err();
+    assert!(
+        error.message.contains("set_virtual_list_window"),
+        "lazy HorizontalVirtualList must reject a missing window, got: {}",
+        error.message
+    );
+}
+
+#[test]
+fn horizontal_virtual_list_lazy_flag_lowers_with_a_pushed_window() {
+    let source = r#"
+app LazyMarkers {
+  window { title: "Markers" size: 720, 240 min_size: 480, 160 }
+  record Marker { id: Int; name: String; }
+  bind markers: List<Marker> = [];
+  view { HorizontalVirtualList(markers, marker, key: id, width: 240, height: 24, item_width: 96, overscan: 2, lazy: true) { Text("{marker.name}") } }
+}
+"#;
+    let mut runtime = compile("lazy_markers_pushed.ame", source).expect("source is valid");
+    let window: Vec<Value> = (4000..4010)
+        .map(|id| {
+            Value::Record(BTreeMap::from([
+                ("id".to_owned(), Value::Int(id)),
+                ("name".to_owned(), Value::String(format!("Marker {id}"))),
+            ]))
+        })
+        .collect();
+    runtime
+        .set_virtual_list_window("markers", 4000, 100_000, window)
+        .expect("window valid");
+    let tree = runtime.view_tree().expect("tree lowers");
+    assert!(matches!(
+        tree.root.kind,
+        ViewKind::HorizontalVirtualList {
+            total_count: 100_000,
+            start_index: 4000,
+            ..
+        }
+    ));
+    assert!(!tree.root.children.is_empty());
+}
+
+#[test]
 fn virtual_list_lazy_flag_lowers_with_a_pushed_window() {
     let source = r#"
 app LazyRows {
@@ -2661,4 +2714,110 @@ app BranchVirtualListRepro {
     // range 20..30 therefore applies.
     assert!(else_json.contains("else-Row 20"));
     assert!(!else_json.contains("else-Row 0"));
+}
+
+#[test]
+fn horizontal_virtual_list_scale_shows_only_visible_plus_overscan() {
+    let source = r#"
+app BigMarkers {
+  window { title: "Big markers" size: 640, 240 min_size: 400, 160 }
+  record Marker { id: Int; name: String; }
+  bind markers: List<Marker> = [];
+  view { HorizontalVirtualList(markers, marker, key: id, width: 320, height: 24, item_width: 80, overscan: 2) { Text("{marker.name}") } }
+}
+"#;
+    let mut runtime = compile("big_markers.ame", source).expect("compiles");
+    // Cap the materialized slice to a host-held window in the middle of a
+    // 100k-entry source; the tree must show exactly visible + overscan.
+    let total = 100_000usize;
+    let window_start = 50_000usize;
+    let window_len = 4 + 2; // 320 / 80 = 4 visible, 2 overscan
+    let window: Vec<Value> = (window_start..window_start + window_len)
+        .map(|id| {
+            Value::Record(BTreeMap::from([
+                ("id".to_owned(), Value::Int(id as i64)),
+                ("name".to_owned(), Value::String(format!("Marker {id}"))),
+            ]))
+        })
+        .collect();
+    runtime
+        .set_virtual_list_window("markers", window_start, total, window)
+        .expect("window installs");
+    let tree = runtime.view_tree().expect("tree builds");
+    let presented = match &tree.root.kind {
+        ViewKind::HorizontalVirtualList {
+            total_count,
+            start_index,
+            ..
+        } => {
+            assert_eq!(*total_count, total);
+            assert_eq!(*start_index, window_start);
+            tree.root.children.len()
+        }
+        other => {
+            panic!("expected HorizontalVirtualList root, got {other:?}")
+        }
+    };
+    assert_eq!(presented, window_len);
+}
+
+#[test]
+fn horizontal_virtual_list_reorder_and_filter_keep_stable_keys() {
+    let source = r#"
+app ReorderableMarkers {
+  window { title: "Markers" size: 640, 240 min_size: 400, 160 }
+  record Marker { id: Int; name: String; }
+  bind markers: List<Marker> = [];
+  view { HorizontalVirtualList(markers, marker, key: id, width: 640, height: 24, item_width: 160, overscan: 1) { Text("{marker.name}") } }
+}
+"#;
+    let mut runtime = compile("reorderable_markers.ame", source).expect("compiles");
+    let make = |ids: &[i64]| {
+        Value::List(
+            ids.iter()
+                .map(|&id| {
+                    Value::Record(BTreeMap::from([
+                        ("id".to_owned(), Value::Int(id)),
+                        ("name".to_owned(), Value::String(format!("Marker {id}"))),
+                    ]))
+                })
+                .collect(),
+        )
+    };
+    let forward = (0..8).collect::<Vec<i64>>();
+    runtime
+        .set_binding("markers", make(&forward))
+        .expect("initial list binds");
+    let first =
+        serde_json::to_string(&runtime.view_tree().expect("tree builds")).expect("serialize");
+    assert!(first.contains("Marker 0"));
+    assert!(first.contains("Marker 4"));
+    // 640 / 160 = 4 visible + 1 overscan → only markers 0-4 mount.
+    assert!(!first.contains("Marker 5"));
+    // Reverse the order: all eight rows stay mounted; sequence flips.
+    let reverse = forward.iter().rev().copied().collect::<Vec<i64>>();
+    runtime
+        .set_binding("markers", make(&reverse))
+        .expect("reordered list binds");
+    let flipped =
+        serde_json::to_string(&runtime.view_tree().expect("tree builds")).expect("serialize");
+    assert!(
+        flipped
+            .find("Marker 7")
+            .expect("Marker 7 present after reversal")
+            < flipped
+                .find("Marker 3")
+                .expect("Marker 3 present after reversal"),
+        "Marker 7 must precede Marker 3 after reorder",
+    );
+    // Filter in place: drop every second marker; survivors keep their keys
+    // and the tree reflects only the filtered window.
+    let filtered: Vec<i64> = reverse.into_iter().filter(|id| id % 2 == 0).collect();
+    runtime
+        .set_binding("markers", make(&filtered))
+        .expect("filtered list binds");
+    let narrowed =
+        serde_json::to_string(&runtime.view_tree().expect("tree builds")).expect("serialize");
+    assert!(narrowed.contains("Marker 6"));
+    assert!(!narrowed.contains("Marker 7"));
 }

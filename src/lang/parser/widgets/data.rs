@@ -600,6 +600,22 @@ impl Parser {
                 self.expect_keyword("overscan")?;
                 self.expect_symbol(':')?;
                 let overscan = self.take_u32("horizontal virtual list overscan")?;
+                let mut lazy = false;
+                while self.at_symbol(',') {
+                    self.advance();
+                    let option = self.take_ident("horizontal virtual list option (lazy)")?;
+                    self.expect_symbol(':')?;
+                    match option.as_str() {
+                        "lazy" => {
+                            lazy = self.take_bool("lazy VirtualList window flag")?;
+                        }
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown horizontal virtual list option `{other}`; expected `lazy`"
+                            )));
+                        }
+                    }
+                }
                 self.expect_symbol(')')?;
                 let body = self.parse_widget_block()?;
                 Ok(Widget::HorizontalVirtualList {
@@ -611,6 +627,7 @@ impl Parser {
                     item_width,
                     variable_width,
                     overscan,
+                    lazy,
                     body: Box::new(body),
                 })
             }

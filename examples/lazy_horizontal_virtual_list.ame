@@ -1,0 +1,19 @@
+app LazyHorizontalVirtualList {
+  window { title: "Lazy horizontal virtual list" size: 720, 240 min_size: 480, 160 }
+  record LayerMarker {
+    id: Int;
+    name: String;
+  }
+  bind markers: List<LayerMarker> = [];
+  view {
+    Padding(16) {
+      VStack(spacing: 12) {
+        Title("Layer markers (host-windowed)")
+        Caption("Host pushes horizontal marker slices via AmeRuntime::set_virtual_list_window; lazy: true requires the window.")
+        HorizontalVirtualList(markers, marker, key: id, width: 480, height: 24, item_width: 96, overscan: 4, lazy: true) {
+          Text("{marker.name}")
+        }
+      }
+    }
+  }
+}

@@ -750,6 +750,7 @@ pub(crate) enum Widget {
         item_width: Option<u32>,
         variable_width: bool,
         overscan: u32,
+        lazy: bool,
         body: Box<Widget>,
     },
 }

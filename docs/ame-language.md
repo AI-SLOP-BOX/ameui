@@ -1089,7 +1089,7 @@ can opt into key bindings through `App::on_shortcut`.
   `.frame(height:)` keep their declared height. For data-driven apps that
   already know every row's height, keep the estimate and supply heights in
   the host language instead.
-  `HorizontalVirtualList(items, item, key: id, width: 900, height: 64, item_width: 160, overscan: 2) { ... }`
+  `HorizontalVirtualList(items, item, key: id, width: 900, height: 64, item_width: 160, overscan: 2) { ... }` — append `, lazy: true` to require a host-pushed window via `AmeRuntime::set_virtual_list_window` / `set_virtual_list_size` before the tree is built (diagnostic if missing). `item_width: auto` selects variable-width rows measured at render time.
   is the same contract across the x axis: it emits only the visible slice plus overscan, lays rows out in
   a Row-direction container, tracks the absolute scroll window via the usual `total_count`/`start_index`
   record on the `horizontal_virtual_list` view kind (ViewTree v71+), and paints only the mounted rows

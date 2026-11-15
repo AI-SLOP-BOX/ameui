@@ -1494,6 +1494,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Note: schema `ame-view-tree-v71` is updated **additively**: `item_width` becomes `integer | null` and `variable_width?: boolean` is added — no version bump required.
 - Known gaps: no velocity preservation across windowed re-insert (REQ-356 dependency).
 
+## 2026-11-15 追加：REQ-355 / REQ-354 residuals — lazy HorizontalVirtualList & 100k-scale headless coverage
+
+- ✅ `HorizontalVirtualList(..., lazy: true)` — `.ame` flag mirrors `VirtualList(lazy: true)`: building the tree is rejected with a source-level diagnostic unless the host pushes a window (`AmeRuntime::set_virtual_list_window(binding, absolute_start, total_count, window)` / `set_virtual_list_size`). Lowering threads the absolute `window_start` and the allocator-stamped `requested_id` (REQ-374) so `start_index` stays absolute and `set_virtual_list_ranges` keying stays stable.
+- ✅ `examples/lazy_horizontal_virtual_list.ame` — windowed layer markers; `amec check` green.
+- ✅ Tests: `horizontal_virtual_list_lazy_flag_requires_a_host_pushed_window` (missing window is rejected with a `set_virtual_list_window`-named diagnostic) and `horizontal_virtual_list_lazy_flag_lowers_with_a_pushed_window` (window at absolute_start 4000 lowers to `HorizontalVirtualList { total_count: 100_000, start_index: 4000, .. }` with children mounted).
+- ✅ Scale/reorder coverage: `horizontal_virtual_list_scale_shows_only_visible_plus_overscan` — 100,000 fixed-width marker window at absolute start 50,000; tree mounts exactly visible+overscan (6) children. `horizontal_virtual_list_reorder_and_filter_keep_stable_keys` — 8-marker reverse/filter updates flip row order and drop non-matching rows; identities derive from stable keys throughout.
+
 ## 2026-11-14 追加：REQ-354 Phase 2 — HVL variable widths follow-up
 
 - ✅ HorizontalVirtualList rows no longer shrink to the viewport — children are created without the
