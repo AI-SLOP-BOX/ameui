@@ -138,8 +138,9 @@ preserve each row's shared-tree identity through reorder; row action events carr
 the structural target path, and the C ABI accepts record-list JSON updates.
 The native process host now loads `.ame` directly and accepts typed binding
 updates, validating values against source declarations before rebuilding the
-same shared tree. Go and JavaScript have passed this roundtrip locally; Java
-uses the same smoke path in CI, while local verification awaits a JDK.
+same shared tree. Go, JavaScript, Java, Kotlin, Swift, and Python all pass the
+roundtrip locally as of 2026-11-15 (Java example smoke is wired into CI; all
+six adapters sit at ViewTree v72).
 `MaxWidth(n)` also exposes the runtime's shrinkable maximum-width constraint in
 the source language, so responsive panels can share a content width without
 hard-coding a narrow centered layout.
@@ -166,6 +167,6 @@ stacked panes below 760 logical pixels. Offscreen previews cover compact and
 desktop widths; native resize feel and real desktop interaction still need
 review.
 `examples/ame_capabilities.ame` and `examples/ame_keyed_catalog.ame` exercise
-these capabilities headlessly. The Java adapter still needs CI evidence, and
-the complete proof app plus native interaction evidence across all three OSes
+these capabilities headlessly. The Java adapter is exercised in CI; the
+complete proof app plus native interaction evidence across all three OSes
 remain open. This document is the acceptance target, not a completion claim.
