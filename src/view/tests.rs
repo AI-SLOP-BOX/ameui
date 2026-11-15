@@ -17,10 +17,10 @@ fn validate_schema(tree: &ViewTree) {
 fn current_view_tree_version_matches_latest_schema_filename() {
     let current_version = ViewTree::CURRENT_VERSION;
     assert_eq!(
-        current_version, 72,
+        current_version, 73,
         "ViewTree::CURRENT_VERSION should match the latest schema version"
     );
-    let schema_str = include_str!("../../schemas/ame-view-tree-v72.schema.json");
+    let schema_str = include_str!("../../schemas/ame-view-tree-v73.schema.json");
     let schema: serde_json::Value =
         serde_json::from_str(schema_str).expect("v71 schema JSON is valid");
     assert!(schema.is_object());

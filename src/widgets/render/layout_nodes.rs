@@ -104,6 +104,34 @@ impl WidgetRenderer {
             {
                 unreachable!()
             }
+            ViewKind::Ledger { .. } => {
+                let children = node
+                    .children
+                    .iter()
+                    .map(|child| self.create_layout_node_in_parent(layout, child, false))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let style = FlexStyle {
+                    flex_direction: taffy::FlexDirection::Column,
+                    align_items: taffy::AlignItems::STRETCH,
+                    padding: taffy::geometry::Rect {
+                        left: taffy::style::LengthPercentage::length(12.0),
+                        right: taffy::style::LengthPercentage::length(12.0),
+                        top: taffy::style::LengthPercentage::length(34.0),
+                        bottom: taffy::style::LengthPercentage::length(8.0),
+                    },
+                    gap: taffy::geometry::Size {
+                        width: taffy::style::LengthPercentage::length(10.0),
+                        height: taffy::style::LengthPercentage::length(10.0),
+                    },
+                    min_size: LayoutSize {
+                        width: length(0.0),
+                        height: taffy::style::LengthPercentageAuto::auto(),
+                    },
+                    flex_shrink: 0.0,
+                    ..Default::default()
+                };
+                self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
+            }
             ViewKind::Padding { insets } => {
                 let children = node
                     .children

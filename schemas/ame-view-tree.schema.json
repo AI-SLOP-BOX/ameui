@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ame-ui:schema:view-tree:v72",
-  "title": "Ame UI View Tree v72",
+  "$id": "urn:ame-ui:schema:view-tree:v73",
+  "title": "Ame View Tree v73",
   "description": "Language-neutral UI structure. Buttons may contain one presentational child view. Cards may declare optional inner padding and vertical spacing.",
   "type": "object",
   "additionalProperties": false,
@@ -11,7 +11,7 @@
   ],
   "properties": {
     "version": {
-      "const": 72
+      "const": 73
     },
     "root": {
       "$ref": "#/$defs/node"
@@ -1811,7 +1811,7 @@
             }
           }
         },
-{
+        {
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -1931,7 +1931,7 @@
             }
           }
         },
-                {
+        {
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -2283,8 +2283,8 @@
                       "maximum": 10000
                     },
                     "easing": {
-            "$ref": "#/$defs/easing"
-          }
+                      "$ref": "#/$defs/easing"
+                    }
                   }
                 },
                 "action_id": {
@@ -3136,8 +3136,8 @@
                       "maximum": 10000
                     },
                     "easing": {
-            "$ref": "#/$defs/easing"
-          }
+                      "$ref": "#/$defs/easing"
+                    }
                   }
                 }
               }
@@ -3180,8 +3180,8 @@
                       "maximum": 10000
                     },
                     "easing": {
-            "$ref": "#/$defs/easing"
-          }
+                      "$ref": "#/$defs/easing"
+                    }
                   }
                 },
                 "factor": {
@@ -4036,7 +4036,7 @@
           },
           "description": "Fires hover enter/exit actions with an optional group."
         },
-{
+        {
           "type": "object",
           "additionalProperties": false,
           "required": [
@@ -4063,7 +4063,7 @@
           },
           "description": "Invisible hit target: contributes no visual material, pure hit and accessibility surface."
         },
-                {
+        {
           "type": "object",
           "required": [
             "type",
@@ -4225,6 +4225,33 @@
             }
           },
           "description": "Controlled on/off toggle with a pill-shaped track."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "kind",
+            "title"
+          ],
+          "properties": {
+            "type": {
+              "const": "ledger"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "backup",
+                "saved_search"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "description": "A dedicated ledger pane for backup history or saved searches. Painted as a header band with kind-specific caption and title; rows are ordinary composed children laid out below the 34px header."
         }
       ],
       "description": "Enumerator of every Ame ViewTree node kind. v69 covers the complete runtime set, including the 2026-11-14 motion wrappers (Shimmer, Liquid, Haze, Glow, Float, Tilt, Orbit, Radiate, Typewriter), the 2026-11-13 effect wrappers (Pendulum, BorderTracer, Reveal), and the 2026-11-14 motion-blur/page-curl/chain/collision/flocking and animated roll/morph family (RollingNumber, ChartLine, ProgressMorph)."

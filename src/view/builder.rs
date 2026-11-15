@@ -103,6 +103,20 @@ pub(crate) fn build_node(
         .checked_add(1)
         .ok_or_else(|| ViewBuildError::InvalidTree("node ID space exhausted".to_owned()))?;
     let (kind, children) = match view {
+        View::Ledger {
+            kind,
+            title,
+            children,
+        } => {
+            let child_views = children
+                .into_iter()
+                .enumerate()
+                .map(|(slot, child)| {
+                    build_node(child, next_id, actions, &identity.child_slot(slot as u32))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            (ViewKind::Ledger { kind, title }, child_views)
+        }
         View::AccessibleHitArea {
             child,
             role,

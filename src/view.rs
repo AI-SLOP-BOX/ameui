@@ -105,6 +105,13 @@ pub enum View {
     },
     VStack(Vec<View>),
     HStack(Vec<View>),
+    /// Backup / saved-search ledger pane: paints a header band and hosts
+    /// row children dispatched as composed views (same renderer path as a card).
+    Ledger {
+        kind: crate::view::LedgerKind,
+        title: String,
+        children: Vec<View>,
+    },
     Stack {
         axis: StackAxis,
         spacing: u32,

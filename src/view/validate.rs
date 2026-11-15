@@ -149,7 +149,8 @@ impl ViewTree {
                 | ViewKind::Card
                 | ViewKind::CardStyled { .. }
                 | ViewKind::ScrollView { .. }
-                | ViewKind::HorizontalScrollView { .. } => (
+                | ViewKind::HorizontalScrollView { .. }
+                | ViewKind::Ledger { .. } => (
                     true,
                     if matches!(
                         node.kind,

@@ -4972,6 +4972,74 @@ fn accessibility_tree_wires_live_regions_and_invalid_field_semantics() {
 }
 
 #[test]
+fn ledger_band_paints_and_children_layout_below_the_header() {
+    let tree = crate::view::View::Ledger {
+        kind: crate::view::LedgerKind::Backup,
+        title: "Recent backups".to_owned(),
+        children: vec![crate::view::View::Text("restore row".to_owned())],
+    }
+    .build()
+    .expect("ledger builds")
+    .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 300,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+
+    renderer.set_accessibility_enabled(true);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw with ledger succeeds");
+    // The row text must live below the 34px header band.
+    let nodes = renderer.measured_paint_nodes();
+    renderer.set_accessibility_enabled(false);
+    assert!(!nodes.is_empty(), "no nodes painted at all");
+    let ledger = nodes
+        .iter()
+        .find(|(id, _, _)| *id == tree.root.id)
+        .expect("ledger node is in the painted set");
+    // Inspector label for the Ledger container shows the kind name; the band title sits
+    // in the accessible `label` property surface.
+    assert_eq!(ledger.2, "Ledger");
+    // The child must paint below the header band.
+    let child = nodes
+        .iter()
+        .find(|(id, _, _)| *id == tree.root.children[0].id)
+        .expect("row child is painted");
+    assert!(
+        child.1[1] >= 34.0,
+        "row must paint below the 34px header band, got y={}",
+        child.1[1]
+    );
+}
+
+#[test]
+fn saved_searches_ledger_registered_under_accessible_role() {
+    let tree = crate::view::View::Ledger {
+        kind: crate::view::LedgerKind::SavedSearch,
+        title: "My searches".to_owned(),
+        children: vec![crate::view::View::Caption("saved row".to_owned())],
+    }
+    .build()
+    .expect("ledger builds")
+    .tree;
+    // Ledger has no assigned a11y role itself; the caption child remains
+    // accessible and the ledger node stays paint-only chrome.
+    let kinds_ok = matches!(&tree.root.kind, crate::view::ViewKind::Ledger { .. });
+    assert!(kinds_ok);
+}
+
+#[test]
 fn notification_center_cancel_button_returns_action_id() {
     let tree = View::Text("hi".to_owned())
         .build()

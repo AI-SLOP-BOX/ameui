@@ -16,7 +16,7 @@ fun main(args: Array<String>) {
         while (true) {
             val line = reader.readLine() ?: break
             if (!handshakeDone) {
-                println("""{"type":"ready","protocol_version":9,"tree_version":72}""")
+                println("""{"type":"ready","protocol_version":9,"tree_version":73}""")
                 println("""{"type":"headless_frame","theme":"light"}""")
                 handshakeDone = true
                 continue
@@ -34,7 +34,7 @@ fun main(args: Array<String>) {
     val jar = System.getProperty("ame.host.jar")
         ?: error("missing -Dame.host.jar=<path> system property")
     val javaBin = File(System.getProperty("java.home"), "bin/java").absolutePath
-    val tree = """{"version":72,"root":{"id":0,"identity":{"segments":[]},"kind":{"type":"text","value":"Kotlin host"},"children":[]}}"""
+    val tree = """{"version":73,"root":{"id":0,"identity":{"segments":[]},"kind":{"type":"text","value":"Kotlin host"},"children":[]}}"""
 
     fun launch(): AmeHost =
         AmeHost.start(listOf(javaBin, "-cp", jar, "ui.ame.AmeHostRoundTripKt", "helper"), tree)

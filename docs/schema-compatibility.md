@@ -7,15 +7,24 @@ version.
 
 ## Current pre-1.0 policy
 
-- View tree **v72 is the only version accepted by the current runtime**. v72 adds the `spring_physics` easing object (`Easing::SpringPhysics { stiffness, damping, mass_milli }`) for velocity-carrying explicit animations; non-spring easings now share one `$defs.easing` with the prior built-ins plus `spring`.
-- v70/v71 remain historical records too; only the current v72 wire format is accepted.
-- The v1-v71 schema files are historical records of development and live in `schemas/ame-view-tree-v71.schema.json` or
+- View tree **v73 is the only version accepted by the current runtime**. v73 adds the `Ledger` kind (dedicated backup-history / saved-search panes): `{ type: "ledger", kind: "backup" | "saved_search", title: string }`, painted as a header band with a kind-specific caption on the left (`PRE-RESTORE SAFETY` for `backup`, `SAVED SEARCHES` for `saved_search`) and `title` on the right; rows are ordinary composed children painted below the band.
+- v72 remains in-tree for reference; it is not accepted by the current runtime.
+- The v1-v72 schema files are historical records of development and live in `schemas/ame-view-tree-v72.schema.json` or
   `docs/history/schemas/`. They are not supported input formats, and no automatic migration from them is provided.
 - Before Ame UI 1.0, schema changes may be breaking. A schema bump must update
   `ViewTree::CURRENT_VERSION`, the current schema, its producer/consumer, and
   the compatibility notes together.
 - Old schema files stay in the repository for review and history; their
   presence does not imply compatibility.
+
+## View tree v72 to v73
+
+v73 adds the `ledger` kind used for the Backup History and Saved Search panes. The header band
+pains a category caption on the left and a `title` string on the right; row entries are composed
+children and paint with the ordinary widget pipeline. Pre-v73 readers reject ledger nodes as
+unknown view kinds. The v72 fixture file was renamed to `view-tree-v73.json` with every
+case version bumped to 73.
+
 
 ## View tree v58 to v59
 

@@ -17,6 +17,22 @@ pub(super) fn validate_containers(
 ) -> Result<bool, String> {
     match widget {
         Widget::Canvas(_) | Widget::Slot => {}
+        Widget::Ledger { children, .. } => {
+            for child in children {
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+        }
         Widget::Center(children) | Widget::Card(children) => {
             for child in children {
                 validate_widget(

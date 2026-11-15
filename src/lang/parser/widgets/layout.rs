@@ -268,6 +268,29 @@ impl Parser {
                     ),
                 })
             }
+            "Ledger" => {
+                self.expect_symbol('(')?;
+                let title = self.take_string("Ledger title")?;
+                if title.is_empty() {
+                    return Err(self.error_here("Ledger title cannot be empty"));
+                }
+                self.expect_symbol(',')?;
+                self.expect_keyword("kind")?;
+                self.expect_symbol(':')?;
+                let kind_ident = self.take_ident("Ledger kind")?;
+                let kind = match kind_ident.as_str() {
+                    "backup" => crate::view::LedgerKind::Backup,
+                    "saved_search" => crate::view::LedgerKind::SavedSearch,
+                    other => {
+                        return Err(self.error_here(format!(
+                            "unknown Ledger kind `{other}`; use `backup` or `saved_search`"
+                        )));
+                    }
+                };
+                self.expect_symbol(')')?;
+                let children = self.parse_widget_block_children()?;
+                Ok(Widget::Ledger { kind, title, children })
+            }
             "SettingsSection" => {
                 self.expect_symbol('(')?;
                 let title = self.take_string("settings section title")?;

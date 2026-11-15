@@ -606,6 +606,18 @@ pub(super) fn lower_containers(
                 None => View::overlay(base, foreground),
             }
         }
+        Widget::Ledger {
+            kind,
+            title,
+            children,
+        } => View::Ledger {
+            kind: *kind,
+            title: title.clone(),
+            children: children
+                .iter()
+                .map(|child| lower_widget(child, states, components, component_stack))
+                .collect::<Result<Vec<_>, _>>()?,
+        },
         Widget::AccessibleHitArea {
             role,
             name,

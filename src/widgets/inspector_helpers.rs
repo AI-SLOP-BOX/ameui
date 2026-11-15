@@ -68,6 +68,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::Overlay { .. } => "Overlay",
         ViewKind::Card | ViewKind::CardStyled { .. } => "Card",
         ViewKind::Spacer => "Spacer",
+        ViewKind::Ledger { .. } => "Ledger",
         ViewKind::ScrollView { .. } => "ScrollView",
         ViewKind::HorizontalScrollView { .. } => "HorizontalScrollView",
         ViewKind::SyncScroll { .. } => "SyncScroll",

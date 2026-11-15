@@ -291,6 +291,22 @@ impl View {
         Self::selection_item(row, group, key, action_id, selected)
     }
 
+    /// Builds a backup-history or saved-search ledger pane around composed
+    /// children. Paints an accent-band header (`Backup` = warm slate, `SavedSearch`
+    /// = dim graphite) with a `PRE-RESTORE SAFETY` / `SAVED SEARCHES` caption
+    /// on the left and the `title` on the right; rows come from the children.
+    pub fn ledger(
+        kind: crate::view::LedgerKind,
+        title: impl Into<String>,
+        children: impl IntoIterator<Item = View>,
+    ) -> Self {
+        Self::Ledger {
+            kind,
+            title: title.into(),
+            children: children.into_iter().collect(),
+        }
+    }
+
     /// Creates an invisible hit area around a child subtree, giving it a
     /// screen-reader name and a press action without painting any material of
     /// its own. Use for icon-only controls that fill their region silently

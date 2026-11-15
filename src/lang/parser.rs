@@ -49,6 +49,7 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "Horizontal",
     "HorizontalScrollView",
     "HorizontalVirtualList",
+    "Ledger",
     "Icon",
     "IconButton",
     "If",

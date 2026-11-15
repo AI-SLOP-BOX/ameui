@@ -704,6 +704,11 @@ pub(crate) enum Widget {
         template: String,
         tone: crate::view::BadgeTone,
     },
+    Ledger {
+        kind: crate::view::LedgerKind,
+        title: String,
+        children: Vec<Widget>,
+    },
     NotificationToast {
         on_success: Option<String>,
         on_failure: Option<String>,

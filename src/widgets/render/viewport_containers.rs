@@ -86,6 +86,90 @@ impl WidgetRenderer {
                 }
                 Ok(true)
             }
+            ViewKind::Ledger { .. } => {
+                // Paints the header band, then recursively paints every child
+                // (rows) using the ordinary pipeline — same escape route as
+                // Canvas/Overlay containers.
+                let header_width = bounds.size.width.max(1.0);
+                let header_height = 34.0_f32;
+                let is_backup = matches!(
+                    node.kind,
+                    ViewKind::Ledger {
+                        kind: crate::view::LedgerKind::Backup,
+                        ..
+                    }
+                );
+                let band = RoundedRect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + header_width),
+                    f64::from(y + header_height),
+                    8.0,
+                );
+                scene.fill(
+                    Fill::NonZero,
+                    Affine::IDENTITY,
+                    if is_backup {
+                        Color::from_rgba8(30, 42, 58, 240)
+                    } else {
+                        Color::from_rgba8(34, 44, 52, 240)
+                    },
+                    None,
+                    &band,
+                );
+                let caption = if is_backup {
+                    "PRE-RESTORE SAFETY"
+                } else {
+                    "SAVED SEARCHES"
+                };
+                let (_caption_w, caption_h) = self.measure_text(caption, 10.0);
+                self.draw_text_with_scroll(
+                    scene,
+                    caption,
+                    x + 12.0,
+                    y + (header_height - caption_h) * 0.5,
+                    header_width,
+                    header_height,
+                    10.0,
+                    Color::from_rgba8(187, 204, 224, 255),
+                    Wrap::None,
+                    Scroll::default(),
+                );
+                let ViewKind::Ledger { title, .. } = &node.kind else {
+                    unreachable!()
+                };
+                let (title_w, title_h) = self.measure_text(title, 13.0);
+                self.draw_text_with_scroll(
+                    scene,
+                    title,
+                    x + header_width - 16.0 - title_w,
+                    y + (header_height - title_h) * 0.5,
+                    header_width,
+                    header_height,
+                    13.0,
+                    Color::from_rgb8(243, 246, 252),
+                    Wrap::None,
+                    Scroll::default(),
+                );
+                // Children share the same origin as the Ledger; their own
+                // layout boxes (accounting for the Ledger's top padding) place
+                // them below the header band.
+                for child in &node.children {
+                    self.paint_node(
+                        scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                Ok(true)
+            }
             ViewKind::Overlay { dismiss_action_id } => {
                 let [base, foreground] = node.children.as_slice() else {
                     return Err("overlay requires exactly a base and foreground child".to_owned());

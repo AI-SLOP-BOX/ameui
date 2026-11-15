@@ -9,7 +9,7 @@ stream plus native gesture recognizers.
 
 A small, dependency-free Swift package is available in `swift/` — a JSON
 Lines client for the native Ame runtime (`protocol_version: 9`, `tree_version:
-72`). It mirrors the Go, Java, JavaScript, and Kotlin adapters: ready
+73`). It mirrors the Go, Java, JavaScript, and Kotlin adapters: ready
 handshake validation, `sendTree`/`sendTheme`/`sendBinding`/`sendAsset`/
 `failAsset`, bounded assets, and `AmeHostTestHelper` for self-tests. Build
 and run its tests with `swift test`. See [`swift/README.md`](../swift/README.md).

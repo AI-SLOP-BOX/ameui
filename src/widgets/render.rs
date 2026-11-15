@@ -776,7 +776,8 @@ impl WidgetRenderer {
                     canvas,
                 )?;
             }
-            ViewKind::SplitPane { .. }
+            ViewKind::Ledger { .. }
+            | ViewKind::SplitPane { .. }
             | ViewKind::Material { .. }
             | ViewKind::PointerLighting { .. } => {
                 self.paint_viewport_container(

@@ -36,6 +36,13 @@ pub struct AccessibilityProperties {
 /// assertive updates immediately; `Off` silences announcements.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+pub enum LedgerKind {
+    Backup,
+    SavedSearch,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum AccessibilityLive {
     Off,
     Polite,
@@ -428,6 +435,14 @@ pub enum ViewKind {
         size: u32,
         role: TextRole,
         weight: TextWeight,
+    },
+    /// Backup history / saved-search ledger pane. Paints a header band and
+    /// ordered row slots for composed children; row actions come from the
+    /// children (e.g. a Restore button per row). Used by Backup history and
+    /// Saved-search panels as a shared chrome.
+    Ledger {
+        kind: LedgerKind,
+        title: String,
     },
     ProgressBar {
         value: u8,

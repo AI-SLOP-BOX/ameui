@@ -1,0 +1,41 @@
+app LedgerPane {
+  window { title: "Ledger pane demo" size: 640, 480 min_size: 400, 300 }
+  theme dark;
+
+  record BackupRow {
+    id: Int;
+    label: String;
+    trigger: String;
+    size_bytes: Int;
+    state: String;
+  }
+
+  bind snapshots: List<BackupRow> = [
+    { id: 3, label: "Auto-save", trigger: "autosave", size_bytes: 229376, state: "completed" },
+    { id: 2, label: "Pre-restore safety", trigger: "prerestore", size_bytes: 1048576, state: "verifying" },
+    { id: 1, label: "Manual snapshot", trigger: "manual", size_bytes: 512, state: "pending" }
+  ];
+
+  action restore_row;
+
+  view {
+    Padding(12) {
+      Title("Backup history")
+      Ledger("Recent backups", kind: backup) {
+        ForEach(snapshots, snap, key: id) {
+          Card {
+            HStack(spacing: 8) {
+              VStack(spacing: 2) {
+                Text("{snap.label}")
+                Caption("{snap.trigger} · {snap.size_bytes} B · {snap.state}")
+              }
+              Spacer
+              Button("Restore", action: restore_row, tone: secondary, size: small)
+            }
+          }
+        }
+      }
+      Caption("Ledger rows render through a dedicated painted pane")
+    }
+  }
+}
