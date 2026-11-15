@@ -31,7 +31,12 @@ pub(crate) trait StateLookup {
     fn modifier_pressed(&self, _key: ModifierKey) -> bool {
         false
     }
-    fn virtual_list_range(&self, _source: &str) -> Option<Range<usize>> {
+    /// Allocate (and return) the `ame-vl-{index}-{ordinal}` source ID for the
+    /// Nth lowering of `source`, alongside the range for that allocation.
+    /// Each call consumes the shared ordinal cursor exactly once, so the ID
+    /// stamped on the lowered node matches the range consumed at lowering
+    /// time regardless of which branches are active in the final build.
+    fn virtual_list_range_with_id(&self, _source: &str) -> Option<(String, Option<Range<usize>>)> {
         None
     }
     fn virtual_list_total(&self, _source: &str) -> Option<usize> {
@@ -167,7 +172,7 @@ impl StateLookup for RuntimeLookup<'_> {
         self.translation_entry(key)
             .map(|entry| entry.for_count(&locale, count).to_owned())
     }
-    fn virtual_list_range(&self, source: &str) -> Option<Range<usize>> {
+    fn virtual_list_range_with_id(&self, source: &str) -> Option<(String, Option<Range<usize>>)> {
         let index = *self.virtual_list_source_indices.get(source)?;
         let ordinal = {
             let mut cursors = self.virtual_list_range_cursors.borrow_mut();
@@ -176,14 +181,13 @@ impl StateLookup for RuntimeLookup<'_> {
             *cursor = cursor.saturating_add(1);
             ordinal
         };
-        self.virtual_list_ranges
-            .get(&virtual_list_source_id(index, ordinal))
-            .cloned()
-            .or_else(|| {
-                (ordinal == 0)
-                    .then(|| self.virtual_list_ranges.get(source).cloned())
-                    .flatten()
-            })
+        let id = virtual_list_source_id(index, ordinal);
+        let range = self.virtual_list_ranges.get(&id).cloned().or_else(|| {
+            (ordinal == 0)
+                .then(|| self.virtual_list_ranges.get(source).cloned())
+                .flatten()
+        });
+        Some((id, range))
     }
     fn virtual_list_total(&self, source: &str) -> Option<usize> {
         self.virtual_list_totals.get(source).copied()
@@ -489,34 +493,6 @@ pub(crate) fn virtual_list_source_id(source_index: usize, ordinal: usize) -> Str
     format!("ame-vl-{source_index}-{ordinal}")
 }
 
-pub(crate) fn assign_virtual_list_source_ids(
-    node: &mut crate::view::ViewNode,
-    source_indices: &HashMap<String, usize>,
-    cursors: &mut HashMap<String, usize>,
-) {
-    // Iterative depth-first walk; deeply expanded trees must not rely on
-    // call-stack depth for linearity of memory.
-    let mut stack: Vec<*mut crate::view::ViewNode> = vec![node];
-    while let Some(current) = stack.pop() {
-        // SAFETY: every pointer pushed below points at a distinct node inside
-        // `node`, and nodes are visited exactly once. Reborrowing `&mut` from
-        // a raw pointer is sound here because no two stack entries alias:
-        // each node is claimed before pushing its children.
-        let node = unsafe { &mut *current };
-        if let ViewKind::VirtualList { source_id, .. } = &mut node.kind
-            && let Some(source) = source_id.as_ref()
-            && let Some(index) = source_indices.get(source)
-        {
-            let ordinal = cursors.entry(source.clone()).or_default();
-            *source_id = Some(virtual_list_source_id(*index, *ordinal));
-            *ordinal = ordinal.saturating_add(1);
-        }
-        for child in node.children.iter_mut() {
-            stack.push(child);
-        }
-    }
-}
-
 pub(crate) enum ListBindingValidationError {
     TypeMismatch,
     Key(String),
@@ -792,8 +768,8 @@ impl StateLookup for ScopedState<'_, '_> {
         self.parent.localized_plural(key, count)
     }
 
-    fn virtual_list_range(&self, source: &str) -> Option<Range<usize>> {
-        self.parent.virtual_list_range(source)
+    fn virtual_list_range_with_id(&self, source: &str) -> Option<(String, Option<Range<usize>>)> {
+        self.parent.virtual_list_range_with_id(source)
     }
 
     fn virtual_list_total(&self, source: &str) -> Option<usize> {
@@ -885,8 +861,8 @@ impl<S: StateLookup + ?Sized> StateLookup for RecordScope<'_, S> {
         self.parent.localized_plural(key, count)
     }
 
-    fn virtual_list_range(&self, source: &str) -> Option<Range<usize>> {
-        self.parent.virtual_list_range(source)
+    fn virtual_list_range_with_id(&self, source: &str) -> Option<(String, Option<Range<usize>>)> {
+        self.parent.virtual_list_range_with_id(source)
     }
 
     fn virtual_list_total(&self, source: &str) -> Option<usize> {

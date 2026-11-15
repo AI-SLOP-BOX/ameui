@@ -32,9 +32,10 @@ pub(super) fn lower_virtual_list(
                 .max(1)
                 .min(total_count);
             let lazy = states.virtual_list_total(collection).is_some();
-            let requested = states
-                .virtual_list_range(collection)
-                .unwrap_or(0..initial_count);
+            let (requested_id, requested) = states
+                .virtual_list_range_with_id(collection)
+                .map(|(id, range)| (id, range.unwrap_or(0..initial_count)))
+                .unwrap_or_else(|| (collection.clone(), 0..initial_count));
             let local_start = requested.start.min(window_len);
             let local_end = requested.end.max(local_start).min(window_len);
             let abs_start_limit = window_start.saturating_add(window_len);
@@ -89,7 +90,7 @@ pub(super) fn lower_virtual_list(
                     *overscan,
                     total_count,
                     start_index,
-                    collection.clone(),
+                    requested_id,
                     rows,
                 )
             } else {
@@ -100,7 +101,7 @@ pub(super) fn lower_virtual_list(
                     *overscan,
                     total_count,
                     start_index,
-                    collection.clone(),
+                    requested_id,
                     rows,
                 )
             }
@@ -185,9 +186,10 @@ pub(super) fn lower_virtual_list(
                 * estimated_columns)
                 .min(total_count);
             let lazy = states.virtual_list_total(collection).is_some();
-            let requested = states
-                .virtual_list_range(collection)
-                .unwrap_or(0..initial_count);
+            let (requested_id, requested) = states
+                .virtual_list_range_with_id(collection)
+                .map(|(id, range)| (id, range.unwrap_or(0..initial_count)))
+                .unwrap_or_else(|| (collection.clone(), 0..initial_count));
             let local_start = requested.start.min(window_len);
             let local_end = requested.end.max(local_start).min(window_len);
             let abs_start_limit = window_start.saturating_add(window_len);
@@ -251,7 +253,7 @@ pub(super) fn lower_virtual_list(
                     *overscan,
                     total_count,
                     start_index,
-                    collection.clone(),
+                    requested_id,
                     rows,
                 )
             } else {
@@ -261,7 +263,7 @@ pub(super) fn lower_virtual_list(
                     *overscan,
                     total_count,
                     start_index,
-                    collection.clone(),
+                    requested_id,
                     grid_spec.unwrap_or_default(),
                     rows,
                 )

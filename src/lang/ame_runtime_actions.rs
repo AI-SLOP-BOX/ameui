@@ -583,15 +583,15 @@ impl AmeRuntime {
             .map_err(|message| self.diagnostic(1, 1, message))?;
         let dependencies = lookup.reads.borrow().clone();
         let lowered = Instant::now();
-        let mut tree = view
+        // VirtualList source IDs are stamped by the lowering itself via
+        // `virtual_list_range_with_id` (REQ-374): allocation happens at cursor
+        // consumption time, so the ID on each node always matches the range
+        // consumed for it — even for sibling/leftover effects of eager branch
+        // lowering whose nodes never land in the built tree.
+        let tree = view
             .build()
             .map(|built| built.tree)
             .map_err(|error| self.diagnostic(1, 1, error.to_string()))?;
-        assign_virtual_list_source_ids(
-            &mut tree.root,
-            &self.virtual_list_source_indices,
-            &mut HashMap::new(),
-        );
         // Track only the active branches of this snapshot. A state change
         // which switches a branch invalidates the tree and refreshes this set.
         *self.view_binding_dependencies.borrow_mut() = dependencies;

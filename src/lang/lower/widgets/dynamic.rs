@@ -162,18 +162,28 @@ pub(super) fn lower_dynamic(
                         .max(1)
                         * estimated_columns)
                         .min(total_count);
-                    let requested = states
-                        .virtual_list_range(source_id)
-                        .unwrap_or(0..initial_count);
+                    let (requested_id, requested) = states
+                        .virtual_list_range_with_id(source_id)
+                        .map(|(id, range)| (id, range.unwrap_or(0..initial_count)))
+                        .unwrap_or_else(|| (source_id.to_owned(), 0..initial_count));
                     let start = requested.start.min(total_count);
                     let end = requested.end.max(start).min(total_count);
-                    Some((*height, *row_height, *overscan, start, end, grid_spec))
+                    Some((
+                        *height,
+                        *row_height,
+                        *overscan,
+                        start,
+                        end,
+                        grid_spec,
+                        requested_id,
+                    ))
                 }
                 (None, None, None) => None,
                 _ => return Err("ForEach window configuration is incomplete".to_owned()),
             };
             let (start, end) = window
-                .map(|(_, _, _, start, end, _)| (start, end))
+                .as_ref()
+                .map(|(_, _, _, start, end, _, _)| (*start, *end))
                 .unwrap_or((0, total_count));
             let mut rows = Vec::with_capacity(end - start);
             for index in &selected_indices[start..end] {
@@ -195,14 +205,16 @@ pub(super) fn lower_dynamic(
                     lower_widget(body, &row_states, components, component_stack)?,
                 ));
             }
-            if let Some((height, row_height, overscan, start, _, grid_spec)) = window {
+            if let Some((height, row_height, overscan, start, _, grid_spec, window_source_id)) =
+                window
+            {
                 View::virtual_list_grid_windowed(
                     height,
                     row_height,
                     overscan,
                     total_count,
                     start,
-                    source_id.clone(),
+                    window_source_id,
                     grid_spec.unwrap_or_default(),
                     rows,
                 )

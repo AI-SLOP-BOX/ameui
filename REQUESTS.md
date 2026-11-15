@@ -352,6 +352,8 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - `amec` バイナリ全体を 64 MiB スタックのワーカーで実行するように変更（tree だけでなく check/run/fmt も同じパス）。
   - 言語ワーカーパースの規定スタックを 8/16 MiB → 64 MiB に拡大し、パースを常時ワーカースレッドで実行するように変更（従来は小ファイルを呼び出しスレッドで直接パースしていた。小さいライブラリ呼び出しスレッド上での `amec` 相当機能も救済）。
   - `assign_virtual_list_source_ids` をスタック再帰から反復 DFS へ書き換え（生ポインタではなく所有権を持つ push/pop 反復）。
+  - 2026-11-15 修正（allocator stamping）: lowering が `virtual_list_range_with_id` を介してカーソル割当と同時に `ame-vl-{index}-{ordinal}` をノードへ刻む。非アクティブ分岐が消費した ordinal が prune 後にずれる問題は build 後の assign 自体を廃止して根絶（`assign_virtual_list_source_ids` 削除）。`If/else` 双方の VirtualList は常に lowering 順 0/1 を持つ。REQ-374 回帰テスト `branch_virtual_list_then_and_else_ranges_resolve_to_distinct_ids`（0→1 ordinal flip 検証）。
+
   - 回帰テスト `deeply_nested_widget_source_builds_a_tree`: 120 段ネストの `Layout(Padding)` チェーンが view tree 化し JSON 化できることを確認。`amec tree` の出力を 2 種の Kagari 模擬大ソース（240 段・3000 行）で確認済み（JSON 完全出力）。
   - 残る課題: ビルド時の `lower_widget`/`build_node` の深さは言語側の 128 ネスト上限・256 ViewTree 上限で抑止されているため実害なし。ただし、Ame ライブラリを呼び出すホストが極端に小さい OS スレッドで `view_tree()` を呼ぶと、そのスレッド自身のスタックが要る点は host 依存（macOS/Linux のデフォルトスタックは十分）。
 ## 2026-11-14 追加：amec measure 復活・headless harness 修正（第3弾）
@@ -639,9 +641,8 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - 型不一致は注入時にソース位置つきで拒否（`binding `editor_page` expects Bool, got String`）、
     未知の binding は `unknown binding` で拒否。マルチビューポート／マルチスケール再コンパイル経路でも各 iteration に注入する。
   - `--help` に反映（REQ-371 と合わせて）。
-- **REQ-367**（`amec tree` スタックオーバーフロー）: worker スタックを 64 MiB → 256 MiB へ（予約のみ、実コミットは遅延）。
-  Kagari Studio 実ファイル（`kagari_studio.ame`）は本リポジトリに存在しないため、**実ファイルでの検証は未着手扱い**とする。
-  23ae602e の worker thread 化は既に landed。`amec tree` が実ファイルで完了したら REQ-367 を完了とする。
+- ✅ **REQ-367**（`amec tree` スタックオーバーフロー）: worker スタックを 64 MiB → 256 MiB へ（予約のみ、実コミットは遅延）。
+  AmeUI 単体の `lang::tests::deeply_nested_widget_tree_lowers_on_amec_sized_worker_stack` に加え、Kagari 側からの実ファイル `amec tree` も終了コード 0（4,705,779 bytes JSON 出力）で完了を確認。以降、同系の再現・検証は AmeUI 単体の深階層ケースを正本とする。
 
 ## 2026-11-15 追加：NotificationCenter — colorblind-safe tint icons (Phase 2 tint follow-through)
 

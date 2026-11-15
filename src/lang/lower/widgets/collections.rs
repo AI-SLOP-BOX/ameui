@@ -42,9 +42,10 @@ pub(super) fn lower_collections(
                 .saturating_add(*overscan as usize)
                 .max(1)
                 .min(total_count);
-            let requested = states
-                .virtual_list_range(source_id)
-                .unwrap_or(0..initial_count);
+            let (requested_id, requested) = states
+                .virtual_list_range_with_id(source_id)
+                .map(|(id, range)| (id, range.unwrap_or(0..initial_count)))
+                .unwrap_or_else(|| (source_id.clone(), 0..initial_count));
             let start_index = requested.start.min(total_count);
             let end_index = requested.end.max(start_index).min(total_count);
             let mut rows = Vec::with_capacity(end_index - start_index);
@@ -138,7 +139,7 @@ pub(super) fn lower_collections(
                 *overscan,
                 total_count,
                 start_index,
-                source_id.clone(),
+                requested_id,
                 rows,
             )
         }
@@ -427,11 +428,28 @@ pub(super) fn lower_collections(
                 selected_indices = fold_indices;
             }
             let filtered_count = selected_indices.len();
-            let first_visible = states.virtual_list_range(source_id).unwrap_or_else(|| {
-                0..((*height as usize - *row_height as usize).div_ceil(*row_height as usize)
-                    + *overscan as usize)
-                    .min(filtered_count)
-            });
+            let (first_visible_id, first_visible) = states
+                .virtual_list_range_with_id(source_id)
+                .map(|(id, range)| {
+                    (
+                        id,
+                        range.unwrap_or_else(|| {
+                            0..((*height as usize - *row_height as usize)
+                                .div_ceil(*row_height as usize)
+                                + *overscan as usize)
+                                .min(filtered_count)
+                        }),
+                    )
+                })
+                .unwrap_or_else(|| {
+                    (
+                        source_id.clone(),
+                        0..((*height as usize - *row_height as usize)
+                            .div_ceil(*row_height as usize)
+                            + *overscan as usize)
+                            .min(filtered_count),
+                    )
+                });
             let start_index = first_visible.start.min(filtered_count);
             let end_index = first_visible.end.max(start_index).min(filtered_count);
             let table_content_width = columns
@@ -709,7 +727,7 @@ pub(super) fn lower_collections(
                 *overscan,
                 filtered_count,
                 start_index,
-                source_id.clone(),
+                first_visible_id,
                 rows,
             );
             let table_content = if let Some(viewport_width) = horizontal_scroll {

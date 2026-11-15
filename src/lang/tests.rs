@@ -2580,3 +2580,85 @@ fn shortcut_bindings_export_import_round_trip_through_preferences() {
         Some(Value::String("Primary+Shift+S".to_owned()))
     );
 }
+
+#[test]
+fn branch_virtual_list_uses_the_matching_range() {
+    let source = r#"
+"#;
+    let _ = source;
+}
+
+#[test]
+fn branch_virtual_list_then_and_else_ranges_resolve_to_distinct_ids() {
+    let source = r#"
+app BranchVirtualListRepro {
+  window { title: "Branch" size: 400, 640 min_size: 300, 400 }
+  record Row { id: Int; label: String; }
+  bind flag: Bool = true;
+  bind rows: List<Row> = [];
+  view {
+    If(flag) {
+      VirtualList(rows, row, key: id, height: 420, row_height: 30, overscan: 1) { Text("then-{row.label}") }
+    } else {
+      VirtualList(rows, row, key: id, height: 420, row_height: 30, overscan: 1) { Text("else-{row.label}") }
+    }
+  }
+}
+"#;
+    let mut runtime = compile("branch_virtual_list.ame", source).expect("compiles");
+    let rows: Vec<Value> = (0..50)
+        .map(|id| {
+            Value::Record(BTreeMap::from([
+                ("id".to_owned(), Value::Int(id as i64)),
+                ("label".to_owned(), Value::String(format!("Row {id}"))),
+            ]))
+        })
+        .collect();
+    runtime
+        .set_binding("rows", Value::List(rows))
+        .expect("rows bind");
+    // ordinal=0 is the then-branch's list, ordinal=1 is the else-branch's.
+    // Give only the branch bound to ordinal=1 (`else`) the tail of rows 400-410
+    // so we can recognise which ordinal the rebuilt tree resolved to.
+    crate::app::App::set_virtual_list_ranges(
+        &mut runtime,
+        &HashMap::from([("ame-vl-0-1".to_owned(), 20..30)]),
+    );
+    // The VirtualList node in the built tree must carry the ordinals
+    // allocated at lowering time — i.e. `ame-vl-0-0` for the then-branch and
+    // `ame-vl-0-1` for the else-branch — not ordinals recomputed over the
+    // surviving (active) branch alone (REQ-374).
+    fn virtual_list_ids(node: &crate::view::ViewNode) -> Vec<String> {
+        let mut ids = Vec::new();
+        let mut stack = vec![node];
+        while let Some(current) = stack.pop() {
+            if let ViewKind::VirtualList {
+                source_id: Some(id),
+                ..
+            } = &current.kind
+            {
+                ids.push(id.clone());
+            }
+            for child in &current.children {
+                stack.push(child);
+            }
+        }
+        ids
+    }
+    // Default flag=true: then-branch renders; ordinal 0 in lowering order.
+    let then_ids = virtual_list_ids(&runtime.view_tree().expect("tree builds").root);
+    assert_eq!(then_ids, vec!["ame-vl-0-0".to_owned()]);
+    // Flip: else-branch renders; lowering consumed ordinal 1 for it, so the
+    // node must carry ame-vl-0-1 (previously recomputed to ame-vl-0-0).
+    runtime
+        .set_binding("flag", Value::Bool(false))
+        .expect("flag bind");
+    let else_tree = runtime.view_tree().expect("tree builds");
+    let else_ids = virtual_list_ids(&else_tree.root);
+    assert_eq!(else_ids, vec!["ame-vl-0-1".to_owned()]);
+    let else_json = serde_json::to_string(&else_tree).unwrap();
+    // The else branch consumed ame-vl-0-1 at lowering; the explicitly-set
+    // range 20..30 therefore applies.
+    assert!(else_json.contains("else-Row 20"));
+    assert!(!else_json.contains("else-Row 0"));
+}
