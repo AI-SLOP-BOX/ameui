@@ -12,7 +12,7 @@ Resolution notes, verified against the code on 2026-11-13:
 - 🔵 Accent color tuning: host-side — a `theme { accent: "#RRGGBB" }` block or `Theme::with_accent(...)` in Rust changes the sticker color; hover/pressed/focus states derive from it. No AmeUI API work needed
 - 🔵 File and folder selection: `NativeFileDialog` (file/save/folder pickers, async + sync) plus the 2026-11-13 `platform::test_hooks::set_next_file_dialog` for headless testing. Passing paths to the host is the intended contract; `.ame`-level `file_open`/`file_save` actions exist as a task/action pattern (see `file_read`/`file_write` metadata), and REQ-253-style completion was accepted upstream
 - 🔵 Text-field sizing: `.max_width(...)`/`.grow(...)` modifiers bound field width; Kagari should bound the column and set `MaxWidth` instead of growing the row
-- 🟠 Responsive sizing & fractional widths: `MaxWidth`, `Grow`, `.relative_frame(height:)` exist; fractional **widths** (`relative_frame(width:)`) do not; layout tuning is possible but proportional width APIs need sign-off
+- ✅ Responsive sizing & fractional widths: `MaxWidth`, `Grow`, `.relative_frame(height:)`, and `.relative_width(width:, min_width?, max_width?)` (ViewTree v70, landed 2026-11-14) all exist; example `examples/relative_width.ame`
 - ✅ Section separators: `Divider` landed 2026-11-13 (AM). `.ame`: `Divider` keyword, wire-transparent (lowers to a 1-logical-pixel fixed-height `Frame` around a bordered child — no wire bump, no new ViewKind). Rust: `ame_ui::view::Divider()` (requires `view::View`). Paints the theme's border color, expands to parent width, non-interactive. Cross-axis/thick variants pending their first consumer.
 - 🟠 Text metrics: `font_size`/role modifiers exist (`TextWeighted`, `.font_size`); line height is not exposed and `.ame` has no line-height keyword; Japanese clipping is not independently verified; line-height token needs API sign-off
 - 🟠 SVG assets: inline `<Svg>` renders via resvg; the raster path is wired (SVG AssetsImage path landed upstream; small-SVG synchronous first-paint landed). Missing: `file-`-based loading from app asset store for arbitrary user assets + tint variants for default/hover/selected/disabled states (only fixed-color icons). Icon set for the common icons exists (`ame_ui::icons::names()`)
@@ -29,7 +29,7 @@ Resolution notes, verified against the code on 2026-11-13:
 - 🟡 Notification center with priority — landed 2026-11-15: `.ame` `.toast(priority:)` end-to-end, bounded queue (lowest-priority/oldest eviction), built-in INBOX overlay (expandable panel, per-row dismiss, Clear all, filter chips, priority-ordered rows, tone glyph dots for colorblind users, unread badge, Read all), Retry affordance for failure toasts (`.toast(retry: <action>)` → `AmeEvent::NotificationRetry`), headless harness parity, plus the Cancel affordance (`.toast(cancel: <action>)` → `AmeEvent::NotificationCancel` — Cancel pill painted next to Retry). Remaining: wiring Cancel/Retry affordances directly to `TaskManager` task ids (host-side glue)
 - 🟡 Backup / Version History UI — Phase 1 landed 2026-11-15: `ame_ui::backup::{BackupHistory, BackupSnapshot, BackupTrigger, BackupState}` + `AmeRuntime::{record_backup, complete_backup, set_backup_failure_notify, backup_history, latest_backup, backup_counts, prune_backup_budget}`（bounded FIFO、in-flight  never evicted、prune-to-budget retention、Failed 時 opt-in エラートースト）。残り: 手順2（差分プレビュー UI / 復元実行 UI / 専用 paint パス）。Phase 2 (framework-level runtime example — `examples/backup_history_runtime.ame` pushes the ledger into a `.ame` `VirtualList` through `set_binding`) landed 2026-11-15.
 - 🟡 Global / saved search — Phase 1 landed 2026-11-15: `ame_ui::search::{SavedSearch, SavedSearchRegistry}` + `AmeRuntime::{save_search, saved_searches, apply_saved_search, record_search_use, rename_saved_search, requery_saved_search, remove_saved_search, clear_saved_searches, most_used_searches}`（least-used-first eviction、usage ranking、scope フィールド保持）。残り: 専用の保存検索ペイン paint（host-composition `examples/global_search.ame` / `examples/saved_searches_runtime.ame` は 2026-11-15 に runtime→`set_binding`→ForEach paint まで実装済み）。
-- 🟡 Form validation: `.invalid(...)` token exists; `ame_ui::form::FormState::add_cross_field_validator` landed 2026-11-15 (item-to-item dependency: watched→field, reactive on set_value for previously validated fields, field-validator errors win). Remaining: .ame surface for cross-field linking, `.invalid(...)` live-region wiring
+- 🟡 Form validation: `.invalid(...)` token exists; `ame_ui::form::FormState::add_cross_field_validator` landed 2026-11-15 (item-to-item dependency; field validators win); `.invalid(...)` live-region wiring landed 2026-11-15 (aria-invalid); runtime example + docs landed 2026-11-15 (`examples/form_validation_runtime.*`). Remaining: .ame *syntax* for cross-field linking (deliberately host-owned), async cross-field validation UI
 - ⬜ Collaboration features — pending, no infrastructure
 - ✅ Animation engine: spring easing + keyframed curves + per-tween start delay landed (2026-11-13). `.ame`: `easing: spring(damping)` (100–1000), `keyframes: [(at_ms, value[, keyframe-easing]), ...]`, `delay_ms:` in `.animate(...)`. Rust: `view::AnimationSpec::with_keyframes`, `view::Keyframe`, frame/opacity/scale/SplitPane samplers all honor keyframes and delays. Stagger via `delay_ms` across siblings. `.ame` example: `examples/stagger.ame`; motion token demo at `examples/motion_tokens.ame`.
 - ✅ Accordion Motion (via reveal wrap): panels expand with a smooth wipe on toggle, matching the reveal animation pattern (`examples/reveal.ame`). Need layout-wide height tween for a native animated accordion — noted in backlog.
@@ -653,6 +653,37 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - 正直なスコープ: the reservation is strict — any source that declared a component shadowing a builtin
   widget (previously compiled, unreachable) must rename it. Built-in keywords shadow user components
   by dispatch order, which is the documented behavior.
+
+## 2026-11-15 追加：Shared ViewTree validator gap + adapter currency sweep
+
+- ✅ `ViewKind::VirtualList` (vertical) had **no validation arm** in `validate_kind_details` —
+  `overscan > 64`, out-of-range `total_count`/`start_index` from shared/foreign-host trees were
+  accepted. The host fixture `invalid_virtual_list_overscan` had been red at HEAD (this file's
+  test was silently failing in `cargo test --examples`). New arm mirrors the horizontal list's
+  contract (height/row_height 1..=32768, overscan ≤ 64, total_count ≤ 10M, index bounds).
+- ✅ Renamed `tests/fixtures/view-tree-v69.json` → `view-tree-v72.json` (bumped 36 case versions
+  69 → 72); the stale v69 host fixture would never pass `CURRENT_VERSION = 72` again.
+  References updated (`examples/json_host.rs`, `python/tests/test_view.py`).
+- ✅ Python adapter un-stale'd: `TREE_VERSION = 72` (was 69), `python/tests/test_host.py` ready
+  record updated; python unittest 28 green.
+- ✅ Fixed `examples/navigation_stack.rs` (didn't compile under the test profile; `ref spec` in
+  the `matches!` pattern); `cargo test --examples` is now clean on this tree.
+- 正直なスコープ: `cargo test --all-targets` (GitHub matrix) compiles every example test; this
+  turn fixed the two example tests that were red at HEAD (`navigation_stack`, `json_host`).
+  The Python adapter remains at `HOST_PROTOCOL_VERSION = 9` — matching Rust, unchanged.
+
+## 2026-11-15 追加：Form validation — `FormState` end-to-end example (`form_validation_runtime`)
+
+- ✅ New example `examples/form_validation_runtime.ame` + `.rs`: host wires `FormState`
+  (email validator + item-to-item cross-field validator for confirm==email) into the screen's
+  `invalid:` borders and `FormField error:` captions. Live validation each keystroke.
+- ✅ Tests (2): `mismatching_confirm_flags_error_and_recovers_on_fix`,
+  `cross_field_validation_reacts_to_watched_email_edits` — green under `cargo test --example`.
+- ✅ Fixed a pre-existing build break: `examples/navigation_stack.rs` moved `AnimationSpec` out
+  of a borrowed `matches!` pattern (`ref spec` fixes it); `cargo test --examples` is now usable.
+- ✅ docs/ame-language.md documents `ame_ui::form::FormState` + references the example.
+- 正直なスコープ: `.ame` still has no syntax for cross-field rules — validation stays host-owned
+  by design. Async cross-field validation remains the async validator API.
 
 ## 2026-11-15 追加：AccessKit wiring — live regions + aria-invalid
 

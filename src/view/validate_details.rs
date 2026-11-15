@@ -258,6 +258,27 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         } if !(1..=10_000).contains(&animation.duration_ms) => {
             return Err("split pane animation duration must be 1–10,000 ms".to_owned());
         }
+        ViewKind::VirtualList {
+            height,
+            row_height,
+            overscan,
+            total_count,
+            start_index,
+            ..
+        } if *height == 0
+            || *height > 32_768
+            || *row_height == 0
+            || *row_height > 32_768
+            || *overscan > 64
+            || *total_count > 10_000_000
+            || *start_index > *total_count
+            || start_index.saturating_add(node.children.len()) > *total_count =>
+        {
+            return Err(
+                "virtual list height/row_height must be within range, overscan at most 64, total_count at most 10_000_000"
+                    .to_owned(),
+            );
+        }
         ViewKind::HorizontalVirtualList {
             width,
             height,

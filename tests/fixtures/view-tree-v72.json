@@ -4,7 +4,7 @@
       "name": "valid_text_root",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -183,7 +183,7 @@
       "name": "duplicate_node_id",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -233,7 +233,7 @@
       "name": "duplicate_node_path",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -289,7 +289,7 @@
       "name": "out_of_range_text_area",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -311,7 +311,7 @@
       "name": "malformed_button_value",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -331,7 +331,7 @@
       "name": "valid_image_cover",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -354,7 +354,7 @@
       "name": "valid_svg_fill",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -377,7 +377,7 @@
       "name": "invalid_image_fit",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -400,7 +400,7 @@
       "name": "valid_asset_image_reference",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -424,7 +424,7 @@
       "name": "invalid_asset_image_reference",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -448,7 +448,7 @@
       "name": "valid_grid",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -518,7 +518,7 @@
       "name": "invalid_grid_columns",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -539,7 +539,7 @@
       "name": "valid_virtual_list",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -583,7 +583,7 @@
       "name": "invalid_virtual_list_overscan",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -607,7 +607,7 @@
       "name": "valid_overlay_root",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -710,7 +710,7 @@
       "name": "valid_stepper_accordion_pagination_badge",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -830,7 +830,7 @@
       "name": "invalid_stepper_missing_min",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -869,7 +869,7 @@
       "name": "invalid_pagination_missing_total",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -905,7 +905,7 @@
       "name": "invalid_badge_unknown_tone",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -942,7 +942,7 @@
       "name": "valid_variable_height_virtual_list",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1030,7 +1030,7 @@
       "name": "invalid_variable_height_wrong_type",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1071,7 +1071,7 @@
       "name": "valid_timeline",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1120,7 +1120,7 @@
       "name": "invalid_timeline_missing_duration",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1157,7 +1157,7 @@
       "name": "valid_timeline_beats_domain",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1218,7 +1218,7 @@
       "name": "valid_timeline_beats_axis",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1262,7 +1262,7 @@
       "name": "invalid_timeline_unknown_axis",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1303,7 +1303,7 @@
       "name": "valid_command_palette",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1356,7 +1356,7 @@
       "name": "invalid_command_palette_empty_commands",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1392,7 +1392,7 @@
       "name": "valid_diff_split",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1462,7 +1462,7 @@
       "name": "invalid_diff_unknown_row_type",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1502,7 +1502,7 @@
       "name": "valid_font_picker",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1539,7 +1539,7 @@
       "name": "valid_font_picker_empty_selected",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1575,7 +1575,7 @@
       "name": "valid_gradient_picker",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1622,7 +1622,7 @@
       "name": "invalid_gradient_single_stop",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1664,7 +1664,7 @@
       "name": "valid_curve_editor",
       "valid": true,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {
@@ -1714,7 +1714,7 @@
       "name": "invalid_curve_unpinned_endpoint",
       "valid": false,
       "input": {
-        "version": 69,
+        "version": 72,
         "root": {
           "id": 0,
           "identity": {

@@ -1,0 +1,33 @@
+app FormValidationRuntime {
+  window {
+    title: "Form validation (runtime-backed)"
+    size: 560, 420
+    min_size: 400, 320
+  }
+  theme dark;
+
+  bind email: String = "";
+  bind email_error: String = "";
+  bind email_invalid: Bool = false;
+  bind confirm: String = "";
+  bind confirm_error: String = "";
+  bind confirm_invalid: Bool = false;
+
+  action email_changed;
+  action confirm_changed;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 16) {
+        Title("Sign up")
+        Caption("Validation lives in the host; this screen paints what the host writes.")
+        FormField("Email", error: email_error) {
+          TextField(email, "name@example.com", action: email_changed, invalid: email_invalid)
+        }
+        FormField("Confirm email", error: confirm_error) {
+          TextField(confirm, "type it again", action: confirm_changed, invalid: confirm_invalid)
+        }
+      }
+    }
+  }
+}

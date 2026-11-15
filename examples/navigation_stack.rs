@@ -288,7 +288,7 @@ mod tests {
             outgoing.kind,
             ViewKind::Opacity {
                 opacity,
-                animation: Some(spec),
+                animation: Some(ref spec),
             } if opacity == 0.0 && spec.duration_ms == 240
         ));
         assert!(matches!(

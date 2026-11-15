@@ -524,6 +524,17 @@ can opt into key bindings through `App::on_shortcut`.
   must be a String binding, and its caption is omitted while the string is empty.
   This is a presentation helper: validation remains app-owned, and set `invalid:`
   on the input when the theme error border is also wanted.
+  For host-driven (Rust) forms, `ame_ui::form::FormState` owns named text
+  fields, synchronous validators, and item-to-item dependencies; it is the
+  lower layer to reach for when validation must live in the host rather than
+  in the tree. `set_value` re-runs the pipeline for the edited field and for
+  every previously validated field whose cross-validator watches it; field
+  validators run first and their message wins over a cross-field one.
+  `add_cross_field_validator(field, watched, validator)` attaches the item-to-item
+  rule (e.g. `confirm == email`); the closure receives a snapshot of every field
+  value. See [`examples/form_validation_runtime.rs`](../examples/form_validation_runtime.rs)
+  (with `examples/form_validation_runtime.ame`) for the end-to-end pattern: the
+  host maps `FormState` errors onto `invalid:` borders and `FormField error:` captions.
   At the default 16px body text size, TextField, Select, and Checkbox use a
   shared compact line-box height of 25.6px. Larger theme text expands the row
   enough to keep its glyphs visible. Card children use an 8px vertical gap.
