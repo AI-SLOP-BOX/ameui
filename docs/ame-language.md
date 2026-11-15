@@ -866,6 +866,11 @@ can opt into key bindings through `App::on_shortcut`.
   accessibility tree (`role` + name from `label`) and dispatches `action` when
   pressed. The child subtree paints normally; the hit area itself paints nothing.
   Use it for icon-only tap targets that must not paint a visible material.
+  `Ledger("title", kind: backup|saved_search) { ... }` — dedicated painted pane
+  with an opaque header band: `PRE-RESTORE SAFETY` for `backup`, `SAVED SEARCHES`
+  for `saved_search` on the left, `title` right-aligned, then the ordinary widget
+  children below the band. Rows are composed views; no owned data schema — the
+  host binds the backing list via the ordinary `set_binding` path.
   `Indent(depth) { ... }` adds 16 logical pixels of leading inset per tree level,
   clamped to depths 0–64. It lowers to the shared `Padding` node, so it works with
   Rust and foreign hosts without a tree-specific renderer. `Tree(rows, key: id,
