@@ -2462,3 +2462,52 @@ app SymbolProbe {
         );
     }
 }
+
+#[test]
+fn shortcut_bindings_export_import_round_trip_through_preferences() {
+    let source = include_str!("../../examples/shortcut_editor.ame");
+    let mut runtime = compile("shortcut_editor.ame", source).expect("compiles");
+    // Default export matches the .ame declaration.
+    let exported = runtime.export_shortcut_bindings().expect("export");
+    assert!(exported.contains(r#""save_shortcut":"Primary+S""#));
+    assert!(exported.contains(r#""open_shortcut":"Primary+O""#));
+    assert!(exported.contains(r#""duplicate_shortcut":"Primary+S""#));
+    // Preferences write path: a complete valid file re-imports cleanly and
+    // overrides every declared binding.
+    runtime
+        .import_shortcut_bindings(
+            r#"{"version":1,"bindings":{"save_shortcut":"Primary+Shift+S","open_shortcut":"Primary+E","duplicate_shortcut":"Primary+D"}}"#,
+        )
+        .expect("import");
+    assert_eq!(
+        runtime.state("save_shortcut").cloned(),
+        Some(Value::String("Primary+Shift+S".to_owned()))
+    );
+    assert_eq!(
+        runtime.state("open_shortcut").cloned(),
+        Some(Value::String("Primary+E".to_owned()))
+    );
+    assert_eq!(
+        runtime.state("duplicate_shortcut").cloned(),
+        Some(Value::String("Primary+D".to_owned()))
+    );
+    // An unknown binding name must be rejected in full, without partial edits.
+    let err = runtime
+        .import_shortcut_bindings(
+            r#"{"version":1,"bindings":{"open_shortcut":"Primary+Q","nonexistent_binding":"Primary+Q"}}"#,
+        )
+        .expect_err("unknown binding rejected");
+    assert!(
+        err.message.contains("unknown shortcut binding"),
+        "got: {err}"
+    );
+    assert_eq!(
+        runtime.state("open_shortcut").cloned(),
+        Some(Value::String("Primary+E".to_owned())),
+        "an invalid import leaves all bindings untouched"
+    );
+    assert_eq!(
+        runtime.state("save_shortcut").cloned(),
+        Some(Value::String("Primary+Shift+S".to_owned()))
+    );
+}
