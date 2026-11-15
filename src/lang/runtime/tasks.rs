@@ -13,6 +13,11 @@ pub(crate) struct TaskResultBinding {
     result: String,
     error: Option<String>,
     read_result: Box<dyn FnMut() -> Option<Result<Value, crate::task::TaskError>> + Send>,
+    /// Whether a result was ever delivered to this binding. Snapshots can
+    /// briefly show `Completed` after the binding has already consumed the
+    /// one-shot result itself; the flag keeps that case from being reported
+    /// as "unavailable".
+    result_delivered: bool,
 }
 
 impl std::fmt::Debug for TaskResultBinding {
@@ -219,6 +224,7 @@ impl AmeRuntime {
                 result: result_binding.to_owned(),
                 error: error_binding.map(str::to_owned),
                 read_result,
+                result_delivered: false,
             },
         );
         // Refresh after installing the result reader. This also consumes a
@@ -259,14 +265,19 @@ impl AmeRuntime {
         };
 
         let result_binding = self.task_result_bindings.get_mut(&task_id).map(|binding| {
+            let result = (binding.read_result)();
+            if result.is_some() {
+                binding.result_delivered = true;
+            }
             (
                 binding.result.clone(),
                 binding.error.clone(),
-                (binding.read_result)(),
+                result,
+                binding.result_delivered,
             )
         });
         let mut error_message = None;
-        if let Some((result_binding, error_binding, result)) = result_binding {
+        if let Some((result_binding, error_binding, result, result_delivered)) = result_binding {
             if let Some(result) = result {
                 match result {
                     Ok(value) => match self.set_binding(&result_binding, value) {
@@ -296,9 +307,12 @@ impl AmeRuntime {
                         });
                     }
                 }
-            } else if snapshot.status == crate::task::TaskStatus::Completed {
+            } else if snapshot.status == crate::task::TaskStatus::Completed && !result_delivered {
                 // Do not present a stale result when a scope invalidated it or
                 // another owner consumed it before this binding was attached.
+                // When this binding itself delivered the result earlier in this
+                // same update loop, keep the Completed-equivalent status
+                // instead of flapping the screen back to error.
                 status = "error";
                 error_message = Some("Completed task result is unavailable".to_owned());
             }

@@ -615,7 +615,9 @@ mod tests {
         // Transcode the built-in PNG fixture into WebP through the image crate.
         let source = gradient_png_uri();
         let payload = source.split(',').nth(1).expect("data uri has a payload");
-        let png_bytes = base64::engine::general_purpose::STANDARD.decode(payload).unwrap();
+        let png_bytes = base64::engine::general_purpose::STANDARD
+            .decode(payload)
+            .unwrap();
         let decoded = image::load_from_memory(&png_bytes).expect("png fixture decodes");
         let mut webp_bytes = Cursor::new(Vec::new());
         decoded

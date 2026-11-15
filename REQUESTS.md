@@ -669,6 +669,22 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   `.toast(on_failure:)` on the button's action; the test asserts the binding-driven unlock, not the
   toast proposal path (already covered by `ame_task_toast_combines_loading_and_on_success_toast`).
 
+## 2026-11-15 追加：REQ-258/259 follow-up — bind_task_result status binding no longer flaps the screen
+
+- ✅ Fixed a real race in `ame_ui::lang::runtime::tasks::update_task_status_bindings`: when the
+  snapshot had already flipped to `Completed` at the same update where a just-attached binding read
+  the one-shot result (`read_result`), the next update saw `None` + `Completed` and clobbered the
+  status binding to `error` with "Completed task result is unavailable" — even though no binding had
+  been attached after task completion. Added a `result_delivered` flag to `TaskResultBinding`; the
+  "unavailable" clobber now only triggers for actually stale bindings (ones that never saw a result),
+  matching the original intent.
+- ✅ Verified: `cargo test --example task_search` ×40 runs PASS (previously ~1/12 flaked with
+  status overwritten to "error" while `result` was already "Matches: Kagari"); all 457 lib tests,
+  examples suite, Python unittest 28/28, examples/am check green; clippy -D warnings clean.
+- 正直なスコープ: the full bindings-by-design contract is unchanged (the stale-binding detection still
+  fires for hosts that bind *after* the task completed with the one-shot already consumed); the
+  difference is that pre-declared bindings no longer lose their settled state to a spurious re-read.
+
 ## 2026-11-15 追加：Backup restore execution — `backup_restore_runtime` example
 
 - ✅ `examples/backup_restore_runtime.ame` + `.rs` — the restore-execution half of the
