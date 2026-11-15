@@ -637,6 +637,7 @@ impl Parser {
                 let overscan = self.take_u32("virtual list overscan")?;
                 let mut adaptive_grid = None;
                 let mut variable_height: Option<Expr> = None;
+                let mut lazy = false;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident(
@@ -646,6 +647,10 @@ impl Parser {
                     match option.as_str() {
                         "variable_height" => {
                             variable_height = Some(self.parse_expression()?);
+                            continue;
+                        }
+                        "lazy" => {
+                            lazy = self.take_bool("lazy VirtualList window flag")?;
                             continue;
                         }
                         "min_item_width" => {
@@ -710,6 +715,7 @@ impl Parser {
                     overscan,
                     adaptive_grid,
                     variable_height,
+                    lazy,
                     body: Box::new(body),
                 })
             }

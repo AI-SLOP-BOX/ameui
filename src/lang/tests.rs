@@ -102,6 +102,57 @@ app LazyRows {
 }
 
 #[test]
+fn virtual_list_lazy_flag_requires_a_host_pushed_window() {
+    let source = r#"
+app LazyRows {
+  window { title: "Rows" size: 640, 480 min_size: 400, 300 }
+  record Row { id: Int; label: String; }
+  bind rows: List<Row> = [];
+  view { VirtualList(rows, row, key: id, height: 200, row_height: 20, overscan: 1, lazy: true) { Text(row.label) } }
+}
+"#;
+    let runtime = compile("lazy_rows_missing.ame", source).expect("source is valid");
+    let error = runtime.view_tree().unwrap_err();
+    assert!(
+        error.message.contains("set_virtual_list_window"),
+        "lazy VirtualList must reject a missing window with a source-level diagnostic, got: {}",
+        error.message
+    );
+}
+
+#[test]
+fn virtual_list_lazy_flag_lowers_with_a_pushed_window() {
+    let source = r#"
+app LazyRows {
+  window { title: "Rows" size: 640, 480 min_size: 400, 300 }
+  record Row { id: Int; label: String; }
+  bind rows: List<Row> = [];
+  view { VirtualList(rows, row, key: id, height: 200, row_height: 20, overscan: 1, lazy: true) { Text(row.label) } }
+}
+"#;
+    let mut runtime = compile("lazy_rows_pushed.ame", source).expect("source is valid");
+    let window_rows: Vec<Value> = (0..4)
+        .map(|id| {
+            Value::Record(BTreeMap::from([
+                ("id".to_owned(), Value::Int(id)),
+                ("label".to_owned(), Value::String(format!("Row {id}"))),
+            ]))
+        })
+        .collect();
+    runtime
+        .set_virtual_list_window("rows", 0, 1000, window_rows)
+        .expect("window valid");
+    let tree = runtime.view_tree().expect("tree lowers");
+    assert!(matches!(
+        tree.root.kind,
+        ViewKind::VirtualList {
+            total_count: 1000,
+            ..
+        }
+    ));
+}
+
+#[test]
 fn ame_virtual_list_lowers_only_the_requested_window() {
     let source = r#"
 app LazyRows {

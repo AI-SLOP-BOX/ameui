@@ -897,6 +897,45 @@ fn cursor_moves_by_grapheme_not_inside_a_combining_character() {
 }
 
 #[test]
+fn req366_text_field_paint_uses_cj_safe_minimum_height() {
+    let tree = crate::view::View::TextField(crate::view::TextFieldView::new(
+        "フォルダー名",
+        "placeholder",
+    ))
+    .build()
+    .expect("tree builds")
+    .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 120,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("text field paints");
+    // REQ-366: CJK ink must never clip; the single-line field reserves a full
+    // line box at 16px body type (min 28px control height).
+    let text_field = renderer
+        .text_field_bounds
+        .first()
+        .expect("a text field bounds entry is pushed");
+    assert!(
+        text_field.height >= 28.0,
+        "single-line TextField reserves a CJK-safe height, got {}",
+        text_field.height
+    );
+}
+
+#[test]
 fn ime_preedit_is_composed_without_changing_committed_text() {
     let committed = "タスク";
     let editor = TextEditorState {

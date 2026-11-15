@@ -730,6 +730,7 @@ pub(crate) enum Widget {
         overscan: u32,
         adaptive_grid: Option<AdaptiveGridOptions>,
         variable_height: Option<Expr>,
+        lazy: bool,
         body: Box<Widget>,
     },
     /// Horizontally windowed list. Items are laid out left-to-right; the

@@ -114,8 +114,14 @@ pub(super) fn lower_virtual_list(
             overscan,
             adaptive_grid,
             variable_height,
+            lazy,
             body,
         } => {
+            if *lazy && states.virtual_list_total(collection).is_none() {
+                return Err(format!(
+                    "VirtualList `{collection}` declares `lazy: true` but no window has been pushed; call AmeRuntime::set_virtual_list_window (or set_virtual_list_size) before building the tree"
+                ));
+            }
             let Some(Value::List(items)) = states.get(collection) else {
                 return Err(format!(
                     "VirtualList source `{collection}` is not a List<Record>"

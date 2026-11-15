@@ -1067,6 +1067,12 @@ can opt into key bindings through `App::on_shortcut`.
   full result count and lowers only the visible rows plus overscan. The filter
   and sort still inspect the full collection. `VirtualList` remains the simpler
   fixed-row form when no filtering or sorting is needed.
+  VirtualList also accepts `lazy: true`. Use it for host-windowed data with
+  100,000+ rows: the host pushes only the visible slice and its absolute
+  start through `AmeRuntime::set_virtual_list_window` (or `set_virtual_list_size`
+  for a known total). A `lazy: true` list built before the host pushes its
+  window fails lowering with a source-level diagnostic instead of silently
+  rendering an empty list.
   Variable-height rows are available two ways. `VirtualList(items, item,
   key: id, height: 200, row_height: 40, overscan: 1, variable_height: true)`
   treats `row_height` as an estimate: rows measure their natural height, the

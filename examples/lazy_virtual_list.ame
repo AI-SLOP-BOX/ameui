@@ -1,0 +1,24 @@
+app LazyVirtualList {
+  window { title: "Lazy virtual list" size: 720, 560 min_size: 480, 320 }
+  theme dark;
+  record LayerRow {
+    id: Int;
+    name: String;
+    visible: Bool;
+  }
+  bind layers: List<LayerRow> = [];
+  action apply_selection;
+  view {
+    Padding(16) {
+      VStack(spacing: 12) {
+        Title("Layers (host-windowed)")
+        Caption("Host pushes slices via AmeRuntime::set_virtual_list_window; lazy: true requires the window.")
+        VirtualList(layers, layer, key: id, height: 420, row_height: 32, overscan: 4, lazy: true) {
+          HStack(spacing: 8) {
+            Text("{layer.name}")
+          }
+        }
+      }
+    }
+  }
+}
