@@ -95,6 +95,9 @@ flowchart LR
 | `src/canvas.rs` | Camera2D、座標変換、Canvas幾何 | キャンバス・エディタの座標操作を追加するとき |
 | `src/docking.rs`、`src/docking/group.rs`、`src/docking/view.rs` | `docking.rs`は永続レイアウトと単一ワークスペースの移動／分割／閉じる操作、`docking/group.rs`は複数ウィンドウ間転送・空になった窓のライフサイクル、`docking/view.rs`はタブ・再オープン選択・閉じるボタン・分割ペインのViewTree構築 | IDE型ワークスペースの状態／操作や表示を直すとき |
 | `src/command.rs`、`src/navigation.rs` | Command Registry、画面履歴スタック。NavigationStackはRoute値とは独立した履歴エントリIDも提供し、同じRouteの再pushやreplaceでもViewキーを衝突させない | メニュー／ショートカットや画面履歴を扱うとき |
+| `src/notification.rs`、`src/backup.rs`、`src/search.rs` | `notification.rs`は有界Toastキュー（優先度、最低優先度追放、1秒の重複折りたたみ、toneヒストグラム）、`backup.rs`はバックアップ台帳（in-flight非追放、prune-to-budget、完了/失敗マーク）、`search.rs`は保存済み検索レジストリ（最終利用/優先度ランキング）。いずれも`AmeRuntime`経由で配線 | 通知/履歴/検索の基盤を直すとき |
+| `src/form.rs`、`src/clipboard.rs` | `form.rs`はFormState（フィールドバリデータ、item-to-item依存バリデータ、非同期検証トークン、所有辺り前後の再検証）、`clipboard.rs`はシステムクリップボード（テキスト/画像/HTML、macOS・Windows・Linuxの`text/html`経路） | フォーム検証とクリップボードを直すとき |
+| `src/selection.rs`、`src/motion.rs` | `selection.rs`は選択モデル（anchor/extent、mode replace/toggle/extend）、`motion.rs`は`motion::spring`による速度保持リターゲットのバネ物理（`AnimationSpec::SpringPhysics`とは別系統、`View`/DSLレベルではなく直接API） | 選択モデルとモーション基盤を直すとき |
 | `src/task.rs`、`src/task/executor.rs`、`src/undo.rs` | `task.rs`はTaskの状態・キャンセル・Scopeを管理し、完了済みで外部ハンドルのないキー付きリクエスト登録を次回要求時に整理する。`task/executor.rs`は有界キューとワーカースレッドを担当。Undoは`undo.rs`。`examples/task_search.rs`と`.ame`側に検索・進捗・期限・画面用Scopeの実例 | アプリ共通タスクの状態や実行基盤、編集履歴を直すとき |
 | `src/testing.rs`、`src/testing/snapshot.rs` | `testing.rs`はヘッドレス操作ハーネス（リサイズ時も`view_with_state_and_viewport`で現在の論理サイズを渡す）と公開計測型（表示ラベルとアクセシビリティ名は別々に保持）、`testing/snapshot.rs`はPNG保存と画像差分 | ウィンドウを開かず操作・見た目を検証するとき |
 | `src/testing/snapshot_tests.rs`、`src/testing/measurement.rs` | **未コンパイルの孤立アイランド**(`mod`参照なし)。66+12件のビジュアル計測・snapshotテストが現行APIへ未移植(`TypographyTokens`/`AnimatedPositionedSpec`等、未マージ機能のテストを含む)。移植は大規模プロジェクトとして保留 | 未マージsnapshotテストの参照時のみ |
