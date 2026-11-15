@@ -140,7 +140,7 @@ The native process host now loads `.ame` directly and accepts typed binding
 updates, validating values against source declarations before rebuilding the
 same shared tree. Go, JavaScript, Java, Kotlin, Swift, and Python all pass the
 roundtrip locally as of 2026-11-15 (Java example smoke is wired into CI; all
-six adapters sit at ViewTree v72).
+six adapters sit at ViewTree v73).
 `MaxWidth(n)` also exposes the runtime's shrinkable maximum-width constraint in
 the source language, so responsive panels can share a content width without
 hard-coding a narrow centered layout.

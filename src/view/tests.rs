@@ -22,7 +22,7 @@ fn current_view_tree_version_matches_latest_schema_filename() {
     );
     let schema_str = include_str!("../../schemas/ame-view-tree-v73.schema.json");
     let schema: serde_json::Value =
-        serde_json::from_str(schema_str).expect("v71 schema JSON is valid");
+        serde_json::from_str(schema_str).expect("v73 schema JSON is valid");
     assert!(schema.is_object());
 }
 
