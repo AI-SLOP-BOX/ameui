@@ -462,6 +462,23 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI pending push.
 
 
+## 2026-11-15 追加：A-10 residual pass + REQ-269 shortcut preferences + NotificationCenter row pill keyboard access
+
+- ✅ REQ-269 (`ユーザー設定可能なショートカットの残件` residual): the missing round-trip test now
+  covers export→import of `.ame` shortcut bindings through preferences.
+  `shortcut_bindings_export_import_round_trip_through_preferences`: `.ame`-declared defaults
+  export deterministically, a complete `{version:1, bindings}` JSON re-import applies every
+  override, and an file with an unknown binding is rejected in full — existing bindings are
+  untouched.
+- ✅ A-10 (`roadmap が 16/16 Partial` residual): every outstanding row in
+  `docs/roadmap-status.md` now tagged 1.0-mandatory/post-1.0/excluded against the
+  intersection of the release tiers and the working tree (as of v74).
+- ✅ NotificationCenter row pill keyboard access: a Row's Retry and Cancel pills are reached
+  and activated via the same arrow/Tab/Enter routing as the chips row.
+  Tests: `retry_pill_activates_via_keyboard_focus_and_enter` and
+  `cancel_pill_activates_via_keyboard_focus_and_enter` cover 0xDEAD-bead dispatch.
+- Linux CI green on `0e27374` (CHECK/EXAMPLES/PYTHON/UNIT all OK; 472 passed).
+
 ## 2026-11-15 追加：REQ-046/047 — animated WebP fixture verified end-to-end
 
 - ✅ `image::tests::animated_webp_decodes_bounded_frames` — a 2-frame 1x1 animated WebP
