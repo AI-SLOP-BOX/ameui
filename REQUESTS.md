@@ -1586,6 +1586,16 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `examples/virtual_list_filters/virtual_list_sort_filter.ame` — compiles and shows filtered + sorted rows (alphabetical beta → gamma → zeta for the inline list); `lang::tests::virtual_list_where_and_sort_filter_apply_consistently_to_the_selected_indices` covers the contract with a runtime-driven binding swap.
 - ✅ Docs: `docs/ame-language.md` lists the three clauses explicitly and points at the example and the test.
 
+## 2026-11-15 追加：REQ-233〜235 — 業務リストのキーボード操作連鎖 (keyboard chain 完成)
+
+- ✅ `.ame Table(jobs, key: id, ..., select_action: select_job) { ... }` の行チェーンを完成させた:
+  `Tab` で行フォーカスに入り、`Up`/`Down` で行を移動、`Home`/`End` でグループ先頭/末尾へ、`PageUp`/`PageDown` で10行移動（同 group 内、端は clamp、折り返し無し）。`Shift+Arrow` のレンジ拡張は従来動作を維持。
+- ✅ Enter/Space activates: `focused_button_id` に `selection_bounds` フォールバックを追加（これまでは SelectionItem では None が返り、行 Enter/Space が activate されなかったバグを修正）。Window pump の `activate_focused_control_for_key` が `SelectionItem` で `notify_selection_action(..., Text(row_key))` を呼ぶ経路が通るようになった。
+- ✅ `UiTestHarness::press_key` にも同じ選択チェーンを配線（Up/Down/Home/End/PageUp/PageDown/Enter/Space）。`AmeRuntime::take_pending_action` で host から観測可能。
+- ✅ 2026-11-15 テスト: `widgets::tests::business_list_keyboard_chain_home_end_and_page_moves_cover_selection_group` / `..._does_not_cross_selection_groups` / `testing::tests::ame_table_keyboard_chain_tab_arrow_enter_end_page_up_down`（Tab → Enter → Arrow/Home/End/Page → Enter の端到端、`select_job` が `take_pending_action` で観測）。
+
+正直な残件: REQ-233（リスト軽量更新）と REQ-234（画面 KeepAlive）は依然として未対応。REQ-235 のキーボード連鎖部分のみ完了。
+
 ## 2026-11-15 追加：REQ-231 regression pins — dependency-driven tree cache
 
 - ✅ `lang::tests::unread_binding_updates_preserve_the_cached_tree` — `Text("hello")` reads no bindings; `set_binding("unrelated", ...)` leaves `cached_view_tree_arc()` as the same Arc.

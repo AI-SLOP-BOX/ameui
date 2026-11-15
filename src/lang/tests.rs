@@ -3115,3 +3115,91 @@ app VirtualListSortFilterProbe {
     assert!(json.contains("beta") && json.contains("gamma") && json.contains("zeta"));
     assert!(!json.contains("alpha"), "done row must be filtered out");
 }
+
+#[test]
+fn ame_table_keyboard_chain_tab_arrow_enter_end_page_up_down() {
+    let source = r#"
+app BusinessTable {
+  window { title: "Probe" size: 720, 480 min_size: 480, 320 }
+  theme dark;
+  record Job { id: Int; name: String; selected: Bool; }
+  bind jobs: List<Job> = [];
+  bind picked_count: Int = 0;
+  action select_job;
+  view {
+    Padding(12) {
+      VStack(spacing: 8) {
+        Table(jobs, key: id, height: 240, row_height: 32, selected: selected, select_action: select_job) {
+          Column(name, "Name")
+        }
+        Caption("Arrows move rows; Enter selects")
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("business_table_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 720,
+            height: 480,
+        },
+    )
+    .expect("harness builds");
+    // Seed the rows through the runtime.
+    let jobs: Vec<Value> = (1..=12)
+        .map(|id| {
+            Value::Record(BTreeMap::from([
+                ("id".to_owned(), Value::Int(id)),
+                ("name".to_owned(), Value::String(format!("Job {id}"))),
+                ("selected".to_owned(), Value::Bool(false)),
+            ]))
+        })
+        .collect();
+    // UiTestHarness wraps A; the concrete app here is AmeRuntime.
+    harness
+        .app_mut()
+        .set_binding("jobs", Value::List(jobs))
+        .expect("jobs bind");
+    harness.rebuild().expect("rebuilt with rows");
+    // The only focusable nodes are the 12 SelectionItem rows (no buttons);
+    // the first Tab lands on row 1.
+    assert!(harness.tab(false), "focus reaches first row");
+    assert_eq!(harness.app_mut().take_pending_action(), None);
+    // Enter on row 1 activates the selection action.
+    harness
+        .press_key("Named(Enter)", crate::event::KeyModifiers::default())
+        .expect("row 1 activates");
+    assert_eq!(
+        harness.app_mut().take_pending_action().as_deref(),
+        Some("select_job")
+    );
+    // Row navigation chain: both arrows, Home/End, PageUp/PageDown.
+    harness
+        .press_key("Named(ArrowDown)", crate::event::KeyModifiers::default())
+        .expect("ArrowDown handled");
+    harness
+        .press_key("Named(ArrowDown)", crate::event::KeyModifiers::default())
+        .expect("ArrowDown handled");
+    harness
+        .press_key("Named(ArrowUp)", crate::event::KeyModifiers::default())
+        .expect("ArrowUp handled");
+    harness
+        .press_key("Named(Home)", crate::event::KeyModifiers::default())
+        .expect("Home handled");
+    harness
+        .press_key("Named(End)", crate::event::KeyModifiers::default())
+        .expect("End handled");
+    harness
+        .press_key("Named(PageUp)", crate::event::KeyModifiers::default())
+        .expect("PageUp handled");
+    // After End/Home/PageUp, Enter still dispatches the selection action.
+    harness
+        .press_key("Named(Enter)", crate::event::KeyModifiers::default())
+        .expect("keyboard chain re-activates");
+    assert_eq!(
+        harness.app_mut().take_pending_action().as_deref(),
+        Some("select_job")
+    );
+}

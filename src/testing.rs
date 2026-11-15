@@ -552,6 +552,74 @@ impl<A: App> UiTestHarness<A> {
             }
         }
         let has_text_target = self.renderer.focused_text_field_id().is_some();
+        // Selection groups (Tree rows / selectable Table rows) mirror the
+        // window pump: Up/Down move focus, Home/End jump to the group's
+        // first/last row, PageUp/PageDown move ten rows, Enter activates.
+        if !self.renderer.focused_text_editable() && matches!(key, "Named(Enter)" | "Named(Space)")
+        {
+            let activated = self.renderer.focused_button_id().and_then(|id| {
+                self.tree.node(id).and_then(|node| match &node.kind {
+                    crate::view::ViewKind::SelectionItem { action_id, key, .. } => {
+                        Some((action_id.clone(), key.clone()))
+                    }
+                    _ => None,
+                })
+            });
+            if let Some((action_id, row_key)) = activated {
+                self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                    target: self.renderer.focused_button_id().expect("resolved above"),
+                    action_id,
+                    value: Some(crate::event::ActionValue::Text(row_key)),
+                });
+                self.renderer.invalidate_paint_cache();
+                self.rebuild()?;
+                return Ok(true);
+            }
+        }
+        if !self.renderer.focused_text_editable() {
+            let platform = crate::platform::DesktopPlatform::current();
+            let selection_move: Option<(ViewId, crate::event::ActionValue)> = match key {
+                "Named(ArrowUp)" | "Named(ArrowDown)" => self.renderer.move_focused_selection(
+                    if key == "Named(ArrowUp)" { -1 } else { 1 },
+                    modifiers,
+                    platform,
+                ),
+                "Named(Home)" | "Named(End)" => self.renderer.move_focused_selection_to_edge(
+                    key == "Named(Home)",
+                    modifiers,
+                    platform,
+                ),
+                "Named(PageUp)" | "Named(PageDown)" => self.renderer.move_focused_selection_by(
+                    if key == "Named(PageUp)" { -1 } else { 1 },
+                    10,
+                    modifiers,
+                    platform,
+                ),
+                _ => None,
+            };
+            if let Some((id, value)) = selection_move {
+                let action_id = self.tree.node(id).and_then(|node| match &node.kind {
+                    crate::view::ViewKind::SelectionItem { action_id, .. } => {
+                        Some(action_id.clone())
+                    }
+                    crate::view::ViewKind::Button {
+                        action_id: Some(action_id),
+                        ..
+                    } => Some(action_id.clone()),
+                    _ => None,
+                });
+                if let Some(action_id) = action_id {
+                    self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                        target: id,
+                        action_id,
+                        value: Some(value),
+                    });
+                    self.renderer.invalidate_paint_cache();
+                    self.rebuild()?;
+                    return Ok(true);
+                }
+            }
+        }
         if !self.renderer.focused_text_editable()
             && self.app.has_global_shortcuts()
             && self.app.on_shortcut(key, modifiers)
@@ -1235,7 +1303,7 @@ impl<A: App> UiTestHarness<A> {
         Ok(Some(id))
     }
 
-    fn rebuild(&mut self) -> Result<(), UiTestError> {
+    pub(crate) fn rebuild(&mut self) -> Result<(), UiTestError> {
         // Language-driven apps own their whole tree through the shared-view
         // contract; prefer it so headless measurement matches the native
         // window runtime exactly.

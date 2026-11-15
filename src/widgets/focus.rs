@@ -1,5 +1,9 @@
 use super::*;
 
+/// One row slot in a selection group: the rendered node id, its identity, and
+/// the group key + row key used for chain dispatch.
+pub(crate) type SelectionKeyboardTarget = (ViewId, crate::view::NodePath, String, String);
+
 impl WidgetRenderer {
     pub fn set_focus_at(&mut self, x: f64, y: f64) -> bool {
         self.keyboard_drag = None;
@@ -356,18 +360,27 @@ impl WidgetRenderer {
         true
     }
 
-    /// Moves keyboard focus between visible items in the same selection group.
-    /// This gives Tree rows and selectable Table rows predictable Up/Down
-    /// behavior while leaving text editing and dropdown navigation untouched.
-    pub fn move_focused_selection(
+    /// Shared tail for selection-focused keyboard chains: install focus on the
+    /// target and emit the host-owned selection request for that target.
+    fn apply_selection_focus_target(
         &mut self,
-        direction: i32,
+        target: SelectionKeyboardTarget,
         modifiers: KeyModifiers,
         platform: crate::platform::DesktopPlatform,
     ) -> Option<(ViewId, crate::event::ActionValue)> {
-        if direction == 0 {
-            return None;
-        }
+        let (id, identity, group, key) = target;
+        self.focused_text_field = None;
+        self.focused_button = Some(identity.clone());
+        self.focused_slider = None;
+        self.focused_timeline = None;
+        self.focused_split_pane = None;
+        self.focused_drag_source = None;
+        self.ensure_focus_visible(&identity);
+        self.invalidate_paint_cache();
+        self.selection_action_for_data(id, group, key, modifiers, platform)
+    }
+
+    fn selection_targets_in_current_group(&self) -> Option<(Vec<SelectionKeyboardTarget>, usize)> {
         let current_identity = self
             .focused_text_field
             .as_ref()
@@ -420,21 +433,77 @@ impl WidgetRenderer {
         let index = targets
             .iter()
             .position(|(_, identity, _, _)| identity == &current_identity)?;
+        Some((targets, index))
+    }
+
+    /// Moves keyboard focus between visible items in the same selection group.
+    /// This gives Tree rows and selectable Table rows predictable Up/Down
+    /// behavior while leaving text editing and dropdown navigation untouched.
+    pub fn move_focused_selection(
+        &mut self,
+        direction: i32,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> Option<(ViewId, crate::event::ActionValue)> {
+        if direction == 0 {
+            return None;
+        }
+        let (targets, index) = self.selection_targets_in_current_group()?;
         let next_index = if direction < 0 {
             index.checked_sub(1)?
         } else {
             index.checked_add(1).filter(|next| *next < targets.len())?
         };
-        let (id, identity, group, key) = targets.get(next_index)?.clone();
-        self.focused_text_field = None;
-        self.focused_button = Some(identity.clone());
-        self.focused_slider = None;
-        self.focused_timeline = None;
-        self.focused_split_pane = None;
-        self.focused_drag_source = None;
-        self.ensure_focus_visible(&identity);
-        self.invalidate_paint_cache();
-        self.selection_action_for_data(id, group, key, modifiers, platform)
+        let target = targets.get(next_index)?.clone();
+        self.apply_selection_focus_target(target, modifiers, platform)
+    }
+
+    /// Moves keyboard focus by multiple rows in the same selection group
+    /// (PageUp/PageDown). Stops at the first/last row instead of wrapping.
+    pub fn move_focused_selection_by(
+        &mut self,
+        direction: i32,
+        count: usize,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> Option<(ViewId, crate::event::ActionValue)> {
+        if direction == 0 || count == 0 {
+            return None;
+        }
+        let (targets, index) = self.selection_targets_in_current_group()?;
+        let next_index = if direction < 0 {
+            index.saturating_sub(count)
+        } else {
+            index
+                .saturating_add(count)
+                .min(targets.len().saturating_sub(1))
+        };
+        if next_index == index {
+            return None;
+        }
+        let target = targets.get(next_index)?.clone();
+        self.apply_selection_focus_target(target, modifiers, platform)
+    }
+
+    /// Jumps keyboard focus to the first or last item in the current
+    /// selection group (Home/End) and returns the host-owned selection request.
+    pub fn move_focused_selection_to_edge(
+        &mut self,
+        reverse: bool,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> Option<(ViewId, crate::event::ActionValue)> {
+        let (targets, index) = self.selection_targets_in_current_group()?;
+        let next_index = if reverse {
+            0
+        } else {
+            targets.len().saturating_sub(1)
+        };
+        if next_index == index {
+            return None;
+        }
+        let target = targets.get(next_index)?.clone();
+        self.apply_selection_focus_target(target, modifiers, platform)
     }
 
     /// Scrolls the next virtualized selection row into the mounted range when

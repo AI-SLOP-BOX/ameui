@@ -149,6 +149,14 @@ impl WidgetRenderer {
                 )?;
                 self.select_bounds.get(index).map(|select| select.id)
             })
+            .or_else(|| {
+                // Selectable rows (Table/Tree/ForEach) register in selection
+                // bounds; keyboard activation resolves through them too.
+                self.selection_bounds
+                    .iter()
+                    .find(|bounds| bounds.identity == *identity)
+                    .map(|bounds| bounds.id)
+            })
     }
 
     pub fn select_to(&mut self, x: f64) -> bool {

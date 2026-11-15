@@ -5447,3 +5447,203 @@ fn declared_reading_order_reorders_accessibility_siblings() {
         "ordered children precede unordered siblings; unordered keep document order"
     );
 }
+
+#[test]
+fn business_list_keyboard_chain_home_end_and_page_moves_cover_selection_group() {
+    let tree = View::VStack(
+        (0..12)
+            .map(|index| {
+                View::selection_item(
+                    View::Text(format!("Row {index}")),
+                    "jobs",
+                    format!("{index:02}"),
+                    "jobs.select",
+                    false,
+                )
+            })
+            .collect::<Vec<_>>(),
+    )
+    .build()
+    .expect("selection rows build")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 720,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("rows draw");
+    assert_eq!(renderer.focus_order.len(), 12);
+    assert!(renderer.move_focus(false));
+    assert_eq!(
+        Some(tree.root.children[0].identity.clone()),
+        renderer.focused_identity_path().cloned()
+    );
+
+    // PageDown jumps ten rows; clamps at the last row.
+    let (target, value) = renderer
+        .move_focused_selection_by(
+            1,
+            10,
+            KeyModifiers::default(),
+            crate::platform::DesktopPlatform::MacOs,
+        )
+        .expect("PageDown move succeeds");
+    assert_eq!(target, tree.root.children[10].id);
+    assert!(matches!(value, crate::event::ActionValue::Selection { key, .. } if key == "10"));
+    let (target, _) = renderer
+        .move_focused_selection_by(
+            1,
+            10,
+            KeyModifiers::default(),
+            crate::platform::DesktopPlatform::MacOs,
+        )
+        .expect("PageDown clamps to the last row");
+    assert_eq!(target, tree.root.children[11].id);
+    assert!(
+        renderer
+            .move_focused_selection_by(
+                1,
+                10,
+                KeyModifiers::default(),
+                crate::platform::DesktopPlatform::MacOs
+            )
+            .is_none(),
+        "PageDown at the last row must not re-emit"
+    );
+
+    // Home -> first row.
+    let (target, _) = renderer
+        .move_focused_selection_to_edge(
+            true,
+            KeyModifiers::default(),
+            crate::platform::DesktopPlatform::MacOs,
+        )
+        .expect("Home focuses the first row");
+    assert_eq!(target, tree.root.children[0].id);
+    assert!(
+        renderer
+            .move_focused_selection_to_edge(
+                true,
+                KeyModifiers::default(),
+                crate::platform::DesktopPlatform::MacOs
+            )
+            .is_none(),
+        "Home at the first row must not re-emit"
+    );
+
+    // End -> last row, even from midway.
+    assert!(renderer.move_focus(false));
+    assert!(renderer.move_focus(false));
+    let (target, value) = renderer
+        .move_focused_selection_to_edge(
+            false,
+            KeyModifiers::default(),
+            crate::platform::DesktopPlatform::MacOs,
+        )
+        .expect("End focuses the last row");
+    assert_eq!(target, tree.root.children[11].id);
+    assert!(matches!(value, crate::event::ActionValue::Selection { key, .. } if key == "11"));
+
+    // PageUp jumps ten rows upward, clamped at the first row.
+    let (target, _) = renderer
+        .move_focused_selection_by(
+            -1,
+            10,
+            KeyModifiers::default(),
+            crate::platform::DesktopPlatform::MacOs,
+        )
+        .expect("PageUp moves ten rows");
+    assert_eq!(target, tree.root.children[1].id);
+}
+
+#[test]
+fn business_list_keyboard_chain_does_not_cross_selection_groups() {
+    let tree = View::VStack(vec![
+        View::selection_item(
+            View::Text("A".to_owned()),
+            "files",
+            "a",
+            "files.select",
+            false,
+        ),
+        View::selection_item(
+            View::Text("Other".to_owned()),
+            "other",
+            "x",
+            "other.select",
+            false,
+        ),
+        View::selection_item(
+            View::Text("B".to_owned()),
+            "files",
+            "b",
+            "files.select",
+            false,
+        ),
+    ])
+    .build()
+    .expect("tree builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 320,
+                height: 200,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("rows draw");
+    assert!(renderer.move_focus(false));
+    assert_eq!(
+        Some(tree.root.children[0].identity.clone()),
+        renderer.focused_identity_path().cloned()
+    );
+    // PageDown must skip the `other` row and land on the next row in `files`.
+    let (target, value) = renderer
+        .move_focused_selection_by(
+            1,
+            10,
+            KeyModifiers::default(),
+            crate::platform::DesktopPlatform::MacOs,
+        )
+        .expect("PageDown skips other groups");
+    assert_eq!(target, tree.root.children[2].id);
+    assert!(matches!(value, crate::event::ActionValue::Selection { key, .. } if key == "b"));
+
+    // Reset focus to the first jobs row then Home/End stay within `files`.
+    assert_eq!(
+        renderer
+            .move_focused_selection_to_edge(
+                true,
+                KeyModifiers::default(),
+                crate::platform::DesktopPlatform::MacOs
+            )
+            .map(|(t, _)| t),
+        Some(tree.root.children[0].id)
+    );
+    let (target, _) = renderer
+        .move_focused_selection_to_edge(
+            false,
+            KeyModifiers::default(),
+            crate::platform::DesktopPlatform::MacOs,
+        )
+        .expect("End lands on last files row");
+    assert_eq!(target, tree.root.children[2].id);
+}

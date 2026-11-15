@@ -92,7 +92,13 @@ impl<A: App> AmeApplication<A> {
                 && !self.widgets.has_text_focus()
                 && matches!(key.as_str(), "Named(Home)" | "Named(End)") =>
             {
-                if let Some((id, time)) = self
+                if let Some((target, value)) = self.widgets.move_focused_selection_to_edge(
+                    key == "Named(Home)",
+                    *modifiers,
+                    crate::platform::DesktopPlatform::current(),
+                ) {
+                    self.notify_selection_action(target, value);
+                } else if let Some((id, time)) = self
                     .widgets
                     .seek_focused_timeline(&mut self.view_state, key == "Named(Home)")
                 {
@@ -100,6 +106,24 @@ impl<A: App> AmeApplication<A> {
                     if let Some(window) = &self.window {
                         window.request_redraw();
                     }
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } if !self.ime_composing
+                && !self.widgets.has_text_focus()
+                && matches!(key.as_str(), "Named(PageUp)" | "Named(PageDown)") =>
+            {
+                if let Some((target, value)) = self.widgets.move_focused_selection_by(
+                    if key == "Named(PageUp)" { -1 } else { 1 },
+                    10,
+                    *modifiers,
+                    crate::platform::DesktopPlatform::current(),
+                ) {
+                    self.notify_selection_action(target, value);
                 }
             }
             AmeEvent::Key {

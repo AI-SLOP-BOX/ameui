@@ -510,6 +510,13 @@ can opt into key bindings through `App::on_shortcut`.
   exactly once per pause burst; use `take_now` to flush regardless of quiet
   window. The `.ame` runtime intentionally does not defer actions across the
   binding; the host owns the expensive work.
+- Selection groups (Table rows, Tree rows, `ForEach` rows with `.select()` behaviour) form a
+  keyboard chain on the desktop app: `Tab` enters/leaves the chain, `Up`/`Down` move focus,
+  `Home`/`End` jump to the first/last row in the same group, `PageUp`/`PageDown` move ten rows
+  preserving the group (clamped at edges), `Enter` activates the focused row's `select_action`,
+  and `Shift+Arrow` extends the selection range where the widget supports ranges. The same keys
+  are wired through `UiTestHarness::tab` / `press_key`, so `amec measure` assertions prove the
+  chain the real pump dispatches.
 - `TextField(binding, placeholder, action: changed, invalid: has_error)` requires a `String` app
   binding or a scalar String field inside `ForEach`; `Checkbox(label, binding,
   action: changed)` accepts a Bool app binding or row field. Add `mixed: some_selected`
