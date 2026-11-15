@@ -10,7 +10,7 @@ import (
 )
 
 func TestClientRoundTrip(t *testing.T) {
-	initial := json.RawMessage(`{"version":69,"root":{"id":0,"identity":{"segments":[]},"kind":{"type":"text","value":"Go host"},"children":[]}}`)
+	initial := json.RawMessage(`{"version":72,"root":{"id":0,"identity":{"segments":[]},"kind":{"type":"text","value":"Go host"},"children":[]}}`)
 	old := os.Getenv("AME_HOST_HELPER")
 	_ = os.Setenv("AME_HOST_HELPER", "1")
 	defer os.Setenv("AME_HOST_HELPER", old)
@@ -71,7 +71,7 @@ func TestHostHelperProcess(t *testing.T) {
 	if !programMode && !input.Scan() {
 		os.Exit(3)
 	}
-	fmt.Println(`{"type":"ready","protocol_version":9,"tree_version":69}`)
+	fmt.Println(`{"type":"ready","protocol_version":9,"tree_version":72}`)
 	fmt.Println(`{"type":"headless_frame","theme":"light"}`)
 	for input.Scan() {
 		if programMode && strings.Contains(input.Text(), `"type":"set_binding"`) {

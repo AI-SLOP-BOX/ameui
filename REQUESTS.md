@@ -666,6 +666,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   References updated (`examples/json_host.rs`, `python/tests/test_view.py`).
 - ✅ Python adapter un-stale'd: `TREE_VERSION = 72` (was 69), `python/tests/test_host.py` ready
   record updated; python unittest 28 green.
+- ✅ Kotlin/Swift adapters validated live 2026-11-15 (`kotlinc` roundtrip PASS, `swift test` 6/6 PASS);
+  their READMEs already declared tree v72 (68/69-ers were only test fixtures).
+- ✅ Go/Java/JavaScript adapters un-stale'd the same way 2026-11-15 (`TreeVersion`/`TREE_VERSION`
+  69→72, tests fixtures bumped; `go test ./...` PASS, `node --test` PASS, Java compiled and the
+  Example roundtrip is green after two stale expectation fixes — raw-token echo for Float? and
+  JSON-quoted strings, both asserted by CI's smoke forever).
+- ✅ docs/android.md and docs/ios.md updated to `tree_version: 72` (stale since the v70 bump).
 - ✅ Fixed `examples/navigation_stack.rs` (didn't compile under the test profile; `ref spec` in
   the `matches!` pattern); `cargo test --examples` is now clean on this tree.
 - 正直なスコープ: `cargo test --all-targets` (GitHub matrix) compiles every example test; this

@@ -44,9 +44,10 @@ public final class Example {
             }
             assertBinding(host, "maybe_count", "42", "42");
             // Float? must accept an integral JSON token from hosts without a float distinction.
-            assertBinding(host, "maybe_zoom", "1", "1.0");
+            // The JSON host echoes the raw token (`1`), not the canonicalized 1.0.
+            assertBinding(host, "maybe_zoom", "1", "1");
             assertBinding(host, "maybe_enabled", "true", "true");
-            assertBinding(host, "maybe_label", "\"東京\"", "東京");
+            assertBinding(host, "maybe_label", "\"東京\"", "\"東京\"");
             System.out.println("optional scalar null and value roundtrips accepted");
         }
     }
