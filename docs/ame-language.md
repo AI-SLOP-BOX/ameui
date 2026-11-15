@@ -844,6 +844,11 @@ can opt into key bindings through `App::on_shortcut`.
   returns to the end; hosts can jump to the latest content by changing `request`.
   `Table(rows, key: id, ..., depth: depth, has_children: has_children, expanded: expanded, fold_action: toggle_row)`
   renders the same flat preorder `List<Record>` with fold/collapse disclosure in the
+  The usual "expand all / collapse all" pattern is now first-class for hosts:
+  a `host_action` (e.g. `expand_all`) calling `AmeRuntime::set_expansion(binding, true)`
+  flips every row's `expanded` Bool in the foldable collection in one call and
+  invalidates the tree cache. The iOS/Android/Python adapters route the same
+  call through `sendCommand` with `set_expansion`.
   first column. Rust hosts flipping a tree wholesale call `AmeRuntime::set_expansion(binding, expanded)`
   to toggle every row's `expanded` Bool at once. Each row's first cell is indented by `depth * 16`; rows with
   `has_children = true` paint a disclosure button (powered by the same Button +
