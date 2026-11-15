@@ -654,6 +654,33 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   widget (previously compiled, unreachable) must rename it. Built-in keywords shadow user components
   by dispatch order, which is the documented behavior.
 
+## 2026-11-15 追加：AccessKit wiring — live regions + aria-invalid
+
+- ✅ `append_accessibility_nodes` now wires `view.accessibility.live` into the AccessKit node:
+  declared `live: off|polite|assertive` wins; plain rows with declared role `Status` keep the
+  documented polite default (previously nothing read `AccessibilityProperties::live`).
+- ✅ TextField with `invalid: true` → AccessKit `aria-invalid` (`Invalid::True`).
+- ✅ Live test `widgets::tests::accessibility_tree_wires_live_regions_and_invalid_field_semantics`.
+
+## 2026-11-15 追加：.ame `Breadcrumb` — accessible breadcrumb trail in the language
+
+- ✅ New `.ame` widget `Breadcrumb(action: <action>) { Item("label", [target: "route"]) ... }`
+  lowers to the Rust `ame_ui::view::Breadcrumb` helper (no new ViewKind; no schema change).
+  Every item except the last becomes a small secondary ghost button dispatching the named action
+  with the item's `target` as the action value; the last item renders as plain text (current page).
+- ✅ Parser validates: 1–32 items, labels 1–128 chars, target required on all but the last.
+- ✅ Builtin-name collision rule extended: `Breadcrumb` is now a reserved built-in widget keyword.
+- ✅ Unit tests + example `examples/breadcrumb.ame`.
+
+## 2026-11-15 追加：Documented `.ame` `Async(status)` (declarative Future/Stream display)
+
+- ✅ The REQ-049〜057 "宣言的Future/Stream表示" work was implemented earlier (2026-11-10):
+  `Async(status) { loading / error / cancelled / timeout / content }` — but never documented.
+  Added to `docs/ame-language.md`; `amec check` on `examples/task_search.ame` remains green.
+- 正直なスコープ: docs-only commit; task status bindings (`loading`/`content`/`timeout`/
+  `cancelled`/`error`) remain what the host writes; streams reuse the same String status +
+  Float? progress + String? result bindings.
+
 ## 2026-11-15 追加：Backup paint verification + Table fold × horizontal_scroll
 
 - ✅ `amec measure examples/backup_history_runtime.ame --bindings 'backups=[…]' --snapshot out.png` —

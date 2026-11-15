@@ -774,6 +774,16 @@ can opt into key bindings through `App::on_shortcut`.
   host wiring required to see them). Headless hosts can call `runtime.drain_toasts()`
   themselves to consume proposals explicitly. Omitting `on_success` or `on_failure` keeps
   the silent arm silent.
+  `Async(status) { loading: ..., error: ..., cancelled: ..., timeout: ..., content: ... }`
+  renders declarative async boundaries for host-owned asynchronous work. `status` must
+  be a `String` binding the host drives (usually via `AmeRuntime::bind_task_status`, which
+  maps queued/running/cancelling → `loading`, success → `content`, timeout → `timeout`,
+  cancellation → `cancelled`, and failure/panic → `error`). `loading:` and `content:` are
+  required; `error:`, `cancelled:`, and `timeout:` are optional (defaults fall back to
+  `content:`). The compiler requires those branches to be present; the host decides what
+  values it writes. See [`examples/task_search.ame`](../examples/task_search.ame) for the
+  complete host-tracked pattern (`bind_task_status` + `bind_task_result` from a
+  `TaskManager` worker).
   `SplitPane(Horizontal, inspector_ratio, action: inspector_resized) { ... }.animate(duration_ms: 250, easing: ease_out)``SplitPane(Horizontal, inspector_ratio, action: inspector_resized) { ... }.animate(duration_ms: 250, easing: ease_out)`
   takes exactly two children and a Float binding in the range 0.05–0.95. Drag
   the divider to emit the new numeric ratio; the host accepts it by updating
