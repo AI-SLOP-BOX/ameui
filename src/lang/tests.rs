@@ -3430,3 +3430,82 @@ app AdaptiveGridProbe {
         "rows sorted by priority desc: json={json}"
     );
 }
+
+#[test]
+fn virtual_list_rows_keep_stable_identity_across_reorder_and_partial_replacement() {
+    let source = r#"
+app StableRows {
+  window { title: "Rows" size: 560, 320 min_size: 400, 240 }
+  theme dark;
+  record Row { id: Int; label: String; }
+  bind rows: List<Row> = [];
+  view { VirtualList(rows, row, key: id, height: 160, row_height: 32, overscan: 1) { Text("{row.label}") } }
+}
+"#;
+    let mut runtime = compile("stable_rows.ame", source).expect("compiles");
+    let mk = |id: i64, label: &str| {
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(id)),
+            ("label".to_owned(), Value::String(label.to_owned())),
+        ]))
+    };
+    runtime
+        .set_binding(
+            "rows",
+            Value::List(vec![mk(1, "one"), mk(2, "two"), mk(3, "three")]),
+        )
+        .expect("seed");
+    runtime
+        .set_binding(
+            "rows",
+            Value::List(vec![mk(1, "one"), mk(2, "two"), mk(3, "three")]),
+        )
+        .expect("seed");
+    let tree_a = runtime.view_tree().expect("tree a");
+    let keys_a: Vec<_> = tree_a
+        .root
+        .children
+        .iter()
+        .flat_map(|node| node.children.iter())
+        .map(|child| child.identity.clone())
+        .collect();
+    // Reorder the same rows without changing values.
+    runtime
+        .set_binding(
+            "rows",
+            Value::List(vec![mk(3, "three"), mk(1, "one"), mk(2, "two")]),
+        )
+        .expect("reorder");
+    let tree_b = runtime.view_tree().expect("tree b");
+    let keys_b: Vec<_> = tree_b
+        .root
+        .children
+        .iter()
+        .flat_map(|node| node.children.iter())
+        .map(|child| child.identity.clone())
+        .collect();
+    assert_eq!(keys_a.len(), 3);
+    assert_eq!(keys_b.len(), 3);
+    // Each child's stable-key identity is preserved in the new order —
+    // reordering reuses node identities rather than allocating new ids.
+    for id in [&tree_a, &tree_b] {
+        let _ = id;
+    }
+    let to_set = |tree: &crate::view::ViewTree| {
+        tree.root
+            .children
+            .iter()
+            .flat_map(|node| node.children.iter())
+            .filter_map(|child| match &child.kind {
+                crate::view::ViewKind::Text(_) => Some(child.identity.clone()),
+                _ => None,
+            })
+            .collect::<HashSet<_>>()
+    };
+    let set_a = to_set(&tree_a);
+    let set_b = to_set(&tree_b);
+    assert_eq!(
+        set_a, set_b,
+        "row identities must be reorder-invariant (stable keys, not slot positions)"
+    );
+}

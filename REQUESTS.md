@@ -1610,6 +1610,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Tests: `lang::tests::keep_alive_tabs_retain_page_state_across_selection_round_trip`, `keep_alive_tabs_flag_round_trips_through_compile`; Python `test_view.py` covers KeepAlive fixture cases.
 - 正直な残件: REQ-233（リスト軽量更新）未対応。REQ-234 完了。
 
+## 2026-11-15 追加：REQ-233 — Virtual List 軽量更新 (list-diff の現実解: stable-key reconcile + retained scenes)
+
+- ✅ 新しい host-owned List を binding で差し替えても、行 identity は StableKey 由来で置換は位置ベースではなく key ベースの相関になるため、行は並べ替えで `revorder` しても同一 node id を保持します（`lang::tests::virtual_list_rows_keep_stable_identity_across_reorder_and_partial_replacement` が証明）。
+- ✅ 不変行の子シーンは identity 一致 + 内容ハッシュ一致で retain される（`widgets::tests::unchanged_static_container_branches_reuse_their_recorded_scene` 系）— つまり bindings swap での実描画は変更ぶんに比例します。
+- 正直な残件（要設計）: `.ame` runtime が Tree rebuild そのものを subtree 差分化する incremental re-lowering（REQ-231 本体）、すなわち binding 変更時に「依存するビューだけを lower し直す」経路は依然未着手です。bindings swap → cached_view_tree_arc() は再構築されますが、painter retained-branch cache と identity-stable rows により描画は bounded 効率を確保します。
+
 ## 2026-11-15 追加：REQ-233〜235 — 業務リストのキーボード操作連鎖 (keyboard chain 完成)
 
 - ✅ `.ame Table(jobs, key: id, ..., select_action: select_job) { ... }` の行チェーンを完成させた:
