@@ -1,0 +1,48 @@
+// REQ-303 Grid/AdaptiveGrid side: the ForEach windowing surface composes
+// `where:` and `sort_by:` with the adaptive grid. Filtering and ordering
+// resolve over the full collection before windowing; the grid lays out only
+// the visible rows plus overscan.
+app AdaptiveGridSortedTasks {
+  window { title: "Adaptive grid sorted tasks" size: 900, 560 min_size: 560, 360 }
+  theme light;
+
+  record Task {
+    id: Int;
+    title: String;
+    done: Bool;
+    priority: Int;
+  }
+
+  bind tasks: List<Task> = [
+    { id: 1, title: "Write the spec",  done: false, priority: 3 },
+    { id: 2, title: "Build the spike", done: true,  priority: 2 },
+    { id: 3, title: "Review PRs",      done: false, priority: 1 },
+    { id: 4, title: "Ship the release",done: false, priority: 4 },
+    { id: 5, title: "Audit docs",      done: true,  priority: 5 }
+  ];
+
+  view {
+    Padding(16) {
+      VStack(spacing: 10) {
+        Title("Open tasks by priority")
+        Caption("where: !task.done, sort_by: priority, descending, adaptive grid")
+        ForEach(tasks, task, key: id,
+                where: !task.done,
+                sort_by: priority,
+                sort_order: descending,
+                height: 420,
+                row_height: 96,
+                overscan: 1,
+                min_item_width: 260,
+                max_columns: 3) {
+          Card {
+            VStack(spacing: 2) {
+              Text("{task.title}")
+              Caption("priority={task.priority}")
+            }
+          }
+        }
+      }
+    }
+  }
+}

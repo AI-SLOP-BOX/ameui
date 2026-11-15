@@ -3376,3 +3376,57 @@ app KeepAliveFlagProbe {
         "lowering must emit KeepAlive for keep_alive: true"
     );
 }
+
+#[test]
+fn adaptive_grid_foreach_with_where_and_sort_by_renders_only_matching_rows_in_order() {
+    let source = r#"
+app AdaptiveGridProbe {
+  window { title: "Probe" size: 900, 560 min_size: 480, 320 }
+  theme dark;
+  record Task { id: Int; title: String; done: Bool; priority: Int; }
+  bind tasks: List<Task> = [];
+  view {
+    ForEach(tasks, task, key: id, where: !task.done, sort_by: priority, sort_order: descending, height: 400, row_height: 80, overscan: 1, min_item_width: 200, max_columns: 3) {
+      Text("{task.title}")
+    }
+  }
+}
+"#;
+    let mut runtime = compile("adaptive_grid_probe.ame", source).expect("compiles");
+    let mk = |id: i64, title: &str, done: bool, priority: i64| {
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(id)),
+            ("title".to_owned(), Value::String(title.to_owned())),
+            ("done".to_owned(), Value::Bool(done)),
+            ("priority".to_owned(), Value::Int(priority)),
+        ]))
+    };
+    runtime
+        .set_binding(
+            "tasks",
+            Value::List(vec![
+                mk(1, "Ship", false, 5),
+                mk(2, "Done B", true, 4),
+                mk(3, "Spike", false, 4),
+                mk(4, "Spec", false, 3),
+                mk(5, "Audit", true, 1),
+            ]),
+        )
+        .expect("tasks bind");
+    let json = serde_json::to_string(&runtime.view_tree().expect("tree builds")).unwrap();
+    // done rows filtered out; remaining sorted by priority desc: Ship(5), Spike(4), Spec(3).
+    assert!(json.contains("Ship"), "Ship present");
+    assert!(
+        json.contains("Spike") && json.contains("Spec"),
+        "both visible present"
+    );
+    assert!(!json.contains("Done B"), "done row filtered out");
+    assert!(!json.contains("Audit"), "done row filtered out");
+    let ship = json.find("Ship").expect("Ship present");
+    let spike = json.find("Spike").expect("Spike present");
+    let spec = json.find("Spec").expect("Spec present");
+    assert!(
+        ship < spike && spike < spec,
+        "rows sorted by priority desc: json={json}"
+    );
+}

@@ -1414,6 +1414,11 @@ can opt into key bindings through `App::on_shortcut`.
   `min_item_width` or grow past the optional `max_item_width`. Children keep
   stable identities across reflow. Use the headless measurement report
   (`adaptive_grid`) to assert the resolved columns and item width in tests.
+  The same windowing options compose with `where:`/`sort_by:`/`sort_order:`: a
+  `ForEach(..., where: ..., sort_by: ..., height: ..., row_height: ..., overscan: ...,
+  min_item_width: ..., max_columns: ...)` cell applies the filter and sort to the full
+  collection before windowing, then lays out the visible rows in the adaptive grid —
+  see `examples/adaptive_grid_sorted_tasks.ame`.
 - `GridSpan(columns: 2, rows: 1) { ... }` spans tracks and keeps automatic
   row-major placement. Add `column: 2, row: 3` before the span fields to place
   the item at explicit 1-based grid lines. Column positions/spans are limited

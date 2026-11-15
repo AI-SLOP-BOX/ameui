@@ -1578,6 +1578,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   three rows each framed to a declared natural width measures exactly those widths in absolute-index order
   through the real draw pipeline (layout → `finalize_responsive_branches` measurement → cached map).
 
+## 2026-11-15 追加：REQ-303 — AdaptiveGrid applies sort + filter on the ForEach windowing surface
+
+- ✅ `ForEach(..., where: ..., sort_by: priority, sort_order: descending, height: ..., row_height: ..., overscan: ..., min_item_width: ..., max_columns: ...)` — the same filter/sort contract as fixed rows, now exposed in the adaptive-grid case. Filtering and ordering resolve over the full collection; only visible rows + overscan ever reach the layout.
+- ✅ `examples/adaptive_grid_sorted_tasks.ame` — open tasks sorted by priority, adaptive 3-column grid (`amec check` green).
+- ✅ Test `lang::tests::adaptive_grid_foreach_with_where_and_sort_by_renders_only_matching_rows_in_order` validates filter exclusion + ordering + adaptive-grid windowing.
+- 正直な残件: `Table` の `sort_action` + `sort_field` の host-driven column sort remains the non-virtualized path; the column-sort bindings are wired but tapping header does not pipeline into the adaptive grid nor the virtualized path — it requires host acceptance loop.
+
 ## 2026-11-15 追加：REQ-303 — VirtualList / HorizontalVirtualList gains `where:` / `sort_by:` / `sort_order:`
 
 - ✅ `.ame` grammar: `VirtualList(entries, entry, key: id, ..., where: !entry.done, sort_by: label, sort_order: descending)` parses and lowers the same way as `ForEach(where: ..., sort_by: ...)` — same `foreach_selection` path, same sorted/filtered indices, same duplicate-key diagnostic, same overscan windowing.
