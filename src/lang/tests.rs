@@ -3203,3 +3203,108 @@ app BusinessTable {
         Some("select_job")
     );
 }
+
+#[test]
+fn async_boundary_selects_each_declared_branch_from_the_status_binding() {
+    let source = r#"
+app StreamFeed {
+  window { title: "Probe" size: 480, 320 min_size: 320, 200 }
+  theme dark;
+  record Entry { id: Int; text: String; }
+  bind status: String = "loading";
+  bind error: String = "boom";
+  bind entries: List<Entry> = [];
+  view {
+    Async(status) {
+      loading: Text("Subscribing…")
+      error: Text(error)
+      cancelled: Text("cancelled branch")
+      timeout: Text("timeout branch")
+      content: VirtualList(entries, entry, key: id, height: 100, row_height: 32, overscan: 1) {
+        Text("{entry.text}")
+      }
+    }
+  }
+}
+"#;
+    let mut runtime = compile("stream_feed.ame", source).expect("compiles");
+    // loading
+    assert!(
+        serde_json::to_string(&runtime.view_tree().expect("builds"))
+            .unwrap()
+            .contains("Subscribing…")
+    );
+    // error
+    runtime
+        .set_binding("status", Value::String("error".to_owned()))
+        .expect("status bind");
+    assert!(
+        serde_json::to_string(&runtime.view_tree().expect("builds"))
+            .unwrap()
+            .contains("boom")
+    );
+    // cancelled
+    runtime
+        .set_binding("status", Value::String("cancelled".to_owned()))
+        .expect("status bind");
+    assert!(
+        serde_json::to_string(&runtime.view_tree().expect("builds"))
+            .unwrap()
+            .contains("cancelled branch")
+    );
+    // timeout
+    runtime
+        .set_binding("status", Value::String("timeout".to_owned()))
+        .expect("status bind");
+    assert!(
+        serde_json::to_string(&runtime.view_tree().expect("builds"))
+            .unwrap()
+            .contains("timeout branch")
+    );
+    // content — feed grows one entry at a time; the virtual list rebuilds.
+    runtime
+        .set_binding("status", Value::String("content".to_owned()))
+        .expect("status bind");
+    let entry = |id: i64, text: &str| {
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(id)),
+            ("text".to_owned(), Value::String(text.to_owned())),
+        ]))
+    };
+    runtime
+        .set_binding(
+            "entries",
+            Value::List(vec![entry(1, "event-a"), entry(2, "event-b")]),
+        )
+        .expect("entries bind");
+    let json = serde_json::to_string(&runtime.view_tree().expect("builds")).unwrap();
+    assert!(json.contains("event-a"));
+    assert!(json.contains("event-b"));
+}
+
+#[test]
+fn stream_feed_example_compiles_and_renders_the_host_fed_feed() {
+    let source = include_str!("../../examples/stream_feed.ame");
+    let runtime = compile("stream_feed.ame", source).expect("example compiles");
+    let entries: Vec<Value> = vec![
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(7)),
+            ("text".to_owned(), Value::String("build started".to_owned())),
+        ])),
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(8)),
+            ("text".to_owned(), Value::String("lint passed".to_owned())),
+        ])),
+    ];
+    let mut runtime = runtime;
+    runtime
+        .set_binding("status", Value::String("content".to_owned()))
+        .expect("status binds");
+    runtime
+        .set_binding("entries", Value::List(entries))
+        .expect("entries bind");
+    let json = serde_json::to_string(&runtime.view_tree().expect("tree builds")).unwrap();
+    assert!(json.contains("build started"));
+    assert!(json.contains("lint passed"));
+    assert!(!json.contains("Subscribing…"));
+}

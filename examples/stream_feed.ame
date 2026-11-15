@@ -1,0 +1,48 @@
+// REQ-049 residual — declarative Future/Stream display.
+// `Async(status)` selects the loading/error/cancelled/timeout/content branch
+// from a host-owned status binding; the content branch renders a host-fed
+// stream through a virtualized feed. The host swaps `entries` as events arrive.
+app StreamFeed {
+  window {
+    title: "Stream feed"
+    size: 760, 520
+    min_size: 480, 320
+  }
+  theme dark;
+
+  record Entry {
+    id: Int;
+    text: String;
+  }
+
+  bind status: String = "loading";
+  bind error: String = "";
+  bind query: String = "";
+  bind entries: List<Entry> = [];
+
+  view {
+    Card {
+      Padding(16) {
+        VStack(spacing: 12) {
+          Title("Event stream")
+          TextField(query, "Search", action: noop)
+          Async(status) {
+            loading: VStack(spacing: 8) {
+              Text("Subscribing…")
+              Caption("the feed is connecting")
+            }
+            error: Text(error)
+            cancelled: Text("Stream cancelled")
+            timeout: Text("Stream timed out")
+            content: VStack(spacing: 4) {
+              VirtualList(entries, entry, key: id, height: 360, row_height: 32, overscan: 2) {
+                Text("{entry.text}")
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  action noop;
+}

@@ -820,6 +820,12 @@ can opt into key bindings through `App::on_shortcut`.
   values it writes. See [`examples/task_search.ame`](../examples/task_search.ame) for the
   complete host-tracked pattern (`bind_task_status` + `bind_task_result` from a
   `TaskManager` worker).
+  The declarative Future/Stream pattern pairs `Async(status)` (branch selection) with a
+  bound list for streams: the host feeds `List<Record>` into a `VirtualList(...)`, and
+  `Async(status)` picks loading/error/cancelled/timeout/content. There is intentionally
+  no dedicated `.ame` stream keyword — a host-driven binding plus `Async(status) { ... }`
+  covers the same contract while keeping the wire surface small. See
+  [`examples/stream_feed.ame`](../examples/stream_feed.ame).
   `SplitPane(Horizontal, inspector_ratio, action: inspector_resized) { ... }.animate(duration_ms: 250, easing: ease_out)``SplitPane(Horizontal, inspector_ratio, action: inspector_resized) { ... }.animate(duration_ms: 250, easing: ease_out)`
   takes exactly two children and a Float binding in the range 0.05–0.95. Drag
   the divider to emit the new numeric ratio; the host accepts it by updating

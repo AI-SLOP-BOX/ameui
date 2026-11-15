@@ -1586,6 +1586,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `examples/virtual_list_filters/virtual_list_sort_filter.ame` — compiles and shows filtered + sorted rows (alphabetical beta → gamma → zeta for the inline list); `lang::tests::virtual_list_where_and_sort_filter_apply_consistently_to_the_selected_indices` covers the contract with a runtime-driven binding swap.
 - ✅ Docs: `docs/ame-language.md` lists the three clauses explicitly and points at the example and the test.
 
+## 2026-11-15 追加：REQ-049 residual — 宣言的 Future/Stream 表示（Async boundary + feed パターン）
+
+- ✅ `Async(status) { loading: ..., error: ..., cancelled: ..., timeout: ..., content: ... }` は既存のまま Future 表示をカバー。束縛駆動の分岐選択を lowering レベル end-to-end test で pin:
+  `lang::tests::async_boundary_selects_each_declared_branch_from_the_status_binding`（loading/error/cancelled/timeout/content を順に選択）、
+  `lang::tests::stream_feed_example_compiles_and_renders_the_host_fed_feed`（host-fed feed が VirtualList に流れ込む端到端）。
+- ✅ `examples/stream_feed.ame` — 実例（host-fed feed → `Async(status)` 分岐切替 → VirtualList に list binding で表示）。`amec check` green。
+- ✅ `docs/ame-language.md` に Future/Stream パターン（binding + Async）がワイヤ・バージョンを増やさず目的を満たすことを明記。専用キーワードは追加しない方針。
+
 ## 2026-11-15 追加：REQ-233〜235 — 業務リストのキーボード操作連鎖 (keyboard chain 完成)
 
 - ✅ `.ame Table(jobs, key: id, ..., select_action: select_job) { ... }` の行チェーンを完成させた:
