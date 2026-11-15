@@ -4,6 +4,38 @@ This is an implementation inventory for the single practical product target in
 [Ame UI 1.0](mvp-1.0.md). Earlier `mvp-0.x` documents record development
 snapshots; they are not separate product goals or a substitute finish line.
 
+## 1.0 Scope (A-10) — per-area classification
+
+The review asked to mark each area as **1.0 mandatory**, **post-1.0**, or **out-of-scope**, instead
+of every row reading as an equally-open obligation. Classification by the
+[1.0 Release Scope](#10-release-scope--commitments) tiers:
+
+| Area | Scope | What blocks 1.0 |
+| --- | --- | --- |
+| Reactive updates | **Mandatory** | Incremental dependency lowering (REQ-231/205) — a perf optimization, not a correctness blocker |
+| GPU and custom drawing | **Mandatory** for `Canvas` slots; **partial post-1.0** | Incremental scene submission (`REQ-205`); zero-copy textures stay post-1.0 |
+| Layout and resizing | **Mandatory** | Named placement + baseline alignment (open work, not a release blocker) |
+| Scrolling | **Mandatory** (clip, overscan, virtual lists); **post-1.0** for variable height rows; **excluded**: touch feel tuning | Device-tuned touch physics; scroll anchoring |
+| Text input and IME | **Mandatory** | Real OS/keyboard-layout integration testing, broader shortcut policy |
+| Headless UI testing | **Mandatory** | Visual-regression coverage |
+| Pointer and touch events | **Mandatory** core; host-agnostic file drops shipped | Native gesture feel, cross-window drags |
+| SVG and images | **Mandatory** | Nothing in-scope |
+| Styling and themes | **Mandatory** | General property transitions beyond opacity remain post-1.0 |
+| Advanced widgets | **Mandatory** | Variable-height lists excluded (post-1.0); cross-window drops post-1.0 |
+| OS integration | **Mandatory** (window loop, IME, clipboard, menus, tray, file drop, screen-reader) | AUR/publishing/AAB; Linux GTK menu attachment; safe-area autodetect host work |
+| Internationalization | **Mandatory** (catalog + fallback + plural) | RTL layout direction explicitly post-1.0; locale negotiation |
+| DSL and languages | **Mandatory** | Named multi-slot components deferred; full frontend conformance |
+| API compatibility | **Mandatory** | Frozen at pre-1.0; adapters v73 current |
+| Accessibility | **Mandatory** | Per-OS native screen-reader validation is the last open item (REQ-238 class) |
+| Performance | **Mandatory core**; **post-1.0** for dirty-region submission and hardware baselines | Quiet-machine end-to-end measurements |
+| Security and distribution | **Mandatory** | Release pipeline attestation exists for CI artifacts; public release needs an owner decision |
+
+Governing rule applied by this table: an area is **not** a blocker for shipping
+1.0 if every MUST it owns has shipped and has tests; anything explicitly listed
+post-1.0 or excluded is not promised to a 1.0 embedder. The sections below now
+read against this classification instead of treating all sixteen rows as equally
+open obligations.
+
 ## 1.0 Release Scope & Commitments
 
 To prevent scope creep and guarantee predictability across embedding applications (such as Kagari VFX and desktop tools), features are classified into three explicit tiers:
