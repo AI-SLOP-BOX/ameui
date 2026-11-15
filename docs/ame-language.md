@@ -1468,6 +1468,30 @@ can opt into key bindings through `App::on_shortcut`.
   C++ and Rust hosts can supply application services through the public runtime
   boundary.
 
+### Backup / version history primitives
+
+`ame_ui::backup::BackupHistory` is the framework ledger for snapshots and restore
+points: `BackupTrigger` (`manual` / `auto_save` / `scheduled` / `pre_restore`),
+`BackupState` (`pending` → `verifying` → `completed` / `failed`), bounded FIFO
+retention with a byte budget (in-flight entries are never evicted,
+`prune_to_budget` returns the evicted entries so hosts can reclaim their
+backing stores), and `latest_successful` for the restore target of last resort.
+Hosts usually drive it through the `App` trait:
+`AmeRuntime::record_backup` / `complete_backup` (optionally with
+`set_backup_failure_notify(true)` so failures propose an error toast), then
+`backup_history()` / `latest_backup()` / `backup_counts()` for the badge/rows.
+
+The recommended restore flow — a **pre-restore safety copy** — is
+ability-verified in [`examples/backup_restore_runtime.rs`](../examples/backup_restore_runtime.rs)
+(screen: `examples/backup_restore_runtime.ame`): the screen lists snapshots from
+host-owned rows (record + state), a row's `Restore` button dispatches the shared
+host action with the row key in the event path; the host resolves the key,
+takes a `pre-restore` snapshot (`Trigger::PreRestore`) of the target's current
+state, and only then performs its own restore. Completed-only restore targets,
+in-flight rows are rejected; failure proposal through `AmeEvent` opt-in.
+Rust tests (`cargo test --example backup_restore_runtime`) exercise the full
+flow, including through `App::on_event` with the real painted tree.
+
 ## Compiler pipeline
 
 `.ame` source -> lexer/parser -> typed Ame program -> stateful runtime -> shared

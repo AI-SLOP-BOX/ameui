@@ -654,6 +654,22 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   widget (previously compiled, unreachable) must rename it. Built-in keywords shadow user components
   by dispatch order, which is the documented behavior.
 
+## 2026-11-15 追加：Backup restore execution — `backup_restore_runtime` example
+
+- ✅ `examples/backup_restore_runtime.ame` + `.rs` — the restore-execution half of the
+  Backup / Version History 🟡 row (its paint side stays host-composition): the screen lists
+  backup snapshots as host-owned rows (label/trigger/bytes/state); each row's `Restore` button
+  dispatches a shared host action with the row key in the event's target path; the host resolves
+  the key, rejects non-completed / in-flight rows, takes a **pre-restore safety snapshot**
+  (`Trigger::PreRestore`), then performs its own restore.
+- ✅ `AmeRuntime::backup_history()` powers the screen; `examples/backup_history_runtime.ame`
+  records the creation path. end-to-end tests (4): full flow seeded via `record_backup` (completed /
+  in-flight / failed rejection) and through `App::on_event` with the real painted tree; the
+  pre-restore safety snapshot is asserted present in the ledger after restore.
+- 正直なスコープ: no schema bump, no dedicated paint pane — the dedicated pane is still
+  deliberately deferred; a restore `verifying` state is representable but not yet emitted by an
+  actual worker (host-owned by design).
+
 ## 2026-11-15 追加：Shared ViewTree validator gap + adapter currency sweep
 
 - ✅ `ViewKind::VirtualList` (vertical) had **no validation arm** in `validate_kind_details` —

@@ -1,0 +1,45 @@
+app BackupRestoreRuntime {
+  window {
+    title: "Backup restore (runtime-backed)"
+    size: 900, 560
+    min_size: 640, 380
+  }
+  theme dark;
+
+  record BackupRow {
+    id: Int;
+    label: String;
+    trigger: String;
+    size_bytes: Int;
+    state: String;
+  }
+
+  bind backups: List<BackupRow> = [];
+  bind result_note: String = "Select a completed backup to restore.";
+  bind restore_status: String = "idle";
+
+  action restore_entry;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Restore from backup")
+        Caption("The host drives ame_ui::backup::BackupHistory; a row's Restore button dispatches restore through the host action with the row key in its target path.")
+        ForEach(backups, entry, key: id) {
+          Card {
+            HStack(spacing: 12) {
+              VStack(spacing: 2) {
+                Text("{entry.label}")
+                Caption("{entry.trigger} · {entry.size_bytes} B · {entry.state}")
+              }
+              .grow(1)
+              Button("Restore", action: restore_entry, tone: primary, size: small)
+            }
+          }
+        }
+        Caption("restore: {restore_status}")
+        Caption("{result_note}")
+      }
+    }
+  }
+}
