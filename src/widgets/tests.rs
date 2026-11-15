@@ -5100,18 +5100,18 @@ fn saved_searches_ledger_paint_fills_header_below_and_hits_first_row() {
         "saved-search ledger container is painted"
     );
     // Both row children must sit below the 34px header.
-    let child_ids: Vec<crate::view::ViewId> = tree
-        .root
-        .children
-        .iter()
-        .map(|node| node.id)
-        .collect();
+    let child_ids: Vec<crate::view::ViewId> =
+        tree.root.children.iter().map(|node| node.id).collect();
     for child_id in &child_ids {
         let row = nodes
             .iter()
             .find(|(id, _, _)| id == child_id)
             .expect("row painted");
-        assert!(row.1[1] >= 34.0, "row {} paints below the 34px header band", child_id.0);
+        assert!(
+            row.1[1] >= 34.0,
+            "row {} paints below the 34px header band",
+            child_id.0
+        );
     }
 }
 

@@ -462,6 +462,17 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI pending push.
 
 
+## 2026-11-15 追加：REQ-046/047 — animated WebP fixture verified end-to-end
+
+- ✅ `image::tests::animated_webp_decodes_bounded_frames` — a 2-frame 1x1 animated WebP
+  (VP8X/ANMF, 50 ms per frame, infinite loop, lossless VP8L) embedded as a base64 fixture
+  now decodes through the same `decode_animated_frame` path as GIF and APNG and returns one
+  of the two declared colors at the selected frame position. This closes the last explicitly
+  open item from the GIF/APNG phase (the previous attempt stalled because no animated WebP
+  fixture could be generated in-repo — it was produced with libwebp 1.6.0 locally).
+- RTF file (`arboard 3.7`): no RTF support exists in the resolved dependency; unchanged (honest).
+- Linux CI pending push.
+
 ## 2026-11-15 追加：REQ-373 IME commit headless harness integration test + REQ-366 pinning regression + REQ-355 lazy VirtualList declaration
 
 - ✅ `testing::tests::harness_ime_commit_updates_binding_and_keeps_text` — drives the full

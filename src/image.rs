@@ -608,6 +608,30 @@ mod tests {
         assert_eq!(&pixels[4..8], &[0, 255, 0, 255]);
     }
 
+    /// 2-frame 1x1 animated WebP (VP8X/ANMF), 50 ms per frame, infinite loop.
+    /// Encoded locally via libwebp 1.6.0 (img2webp red.webp green.webp -loop 0).
+    const ANIMATED_WEBP_BASE64: &str = "UklGRoQAAABXRUJQVlA4WAoAAAACAAAAAAAAAAAAQU5JTQYAAAD/////AABBTk1GKAAAAAAAAAAAAAAAAAAAADIAAAJWUDhMDwAAAC8AAAAABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAAAAAAAAAADIAAABWUDhMDwAAAC8AAAAAB9D/iP4HIqL/AQA=";
+
+    #[test]
+    fn animated_webp_decodes_bounded_frames() {
+        let source = format!("data:image/webp;base64,{ANIMATED_WEBP_BASE64}");
+        let frame = ImageDecoder::default()
+            .decode_animated_frame(&source, 1, 1, ImageFit::Contain)
+            .expect("decode_animated_frame succeeds")
+            .expect("animated WebP yields at least one frame");
+        // The fixture alternates red and green frames; both decode to a
+        // 1x1 RGBA buffer. The elapsed position selects one of them.
+        let pixels = frame.data.as_ref();
+        assert_eq!(pixels.len(), 4, "1x1 RGBA pixel is 4 bytes");
+        let is_red = pixels == [255, 0, 0, 255];
+        let is_green = pixels == [0, 255, 0, 255];
+        assert!(
+            is_red || is_green,
+            "frame is one of the two fixture colors, got {:?}",
+            pixels
+        );
+    }
+
     #[test]
     fn static_webp_is_not_treated_as_animated() {
         // A static WebP (single frame) yields zero animation frames, so

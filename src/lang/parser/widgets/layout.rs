@@ -289,7 +289,11 @@ impl Parser {
                 };
                 self.expect_symbol(')')?;
                 let children = self.parse_widget_block_children()?;
-                Ok(Widget::Ledger { kind, title, children })
+                Ok(Widget::Ledger {
+                    kind,
+                    title,
+                    children,
+                })
             }
             "SettingsSection" => {
                 self.expect_symbol('(')?;

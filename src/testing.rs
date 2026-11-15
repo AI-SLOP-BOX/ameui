@@ -2833,9 +2833,7 @@ app ImeCommitApp {
         );
         assert_eq!(harness.state_json("text"), Some(serde_json::json!("")));
         assert!(
-            harness
-                .ime_commit("日本")
-                .unwrap_or(false),
+            harness.ime_commit("日本").unwrap_or(false),
             "commit inserts the committed text"
         );
         assert_eq!(
