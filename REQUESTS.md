@@ -654,6 +654,18 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   widget (previously compiled, unreachable) must rename it. Built-in keywords shadow user components
   by dispatch order, which is the documented behavior.
 
+## 2026-11-15 追加：REQ-258 — task loading button unlocks on completion
+
+- ✅ `examples/task_loading_button.ame` + `.rs`: `Button(loading: phase == "loading")` where
+  `phase` is a host String binding driven by `AmeRuntime::bind_task_status`. Unlock is automatic
+  on success (→ content), failure (→ error), timeout (→ timeout), and cancellation (→ cancelled);
+  the host never imperatively writes a `loading` flag. Closes the REQ-258 headless half.
+- ✅ Tests (2): lock held during the task then released on success; lock released on task failure.
+- ✅ Docs (`docs/ame-language.md`) reference the worked pattern.
+- 正直なスコープ: the toast wiring for this example intentionally leaves the failure toast to
+  `.toast(on_failure:)` on the button's action; the test asserts the binding-driven unlock, not the
+  toast proposal path (already covered by `ame_task_toast_combines_loading_and_on_success_toast`).
+
 ## 2026-11-15 追加：Backup restore execution — `backup_restore_runtime` example
 
 - ✅ `examples/backup_restore_runtime.ame` + `.rs` — the restore-execution half of the

@@ -1,0 +1,22 @@
+app TaskLoadingButton {
+  window { title: "Task loading button" size: 560, 260 min_size: 400, 200 }
+  theme dark;
+
+  bind phase: String = "content";
+  bind note: String = "Press Sync to run a background job.";
+
+  action sync_start;
+
+  view {
+    Padding(18) {
+      VStack(spacing: 12) {
+        Title("Task loading button")
+        Caption("The host drives `bind_task_status`; the button locks while `phase == \"loading\"` and unlocks for free on failure/timeout/cancel/success.")
+        Button("Sync", action: sync_start, loading: phase == "loading", tone: primary)
+          .toast(on_failure: "Sync failed", retry: sync_start)
+        Text("{phase}")
+        Caption("{note}")
+      }
+    }
+  }
+}

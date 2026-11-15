@@ -1357,9 +1357,14 @@ can opt into key bindings through `App::on_shortcut`.
   leaves or the button is disabled. Tooltip text is limited to 512 characters.
   `loading: save_pending` also accepts a Bool expression. While true, the button
   keeps its measured size, shows the built-in spinner, and ignores pointer,
-  keyboard, and accessibility activation. Set this binding from the task
-  lifecycle and clear it on completion; this is the visual/interaction bridge,
-  while task ownership and cancellation remain with the app or host.
+  keyboard, and accessibility activation. The canonical host wiring is
+  `bind_task_status("save_status", None, task_id)` plus
+  `loading: save_status == "loading"` — the unlock is automatic on
+  success/failure/timeout/cancellation because the runtime flips the binding.
+  See [`examples/task_loading_button.rs`](../examples/task_loading_button.rs)
+  with `examples/task_loading_button.ame` for the worked pattern; cancellation
+  and failure remain host-owned decisions. This is the visual/interaction
+  bridge, while task ownership and cancellation remain with the app or host.
   To supply custom visible content, add a block after the explicit action form:
   `Button("Save project", action: save) { Icon("check", 16) Text("Save") }`.
   Multiple direct children are placed in a centered horizontal row with 8px
