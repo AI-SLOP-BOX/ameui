@@ -786,6 +786,9 @@ can opt into key bindings through `App::on_shortcut`.
   host wiring required to see them). Headless hosts can call `runtime.drain_toasts()`
   themselves to consume proposals explicitly. Omitting `on_success` or `on_failure` keeps
   the silent arm silent.
+  Host-owned `List<Record>` bindings (Table `column_widths`, Table `selection`) persist through the
+  versioned JSON round-trip pair `AmeRuntime::export_list_binding` / `import_list_binding`
+  (`{"version":1,"binding":"...","entries":[...]}`): nested or enum fields are rejected; imports validate the whole payload before the binding is touched (atomic; a bad restore keeps the previous value).
   `Async(status) { loading: ..., error: ..., cancelled: ..., timeout: ..., content: ... }`
   renders declarative async boundaries for host-owned asynchronous work. `status` must
   be a `String` binding the host drives (usually via `AmeRuntime::bind_task_status`, which
