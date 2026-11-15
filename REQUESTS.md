@@ -462,6 +462,25 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI pending push.
 
 
+## 2026-11-15 追加：REQ-373 IME commit headless harness integration test + REQ-366 pinning regression + REQ-355 lazy VirtualList declaration
+
+- ✅ `testing::tests::harness_ime_commit_updates_binding_and_keeps_text` — drives the full
+  preedit→commit round-trip through an `.ame` app whose `TextField` is backed by an implicit
+  host-owned binding: preedit does not touch the binding, `ime_commit("日本")` inserts the
+  committed text, and the binding flips from `""` to `"日本"` after the normal
+  `TextFieldChanged → ActionInvoked(TextChange) → set_binding` loop. The full IME commit path
+  now has a headless integration test to guard the Kagari Studio IME report (REQ-373) back to a
+  hard assertion.
+- ✅ `widgets::tests::req366_text_field_paint_uses_cj_safe_minimum_height` — pins the
+  CJK-safe 28px control height on single-line TextField (REQ-366 follow-up).
+- ✅ REQ-355 Phase 3 residual — `.ame` `VirtualList(..., lazy: true)` source declaration:
+  a `lazy: true` VirtualList fails lowering with a source-level diagnostic unless the host has
+  pushed a window through `AmeRuntime::set_virtual_list_window` (or `set_virtual_list_size`),
+  instead of silently rendering an empty list. `examples/lazy_virtual_list.ame`,
+  `lang::tests::virtual_list_lazy_flag_requires_a_host_pushed_window`,
+  `lang::tests::virtual_list_lazy_flag_lowers_with_a_pushed_window`. Docs updated.
+- Linux CI green on `6186bdc` (CHECK/EXAMPLES/PYTHON/UNIT = 460 passed).
+
 ## 2026-11-15 追加：REQ-046 — Backup diff-preview UI
 
 - ✅ New `examples/backup_diff_preview.ame` — renders `Diff(old_text, new_text, mode: unified)`
@@ -478,16 +497,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   appears in `measured_paint_nodes()`, and both row children land below the 34px header band.
 - ✅ `examples/ledger_pane.ame` now exercises BOTH ledger kinds side-by-side
   (`kind: backup` + `kind: saved_search`) — amec check green.
-- Linux CI pending push.
-
-## 2026-11-15 追加：Saved-search Ledger — paint-and-node verification test
-
-- ✅ `widgets::tests::saved_searches_ledger_paint_fills_header_below_and_hits_first_row` —
-  paints the `SavedSearch` ledger with accessibility enabled, asserts the container appears in
-  `measured_paint_nodes()`, and both row children land below the 34px header band.
-- ✅ `examples/ledger_pane.ame` now exercises BOTH ledger kinds side-by-side
-  (`kind: backup` + `kind: saved_search`); amec check green.
-- Linux CI pending push.
+- Linux CI green (83f3a9be, 456 passed).
 
 ## 2026-11-15 追加：Title/Text 葉テキストの「Ro…」クリップ修正（新規発見バグ）
 
