@@ -3,7 +3,9 @@ set -eu
 
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cargo build --manifest-path "$repo/Cargo.toml" --example json_host
-host="$repo/target/debug/examples/json_host"
+# Honour an overridden target dir (ephemeral/CI build layouts).
+cargo_target_dir=${CARGO_TARGET_DIR:-$repo/target}
+host="$cargo_target_dir/debug/examples/json_host"
 source="$repo/examples/host_bound_controls.ame"
 
 (cd "$repo/go" && go test ./... && go run ./examples/roundtrip "$host" "$source")

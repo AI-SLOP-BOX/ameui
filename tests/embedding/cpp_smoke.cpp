@@ -58,6 +58,9 @@ int main() {
     assert(ame_runtime_invoke(runtime, "missing", &error) == 0);
     assert(error && std::strstr(error, "unknown action"));
     ame_string_free(error);
+    // The shared error slot must hold null or an Ame-owned string on the next
+    // call (the next call releases the previous value); see ame_ui.h.
+    error = nullptr;
     ame_runtime_free(runtime);
 
     const char *controls = R"AME(app Controls {
