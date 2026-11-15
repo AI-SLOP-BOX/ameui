@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::Arc;
 
 use crate::view::ViewKind;
 
@@ -3002,4 +3003,69 @@ app FormFieldProbe {
     // The child TextField is reachable through the FormField in the tree.
     assert!(json.contains("hello@example.com"));
     assert!(json.contains("text_field"));
+}
+
+#[test]
+fn unrelated_binding_updates_rebuild_the_tree() {
+    let source = r#"
+app DepsCache {
+  window { title: "Deps" size: 400, 300 min_size: 240, 160 }
+  bind flag: Bool = true;
+  bind rows: List<Row> = [];
+  record Row { id: Int; label: String; }
+  view {
+    If(flag) { Text("hello") } else { VirtualList(rows, row, key: id, height: 80, row_height: 24, overscan: 1) { Text("{row.label}") } }
+  }
+}
+"#;
+    let mut runtime = compile("deps_cache.ame", source).expect("compiles");
+    let first = runtime.cached_view_tree_arc().expect("tree builds");
+    // `If` lowers both branches eagerly, so the dependency tracker reads
+    // both `flag` and `rows`. Accordingly `set_binding("rows", ...)` must
+    // invalidate the cached tree.
+    let rows: Vec<Value> = vec![
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(1)),
+            ("label".to_owned(), Value::String("a".to_owned())),
+        ])),
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(2)),
+            ("label".to_owned(), Value::String("b".to_owned())),
+        ])),
+    ];
+    runtime.set_binding("rows", Value::List(rows)).unwrap();
+    let second = runtime.cached_view_tree_arc().expect("tree rebuilds");
+    assert!(
+        !Arc::ptr_eq(&first, &second),
+        "`rows` is eagerly lowered via both branches, so updating it must invalidate the cache"
+    );
+    // Now flip the flag -> the `VirtualList` branch becomes active and reads
+    // `rows`, so the cache must rebuild.
+    runtime.set_binding("flag", Value::Bool(false)).unwrap();
+    let third = runtime.cached_view_tree_arc().expect("tree rebuilds");
+    assert!(!Arc::ptr_eq(&second, &third));
+}
+
+#[test]
+fn unread_binding_updates_preserve_the_cached_tree() {
+    let source = r#"
+app DepsCache {
+  window { title: "Deps" size: 400, 300 min_size: 240, 160 }
+  bind flag: Bool = true;
+  bind unrelated: String = "original";
+  view {
+    Text("hello")
+  }
+}
+"#;
+    let mut runtime = compile("deps_cache_unread.ame", source).expect("compiles");
+    let first = runtime.cached_view_tree_arc().expect("tree builds");
+    runtime
+        .set_binding("unrelated", Value::String("updated".to_owned()))
+        .unwrap();
+    let second = runtime.cached_view_tree_arc().expect("tree rebuilt check");
+    assert!(
+        Arc::ptr_eq(&first, &second),
+        "updating an unread binding must not invalidate the cached tree"
+    );
 }
