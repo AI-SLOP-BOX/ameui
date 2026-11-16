@@ -1626,6 +1626,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs: `docs/ame-language.md` new section "Haptic feedback hook". Tests: `lang::tests::haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state` (Tap on button + Selection on navigation item + nothing for unrelated binding) and `lang::tests::haptic_sink_receives_events_inline_and_pending_queue_retains_them`.
 - Honesty: actuator wiring itself (winit/core-haptics/Android) is not in Ame. Ame only reports the intents; hosts classify and dispatch.
 
+## 2026-11-17 追加：Bug hunt 修正 — 折り畳まれた `.ame` Accordion が描画・操作不能だった
+
+- **`.ame` `Accordion("x")` collapsed で body 非表示時、header 行がレンダラとヘッドレスヒットテストの両方から消える不具合を修正**。Accordion ノードのレイアウトは body のみが子に存在し、header は paint 時にオーバーレイ描画する仕様だったが、body が `display: None` のときノード幅×高さが 0 になり、`paint_node` の「0×高さノードは paint も hit target 登録もしない」ガード（`src/widgets/render.rs`）に完全に弾かれていた。つまり**初期状態・畳んだ状態の Accordion は画面に一切出ず、クリックで開かすこともできなかった**。
+- 修正: Accordion ノードの `FlexStyle` に `padding.top: 36.0`（header 行高）を付け、collapsed でも 36px 確保されるようにした。expanded では 36 + body。paint 側と一致する正しいレイアウト割付になる。
+- 検証: `tests/measurement.rs::accordion_toggles_bodies_without_touching_siblings` がこの修正により通過（interactive な header が bounds に登録され、クリックで開閉できるようになった）。従来 40 pass + 1 fail だった。
+- Linux CI green を確認する。
+
 ## 2026-11-17 追加：REQ-354/355 — 10万件 tail スクロール統合テスト
 
 - ✅ `lang::tests::horizontal_virtual_list_tail_window_lowers_only_the_tail_rows` — 100,000 record HorizontalVirtualList を tail (99_985..100_000) にスクロール後、host が psh した window の visible+overscan 分しか lower されないことを pin（`start_index == 99_985`, `total_count == 100_000`）。

@@ -273,6 +273,16 @@ impl WidgetRenderer {
                             width: taffy::style::Dimension::percent(1.0),
                             height: taffy::style::Dimension::auto(),
                         },
+                        // The header row is painted by the indicators path, not
+                        // by a layout child; account for it here so the node
+                        // reserves 36px for the header even when collapsed and
+                        // sibling layout math matches the painted geometry.
+                        padding: taffy::geometry::Rect {
+                            left: taffy::style::LengthPercentage::length(0.0),
+                            right: taffy::style::LengthPercentage::length(0.0),
+                            top: taffy::style::LengthPercentage::length(36.0),
+                            bottom: taffy::style::LengthPercentage::length(0.0),
+                        },
                         flex_shrink: 0.0,
                         ..Default::default()
                     },
