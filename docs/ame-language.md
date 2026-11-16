@@ -1671,6 +1671,12 @@ when scrolling clips part of it. Scroll the panel to browse longer trees.
 Inspector mode disables retained scene
 reuse so the debug outlines reflect the current layout; it can be combined
 with `--watch` and `--metrics`.
+`amec preview --layout-motion` enables the layout-motion interpolation opt-in
+(`set_layout_motion_interpolation`) for this preview run: descendant layout
+moves of nodes with matching stable identities retarget into a 200 ms ease-out
+cubic tween instead of jumping (width/height changes still snap; positions
+only; respects reduced motion; existing `accessibility { layout_motion: true }`
+the same gate can be declared in the app source).
 `amec run path/to/app.ame` remains the non-watching launch command.
 
 Format a source file in place with `cargo run --bin amec -- fmt path/to/app.ame`.

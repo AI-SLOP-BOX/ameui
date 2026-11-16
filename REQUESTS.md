@@ -554,7 +554,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   `App::layout_motion_interpolation` contract honours the adaptation end-to-end.
 - `examples/layout_motion.ame` (amec check green). Docs updated.
 - Rust side per-node control already exists (`set_layout_motion_interpolation(bool)`);
-  `amec preview --layout-motion` CLI remains the documented Rust-side toggle.
+  `amec preview --layout-motion` CLI is wired (2026-11-16): `amec preview FILE.ame --layout-motion` calls `AmeRuntime::set_layout_motion_interpolation(true)` for the native preview run.
 - Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 ## 2026-11-15 追加：REQ-357 Phase 2 — `.ame` exit-presence gate (`accessibility { exit_retention: true }`)
@@ -1365,7 +1365,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - 新規テスト: `widgets::tests::layout_motion_interpolation_offsets_reordered_foreach_children` — elementの並べ替えで
   Root to final layoutへの補間が発生すること、reduced_motionでwinded downがクリアされることを検証。
 - 未実装: 親transform/scale下での子位置継承、animationの相殺との同期(現行animated_frameなどと重ねて適用可能だが、
-  同一ノードのframe tweenとx/y tweenが独立に走る), `.ame`側で無効化するオプション、`amec preview --layout-motion` CLI。
+  同一ノードのframe tweenとx/y tweenが独立に走る), `.ame`側で無効化するオプションは `accessibility { layout_motion: false }` として宣言済の経路あり。`amec preview --layout-motion` CLI は配線済（2026-11-16）。
 - Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (verified 2026-11-16 at `ef7b268`).
 
 ## 2026-11-14 追加：REQ-357 Phase 1 — exit/presence retention (Rust, opt-in)

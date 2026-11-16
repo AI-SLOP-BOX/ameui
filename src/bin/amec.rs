@@ -208,15 +208,20 @@ fn run() -> Result<(), String> {
         }
         "preview" => {
             let flags: Vec<_> = args.collect();
-            if flags
-                .iter()
-                .any(|flag| flag != "--watch" && flag != "--metrics" && flag != "--inspect")
-                || flags.iter().collect::<std::collections::HashSet<_>>().len() != flags.len()
+            if flags.iter().any(|flag| {
+                flag != "--watch"
+                    && flag != "--metrics"
+                    && flag != "--inspect"
+                    && flag != "--layout-motion"
+            }) || flags.iter().collect::<std::collections::HashSet<_>>().len() != flags.len()
             {
                 return Err(usage());
             }
             runtime.set_frame_metrics_output(flags.iter().any(|flag| flag == "--metrics"));
             runtime.set_layout_inspector_output(flags.iter().any(|flag| flag == "--inspect"));
+            if flags.iter().any(|flag| flag == "--layout-motion") {
+                runtime.set_layout_motion_interpolation(true);
+            }
             if flags.iter().any(|flag| flag == "--watch") {
                 runtime
                     .run_with_reload(path, source)
@@ -420,7 +425,7 @@ fn valid_project_name(name: &str) -> bool {
 }
 
 fn usage() -> String {
-    "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame\n  amec tree FILE.ame [--action NAME ...]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect]\n  amec run FILE.ame\n  amec --help"
+    "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame\n  amec tree FILE.ame [--action NAME ...]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
         .to_owned()
 }
 
