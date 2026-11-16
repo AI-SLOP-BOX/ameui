@@ -1626,6 +1626,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs: `docs/ame-language.md` new section "Haptic feedback hook". Tests: `lang::tests::haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state` (Tap on button + Selection on navigation item + nothing for unrelated binding) and `lang::tests::haptic_sink_receives_events_inline_and_pending_queue_retains_them`.
 - Honesty: actuator wiring itself (winit/core-haptics/Android) is not in Ame. Ame only reports the intents; hosts classify and dispatch.
 
+## 2026-11-17 追加：REQ-247 v2 — `.ame` 内蔵 `undo`/`redo` intrinsics
+
+- ✅ `action undo;` / `action redo;` (empty bodies) dispatch the runtime's own `UndoHistory` directly — pairs with `shortcut Primary "Z" / Primary Shift "Z"` without custom bodies.
+- ✅ Empty `undo`/`redo` actions no longer register as `.ame` host actions — they'd otherwise silently swallow the runtime's built-in handler. The intrinsic dispatch runs BEFORE the host-action routing and classifies empty bodies as system actions.
+- ✅ The inverse dispatched via the intrinsic is marked `from_undo_intrinsic` so its own `record_history` does NOT fire — prevents clearing the redo stack as a side effect of calling the inverse.
+- ✅ `lang::tests::global_shortcuts_ame_example_round_trip_undo_and_redo` pins toggle → undo → redo round-trip.
+
 ## 2026-11-16 追加：REQ-247 — Undo/Redo を DSL から自動記録
 
 - ✅ `invoke_action_with_context` が、`undo:<action>` / `redo:<action>` メタデータを持つ action の実行時に自動で `AmeRuntime::record_history` を内部で呼び、CommandHistory に HistoryEntry を積むようになった。host が明示的に `record_history` を呼ぶ従来パスと併用可能。
