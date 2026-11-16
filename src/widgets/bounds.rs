@@ -17,6 +17,11 @@ pub(crate) struct ButtonBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    /// Accumulated paint transform active while this button was recorded.
+    /// `Affine::IDENTITY` for untransformed widgets (the overwhelmingly common
+    /// case); when a parent `.scale(...)` or similar paint-time transform is
+    /// active, the hit-test path inverse-maps the pointer before testing.
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 #[derive(Clone)]

@@ -9,10 +9,19 @@ pub(super) fn button_pressed_path(path: &crate::view::NodePath) -> crate::view::
 }
 
 pub(super) fn contains(bounds: &ButtonBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
+    // Inverse-map the pointer into the button's local (pre-paint-transform)
+    // space before doing rect math when a parent paint transform is active.
+    // Clip groups are recorded absolute and are always tested globally.
+    let (rect_x, rect_y) = if bounds.paint_transform == vello::kurbo::Affine::IDENTITY {
+        (x, y)
+    } else {
+        let point = bounds.paint_transform.inverse() * vello::kurbo::Point::new(x, y);
+        (point.x, point.y)
+    };
+    rect_x >= f64::from(bounds.x)
+        && rect_y >= f64::from(bounds.y)
+        && rect_x < f64::from(bounds.x + bounds.width)
+        && rect_y < f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 

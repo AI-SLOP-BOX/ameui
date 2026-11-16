@@ -4777,3 +4777,83 @@ app LazyReorderMarkers {
         .collect();
     assert_eq!(names, vec!["Marker 4001", "Marker 4002", "Marker 4003"]);
 }
+
+#[test]
+fn button_under_scaled_parent_activates_at_painted_position_only() {
+    // A button inside a `.scale(0.5)` paints at half the laid-out width
+    // around the wrapper center, so its hit area must follow the painted
+    // rectangle, not the full raw layout box (REQ-358 follow-through).
+    let source = r#"
+app ScaleTapProbe {
+  window { title: "P" size: 400, 200 min_size: 200, 120 }
+  state count: Int = 0;
+  action save { count = count + 1; }
+  view {
+    VStack(spacing: 8) {
+      Button("Save", action: save, tone: primary).scale(0.5)
+    }
+  }
+}
+"#;
+    let runtime = compile("scale_tap_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 200,
+        },
+    )
+    .expect("harness");
+
+    fn find_button(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Button { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_button)
+    }
+    let tree = harness.tree();
+    let button_id = find_button(&tree.root).expect("button lowered");
+    let metrics = harness.layout_metrics(button_id).expect("bounds");
+    let raw = metrics.bounds;
+    let mid_y = f64::from(raw[1] + raw[3] * 0.5);
+
+    fn find_scale(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Scale { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_scale)
+    }
+    let scale_id = find_scale(&tree.root).expect("scale wrapper lowered");
+    let scale_raw = harness
+        .layout_metrics(scale_id)
+        .expect("scale bounds")
+        .bounds;
+    let sc = 0.5_f32;
+    let cx = scale_raw[0] + scale_raw[2] * 0.5;
+    let cy = scale_raw[1] + scale_raw[3] * 0.5;
+    let map = |x: f32, y: f32| (cx + sc * (x - cx), cy + sc * (y - cy));
+    let (paint_left, _) = map(raw[0], raw[1]);
+    let (paint_right, _) = map(raw[0] + raw[2], raw[1]);
+    let painted_center = (paint_left + paint_right) * 0.5;
+
+    // Inside the painted (scaled) area: the press must register.
+    harness
+        .click_at(f64::from(painted_center), mid_y)
+        .expect("press dispatches");
+    assert_eq!(
+        harness.state_json("count"),
+        Some(serde_json::json!(1)),
+        "a tap on the painted (scaled) button must activate it"
+    );
+
+    // Inside the raw layout box but outside the painted half-width area:
+    // must NOT activate the button (this is the regression being fixed).
+    harness
+        .click_at(f64::from(raw[0] + 2.0), mid_y)
+        .expect("second press dispatches");
+    assert_eq!(
+        harness.state_json("count"),
+        Some(serde_json::json!(1)),
+        "a tap outside the painted rect must not activate the button"
+    );
+}

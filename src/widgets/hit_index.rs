@@ -193,6 +193,15 @@ impl ButtonHitIndex {
         if !x.is_finite() || !y.is_finite() {
             return Vec::new();
         }
+        // Buttons recorded under a paint-time transform occupy different
+        // cells than their laid-out (local) rects; the grid prunes on local
+        // geometry alone and would drop the transformed hit, so scan instead.
+        if bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            return (0..bounds.len()).collect();
+        }
         let cell = (
             (x / f64::from(Self::CELL_SIZE)).floor() as i32,
             (y / f64::from(Self::CELL_SIZE)).floor() as i32,

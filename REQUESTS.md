@@ -1626,6 +1626,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs: `docs/ame-language.md` new section "Haptic feedback hook". Tests: `lang::tests::haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state` (Tap on button + Selection on navigation item + nothing for unrelated binding) and `lang::tests::haptic_sink_receives_events_inline_and_pending_queue_retains_them`.
 - Honesty: actuator wiring itself (winit/core-haptics/Android) is not in Ame. Ame only reports the intents; hosts classify and dispatch.
 
+## 2026-11-17 追加：REQ-358 follow-through — 親 `Scale` 下のボタン hit-test 不一致を修正
+
+- **本当のバグ修正**: `.scale(factor)` でラップしたボタンをクリックすると、ペイント上の半幅矩形ではなく生のレイアウトボックス全体がヒットしていた（視覚位置との不一致）。親 Scale が任意のアフィン変換（translate·scale·translate）を任意の子に積み上げる設計だったが、`ButtonBounds` にアフィン情報が無く全ヒットパス（`button_at`/press/focus/hover）が変換を無視していた。
+- 修正: `ButtonBounds` に `paint_transform`（push 時の `self.paint_transform` スナップショット）を追加。`contains` が transform ≠ IDENTITY の場合のみポインタを逆変換してから矩形判定（`contains_clip` は絶対座標のまま）。hit index が変換後の幾何を管理していないため、変換あり bounds が存在する場合はセル pruning をバイパスして全走査にフォールバック。
+- 回帰テスト `lang::tests::button_under_scaled_parent_activates_at_painted_position_only` が pin（Scale(0.5) 下のボタンが、paint 位置の tap では発火し生レイアウト端の tap では発火しないことを検証）。修正を stash すると fail、戻すと通る状態で検証済み。
+- 残る REQ-358 残件: 他のインタラクティブ種（accordion/slider/stepper/select/pagination/toast/etc.）には未適用 — 同じ手法で種ごとに適用余地あり（今回は Button のみを最小スライスで着地）。
+- Linux CI green を確認する。
+
 ## 2026-11-17 追加：Bug hunt — LSP integration テストの stale fixture
 
 - **`tests/lsp.rs` の stale fixture を修正**: `component Label { ... }` は parser が予約済み widget 名 `Label` で拒否するため diagnostics が空でない、というテストが長期間 fail していた（Linux CI は `cargo test --lib` のみをゲートにしているので integration テストは見逃されていた）。component を予約名から `ProbeBadge`、rename の newName を予約名 `Caption`→`ProbeCaption` にリネーム。
