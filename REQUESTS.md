@@ -1626,6 +1626,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs: `docs/ame-language.md` new section "Haptic feedback hook". Tests: `lang::tests::haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state` (Tap on button + Selection on navigation item + nothing for unrelated binding) and `lang::tests::haptic_sink_receives_events_inline_and_pending_queue_retains_them`.
 - Honesty: actuator wiring itself (winit/core-haptics/Android) is not in Ame. Ame only reports the intents; hosts classify and dispatch.
 
+## 2026-11-17 追加：REQ-247 v3 follow-through — snapshot rollback + example todo
+
+- ✅ `restore_undoable_snapshot` is now all-or-nothing: if any binding fails to write mid-restore, every earlier binding written in the same batch is rolled back, and the undoable log is rewound so an incomplete undo is not presented as done.
+- ✅ `examples/undoable_todo.ame` shipped — end-to-end demo of `undoable bind` + `Primary+Z`/`Primary+Shift+Z`/`Primary+1/2/3`; `amec check` green.
+- ✅ `lang::tests::undoable_todo_ame_example_round_trips_undo_and_redo` pins: add_bread → add_coffee → clear_completed (non-tracked stays "—" after undo) → undo reverts coffee → undo reverts bread → redo restores bread.
+- ✅ `lang::tests::undoable_bind_list_snapshot_restore_is_order_exact` pins white-box `List<Record>` snapshot/restore order fidelity (insert → reorder → delete) — list bindings are host-owned, so the undo step tracks whole-value snapshots.
+- Note: `.ame` action bodies carry no list expressions — lists move through the host's `set_binding`. Undoable capture happens inside `.ame` actions; plain host writes outside actions are not history-tracked by design and are documented as external.
+
 ## 2026-11-17 追加：REQ-247 v3 — `undoable bind` 型付き透過的Undo追跡
 
 - ✅ `.ame` `undoable bind notes: String = ...;` — 宣言した binding は自動で `UndoHistory` に snapshot 記録されるため、action が binding を触ると1アクション1ステップの原子的な undo/redo エントリーが生成される。実行経路: `invoke_action_with_context_inner` が `.ame` action の最後に binding を snapshot し、`record_history` で commit する。

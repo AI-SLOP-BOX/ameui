@@ -893,8 +893,25 @@ impl AmeRuntime {
         &mut self,
         snapshot: Vec<(String, Value)>,
     ) -> Result<(), Diagnostic> {
-        for (name, value) in snapshot {
-            self.set_binding(&name, value)?;
+        // Snapshot values come from the runtime's own state so `set_binding`
+        // should never reject them; roll every written binding back if one
+        // fails so an undo step is all-or-nothing across multiple bindings.
+        let previous: Vec<(String, Value)> = snapshot
+            .iter()
+            .map(|(name, _)| {
+                (
+                    name.clone(),
+                    self.states.get(name).cloned().unwrap_or(Value::Int(0)),
+                )
+            })
+            .collect();
+        for (index, (name, value)) in snapshot.iter().enumerate() {
+            if let Err(error) = self.set_binding(name, value.clone()) {
+                for (prev_name, prev_value) in previous.into_iter().take(index) {
+                    let _ = self.set_binding(&prev_name, prev_value);
+                }
+                return Err(error);
+            }
         }
         Ok(())
     }
@@ -905,7 +922,11 @@ impl AmeRuntime {
             return false;
         };
         let snapshot = self.undoable_log.current().clone();
-        let _ = self.restore_undoable_snapshot(snapshot);
+        if self.restore_undoable_snapshot(snapshot).is_err() {
+            // Rewind the history so an incomplete undo is not presented as done.
+            let _ = self.undoable_log.redo();
+            return false;
+        }
         true
     }
 
@@ -915,7 +936,10 @@ impl AmeRuntime {
             return false;
         };
         let snapshot = self.undoable_log.current().clone();
-        let _ = self.restore_undoable_snapshot(snapshot);
+        if self.restore_undoable_snapshot(snapshot).is_err() {
+            let _ = self.undoable_log.undo();
+            return false;
+        }
         true
     }
 

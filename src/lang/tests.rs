@@ -4508,3 +4508,141 @@ app UndoableProbe {
         .expect("redo dispatches");
     assert_eq!(runtime.state("notes"), Some(&Value::String("a".to_owned())));
 }
+
+#[test]
+fn undoable_todo_ame_example_round_trips_undo_and_redo() {
+    let source = include_str!("../../examples/undoable_todo.ame");
+    let mut runtime = compile("undoable_todo.ame", source).expect("example compiles");
+
+    runtime
+        .invoke_action_with_context(
+            "add_bread",
+            None,
+            None,
+            crate::event::KeyModifiers::default(),
+        )
+        .expect("bread dispatches");
+    assert_eq!(
+        runtime.state("items"),
+        Some(&Value::String("buy bread".to_owned()))
+    );
+    runtime
+        .invoke_action_with_context(
+            "add_coffee",
+            None,
+            None,
+            crate::event::KeyModifiers::default(),
+        )
+        .expect("coffee dispatches");
+    assert_eq!(
+        runtime.state("items"),
+        Some(&Value::String("buy coffee".to_owned()))
+    );
+
+    // `clear_completed` touches only the non-undoable `completed` binding; the
+    // undo step after it still belongs to add_coffee, not to clear_completed.
+    runtime
+        .invoke_action_with_context(
+            "clear_completed",
+            None,
+            None,
+            crate::event::KeyModifiers::default(),
+        )
+        .expect("clear dispatches");
+    runtime
+        .invoke_action_with_context("undo", None, None, crate::event::KeyModifiers::default())
+        .expect("undo dispatches");
+    assert_eq!(
+        runtime.state("items"),
+        Some(&Value::String("buy bread".to_owned()))
+    );
+    // Undo only rolls back the `undoable bind`; the plain `completed`
+    // state is left at its post-clear value, not resurrected.
+    assert_eq!(
+        runtime.state("completed"),
+        Some(&Value::String("—".to_owned()))
+    );
+    runtime
+        .invoke_action_with_context("undo", None, None, crate::event::KeyModifiers::default())
+        .expect("undo dispatches");
+    assert_eq!(
+        runtime.state("items"),
+        Some(&Value::String("buy milk".to_owned()))
+    );
+
+    runtime
+        .invoke_action_with_context(
+            "redo",
+            None,
+            None,
+            crate::event::KeyModifiers {
+                shift: true,
+                ..Default::default()
+            },
+        )
+        .expect("redo dispatches");
+    assert_eq!(
+        runtime.state("items"),
+        Some(&Value::String("buy bread".to_owned()))
+    );
+}
+
+#[test]
+fn undoable_bind_list_snapshot_restore_is_order_exact() {
+    // `.ame` action bodies carry no list expressions: list bindings are host-owned
+    // records written with `set_binding`. The undoable log snapshots whole
+    // binding values atomically, so insertion/deletion/reorder sequences must
+    // round-trip exactly (list equality is order-sensitive).
+    let source = r#"
+app UndoableListProbe {
+  window { title: "P" size: 400, 240 min_size: 200, 160 }
+  record ItemRow { id: Int; label: String; }
+  undoable bind items: List<ItemRow> = [];
+  action noop {}
+  view { Text("probe") }
+}
+"#;
+    let mut runtime = compile("undoable_list_probe.ame", source).expect("compiles");
+    let row = |id: i64, label: &str| {
+        Value::Record(std::collections::BTreeMap::from([
+            ("id".to_owned(), Value::Int(id)),
+            ("label".to_owned(), Value::String(label.to_owned())),
+        ]))
+    };
+    let list = |rows: &[(i64, &str)]| {
+        Value::List(rows.iter().map(|(id, label)| row(*id, label)).collect())
+    };
+
+    // Host writes (as a real app would from a table/selection callback).
+    runtime
+        .set_binding("items", list(&[(1, "a"), (2, "b")]))
+        .expect("insert");
+    let snap = runtime.snapshot_undoable_bindings();
+    runtime
+        .set_binding("items", list(&[(1, "a"), (2, "b"), (3, "c")]))
+        .expect("insert c");
+    runtime
+        .set_binding("items", list(&[(2, "b"), (3, "c"), (1, "a")]))
+        .expect("reorder");
+    runtime
+        .set_binding("items", list(&[(2, "b"), (1, "a")]))
+        .expect("delete c");
+    runtime.restore_undoable_snapshot(snap).expect("restore");
+    assert_eq!(
+        runtime.state("items").cloned(),
+        Some(list(&[(1, "a"), (2, "b")]))
+    );
+
+    // A second snapshot after restore round-trips through the same path.
+    let snap2 = runtime.snapshot_undoable_bindings();
+    runtime
+        .set_binding("items", list(&[(9, "z")]))
+        .expect("replace");
+    runtime
+        .restore_undoable_snapshot(snap2)
+        .expect("restore again");
+    assert_eq!(
+        runtime.state("items").cloned(),
+        Some(list(&[(1, "a"), (2, "b")]))
+    );
+}
