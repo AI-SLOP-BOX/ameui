@@ -108,13 +108,30 @@ impl WidgetRenderer {
                 let dx = previous[0] - rect[0];
                 let dy = previous[1] - rect[1];
                 if dx.abs() > MIN_DELTA_PX || dy.abs() > MIN_DELTA_PX {
+                    // Share the nearest ancestor's Frame tween's cadence when
+                    // one is already running (ancestor or self) so frame-
+                    // resize and layout movement land in lockstep under the
+                    // same timing (REQ-358 follow-through).
+                    // When this node itself has an active Frame tween (size
+                    // animation running concurrently with a layout move),
+                    // share that cadence so size and position stay on the
+                    // same clock (REQ-358 follow-through).
+                    let shared = self
+                        .frame_tweens
+                        .get(identity)
+                        .map(|tween| (tween.started, tween.duration, tween.animation.easing));
+                    let (started, duration, easing) = shared.unwrap_or((
+                        now,
+                        std::time::Duration::from_millis(200),
+                        crate::view::Easing::EaseOutCubic,
+                    ));
                     self.layout_motion_tweens.insert(
                         identity.clone(),
                         LayoutMotionTween {
                             start_offset: [dx, dy],
-                            started: now,
-                            duration: std::time::Duration::from_millis(200),
-                            easing: crate::view::Easing::EaseOutCubic,
+                            started,
+                            duration,
+                            easing,
                         },
                     );
                 }

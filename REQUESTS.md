@@ -1639,7 +1639,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `presence::detect_presence_residues` per-node branch: global gate on → unchanged whole-tree sweep; gate off → only `AnimatedVisibility` subtrees that disappeared are ghosted (bounds from always-on bounds map; outermost marker wins).
 - ✅ `update_layout_motion` now always collects bounds. `collect_layout_bounds` recurses through the marker.
 - ✅ Tests: `testing::tests::harness_per_node_presence_retains_ghost_when_app_gate_off` / `..._does_not_retain_unmarked_branch_when_app_gate_off` / `widgets::tests::animated_visibility_rust_api_builds_validated_and_one_child`.
-- 正直な残件: 同一ノードの frame tween × x/y tween 独立再生時の相殺相互作用は未対応（同一ノードの position tween と width/height tween が独立に走る）。
+- 正直な残件: frame tween と x/y tween の cadence 統合（REQ-358 残件）を着地: `update_layout_motion` が、is Frame tween を持つノードの layout_motion_tween を、その Frame tween と同じ `start`/`duration`/`easing` に揃える。これ以前は default `duration=200ms, easing=EaseOutCubic` で必ず走り、同一ノードの 1 of 2 tweens と phase-shifted する frame「火の点灯同隙さ」があった。テスト `widgets::tests::layout_motion_tween_shares_frame_tween_cadence_when_both_run` で、Frame の width/位置が同時に動くノードの layout_motion_tween が Frame tween と同じ 380ms Linear に揃うことを pin。
 
 ## 2026-11-16 追加：REQ-376 — Surface 静的コンテナのデフォルト hover 発光を抑止
 

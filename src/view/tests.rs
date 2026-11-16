@@ -1044,3 +1044,27 @@ fn accessible_live_round_trips_through_the_wire() {
         serde_json::from_str(&serde_json::to_string(&tree).unwrap()).expect("tree deserializes");
     assert_eq!(restored, tree);
 }
+
+#[test]
+fn compare_with_limits_sees_frame_width_change() {
+    let a = View::Frame {
+        width: Some(100),
+        height: Some(20),
+        animation: None,
+        child: Box::new(View::Spacer),
+    }
+    .build()
+    .expect("a")
+    .tree;
+    let b = View::Frame {
+        width: Some(200),
+        height: Some(20),
+        animation: None,
+        child: Box::new(View::Spacer),
+    }
+    .build()
+    .expect("b")
+    .tree;
+    let (same, _) = a.compare_with_limits(Some(&b)).expect("compare");
+    assert!(!same, "ViewKind::Frame width must be visible to compare");
+}

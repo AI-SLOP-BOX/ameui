@@ -5797,3 +5797,71 @@ fn animated_visibility_rust_api_builds_validated_and_one_child() {
         "AnimatedVisibility rejects two children"
     );
 }
+
+#[test]
+fn layout_motion_tween_shares_frame_tween_cadence_when_both_run() {
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 80,
+    };
+    let build = |width, order: [u64; 2]| {
+        View::HStack(
+            order
+                .into_iter()
+                .map(|key| match key {
+                    10 => View::Frame {
+                        width: Some(width),
+                        height: Some(20),
+                        animation: Some(crate::view::AnimationSpec::new(
+                            380,
+                            crate::view::Easing::Linear,
+                        )),
+                        child: Box::new(View::Spacer),
+                    },
+                    _ => View::Spacer,
+                })
+                .collect::<Vec<_>>(),
+        )
+        .build()
+        .expect("builds")
+        .tree
+    };
+    let frame_a = build(100, [10, 20]);
+    let frame_b = build(200, [20, 10]);
+
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let theme = Theme::light();
+    let start = std::time::Instant::now();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_layout_motion_interpolation(true);
+    renderer.set_animation_time_override(Some(start));
+    let mut first = Scene::new();
+    renderer
+        .draw(&mut first, &frame_a, viewport, &mut states, &theme, 1.0)
+        .expect("first frame draws");
+    let mut second = Scene::new();
+    renderer
+        .draw(&mut second, &frame_b, viewport, &mut states, &theme, 1.0)
+        .expect("second frame draws");
+    renderer.set_animation_time_override(Some(start + std::time::Duration::from_millis(120)));
+    let mut third = Scene::new();
+    renderer
+        .draw(&mut third, &frame_b, viewport, &mut states, &theme, 1.0)
+        .expect("third frame draws");
+
+    let sibling = frame_b
+        .root
+        .children
+        .iter()
+        .find(|child| matches!(&child.kind, ViewKind::Frame { .. }))
+        .expect("frame present")
+        .identity
+        .clone();
+    let tween = renderer
+        .layout_motion_tweens
+        .get(&sibling)
+        .expect("a sibling whose x changes after the Frame widens participates in layout motion");
+    assert_eq!(tween.duration, std::time::Duration::from_millis(380));
+    assert_eq!(tween.easing, crate::view::Easing::Linear);
+}
