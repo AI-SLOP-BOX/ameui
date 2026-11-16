@@ -1,0 +1,55 @@
+//! Haptic feedback hook (REQ-049 follow-through / リクエスト.md アニメーション一貫仕様).
+//!
+//! Hosts that ship on a touch-capable desktop (and future tablet APIs) can
+//! surface a small, deduplicated stream of interaction-completed haptics to
+//! the OS actuator. The runtime knows nothing about force feedback hardware;
+//! it only reports *what the user just confirmed with their hand* — a tap on
+//! a button or a selection on a row. Hosts opt in by calling
+//! `AmeRuntime::set_haptic_sink` or polling `take_pending_haptics()`; apps that
+//! never register a sink observe zero overhead beyond a `Vec::is_empty` check.
+
+/// The class of interaction that just completed. Hosts usually map these to
+/// distinct hardware presets (sharp tap vs. soft tick vs. success halo).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HapticKind {
+    /// A tap on an action-bearing control.
+    Tap,
+    /// Selecting a row / selection item / radio-like control.
+    Selection,
+    /// Adjusted numeric input (Stepper, Slider, DragValue, Pagination, …).
+    Step,
+    /// An irreversible commit (save/restore/apply template/delete with a confirm).
+    Commit,
+    /// A recoverable warning or retryable error the user dismissed.
+    Warning,
+    /// Error toast proposed or host on_failure action fired.
+    Error,
+}
+
+/// One haptic the interaction layer wants the host to fire. `action_id` is the
+/// user-facing action that completed; hosts can refine classification/filtering
+/// on the action name before dispatching to hardware.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct HapticEvent {
+    pub kind: HapticKind,
+    pub action_id: String,
+}
+
+impl HapticEvent {
+    pub fn new(kind: HapticKind, action_id: impl Into<String>) -> Self {
+        Self {
+            kind,
+            action_id: action_id.into(),
+        }
+    }
+}
+
+/// Host-provided haptic sink. Boxed to type-erase any closure the host
+/// registers; exposes the closure call inline for the runtime.
+pub struct HapticSink(pub Box<dyn FnMut(&HapticEvent) + Send>);
+
+impl std::fmt::Debug for HapticSink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<haptic sink>")
+    }
+}

@@ -1813,6 +1813,36 @@ titlebar removes native decorations, so the application must provide its own
 window controls and a window-drag region. It does not provide macOS full-size
 content view or titlebar accessory integration.
 
+### Haptic feedback hook
+
+`ame_ui::haptics::{HapticKind, HapticEvent}` is the host's tap-to-actuate feedback
+contract for REQ-049 follow-through. The runtime knows nothing about force-feedback
+hardware; it only reports *user-confirmed* interaction intents so hosts can drive
+their actuator.
+
+- `AmeRuntime::set_haptic_sink(impl FnMut(&HapticEvent) + Send + 'static)` — registers a sink;
+- `AmeRuntime::clear_haptic_sink()` — removes the sink;
+- `AmeRuntime::take_pending_haptics() -> Vec<HapticEvent>` — drains queued events in FIFO order for hosts that prefer polling.
+
+Fire points today:
+
+- `Tap` — any `.ame` button invoked, pointer or keyboard (Enter/Space on the focused button);
+- `Selection` — any SelectionItem (`.ame` `NavigationItem`, Table row activation, selection list chain) fired action-confirmed;
+- `Step` — Pagination, Stepper and Slider control deltas;
+- `Commit`, `Warning`, `Error` are reserved for host+app toast/action contracts (available for hosts to use; the runtime does not classify external side effects).
+
+Rust embeds the sink in one line:
+
+```rust,ignore
+runtime.set_haptic_sink(|event: &ame_ui::haptics::HapticEvent| {
+    if matches!(event.kind, ame_ui::haptics::HapticKind::Tap) {
+        actuator.fire(60);
+    }
+});
+```
+
+Programmatic paths (e.g. `AmeRuntime::invoke_action_with_context` invoked directly by a host button rather than a view) do **not** fire haptics — hosts get a clean separation between "the user tapped something" and "the host or another subsystem dispatched something".
+
 ### Material declarations
 
 Material specifications can be parsed and inspected as project metadata, but

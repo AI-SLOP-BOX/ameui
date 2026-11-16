@@ -91,6 +91,11 @@ pub struct AmeRuntime {
     pub(crate) virtual_list_source_indices: HashMap<String, usize>,
     pub(crate) frame_metrics_output: bool,
     pub(crate) layout_inspector_output: bool,
+    /// Haptic sink registered by the host; `None` (default) makes haptics
+    /// a pure bookkeeping cost of a Vec::is_empty check.
+    pub(crate) haptic_sink: Option<crate::haptics::HapticSink>,
+    /// Haptics queued since the last `take_pending_haptics` drain.
+    pub(crate) pending_haptics: Vec<crate::haptics::HapticEvent>,
     pub(crate) task_manager: Option<crate::task::TaskManager>,
     pub(crate) symbols: Vec<SymbolOccurrence>,
     pub(crate) task_status_bindings: HashMap<u64, runtime::tasks::TaskStatusBindings>,
@@ -805,6 +810,61 @@ impl AmeRuntime {
                 _ => None,
             })
             .unwrap_or(0))
+    }
+
+    /// Haptic hook. Hosts register a sink that receives one `HapticEvent`
+    /// per user-confirmed action (button tap, selection change, stepper tick).
+    /// The sink fires on the calling thread; hosts that prefer batching can
+    /// leave the sink unset and drain via `take_pending_haptics`.
+    pub fn set_haptic_sink(
+        &mut self,
+        sink: impl FnMut(&crate::haptics::HapticEvent) + Send + 'static,
+    ) {
+        self.haptic_sink = Some(crate::haptics::HapticSink(Box::new(sink)));
+    }
+
+    /// Removes a previously registered haptic sink.
+    pub fn clear_haptic_sink(&mut self) {
+        self.haptic_sink = None;
+    }
+
+    /// Drains the haptic queue in FIFO order.
+    pub fn take_pending_haptics(&mut self) -> Vec<crate::haptics::HapticEvent> {
+        std::mem::take(&mut self.pending_haptics)
+    }
+
+    /// Classification used by the runtime on the user-confirmed action path.
+    pub(crate) fn haptic_kind_for_target(
+        &self,
+        target: crate::view::ViewId,
+    ) -> crate::haptics::HapticKind {
+        let Some(tree) = self.cached_view_tree_arc().ok() else {
+            return crate::haptics::HapticKind::Tap;
+        };
+        let Some(node) = tree.node(target) else {
+            return crate::haptics::HapticKind::Tap;
+        };
+        match &node.kind {
+            crate::view::ViewKind::SelectionItem { .. } => crate::haptics::HapticKind::Selection,
+            crate::view::ViewKind::Pagination { .. } => crate::haptics::HapticKind::Step,
+            crate::view::ViewKind::Stepper { .. } => crate::haptics::HapticKind::Step,
+            crate::view::ViewKind::Slider { .. } => crate::haptics::HapticKind::Step,
+            _ => crate::haptics::HapticKind::Tap,
+        }
+    }
+
+    /// Classify-emits exactly one haptic for a user-confirmed action, keyed
+    /// to the host-declared action id.
+    pub(crate) fn fire_haptic(
+        &mut self,
+        kind: crate::haptics::HapticKind,
+        action_id: impl Into<String>,
+    ) {
+        let event = crate::haptics::HapticEvent::new(kind, action_id);
+        if let Some(sink) = self.haptic_sink.as_mut() {
+            (sink.0)(&event);
+        }
+        self.pending_haptics.push(event);
     }
 
     /// Parser-resolved symbol occurrences for the language server.

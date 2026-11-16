@@ -241,6 +241,7 @@ impl crate::app::App for AmeRuntime {
             value,
         } = event
         {
+            self.fire_haptic(self.haptic_kind_for_target(*target), action_id.clone());
             // Compile-time validation guarantees that declared button actions
             // exist; runtime evaluation can still fail (for example overflow).
             let target_info = self.cached_view_tree_arc().ok().and_then(|tree| {

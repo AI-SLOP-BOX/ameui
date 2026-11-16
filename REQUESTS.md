@@ -1617,6 +1617,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Tests: `lang::tests::keep_alive_tabs_retain_page_state_across_selection_round_trip`, `keep_alive_tabs_flag_round_trips_through_compile`; Python `test_view.py` covers KeepAlive fixture cases.
 - 正直な残件: REQ-233 の swap→incremental apply は REQ-231 本体（incremental lowering）が必要。REQ-233 側の stable-key 動作は `aea4680`（bindings reorder swap で keyed row identity 保持）で pins 済。REQ-234 完了。
 
+## 2026-11-16 追加：REQ-049 — 触覚フィードバック hooks（haptic feedback）
+
+- ✅ `ame_ui::haptics::{HapticKind, HapticEvent}` — `Tap | Selection | Step | Commit | Warning | Error`. Tap/Selection/Step are wired from the .ame interaction paths (`Button` confirm, SelectionItem/NavigationItem activation, Pagination/Stepper/Slider changes); Commit/Warning/Error are reserved for host-driven contracts and do not fire automatically.
+- ✅ `AmeRuntime::set_haptic_sink(impl FnMut(&HapticEvent) + Send + 'static)` — inline per user-confirmed action.
+- ✅ `AmeRuntime::clear_haptic_sink()` — remove the sink.
+- ✅ `AmeRuntime::take_pending_haptics() -> Vec<HapticEvent>` — FIFO drain for hosts that poll (thread-safe equivalent). The runtime publishes events only on the user-commit path; programmatic `invoke_action_with_context` by hosts does **not** emit haptics.
+- ✅ Docs: `docs/ame-language.md` new section "Haptic feedback hook". Tests: `lang::tests::haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state` (Tap on button + Selection on navigation item + nothing for unrelated binding) and `lang::tests::haptic_sink_receives_events_inline_and_pending_queue_retains_them`.
+- Honesty: actuator wiring itself (winit/core-haptics/Android) is not in Ame. Ame only reports the intents; hosts classify and dispatch.
+
 ## 2026-11-16 追加：REQ-357 phase 3 — per-node AnimatedVisibility + ViewTree v77
 
 - ✅ `.ame` `AnimatedVisibility { ... }` keyword — per-node exit-presence marker: when the marked branch unmounts, the renderer retains a 220 ms fading ghost of the subtree even with the whole-app presence gate (`accessibility { exit_retention: true }`) off. Rust host: `View::animated_visibility(child)`. Exactly one child (validator rejects two). `examples/animated_visibility.ame` (`amec check` green).

@@ -4049,3 +4049,121 @@ fn table_header_tap_flips_sort_field_and_rows_lower_in_sorted_order() {
         vec!["Glow", "Force Field", "Emitter", "Composition", "Camera"]
     );
 }
+
+#[test]
+fn haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state() {
+    let source = r#"
+app HapticApp {
+  window { title: "T" size: 320, 200 min_size: 200, 160 }
+  action tap_action {}
+  action select_action {}
+  bind unrelated: Int = 0;
+  bind pick: String = "";
+  view {
+    Padding(8) {
+      VStack(spacing: 8) {
+        Button("Apply", action: tap_action)
+        NavigationItem("Track", width: 200, selected: pick == "track", group: "g", key: "track", action: select_action) {
+          Text("I")
+        }
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("haptic_app.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 320,
+            height: 200,
+        },
+    )
+    .expect("harness builds");
+    // First focus = Button; confirm fires Tap + pending action.
+    assert!(harness.tab(false));
+    let _ = harness.press_enter().expect("button activation dispatches");
+    let taps = harness.app_mut().take_pending_haptics();
+    assert_eq!(
+        taps,
+        vec![crate::haptics::HapticEvent::new(
+            crate::haptics::HapticKind::Tap,
+            "tap_action"
+        )]
+    );
+    assert_eq!(
+        harness.app_mut().take_pending_action().as_deref(),
+        Some("tap_action")
+    );
+
+    // Second focus = SelectionItem; confirm fires Selection.
+    assert!(harness.tab(false));
+    harness
+        .press_key("Named(Enter)", crate::event::KeyModifiers::default())
+        .expect("selection item activates");
+    let taps = harness.app_mut().take_pending_haptics();
+    assert_eq!(
+        taps,
+        vec![crate::haptics::HapticEvent::new(
+            crate::haptics::HapticKind::Selection,
+            "select_action"
+        )]
+    );
+
+    // An unrelated binding write fires nothing (the tree doesn't depend on it).
+    harness
+        .app_mut()
+        .set_binding("unrelated", Value::Int(7))
+        .expect("bind");
+    assert!(
+        harness.app_mut().take_pending_haptics().is_empty(),
+        "unrelated binding updates never fire haptics"
+    );
+}
+
+#[test]
+fn haptic_sink_receives_events_inline_and_pending_queue_retains_them() {
+    use std::sync::{Arc, Mutex};
+    let source = r#"
+app HapticSinkApp {
+  window { title: "T" size: 320, 200 min_size: 200, 160 }
+  action tap_action {}
+  view { Button("Apply", action: tap_action) }
+}
+"#;
+    let runtime = compile("haptic_sink_app.ame", source).expect("compiles");
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let sink_events = Arc::clone(&events);
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 320,
+            height: 200,
+        },
+    )
+    .expect("harness builds");
+    harness
+        .app_mut()
+        .set_haptic_sink(move |event: &crate::haptics::HapticEvent| {
+            sink_events
+                .lock()
+                .expect("sink events lock")
+                .push(event.clone());
+        });
+    assert!(harness.tab(false));
+    let _ = harness.press_enter().expect("button activation dispatches");
+    {
+        let captured = events.lock().expect("events lock");
+        assert_eq!(
+            captured.iter().map(|event| event.kind).collect::<Vec<_>>(),
+            vec![crate::haptics::HapticKind::Tap]
+        );
+    }
+    // Pending queue also retains the event — draining gives the same data.
+    let pending = harness.app_mut().take_pending_haptics();
+    assert_eq!(
+        pending.len(),
+        1,
+        "one pending haptic recorded alongside the sink"
+    );
+}
