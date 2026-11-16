@@ -77,6 +77,7 @@ impl WidgetRenderer {
             | ViewKind::SelectionItem { .. }
             | ViewKind::ForEach
             | ViewKind::KeepAlive { .. }
+            | ViewKind::AnimatedVisibility
             | ViewKind::Conditional { .. } => {
                 if !self.preserve_interaction_metadata {
                     match &node.kind {

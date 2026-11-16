@@ -17,7 +17,7 @@ import math
 import re
 
 
-TREE_VERSION = 76
+TREE_VERSION = 77
 HOST_PROTOCOL_VERSION = 9
 
 
@@ -552,8 +552,8 @@ def validate_tree(tree: Any) -> None:
 
     ids: set[int] = set()
     paths: set[tuple[Any, ...]] = set()
-    containers = {"v_stack", "h_stack", "center", "overlay", "card", "scroll_view", "for_each", "keep_alive", "grid", "virtual_list", "z_stack"}
-    single_child = {"frame", "aligned", "max_width", "layout_limits", "padding", "grid_span", "context_menu", "positioned", "accordion"}
+    containers = {"v_stack", "h_stack", "center", "overlay", "card", "scroll_view", "for_each", "keep_alive", "animated_visibility", "grid", "virtual_list", "z_stack"}
+    single_child = {"frame", "aligned", "max_width", "layout_limits", "padding", "grid_span", "context_menu", "positioned", "accordion", "animated_visibility"}
     leaves = {
         "spacer", "text", "title", "caption", "text_sized", "progress_bar", "slider",
         "svg", "image", "asset_image", "button", "checkbox", "text_field", "text_area",
@@ -580,7 +580,7 @@ def validate_tree(tree: Any) -> None:
                 raise ValueError(f"{name} must be a non-empty string")
 
     def validate_kind_value(kind: str, value: Any, has_value: bool) -> None:
-        no_value = {"v_stack", "h_stack", "center", "card", "spacer", "for_each", "z_stack"}
+        no_value = {"v_stack", "h_stack", "center", "card", "spacer", "for_each", "z_stack", "animated_visibility"}
         if kind == "keep_alive":
             value = require_mapping(value, {"selected"}, "keep_alive value")
             safe_dimension(value["selected"], "keep_alive selected")
@@ -1018,6 +1018,8 @@ def validate_tree(tree: Any) -> None:
         if kind == "conditional":
             if len(children) > 1:
                 raise ValueError("invalid conditional branch")
+        if kind == "animated_visibility" and len(children) != 1:
+            raise ValueError("animated_visibility requires exactly one child")
         if kind == "overlay" and len(children) != 2:
             raise ValueError("overlay requires exactly a base and foreground child")
         if kind == "z_stack" and not children:
@@ -1027,7 +1029,7 @@ def validate_tree(tree: Any) -> None:
                 raise ValueError("keep_alive requires at least one child")
             if type(value["selected"]) is not int or not 0 <= value["selected"] < len(children):
                 raise ValueError("keep_alive selected must be an in-range index")
-        if kind in containers and value is not None and kind not in {"scroll_view", "grid", "virtual_list", "overlay", "keep_alive"}:
+        if kind in containers and value is not None and kind not in {"scroll_view", "grid", "virtual_list", "overlay", "keep_alive", "animated_visibility"}:
             raise ValueError(f"{kind} does not take a value")
         if kind == "text_area":
             require_mapping(value, {"value", "placeholder", "height", "change_action_id", "submit_action_id"} - {"change_action_id", "submit_action_id"} | (set(value) & {"change_action_id", "submit_action_id"}), "text area value")

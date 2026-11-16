@@ -24,7 +24,7 @@ import java.util.regex.Pattern
 class AmeHost private constructor(private val process: Process) : AutoCloseable {
     public companion object {
         const val PROTOCOL_VERSION = 9
-        const val TREE_VERSION = 76
+        const val TREE_VERSION = 77
 
         private val VERSION = Pattern.compile("\\\"version\\\"\\s*:\\s*(\\d+)")
         private val TYPE = Pattern.compile("\\\"type\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")

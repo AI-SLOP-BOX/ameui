@@ -645,6 +645,9 @@ pub(super) fn lower_containers(
                 .collect::<Vec<_>>();
             crate::view::Breadcrumb(entries, action.clone())
         }
+        Widget::AnimatedVisibility { child } => {
+            View::animated_visibility(lower_widget(child, states, components, component_stack)?)
+        }
         Widget::PaddingXY {
             horizontal,
             vertical,

@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
 export const PROTOCOL_VERSION = 9;
-export const TREE_VERSION = 76;
+export const TREE_VERSION = 77;
 
 /** Process and protocol adapter. Rendering and layout remain in the Ame runtime. */
 export class AmeHost {

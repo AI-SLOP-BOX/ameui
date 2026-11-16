@@ -137,6 +137,15 @@ impl View {
         }
     }
 
+    /// Declares that this subtree must persist as a fading ghost when the
+    /// branch unmounts, even if the whole-app presence gate is off (REQ-357
+    /// phase 2, per-node presence).
+    pub fn animated_visibility(child: View) -> Self {
+        Self::AnimatedVisibility {
+            child: Box::new(child),
+        }
+    }
+
     /// Creates a surface with explicit colors and corner radius. Colors use `#RRGGBB`.
     /// Does not opt into hover treatment; combine with `card_styled` if you need hover.
     pub fn surface_styled(

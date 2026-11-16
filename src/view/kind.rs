@@ -143,6 +143,11 @@ pub enum ViewKind {
     KeepAlive {
         selected: u32,
     },
+    /// Marker on a container subtree: when the branch unmounts, the renderer
+    /// retains a fading ghost of it for REQ-357-style exit transitions even
+    /// when the whole-app presence gate (`accessibility { exit_retention: true }`)
+    /// stays off. Wire-additive since v77.
+    AnimatedVisibility,
     Material {
         spec: MaterialSpec,
     },

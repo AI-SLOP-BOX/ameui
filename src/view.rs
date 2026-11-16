@@ -434,6 +434,11 @@ pub enum View {
         max_width: Option<u32>,
         child: Box<View>,
     },
+    /// Declares that this subtree must persist as a fading ghost after unmount,
+    /// even when the whole-app presence gate is off (REQ-357 phase 2).
+    AnimatedVisibility {
+        child: Box<View>,
+    },
     Grow {
         weight: u32,
         child: Box<View>,

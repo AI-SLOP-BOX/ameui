@@ -938,6 +938,12 @@ impl Parser {
                     child: Box::new(child),
                 })
             }
+            "AnimatedVisibility" => {
+                let child = self.parse_widget_block()?;
+                Ok(Widget::AnimatedVisibility {
+                    child: Box::new(child),
+                })
+            }
             "MaxWidth" => {
                 self.expect_symbol('(')?;
                 let width = self.take_u32("maximum width")?;

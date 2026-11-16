@@ -236,6 +236,9 @@ pub(crate) enum Widget {
         children: Vec<Widget>,
         dismiss_action: Option<String>,
     },
+    AnimatedVisibility {
+        child: Box<Widget>,
+    },
     PaddingXY {
         horizontal: u32,
         vertical: u32,

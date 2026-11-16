@@ -85,18 +85,88 @@ impl WidgetRenderer {
         out
     }
 
-    /// Snapshot missing subtree roots from the previous frame into the
-    /// presence list. Called before the end-of-frame clears.
-    pub(crate) fn detect_presence_residues(&mut self, current: &ViewTree) {
-        if !self.presence_enabled {
+    /// Collect the root identities of every `AnimatedVisibility` subtree in
+    /// `previous` (marker or ancestor-marker semantics: only outermost markers).
+    fn collect_animated_visibility_roots<'tree>(
+        previous: &'tree ViewNode,
+        out: &mut Vec<&'tree ViewNode>,
+    ) {
+        if matches!(previous.kind, crate::view::ViewKind::AnimatedVisibility) {
+            out.push(previous);
             return;
         }
+        for child in &previous.children {
+            Self::collect_animated_visibility_roots(child, out);
+        }
+    }
+
+    /// Snapshot missing subtree roots from the previous frame into the
+    /// presence list. Called before the end-of-frame clears. When the
+    /// whole-app gate is off, only `AnimatedVisibility` subtrees that
+    /// disappeared are ghosted — every path other than the marker branch
+    /// still snaps out immediately.
+    pub(crate) fn detect_presence_residues(&mut self, current: &ViewTree) {
         let Some(previous) = self.last_painted_tree.clone() else {
             if std::env::var_os("AME_PRESENCE_DEBUG").is_some() {
                 eprintln!("presence-detect: no previous tree to compare against");
             }
             return;
         };
+        if !self.presence_enabled {
+            // Per-node presence (REQ-357 phase 3): retain ghosts only for
+            // branches the app explicitly declared `AnimatedVisibility`.
+            let current_paths = {
+                let mut set = HashSet::new();
+                Self::collect_tree_paths(&current.root, &mut set);
+                set
+            };
+            let mut markers = Vec::new();
+            Self::collect_animated_visibility_roots(&previous.root, &mut markers);
+            if std::env::var_os("AME_PRESENCE_DEBUG").is_some() {
+                eprintln!("presence-per-node: markers={}", markers.len());
+            }
+            if markers.is_empty() {
+                return;
+            }
+            let vanished: HashSet<crate::view::NodePath> = markers
+                .into_iter()
+                .map(|node| &node.identity)
+                .filter(|identity| !current_paths.contains(*identity))
+                .cloned()
+                .collect();
+            if std::env::var_os("AME_PRESENCE_DEBUG").is_some() {
+                eprintln!("presence-per-node: vanished={vanished:?}");
+            }
+            if vanished.is_empty() {
+                return;
+            }
+            const PRESENCE_DURATION: std::time::Duration = std::time::Duration::from_millis(220);
+            let now = self.animation_now();
+            for root in Self::exiled_root_subtrees(&previous.root, &vanished) {
+                let bounds = self
+                    .previous_layout_bounds
+                    .get(&root.identity)
+                    .copied()
+                    .unwrap_or([0.0, 0.0, 0.0, 0.0]);
+                if std::env::var_os("AME_PRESENCE_DEBUG").is_some() {
+                    eprintln!(
+                        "presence-per-node: root={:?} bounds={bounds:?}",
+                        root.identity
+                    );
+                }
+                if bounds[2] <= 0.0 || bounds[3] <= 0.0 {
+                    continue;
+                }
+                self.presence_records.push(PresenceRecord {
+                    subtree: root.clone(),
+                    bounds,
+                    started: now,
+                    duration: PRESENCE_DURATION,
+                    easing: crate::view::Easing::EaseOutCubic,
+                });
+            }
+            return;
+        }
         if std::env::var_os("AME_PRESENCE_DEBUG").is_some() {
             eprintln!(
                 "presence-detect: current nodes={} previous nodes={}",

@@ -52,10 +52,12 @@ impl WidgetRenderer {
         // Like paint_node, locations are accumulated top-down. Using the same
         // coordinate chain keeps equality checks stable across frames even
         // when ancestors translate.
-        let layout_node = *self
-            .layout_nodes
-            .get(&node.id)
-            .ok_or_else(|| format!("missing layout node for id {}", node.id.0))?;
+        let Some(layout_node) = self.layout_nodes.get(&node.id).copied() else {
+            // Virtual rows materialize their layout only when mounted into the
+            // window; the app can legitimately hand us detached subtrees between
+            // builds. Skipping here keeps the bounds map partial.
+            return Ok(());
+        };
         let bounds = layout.layout(layout_node)?;
         let x = parent_x + bounds.location.x;
         let y = parent_y + bounds.location.y;
@@ -80,12 +82,10 @@ impl WidgetRenderer {
         shell_box: crate::layout::LayoutBox,
         top_offset: f32,
     ) -> Result<(), String> {
-        if !self.layout_motion_enabled && !self.presence_enabled {
-            // Keep the bookkeeping empty so a host that enables interpolation
-            // later does not spring-animate stale deltas from before.
-            self.previous_layout_bounds.clear();
-            return Ok(());
-        }
+        // Bounds are always collected: exit-presence ghost detection needs
+        // them to fade a vanishing AnimatedVisibility subtree even when the
+        // whole-app presence gate stays off (REQ-357 phase 3).
+
         let origin_x = shell_box.location.x;
         let origin_y = shell_box.location.y + top_offset;
         let mut current = std::collections::HashMap::new();

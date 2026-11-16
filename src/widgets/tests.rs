@@ -5771,3 +5771,29 @@ fn static_surface_builder_emits_zero_hover_defaults() {
     assert_eq!(hover_strength, Some(0.0));
     assert_eq!(hover_elevation, Some(0.0));
 }
+
+#[test]
+fn animated_visibility_rust_api_builds_validated_and_one_child() {
+    use crate::view::{View, ViewKind};
+
+    let view = View::animated_visibility(View::Text("ephemeral".to_owned()));
+    let built = view.build().expect("AnimatedVisibility wraps one child");
+    assert!(matches!(built.tree.root.kind, ViewKind::AnimatedVisibility));
+    assert_eq!(built.tree.root.children.len(), 1);
+
+    // The wrapper guards against two children.
+    let mut two_children = View::animated_visibility(View::Text("a".to_owned()))
+        .build()
+        .expect("AnimatedVisibility builds")
+        .tree;
+    let extra = View::Text("b".to_owned())
+        .build()
+        .expect("child builds")
+        .tree
+        .root;
+    two_children.root.children.push(extra);
+    assert!(
+        two_children.validate().is_err(),
+        "AnimatedVisibility rejects two children"
+    );
+}

@@ -215,7 +215,7 @@ impl ViewTree {
                     (true, None)
                 }
                 ViewKind::Accordion { .. } => (true, Some(1)),
-                ViewKind::Conditional { .. } => (true, Some(1)),
+                ViewKind::Conditional { .. } | ViewKind::AnimatedVisibility => (true, Some(1)),
                 _ => (false, Some(0)),
             };
             if !container && !node.children.is_empty() {

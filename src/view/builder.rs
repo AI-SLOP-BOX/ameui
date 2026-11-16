@@ -1227,6 +1227,15 @@ pub(crate) fn build_node(
                 &identity.child_slot(0),
             )?],
         ),
+        View::AnimatedVisibility { child } => (
+            ViewKind::AnimatedVisibility,
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
         View::RelativeWidth {
             width,
             min_width,

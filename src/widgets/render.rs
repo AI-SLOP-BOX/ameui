@@ -61,11 +61,12 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         // Responsive branches are alternatives, not simultaneous children.
         // Reserve the largest branch weight so changing width does not leave
         // a selected branch's Grow without the height it was declared to use.
-        ViewKind::Responsive { .. } | ViewKind::KeepAlive { .. } => node
-            .children
-            .iter()
-            .map(vertical_flex_grow_weight)
-            .fold(0.0, f32::max),
+        ViewKind::Responsive { .. } | ViewKind::KeepAlive { .. } | ViewKind::AnimatedVisibility => {
+            node.children
+                .iter()
+                .map(vertical_flex_grow_weight)
+                .fold(0.0, f32::max)
+        }
         ViewKind::Center => 1.0,
         // These wrappers have no fixed height of their own. Passing the
         // weight through lets an inner Grow receive the ancestor's free space.
@@ -835,6 +836,7 @@ impl WidgetRenderer {
             | ViewKind::Opacity { .. }
             | ViewKind::Cursor { .. }
             | ViewKind::KeepAlive { .. }
+            | ViewKind::AnimatedVisibility
             | ViewKind::Offset { .. }
             | ViewKind::Scale { .. }
             | ViewKind::Magnify { .. }

@@ -36,6 +36,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::Opacity { .. } => "Opacity",
         ViewKind::Cursor { .. } => "Cursor",
         ViewKind::KeepAlive { .. } => "KeepAlive",
+        ViewKind::AnimatedVisibility => "AnimatedVisibility",
         ViewKind::Scale { .. } => "Scale",
         ViewKind::Magnify { .. } => "Magnify",
         ViewKind::Shimmer { .. } => "Shimmer",

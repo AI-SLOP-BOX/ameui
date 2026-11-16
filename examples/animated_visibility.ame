@@ -1,0 +1,19 @@
+app AnimatedVisibility {
+  window { title: "AnimatedVisibility" size: 480, 320 min_size: 360, 240 }
+  theme dark;
+  state show_overview: Bool = true;
+  action toggle { show_overview = !show_overview; }
+  view {
+    Padding(12) {
+      VStack(spacing: 10) {
+        Title("Toggle me")
+        If(show_overview) {
+          AnimatedVisibility { Text("Overview branch — AnimatedVisibility retains a fading ghost on exit (220 ms)") }
+        } else {
+          AnimatedVisibility { Text("Editor branch — same retention, gated entirely from the .ame source") }
+        }
+        Button("Toggle branch", action: toggle, tone: primary)
+      }
+    }
+  }
+}

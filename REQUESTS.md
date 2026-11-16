@@ -1617,6 +1617,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Tests: `lang::tests::keep_alive_tabs_retain_page_state_across_selection_round_trip`, `keep_alive_tabs_flag_round_trips_through_compile`; Python `test_view.py` covers KeepAlive fixture cases.
 - 正直な残件: REQ-233 の swap→incremental apply は REQ-231 本体（incremental lowering）が必要。REQ-233 側の stable-key 動作は `aea4680`（bindings reorder swap で keyed row identity 保持）で pins 済。REQ-234 完了。
 
+## 2026-11-16 追加：REQ-357 phase 3 — per-node AnimatedVisibility + ViewTree v77
+
+- ✅ `.ame` `AnimatedVisibility { ... }` keyword — per-node exit-presence marker: when the marked branch unmounts, the renderer retains a 220 ms fading ghost of the subtree even with the whole-app presence gate (`accessibility { exit_retention: true }`) off. Rust host: `View::animated_visibility(child)`. Exactly one child (validator rejects two). `examples/animated_visibility.ame` (`amec check` green).
+- ✅ ViewTree v77 bump (additive only): new unit kind `animated_visibility` + pair updates — `CURRENT_VERSION=77`, schema `ame-view-tree-v77.schema.json`, canonical replaced, fixture `view-tree-v77.json` (43 cases, +3), Python/Go/Java/Kotlin/Swift/JavaScript adapters bumped to v77, `src/view/tests.rs` pinned to v77. `python3 -B -m unittest discover -s python/tests` green.
+- ✅ `presence::detect_presence_residues` per-node branch: global gate on → unchanged whole-tree sweep; gate off → only `AnimatedVisibility` subtrees that disappeared are ghosted (bounds from always-on bounds map; outermost marker wins).
+- ✅ `update_layout_motion` now always collects bounds. `collect_layout_bounds` recurses through the marker.
+- ✅ Tests: `testing::tests::harness_per_node_presence_retains_ghost_when_app_gate_off` / `..._does_not_retain_unmarked_branch_when_app_gate_off` / `widgets::tests::animated_visibility_rust_api_builds_validated_and_one_child`.
+- 正直な残件: 同一ノードの frame tween × x/y tween 独立再生時の相殺相互作用は未対応（同一ノードの position tween と width/height tween が独立に走る）。
+
 ## 2026-11-16 追加：REQ-376 — Surface 静的コンテナのデフォルト hover 発光を抑止
 
 - ✅ `.ame` `Surface(...)` lowered hover defaults are now `{ strength: Some(0.0), elevation: Some(0.0) }` — the panel paints **zero** halo, lift shadow, or focused-within rim by default. Explicit `hover_color` / `hover_strength` / `hover_elevation` opt back in.

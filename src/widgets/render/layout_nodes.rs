@@ -361,7 +361,8 @@ impl WidgetRenderer {
             | ViewKind::ContextMenu { .. }
             | ViewKind::SelectionItem { .. }
             | ViewKind::ForEach
-            | ViewKind::Conditional { .. } => {
+            | ViewKind::Conditional { .. }
+            | ViewKind::AnimatedVisibility => {
                 let is_wrap = matches!(node.kind, ViewKind::Wrap { .. });
                 let horizontal = matches!(&node.kind, ViewKind::HStack | ViewKind::Wrap { .. })
                     || matches!(

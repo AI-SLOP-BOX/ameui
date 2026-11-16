@@ -140,6 +140,20 @@ pub(super) fn validate_containers(
                 collection_types,
             )?;
         }
+        Widget::AnimatedVisibility { child } => {
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
         Widget::MaxWidth { width, child } => {
             if *width == 0 || *width > 16_384 {
                 return Err("MaxWidth must be between 1 and 16384 logical pixels".to_owned());
