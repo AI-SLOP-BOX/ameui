@@ -461,7 +461,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   `select_filtered_indices_prefers_prefix_then_substring_then_subsequence` verifies all three tiers
   + case-insensitivity.
 - ✅ Docs `docs/ame-language.md` updated to describe the ranking contract.
-- Linux CI pending push.
+- Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 
 ## 2026-11-15 追加：A-10 residual pass + REQ-269 shortcut preferences + NotificationCenter row pill keyboard access
@@ -490,7 +490,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   open item from the GIF/APNG phase (the previous attempt stalled because no animated WebP
   fixture could be generated in-repo — it was produced with libwebp 1.6.0 locally).
 - RTF file (`arboard 3.7`): no RTF support exists in the resolved dependency; unchanged (honest).
-- Linux CI pending push.
+- Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 ## 2026-11-15 追加：NotificationCenter — keyboard navigation for tone filter chips
 
@@ -508,7 +508,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   the Info bit (filter 0b1110), Enter restores (0b1111), Escape closes and clears focus.
 - Honest residual: row dismiss/retry/cancel pills and the Clear-all button remain click-only.
   Panel search/sort noted in the Phase 2 polish entry is unchanged.
-- Linux CI pending push.
+- Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 ## 2026-11-15 追加：.ame `Text(...).line_height(N)` — explicit line-box override
 
@@ -540,7 +540,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   Kotlin/JavaScript sources bumped and build-checked where the tooling is available.
 - RTL (BiDi) reading direction remains explicitly post-1.0; high-contrast adaptation still
   reaches the host (flag accepted, not wired to theme resolution).
-- Linux CI pending push.
+- Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 ## 2026-11-15 追加：REQ-358 Phase 1 — `.ame` layout-motion opt-in (`accessibility { layout_motion: true }`)
 
@@ -555,7 +555,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - `examples/layout_motion.ame` (amec check green). Docs updated.
 - Rust side per-node control already exists (`set_layout_motion_interpolation(bool)`);
   `amec preview --layout-motion` CLI remains the documented Rust-side toggle.
-- Linux CI pending push.
+- Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 ## 2026-11-15 追加：REQ-357 Phase 2 — `.ame` exit-presence gate (`accessibility { exit_retention: true }`)
 
@@ -577,7 +577,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   a specific disappearing branch instead of the whole app) remain pending; the whole-app gate
   is the corresponding documented `accessibility`-adaptation style, consistent with the
   existing `reduced_motion` path.
-- Linux CI pending push.
+- Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 ## 2026-11-15 追加：REQ-373 IME commit headless harness integration test + REQ-366 pinning regression + REQ-355 lazy VirtualList declaration
 
@@ -1366,7 +1366,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   Root to final layoutへの補間が発生すること、reduced_motionでwinded downがクリアされることを検証。
 - 未実装: 親transform/scale下での子位置継承、animationの相殺との同期(現行animated_frameなどと重ねて適用可能だが、
   同一ノードのframe tweenとx/y tweenが独立に走る), `.ame`側で無効化するオプション、`amec preview --layout-motion` CLI。
-- Linux CI検証予定: 次の push で CHECK / EXAMPLES / PYTHON / UNIT TEST を確認。
+- Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (verified 2026-11-16 at `ef7b268`).
 
 ## 2026-11-14 追加：REQ-357 Phase 1 — exit/presence retention (Rust, opt-in)
 
@@ -1615,7 +1615,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Wire additive: schema `ame-view-tree.schema.json` + v76 snapshot adds `keep_alive` (mount, `minItems: 1`); `.ame` `Tabs(keep_alive: true)` lowering emits the container. Canonical bumped to v76 (`CURRENT_VERSION=76`, six adapters v76, fixture `view-tree-v76.json` 40 cases, Python/Go/JS/Swift/Java/Kotlin round-trip tests green).
 - ✅ Docs: `docs/ame-language.md` Tabs keep_alive note, `docs/schema-compatibility.md` v76, `docs/roadmap-status.md` API row, `EXAMPLES`: `examples/tabs_keep_alive.ame` (`amec check` green).
 - ✅ Tests: `lang::tests::keep_alive_tabs_retain_page_state_across_selection_round_trip`, `keep_alive_tabs_flag_round_trips_through_compile`; Python `test_view.py` covers KeepAlive fixture cases.
-- 正直な残件: REQ-233（リスト軽量更新）未対応。REQ-234 完了。
+- 正直な残件: REQ-233 の swap→incremental apply は REQ-231 本体（incremental lowering）が必要。REQ-233 側の stable-key 動作は `aea4680`（bindings reorder swap で keyed row identity 保持）で pins 済。REQ-234 完了。
 
 ## 2026-11-16 追加：孤立テスト群の復活（tests/interactions の一部現行化）
 
@@ -1649,7 +1649,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `UiTestHarness::press_key` にも同じ選択チェーンを配線（Up/Down/Home/End/PageUp/PageDown/Enter/Space）。`AmeRuntime::take_pending_action` で host から観測可能。
 - ✅ 2026-11-15 テスト: `widgets::tests::business_list_keyboard_chain_home_end_and_page_moves_cover_selection_group` / `..._does_not_cross_selection_groups` / `testing::tests::ame_table_keyboard_chain_tab_arrow_enter_end_page_up_down`（Tab → Enter → Arrow/Home/End/Page → Enter の端到端、`select_job` が `take_pending_action` で観測）。
 
-正直な残件: REQ-233（リスト軽量更新）と REQ-234（画面 KeepAlive）は依然として未対応。REQ-235 のキーボード連鎖部分のみ完了。
+正直な残件: REQ-233 は stable-key pins 済（REQ-231 lowering 本体が未着手）。REQ-234（画面 KeepAlive）は `1d91189` で完了。REQ-235 のキーボード連鎖部分も完了。
 
 ## 2026-11-15 追加：REQ-231 regression pins — dependency-driven tree cache
 
