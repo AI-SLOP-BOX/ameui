@@ -3792,3 +3792,118 @@ app ReorderKeepSelection {
     };
     assert_eq!(fields.get("id"), Some(&Value::Int(4)));
 }
+
+#[test]
+fn surface_keyword_lowers_with_static_hover_defaults() {
+    let source = r##"
+app SurfaceKindProbe {
+  window { title: "Probe" size: 320, 240 min_size: 240, 160 }
+  view {
+    Surface(padding: 8) {
+      Text("probe")
+    }
+  }
+}
+"##;
+    let runtime = compile("surface_static.ame", source).expect("Surface compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_card_styled(node: &crate::view::ViewNode) -> Option<(Option<f32>, Option<f32>)> {
+        if let crate::view::ViewKind::CardStyled {
+            hover_strength,
+            hover_elevation,
+            ..
+        } = &node.kind
+        {
+            return Some((*hover_strength, *hover_elevation));
+        }
+        node.children.iter().find_map(find_card_styled)
+    }
+    let (strength, elevation) = find_card_styled(&tree.root).expect("Surface lowers to CardStyled");
+    assert_eq!(strength, Some(0.0), "Surface defaults hover strength to 0");
+    assert_eq!(
+        elevation,
+        Some(0.0),
+        "Surface defaults hover elevation to 0"
+    );
+}
+
+#[test]
+fn surface_keyword_still_honors_explicit_hover_overrides() {
+    let source = r##"
+app SurfaceHoverProbe {
+  window { title: "Probe" size: 320, 240 min_size: 240, 160 }
+  view {
+    Surface(padding: 8, hover_color: "#FF8844", hover_strength: 0.7) {
+      Text("probe")
+    }
+  }
+}
+"##;
+    let runtime = compile("surface_hover.ame", source).expect("hover override compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_card_styled(
+        node: &crate::view::ViewNode,
+    ) -> Option<(Option<f32>, Option<f32>, Option<String>)> {
+        if let crate::view::ViewKind::CardStyled {
+            hover_strength,
+            hover_elevation,
+            hover_color,
+            ..
+        } = &node.kind
+        {
+            return Some((*hover_strength, *hover_elevation, hover_color.clone()));
+        }
+        node.children.iter().find_map(find_card_styled)
+    }
+    let (strength, elevation, color) =
+        find_card_styled(&tree.root).expect("Surface lowers to CardStyled");
+    assert_eq!(strength, Some(0.7));
+    assert_eq!(elevation, Some(0.0));
+    assert_eq!(color.as_deref(), Some("#FF8844"));
+}
+
+#[test]
+fn card_keyword_keeps_interactive_defaults() {
+    let source = r#"
+app CardDefaultProbe {
+  window { title: "Probe" size: 320, 240 min_size: 240, 160 }
+  view {
+    Card(padding: 8) {
+      Text("probe")
+    }
+  }
+}
+"#;
+    let runtime = compile("card_default.ame", source).expect("Card compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_card(node: &crate::view::ViewNode) -> Option<&crate::view::ViewKind> {
+        if matches!(
+            &node.kind,
+            crate::view::ViewKind::Card | crate::view::ViewKind::CardStyled { .. }
+        ) {
+            return Some(&node.kind);
+        }
+        node.children.iter().find_map(find_card)
+    }
+    let card = find_card(&tree.root).expect("Card present");
+    assert!(
+        matches!(card, crate::view::ViewKind::CardStyled { .. }),
+        "Card with explicit props lowers to CardStyled"
+    );
+    let crate::view::ViewKind::CardStyled {
+        hover_strength,
+        hover_elevation,
+        ..
+    } = card
+    else {
+        panic!("expected CardStyled")
+    };
+    assert_eq!(
+        hover_strength, &None,
+        "Card with no hover args keeps prior default"
+    );
+    assert_eq!(
+        hover_elevation, &None,
+        "Card with no hover args keeps prior default"
+    );
+}

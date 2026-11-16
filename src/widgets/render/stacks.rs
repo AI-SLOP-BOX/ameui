@@ -299,21 +299,25 @@ impl WidgetRenderer {
                     // setting does not leave a disproportionately strong rim.
                     let hover_alpha = self.sample_card_hover(&node.identity) * hover_strength;
                     // Cards are layout containers, not tab stops. Reflect focus
-                    // from an interactive descendant on the containing surface.
-                    let focused_within = [
-                        self.focused_text_field.as_ref(),
-                        self.focused_button.as_ref(),
-                        self.focused_slider.as_ref(),
-                        self.focused_split_pane.as_ref(),
-                        self.focused_drag_source.as_ref(),
-                        self.focused_pagination.as_ref(),
-                    ]
-                    .into_iter()
-                    .flatten()
-                    .any(|focused| {
-                        focused.segments.len() > node.identity.segments.len()
-                            && focused.segments.starts_with(&node.identity.segments)
-                    });
+                    // from an interactive descendant on the containing surface —
+                    // but a static surface (strength and elevation both zero,
+                    // matching the `.ame` `Surface` default) stays quiet.
+                    let static_surface = hover_strength <= 0.0 && hover_elevation <= 0.0;
+                    let focused_within = !static_surface
+                        && [
+                            self.focused_text_field.as_ref(),
+                            self.focused_button.as_ref(),
+                            self.focused_slider.as_ref(),
+                            self.focused_split_pane.as_ref(),
+                            self.focused_drag_source.as_ref(),
+                            self.focused_pagination.as_ref(),
+                        ]
+                        .into_iter()
+                        .flatten()
+                        .any(|focused| {
+                            focused.segments.len() > node.identity.segments.len()
+                                && focused.segments.starts_with(&node.identity.segments)
+                        });
                     let feedback_alpha = if focused_within { 1.0 } else { hover_alpha };
                     // Surface overrides only the base paint; Card and Surface share layout and hover behavior.
                     let inset: f32 = if border_enabled { 1.0 } else { 0.0 };

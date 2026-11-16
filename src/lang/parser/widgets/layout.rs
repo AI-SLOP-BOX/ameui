@@ -574,6 +574,9 @@ impl Parser {
             }
             "Center" => Ok(Widget::Center(self.parse_widget_block_children()?)),
             "Card" | "Surface" => {
+                // Static panels must not opt the entire surface into hover/glow behavior;
+                // `.ame` `Surface` is the documented non-interactive container marker (REQ-376).
+                let is_surface = kind == "Surface";
                 let (
                     padding,
                     spacing,
@@ -797,7 +800,28 @@ impl Parser {
                     )
                 };
                 let children = self.parse_widget_block_children()?;
-                if padding.is_some()
+                if is_surface {
+                    // Static surface default: explicit hover cues are skipped entirely
+                    // (the shell layer skips the whole hover/focus halo when both are 0).
+                    let hover_strength = hover_strength.or(Some(0.0));
+                    let hover_elevation = hover_elevation.or(Some(0.0));
+                    Ok(Widget::CardStyled {
+                        children,
+                        padding,
+                        spacing,
+                        hover_color,
+                        hover_border_color,
+                        hover_duration_ms,
+                        hover_easing,
+                        hover_elevation,
+                        hover_strength,
+                        hover_scale,
+                        background_color,
+                        border_color,
+                        radius,
+                        border,
+                    })
+                } else if padding.is_some()
                     || spacing.is_some()
                     || hover_color.is_some()
                     || hover_border_color.is_some()

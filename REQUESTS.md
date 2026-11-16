@@ -1617,6 +1617,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Tests: `lang::tests::keep_alive_tabs_retain_page_state_across_selection_round_trip`, `keep_alive_tabs_flag_round_trips_through_compile`; Python `test_view.py` covers KeepAlive fixture cases.
 - 正直な残件: REQ-233 の swap→incremental apply は REQ-231 本体（incremental lowering）が必要。REQ-233 側の stable-key 動作は `aea4680`（bindings reorder swap で keyed row identity 保持）で pins 済。REQ-234 完了。
 
+## 2026-11-16 追加：REQ-376 — Surface 静的コンテナのデフォルト hover 発光を抑止
+
+- ✅ `.ame` `Surface(...)` lowered hover defaults are now `{ strength: Some(0.0), elevation: Some(0.0) }` — the panel paints **zero** halo, lift shadow, or focused-within rim by default. Explicit `hover_color` / `hover_strength` / `hover_elevation` opt back in.
+- ✅ `View::surface` / `View::surface_styled` (Rust) match the same static contract (`strength: Some(0.0), elevation: Some(0.0)`).
+- ✅ Renderer fix in the same commit: **cards/full chrome panels never replay retained scene cache anymore** (`src/widgets/cache.rs` `collect_cacheable_scene_paths` no longer classifies `ViewKind::Card` / `ViewKind::CardStyled` as static containers) — hover/focus halo was swallowed entirely by retained replay before this fix; the stale `tests/interactions/animation.rs::hovered_cards_repaint_...` contract now actually holds in live unit tests (`static_surface_paints_no_hover_halo_and_no_child_focus_ring`, `card paints hover overlay, blur rect count > baseline on inner focus`).
+- ✅ Example `examples/surface_hover_static_repro.ame` reproduces the request's repro and checks green; `examples/surface.ame`, `examples/card_density.ame`, `examples/hover_style.ame` remain `amec check` green.
+- ✅ Docs updated (`docs/ame-language.md`). Live test `widgets::tests::unchanged_static_container_branches_reuse_their_recorded_scene` re-purposed to assert the new split: the Card itself must **not** be retained; its inner static branch is.
+
 ## 2026-11-16 追加：孤立テスト群の復活（tests/interactions の一部現行化）
 
 - ✅ `src/widgets/tests.rs` から `tests/interactions.rs` を配線、`interactions/{selection,interaction_basics}.rs` を現行APIに移植し復活。`cargo test --offline --lib` → 528 tests green。

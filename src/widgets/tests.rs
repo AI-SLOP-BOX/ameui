@@ -129,7 +129,11 @@ fn unchanged_static_container_branches_reuse_their_recorded_scene() {
         .tree
     };
     let first = make_tree("ready");
-    let stable_branch = first.root.children[0].identity.clone();
+    let card = first.root.children[0].identity.clone();
+    // The Card itself is interactive chrome: hover/focus paint depends on
+    // state outside the view tree, so it must repaint instead of replaying.
+    // Its static inner branch still owns a retained scene.
+    let stable_branch = first.root.children[0].children[0].identity.clone();
     let second = make_tree("updated");
     let context = StateContext::default();
     let mut states = context.view_state_store();
@@ -150,7 +154,14 @@ fn unchanged_static_container_branches_reuse_their_recorded_scene() {
             1.0,
         )
         .expect("initial frame draws");
-    assert!(renderer.node_scene_cache.contains_key(&stable_branch));
+    assert!(
+        renderer.node_scene_cache.contains_key(&stable_branch),
+        "inner static branch must be retained"
+    );
+    assert!(
+        !renderer.node_scene_cache.contains_key(&card),
+        "hover-dependent card chrome must repaint instead of replaying"
+    );
 
     let cache_hits_before = renderer.retained_scene_hits;
     scene = Scene::new();
@@ -167,7 +178,7 @@ fn unchanged_static_container_branches_reuse_their_recorded_scene() {
 
     assert!(
         renderer.retained_scene_hits > cache_hits_before,
-        "the unchanged card subtree should reuse its retained scene"
+        "the unchanged inner branch should reuse its retained scene"
     );
     assert!(renderer.node_scene_cache.contains_key(&stable_branch));
 }
@@ -5659,4 +5670,104 @@ fn business_list_keyboard_chain_does_not_cross_selection_groups() {
         )
         .expect("End lands on last files row");
     assert_eq!(target, tree.root.children[2].id);
+}
+
+#[test]
+fn static_surface_paints_no_hover_halo_and_no_child_focus_ring() {
+    use crate::app::Viewport;
+    use crate::view::View;
+
+    let viewport = Viewport {
+        width: 320,
+        height: 200,
+    };
+    let surface = View::surface(vec![View::Text("Panel".to_owned())], None, None)
+        .build()
+        .expect("surface tree builds")
+        .tree;
+    let card = View::Card(vec![View::Text("Panel".to_owned())])
+        .build()
+        .expect("card tree builds")
+        .tree;
+
+    for (tree, kind) in [(&surface, "surface"), (&card, "card")] {
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let theme = Theme::light();
+        let mut renderer = WidgetRenderer::new();
+        let mut baseline = Scene::new();
+        renderer
+            .draw(&mut baseline, tree, viewport, &mut states, &theme, 1.0)
+            .expect("baseline draws");
+        fn blur_rect_count2(scene: &Scene) -> usize {
+            scene
+                .encoding()
+                .draw_tags
+                .iter()
+                .filter(|tag| **tag == vello::low_level::vello_encoding::DrawTag::BLUR_RECT)
+                .count()
+        }
+        let baseline_blur = blur_rect_count2(&baseline);
+
+        renderer.update_hover(160.0, 50.0);
+        std::thread::sleep(std::time::Duration::from_millis(220));
+        renderer.invalidate_paint_cache();
+        let mut hovered = Scene::new();
+        renderer
+            .draw(&mut hovered, tree, viewport, &mut states, &theme, 1.0)
+            .expect("hovered draws");
+        fn blur_rect_count(scene: &Scene) -> usize {
+            scene
+                .encoding()
+                .draw_tags
+                .iter()
+                .filter(|tag| **tag == vello::low_level::vello_encoding::DrawTag::BLUR_RECT)
+                .count()
+        }
+        let hovered_blur = blur_rect_count(&hovered);
+
+        let mut focused_scene = Scene::new();
+        renderer.focused_text_field = Some(tree.root.children[0].identity.clone());
+        renderer.invalidate_paint_cache();
+        renderer
+            .draw(&mut focused_scene, tree, viewport, &mut states, &theme, 1.0)
+            .expect("focused draws");
+        let focused_blur = blur_rect_count2(&focused_scene);
+
+        if kind == "surface" {
+            assert_eq!(
+                hovered_blur, baseline_blur,
+                "static surface must not paint a hover shadow"
+            );
+            assert_eq!(
+                focused_blur, baseline_blur,
+                "static surface must not paint a halo for descendant focus"
+            );
+        } else {
+            assert!(
+                hovered_blur > baseline_blur,
+                "interactive card paints a hover shadow"
+            );
+            assert!(
+                focused_blur > baseline_blur,
+                "interactive card reflects descendant focus in the halo"
+            );
+        }
+    }
+}
+
+#[test]
+fn static_surface_builder_emits_zero_hover_defaults() {
+    let view =
+        crate::view::View::surface(vec![crate::view::View::Text("s".to_owned())], None, None);
+    let crate::view::View::CardStyled {
+        hover_strength,
+        hover_elevation,
+        ..
+    } = view
+    else {
+        panic!("View::surface must build a CardStyled node");
+    };
+    assert_eq!(hover_strength, Some(0.0));
+    assert_eq!(hover_elevation, Some(0.0));
 }

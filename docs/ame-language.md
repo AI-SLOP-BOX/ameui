@@ -1227,7 +1227,14 @@ can opt into key bindings through `App::on_shortcut`.
   override the shared hover transition for that surface. Defaults are 140ms and
   `ease_out`; retargeting mid-transition starts from the current sampled value.
   `hover_elevation: 0..64` controls the hover shadow in logical pixels; zero
-  disables it, and omission keeps the existing 3px default.
+  disables it. For `Card`, omission keeps the existing 3px default; for
+  `Surface`, omission defaults to 0 (static panel).
+  `Surface(...)` is a static, non-interactive container: its default is zero
+  hover strength, zero hover elevation, and no focused-within halo (the panel
+  never glows or lifts for pointer or inner focus). `Card` keeps the
+  interactive hover affordance. To opt an explicit `Surface` into hover
+  feedback, pass `hover_color` / `hover_strength` / `hover_elevation`; to opt
+  a plain `Card` out, pass `hover_strength: 0.0, hover_elevation: 0.0`.
   Both `Card` and `Surface` also accept `hover_scale: 0.8..1.2`; the complete
   surface scales around its center on hover while its layout slot and hit bounds
   stay fixed. For example:

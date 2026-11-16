@@ -1,0 +1,22 @@
+app SurfaceHoverStaticRepro {
+  window { title: "Repro" size: 520, 320 min_size: 360, 240 }
+  theme dark;
+  bind enabled: Bool = true;
+  bind note: String = "";
+  action toggle_enabled {}
+  action note_changed {}
+  view {
+    Padding(16) {
+      VStack(spacing: 12) {
+        Surface(padding: 12, spacing: 8) {
+          Title("Settings Group")
+          Checkbox("Enable option", enabled, action: toggle_enabled)
+          TextField(note, "Note...", action: note_changed)
+        }
+        Card(padding: 12, spacing: 8, hover_strength: 0.0, hover_elevation: 0.0) {
+          Text("Static card with explicit hover opt-out")
+        }
+      }
+    }
+  }
+}

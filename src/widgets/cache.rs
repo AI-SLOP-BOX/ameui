@@ -183,8 +183,8 @@ pub(crate) fn collect_cacheable_scene_paths(
                 | ViewKind::Wrap { .. }
                 | ViewKind::Grid { .. }
                 | ViewKind::Center
-                | ViewKind::Card
-                | ViewKind::CardStyled { .. }
+                // Card/CardStyled are interactive chrome: their halo depends on
+                // pointer/focus state, so they must not replay a retained scene.
                 | ViewKind::Frame { .. }
                 | ViewKind::RelativeFrame { .. }
                 | ViewKind::RelativeWidth { .. }

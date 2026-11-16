@@ -108,18 +108,37 @@ impl View {
         Self::card_hover_styled(children, None, None, None, None, Some(hover_scale))
     }
 
-    /// Creates a themed surface with the same hover and focus treatment as a card.
-    /// Surface is a semantic alias so applications can name panels by their role
-    /// without creating a second rendering path.
+    /// Creates a themed static panel: no hover highlight, glow, or rising
+    /// shadow is painted regardless of inner focus or pointer position.
+    /// Surface is the counterpart to `card`, which keeps the interactive
+    /// hover affordance. Pass `None` for both hover parameters for a quiet
+    /// surface; supply values to opt back into hover feedback.
     pub fn surface(
         children: impl IntoIterator<Item = View>,
         hover_color: Option<String>,
         hover_strength: Option<f32>,
     ) -> Self {
-        Self::card_styled(children, None, None, hover_color, hover_strength)
+        let hover_strength = hover_strength.or(Some(0.0));
+        Self::CardStyled {
+            children: children.into_iter().collect(),
+            padding: None,
+            spacing: None,
+            hover_color,
+            hover_border_color: None,
+            hover_duration_ms: None,
+            hover_easing: None,
+            hover_elevation: Some(0.0),
+            hover_strength,
+            hover_scale: None,
+            background_color: None,
+            border_color: None,
+            radius: None,
+            border: None,
+        }
     }
 
     /// Creates a surface with explicit colors and corner radius. Colors use `#RRGGBB`.
+    /// Does not opt into hover treatment; combine with `card_styled` if you need hover.
     pub fn surface_styled(
         children: impl IntoIterator<Item = View>,
         background_color: Option<String>,
@@ -133,10 +152,10 @@ impl View {
             spacing: None,
             hover_color: None,
             hover_border_color: None,
-            hover_duration_ms: None,
             hover_easing: None,
-            hover_elevation: None,
-            hover_strength: None,
+            hover_elevation: Some(0.0),
+            hover_strength: Some(0.0),
+            hover_duration_ms: None,
             hover_scale: None,
             background_color,
             border_color,
