@@ -316,10 +316,16 @@ impl WidgetRenderer {
             .iter()
             .rev()
             .find(|bounds| {
-                x >= f64::from(bounds.x)
-                    && y >= f64::from(bounds.y)
-                    && x < f64::from(bounds.x + bounds.width)
-                    && y < f64::from(bounds.y + bounds.header_height)
+                let (rect_x, rect_y) = if bounds.paint_transform == vello::kurbo::Affine::IDENTITY {
+                    (x, y)
+                } else {
+                    let point = bounds.paint_transform.inverse() * vello::kurbo::Point::new(x, y);
+                    (point.x, point.y)
+                };
+                rect_x >= f64::from(bounds.x)
+                    && rect_y >= f64::from(bounds.y)
+                    && rect_x < f64::from(bounds.x + bounds.width)
+                    && rect_y < f64::from(bounds.y + bounds.header_height)
                     && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
             })
             .cloned()

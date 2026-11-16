@@ -1626,6 +1626,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs: `docs/ame-language.md` new section "Haptic feedback hook". Tests: `lang::tests::haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state` (Tap on button + Selection on navigation item + nothing for unrelated binding) and `lang::tests::haptic_sink_receives_events_inline_and_pending_queue_retains_them`.
 - Honesty: actuator wiring itself (winit/core-haptics/Android) is not in Ame. Ame only reports the intents; hosts classify and dispatch.
 
+## 2026-11-17 追加：REQ-358 follow-through 2 — 親 `Scale` 下の現役 interactive widgets を transform-aware hit-test へ
+
+- **Accordion も親 `Scale`（または他の paint-time affine) 下のクリックが生レイアウトで判定されていたのを修正** — `AccordionBounds` が transform を持たず、ペイント位置が生レイアウト位置と一致しない状況でクリックが扱えなかった（ボタン修正と同じクラス）。
+- 修正: `AccordionBounds` に `paint_transform` を追加し、`click_accordion` の矩形判定を transform-aware に。クリップ判定は絶対座標のまま。
+- 回帰テスト `lang::tests::accordion_under_scaled_parent_toggles_at_painted_position_only`（`.scale(2.0)` の frame(150) 内 Accordion を使い、生レイアウト外・ペイント領域内の tap が確実にトグルする discriminating ケース）。pre-fix FAIL / post-fix PASS を `git stash` で検証。
+- 範囲: Button/Accordion は着地。Slider/Stepper/Select/Pagination/Toast/toast buttons/等の残りは未適用（同じ手法で種ごとに拡張余地あり）。
+- Linux CI green を確認する。
+
 ## 2026-11-17 追加：REQ-358 follow-through — 親 `Scale` 下のボタン hit-test 不一致を修正
 
 - **本当のバグ修正**: `.scale(factor)` でラップしたボタンをクリックすると、ペイント上の半幅矩形ではなく生のレイアウトボックス全体がヒットしていた（視覚位置との不一致）。親 Scale が任意のアフィン変換（translate·scale·translate）を任意の子に積み上げる設計だったが、`ButtonBounds` にアフィン情報が無く全ヒットパス（`button_at`/press/focus/hover）が変換を無視していた。

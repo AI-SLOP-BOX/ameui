@@ -311,6 +311,9 @@ pub(crate) struct AccordionBounds {
     pub(crate) header_height: f32,
     pub(crate) hovered: crate::state::State<bool>,
     pub(crate) clips: Vec<ClipBounds>,
+    /// Accumulated paint transform active at recording time (see
+    /// `ButtonBounds::paint_transform`).
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 /// Interaction geometry for a numeric stepper's −/+ buttons.

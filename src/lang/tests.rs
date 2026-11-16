@@ -4857,3 +4857,82 @@ app ScaleTapProbe {
         "a tap outside the painted rect must not activate the button"
     );
 }
+
+#[test]
+fn accordion_under_scaled_parent_toggles_at_painted_position_only() {
+    // Discriminating case: a `.scale(2.0)` widens the painted accordion
+    // beyond its laid-out frame. A tap inside the painted region but
+    // outside the raw layout box must toggle the section.
+    let source = r#"
+app ScaleAccordionProbe {
+  window { title: "P" size: 400, 240 min_size: 240, 140 }
+  view {
+    VStack(spacing: 8) {
+      HStack(spacing: 8) {
+        Accordion("Privacy") {
+          Text("Data stays on device")
+        }.frame(width: 150).scale(2.0)
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("scale_accordion_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 240,
+        },
+    )
+    .expect("harness");
+
+    fn find_accordion(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Accordion { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_accordion)
+    }
+    fn find_scale(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Scale { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_scale)
+    }
+    let tree = harness.tree();
+    let accordion_id = find_accordion(&tree.root).expect("accordion lowered");
+    let scale_id = find_scale(&tree.root).expect("scale wrapper lowered");
+    let before = harness.layout_metrics(accordion_id).expect("bounds").bounds;
+    let scale_raw = harness
+        .layout_metrics(scale_id)
+        .expect("scale bounds")
+        .bounds;
+    let sc = 2.0_f32;
+    let cx = scale_raw[0] + scale_raw[2] * 0.5;
+    let cy = scale_raw[1] + scale_raw[3] * 0.5;
+    let map = |x: f32, y: f32| (cx + sc * (x - cx), cy + sc * (y - cy));
+    let (paint_right, _) = map(before[0] + before[2], before[1]);
+    let mid_y = f64::from(before[1] + before[3] * 0.5);
+    let outside_raw = f64::from(before[0] + before[2]) + 30.0;
+    assert!(
+        f64::from(paint_right) > outside_raw,
+        "painted region must extend past the raw box: {paint_right} vs {outside_raw}"
+    );
+    assert!(
+        outside_raw < 400.0,
+        "discriminating tap stays inside the window"
+    );
+
+    // Tap inside the painted-but-not-laid-out region: must toggle.
+    harness
+        .click_at(outside_raw, mid_y)
+        .expect("click dispatches");
+    let after = harness
+        .layout_metrics(accordion_id)
+        .expect("bounds after")
+        .bounds;
+    assert!(
+        after[3] > before[3] + 10.0,
+        "tapping the painted (scaled) area must expand the accordion: {before:?} -> {after:?}"
+    );
+}

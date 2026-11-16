@@ -515,6 +515,7 @@ impl WidgetRenderer {
                         header_height: 36.0,
                         hovered,
                         clips: self.active_clips.clone(),
+                        paint_transform: self.paint_transform,
                     });
                 }
                 if expanded {
