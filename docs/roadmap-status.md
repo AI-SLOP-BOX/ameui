@@ -25,7 +25,7 @@ of every row reading as an equally-open obligation. Classification by the
 | OS integration | **Mandatory** (window loop, IME, clipboard, menus, tray, file drop, screen-reader) | AUR/publishing/AAB; Linux GTK menu attachment; safe-area autodetect host work |
 | Internationalization | **Mandatory** (catalog + fallback + plural) | RTL layout direction explicitly post-1.0; locale negotiation |
 | DSL and languages | **Mandatory** | Named multi-slot components deferred; full frontend conformance |
-| API compatibility | **Mandatory** | Frozen at pre-1.0; adapters v76 current |
+| API compatibility | **Mandatory** | Frozen at pre-1.0; adapters v77 current |
 | Accessibility | **Mandatory** | Per-OS native screen-reader validation is the last open item (REQ-238 class) |
 | Performance | **Mandatory core**; **post-1.0** for dirty-region submission and hardware baselines | Quiet-machine end-to-end measurements |
 | Security and distribution | **Mandatory** | Release pipeline attestation exists for CI artifacts; public release needs an owner decision |
