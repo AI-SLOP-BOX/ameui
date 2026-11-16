@@ -81,6 +81,14 @@ impl AmeRuntime {
         if intrinsic_undo {
             let has_body = self.actions.get(name).is_some_and(|body| !body.is_empty());
             if !has_body {
+                // Per-binding undoable log first — user intent for empty shortcuts
+                // is reverting the last tracked change. Fall back to action-name.
+                if name == "undo" && self.undoable_undo_if_applicable() {
+                    return Ok(());
+                }
+                if name == "redo" && self.undoable_redo_if_applicable() {
+                    return Ok(());
+                }
                 let action = if name == "undo" {
                     self.undo()
                 } else {
@@ -163,6 +171,9 @@ impl AmeRuntime {
             .filter(|(binding, value)| self.states.get(*binding) != Some(*value))
             .map(|(binding, _)| binding.clone())
             .collect();
+        let any_undoable_changed = changed_bindings
+            .iter()
+            .any(|binding| self.undoable_bindings.contains(binding));
         let has_changes = !changed_bindings.is_empty();
         // Validate every changed collection before mutating generation metadata
         // so a rejected multi-binding action cannot leave partial bookkeeping.
@@ -192,6 +203,11 @@ impl AmeRuntime {
             self.invalidate_view_tree_for_bindings(&changed_bindings);
         }
         self.states.extend(updates);
+        if any_undoable_changed {
+            // Snapshot AFTER the update is committed so each action becomes one atomic step.
+            let undoable_now = self.snapshot_undoable_bindings();
+            let _ = self.undoable_log.record(name, undoable_now);
+        }
         // REQ-247: when an action opts into undo/redo tracking by declaring
         // `undo: <action>`/`redo: <action>`, register the change so a later
         // `AmeRuntime::undo`/`redo` pops the caller's declared inverse work.

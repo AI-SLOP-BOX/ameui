@@ -1626,6 +1626,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs: `docs/ame-language.md` new section "Haptic feedback hook". Tests: `lang::tests::haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state` (Tap on button + Selection on navigation item + nothing for unrelated binding) and `lang::tests::haptic_sink_receives_events_inline_and_pending_queue_retains_them`.
 - Honesty: actuator wiring itself (winit/core-haptics/Android) is not in Ame. Ame only reports the intents; hosts classify and dispatch.
 
+## 2026-11-17 追加：REQ-247 v3 — `undoable bind` 型付き透過的Undo追跡
+
+- ✅ `.ame` `undoable bind notes: String = ...;` — 宣言した binding は自動で `UndoHistory` に snapshot 記録されるため、action が binding を触ると1アクション1ステップの原子的な undo/redo エントリーが生成される。実行経路: `invoke_action_with_context_inner` が `.ame` action の最後に binding を snapshot し、`record_history` で commit する。
+- ✅ `AmeRuntime::undoable_undo_if_applicable()` / `undoable_redo_if_applicable()` — intrinsic ディスパッチ経由で呼ばれるが、直接ホスト側から injection することも可能（事前に snapshot を `restore_undoable_snapshot` 経由で `set_binding` にて流す）。
+- ✅ `shortcut Primary "Z"` + `action undo;` の空ボディ宣言で、`.ame` 内蔵の undo undoable history が ưu先的に pop する end-to-end 一連 (action `_add_a → _add_b → undo → undo → redo`)。
+- テスト: `lang::tests::undoable_bind_round_trips_through_intrinsic` = start-empty → add_a → add_b → undo → undo → redo 全 sequenece と `notes == …` を検証。
+- Honesty: undoable bindings が記録されるのは `.ame` action で発生した更新のみ。host Rust code が直接 `set_binding` で書き込んだ場合は履歴に乗らない (`set_binding` は外側の世界からの書き込みと扱う)。全履歴対象にしたい場合は `AmeRuntime::record_history` を host 側で明示的に呼ぶか、`.ame` 側の action を介して書き込む。
+
 ## 2026-11-17 追加：REQ-247 v2 — `.ame` 内蔵 `undo`/`redo` intrinsics
 
 - ✅ `action undo;` / `action redo;` (empty bodies) dispatch the runtime's own `UndoHistory` directly — pairs with `shortcut Primary "Z" / Primary Shift "Z"` without custom bodies.

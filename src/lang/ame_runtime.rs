@@ -75,6 +75,12 @@ pub struct AmeRuntime {
     /// materialized with a partial window (REQ-355 phase 2); VirtualList
     /// lowering uses it to report correct absolute positions to the host.
     pub(crate) virtual_list_window_starts: HashMap<String, usize>,
+    /// `.ame` bindings declared with the `undoable` prefix; changes to these
+    /// are recorded into the global undo history (`undoable_log`).
+    pub(crate) undoable_bindings: HashSet<String>,
+    /// Global undo stack for `undoable` bindings; each entry remembers a
+    /// snapshot of every tracked binding that changed during one action.
+    pub(crate) undoable_log: crate::undo::UndoHistory<Vec<(String, Value)>>,
     /// Whether layout-move interpolation is on. Defaults false; set via
     /// `AmeRuntime::set_layout_motion_interpolation`.
     pub(crate) layout_motion_interpolation: bool,
@@ -865,6 +871,52 @@ impl AmeRuntime {
             (sink.0)(&event);
         }
         self.pending_haptics.push(event);
+    }
+
+    /// Snapshot every `.ame` `undoable` binding's current value. Used by
+    /// the undoable log to capture an atomic step across multiple bindings.
+    pub(crate) fn snapshot_undoable_bindings(&self) -> Vec<(String, Value)> {
+        self.undoable_bindings
+            .iter()
+            .map(|name| {
+                (
+                    name.clone(),
+                    self.states.get(name).cloned().unwrap_or(Value::Int(0)),
+                )
+            })
+            .collect()
+    }
+
+    /// Restore a tracked snapshot: writes each binding via the normal binding
+    /// validation path so the view tree invalidates cleanly.
+    pub(crate) fn restore_undoable_snapshot(
+        &mut self,
+        snapshot: Vec<(String, Value)>,
+    ) -> Result<(), Diagnostic> {
+        for (name, value) in snapshot {
+            self.set_binding(&name, value)?;
+        }
+        Ok(())
+    }
+
+    /// Per-binding undo history for `.ame` `undoable bind` declarations.
+    pub fn undoable_undo_if_applicable(&mut self) -> bool {
+        let Some(_) = self.undoable_log.undo() else {
+            return false;
+        };
+        let snapshot = self.undoable_log.current().clone();
+        let _ = self.restore_undoable_snapshot(snapshot);
+        true
+    }
+
+    /// Per-binding redo history mirrors `undoable_undo_if_applicable`.
+    pub fn undoable_redo_if_applicable(&mut self) -> bool {
+        let Some(_) = self.undoable_log.redo() else {
+            return false;
+        };
+        let snapshot = self.undoable_log.current().clone();
+        let _ = self.restore_undoable_snapshot(snapshot);
+        true
     }
 
     /// Parser-resolved symbol occurrences for the language server.

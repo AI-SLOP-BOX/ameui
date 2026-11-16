@@ -4461,3 +4461,50 @@ fn toggle_playback_undo_marks_history() {
         "toggle_playback should record undo history"
     );
 }
+
+#[test]
+fn undoable_bind_round_trips_through_intrinsic() {
+    let source = r#"
+app UndoableProbe {
+  window { title: "P" size: 400, 240 min_size: 200, 160 }
+  undoable bind notes: String = "start-empty";
+  state applied: String = "-";
+  action add_a { notes = "a"; applied = "added-a"; }
+  action add_b { notes = "b"; applied = "added-b"; }
+  action undo;
+  action redo;
+  view { Text("probe") }
+}
+"#;
+    let mut runtime = compile("undoable_probe.ame", source).expect("compiles");
+    runtime
+        .invoke_action_with_context("add_a", None, None, crate::event::KeyModifiers::default())
+        .expect("a dispatches");
+    runtime
+        .invoke_action_with_context("add_b", None, None, crate::event::KeyModifiers::default())
+        .expect("b dispatches");
+    assert_eq!(runtime.state("notes"), Some(&Value::String("b".to_owned())));
+    runtime
+        .invoke_action_with_context("undo", None, None, crate::event::KeyModifiers::default())
+        .expect("undo dispatches");
+    assert_eq!(runtime.state("notes"), Some(&Value::String("a".to_owned())));
+    runtime
+        .invoke_action_with_context("undo", None, None, crate::event::KeyModifiers::default())
+        .expect("undo again");
+    assert_eq!(
+        runtime.state("notes"),
+        Some(&Value::String("start-empty".to_owned()))
+    );
+    runtime
+        .invoke_action_with_context(
+            "redo",
+            None,
+            None,
+            crate::event::KeyModifiers {
+                shift: true,
+                ..Default::default()
+            },
+        )
+        .expect("redo dispatches");
+    assert_eq!(runtime.state("notes"), Some(&Value::String("a".to_owned())));
+}
