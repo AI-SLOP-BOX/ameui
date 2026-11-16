@@ -1583,7 +1583,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `ForEach(..., where: ..., sort_by: priority, sort_order: descending, height: ..., row_height: ..., overscan: ..., min_item_width: ..., max_columns: ...)` — the same filter/sort contract as fixed rows, now exposed in the adaptive-grid case. Filtering and ordering resolve over the full collection; only visible rows + overscan ever reach the layout.
 - ✅ `examples/adaptive_grid_sorted_tasks.ame` — open tasks sorted by priority, adaptive 3-column grid (`amec check` green).
 - ✅ Test `lang::tests::adaptive_grid_foreach_with_where_and_sort_by_renders_only_matching_rows_in_order` validates filter exclusion + ordering + adaptive-grid windowing.
-- 正直な残件: `Table` の `sort_action` + `sort_field` の host-driven column sort remains the non-virtualized path; the column-sort bindings are wired but tapping header does not pipeline into the adaptive grid nor the virtualized path — it requires host acceptance loop.
+- ✅ `Table` の header tap → sort 直結 contract を e2e でピン: `lang::tests::table_header_tap_flips_sort_field_and_rows_lower_in_sorted_order` — `examples/table.ame` を lower → "Name" ヘッダタップ → `sort_layers` の ActionInvoked → `order_field` が `"name"`・`order_descending` が `false` に切り替わり、virtualized tree が Name 昇順に再 lower（"Camera, Composition, Emitter, Force Field, Glow"）。同じヘッダ再タップで `order_descending` が反転し降順に再 lower。ホスト側介入は不要（`AmeRuntime::on_event` の ActionInvoked 処理経路が `sort_field_binding`/`sort_descending_binding` を読み、binding を flip して invalidation を走らせる）。
 
 ## 2026-11-15 追加：REQ-105 — Overlay clamp headless contract pinned (human visual check remains)
 

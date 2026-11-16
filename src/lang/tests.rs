@@ -3907,3 +3907,94 @@ app CardDefaultProbe {
         "Card with no hover args keeps prior default"
     );
 }
+
+#[test]
+fn table_header_tap_flips_sort_field_and_rows_lower_in_sorted_order() {
+    let source = include_str!("../../examples/table.ame");
+    let mut runtime = compile("table_sort_probe.ame", source).expect("table.ame compiles");
+    let tree = runtime.view_tree().expect("initial tree lowers");
+    fn find_sort_button(node: &crate::view::ViewNode, field: &str) -> Option<crate::view::ViewId> {
+        if let crate::view::ViewKind::Button {
+            action_id: Some(action),
+            action_value: Some(value),
+            ..
+        } = &node.kind
+            && action == "sort_layers"
+            && value == field
+        {
+            return Some(node.id);
+        }
+        node.children
+            .iter()
+            .find_map(|child| find_sort_button(child, field))
+    }
+    let button_id =
+        find_sort_button(&tree.root, "name").expect("Sort by Name header button exists");
+    // Tap "Name" header: ascending sort by name.
+    crate::app::App::on_event(
+        &mut runtime,
+        &crate::event::AmeEvent::ActionInvoked {
+            target: button_id,
+            action_id: "sort_layers".to_owned(),
+            value: Some(crate::event::ActionValue::Text("name".to_owned())),
+        },
+    );
+    assert_eq!(
+        runtime.state("order_field"),
+        Some(&Value::String("name".to_owned())),
+        "header tap flips the sort field binding"
+    );
+    assert_eq!(runtime.state("order_descending"), Some(&Value::Bool(false)),);
+    fn collect_texts(node: &crate::view::ViewNode, out: &mut Vec<String>) {
+        if let crate::view::ViewKind::Text(text) = &node.kind {
+            out.push(text.clone());
+        }
+        for child in &node.children {
+            collect_texts(child, out);
+        }
+    }
+    // After the tap, tree order must be name-sorted ascending.
+    let sorted_tree = runtime.view_tree().expect("tree re-lowers after sort");
+    fn row_labels(tree: &crate::view::ViewTree) -> Vec<String> {
+        let mut out = Vec::new();
+        collect_texts(&tree.root, &mut out);
+        let mut labels: Vec<String> = out
+            .into_iter()
+            .filter(|text| {
+                ["Composition", "Emitter", "Force Field", "Camera", "Glow"].contains(&text.as_str())
+            })
+            .collect();
+        labels.dedup();
+        labels
+    }
+    let rows = row_labels(&sorted_tree);
+    assert_eq!(
+        rows,
+        vec!["Camera", "Composition", "Emitter", "Force Field", "Glow"]
+    );
+
+    // Tap the same header again: direction flips to descending.
+    let tree = runtime.view_tree().expect("tree after first sort");
+    let button_id = find_sort_button(&tree.root, "name").expect("header button still exists");
+    crate::app::App::on_event(
+        &mut runtime,
+        &crate::event::AmeEvent::ActionInvoked {
+            target: button_id,
+            action_id: "sort_layers".to_owned(),
+            value: Some(crate::event::ActionValue::Text("name".to_owned())),
+        },
+    );
+    assert_eq!(
+        runtime.state("order_descending"),
+        Some(&Value::Bool(true)),
+        "tapping the same column toggles descending"
+    );
+    let desc_tree = runtime
+        .view_tree()
+        .expect("tree re-lowers after direction flip");
+    let rows = row_labels(&desc_tree);
+    assert_eq!(
+        rows,
+        vec!["Glow", "Force Field", "Emitter", "Composition", "Camera"]
+    );
+}
