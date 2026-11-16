@@ -1,3 +1,7 @@
+// Global shortcuts: Primary+Z / Primary+Shift+Z trigger the runtime's
+// built-in undo/redo. Actions with no body (`action undo;`) perform the
+// runtime's own UndoHistory pop. Actions that declare `undo: <action>`
+// register themselves in the history automatically.
 app GlobalShortcuts {
   theme dark;
   window {
@@ -7,9 +11,13 @@ app GlobalShortcuts {
   }
 
   state playing: Bool = false;
+  state applied_actions: String = "—";
+
   action undo;
   action redo;
-  action toggle_playback { playing = !playing; }
+  // Declaration with inverses makes the action undoable; Primary+Z reverts it.
+  action toggle_playback { undo: reset_takeback; redo: toggle_playback; playing = !playing; applied_actions = "toggling"; }
+  action reset_takeback { undo: toggle_playback; redo: reset_takeback; playing = !playing; applied_actions = "reverted"; }
 
   shortcut Primary "Z" action undo;
   shortcut Primary Shift "Z" action redo;
@@ -19,7 +27,8 @@ app GlobalShortcuts {
     VStack(spacing: 12) {
       Title("Global keyboard shortcuts")
       Text("Playback: {playing}")
-      Text("Primary+Z: undo · Primary+Shift+Z: redo · Space: play/pause")
+      Text("Last action: {applied_actions}")
+      Caption("Space: toggle · Primary+Z: undo · Primary+Shift+Z: redo")
     }
   }
 }

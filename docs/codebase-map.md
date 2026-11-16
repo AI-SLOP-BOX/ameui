@@ -37,18 +37,15 @@ flowchart LR
 | `src/view/tree.rs`、`src/view/tree/validation.rs` | `tree.rs`はversion検査、比較・差分、ノード検索、action参照、依存State検索。`tree/validation.rs`はID／identity／選択キー、portal、scroll sync、ノード制限、ViewKindの構造整合性を検証 | 不正なホストツリー、再描画差分、イベント対象の参照を追うとき |
 | `src/view/macros.rs` | `view!` / `clone!` 宣言マクロ | Rustマクロの文法・展開を直すとき |
 | `src/view/` | ViewのBuilder、コントロール、便利関数、修飾子、ツリー検証。`View::keyed_zstack`は画面追加・並べ替え時もStableKeyで子のIDを保つ。可変高VirtualListは`with_virtual_row_heights_revision`で安定フレームの全件比較を省略できる | `view.rs`の機能別実装を追うとき |
-| `src/widgets.rs` | `WidgetRenderer`の共有状態と入力状態の入口。`TEXT_LINE_HEIGHT_FACTOR`を計測・描画・IME位置で共有する。文字計測・テキスト画像・ベースラインの予算管理は`configuration.rs`、フレーム描画は`frame.rs`、描画経路は`render/`に分けている | Renderer全体の状態やモジュール境界を追うとき |
+| `src/widgets.rs` | `WidgetRenderer`の共有状態と入力状態の入口。`TEXT_LINE_HEIGHT_FACTOR`を計測・描画・IME位置で共有する。文字計測・テキスト画像・ベースラインの予算管理は`configuration.rs`、描画経路は`render/`と`draw_pipeline.rs`に分けている | Renderer全体の状態やモジュール境界を追うとき |
 | `src/widgets/configuration.rs` | Rendererの公開設定API、フォント・方向変更時のキャッシュ無効化、現在のテーマ・フォント・方向に一致するMarkdownキーだけを残すツリー外キャッシュ整理。ツリー上の通常テキストは借用参照で照合し、計測キャッシュはFIFOとバイト予算で管理 | 設定変更で表示が更新されない、またはキャッシュが増え続けるとき |
 | `src/widgets/render/measurement.rs` | 通常／折返しテキストの計測、制約変更後の再計測、実グリフのラスタ bounds 診断、テキストベースライン計算とLRUキャッシュ | 文字幅・折返し・描画時の文字クリップ・ベースライン配置を調べるとき |
 | `src/widgets/interaction_state.rs` | ボタン・入力・分割・ドラッグ等のフレーム内当たり判定状態 | 操作状態の保持形式や座標値を追うとき |
 | `src/widgets/inspector_state.rs` | Inspectorが計測した要素矩形・描画矩形・クリップ情報 | Inspectorの選択要素診断データを追うとき |
 | `src/widgets/text_state.rs` | Markdown文字列化、テキスト入力・画像・シーンキャッシュの記録型 | テキスト描画の保持データを追うとき |
-| `src/widgets/frame.rs` | ViewTree検証後のフレーム描画、レイアウト更新、仮想リスト範囲と可変行高メトリクスの準備。行追加・削除・行高変更時は安定キーで先頭表示行を保ち、キーが消えた場合は旧インデックスをクランプして使う。ここで得たメトリクスは`render/layout.rs`で再利用 | 描画前のレイアウト更新やフレーム経路を追うとき |
 | `src/widgets/render.rs` | ViewTreeからレイアウト・描画シーンを組み立てるフレーム経路 | Viewを画面へ描く順番や変形処理を追うとき |
 | `src/widgets/render/` | `layout.rs`はTaffyツリー構築の振り分けとレスポンシブ枝の選択、`layout/containers.rs`はFlex・Grid・Conditionalコンテナの構築、`layout/sizing.rs`はFrame・RelativeFrame・Padding・LayoutLimits等のサイズ制約と余白、`layout/wrappers.rs`はPositioned・Offset・Overlay・Portalの配置、`layout/leaves.rs`はテキスト・ボタン・入力欄などリーフ要素の寸法、`layout/minimum.rs`はSplitPane子孫のコントロール内在最小寸法、`layout/virtualized.rs`は可変高リスト・仮想グリッドの描画ウィンドウ配置、`measurement.rs`はシェイピング計測・ベースライン・ラスタ診断、`node_paint.rs`はノード描画と子ノード巡回の振り分け、`node_paint/interaction_metadata.rs`はコンテナ上のHover・Focus・DnD・Tooltip・Toast・Selection操作領域登録、`node_paint/button.rs`はButtonの状態・テーマ・アイコン・ツールチップ描画、`node_paint/controls.rs`はCheckbox・Switchの状態別描画と操作領域、`node_paint/text_input.rs`はTextField・TextAreaの選択・スクロール・IME・キャレット描画、`node_paint/select.rs`はSelectの表示と操作領域登録、`node_paint/image.rs`はSVG・画像・非同期アセット画像、`node_paint/canvas.rs`はCanvasのクリップとペイント呼び出し、`node_paint/progress_slider.rs`はProgressBar・Spinner・Slider、`node_paint/drop_target.rs`はドラッグ種類・受け入れ判定とドロップ候補位置（通常描画で一時boundsやclip配列を複製しない）、`node_paint/drop_preview.rs`はOutline・Highlight・Ghost・Dock・InsertionMarkerの描画形状、`node_paint/material.rs`はMaterialパネル・GPUぼかし影・角度付き、粗さ／虹彩付き縁取り、`text.rs`は文字・Markdownと上限付き物理ピクセルラスタライズ、`overlays.rs`はPortal・Tooltip・ドラッグ中プレビュー、`render/inspector.rs`は文字の視覚中心とオーバーフロー診断 | 特定の見た目、文字、配置を直すとき |
 | `src/widgets/interactions.rs`と`src/widgets/interactions/` | `focus.rs`はモーダルとアクセシビリティを含むフォーカス管理、動的ツリーからフォーカス対象が消えた場合は次の生存項目へ引き継ぐ。`hover.rs`はポインター／キーボードフォーカスでのツールチップとホバーアニメーション、`drag.rs`はポインター／ファイル／キーボードのドラッグ状態とドロップ解決、`controls.rs`はスライダーと分割ペインの操作、`selection.rs`は選択行のTab・矢印キー移動とホスト向け単一／複数選択値の生成。親ファイルは共通の当たり判定クエリを保持 | Tab循環やクリック、ドラッグ後の挙動を直すとき |
-| `src/widgets/animation.rs` | イージング曲線と、位置・サイズ・余白・不透明度・分割ペインの補間状態 | 描画アニメーションの時間補間を直すとき |
-| `src/widgets/scroll.rs` | ScrollViewの状態・計測 bounds、フォーカス中の領域を優先するPageUp／PageDown（未フォーカス時はポインター位置）、スクロールバーつまみの幾何／ドラッグ／トラックのページ移動、同期グループ収集、タッチ・慣性・端のオートスクロール | 通常の画面スクロールやタイムライン等の複数領域同期を直すとき |
 | `src/widgets/menu.rs` | Select／ContextMenuの開閉、キーボード移動、項目選択 | ポップアップメニューの操作を直すとき |
 | `src/widgets/hit_test.rs` | 入力位置と操作対象の照合 | 見た目とクリック領域がずれるとき |
 | `src/widgets/text_edit.rs`、`src/widgets/text_edit/cursor.rs`、`src/widgets/text_edit/selection.rs`、`src/widgets/text_edit/state.rs` | `text_edit.rs`は編集・IMEイベント、`cursor.rs`は文字境界とカーソル計算、`selection.rs`はポインター選択とコピー用テキスト取得、`state.rs`は編集状態とUndo履歴 | 入力・選択・IME・テキストUndoを追うとき |
@@ -158,10 +155,7 @@ flowchart LR
 
 - `src/window.rs` — 分割前の `src/core/window.rs` の旧重複（603行版がコンパイル対象）
 - `src/lang/source.rs` — ソース読み込み/watcherの旧実装（`src/lang/compile.rs` 側に統合済みか未検証）
-- `src/widgets/scroll.rs` — 旧ScrollBounds/SyncScrollモデルの実装（`widgets/render/scroll.rs`・`interactions/scrolling.rs` 等がコンパイル対象。`src/widgets/interactions/scrolling.rs` 自身も未コンパイル）
 - `src/widgets/assets.rs` — 旧アセット管理（`virtual_and_assets.rs` 等がコンパイル対象）
-- `src/widgets/frame.rs` — 旧Frame描画
-- `src/widgets/animation.rs` — 旧アニメーション状態/ easing 曲線
 - `src/widgets/configuration.rs` — 旧WidgetRenderer設定（`init.rs` に統合済みか未検証）
 - `src/widgets/interaction_state.rs`, `src/widgets/text_state.rs`, `src/widgets/inspector_state.rs` — 旧状態構造体
 - `src/widgets/interactions.rs` と `src/widgets/interactions/*.rs` — 旧 interaction 群（spring easing / FocusPolicy 等の未マージ機能を含む可能性）

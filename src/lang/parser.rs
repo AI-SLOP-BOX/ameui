@@ -685,7 +685,7 @@ impl Parser {
                         }
                         action_metadata.insert(name.clone(), m);
                     }
-                    if stmts.is_empty() && !is_file_dialog {
+                    if stmts.is_empty() && !is_file_dialog && name != "undo" && name != "redo" {
                         host_actions.insert(name.clone());
                     }
                     actions.insert(name, stmts);

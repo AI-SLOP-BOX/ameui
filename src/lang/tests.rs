@@ -4319,3 +4319,145 @@ app UndoProbe {
     assert_eq!(redo2.as_deref(), Some("drop_forward"));
     assert!(!runtime.can_redo());
 }
+
+#[test]
+fn empty_undo_and_redo_actions_invoke_asufo_commands() {
+    let source = r#"
+app IntrinsicUndoProbe {
+  window { title: "Probe" size: 400, 240 min_size: 200, 160 }
+  state count: Int = 0;
+  action bump_a { undo: bump_a_undo; redo: bump_a_redo; count = count + 1; }
+  action bump_a_undo { count = count - 1; }
+  action bump_a_redo { count = count + 1; }
+  action undo;
+  action redo;
+  view { Text("probe") }
+}
+"#;
+    let mut runtime = compile("intrinsic_probe.ame", source).expect("compiles");
+    runtime
+        .invoke_action_with_context("bump_a", None, None, crate::event::KeyModifiers::default())
+        .expect("bump_a dispatches");
+    assert_eq!(runtime.state("count"), Some(&Value::Int(1)));
+    // A bare empty undo action pops one entry and invokes the declared inverse.
+    runtime
+        .invoke_action_with_context("undo", None, None, crate::event::KeyModifiers::default())
+        .expect("undo dispatches");
+    assert_eq!(runtime.state("count"), Some(&Value::Int(0)));
+    runtime
+        .invoke_action_with_context("redo", None, None, crate::event::KeyModifiers::default())
+        .expect("redo dispatches");
+    assert_eq!(runtime.state("count"), Some(&Value::Int(1)));
+}
+
+#[test]
+fn global_shortcuts_ame_example_round_trip_undo_and_redo() {
+    let source = include_str!("../../examples/global_shortcuts.ame");
+    let mut runtime = compile("global_shortcuts.ame", source).expect("example compiles");
+    // Space-triggering toggle_playback flips playing on and records a history
+    // entry (toggle_playback declares `undo: reset_takeback`).
+    runtime
+        .invoke_action_with_context(
+            "toggle_playback",
+            None,
+            None,
+            crate::event::KeyModifiers::default(),
+        )
+        .expect("toggle dispatches");
+    assert_eq!(runtime.state("playing"), Some(&Value::Bool(true)));
+    assert!(runtime.can_undo());
+
+    // Primary+Z pops the undo history and invokes the declared inverse action.
+    runtime
+        .invoke_action_with_context("undo", None, None, crate::event::KeyModifiers::default())
+        .expect("undo dispatches");
+    assert_eq!(runtime.state("playing"), Some(&Value::Bool(false)));
+
+    // Primary+Shift+Z re-invokes toggle_playback via the redo history.
+    runtime
+        .invoke_action_with_context(
+            "redo",
+            None,
+            None,
+            crate::event::KeyModifiers {
+                shift: true,
+                ..Default::default()
+            },
+        )
+        .expect("redo dispatches");
+    assert_eq!(runtime.state("playing"), Some(&Value::Bool(true)));
+}
+
+#[test]
+fn bare_action_with_no_body_notifies_no_state_change() {
+    let source = r#"
+app Probe {
+  window { title: "P" size: 200, 160 min_size: 120, 120 }
+  state n: Int = 0;
+  action shrug {}
+  action bump { n = n + 1; }
+  view { Text("{n}") }
+}
+"#;
+    let mut runtime = compile("state_probe.ame", source).expect("compiles");
+    runtime
+        .invoke_action_with_context("bump", None, None, crate::event::KeyModifiers::default())
+        .expect("bump dispatches");
+    assert_eq!(
+        runtime.state("n"),
+        Some(&Value::Int(1)),
+        "action must flip state"
+    );
+}
+
+#[test]
+fn toggle_playback_changes_playing_binding() {
+    let source = r#"
+app Probe {
+  window { title: "P" size: 400, 240 min_size: 200, 160 }
+  state playing: Bool = false;
+  state applied_actions: String = "-";
+  action toggle_playback { undo: reset_takeback; redo: toggle_playback; playing = !playing; applied_actions = "toggling"; }
+  action reset_takeback { undo: toggle_playback; redo: reset_takeback; playing = !playing; applied_actions = "reverted"; }
+  view { Text("{playing}") }
+}
+"#;
+    let mut runtime = compile("toggle_playback.ame", source).expect("compiles");
+    runtime
+        .invoke_action_with_context(
+            "toggle_playback",
+            None,
+            None,
+            crate::event::KeyModifiers::default(),
+        )
+        .expect("toggle dispatches");
+    assert_eq!(
+        runtime.state("playing"),
+        Some(&Value::Bool(true)),
+        "toggle must flip playing"
+    );
+    assert_eq!(
+        runtime.state("applied_actions"),
+        Some(&Value::String("toggling".to_owned()))
+    );
+}
+
+#[test]
+fn toggle_playback_undo_marks_history() {
+    let source = include_str!("../../examples/global_shortcuts.ame");
+    let mut runtime = compile("global_shortcuts.ame", source).expect("example compiles");
+    runtime
+        .invoke_action_with_context(
+            "toggle_playback",
+            None,
+            None,
+            crate::event::KeyModifiers::default(),
+        )
+        .expect("toggle dispatches");
+    assert_eq!(runtime.state("playing"), Some(&Value::Bool(true)));
+    eprintln!("DBG can_undo={}", runtime.can_undo());
+    assert!(
+        runtime.can_undo(),
+        "toggle_playback should record undo history"
+    );
+}

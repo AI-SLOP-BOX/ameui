@@ -14,7 +14,7 @@ impl AmeRuntime {
         target: Option<NodePath>,
         modifiers: crate::event::KeyModifiers,
     ) -> Result<(), Diagnostic> {
-        let result = self.invoke_action_with_context_inner(name, value, target, modifiers);
+        let result = self.invoke_action_with_context_inner(name, value, target, modifiers, false);
         if let Some(binding) = self.action_toasts.get(name).cloned() {
             match &result {
                 Ok(()) => {
@@ -48,6 +48,7 @@ impl AmeRuntime {
         value: Option<ActionValue>,
         target: Option<NodePath>,
         modifiers: crate::event::KeyModifiers,
+        from_undo_intrinsic: bool,
     ) -> Result<(), Diagnostic> {
         if let Some(spec) = self
             .action_metadata
@@ -69,6 +70,33 @@ impl AmeRuntime {
             .and_then(|metadata| metadata.file_write.clone())
         {
             return self.launch_file_write(spec);
+        }
+        // Built-in intrinsic: a reserved action name with no user body performs
+        // the runtime's own UndoHistory; users override by declaring statements.
+        // The inverse action dispatched by the intrinsic is flagged
+        // `from_undo_intrinsic` so the action's own `record_history` does NOT
+        // fire and clear the redo stack — the undo flow is the system, not a
+        // new user edit.
+        let intrinsic_undo = name == "undo" || name == "redo";
+        if intrinsic_undo {
+            let has_body = self.actions.get(name).is_some_and(|body| !body.is_empty());
+            if !has_body {
+                let action = if name == "undo" {
+                    self.undo()
+                } else {
+                    self.redo()
+                };
+                return match action {
+                    Some(action) => self.invoke_action_with_context_inner(
+                        &action,
+                        None,
+                        target.clone(),
+                        modifiers,
+                        true,
+                    ),
+                    None => Ok(()),
+                };
+            }
         }
         if self.host_actions.contains(name) {
             let drag_value_action = self.drag_value_actions.contains(name);
@@ -167,9 +195,11 @@ impl AmeRuntime {
         // REQ-247: when an action opts into undo/redo tracking by declaring
         // `undo: <action>`/`redo: <action>`, register the change so a later
         // `AmeRuntime::undo`/`redo` pops the caller's declared inverse work.
-        if self.action_metadata.get(name).is_some_and(|metadata| {
-            metadata.undo_action.is_some() || metadata.redo_action.is_some()
-        }) {
+        if !from_undo_intrinsic
+            && self.action_metadata.get(name).is_some_and(|metadata| {
+                metadata.undo_action.is_some() || metadata.redo_action.is_some()
+            })
+        {
             self.record_history(name);
         }
         Ok(())

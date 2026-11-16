@@ -902,6 +902,7 @@ can opt into key bindings through `App::on_shortcut`.
   `AmeRuntime::undo()` / `redo()` on the declared inverse actions (or leaves shortcuts for the host to wire as
   `Primary+Z` / `Primary+Shift+Z` like any action). `AmeRuntime::can_undo()` / `can_redo()` report availability.
   `examples/global_shortcuts.ame` shows the shortcut plumbing side of the contract.
+  Built-in undo/redo intrinsics: `action undo;` and `action redo;` (both with no body) are wired to the runtime's own `UndoHistory`. A user action like `toggle_playback { undo: revert; playing = !playing; }` is recorded in history automatically and undoes cleanly via Primary+Z. Bodyless `undo`/`redo` dispatched through the intrinsic does NOT re-record itself — keeps the redo stack consistent after pop_undo/pop_redo. Example: `examples/global_shortcuts.ame`.
   `Breadcrumb(action: navigate) { Item("Home", target: "home") Item("Acme") }` lowers to the
   shared accessible breadcrumb (`View::accessible` over an HStack): every item except the last
   becomes a small secondary ghost button dispatching `action` with the item's `target` as the
