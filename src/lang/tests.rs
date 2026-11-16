@@ -5148,3 +5148,77 @@ app ScaleSelectProbe {
         Some(serde_json::json!("Beta"))
     );
 }
+
+#[test]
+fn split_pane_under_scaled_parent_drags_at_painted_position() {
+    // Same discriminating shape for SplitPane: the divider paints at a
+    // shifted rectangle under .scale(2.0), so a drag at a painted position
+    // past the laid-out box engages the divider, and the ratio update lands.
+    let source = r#"
+app ScaleSplitPaneProbe {
+  window { title: "P" size: 400, 240 min_size: 240, 140 }
+  bind ratio: Float = 0.5;
+  action resized;
+  view {
+    VStack(spacing: 8) {
+      HStack(spacing: 8) {
+        SplitPane(Horizontal, ratio, action: resized) {
+          Text("Left")
+          Text("Right")
+        }.frame(width: 150).scale(2.0)
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("scale_split_pane_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 240,
+        },
+    )
+    .expect("harness");
+
+    fn find_split(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::SplitPane { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_split)
+    }
+    fn find_scale(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Scale { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_scale)
+    }
+    let tree = harness.tree();
+    let split_id = find_split(&tree.root).expect("split pane lowered");
+    let scale_id = find_scale(&tree.root).expect("scale wrapper lowered");
+    let raw = harness.layout_metrics(split_id).expect("bounds").bounds;
+    let scale_raw = harness
+        .layout_metrics(scale_id)
+        .expect("scale bounds")
+        .bounds;
+    let cx = f64::from(scale_raw[0] + scale_raw[2] * 0.5);
+    let cy = f64::from(scale_raw[1] + scale_raw[3] * 0.5);
+    let divider_local_x = f64::from(raw[0] + raw[2] * 0.5);
+    let divider_mid_y = f64::from(raw[1] + raw[3] * 0.5);
+    let painted_divider_x = cx + 2.0 * (divider_local_x - cx);
+    let painted_mid_y = cy + 2.0 * (divider_mid_y - cy);
+
+    // A drag on the painted divider (transformed y position) must engage it.
+    let engaged = harness
+        .split_pane_drag(
+            painted_divider_x,
+            painted_mid_y,
+            painted_divider_x + 30.0,
+            painted_mid_y,
+        )
+        .expect("drag dispatches");
+    assert!(
+        engaged,
+        "dragging on the painted (scaled) divider must engage the pane"
+    );
+}

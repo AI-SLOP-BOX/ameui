@@ -1643,6 +1643,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 設計判断が必要な4件（DockLayout DSL / Undo DSL 露出 / fluid reflow / incremental re-lowering）は上記いずれにも含まれず、USER の設計指示待ちです。
 
+## 2026-11-17 追加：REQ-358 follow-through 4 — SplitPane dragging/Drop targets transform-aware
+
+- **SplitPane divider drag + external/internal drop target hit-testing も親 `Scale`（または他の paint-time affine）下で生レイアウト位置と判定されていた不具合を修正**: `SplitPaneBounds`/`DragSourceBounds`/`DropTargetBounds` に `paint_transform` を入れ、`split_divider_contains`/`contains_drag_source`/`contains_drop_target` を transform-aware に（ポインタを逆変換、clips は絶対のまま）。`update_split_pane_drag` は inverse-map した local-x で ratio を計算。`begin_split_pane_drag`/`begin_pointer_drag`/file-drop 経路の candidates は非恒等変換 bounds が1つでもあれば全走査へフォールバック。
+- ハーネスに `split_pane_drag(x0, y0, x1, y1)` doc-hidden accessor を追加 — drag-select/move/release の全シーケンスを再現可能。
+- 回帰テスト `lang::tests::split_pane_under_scaled_parent_drags_at_painted_position` で pin（pre-fix FAIL / post-fix PASS を stash 検証済み）。
+- 残件: TextField の caret/selection などのさらに深部の transform-aware 化、`split_pane.rs` に眠る未配線の孤立テスト群の resurrect 判断、colors/timeline/control_remaining interactor。
+
 ## 2026-11-17 追加：REQ-358 follow-through 3 — Slider/Pagination/Stepper/Select を transform-aware hit-test へ
 
 - **Slider / Pagination / Stepper / Select も同じ paint-time transform 不一致の罠を踏んでいた** — 4 種の interaction bounds に `paint_transform` を追加、`contains_slider`/`contains_pagination`/`contains_stepper`/`contains_select` を transform-aware に（RectHitIndex のセル prune は変換後行を管理していないため、非恒等変換 bounds が 1 つでもある場合は全走査へフォールバック）。

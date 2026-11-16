@@ -4237,6 +4237,7 @@ fn split_pane_drag_release_carries_flick_velocity_into_spring_physics() {
             width: 1000.0,
             height: 600.0,
             clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
         });
     renderer.active_split_pane = Some(identity.clone());
     let base = std::time::Instant::now() + std::time::Duration::from_millis(10);

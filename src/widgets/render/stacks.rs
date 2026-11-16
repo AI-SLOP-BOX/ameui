@@ -92,6 +92,7 @@ impl WidgetRenderer {
                                 width: bounds.size.width,
                                 height: bounds.size.height,
                                 clips: self.active_clips.clone(),
+                                paint_transform: self.paint_transform,
                             });
                             if self
                                 .drag_source_bounds
@@ -127,6 +128,7 @@ impl WidgetRenderer {
                                 height: bounds.size.height,
                                 clips: self.active_clips.clone(),
                                 scroll_identity: self.active_scroll_paths.last().cloned(),
+                                paint_transform: self.paint_transform,
                             });
                         }
                         ViewKind::ContextMenu { items } => {
@@ -455,6 +457,7 @@ impl WidgetRenderer {
                         height: bounds.size.height,
                         clips: self.active_clips.clone(),
                         scroll_identity: self.active_scroll_paths.last().cloned(),
+                        paint_transform: self.paint_transform,
                     };
                     let preview_rect = [x, y, bounds.size.width, bounds.size.height];
                     let pointer_position = self

@@ -1,26 +1,60 @@
 use super::*;
 
 impl WidgetRenderer {
-    pub fn begin_pointer_drag(&mut self, x: f64, y: f64) -> bool {
-        self.keyboard_drag = None;
-        let source_index = self
-            .drag_source_hit_index
+    /// Indices of drop targets to consider for a hit test: all of them when any
+    /// target carries a non-identity paint transform (the grid prunes on raw
+    /// laid-out geometry and would drop the transformed hit).
+    fn drop_target_indices_for(&mut self, x: f64, y: f64) -> Vec<usize> {
+        if self
+            .drop_target_bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            return (0..self.drop_target_bounds.len()).collect();
+        }
+        self.drop_target_hit_index
             .candidates(
-                self.drag_source_bounds.len(),
+                self.drop_target_bounds.len(),
                 |index| {
-                    let bounds = &self.drag_source_bounds[index];
+                    let bounds = &self.drop_target_bounds[index];
                     [bounds.x, bounds.y, bounds.width, bounds.height]
                 },
                 x,
                 y,
             )
             .into_iter()
-            .rev()
-            .find(|index| {
-                self.drag_source_bounds
-                    .get(*index)
-                    .is_some_and(|bounds| contains_drag_source(bounds, x, y))
-            });
+            .collect()
+    }
+}
+
+impl WidgetRenderer {
+    pub fn begin_pointer_drag(&mut self, x: f64, y: f64) -> bool {
+        self.keyboard_drag = None;
+        let source_indices = if self
+            .drag_source_bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            (0..self.drag_source_bounds.len()).collect::<Vec<_>>()
+        } else {
+            self.drag_source_hit_index
+                .candidates(
+                    self.drag_source_bounds.len(),
+                    |index| {
+                        let bounds = &self.drag_source_bounds[index];
+                        [bounds.x, bounds.y, bounds.width, bounds.height]
+                    },
+                    x,
+                    y,
+                )
+                .into_iter()
+                .collect()
+        };
+        let source_index = source_indices.into_iter().rev().find(|index| {
+            self.drag_source_bounds
+                .get(*index)
+                .is_some_and(|bounds| contains_drag_source(bounds, x, y))
+        });
         let source = source_index.and_then(|index| self.drag_source_bounds.get(index));
         self.pending_pointer_drag = source.map(|source| PendingPointerDrag {
             source_id: source.id,
@@ -71,16 +105,7 @@ impl WidgetRenderer {
         path: &str,
     ) -> Option<(ViewId, String, crate::event::DropPosition)> {
         let target_index = self
-            .drop_target_hit_index
-            .candidates(
-                self.drop_target_bounds.len(),
-                |index| {
-                    let bounds = &self.drop_target_bounds[index];
-                    [bounds.x, bounds.y, bounds.width, bounds.height]
-                },
-                x,
-                y,
-            )
+            .drop_target_indices_for(x, y)
             .into_iter()
             .rev()
             .find(|index| {
@@ -133,16 +158,7 @@ impl WidgetRenderer {
             return (false, None, Some(pending.payload));
         }
         let target_index = self
-            .drop_target_hit_index
-            .candidates(
-                self.drop_target_bounds.len(),
-                |index| {
-                    let bounds = &self.drop_target_bounds[index];
-                    [bounds.x, bounds.y, bounds.width, bounds.height]
-                },
-                x,
-                y,
-            )
+            .drop_target_indices_for(x, y)
             .into_iter()
             .rev()
             .find(|index| {

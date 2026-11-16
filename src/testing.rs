@@ -1280,6 +1280,46 @@ impl<A: App> UiTestHarness<A> {
         Ok(changed)
     }
 
+    /// Drive a split-pane drag from (x0, y0) to (x1, y1), mirroring the
+    /// window runtime's pointer-down / pointer-move / pointer-up sequence.
+    /// Returns whether the drag actually engaged the divider.
+    #[doc(hidden)]
+    pub fn split_pane_drag(
+        &mut self,
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+    ) -> Result<bool, UiTestError> {
+        let start = self.renderer.begin_split_pane_drag(x0, y0);
+        if let Some((target, ratio)) = start {
+            self.actions.invoke_split_pane_change(target, ratio);
+            if let Some(action) = crate::event::action_invoked(
+                &self.tree,
+                target,
+                crate::event::ActionKind::SplitPaneChange,
+                Some(crate::event::ActionValue::Number(f64::from(ratio))),
+            ) {
+                self.app.on_event(&action);
+            }
+        }
+        let moved = self.renderer.update_split_pane_drag(x1, y1);
+        if let Some((target, ratio)) = moved {
+            self.actions.invoke_split_pane_change(target, ratio);
+            if let Some(action) = crate::event::action_invoked(
+                &self.tree,
+                target,
+                crate::event::ActionKind::SplitPaneChange,
+                Some(crate::event::ActionValue::Number(f64::from(ratio))),
+            ) {
+                self.app.on_event(&action);
+            }
+        }
+        let _ = self.renderer.end_split_pane_drag();
+        self.rebuild()?;
+        Ok(moved.is_some() || start.is_some())
+    }
+
     /// Activate the focused button as if Enter had been pressed.
     pub fn press_enter(&mut self) -> Result<Option<ViewId>, UiTestError> {
         if let Some(id) = self.renderer.focused_text_field_id()

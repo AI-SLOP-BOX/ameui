@@ -152,18 +152,20 @@ pub(super) fn contains_select(bounds: &SelectBounds, x: f64, y: f64) -> bool {
 }
 
 pub(super) fn contains_drag_source(bounds: &DragSourceBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
+    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
+    rect_x >= f64::from(bounds.x)
+        && rect_y >= f64::from(bounds.y)
+        && rect_x < f64::from(bounds.x + bounds.width)
+        && rect_y < f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
 pub(super) fn contains_drop_target(bounds: &DropTargetBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
+    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
+    rect_x >= f64::from(bounds.x)
+        && rect_y >= f64::from(bounds.y)
+        && rect_x < f64::from(bounds.x + bounds.width)
+        && rect_y < f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
@@ -302,6 +304,7 @@ pub(super) fn contains_slider(bounds: &SliderBounds, x: f64, y: f64) -> bool {
 }
 
 pub(super) fn split_divider_contains(bounds: &SplitPaneBounds, x: f64, y: f64) -> bool {
+    let (local_x, local_y) = paint_local_point(bounds.paint_transform, x, y);
     let in_clip = bounds.clips.iter().all(|clip| {
         x >= f64::from(clip.x)
             && x <= f64::from(clip.x + clip.width)
@@ -309,13 +312,13 @@ pub(super) fn split_divider_contains(bounds: &SplitPaneBounds, x: f64, y: f64) -
             && y <= f64::from(clip.y + clip.height)
     });
     let near_divider = if bounds.axis == crate::view::StackAxis::Horizontal {
-        (x as f32 - (bounds.x + bounds.width * bounds.ratio)).abs() <= 6.0
-            && y as f32 >= bounds.y
-            && y as f32 <= bounds.y + bounds.height
+        (local_x as f32 - (bounds.x + bounds.width * bounds.ratio)).abs() <= 6.0
+            && local_y as f32 >= bounds.y
+            && local_y as f32 <= bounds.y + bounds.height
     } else {
-        (y as f32 - (bounds.y + bounds.height * bounds.ratio)).abs() <= 6.0
-            && x as f32 >= bounds.x
-            && x as f32 <= bounds.x + bounds.width
+        (local_y as f32 - (bounds.y + bounds.height * bounds.ratio)).abs() <= 6.0
+            && local_x as f32 >= bounds.x
+            && local_x as f32 <= bounds.x + bounds.width
     };
     in_clip && near_divider
 }

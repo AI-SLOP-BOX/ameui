@@ -725,17 +725,27 @@ impl WidgetRenderer {
     pub fn begin_split_pane_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
         self.split_pane_flick_samples.clear();
         self.split_pane_flick_velocity = None;
-        let target = self
-            .split_pane_hit_index
-            .candidates(
-                self.split_pane_bounds.len(),
-                |index| {
-                    let bounds = &self.split_pane_bounds[index];
-                    [bounds.x, bounds.y, bounds.width, bounds.height]
-                },
-                x,
-                y,
-            )
+        let split_indices: Vec<usize> = if self
+            .split_pane_bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            (0..self.split_pane_bounds.len()).collect()
+        } else {
+            self.split_pane_hit_index
+                .candidates(
+                    self.split_pane_bounds.len(),
+                    |index| {
+                        let bounds = &self.split_pane_bounds[index];
+                        [bounds.x, bounds.y, bounds.width, bounds.height]
+                    },
+                    x,
+                    y,
+                )
+                .into_iter()
+                .collect()
+        };
+        let target = split_indices
             .into_iter()
             .rev()
             .filter_map(|index| self.split_pane_bounds.get(index))
@@ -745,7 +755,8 @@ impl WidgetRenderer {
         self.split_pane_drag_origin = Some((target.identity, target.ratio));
         let now = Instant::now();
         self.split_pane_flick_samples.push((now, target.ratio));
-        self.update_split_pane_drag(x, y).map(|(id, ratio)| {
+        let upd = self.update_split_pane_drag(x, y);
+        upd.map(|(id, ratio)| {
             self.split_pane_flick_samples.push((Instant::now(), ratio));
             (id, ratio)
         })
@@ -767,10 +778,11 @@ impl WidgetRenderer {
         if !span.is_finite() || span <= 0.0 {
             return None;
         }
+        let (local_x, local_y) = super::hit_test::paint_local_point(bounds.paint_transform, x, y);
         let coordinate = if bounds.axis == crate::view::StackAxis::Horizontal {
-            x as f32 - bounds.x
+            local_x as f32 - bounds.x
         } else {
-            y as f32 - bounds.y
+            local_y as f32 - bounds.y
         };
         let ratio = (coordinate / span).clamp(0.05, 0.95);
         self.split_pane_flick_samples.push((Instant::now(), ratio));

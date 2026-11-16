@@ -512,6 +512,7 @@ pub(crate) struct SplitPaneBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 /// One header-cell slot whose right edge is draggable to resize the column underneath it.
@@ -537,6 +538,7 @@ pub(crate) struct DragSourceBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 /// `(was_drag, accepted drop, released payload even when rejected)`.
@@ -558,6 +560,7 @@ pub(crate) struct DropTargetBounds {
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
     pub(crate) scroll_identity: Option<crate::view::NodePath>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 pub(crate) struct PendingPointerDrag {

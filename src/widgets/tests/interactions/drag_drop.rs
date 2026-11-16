@@ -17,6 +17,7 @@ fn external_file_drop_targets_filter_by_payload_category() {
         height: 100.0,
         clips: Vec::new(),
         scroll_identity: None,
+        paint_transform: vello::kurbo::Affine::IDENTITY,
     });
 
     assert!(
@@ -56,6 +57,7 @@ fn external_internal_drag_tracks_and_resolves_managed_window_drop_target() {
         height: 120.0,
         clips: Vec::new(),
         scroll_identity: None,
+        paint_transform: vello::kurbo::Affine::IDENTITY,
     });
 
     renderer.update_external_internal_drag("scene".to_owned(), 30.0, 80.0);
@@ -102,6 +104,7 @@ fn dock_panel_targets_reject_unrelated_internal_payloads() {
         height: 100.0,
         clips: Vec::new(),
         scroll_identity: None,
+        paint_transform: vello::kurbo::Affine::IDENTITY,
     });
 
     renderer.update_external_internal_drag("scene".to_owned(), 50.0, 50.0);
@@ -179,6 +182,7 @@ fn inspecting_local_drop_target_does_not_consume_pointer_drag() {
         height: 120.0,
         clips: Vec::new(),
         scroll_identity: None,
+        paint_transform: vello::kurbo::Affine::IDENTITY,
     });
     renderer.pending_pointer_drag = Some(PendingPointerDrag {
         source_id: ViewId(13),
