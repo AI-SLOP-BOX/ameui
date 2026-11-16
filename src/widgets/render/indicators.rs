@@ -337,6 +337,7 @@ impl WidgetRenderer {
                         width: bounds.size.width,
                         height: bounds.size.height,
                         clips: self.active_clips.clone(),
+                        paint_transform: self.paint_transform,
                     });
                 }
                 if !self.preserve_interaction_metadata {
@@ -432,6 +433,7 @@ impl WidgetRenderer {
                         width: bounds.size.width,
                         height: bounds.size.height,
                         clips: self.active_clips.clone(),
+                        paint_transform: self.paint_transform,
                     });
                     self.focus_order.push(FocusTarget {
                         id: node.id,

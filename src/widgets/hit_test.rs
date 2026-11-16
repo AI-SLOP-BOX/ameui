@@ -105,18 +105,20 @@ pub(super) fn contains_card(bounds: &CardBounds, x: f64, y: f64) -> bool {
 }
 
 pub(super) fn contains_pagination(bounds: &PaginationBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
+    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
+    rect_x >= f64::from(bounds.x)
+        && rect_y >= f64::from(bounds.y)
+        && rect_x < f64::from(bounds.x + bounds.width)
+        && rect_y < f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
 pub(super) fn contains_stepper(bounds: &StepperBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
+    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
+    rect_x >= f64::from(bounds.x)
+        && rect_y >= f64::from(bounds.y)
+        && rect_x < f64::from(bounds.x + bounds.width)
+        && rect_y < f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
@@ -141,10 +143,11 @@ pub(super) fn is_rating_button(bounds: &ButtonBounds) -> bool {
 }
 
 pub(super) fn contains_select(bounds: &SelectBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x < f64::from(bounds.x + bounds.width)
-        && y < f64::from(bounds.y + bounds.height)
+    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
+    rect_x >= f64::from(bounds.x)
+        && rect_y >= f64::from(bounds.y)
+        && rect_x < f64::from(bounds.x + bounds.width)
+        && rect_y < f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
@@ -276,11 +279,20 @@ pub(super) fn contains_context_menu_target(bounds: &ContextMenuBounds, x: f64, y
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
 }
 
+pub(super) fn paint_local_point(transform: vello::kurbo::Affine, x: f64, y: f64) -> (f64, f64) {
+    if transform == vello::kurbo::Affine::IDENTITY {
+        return (x, y);
+    }
+    let point = transform.inverse() * vello::kurbo::Point::new(x, y);
+    (point.x, point.y)
+}
+
 pub(super) fn contains_slider(bounds: &SliderBounds, x: f64, y: f64) -> bool {
-    x >= f64::from(bounds.x)
-        && y >= f64::from(bounds.y)
-        && x <= f64::from(bounds.x + bounds.width)
-        && y <= f64::from(bounds.y + bounds.height)
+    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
+    rect_x >= f64::from(bounds.x)
+        && rect_y >= f64::from(bounds.y)
+        && rect_x <= f64::from(bounds.x + bounds.width)
+        && rect_y <= f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| {
             x >= f64::from(clip.x)
                 && y >= f64::from(clip.y)

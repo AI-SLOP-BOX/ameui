@@ -299,6 +299,7 @@ pub(crate) struct PaginationBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 /// Interaction geometry for an accordion section header.
@@ -329,6 +330,7 @@ pub(crate) struct StepperBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 /// Interaction geometry for a color picker: the saturation/value field and
@@ -361,6 +363,7 @@ pub(crate) struct SliderBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 #[derive(Clone)]
@@ -376,6 +379,9 @@ pub(crate) struct SelectBounds {
     pub(crate) width: f32,
     pub(crate) height: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    /// Accumulated paint transform active at recording time. Inverse-mapped
+    /// for hit decisions; the menu cell math is raw.
+    pub(crate) paint_transform: vello::kurbo::Affine,
     pub(crate) menu_y: f32,
     pub(crate) menu_start: usize,
     pub(crate) visible_count: usize,

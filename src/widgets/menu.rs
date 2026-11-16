@@ -145,20 +145,23 @@ impl WidgetRenderer {
             // The search box sits above the rows; clicking it keeps the menu
             // open so typing can continue.
             let search_height = if bounds.searchable { 36.0_f64 } else { 0.0 };
+            let (local_x, local_y) =
+                super::hit_test::paint_local_point(bounds.paint_transform, x, y);
             let in_search = bounds.searchable
-                && x >= f64::from(bounds.x)
-                && x < f64::from(bounds.x + bounds.width)
-                && y >= top
-                && y < top + search_height;
-            let in_menu = x >= f64::from(bounds.x)
-                && x < f64::from(bounds.x + bounds.width)
-                && y >= top + search_height
-                && y < top + search_height + row_height * bounds.visible_count as f64;
+                && local_x >= f64::from(bounds.x)
+                && local_x < f64::from(bounds.x + bounds.width)
+                && local_y >= top
+                && local_y < top + search_height;
+            let in_menu = local_x >= f64::from(bounds.x)
+                && local_x < f64::from(bounds.x + bounds.width)
+                && local_y >= top + search_height
+                && local_y < top + search_height + row_height * bounds.visible_count as f64;
             if in_search {
                 return (true, None);
             }
             if in_menu {
-                let row = bounds.menu_start + ((y - top - search_height) / row_height) as usize;
+                let row =
+                    bounds.menu_start + ((local_y - top - search_height) / row_height) as usize;
                 let option_index = bounds.menu_filtered.get(row).copied();
                 self.open_select = None;
                 self.select_menu_scroll = 0;
@@ -176,10 +179,14 @@ impl WidgetRenderer {
         }
         let target = self.select_bounds.iter().rev().find(|bounds| {
             !bounds.disabled
-                && x >= f64::from(bounds.x)
-                && y >= f64::from(bounds.y)
-                && x < f64::from(bounds.x + bounds.width)
-                && y < f64::from(bounds.y + bounds.height)
+                && {
+                    let (local_x, local_y) =
+                        super::hit_test::paint_local_point(bounds.paint_transform, x, y);
+                    local_x >= f64::from(bounds.x)
+                        && local_y >= f64::from(bounds.y)
+                        && local_x < f64::from(bounds.x + bounds.width)
+                        && local_y < f64::from(bounds.y + bounds.height)
+                }
                 && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
         });
         if let Some(target) = target {

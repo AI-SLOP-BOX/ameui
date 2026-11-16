@@ -1626,6 +1626,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs: `docs/ame-language.md` new section "Haptic feedback hook". Tests: `lang::tests::haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state` (Tap on button + Selection on navigation item + nothing for unrelated binding) and `lang::tests::haptic_sink_receives_events_inline_and_pending_queue_retains_them`.
 - Honesty: actuator wiring itself (winit/core-haptics/Android) is not in Ame. Ame only reports the intents; hosts classify and dispatch.
 
+## 2026-11-17 追加：REQ-358 follow-through 3 — Slider/Pagination/Stepper/Select を transform-aware hit-test へ
+
+- **Slider / Pagination / Stepper / Select も同じ paint-time transform 不一致の罠を踏んでいた** — 4 種の interaction bounds に `paint_transform` を追加、`contains_slider`/`contains_pagination`/`contains_stepper`/`contains_select` を transform-aware に（RectHitIndex のセル prune は変換後行を管理していないため、非恒等変換 bounds が 1 つでもある場合は全走査へフォールバック）。
+- ドラッグ/フォーカス/方向計算の追随: `update_slider_drag` の ratio 計算、`begin_slider_drag`、`click_pagination` の ◀/▶ 方向、`click_stepper` の −/+ 方向、`init.rs` cursor icon hover、`focus.rs` の focus-at 選択、`activate_select_at`（menu open + row tap） — すべて transform-aware 化。
+- harness（`src/testing.rs`）: `drag_slider_to` を painted-space で計算するように訂正（`slider_paint_bounds()` を追加して AABB を返す、identity の場合は raw のまま）。select タップの doc-hidden アクセサ `select_tap(x, y)` を追加。
+- テスト: `lang::tests::slider_under_scaled_parent_activates_at_painted_position_only`／`pagination_under_scaled_parent_clicks_at_painted_position`（◀/▶ ▶ 方向を pin）／`select_under_scaled_parent_opens_at_painted_position_only`（menu open と row pick まで pin）を追加（pre-fix FAIL / post-fix PASS を stash で検証）。
+- `tests/measurement.rs` 41/41 green、lib 562 pass。
+- Linux CI green を確認する。
+
 ## 2026-11-17 追加：REQ-358 follow-through 2 — 親 `Scale` 下の現役 interactive widgets を transform-aware hit-test へ
 
 - **Accordion も親 `Scale`（または他の paint-time affine) 下のクリックが生レイアウトで判定されていたのを修正** — `AccordionBounds` が transform を持たず、ペイント位置が生レイアウト位置と一致しない状況でクリックが扱えなかった（ボタン修正と同じクラス）。

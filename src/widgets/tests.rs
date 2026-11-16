@@ -4402,6 +4402,7 @@ fn pagination_steps_with_left_and_right_and_respects_bounds() {
             width: 160.0,
             height: 32.0,
             clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
         });
     renderer.focused_pagination = Some(identity);
 

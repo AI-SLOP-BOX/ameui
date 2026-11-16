@@ -1211,6 +1211,30 @@ impl<A: App> UiTestHarness<A> {
         Ok(Some(target))
     }
 
+    /// Toggle a `Select` frame or pick an option from the open menu at the
+    /// given logical coordinates — mirrors the window runtime's pointer
+    /// release path for selects.
+    #[doc(hidden)]
+    pub fn select_tap(&mut self, x: f64, y: f64) -> Result<bool, UiTestError> {
+        let (changed, value) = self.renderer.activate_select_at(x, y);
+        if let Some((target, value)) = value {
+            self.renderer.invalidate_paint_cache();
+            self.actions.invoke_select_change(target, value.clone());
+            if let Some(action) = crate::event::action_invoked(
+                &self.tree,
+                target,
+                crate::event::ActionKind::SelectChange,
+                Some(crate::event::ActionValue::Text(value)),
+            ) {
+                self.app.on_event(&action);
+            }
+        }
+        if changed {
+            self.rebuild()?;
+        }
+        Ok(changed)
+    }
+
     /// Click the center of a button identified from the current tree.
     pub fn click_button(&mut self, id: ViewId) -> Result<bool, UiTestError> {
         let Some([x, y, width, height]) = self.button_bounds(id) else {
@@ -1223,7 +1247,7 @@ impl<A: App> UiTestHarness<A> {
     /// Every value change is routed through the app callback and host event
     /// path, then the tree is rebuilt when the drag ends.
     pub fn drag_slider_to(&mut self, id: ViewId, fraction: f32) -> Result<bool, UiTestError> {
-        let Some([x, y, width, height]) = self.renderer.slider_bounds(id) else {
+        let Some([x, y, width, height]) = self.renderer.slider_paint_bounds(id) else {
             return Ok(false);
         };
         let fraction = if fraction.is_finite() {

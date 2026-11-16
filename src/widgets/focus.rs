@@ -35,42 +35,54 @@ impl WidgetRenderer {
             });
         let button = button_index.and_then(|index| self.button_bounds.get(index));
         let next_button = button.map(|button| button.identity.clone());
-        let select_index = self
-            .select_hit_index
-            .candidates(
-                self.select_bounds.len(),
-                |index| {
-                    let select = &self.select_bounds[index];
-                    [select.x, select.y, select.width, select.height]
-                },
-                x,
-                y,
-            )
-            .into_iter()
-            .rev()
-            .find(|index| {
-                self.select_bounds.get(*index).is_some_and(|select| {
-                    !select.disabled
-                        && x >= f64::from(select.x)
-                        && y >= f64::from(select.y)
-                        && x < f64::from(select.x + select.width)
-                        && y < f64::from(select.y + select.height)
-                        && select.clips.iter().all(|clip| contains_clip(clip, x, y))
-                })
-            });
+        let select_indices: Vec<usize> = if self
+            .select_bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            (0..self.select_bounds.len()).collect()
+        } else {
+            self.select_hit_index
+                .candidates(
+                    self.select_bounds.len(),
+                    |index| {
+                        let select = &self.select_bounds[index];
+                        [select.x, select.y, select.width, select.height]
+                    },
+                    x,
+                    y,
+                )
+                .into_iter()
+                .collect()
+        };
+        let select_index = select_indices.into_iter().rev().find(|index| {
+            self.select_bounds
+                .get(*index)
+                .is_some_and(|bounds| !bounds.disabled && contains_select(bounds, x, y))
+        });
         let select = select_index.and_then(|index| self.select_bounds.get(index));
         let next_button = next_button.or_else(|| select.map(|select| select.identity.clone()));
-        let next_slider = self
-            .slider_hit_index
-            .candidates(
-                self.slider_bounds.len(),
-                |index| {
-                    let slider = &self.slider_bounds[index];
-                    [slider.x, slider.y, slider.width, slider.height]
-                },
-                x,
-                y,
-            )
+        let slider_indices: Vec<usize> = if self
+            .slider_bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            (0..self.slider_bounds.len()).collect()
+        } else {
+            self.slider_hit_index
+                .candidates(
+                    self.slider_bounds.len(),
+                    |index| {
+                        let slider = &self.slider_bounds[index];
+                        [slider.x, slider.y, slider.width, slider.height]
+                    },
+                    x,
+                    y,
+                )
+                .into_iter()
+                .collect()
+        };
+        let next_slider = slider_indices
             .into_iter()
             .rev()
             .filter_map(|index| self.slider_bounds.get(index))

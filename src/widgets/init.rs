@@ -372,17 +372,27 @@ impl WidgetRenderer {
             .rev()
             .filter_map(|index| self.button_bounds.get(index))
             .any(|bounds| !bounds.disabled && contains(bounds, x, y));
-        let select_hovered = self
-            .select_hit_index
-            .candidates(
-                self.select_bounds.len(),
-                |index| {
-                    let bounds = &self.select_bounds[index];
-                    [bounds.x, bounds.y, bounds.width, bounds.height]
-                },
-                x,
-                y,
-            )
+        let select_indices: Vec<usize> = if self
+            .select_bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            (0..self.select_bounds.len()).collect()
+        } else {
+            self.select_hit_index
+                .candidates(
+                    self.select_bounds.len(),
+                    |index| {
+                        let bounds = &self.select_bounds[index];
+                        [bounds.x, bounds.y, bounds.width, bounds.height]
+                    },
+                    x,
+                    y,
+                )
+                .into_iter()
+                .collect()
+        };
+        let select_hovered = select_indices
             .into_iter()
             .rev()
             .filter_map(|index| self.select_bounds.get(index))

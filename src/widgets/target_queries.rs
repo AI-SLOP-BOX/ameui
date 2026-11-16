@@ -170,6 +170,53 @@ impl WidgetRenderer {
             .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
     }
 
+    /// Returns the slider track rectangle from the most recent frame, with any
+    /// active paint-time transforms applied as an axis-aligned bounding box.
+    pub fn slider_paint_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
+        let bounds = self.slider_bounds.iter().find(|bounds| bounds.id == id)?;
+        if bounds.paint_transform == vello::kurbo::Affine::IDENTITY {
+            return Some([bounds.x, bounds.y, bounds.width, bounds.height]);
+        }
+        let corners = [
+            vello::kurbo::Point::new(bounds.x.into(), bounds.y.into()),
+            vello::kurbo::Point::new((bounds.x + bounds.width).into(), bounds.y.into()),
+            vello::kurbo::Point::new(bounds.x.into(), (bounds.y + bounds.height).into()),
+            vello::kurbo::Point::new(
+                (bounds.x + bounds.width).into(),
+                (bounds.y + bounds.height).into(),
+            ),
+        ];
+        let mapped = corners.map(|point| bounds.paint_transform * point);
+        if mapped
+            .iter()
+            .any(|point| !point.x.is_finite() || !point.y.is_finite())
+        {
+            return None;
+        }
+        let min_x = mapped
+            .iter()
+            .map(|point| point.x)
+            .fold(f64::INFINITY, f64::min);
+        let min_y = mapped
+            .iter()
+            .map(|point| point.y)
+            .fold(f64::INFINITY, f64::min);
+        let max_x = mapped
+            .iter()
+            .map(|point| point.x)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let max_y = mapped
+            .iter()
+            .map(|point| point.y)
+            .fold(f64::NEG_INFINITY, f64::max);
+        Some([
+            min_x as f32,
+            min_y as f32,
+            (max_x - min_x) as f32,
+            (max_y - min_y) as f32,
+        ])
+    }
+
     /// Returns a button's logical-pixel rectangle from the most recent layout.
     pub fn button_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
         self.button_bounds

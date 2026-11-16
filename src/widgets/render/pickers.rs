@@ -119,6 +119,7 @@ impl WidgetRenderer {
                         width,
                         height: bounds.size.height,
                         clips: self.active_clips.clone(),
+                        paint_transform: self.paint_transform,
                     });
                     if !disabled {
                         self.focus_order.push(FocusTarget {

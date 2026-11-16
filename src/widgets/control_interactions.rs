@@ -245,24 +245,31 @@ impl WidgetRenderer {
 
     /// Begins dragging the topmost enabled slider under the pointer.
     pub fn begin_slider_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
-        let target_index = self
-            .slider_hit_index
-            .candidates(
-                self.slider_bounds.len(),
-                |index| {
-                    let bounds = &self.slider_bounds[index];
-                    [bounds.x, bounds.y, bounds.width, bounds.height]
-                },
-                x,
-                y,
-            )
-            .into_iter()
-            .rev()
-            .find(|index| {
-                self.slider_bounds
-                    .get(*index)
-                    .is_some_and(|bounds| !bounds.disabled && contains_slider(bounds, x, y))
-            })?;
+        let slider_indices: Vec<usize> = if self
+            .slider_bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            (0..self.slider_bounds.len()).collect()
+        } else {
+            self.slider_hit_index
+                .candidates(
+                    self.slider_bounds.len(),
+                    |index| {
+                        let bounds = &self.slider_bounds[index];
+                        [bounds.x, bounds.y, bounds.width, bounds.height]
+                    },
+                    x,
+                    y,
+                )
+                .into_iter()
+                .collect()
+        };
+        let target_index = slider_indices.into_iter().rev().find(|index| {
+            self.slider_bounds
+                .get(*index)
+                .is_some_and(|bounds| !bounds.disabled && contains_slider(bounds, x, y))
+        })?;
         let target = self.slider_bounds.get(target_index)?.clone();
         self.active_slider = Some(target.identity.clone());
         self.slider_drag_origin = Some((target.identity, target.value));
@@ -274,29 +281,42 @@ impl WidgetRenderer {
     /// Handles a pointer-down on pagination's ◀/▶ buttons and returns the
     /// new page value.
     pub fn click_pagination(&mut self, x: f64, y: f64) -> Option<(ViewId, i64)> {
-        let target_index = self
-            .pagination_hit_index
-            .candidates(
-                self.pagination_bounds.len(),
-                |index| {
-                    let bounds = &self.pagination_bounds[index];
-                    [bounds.x, bounds.y, bounds.width, bounds.height]
-                },
-                x,
-                y,
-            )
-            .into_iter()
-            .rev()
-            .find(|index| {
-                self.pagination_bounds
-                    .get(*index)
-                    .is_some_and(|bounds| contains_pagination(bounds, x, y))
-            })?;
+        let pagination_indices: Vec<usize> = if self
+            .pagination_bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            (0..self.pagination_bounds.len()).collect()
+        } else {
+            self.pagination_hit_index
+                .candidates(
+                    self.pagination_bounds.len(),
+                    |index| {
+                        let bounds = &self.pagination_bounds[index];
+                        [bounds.x, bounds.y, bounds.width, bounds.height]
+                    },
+                    x,
+                    y,
+                )
+                .into_iter()
+                .collect()
+        };
+        let target_index = pagination_indices.into_iter().rev().find(|index| {
+            self.pagination_bounds
+                .get(*index)
+                .is_some_and(|bounds| contains_pagination(bounds, x, y))
+        })?;
         let bounds = self.pagination_bounds.get(target_index)?;
+        let (local_x, _) = if bounds.paint_transform == vello::kurbo::Affine::IDENTITY {
+            (x, 0.0)
+        } else {
+            let point = bounds.paint_transform.inverse() * vello::kurbo::Point::new(x, 0.0);
+            (point.x, point.y)
+        };
         let button = 32.0f64;
-        let direction: i64 = if x - f64::from(bounds.x) < button {
+        let direction: i64 = if local_x - f64::from(bounds.x) < button {
             -1
-        } else if f64::from(bounds.x + bounds.width) - x < button {
+        } else if f64::from(bounds.x + bounds.width) - local_x < button {
             1
         } else {
             return None;
@@ -367,29 +387,42 @@ impl WidgetRenderer {
     }
 
     pub fn click_stepper(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
-        let target_index = self
-            .stepper_hit_index
-            .candidates(
-                self.stepper_bounds.len(),
-                |index| {
-                    let bounds = &self.stepper_bounds[index];
-                    [bounds.x, bounds.y, bounds.width, bounds.height]
-                },
-                x,
-                y,
-            )
-            .into_iter()
-            .rev()
-            .find(|index| {
-                self.stepper_bounds
-                    .get(*index)
-                    .is_some_and(|bounds| !bounds.disabled && contains_stepper(bounds, x, y))
-            })?;
+        let stepper_indices: Vec<usize> = if self
+            .stepper_bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            (0..self.stepper_bounds.len()).collect()
+        } else {
+            self.stepper_hit_index
+                .candidates(
+                    self.stepper_bounds.len(),
+                    |index| {
+                        let bounds = &self.stepper_bounds[index];
+                        [bounds.x, bounds.y, bounds.width, bounds.height]
+                    },
+                    x,
+                    y,
+                )
+                .into_iter()
+                .collect()
+        };
+        let target_index = stepper_indices.into_iter().rev().find(|index| {
+            self.stepper_bounds
+                .get(*index)
+                .is_some_and(|bounds| !bounds.disabled && contains_stepper(bounds, x, y))
+        })?;
         let bounds = self.stepper_bounds.get_mut(target_index)?;
+        let (local_x, _) = if bounds.paint_transform == vello::kurbo::Affine::IDENTITY {
+            (x, 0.0)
+        } else {
+            let point = bounds.paint_transform.inverse() * vello::kurbo::Point::new(x, 0.0);
+            (point.x, point.y)
+        };
         let button_width = 28.0f64;
-        let direction = if x - f64::from(bounds.x) < button_width {
+        let direction = if local_x - f64::from(bounds.x) < button_width {
             -1.0
-        } else if f64::from(bounds.x + bounds.width) - x < button_width {
+        } else if f64::from(bounds.x + bounds.width) - local_x < button_width {
             1.0
         } else {
             return None;
@@ -601,8 +634,14 @@ impl WidgetRenderer {
             .slider_bounds
             .get_mut(index)
             .filter(|bounds| !bounds.disabled)?;
+        let (local_x, _) = if bounds.paint_transform == vello::kurbo::Affine::IDENTITY {
+            (x, 0.0)
+        } else {
+            let point = bounds.paint_transform.inverse() * vello::kurbo::Point::new(x, 0.0);
+            (point.x, point.y)
+        };
         let usable_width = (bounds.width - 16.0).max(1.0);
-        let fraction = ((x as f32 - bounds.x - 8.0) / usable_width).clamp(0.0, 1.0);
+        let fraction = ((local_x as f32 - bounds.x - 8.0) / usable_width).clamp(0.0, 1.0);
         let value = bounds.min + (bounds.max - bounds.min) * fraction;
         if (value - bounds.value).abs() <= f32::EPSILON * bounds.max.abs().max(1.0) {
             return None;

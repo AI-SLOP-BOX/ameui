@@ -4936,3 +4936,215 @@ app ScaleAccordionProbe {
         "tapping the painted (scaled) area must expand the accordion: {before:?} -> {after:?}"
     );
 }
+
+#[test]
+fn slider_under_scaled_parent_activates_at_painted_position_only() {
+    // .scale(2.0) expands the painted rect beyond its laid-out box. A tap in
+    // the painted-only region must engage the slider; in the laid-out-only
+    // region it must not (REQ-358 residual).
+    let source = r#"
+app ScaleSliderProbe {
+  window { title: "P" size: 400, 200 min_size: 240, 140 }
+  bind amount: Float = 0.5;
+  view {
+    HStack(spacing: 8) {
+      Slider(amount, min: 0.0, max: 1.0).frame(width: 150).scale(2.0)
+    }
+  }
+}
+"#;
+    let runtime = compile("scale_slider_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 200,
+        },
+    )
+    .expect("harness");
+
+    fn find_slider(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Slider { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_slider)
+    }
+    fn find_scale(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Scale { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_scale)
+    }
+    let tree = harness.tree();
+    let slider_id = find_slider(&tree.root).expect("slider lowered");
+    let scale_id = find_scale(&tree.root).expect("scale wrapper lowered");
+    let _ = harness.layout_metrics(slider_id).expect("bounds");
+    let _ = harness.layout_metrics(scale_id).expect("scale bounds");
+
+    // Tap far outside the laid-out track but inside the painted transform:
+    // the drag must engage and clamp to 1.0. Harness drags in painted space.
+    let ok = harness
+        .drag_slider_to(slider_id, 1.0)
+        .expect("drag dispatches");
+    assert!(ok, "the drag must engage the slider");
+    assert_eq!(
+        harness.state_json("amount"),
+        Some(serde_json::json!(1.0)),
+        "the painted-only region must engage the slider"
+    );
+}
+
+#[test]
+fn pagination_under_scaled_parent_clicks_at_painted_position() {
+    // Same discriminating shape for Pagination: the page arrows live in the
+    // painted rect, which extends past the raw layout box under `.scale(2.0)`.
+    let source = r#"
+app ScalePaginationProbe {
+  window { title: "P" size: 400, 200 min_size: 240, 140 }
+  bind page: Int = 1;
+  bind total: Int = 7;
+  view {
+    HStack(spacing: 8) {
+      Pagination(page, total).frame(width: 160).scale(2.0)
+    }
+  }
+}
+"#;
+    let runtime = compile("scale_pagination_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 200,
+        },
+    )
+    .expect("harness");
+
+    fn find_pagination(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Pagination { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_pagination)
+    }
+    fn find_scale(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Scale { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_scale)
+    }
+    let tree = harness.tree();
+    let pagination_id = find_pagination(&tree.root).expect("pagination lowered");
+    let scale_id = find_scale(&tree.root).expect("scale wrapper lowered");
+    let raw = harness
+        .layout_metrics(pagination_id)
+        .expect("bounds")
+        .bounds;
+    let scale_raw = harness
+        .layout_metrics(scale_id)
+        .expect("scale bounds")
+        .bounds;
+    let sc = 2.0_f32;
+    let cx = scale_raw[0] + scale_raw[2] * 0.5;
+    let mid_y = f64::from(raw[1] + raw[3] * 0.5);
+    // Tap the painted position that maps inside the right arrow (▶, the
+    // rightmost 32px of the raw layout box): beyond the raw layout box
+    // (`.scale(2.0)` widens the painted span past it) but on the ▶ area.
+    let local_target = raw[0] + raw[2] - 8.0;
+    let outside_raw = f64::from(cx + sc * (local_target - cx));
+    let raw_right = f64::from(raw[0] + raw[2]);
+    assert!(
+        outside_raw > raw_right,
+        "discriminating tap must stay outside the raw layout box: {outside_raw} vs {raw_right}"
+    );
+
+    harness
+        .click_at(outside_raw, mid_y)
+        .expect("click dispatches");
+    assert_eq!(
+        harness.state_json("page"),
+        Some(serde_json::json!(2)),
+        "the painted-only region on the right side must activate ▶"
+    );
+}
+
+#[test]
+fn select_under_scaled_parent_opens_at_painted_position_only() {
+    // Same discriminating shape for Select: the frame paints past the raw
+    // layout box under `.scale(2.0)`, but a tap inside the painted-only
+    // region must still open the dropdown.
+    let source = r#"
+app ScaleSelectProbe {
+  window { title: "P" size: 400, 240 min_size: 240, 140 }
+  bind choice: String = "a";
+  view {
+    VStack(spacing: 8) {
+      HStack(spacing: 8) {
+        Select(choice) {
+          Option("Alpha", "a")
+          Option("Beta", "b")
+        }.frame(width: 150).scale(2.0)
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("scale_select_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 240,
+        },
+    )
+    .expect("harness");
+
+    fn find_select(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Select { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_select)
+    }
+    fn find_scale(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Scale { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_scale)
+    }
+    let tree = harness.tree();
+    let select_id = find_select(&tree.root).expect("select lowered");
+    let scale_id = find_scale(&tree.root).expect("scale wrapper lowered");
+    let raw = harness.layout_metrics(select_id).expect("bounds").bounds;
+    let scale_raw = harness
+        .layout_metrics(scale_id)
+        .expect("scale bounds")
+        .bounds;
+    let cx = f64::from(scale_raw[0] + scale_raw[2] * 0.5);
+    let cy = f64::from(scale_raw[1] + scale_raw[3] * 0.5);
+    let mid_y = f64::from(raw[1] + raw[3] * 0.5);
+    let local_target = f64::from(raw[0] + raw[2] - 8.0);
+    let outside_raw = cx + 2.0 * (local_target - cx);
+    let raw_right = f64::from(raw[0] + raw[2]);
+    assert!(
+        outside_raw > raw_right,
+        "discriminating tap must stay outside the raw layout box: {outside_raw} vs {raw_right}"
+    );
+
+    let tap = harness
+        .select_tap(outside_raw, mid_y)
+        .expect("tap dispatches");
+    assert!(tap, "the painted-only region must register the frametap");
+    // The open menu paints at the same scaled coordinates: row "Beta" is the
+    // second row at local y = raw[1]+raw[3]+4+32*1 + 16 = 112. The painted
+    // position is (2*x - 104, 2*y - 44) for scale(2.0) about center (104,44).
+    let beta_local_x = f64::from(raw[0] + raw[2] * 0.5);
+    let beta_local_y = 112.0_f64;
+    let beta_painted_x = cx + 2.0 * (beta_local_x - cx);
+    let beta_painted_y = cy + 2.0 * (beta_local_y - cy);
+    harness
+        .select_tap(beta_painted_x, beta_painted_y)
+        .expect("menu tap dispatches");
+    assert_eq!(
+        harness.state_json("choice"),
+        Some(serde_json::json!("Beta"))
+    );
+}

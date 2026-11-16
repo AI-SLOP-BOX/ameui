@@ -100,6 +100,7 @@ impl WidgetRenderer {
                         width,
                         height: bounds.size.height,
                         clips: self.active_clips.clone(),
+                        paint_transform: self.paint_transform,
                         menu_y: y + bounds.size.height + 4.0,
                         menu_start: 0,
                         visible_count: options.len(),
