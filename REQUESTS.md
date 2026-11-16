@@ -1617,6 +1617,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Tests: `lang::tests::keep_alive_tabs_retain_page_state_across_selection_round_trip`, `keep_alive_tabs_flag_round_trips_through_compile`; Python `test_view.py` covers KeepAlive fixture cases.
 - 正直な残件: REQ-233（リスト軽量更新）未対応。REQ-234 完了。
 
+## 2026-11-16 追加：孤立テスト群の復活（tests/interactions の一部現行化）
+
+- ✅ `src/widgets/tests.rs` から `tests/interactions.rs` を配線、`interactions/{selection,interaction_basics}.rs` を現行APIに移植し復活。`cargo test --offline --lib` → 528 tests green。
+- ✅ `selection.rs`（shift-anchor挙動差分）を検証中に発見: **符号化済み修正** — `src/widgets/focus.rs` の `seed_selection_anchor_for_shift` を `move_focused_selection` / `move_focused_selection_by` / `move_focused_selection_to_edge` の3経路に配線。従来、Shift+Down等のExtendレンジ拡張は素のfocus後にanchorが存在せず、anchor が target key になってしまう不整合を起こしていた（test `selection_items_participate_in_tab_and_shift_arrow_range_navigation` が検知）。
+- ✅ `selecton.rs` 廃止API（`ignore_pointer`/`radio_button`/`TEXT_LINE_HEIGHT_FACTOR`/`sample_selection_alpha`/`animated_relative_frame`）テストを削除・現行相当（selection_item persist, Frame animation layout tween + reduced-motion jump）に書き換え。`animated_relative_frame_interpolates_the_parent_fraction_in_layout` → `animated_frame_wobbles_layout_bounds_continuously_and_honors_reduced_motion`。
+- ⚠️ 残り未移植島: `accessibility.rs`（ContextMenuPanelBounds/CanvasBounds/accesskit_id公開化/accessibility_text_run_id等の廃止API参照、配線試行で73 errors・差し戻し）、`animation.rs`/`drag_drop.rs`/`focus.rs`/`overlay_focus.rs`/`scrolling.rs`/`layout/`/`assets.rs`/`inspector.rs`/`rendering_controls.rs`/`text_edit.rs`。現行API相当での新規書き直しが必要で今回は触らない（量産規模）。
+
 ## 2026-11-15 追加：REQ-354 residual — VirtualList host selection binding survives reorder swap
 
 - ✅ `lang::tests::virtual_list_selection_binding_survives_reorder_swap` — 8 行 markers binding を host が並び替え、selection binding 検証後も `Marker 4` が main bindings から消失しないことを確認 (host-owned `List<Record>` selection binding 挙動)。

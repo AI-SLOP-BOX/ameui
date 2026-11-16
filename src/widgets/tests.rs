@@ -4,6 +4,26 @@ use crate::{
     view::{StableKey, TableColumn, TextAreaView, TextFieldView, View},
 };
 
+#[path = "tests/interactions.rs"]
+mod interactions;
+
+fn primary_modifiers() -> KeyModifiers {
+    #[cfg(target_os = "macos")]
+    {
+        KeyModifiers {
+            super_key: true,
+            ..Default::default()
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        KeyModifiers {
+            control: true,
+            ..Default::default()
+        }
+    }
+}
+
 fn focused_editor(value: &str, cursor: usize, anchor: usize) -> (WidgetRenderer, ViewId) {
     let tree = View::TextField(TextFieldView::new(value, ""))
         .build()

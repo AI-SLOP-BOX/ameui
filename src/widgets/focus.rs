@@ -436,6 +436,26 @@ impl WidgetRenderer {
         Some((targets, index))
     }
 
+    /// Records the focused row as the range anchor for Shift-extension moves
+    /// so `selection_action_for_data` can emit the original origin row, not the
+    /// target row, as the anchor of the host-owned Extend selection.
+    fn seed_selection_anchor_for_shift(
+        &mut self,
+        modifiers: KeyModifiers,
+        targets: &[SelectionKeyboardTarget],
+        index: usize,
+    ) {
+        if !modifiers.shift {
+            return;
+        }
+        let Some((_, _, group, key)) = targets.get(index) else {
+            return;
+        };
+        self.selection_anchors
+            .entry(group.clone())
+            .or_insert_with(|| key.clone());
+    }
+
     /// Moves keyboard focus between visible items in the same selection group.
     /// This gives Tree rows and selectable Table rows predictable Up/Down
     /// behavior while leaving text editing and dropdown navigation untouched.
@@ -449,6 +469,7 @@ impl WidgetRenderer {
             return None;
         }
         let (targets, index) = self.selection_targets_in_current_group()?;
+        self.seed_selection_anchor_for_shift(modifiers, &targets, index);
         let next_index = if direction < 0 {
             index.checked_sub(1)?
         } else {
@@ -471,6 +492,7 @@ impl WidgetRenderer {
             return None;
         }
         let (targets, index) = self.selection_targets_in_current_group()?;
+        self.seed_selection_anchor_for_shift(modifiers, &targets, index);
         let next_index = if direction < 0 {
             index.saturating_sub(count)
         } else {
@@ -494,6 +516,7 @@ impl WidgetRenderer {
         platform: crate::platform::DesktopPlatform,
     ) -> Option<(ViewId, crate::event::ActionValue)> {
         let (targets, index) = self.selection_targets_in_current_group()?;
+        self.seed_selection_anchor_for_shift(modifiers, &targets, index);
         let next_index = if reverse {
             0
         } else {
