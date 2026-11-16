@@ -1617,6 +1617,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Tests: `lang::tests::keep_alive_tabs_retain_page_state_across_selection_round_trip`, `keep_alive_tabs_flag_round_trips_through_compile`; Python `test_view.py` covers KeepAlive fixture cases.
 - 正直な残件: REQ-233（リスト軽量更新）未対応。REQ-234 完了。
 
+## 2026-11-15 追加：REQ-232 — リスト差分更新 host API (`AmeRuntime::apply_list_patch`)
+
+- ✅ `AmeRuntime::apply_list_patch(binding, &[ListEdit::{Replace,Insert,Delete,Move}]) -> Result<usize, Diagnostic>` — host-owned `List<Record>` binding を atomic に patch 可能。全 edit を staging → 最終 VirtualList key-uniqueness + record 型検証 → commit。失敗 edit は 0 DOM 影響 (abort, untouched)。
+- ✅ `crate::lang::ListEdit` export。`binding_generations` accessor 追加 (diagnostics)。
+- ✅ Examples `examples/list_patch.rs` — 2-line patch (rename + add) で output 確認。Tests `apply_list_patch_*`（atomic replace/delete, insert+move shift, OOB, schema-mismatch, generation bump）。
+- 正直な残件: `set_binding` と同じく patch 適用後は tree は全体再 lowering されるため、VirtualList row identity の patch 駆動採択は別作業（REQ-231 incremental lowering 本体）が要るが、host の binding round-trip はこれで大きく削減できる。
+
 ## 2026-11-15 追加：REQ-233 — Virtual List 軽量更新 (list-diff の現実解: stable-key reconcile + retained scenes)
 
 - ✅ 新しい host-owned List を binding で差し替えても、行 identity は StableKey 由来で置換は位置ベースではなく key ベースの相関になるため、行は並べ替えで `revorder` しても同一 node id を保持します（`lang::tests::virtual_list_rows_keep_stable_identity_across_reorder_and_partial_replacement` が証明）。

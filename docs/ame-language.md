@@ -807,6 +807,14 @@ can opt into key bindings through `App::on_shortcut`.
   host wiring required to see them). Headless hosts can call `runtime.drain_toasts()`
   themselves to consume proposals explicitly. Omitting `on_success` or `on_failure` keeps
   the silent arm silent.
+  Host-owned `List<Record>` bindings can be updated incrementally without replacing the
+  whole binding: `AmeRuntime::apply_list_patch(binding, &[ListEdit::Replace { index, record },
+  ListEdit::Insert { index, record }, ListEdit::Delete { index }, ListEdit::Move { from, to }])`
+  edits the list atomically — every edit is validated (record shape + VirtualList key
+  uniqueness) before any state changes, a failing edit leaves the binding untouched, and
+  the binding generation is bumped exactly as it is for `set_binding`. Instead of
+  re-serializing a large List<Record> into JSON on every keystroke, hosts apply
+  `ListEdit`s computed from the diff. `examples/list_patch.rs` shows a host wiring.
   Host-owned `List<Record>` bindings (Table `column_widths`, Table `selection`) persist through the
   versioned JSON round-trip pair `AmeRuntime::export_list_binding` / `import_list_binding`
   (`{"version":1,"binding":"...","entries":[...]}`): nested or enum fields are rejected; imports validate the whole payload before the binding is touched (atomic; a bad restore keeps the previous value).

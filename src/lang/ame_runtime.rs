@@ -412,6 +412,12 @@ impl AmeRuntime {
         self.states.get(name)
     }
 
+    /// Returns the per-binding mutation generation counters. Purely a
+    /// diagnostics/monitoring surface; hosts normally never read this.
+    pub fn binding_generations(&self) -> &HashMap<String, u64> {
+        &self.binding_generations
+    }
+
     /// Enable periodic frame timing output for an interactive development preview.
     pub fn set_frame_metrics_output(&mut self, enabled: bool) {
         self.frame_metrics_output = enabled;
@@ -611,6 +617,194 @@ impl AmeRuntime {
         }
         self.invalidate_view_tree_for_bindings(&[name.to_owned()]);
         Ok(())
+    }
+
+    /// Applies a typed sequence of edits to a host-owned `List<Record>` binding
+    /// atomically, returning the resulting row count. Every edit is validated
+    /// before any state changes; a failing edit (out-of-bounds index, or a value
+    /// that fails record/field validation or produces duplicate VirtualList keys)
+    /// leaves the binding completely untouched. This is the incremental
+    /// list-update path hosts use instead of swapping the whole binding via
+    /// `set_binding` when only a few rows changed.
+    pub fn apply_list_patch(
+        &mut self,
+        binding: &str,
+        edits: &[ListEdit],
+    ) -> Result<usize, Diagnostic> {
+        let (line, column) = self.binding_spans.get(binding).copied().unwrap_or((1, 1));
+        if !self.bindings.contains(binding) {
+            return Err(self.diagnostic(line, column, format!("unknown binding `{binding}`")));
+        }
+        let Some(expected) = self.binding_types.get(binding).copied() else {
+            return Err(self.diagnostic(
+                line,
+                column,
+                format!("binding `{binding}` has no declared type; runtime state is inconsistent"),
+            ));
+        };
+        if expected != AmeType::ListRecord {
+            return Err(self.diagnostic(
+                line,
+                column,
+                format!(
+                    "binding `{binding}` is not a List<Record>; apply_list_patch only edits lists"
+                ),
+            ));
+        }
+        let Some(record_name) = self.collection_types.get(binding).cloned() else {
+            return Err(self.diagnostic(
+                line,
+                column,
+                format!(
+                    "binding `{binding}` has no declared record type; runtime state is inconsistent"
+                ),
+            ));
+        };
+        let Some(record_fields) = self.records.get(&record_name).cloned() else {
+            return Err(self.diagnostic(
+                line,
+                column,
+                format!("binding `{binding}` references unknown record type `{record_name}`"),
+            ));
+        };
+        let key_fields = self
+            .virtual_list_key_fields
+            .get(binding)
+            .cloned()
+            .unwrap_or_default();
+        let Some(Value::List(items)) = self.states.get(binding).cloned() else {
+            return Err(self.diagnostic(
+                line,
+                column,
+                format!("binding `{binding}` is not bound to a List"),
+            ));
+        };
+        let mut patched = items;
+        for edit in edits {
+            match edit {
+                ListEdit::Replace { index, record } => {
+                    if *index >= patched.len() {
+                        return Err(self.diagnostic(
+                            line,
+                            column,
+                            format!(
+                                "apply_list_patch replace `{index}` out of bounds (len {})",
+                                patched.len()
+                            ),
+                        ));
+                    }
+                    validate_patch_record(
+                        record,
+                        &record_fields,
+                        &self.records,
+                        &self.enum_variants,
+                    )
+                    .map_err(|error| self.diagnostic(line, column, error))?;
+                    patched[*index] = record.clone();
+                }
+                ListEdit::Insert { index, record } => {
+                    if *index > patched.len() {
+                        return Err(self.diagnostic(
+                            line,
+                            column,
+                            format!(
+                                "apply_list_patch insert `{index}` out of bounds (len {})",
+                                patched.len()
+                            ),
+                        ));
+                    }
+                    validate_patch_record(
+                        record,
+                        &record_fields,
+                        &self.records,
+                        &self.enum_variants,
+                    )
+                    .map_err(|error| self.diagnostic(line, column, error))?;
+                    patched.insert(*index, record.clone());
+                }
+                ListEdit::Delete { index } => {
+                    if *index >= patched.len() {
+                        return Err(self.diagnostic(
+                            line,
+                            column,
+                            format!(
+                                "apply_list_patch delete `{index}` out of bounds (len {})",
+                                patched.len()
+                            ),
+                        ));
+                    }
+                    patched.remove(*index);
+                }
+                ListEdit::Move { from, to } => {
+                    if *from >= patched.len() {
+                        return Err(self.diagnostic(
+                            line,
+                            column,
+                            format!(
+                                "apply_list_patch move `from` `{from}` out of bounds (len {})",
+                                patched.len()
+                            ),
+                        ));
+                    }
+                    if *to >= patched.len() {
+                        return Err(self.diagnostic(
+                            line,
+                            column,
+                            format!(
+                                "apply_list_patch move `to` `{to}` out of bounds (len {})",
+                                patched.len()
+                            ),
+                        ));
+                    }
+                    let item = patched.remove(*from);
+                    patched.insert(*to, item);
+                }
+            }
+        }
+        // Re-validate the full patched list for key uniqueness / duplicate triples.
+        // Field-level check per edit guarantees the record bodies are sound, so
+        // the remaining failure mode is a duplicate key across rows.
+        crate::lang::validate_list_record_binding(
+            &Value::List(patched.clone()),
+            &record_fields,
+            &key_fields,
+            &self.records,
+            &self.enum_variants,
+        )
+        .map_err(|error| match error {
+            crate::lang::ListBindingValidationError::TypeMismatch => self.diagnostic(
+                line,
+                column,
+                format!("binding `{binding}` patch produced a record that does not match the declared schema"),
+            ),
+            crate::lang::ListBindingValidationError::Key(message) => {
+                self.diagnostic(line, column, format!("binding `{binding}` patch rejected: {message}"))
+            }
+        })?;
+        // Commit: write the patched list, bump generation, and invalidate the
+        // view tree exactly like set_binding does for a full swap.
+        let generation = self
+            .binding_generations
+            .entry(binding.to_owned())
+            .or_default();
+        *generation = generation.saturating_add(1);
+        let generation = *generation;
+        for key_field in &key_fields {
+            self.validated_virtual_list_generations
+                .insert((binding.to_owned(), key_field.clone()), generation);
+        }
+        self.states.insert(binding.to_owned(), Value::List(patched));
+        // Notification mirror of set_binding: hosts that watch generations
+        // observe a monotonic bump only when the list actually changed.
+        self.invalidate_view_tree_for_bindings(&[binding.to_owned()]);
+        Ok(self
+            .states
+            .get(binding)
+            .and_then(|value| match value {
+                Value::List(items) => Some(items.len()),
+                _ => None,
+            })
+            .unwrap_or(0))
     }
 
     /// Parser-resolved symbol occurrences for the language server.

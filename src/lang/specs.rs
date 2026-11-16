@@ -27,6 +27,27 @@ pub(crate) enum ThemeMode {
     Dark,
 }
 
+/// A single mutation to a host-owned `List<Record>` binding, applied atomically
+/// as part of `AmeRuntime::apply_list_patch`. All indices are zero-based and
+/// the list is edited strictly left-to-right; every edit in one call sees the
+/// cumulative effect of the preceding edits.
+///
+/// Fields validated per edit: record field set and per-field types. Key-field
+/// uniqueness is additionally validated for the complete patched list before
+/// the write is committed, so a duplicate key rejects the whole patch even if
+/// it was introduced by an earlier edit in the same call.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ListEdit {
+    /// Replace the record at `index`.
+    Replace { index: usize, record: Value },
+    /// Insert the record so it lands at `index`; `index == len` appends.
+    Insert { index: usize, record: Value },
+    /// Remove the record at `index`.
+    Delete { index: usize },
+    /// Move the record at `from` so it lands at `to` (after removal).
+    Move { from: usize, to: usize },
+}
+
 /// A UI event returned to an embedding host. Text inputs carry `Text`; checkboxes carry `Checked`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HostAction {

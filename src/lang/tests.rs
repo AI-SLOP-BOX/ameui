@@ -3509,3 +3509,212 @@ app StableRows {
         "row identities must be reorder-invariant (stable keys, not slot positions)"
     );
 }
+
+#[test]
+fn apply_list_patch_replaces_validates_and_commits_atomically() {
+    let source = r#"
+app PatchProbe {
+  window { title: "Patch" size: 400, 240 min_size: 240, 160 }
+  record Row { id: Int; label: String; done: Bool; }
+  bind rows: List<Row> = [];
+  view { Text("probe") }
+}
+"#;
+    let mut runtime = compile("patch_probe.ame", source).expect("compiles");
+    let mk = |id: i64, label: &str, done: bool| {
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(id)),
+            ("label".to_owned(), Value::String(label.to_owned())),
+            ("done".to_owned(), Value::Bool(done)),
+        ]))
+    };
+    runtime
+        .set_binding(
+            "rows",
+            Value::List(vec![
+                mk(1, "alpha", false),
+                mk(2, "beta", false),
+                mk(3, "gamma", true),
+            ]),
+        )
+        .expect("seed binds");
+    // Replace row 1 (beta) with a different label; remove row 3 (gamma).
+    let written = runtime
+        .apply_list_patch(
+            "rows",
+            &[
+                crate::lang::ListEdit::Replace {
+                    index: 1,
+                    record: mk(2, "beta-two", true),
+                },
+                crate::lang::ListEdit::Delete { index: 2 },
+            ],
+        )
+        .expect("patch applies");
+    assert_eq!(written, 2);
+    let rows = runtime.state("rows").expect("rows bound").clone();
+    let Value::List(items) = rows else {
+        panic!("expected list")
+    };
+    assert_eq!(items.len(), 2);
+    assert!(format!("{items:?}").contains("beta-two"));
+    assert!(!format!("{items:?}").contains("gamma"));
+}
+
+#[test]
+fn apply_list_patch_insert_and_move_shift_indices_correctly() {
+    let source = r#"
+app PatchProbe {
+  window { title: "Patch" size: 400, 240 min_size: 240, 160 }
+  record Row { id: Int; label: String; }
+  bind rows: List<Row> = [];
+  view { Text("probe") }
+}
+"#;
+    let mut runtime = compile("patch_probe_insert.ame", source).expect("compiles");
+    let mk = |id: i64, label: &str| {
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(id)),
+            ("label".to_owned(), Value::String(label.to_owned())),
+        ]))
+    };
+    runtime
+        .set_binding(
+            "rows",
+            Value::List(vec![mk(1, "a"), mk(2, "b"), mk(3, "c")]),
+        )
+        .expect("seed binds");
+    let written = runtime
+        .apply_list_patch(
+            "rows",
+            &[
+                crate::lang::ListEdit::Insert {
+                    index: 1,
+                    record: mk(9, "nine"),
+                },
+                crate::lang::ListEdit::Move { from: 0, to: 3 },
+            ],
+        )
+        .expect("patch applies");
+    assert_eq!(written, 4);
+    let rows = runtime.state("rows").expect("rows bound").clone();
+    let Value::List(items) = rows else {
+        panic!("expected list")
+    };
+    let labels: Vec<&str> = items
+        .iter()
+        .filter_map(|row| match row {
+            Value::Record(fields) => match fields.get("label") {
+                Some(Value::String(label)) => Some(label.as_str()),
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    assert_eq!(labels, vec!["nine", "b", "c", "a"]);
+}
+
+#[test]
+fn apply_list_patch_rejects_out_of_bounds_without_touching_state() {
+    let source = r#"
+app PatchProbe {
+  window { title: "Patch" size: 400, 240 min_size: 240, 160 }
+  record Row { id: Int; label: String; }
+  bind rows: List<Row> = [];
+  view { Text("probe") }
+}
+"#;
+    let mut runtime = compile("patch_probe_bounds.ame", source).expect("compiles");
+    let mk = |id: i64, label: &str| {
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(id)),
+            ("label".to_owned(), Value::String(label.to_owned())),
+        ]))
+    };
+    runtime
+        .set_binding("rows", Value::List(vec![mk(1, "a"), mk(2, "b")]))
+        .expect("seed binds");
+    let result = runtime.apply_list_patch("rows", &[crate::lang::ListEdit::Delete { index: 7 }]);
+    assert!(result.is_err());
+    let rows = runtime.state("rows").expect("rows bound").clone();
+    let Value::List(items) = rows else {
+        panic!("expected list")
+    };
+    assert_eq!(items.len(), 2, "failed patch must not mutate the binding");
+}
+
+#[test]
+fn apply_list_patch_rejects_record_schema_violation_atomically() {
+    let source = r#"
+app PatchProbe {
+  window { title: "Patch" size: 400, 240 min_size: 240, 160 }
+  record Row { id: Int; label: String; }
+  bind rows: List<Row> = [];
+  view { Text("probe") }
+}
+"#;
+    let mut runtime = compile("patch_probe_schema.ame", source).expect("compiles");
+    let mk = |id: i64, label: &str| {
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(id)),
+            ("label".to_owned(), Value::String(label.to_owned())),
+        ]))
+    };
+    runtime
+        .set_binding("rows", Value::List(vec![mk(1, "a")]))
+        .expect("seed binds");
+    // A record missing the `label` field must be rejected; state stays as-is.
+    let bad = Value::Record(BTreeMap::from([("id".to_owned(), Value::Int(9))]));
+    let result = runtime.apply_list_patch(
+        "rows",
+        &[crate::lang::ListEdit::Replace {
+            index: 0,
+            record: bad,
+        }],
+    );
+    assert!(result.is_err());
+    let rows = runtime.state("rows").expect("rows bound").clone();
+    let Value::List(items) = rows else {
+        panic!("expected list")
+    };
+    assert_eq!(format!("{items:?}"), format!("{:?}", vec![mk(1, "a")]));
+}
+
+#[test]
+fn apply_list_patch_bumps_the_binding_generation() {
+    let source = r#"
+app PatchProbe {
+  window { title: "Patch" size: 400, 240 min_size: 240, 160 }
+  record Row { id: Int; label: String; }
+  bind rows: List<Row> = [];
+  view { Text("probe") }
+}
+"#;
+    let mut runtime = compile("patch_probe_gen.ame", source).expect("compiles");
+    let mk = |id: i64, label: &str| {
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(id)),
+            ("label".to_owned(), Value::String(label.to_owned())),
+        ]))
+    };
+    runtime
+        .set_binding("rows", Value::List(vec![mk(1, "a")]))
+        .expect("seed binds");
+    let before = runtime
+        .binding_generations()
+        .get("rows")
+        .copied()
+        .unwrap_or(0);
+    runtime
+        .apply_list_patch("rows", &[crate::lang::ListEdit::Delete { index: 0 }])
+        .expect("patch applies");
+    let after = runtime
+        .binding_generations()
+        .get("rows")
+        .copied()
+        .unwrap_or(0);
+    assert!(
+        after > before,
+        "apply_list_patch must bump the binding generation, {before} -> {after}"
+    );
+}

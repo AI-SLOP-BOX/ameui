@@ -498,6 +498,39 @@ pub(crate) enum ListBindingValidationError {
     Key(String),
 }
 
+/// Validates a single record against a record schema without touching the
+/// surrounding list, used by `apply_list_patch` to reject bad edits before
+/// any state is mutated. Field-level shape mismatch returns a string safe to
+/// embed in a diagnostic; key-field uniqueness is validated by the caller on
+/// the fully patched list.
+pub(crate) fn validate_patch_record(
+    record: &Value,
+    record_fields: &HashMap<String, AmeType>,
+    records: &HashMap<String, HashMap<String, AmeType>>,
+    enum_variants: &HashMap<u32, HashSet<String>>,
+) -> Result<(), String> {
+    let Value::Record(values) = record else {
+        return Err("patch record is not a record".to_owned());
+    };
+    if values.len() != record_fields.len() {
+        return Err(format!(
+            "patch record has {} fields, expected {}",
+            values.len(),
+            record_fields.len()
+        ));
+    }
+    for (name, ty) in record_fields {
+        match values.get(name) {
+            Some(value) if value_matches_type(ty, None, value, records, enum_variants) => {}
+            Some(_) => {
+                return Err(format!("patch record field `{name}` has a mismatched type"));
+            }
+            None => return Err(format!("patch record field `{name}` is missing")),
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn validate_list_record_binding(
     value: &Value,
     record_fields: &HashMap<String, AmeType>,
