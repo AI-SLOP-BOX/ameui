@@ -1643,6 +1643,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 設計判断が必要な4件（DockLayout DSL / Undo DSL 露出 / fluid reflow / incremental re-lowering）は上記いずれにも含まれず、USER の設計指示待ちです。
 
+## 2026-11-17 追加：REQ-358 follow-through 6 — TextField caret/focus taps transform-aware
+
+- **TextField の tap-to-focus/contains_field もペイント位置と生レイアウト位置が不一致になる親 Scale 下で直っていなかったのを修正**: `TextFieldBounds` に `paint_transform` を追加（push サイト `input_controls.rs`/`text_leaf.rs` が `self.paint_transform` を記録）、`contains_field` inverse-map 化（clips は絶対座標のまま）。ホバー・フォーカス・text_area scroll の candidates も非恒等変換 bounds があれば全走査へフォールバック（focus.rs / init.rs / text_edit.rs）。
+- 回帰テスト `lang::tests::text_field_under_scaled_parent_taps_at_painted_position` を追加（`.scale(2.0)` の TextField で painted-only 領域を tap し、バインディングに文字が書き込まれる discriminating ケース）。lib 564 pass（tests.rs の TextFieldBounds fixtures に paint_transform=IDENTITY を追加）。
+- Linux CI green を確認する。
+
 ## 2026-11-17 追加：REQ-358 follow-through 5 — Table column-resize handles transform-aware
 
 - **テーブルの列幅分割バー（列ヘッダの右端）も親 Scale 下で生レイアウト位置と判定されていたのを修正**: `TableColumnResizeBounds.paint_transform` + `begin_table_column_drag` inverse-map 経路。Drag は global delta 同士の比較なので scale は無害（start_x/drag x とも global）。

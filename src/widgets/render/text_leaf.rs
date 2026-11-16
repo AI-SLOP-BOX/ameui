@@ -107,6 +107,7 @@ impl WidgetRenderer {
                         width: bounds.size.width + 22.0,
                         height: bounds.size.height,
                         clips: self.active_clips.clone(),
+                        paint_transform: self.paint_transform,
                     });
                     self.focus_order.push(FocusTarget {
                         id: node.id,

@@ -290,6 +290,7 @@ struct TextFieldBounds {
     width: f32,
     height: f32,
     clips: Vec<ClipBounds>,
+    paint_transform: vello::kurbo::Affine,
 }
 
 #[derive(Clone)]

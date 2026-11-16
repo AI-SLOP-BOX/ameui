@@ -347,17 +347,27 @@ impl WidgetRenderer {
                 winit::window::CursorIcon::NsResize
             };
         }
-        let text_field_hovered = self
-            .text_field_hit_index
-            .candidates(
-                self.text_field_bounds.len(),
-                |index| {
-                    let bounds = &self.text_field_bounds[index];
-                    [bounds.x, bounds.y, bounds.width, bounds.height]
-                },
-                x,
-                y,
-            )
+        let text_field_indices: Vec<usize> = if self
+            .text_field_bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            (0..self.text_field_bounds.len()).collect()
+        } else {
+            self.text_field_hit_index
+                .candidates(
+                    self.text_field_bounds.len(),
+                    |index| {
+                        let bounds = &self.text_field_bounds[index];
+                        [bounds.x, bounds.y, bounds.width, bounds.height]
+                    },
+                    x,
+                    y,
+                )
+                .into_iter()
+                .collect()
+        };
+        let text_field_hovered = text_field_indices
             .into_iter()
             .rev()
             .filter_map(|index| self.text_field_bounds.get(index))

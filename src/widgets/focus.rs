@@ -7,17 +7,27 @@ pub(crate) type SelectionKeyboardTarget = (ViewId, crate::view::NodePath, String
 impl WidgetRenderer {
     pub fn set_focus_at(&mut self, x: f64, y: f64) -> bool {
         self.keyboard_drag = None;
-        let next = self
-            .text_field_hit_index
-            .candidates(
-                self.text_field_bounds.len(),
-                |index| {
-                    let field = &self.text_field_bounds[index];
-                    [field.x, field.y, field.width, field.height]
-                },
-                x,
-                y,
-            )
+        let field_indices: Vec<usize> = if self
+            .text_field_bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            (0..self.text_field_bounds.len()).collect()
+        } else {
+            self.text_field_hit_index
+                .candidates(
+                    self.text_field_bounds.len(),
+                    |index| {
+                        let field = &self.text_field_bounds[index];
+                        [field.x, field.y, field.width, field.height]
+                    },
+                    x,
+                    y,
+                )
+                .into_iter()
+                .collect()
+        };
+        let next = field_indices
             .into_iter()
             .rev()
             .filter_map(|index| self.text_field_bounds.get(index))

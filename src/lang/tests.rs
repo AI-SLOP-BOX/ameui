@@ -5222,3 +5222,67 @@ app ScaleSplitPaneProbe {
         "dragging on the painted (scaled) divider must engage the pane"
     );
 }
+
+#[test]
+fn text_field_under_scaled_parent_taps_at_painted_position() {
+    // Same discriminating shape for TextField: tap a painted-only region
+    // and confirm focus + character entry.
+    let source = r#"
+app ScaleTextFieldProbe {
+  window { title: "P" size: 400, 240 min_size: 240, 140 }
+  bind text: String = "";
+  view {
+    VStack(spacing: 8) {
+      HStack(spacing: 8) {
+        TextField(text, "enter here").frame(width: 200).scale(2.0)
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("scale_text_field_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 240,
+        },
+    )
+    .expect("harness");
+
+    fn find_field(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::TextField { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_field)
+    }
+    fn find_scale(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Scale { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_scale)
+    }
+    let tree = harness.tree();
+    let field_id = find_field(&tree.root).expect("field lowered");
+    let scale_id = find_scale(&tree.root).expect("scale wrapper lowered");
+    let raw = harness.layout_metrics(field_id).expect("bounds").bounds;
+    let scale_raw = harness
+        .layout_metrics(scale_id)
+        .expect("scale bounds")
+        .bounds;
+    let cx = f64::from(scale_raw[0] + scale_raw[2] * 0.5);
+    let mid_y = f64::from(raw[1] + raw[3] * 0.5);
+    // Far past the laid-out box but inside the painted scale transform:
+    let outside_raw = cx + 2.0 * ((f64::from(raw[0] + raw[2]) - 4.0) - cx);
+    let raw_right = f64::from(raw[0] + raw[2]);
+    assert!(
+        outside_raw > raw_right,
+        "tap must stay outside the raw box: {outside_raw} vs {raw_right}"
+    );
+
+    harness
+        .click_at(outside_raw, mid_y)
+        .expect("click dispatches");
+    harness.type_text("Hello").expect("types");
+    assert_eq!(harness.state_json("text"), Some(serde_json::json!("Hello")));
+}

@@ -47,6 +47,7 @@ fn focused_editor(value: &str, cursor: usize, anchor: usize) -> (WidgetRenderer,
         width: 240.0,
         height: 44.0,
         clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
     });
     (renderer, id)
 }
@@ -81,6 +82,7 @@ fn focused_area(value: &str, cursor: usize, anchor: usize) -> (WidgetRenderer, V
         width: 240.0,
         height: 160.0,
         clips: Vec::new(),
+        paint_transform: vello::kurbo::Affine::IDENTITY,
     });
     (renderer, id)
 }

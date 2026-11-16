@@ -878,26 +878,40 @@ impl WidgetRenderer {
         let (delta_x, delta_y) = self.lock_scroll_axis(delta_x, delta_y);
         let delta_y = delta_y * f64::from(self.scroll_physics.delta_scale);
         let delta_x = delta_x * f64::from(self.scroll_physics.delta_scale);
-        let text_area = self
-            .text_field_hit_index
-            .candidates(
-                self.text_field_bounds.len(),
-                |index| {
-                    let field = &self.text_field_bounds[index];
-                    [field.x, field.y, field.width, field.height]
-                },
-                x,
-                y,
-            )
+        let text_field_indices: Vec<usize> = if self
+            .text_field_bounds
+            .iter()
+            .any(|bounds| bounds.paint_transform != vello::kurbo::Affine::IDENTITY)
+        {
+            (0..self.text_field_bounds.len()).collect()
+        } else {
+            self.text_field_hit_index
+                .candidates(
+                    self.text_field_bounds.len(),
+                    |index| {
+                        let field = &self.text_field_bounds[index];
+                        [field.x, field.y, field.width, field.height]
+                    },
+                    x,
+                    y,
+                )
+                .into_iter()
+                .collect()
+        };
+        let text_area = text_field_indices
             .into_iter()
             .rev()
             .filter_map(|index| self.text_field_bounds.get(index))
             .find(|field| {
-                field.multiline
-                    && x >= f64::from(field.x)
-                    && y >= f64::from(field.y)
-                    && x < f64::from(field.x + field.width)
-                    && y < f64::from(field.y + field.height)
+                if !field.multiline {
+                    return false;
+                }
+                let (local_x, local_y) =
+                    super::hit_test::paint_local_point(field.paint_transform, x, y);
+                local_x >= f64::from(field.x)
+                    && local_y >= f64::from(field.y)
+                    && local_x < f64::from(field.x + field.width)
+                    && local_y < f64::from(field.y + field.height)
             })
             .cloned();
         if let Some(field) = text_area {
