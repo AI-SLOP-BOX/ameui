@@ -164,6 +164,14 @@ impl AmeRuntime {
             self.invalidate_view_tree_for_bindings(&changed_bindings);
         }
         self.states.extend(updates);
+        // REQ-247: when an action opts into undo/redo tracking by declaring
+        // `undo: <action>`/`redo: <action>`, register the change so a later
+        // `AmeRuntime::undo`/`redo` pops the caller's declared inverse work.
+        if self.action_metadata.get(name).is_some_and(|metadata| {
+            metadata.undo_action.is_some() || metadata.redo_action.is_some()
+        }) {
+            self.record_history(name);
+        }
         Ok(())
     }
 

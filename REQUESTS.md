@@ -1626,6 +1626,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs: `docs/ame-language.md` new section "Haptic feedback hook". Tests: `lang::tests::haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state` (Tap on button + Selection on navigation item + nothing for unrelated binding) and `lang::tests::haptic_sink_receives_events_inline_and_pending_queue_retains_them`.
 - Honesty: actuator wiring itself (winit/core-haptics/Android) is not in Ame. Ame only reports the intents; hosts classify and dispatch.
 
+## 2026-11-16 追加：REQ-247 — Undo/Redo を DSL から自動記録
+
+- ✅ `invoke_action_with_context` が、`undo:<action>` / `redo:<action>` メタデータを持つ action の実行時に自動で `AmeRuntime::record_history` を内部で呼び、CommandHistory に HistoryEntry を積むようになった。host が明示的に `record_history` を呼ぶ従来パスと併用可能。
+- ✅ `.ame` action body 内の `{ undo: drop_back; redo: drop_forward; ... }` 構文は既存 parser の tagged metadata (`pub enum ActionMetadata`) 経由で既に parse できていたが、runtime では一度も `record_history` されておらず手動配線が必須だった。これがなくなった。
+- テスト: `lang::tests::action_with_undo_metadata_is_recorded_and_undo_pops_it` — `bump_a` で kind=1 → `bump_b` で kind=11 → `undo()` ×2 で `drop_back` が逆順にポップ、`redo()` ×2 で `drop_forward` がポップ。
+- Honesty: `UndoHistory<T>` の `byte_budget`/LWW transaction は `.ame` DSL へ直接露出していません（bind 全体の typed undo は別実装）。現行のスコープは `CommandHistory` の undo/redo 自動記録と pop の配線のみ。
+
 ## 2026-11-16 追加：REQ-377 — Pressable (custom-content clickable) 完了
 
 - ✅ `.ame` `Pressable(action: ..., label: "...", tone: ghost, size: small) { ... }` keyword を DSL に追加 — Button 経路にそのまま lower されるが、中身を任意のカスタム子ビュー（アイコン＋キャプション＋`Padding` で囲んだ行、ハンドロールしたカード等）に差し替える。

@@ -4281,3 +4281,41 @@ app PressableHarnessProbe {
         Some("away".to_owned())
     );
 }
+
+#[test]
+fn action_with_undo_metadata_is_recorded_and_undo_pops_it() {
+    let source = r#"
+app UndoProbe {
+  window { title: "Probe" size: 320, 240 min_size: 240, 160 }
+  state count: Int = 0;
+  action bump_a { undo: drop_back; redo: drop_forward; count = count + 1; }
+  action bump_b { undo: drop_back; redo: drop_forward; count = count + 10; }
+  action drop_back {}
+  action drop_forward {}
+  view { Text("{count}") }
+}
+"#;
+    let mut runtime = compile("undo_probe.ame", source).expect("compiles");
+    assert!(!runtime.can_undo());
+    runtime
+        .invoke_action_with_context("bump_a", None, None, crate::event::KeyModifiers::default())
+        .expect("bump_a dispatches");
+    assert_eq!(runtime.state("count"), Some(&Value::Int(1)));
+    assert!(runtime.can_undo());
+    runtime
+        .invoke_action_with_context("bump_b", None, None, crate::event::KeyModifiers::default())
+        .expect("bump_b dispatches");
+    assert_eq!(runtime.state("count"), Some(&Value::Int(11)));
+    // undo batch records newest-first
+    let first = runtime.undo();
+    assert_eq!(first.as_deref(), Some("drop_back"));
+    let second = runtime.undo();
+    assert_eq!(second.as_deref(), Some("drop_back"));
+    assert!(!runtime.can_undo());
+    // redo pops in reverse
+    let redo1 = runtime.redo();
+    assert_eq!(redo1.as_deref(), Some("drop_forward"));
+    let redo2 = runtime.redo();
+    assert_eq!(redo2.as_deref(), Some("drop_forward"));
+    assert!(!runtime.can_redo());
+}

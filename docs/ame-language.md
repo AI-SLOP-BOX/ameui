@@ -897,6 +897,11 @@ can opt into key bindings through `App::on_shortcut`.
   Collapsing a parent hides its descendants until `expanded` flips back; the
   virtual list sees only the visible rows. Fold cannot be combined with `sort_*`
   or `filter` bindings — preorder fold semantics and re-ordering don't mix.
+  Undo is wired declaratively per action: `action bump_a { undo: drop_back; redo: drop_forward; count = count + 1; }`
+  registers the change in AmeRuntime's command history when `invoke_action_with_context` executes; the host drives
+  `AmeRuntime::undo()` / `redo()` on the declared inverse actions (or leaves shortcuts for the host to wire as
+  `Primary+Z` / `Primary+Shift+Z` like any action). `AmeRuntime::can_undo()` / `can_redo()` report availability.
+  `examples/global_shortcuts.ame` shows the shortcut plumbing side of the contract.
   `Breadcrumb(action: navigate) { Item("Home", target: "home") Item("Acme") }` lowers to the
   shared accessible breadcrumb (`View::accessible` over an HStack): every item except the last
   becomes a small secondary ghost button dispatching `action` with the item's `target` as the
