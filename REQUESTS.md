@@ -1626,6 +1626,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs: `docs/ame-language.md` new section "Haptic feedback hook". Tests: `lang::tests::haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state` (Tap on button + Selection on navigation item + nothing for unrelated binding) and `lang::tests::haptic_sink_receives_events_inline_and_pending_queue_retains_them`.
 - Honesty: actuator wiring itself (winit/core-haptics/Android) is not in Ame. Ame only reports the intents; hosts classify and dispatch.
 
+## 2026-11-17 追加：REQ-354/355 — 10万件 tail スクロール統合テスト
+
+- ✅ `lang::tests::horizontal_virtual_list_tail_window_lowers_only_the_tail_rows` — 100,000 record HorizontalVirtualList を tail (99_985..100_000) にスクロール後、host が psh した window の visible+overscan 分しか lower されないことを pin（`start_index == 99_985`, `total_count == 100_000`）。
+- ✅ `lang::tests::horizontal_virtual_list_lazy_window_reorder_lowers_in_pushed_order` — ホストが並び替え済み window を再 push すると（[4003,4001,4002] → sorted [4001,4002,4003])、lower 結果が push した順に追随することを pin（filter/reorder regression）。
+- REQ-354/355 tail: 残るは実機大量データ目視と、`HorizontalVirtualList` `lazy: true` の pull range provider および windowed re-insert 時の実速度測定のみ（100k 規模はAmeUI 単体では確認済み）。
+
 ## 2026-11-17 追加：REQ-247 v3 follow-through — snapshot rollback + example todo
 
 - ✅ `restore_undoable_snapshot` is now all-or-nothing: if any binding fails to write mid-restore, every earlier binding written in the same batch is rolled back, and the undoable log is rewound so an incomplete undo is not presented as done.

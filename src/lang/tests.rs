@@ -4646,3 +4646,134 @@ app UndoableListProbe {
         Some(list(&[(1, "a"), (2, "b")]))
     );
 }
+
+#[test]
+fn horizontal_virtual_list_tail_window_lowers_only_the_tail_rows() {
+    // REQ-354/355 residual: 100,000-record source scrolled to the tail must
+    // only lower the host-pushed window — the full 100k must never be
+    // materialized, regardless of where in the list the host pushes.
+    let source = r#"
+app LazyTailMarkers {
+  window { title: "Markers" size: 720, 240 min_size: 480, 160 }
+  record Marker { id: Int; name: String; }
+  bind markers: List<Marker> = [];
+  view { HorizontalVirtualList(markers, marker, key: id, width: 240, height: 24, item_width: 96, overscan: 2, lazy: true) { Text("{marker.name}") } }
+}
+"#;
+    let mut runtime = compile("lazy_tail_markers.ame", source).expect("source is valid");
+    let window: Vec<Value> = (99_985..100_000)
+        .map(|id| {
+            Value::Record(BTreeMap::from([
+                ("id".to_owned(), Value::Int(id)),
+                ("name".to_owned(), Value::String(format!("Marker {id}"))),
+            ]))
+        })
+        .collect();
+    runtime
+        .set_virtual_list_window("markers", 99_985, 100_000, window)
+        .expect("window valid");
+    let tree = runtime.view_tree().expect("tree lowers");
+    assert!(matches!(
+        tree.root.kind,
+        ViewKind::HorizontalVirtualList {
+            total_count: 100_000,
+            start_index: 99_985,
+            ..
+        }
+    ));
+    assert!(
+        !tree.root.children.is_empty() && tree.root.children.len() < 15,
+        "only the visible+overscan slice of the host-pushed window is materialized at the tail; got {}",
+        tree.root.children.len()
+    );
+}
+
+#[test]
+fn horizontal_virtual_list_lazy_window_reorder_lowers_in_pushed_order() {
+    // REQ-354/355 residual: re-pushing a window whose records sort differently
+    // (filter/reorder regression at large scale) must lower rows in the order
+    // the host pushed, not in the previous window's order.
+    let source = r#"
+app LazyReorderMarkers {
+  window { title: "Markers" size: 720, 240 min_size: 480, 160 }
+  record Marker { id: Int; name: String; }
+  bind markers: List<Marker> = [];
+  view { HorizontalVirtualList(markers, marker, key: id, width: 240, height: 24, item_width: 96, overscan: 2, lazy: true) { Text("{marker.name}") } }
+}
+"#;
+    let make_window = |order: &[i64]| -> Vec<Value> {
+        order
+            .iter()
+            .map(|id| {
+                Value::Record(BTreeMap::from([
+                    ("id".to_owned(), Value::Int(*id)),
+                    ("name".to_owned(), Value::String(format!("Marker {id}"))),
+                ]))
+            })
+            .collect()
+    };
+
+    let mut runtime = compile("lazy_reorder_markers.ame", source).expect("source is valid");
+    runtime
+        .set_virtual_list_window("markers", 1000, 100_000, make_window(&[4003, 4001, 4002]))
+        .expect("window valid");
+    let tree = runtime.view_tree().expect("tree lowers");
+    let names: Vec<String> = tree
+        .root
+        .children
+        .iter()
+        .map(|node| {
+            let mut text = String::new();
+            fn walk(node: &crate::view::ViewNode, text: &mut String) {
+                match &node.kind {
+                    crate::view::ViewKind::Text(value)
+                    | crate::view::ViewKind::TextSized { text: value, .. }
+                    | crate::view::ViewKind::TextWeighted { text: value, .. } => {
+                        if text.is_empty() {
+                            *text = value.clone();
+                        }
+                    }
+                    _ => {}
+                }
+                for child in &node.children {
+                    walk(child, text);
+                }
+            }
+            walk(node, &mut text);
+            text
+        })
+        .collect();
+    assert_eq!(names, vec!["Marker 4003", "Marker 4001", "Marker 4002"]);
+
+    // Sorted ascending re-push must lower in the sorted order.
+    runtime
+        .set_virtual_list_window("markers", 1000, 100_000, make_window(&[4001, 4002, 4003]))
+        .expect("reorder valid");
+    let tree = runtime.view_tree().expect("tree re-lowers");
+    let names: Vec<String> = tree
+        .root
+        .children
+        .iter()
+        .map(|node| {
+            let mut text = String::new();
+            fn walk(node: &crate::view::ViewNode, text: &mut String) {
+                match &node.kind {
+                    crate::view::ViewKind::Text(value)
+                    | crate::view::ViewKind::TextSized { text: value, .. }
+                    | crate::view::ViewKind::TextWeighted { text: value, .. } => {
+                        if text.is_empty() {
+                            *text = value.clone();
+                        }
+                    }
+                    _ => {}
+                }
+                for child in &node.children {
+                    walk(child, text);
+                }
+            }
+            walk(node, &mut text);
+            text
+        })
+        .collect();
+    assert_eq!(names, vec!["Marker 4001", "Marker 4002", "Marker 4003"]);
+}
