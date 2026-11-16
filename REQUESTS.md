@@ -1643,6 +1643,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 設計判断が必要な4件（DockLayout DSL / Undo DSL 露出 / fluid reflow / incremental re-lowering）は上記いずれにも含まれず、USER の設計指示待ちです。
 
+## 2026-11-17 追加：REQ-358 follow-through 7 — DatePicker/ColorPicker hit tests transform-aware
+
+- **DatePickerの日セル/ヘッダ、ColorPickerの満足領域（SVフィールド・HUEバー）も親 transform 下で生レイアウト判定になっていたのを修正**: `DatePickerBounds`/`ColorPickerBounds` に `paint_transform` を追加、`click_date_picker`/`begin_color_picker_drag`/`update_color_picker_drag` が inverse-map したローカル座標で日セル・彩度・色相を計算。clips は絶対座標のまま。
+- 回帰テスト `lang::tests::date_picker_under_scaled_parent_taps_at_painted_position` 追加（`.frame(width: 130).scale(2.0)` の DatePicker で行列外タップが日セルを選択する discriminating ケース、pre-fix FAIL／post-fix PASS を stash 検証）。lib 565 pass。
+- Linux CI green を確認する。
+
 ## 2026-11-17 追加：REQ-358 follow-through 6 — TextField caret/focus taps transform-aware
 
 - **TextField の tap-to-focus/contains_field もペイント位置と生レイアウト位置が不一致になる親 Scale 下で直っていなかったのを修正**: `TextFieldBounds` に `paint_transform` を追加（push サイト `input_controls.rs`/`text_leaf.rs` が `self.paint_transform` を記録）、`contains_field` inverse-map 化（clips は絶対座標のまま）。ホバー・フォーカス・text_area scroll の candidates も非恒等変換 bounds があれば全走査へフォールバック（focus.rs / init.rs / text_edit.rs）。

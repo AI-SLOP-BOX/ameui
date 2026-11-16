@@ -182,6 +182,7 @@ impl WidgetRenderer {
                         first_weekday,
                         days,
                         clips: self.active_clips.clone(),
+                        paint_transform: self.paint_transform,
                     });
                 }
                 if !self.preserve_interaction_metadata {
@@ -668,6 +669,7 @@ impl WidgetRenderer {
                         hue_y,
                         hue_width,
                         clips: self.active_clips.clone(),
+                        paint_transform: self.paint_transform,
                     });
                 }
                 if !self.preserve_interaction_metadata {

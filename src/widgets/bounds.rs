@@ -204,6 +204,7 @@ pub(crate) struct DatePickerBounds {
     pub(crate) first_weekday: u32,
     pub(crate) days: u32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 /// Outcome of dragging a timeline (scrubbing playhead, panning offset, moving markers, or resizing regions).
@@ -348,6 +349,7 @@ pub(crate) struct ColorPickerBounds {
     pub(crate) hue_y: f32,
     pub(crate) hue_width: f32,
     pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 #[derive(Clone)]

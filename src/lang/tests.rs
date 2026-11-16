@@ -5286,3 +5286,79 @@ app ScaleTextFieldProbe {
     harness.type_text("Hello").expect("types");
     assert_eq!(harness.state_json("text"), Some(serde_json::json!("Hello")));
 }
+
+#[test]
+fn date_picker_under_scaled_parent_taps_at_painted_position() {
+    // Same discriminating shape for DatePicker: the calendar paints at the
+    // scaled rectangle, so tapping a painted-only day cell selects it.
+    let source = r#"
+app ScaleDatePickerProbe {
+  window { title: "P" size: 320, 320 min_size: 240, 240 }
+  bind due_date: String = "2026-11-17";
+  view {
+    HStack(spacing: 8) {
+      DatePicker(due_date).frame(width: 130).scale(2.0)
+    }
+  }
+}
+"#;
+    let runtime = compile("scale_date_picker_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 320,
+        },
+    )
+    .expect("harness");
+
+    fn find_picker(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::DatePicker { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_picker)
+    }
+    fn find_scale(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Scale { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_scale)
+    }
+    let tree = harness.tree();
+    let picker_id = find_picker(&tree.root).expect("picker lowered");
+    let scale_id = find_scale(&tree.root).expect("scale wrapper lowered");
+    let picker_raw = harness.layout_metrics(picker_id).expect("bounds").bounds;
+    let scale_raw = harness
+        .layout_metrics(scale_id)
+        .expect("scale bounds")
+        .bounds;
+    let sc = 2.0_f32;
+    let cx = f64::from(scale_raw[0] + scale_raw[2] * 0.5);
+    let cy = f64::from(scale_raw[1] + scale_raw[3] * 0.5);
+    // With scale(2.0) the calendar paints as 2x the laid-out span about its
+    // own center; day cells on the right side paint past the raw box.
+    let cell = (picker_raw[2] / 7.0) as f64;
+    // Day 6 (Nov 2026 starts on a Sunday, col 5, row 0), local x at its center.
+    let local_target_x = picker_raw[0] as f64 + cell * 5.0 + cell * 0.5;
+    let painted_x = cx + (sc as f64) * (local_target_x - cx);
+    let local_target_y = picker_raw[1] as f64 + 24.0 /* header */ + 22.0 /* dow */ + 15.0;
+    let painted_y = cy + (sc as f64) * (local_target_y - cy);
+    let raw_right = f64::from(picker_raw[0] + picker_raw[2]);
+    assert!(
+        painted_x > raw_right,
+        "painted tap must stay outside raw box: {painted_x} vs {raw_right}"
+    );
+    harness
+        .click_at(painted_x, painted_y)
+        .expect("click dispatches");
+    let changed = harness.state_json("due_date");
+    assert!(
+        changed.is_some(),
+        "clicking the painted-only DatePicker region must pick a day"
+    );
+    assert_ne!(
+        changed,
+        Some(serde_json::json!("2026-11-17")),
+        "the picked date must differ from the initial value"
+    );
+}
