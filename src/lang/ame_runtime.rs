@@ -139,17 +139,24 @@ impl AmeRuntime {
     /// fields; enum and non-scalar fields are rejected.
     pub fn export_list_binding(&self, binding: &str) -> Result<String, Diagnostic> {
         if !self.bindings.contains(binding) {
-            return Err(self.diagnostic(1, 1, format!("unknown binding `{binding}`")));
+            let (line, column) = self.binding_location(binding);
+            return Err(self.diagnostic(line, column, format!("unknown binding `{binding}`")));
         }
         let Some(Value::List(items)) = self.states.get(binding) else {
-            return Err(self.diagnostic(1, 1, format!("binding `{binding}` is not a List")));
+            let (line, column) = self.binding_location(binding);
+            return Err(self.diagnostic(
+                line,
+                column,
+                format!("binding `{binding}` is not a List"),
+            ));
         };
         let mut entries = Vec::with_capacity(items.len());
         for item in items {
             let Value::Record(fields) = item else {
+                let (line, column) = self.binding_location(binding);
                 return Err(self.diagnostic(
-                    1,
-                    1,
+                    line,
+                    column,
                     format!("binding `{binding}` contains a non-record item"),
                 ));
             };

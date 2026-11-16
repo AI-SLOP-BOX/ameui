@@ -566,7 +566,8 @@ impl AmeRuntime {
                 ));
             }
             None => {
-                return Err(self.diagnostic(1, 1, format!("unknown binding `{binding}`")));
+                let (line, column) = self.binding_location(binding);
+                return Err(self.diagnostic(line, column, format!("unknown binding `{binding}`")));
             }
         }
         if updated > 0 {

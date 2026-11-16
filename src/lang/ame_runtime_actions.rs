@@ -184,7 +184,8 @@ impl AmeRuntime {
             ) {
                 for key_field in key_fields {
                     validate_virtual_list_keys(items, key_field).map_err(|message| {
-                        self.diagnostic(1, 1, format!("binding `{binding}`: {message}"))
+                        let (line, column) = self.binding_location(binding);
+                        self.diagnostic(line, column, format!("binding `{binding}`: {message}"))
                     })?;
                 }
             }
@@ -679,6 +680,20 @@ impl AmeRuntime {
     /// Rust-authored `View` nodes during a gradual migration.
     pub fn embedded_view(&self) -> Result<View, Diagnostic> {
         self.view_tree().map(View::embedded_tree)
+    }
+
+    /// Resolve where a binding is declared, falling back to `(1, 1)` when the
+    /// name isn't a registered host binding. Callers use this instead of the
+    /// hard-coded `(1, 1)` so host errors point at the actual declaration.
+    pub(crate) fn binding_location(&self, name: &str) -> (usize, usize) {
+        self.binding_spans
+            .get(name)
+            .copied()
+            .or_else(|| {
+                name.split_once('.')
+                    .and_then(|(root, _)| self.binding_spans.get(root).copied())
+            })
+            .unwrap_or((1, 1))
     }
 
     pub(crate) fn diagnostic(&self, line: usize, column: usize, message: String) -> Diagnostic {
