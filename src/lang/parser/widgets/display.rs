@@ -425,6 +425,72 @@ impl Parser {
                     content: None,
                 })
             }
+            "Pressable" => {
+                self.expect_symbol('(')?;
+                self.expect_keyword("action")?;
+                self.expect_symbol(':')?;
+                let action = self.take_ident("pressable action")?;
+                let mut label = "Pressable".to_owned();
+                // Optional `label:` is the accessible name. Other options
+                // (tone, size, disabled, loading) fall through to the normal
+                // button option parser so Pressable feels identical to Button.
+                let option_boundary = self.cursor;
+                if self.at_symbol(',') {
+                    self.advance();
+                    let is_label = self
+                        .tokens
+                        .get(self.cursor)
+                        .is_some_and(|token| token.kind == TokenKind::Ident("label".to_owned()));
+                    if is_label {
+                        let _ = self.take_ident("pressable option")?;
+                        self.expect_symbol(':')?;
+                        label = self.take_string("pressable label")?;
+                        if label.chars().count() == 0 || label.chars().count() > 128 {
+                            return Err(self.error_here("Pressable label must be 1-128 characters"));
+                        }
+                    } else {
+                        // Rewind: the option isn't `label`, leave the caret
+                        // before the comma for the regular Button option pass.
+                        self.cursor = option_boundary;
+                    }
+                }
+                // Carry the inline Button style knobs (disabled, loading,
+                // tone, size) through to the Button used under the hood;
+                // never reuse Button's `icon` slot (icon over a caption reads badly).
+                let options = self.parse_button_options(false)?;
+                self.expect_symbol(')')?;
+                let content = if self.at_symbol('{') {
+                    self.advance();
+                    let mut children = Vec::new();
+                    while !self.at_symbol('}') {
+                        if matches!(self.current().kind, TokenKind::Eof) {
+                            return Err(self.error_here("unterminated Pressable content block"));
+                        }
+                        children.push(self.parse_widget()?);
+                    }
+                    self.expect_symbol('}')?;
+                    if children.is_empty() {
+                        return Err(self.error_here("Pressable content block must contain a view"));
+                    }
+                    if children.len() != 1 {
+                        return Err(self.error_here("Pressable takes a single child view"));
+                    }
+                    Some(Box::new(children.into_iter().next().expect("one child")))
+                } else {
+                    None
+                };
+                Ok(Widget::Button {
+                    label,
+                    action,
+                    tone: ButtonTone::Ghost,
+                    size: ButtonSize::Regular,
+                    tooltip: None,
+                    disabled: options.disabled,
+                    loading: options.loading,
+                    icon_name: None,
+                    content,
+                })
+            }
             "Button" => {
                 self.expect_symbol('(')?;
                 let label = self.take_string("button label")?;

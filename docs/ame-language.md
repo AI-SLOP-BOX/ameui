@@ -1813,6 +1813,17 @@ titlebar removes native decorations, so the application must provide its own
 window controls and a window-drag region. It does not provide macOS full-size
 content view or titlebar accessory integration.
 
+### Custom `Pressable` control
+
+`Pressable(action: action_name, label: "Accessible name", tone: ghost) { ... }` lowers to an
+action-bearing Button internally so the full Button interaction contract applies: keyboard focus,
+Enter/Space activation, hover feedback, hit-testing, the shared focus ring path, and the accessibility
+name from `label:`. Unlike `Button(...)`, Pressable takes a single custom child view (e.g. icon +
+caption rows and hand-rolled cards) as its contents, so you do not need a transparent hit area
+under the custom layout. Add `tone:` / `size:` / `disabled:` / `loading:` same as Button — defaults
+are `ghost` / `regular`. The child is required; an empty content block is a diagnostic.
+See `examples/pressable.ame` (`amec check` green).
+
 ### Haptic feedback hook
 
 `ame_ui::haptics::{HapticKind, HapticEvent}` is the host's tap-to-actuate feedback

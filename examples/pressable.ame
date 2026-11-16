@@ -1,0 +1,30 @@
+app PressableDemo {
+  window { title: "Pressable" size: 380, 260 min_size: 300, 200 }
+  theme dark;
+  state selected_nav: String = "home";
+  action select_home {}
+  action select_settings {}
+  view {
+    Padding(12) {
+      VStack(spacing: 4) {
+        Pressable(action: select_home, label: "Home navigation", tone: secondary, size: small) {
+          Padding(10) {
+            VStack(spacing: 2) {
+              Text("Home", size: 15)
+              Caption("Main screen")
+            }
+          }
+        }
+        Pressable(action: select_settings, label: "Settings navigation", tone: secondary, size: small) {
+          Padding(10) {
+            VStack(spacing: 2) {
+              Text("Settings", size: 15)
+              Caption("App preferences")
+            }
+          }
+        }
+        Button("save", action: select_home)
+      }
+    }
+  }
+}

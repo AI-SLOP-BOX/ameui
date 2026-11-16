@@ -1626,6 +1626,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs: `docs/ame-language.md` new section "Haptic feedback hook". Tests: `lang::tests::haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state` (Tap on button + Selection on navigation item + nothing for unrelated binding) and `lang::tests::haptic_sink_receives_events_inline_and_pending_queue_retains_them`.
 - Honesty: actuator wiring itself (winit/core-haptics/Android) is not in Ame. Ame only reports the intents; hosts classify and dispatch.
 
+## 2026-11-16 追加：REQ-377 — Pressable (custom-content clickable) 完了
+
+- ✅ `.ame` `Pressable(action: ..., label: "...", tone: ghost, size: small) { ... }` keyword を DSL に追加 — Button 経路にそのまま lower されるが、中身を任意のカスタム子ビュー（アイコン＋キャプション＋`Padding` で囲んだ行、ハンドロールしたカード等）に差し替える。
+- ✅ Focused button path は既存 Button をそのまま再利用: Tab → Enter/Space、hover feedback、shared focus ring、a11y label (`label: "..."` から)、host の hit area、Rust 側 `ButtonView` 経由で `Pressable` 相当を `.content(...)` する従来の自力利用も可（`examples/pressable.ame`）。
+- ✅ `Pressable` コンテンツが空なら診断を吐くテスト（`pressable_ame_keyword_rejects_empty_content_block`）と、Pressable が `Button` に lowering されること、keyboard Activates action 発火までを含めた harness テスト `pressable_ame_keyword_activates_action_via_keyboard`（click 発火・Tab+Enter 活性化・action 発火まで全網羅）。
+
 ## 2026-11-16 追加：REQ-357 phase 3 — per-node AnimatedVisibility + ViewTree v77
 
 - ✅ `.ame` `AnimatedVisibility { ... }` keyword — per-node exit-presence marker: when the marked branch unmounts, the renderer retains a 220 ms fading ghost of the subtree even with the whole-app presence gate (`accessibility { exit_retention: true }`) off. Rust host: `View::animated_visibility(child)`. Exactly one child (validator rejects two). `examples/animated_visibility.ame` (`amec check` green).

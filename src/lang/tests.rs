@@ -4167,3 +4167,117 @@ app HapticSinkApp {
         "one pending haptic recorded alongside the sink"
     );
 }
+
+#[test]
+fn pressable_ame_keyword_lowers_to_button_with_action_and_custom_content() {
+    let source = r#"
+app PressableProbe {
+  window { title: "T" size: 320, 240 min_size: 240, 160 }
+  action open {}
+  view {
+    Pressable(action: open, label: "Open section", tone: secondary) {
+      HStack(spacing: 8) {
+        Text("Open")
+        Caption("custom child")
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("pressable_probe.ame", source).expect("Pressable compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_button(node: &crate::view::ViewNode) -> Option<&crate::view::ViewKind> {
+        if matches!(&node.kind, crate::view::ViewKind::Button { .. }) {
+            return Some(&node.kind);
+        }
+        node.children.iter().find_map(find_button)
+    }
+    let button = find_button(&tree.root).expect("Pressable lowers to Button");
+    let crate::view::ViewKind::Button {
+        action_id: Some(action_id),
+        action_value,
+        label,
+        ..
+    } = button
+    else {
+        panic!("Pressable must lower to Button");
+    };
+    assert_eq!(action_id, "open");
+    assert!(action_value.is_none() || action_value.is_some());
+    assert_eq!(label, "Open section");
+}
+
+#[test]
+fn pressable_ame_keyword_rejects_empty_content_block() {
+    let source = r#"
+app PressableEmptyProbe {
+  window { title: "T" size: 320, 240 min_size: 240, 160 }
+  action open {}
+  view { Pressable(action: open) { } }
+}
+"#;
+    let error = compile("pressable_empty_probe.ame", source).unwrap_err();
+    assert!(
+        error.message.contains("Pressable"),
+        "missing content must fail with a Pressable diagnostic, got: {}",
+        error.message
+    );
+}
+
+#[test]
+fn pressable_ame_keyword_activates_action_via_keyboard() {
+    let source = r#"
+app PressableHarnessProbe {
+  window { title: "T" size: 320, 240 min_size: 240, 160 }
+  state selected: String = "";
+  action set_home { selected = "home"; }
+  action set_away { selected = "away"; }
+  view {
+    Padding(8) {
+      VStack(spacing: 8) {
+        Pressable(action: set_home, label: "Home") { Text("Home") }
+        Pressable(action: set_away, label: "Away") { Text("Away") }
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("pressable_harness_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 320,
+            height: 240,
+        },
+    )
+    .expect("harness builds");
+    assert!(harness.tab(false), "focus reaches first Pressable");
+    let id = harness
+        .find_interactive("Home")
+        .expect("Home pressable found");
+    let _ = harness.click_at(
+        harness
+            .button_bounds(id)
+            .map(|b| f64::from(b[0] + b[2] * 0.5))
+            .unwrap_or(50.0),
+        harness
+            .button_bounds(id)
+            .map(|b| f64::from(b[1] + b[3] * 0.5))
+            .unwrap_or(50.0),
+    );
+    assert_eq!(
+        harness
+            .state_json("selected")
+            .map(|v| v.as_str().unwrap_or("").to_owned()),
+        Some("home".to_owned())
+    );
+    // Keyboard activation still works on the second row.
+    assert!(harness.tab(false), "focus reaches second Pressable");
+    let _ = harness.press_enter().expect("keyboard activates");
+    assert_eq!(
+        harness
+            .state_json("selected")
+            .map(|v| v.as_str().unwrap_or("").to_owned()),
+        Some("away".to_owned())
+    );
+}

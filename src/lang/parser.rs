@@ -19,6 +19,7 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "Breadcrumb",
     "Button",
     "Canvas",
+    "Pressable",
     "Caption",
     "Card",
     "Center",
