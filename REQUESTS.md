@@ -1659,6 +1659,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 正直な残件: REQ-233 は stable-key pins 済（REQ-231 lowering 本体が未着手）。REQ-234（画面 KeepAlive）は `1d91189` で完了。REQ-235 のキーボード連鎖部分も完了。
 
+## 2026-11-16 追加：REQ-231 — full-tree rebuild cost measured (baseline for resolver work)
+
+- ✅ `examples/bench_tree_rebuild.rs` — app shell with 40–250 `Section`/`RowPanel` components (~763–4,753 nodes); host swaps an unrelated `tick` binding then calls `view_tree()`:
+  - 763 nodes → mean ~1.1ms, p95 ~2.0ms, max ~3.1ms
+  - 4,753 nodes → mean ~11.2ms, p50 ~10.8ms, p95 ~14.6ms, max ~18.6ms
+  - Cost is linear in node count (~2.3µs/node); unchanged bindings already keep the `Arc<ViewTree>` cache (REQ-233 pins).
+- Honest note: the full REQ-231 (subtree / component incremental re-lowering) is unstarted; this number is the baseline a memoization slice must beat. The remaining acceptable mitigation paths: (a) component-level memo keyed on (component, evaluated args, read-set generation) — components with zero state reads give a trivial memo hit; (b) `Widget`/`View` are not Clone-cheap to reuse across builds without identity re-stamping, so (a) requires duplicating only the *evaluated* stable subtree or a fresh build from a cached signature.
+
 ## 2026-11-15 追加：REQ-231 regression pins — dependency-driven tree cache
 
 - ✅ `lang::tests::unread_binding_updates_preserve_the_cached_tree` — `Text("hello")` reads no bindings; `set_binding("unrelated", ...)` leaves `cached_view_tree_arc()` as the same Arc.
