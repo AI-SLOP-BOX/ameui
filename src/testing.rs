@@ -1370,12 +1370,29 @@ impl<A: App> UiTestHarness<A> {
     pub(crate) fn rebuild(&mut self) -> Result<(), UiTestError> {
         // Language-driven apps own their whole tree through the shared-view
         // contract; prefer it so headless measurement matches the native
-        // window runtime exactly.
-        if let Some(tree) = self
-            .app
-            .try_shared_view_tree_arc()
-            .map_err(UiTestError::Layout)?
-        {
+        // window runtime exactly. The native window loop wraps the shared-arc
+        // call in catch_unwind so a view panic shows a failure frame instead
+        // of tearing the window down; mirror that here so headless measurement
+        // also surfaces a deterministic error rather than an unwind.
+        let shared = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.app.try_shared_view_tree_arc()
+        })) {
+            Ok(Ok(tree)) => tree,
+            Ok(Err(error)) => return Err(UiTestError::Layout(error)),
+            Err(panic_payload) => {
+                let message = if let Some(s) = panic_payload.downcast_ref::<&str>() {
+                    s.to_string()
+                } else if let Some(s) = panic_payload.downcast_ref::<String>() {
+                    s.clone()
+                } else {
+                    "unknown panic in shared view tree".to_string()
+                };
+                return Err(UiTestError::Layout(format!(
+                    "panic in shared view tree: {message}"
+                )));
+            }
+        };
+        if let Some(tree) = shared {
             // Unchanged Arcs are already validated; skip the O(nodes) walk.
             let unchanged = self
                 .shared_tree
@@ -1401,11 +1418,29 @@ impl<A: App> UiTestHarness<A> {
             }
             return result;
         }
-        let built = self
-            .app
-            .view_with_state(&mut self.state)
-            .build()
-            .map_err(UiTestError::Build)?;
+        // Mirror the same protection for the Rust-builder fallback path:
+        // a view() panic should surface as a deterministic error, not an unwind.
+        let built = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.app.view_with_state(&mut self.state).build()
+        })) {
+            Ok(Ok(tree)) => Ok(tree),
+            Ok(Err(error)) => Err(error),
+            Err(panic_payload) => {
+                let message = if let Some(s) = panic_payload.downcast_ref::<&str>() {
+                    s.to_string()
+                } else if let Some(s) = panic_payload.downcast_ref::<String>() {
+                    s.clone()
+                } else {
+                    "unknown panic in view build".to_string()
+                };
+                return Err(UiTestError::Build(
+                    crate::view::ViewBuildError::InvalidTree(format!(
+                        "panic in view build: {message}"
+                    )),
+                ));
+            }
+        }
+        .map_err(UiTestError::Build)?;
         self.tree = built.tree;
         self.actions = built.actions;
         self.draw_current()

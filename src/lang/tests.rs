@@ -5362,3 +5362,27 @@ app ScaleDatePickerProbe {
         "the picked date must differ from the initial value"
     );
 }
+
+#[test]
+fn harness_rebuild_reports_view_build_panic_as_an_error_not_an_unwind() {
+    // A `View` factory whose body panics must surface a deterministic error
+    // through the harness, matching the native window runtime (A-3 follow-
+    // through: shared-view-tree and Rust-view build paths both guard).
+    struct PanickyApp;
+    impl crate::app::App for PanickyApp {
+        fn view(&mut self) -> crate::view::View {
+            panic!("intentional test panic")
+        }
+    }
+    let error = crate::testing::UiTestHarness::new(
+        PanickyApp,
+        crate::app::Viewport {
+            width: 400,
+            height: 300,
+        },
+    );
+    assert!(
+        error.is_err(),
+        "a panicking view body must return Err, not unwind past the harness"
+    );
+}

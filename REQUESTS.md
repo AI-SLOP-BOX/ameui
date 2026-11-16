@@ -1643,6 +1643,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 設計判断が必要な4件（DockLayout DSL / Undo DSL 露出 / fluid reflow / incremental re-lowering）は上記いずれにも含まれず、USER の設計指示待ちです。
 
+## 2026-11-17 追加：A-3（AI-SLOP-Family 指摘） — harness の view rebuild も catch_unwind へ
+
+- **`harness` の `rebuild()` を native runtime と同形の catch_unwind で守るようにした** — `try_shared_view_tree_arc` と `view_with_state().build()` の両経路で、view パニックが harness から unwind してランタイムを巻き込むのを防ぎ、`UiTestError::Layout`/`UiTestError::Build(InvalidTree)` に変換。盲射とされる「パニックが host 側へ素通りする」という指摘を解消。
+- テスト `lang::tests::harness_rebuild_reports_view_build_panic_as_an_error_not_an_unwind` で、`view()` が `panic!()` する App を与えたとき `UiTestHarness::new` が Err を返す（panicが外へ漏れない）ことを pin。
+- lib 566 pass。
+- Linux CI green を確認する。
+
 ## 2026-11-17 追加：REQ-358 follow-through 7 — DatePicker/ColorPicker hit tests transform-aware
 
 - **DatePickerの日セル/ヘッダ、ColorPickerの満足領域（SVフィールド・HUEバー）も親 transform 下で生レイアウト判定になっていたのを修正**: `DatePickerBounds`/`ColorPickerBounds` に `paint_transform` を追加、`click_date_picker`/`begin_color_picker_drag`/`update_color_picker_drag` が inverse-map したローカル座標で日セル・彩度・色相を計算。clips は絶対座標のまま。
