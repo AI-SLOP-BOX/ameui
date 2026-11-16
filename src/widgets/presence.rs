@@ -107,9 +107,6 @@ impl WidgetRenderer {
     /// still snaps out immediately.
     pub(crate) fn detect_presence_residues(&mut self, current: &ViewTree) {
         let Some(previous) = self.last_painted_tree.clone() else {
-            if std::env::var_os("AME_PRESENCE_DEBUG").is_some() {
-                eprintln!("presence-detect: no previous tree to compare against");
-            }
             return;
         };
         if !self.presence_enabled {
@@ -122,9 +119,6 @@ impl WidgetRenderer {
             };
             let mut markers = Vec::new();
             Self::collect_animated_visibility_roots(&previous.root, &mut markers);
-            if std::env::var_os("AME_PRESENCE_DEBUG").is_some() {
-                eprintln!("presence-per-node: markers={}", markers.len());
-            }
             if markers.is_empty() {
                 return;
             }
@@ -134,9 +128,6 @@ impl WidgetRenderer {
                 .filter(|identity| !current_paths.contains(*identity))
                 .cloned()
                 .collect();
-            if std::env::var_os("AME_PRESENCE_DEBUG").is_some() {
-                eprintln!("presence-per-node: vanished={vanished:?}");
-            }
             if vanished.is_empty() {
                 return;
             }
@@ -148,12 +139,6 @@ impl WidgetRenderer {
                     .get(&root.identity)
                     .copied()
                     .unwrap_or([0.0, 0.0, 0.0, 0.0]);
-                if std::env::var_os("AME_PRESENCE_DEBUG").is_some() {
-                    eprintln!(
-                        "presence-per-node: root={:?} bounds={bounds:?}",
-                        root.identity
-                    );
-                }
                 if bounds[2] <= 0.0 || bounds[3] <= 0.0 {
                     continue;
                 }
@@ -167,21 +152,6 @@ impl WidgetRenderer {
             }
             return;
         }
-        if std::env::var_os("AME_PRESENCE_DEBUG").is_some() {
-            eprintln!(
-                "presence-detect: current nodes={} previous nodes={}",
-                {
-                    let mut current_paths = HashSet::new();
-                    Self::collect_tree_paths(&current.root, &mut current_paths);
-                    current_paths.len()
-                },
-                {
-                    let mut previous_paths = HashSet::new();
-                    Self::collect_tree_paths(&previous.root, &mut previous_paths);
-                    previous_paths.len()
-                }
-            );
-        }
         let current_paths = {
             let mut set = HashSet::new();
             Self::collect_tree_paths(&current.root, &mut set);
@@ -192,9 +162,6 @@ impl WidgetRenderer {
             Self::collect_tree_paths(&previous.root, &mut set);
             set.difference(&current_paths).cloned().collect()
         };
-        if std::env::var_os("AME_PRESENCE_DEBUG").is_some() {
-            eprintln!("presence-detect vanished={vanished:?}");
-        }
         if vanished.is_empty() {
             return;
         }
@@ -209,21 +176,8 @@ impl WidgetRenderer {
                 .get(&root.identity)
                 .copied()
                 .unwrap_or([0.0, 0.0, 0.0, 0.0]);
-            if std::env::var_os("AME_PRESENCE_DEBUG").is_some() {
-                eprintln!(
-                    "presence-detect root={:?} bounds={bounds:?} has_key={}",
-                    root.identity,
-                    self.previous_layout_bounds.contains_key(&root.identity)
-                );
-            }
             if bounds[2] <= 0.0 || bounds[3] <= 0.0 {
                 continue;
-            }
-            if std::env::var_os("AME_PRESENCE_DEBUG").is_some() {
-                eprintln!(
-                    "presence-detect insert root={:?} kind={:?}",
-                    root.identity, root.kind
-                );
             }
             self.presence_records.push(PresenceRecord {
                 subtree: root.clone(),
