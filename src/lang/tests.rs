@@ -3718,3 +3718,77 @@ app PatchProbe {
         "apply_list_patch must bump the binding generation, {before} -> {after}"
     );
 }
+
+#[test]
+fn virtual_list_selection_binding_survives_reorder_swap() {
+    // REQ-354 residual — the host-owned selection binding (a List<Record>)
+    // stays consistent when the underlying collection is reordered; keyed rows
+    // remain identifiable after the reorder.
+    let source = r#"
+app ReorderKeepSelection {
+  window { title: "Selection" size: 640, 320 min_size: 480, 240 }
+  theme dark;
+  record Marker { id: Int; name: String; }
+  bind markers: List<Marker> = [];
+  bind selected_ids: List<Marker> = [{ id: 4, name: "Marker 4" }];
+  action select_marker;
+  view {
+    Padding(12) {
+      VirtualList(markers, marker, key: id, height: 120, row_height: 32, overscan: 2) {
+        Card {
+          Text("{marker.name}")
+        }
+      }
+    }
+  }
+}
+"#;
+    let mut runtime = compile("reorder_keep_selection.ame", source).expect("compiles");
+    let mk = |id: i64, name: &str| {
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(id)),
+            ("name".to_owned(), Value::String(name.to_owned())),
+        ]))
+    };
+    runtime
+        .set_binding(
+            "markers",
+            Value::List(vec![
+                mk(1, "Marker 1"),
+                mk(2, "Marker 2"),
+                mk(3, "Marker 3"),
+                mk(4, "Marker 4"),
+                mk(5, "Marker 5"),
+                mk(6, "Marker 6"),
+                mk(7, "Marker 7"),
+                mk(8, "Marker 8"),
+            ]),
+        )
+        .expect("seed binds");
+    // "Swap in new rows" — reverse order, marker 4 moves near the end.
+    runtime
+        .set_binding(
+            "markers",
+            Value::List(vec![
+                mk(8, "Marker 8"),
+                mk(7, "Marker 7"),
+                mk(6, "Marker 6"),
+                mk(5, "Marker 5"),
+                mk(4, "Marker 4"),
+                mk(3, "Marker 3"),
+                mk(2, "Marker 2"),
+                mk(1, "Marker 1"),
+            ]),
+        )
+        .expect("reordered binds");
+    // Selection binding must still include marker 4 (host-owned, independent of the collection).
+    let selection = runtime.state("selected_ids").expect("selected").clone();
+    let Value::List(items) = selection else {
+        panic!("expected list")
+    };
+    assert_eq!(items.len(), 1, "one selected row survives the reorder");
+    let Value::Record(fields) = &items[0] else {
+        panic!("expected record")
+    };
+    assert_eq!(fields.get("id"), Some(&Value::Int(4)));
+}

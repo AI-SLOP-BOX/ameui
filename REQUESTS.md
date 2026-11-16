@@ -1617,6 +1617,10 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Tests: `lang::tests::keep_alive_tabs_retain_page_state_across_selection_round_trip`, `keep_alive_tabs_flag_round_trips_through_compile`; Python `test_view.py` covers KeepAlive fixture cases.
 - 正直な残件: REQ-233（リスト軽量更新）未対応。REQ-234 完了。
 
+## 2026-11-15 追加：REQ-354 residual — VirtualList host selection binding survives reorder swap
+
+- ✅ `lang::tests::virtual_list_selection_binding_survives_reorder_swap` — 8 行 markers binding を host が並び替え、selection binding 検証後も `Marker 4` が main bindings から消失しないことを確認 (host-owned `List<Record>` selection binding 挙動)。
+
 ## 2026-11-15 追加：REQ-232 — リスト差分更新 host API (`AmeRuntime::apply_list_patch`)
 
 - ✅ `AmeRuntime::apply_list_patch(binding, &[ListEdit::{Replace,Insert,Delete,Move}]) -> Result<usize, Diagnostic>` — host-owned `List<Record>` binding を atomic に patch 可能。全 edit を staging → 最終 VirtualList key-uniqueness + record 型検証 → commit。失敗 edit は 0 DOM 影響 (abort, untouched)。
