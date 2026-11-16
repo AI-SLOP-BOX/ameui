@@ -1626,6 +1626,23 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs: `docs/ame-language.md` new section "Haptic feedback hook". Tests: `lang::tests::haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state` (Tap on button + Selection on navigation item + nothing for unrelated binding) and `lang::tests::haptic_sink_receives_events_inline_and_pending_queue_retains_them`.
 - Honesty: actuator wiring itself (winit/core-haptics/Android) is not in Ame. Ame only reports the intents; hosts classify and dispatch.
 
+## 2026-11-17 整理：ユーザー側待ち（外部権限/実機/人の視覚認識のみで前進不能）
+
+以下はいずれも AmeUI 単体では解消できず、ユーザー側でのアクションが必要な項目を明示。これらについては追加実装を重ねても完了宣言できない。
+
+| ID | 必要なアクション |
+|----|---|
+| REQ-352 | crates.io/publish 権限または Kagari Hosted CI の credentials/トークン（CI で `cargo publish` できる経路を確立するまで） |
+| REQ-353 | macOS 実機の Pen/Eraser 配送実装（筆圧/tilt/OS coalesced samples/Windows/Linux backend — 実機無しには検証不可） |
+| REQ-361〜365 | 広輝度 Surface（REQ-361）、SDF GPU 密度画（REQ-362）、GPU sampler/bounds（REQ-363）、SDF Boolean（REQ-364）、Backdrop Blur（REQ-365）— 全て GPU 必須（llvmpipe は不可） |
+| REQ-238 / REQ-273 | GPU 必須（REQ-238: Camera2D/semantic zoom、REQ-273: Backdrop Blur 実機検証） |
+| REQ-368 | Kagari 側の `kagari_studio.ame` をリポジトリに配置（または別経路提供）。AmeUI 単体ではクリック遅延を再現できない |
+| REQ-105 | 「実描画の確認」は人の目でしか完結しない |
+| REQ-121 | native window tear-off DSL 配線（実機 OS ウィンドウの検証要） |
+| Linux システム再起動 | kernel 7.3.3 等のシステム更新は適用済み。全リクエスト完了前に再起動しない指示をユーザーより受領済（未完了につき未実施） |
+
+設計判断が必要な4件（DockLayout DSL / Undo DSL 露出 / fluid reflow / incremental re-lowering）は上記いずれにも含まれず、USER の設計指示待ちです。
+
 ## 2026-11-17 追加：REQ-358 follow-through 3 — Slider/Pagination/Stepper/Select を transform-aware hit-test へ
 
 - **Slider / Pagination / Stepper / Select も同じ paint-time transform 不一致の罠を踏んでいた** — 4 種の interaction bounds に `paint_transform` を追加、`contains_slider`/`contains_pagination`/`contains_stepper`/`contains_select` を transform-aware に（RectHitIndex のセル prune は変換後行を管理していないため、非恒等変換 bounds が 1 つでもある場合は全走査へフォールバック）。
