@@ -76,11 +76,11 @@ impl Drop for Lsp {
 
 const SOURCE: &str = r#"app Probe {
   window { title: "Probe" size: 640, 480 min_size: 320, 240 }
-  component Label(text: String) {
+  component ProbeBadge(text: String) {
     Text("{text}")
   }
   view {
-    Label(text: "hello")
+    ProbeBadge(text: "hello")
   }
 }
 "#;
@@ -131,7 +131,10 @@ fn lsp_serves_diagnostics_symbols_rename_and_formatting() {
         .filter_map(|symbol| symbol["name"].as_str())
         .collect();
     assert!(names.contains(&"Probe"), "app declaration: {names:?}");
-    assert!(names.contains(&"Label"), "component declaration: {names:?}");
+    assert!(
+        names.contains(&"ProbeBadge"),
+        "component declaration: {names:?}"
+    );
 
     // Completion lists the widget catalogue.
     let completion = lsp.request(
@@ -172,7 +175,7 @@ fn lsp_serves_diagnostics_symbols_rename_and_formatting() {
         serde_json::json!({
             "textDocument": { "uri": uri },
             "position": { "line": 2, "character": 12 },
-            "newName": "Caption"
+            "newName": "ProbeCaption"
         }),
     );
     let changes = &rename["result"]["changes"][uri];
@@ -185,7 +188,7 @@ fn lsp_serves_diagnostics_symbols_rename_and_formatting() {
     assert!(
         edits
             .iter()
-            .all(|edit| edit["newText"] == serde_json::json!("Caption"))
+            .all(|edit| edit["newText"] == serde_json::json!("ProbeCaption"))
     );
 
     lsp.notify(

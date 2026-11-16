@@ -1626,6 +1626,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Docs: `docs/ame-language.md` new section "Haptic feedback hook". Tests: `lang::tests::haptic_fires_for_button_tap_and_selection_and_stops_for_unrelated_state` (Tap on button + Selection on navigation item + nothing for unrelated binding) and `lang::tests::haptic_sink_receives_events_inline_and_pending_queue_retains_them`.
 - Honesty: actuator wiring itself (winit/core-haptics/Android) is not in Ame. Ame only reports the intents; hosts classify and dispatch.
 
+## 2026-11-17 追加：Bug hunt — LSP integration テストの stale fixture
+
+- **`tests/lsp.rs` の stale fixture を修正**: `component Label { ... }` は parser が予約済み widget 名 `Label` で拒否するため diagnostics が空でない、というテストが長期間 fail していた（Linux CI は `cargo test --lib` のみをゲートにしているので integration テストは見逃されていた）。component を予約名から `ProbeBadge`、rename の newName を予約名 `Caption`→`ProbeCaption` にリネーム。
+- 全 integration targets を網羅的に実行して残りの fail がないことを確認: measurement(41 ✓), ame_language(4 ✓), control_center_layout(3 ✓), codegen_cli(3 ✓), drop_accept(1 ✓), hover_actions(2 ✓), lsp(1 ✓ now), fuzz_smoke(2 ✓), retained_layout_alias(1 ✓), python_host_e2e(2 ✓), embedding cpp_smoke(exit 0 ✓)。
+- 注意: `cargo clippy --locked --offline --all-targets -- -D warnings` はポストコミットCIゲートに含まれないが、push 前に必ず green にする（2026-11-17 の 3182162 で clippy fail を pushしてしまった経緯あり、即時 75818e0 で修正済み）。
+
 ## 2026-11-17 追加：Bug hunt 修正 — 折り畳まれた `.ame` Accordion が描画・操作不能だった
 
 - **`.ame` `Accordion("x")` collapsed で body 非表示時、header 行がレンダラとヘッドレスヒットテストの両方から消える不具合を修正**。Accordion ノードのレイアウトは body のみが子に存在し、header は paint 時にオーバーレイ描画する仕様だったが、body が `display: None` のときノード幅×高さが 0 になり、`paint_node` の「0×高さノードは paint も hit target 登録もしない」ガード（`src/widgets/render.rs`）に完全に弾かれていた。つまり**初期状態・畳んだ状態の Accordion は画面に一切出ず、クリックで開かすこともできなかった**。
