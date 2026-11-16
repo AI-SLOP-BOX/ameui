@@ -3006,6 +3006,57 @@ app FormFieldProbe {
 }
 
 #[test]
+fn view_tree_arc_returns_the_same_shared_snapshot_across_repeated_calls() {
+    let source = r#"
+app ArcProbe {
+  window { title: "T" size: 320, 240 min_size: 240, 160 }
+  bind count: Int = 0;
+  bind unrelated: String = "a";
+  view { Text("hi") }
+}
+"#;
+    let runtime = compile("arc_probe.ame", source).expect("compiles");
+    let first = runtime.view_tree_arc().expect("first Arc builds");
+    let second = runtime.view_tree_arc().expect("second Arc reuses cache");
+    assert!(
+        std::sync::Arc::ptr_eq(&first, &second),
+        "repeated view_tree_arc calls must reuse the cached Arc"
+    );
+}
+
+#[test]
+fn view_tree_arc_produces_a_fresh_snapshot_after_a_binding_change() {
+    let source = r#"
+app ArcProbeCold {
+  window { title: "T" size: 320, 240 min_size: 240, 160 }
+  bind count: Int = 0;
+  bind touched: String = "a";
+  view { Text("hi {count}") }
+}
+"#;
+    let mut runtime = compile("arc_probe_cold.ame", source).expect("compiles");
+    let first = runtime.view_tree_arc().expect("first Arc builds");
+    runtime
+        .set_binding("touched", Value::String("b".to_owned()))
+        .expect("bind touch");
+    let skip = runtime
+        .view_tree_arc()
+        .expect("skip Arc after unrelated change");
+    assert!(
+        std::sync::Arc::ptr_eq(&first, &skip),
+        "an unrelated binding leaves the cached tree Arc intact"
+    );
+    runtime
+        .set_binding("count", Value::Int(1))
+        .expect("bind count");
+    let third = runtime.view_tree_arc().expect("fresh Arc after change");
+    assert!(
+        !std::sync::Arc::ptr_eq(&first, &third),
+        "a binding the tree reads forces a fresh Arc snapshot"
+    );
+}
+
+#[test]
 fn unrelated_binding_updates_rebuild_the_tree() {
     let source = r#"
 app DepsCache {

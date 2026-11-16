@@ -524,6 +524,16 @@ impl AmeRuntime {
         self.cached_view_tree_arc().map(|tree| (*tree).clone())
     }
 
+    /// Returns the cached (or freshly built) view tree behind an `Arc`.
+    /// Repeated calls while the tree is cached all hand back the same Arc,
+    /// so hosts can inspect an immutable snapshot for free instead of deep
+    /// cloning the tree per query. `view_tree` remains for owners that
+    /// require an owned value. Exposing the Arc makes it impossible to
+    /// accidentally materialize a second copy in tight host loops.
+    pub fn view_tree_arc(&self) -> Result<Arc<ViewTree>, Diagnostic> {
+        self.cached_view_tree_arc()
+    }
+
     pub(crate) fn cached_view_tree_arc(&self) -> Result<Arc<ViewTree>, Diagnostic> {
         if let Some(tree) = self.cached_view_tree.borrow().as_ref() {
             return Ok(Arc::clone(tree));

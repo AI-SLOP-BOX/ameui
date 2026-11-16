@@ -74,4 +74,22 @@ fn main() {
     let p95 = samples[samples.len() * 95 / 100];
     let max = samples[samples.len() - 1];
     println!("set_binding+view_tree_ms: mean={mean:.3} p50={p50:.3} p95={p95:.3} max={max:.3}");
+
+    // Same again with the shared-Arc reader — it reuses the cached tree Arc
+    // without deep-cloning the 4.7k-node tree per iteration.
+    let mut arc_samples = Vec::with_capacity(200);
+    for n in 201..=400 {
+        let start = std::time::Instant::now();
+        runtime
+            .set_binding("tick", ame_ui::lang::Value::Int(n))
+            .expect("bind tick");
+        let _tree = runtime.view_tree_arc().expect("tree Arc reuses cache");
+        arc_samples.push(start.elapsed().as_secs_f64() * 1000.0);
+    }
+    arc_samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let mean = arc_samples.iter().sum::<f64>() / arc_samples.len() as f64;
+    let p50 = arc_samples[arc_samples.len() / 2];
+    let p95 = arc_samples[arc_samples.len() * 95 / 100];
+    let max = arc_samples[arc_samples.len() - 1];
+    println!("set_binding+view_tree_arc_ms: mean={mean:.3} p50={p50:.3} p95={p95:.3} max={max:.3}");
 }

@@ -1668,6 +1668,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 正直な残件: REQ-233 は stable-key pins 済（REQ-231 lowering 本体が未着手）。REQ-234（画面 KeepAlive）は `1d91189` で完了。REQ-235 のキーボード連鎖部分も完了。
 
+## 2026-11-16 追加 REQ-231 follow-through — shared-Arc tree handle for hosts (2026-11-16)
+
+- ✅ `AmeRuntime::view_tree_arc()` — new public API returning `Arc<ViewTree>` wrapped around the cached snapshot. Identical snapshot identity (`Arc::ptr_eq`) across calls while no tree-relevant binding changed; bumps to a fresh Arc exactly when a binding the tree reads changes (pinned by `lang::tests::view_tree_arc_returns_the_same_shared_snapshot_across_repeated_calls` and `..._produces_a_fresh_snapshot_after_a_binding_change`).
+- ✅ `examples/bench_tree_rebuild.rs` numbers with the new path: 4753-node tree, 200 unrelated `tick` swaps each followed by `ViewTree` materialisation — `set_binding + view_tree` mean ≈ **22.4 ms** vs `set_binding + view_tree_arc` mean ≈ **20.1 ms** (deep copy of a 4.7k-node tree per call ≈ 2.3 ms; ~10% saving, grows with tree size).
+- Rust-side production dispatch (`src/core/window/event_dispatch.rs`) already used `try_shared_view_tree_arc`; this change exposes the same handle to embedding hosts.
+
 ## 2026-11-16 追加：REQ-231 — full-tree rebuild cost measured (baseline for resolver work)
 
 - ✅ `examples/bench_tree_rebuild.rs` — app shell with 40–250 `Section`/`RowPanel` components (~763–4,753 nodes); host swaps an unrelated `tick` binding then calls `view_tree()`:
