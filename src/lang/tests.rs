@@ -4728,10 +4728,10 @@ app LazyReorderMarkers {
                 match &node.kind {
                     crate::view::ViewKind::Text(value)
                     | crate::view::ViewKind::TextSized { text: value, .. }
-                    | crate::view::ViewKind::TextWeighted { text: value, .. } => {
-                        if text.is_empty() {
-                            *text = value.clone();
-                        }
+                    | crate::view::ViewKind::TextWeighted { text: value, .. }
+                        if text.is_empty() =>
+                    {
+                        *text = value.clone();
                     }
                     _ => {}
                 }
@@ -4760,10 +4760,10 @@ app LazyReorderMarkers {
                 match &node.kind {
                     crate::view::ViewKind::Text(value)
                     | crate::view::ViewKind::TextSized { text: value, .. }
-                    | crate::view::ViewKind::TextWeighted { text: value, .. } => {
-                        if text.is_empty() {
-                            *text = value.clone();
-                        }
+                    | crate::view::ViewKind::TextWeighted { text: value, .. }
+                        if text.is_empty() =>
+                    {
+                        *text = value.clone();
                     }
                     _ => {}
                 }
