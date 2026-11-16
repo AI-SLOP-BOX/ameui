@@ -157,7 +157,6 @@ flowchart LR
 - `src/lang/source.rs` — ソース読み込み/watcherの旧実装（`src/lang/compile.rs` 側に統合済みか未検証）
 - `src/widgets/assets.rs` — 旧アセット管理（`virtual_and_assets.rs` 等がコンパイル対象）
 - `src/widgets/configuration.rs` — 旧WidgetRenderer設定（`init.rs` に統合済みか未検証）
-- `src/widgets/interaction_state.rs`, `src/widgets/text_state.rs`, `src/widgets/inspector_state.rs` — 旧状態構造体
 - `src/widgets/interactions.rs` と `src/widgets/interactions/*.rs` — 旧 interaction 群（spring easing / FocusPolicy 等の未マージ機能を含む可能性）
 - `src/widgets/text_edit/cursor.rs`, `selection.rs`, `state.rs` — text_edit.rs内包の移動前コピー
 - `src/widgets/inspector.rs`, `src/widgets/inspector/metrics.rs`, `overlay.rs` — 未マージInspector実装
