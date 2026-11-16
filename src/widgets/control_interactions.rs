@@ -845,10 +845,11 @@ impl WidgetRenderer {
     /// header track's right edge.
     pub fn begin_table_column_drag(&mut self, x: f64, y: f64) -> bool {
         let Some(bounds) = self.table_column_resize_bounds.iter().rev().find(|bounds| {
+            let (rect_x, rect_y) = super::hit_test::paint_local_point(bounds.paint_transform, x, y);
             let edge = f64::from(bounds.x + bounds.width);
-            (x - edge).abs() <= 5.0
-                && y >= f64::from(bounds.y)
-                && y < f64::from(bounds.y + bounds.height)
+            (rect_x - edge).abs() <= 5.0
+                && rect_y >= f64::from(bounds.y)
+                && rect_y < f64::from(bounds.y + bounds.height)
                 && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
         }) else {
             return false;

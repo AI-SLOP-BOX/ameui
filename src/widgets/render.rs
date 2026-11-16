@@ -982,6 +982,7 @@ impl WidgetRenderer {
                             width,
                             height: track.size.height,
                             clips: self.active_clips.clone(),
+                            paint_transform: self.paint_transform,
                         });
                 }
                 self.paint_stack_or_flow(

@@ -1643,6 +1643,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 設計判断が必要な4件（DockLayout DSL / Undo DSL 露出 / fluid reflow / incremental re-lowering）は上記いずれにも含まれず、USER の設計指示待ちです。
 
+## 2026-11-17 追加：REQ-358 follow-through 5 — Table column-resize handles transform-aware
+
+- **テーブルの列幅分割バー（列ヘッダの右端）も親 Scale 下で生レイアウト位置と判定されていたのを修正**: `TableColumnResizeBounds.paint_transform` + `begin_table_column_drag` inverse-map 経路。Drag は global delta 同士の比較なので scale は無害（start_x/drag x とも global）。
+- lib 563 pass / clippy clean / examples amec check green。
+- Linux CI green を確認する。
+
 ## 2026-11-17 追加：REQ-358 follow-through 4 — SplitPane dragging/Drop targets transform-aware
 
 - **SplitPane divider drag + external/internal drop target hit-testing も親 `Scale`（または他の paint-time affine）下で生レイアウト位置と判定されていた不具合を修正**: `SplitPaneBounds`/`DragSourceBounds`/`DropTargetBounds` に `paint_transform` を入れ、`split_divider_contains`/`contains_drag_source`/`contains_drop_target` を transform-aware に（ポインタを逆変換、clips は絶対のまま）。`update_split_pane_drag` は inverse-map した local-x で ratio を計算。`begin_split_pane_drag`/`begin_pointer_drag`/file-drop 経路の candidates は非恒等変換 bounds が1つでもあれば全走査へフォールバック。

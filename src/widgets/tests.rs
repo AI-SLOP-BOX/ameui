@@ -5244,6 +5244,7 @@ fn table_column_drag_registers_bounds_and_reports_width() {
             width: 260.0,
             height: 40.0,
             clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
         });
 
     assert!(renderer.begin_table_column_drag(259.0, 12.0));
@@ -5282,6 +5283,7 @@ fn table_column_drag_ignores_points_outside_the_divider() {
             width: 120.0,
             height: 40.0,
             clips: Vec::new(),
+            paint_transform: vello::kurbo::Affine::IDENTITY,
         });
 
     // Missing the divider entirely.
