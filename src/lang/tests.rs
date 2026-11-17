@@ -1267,6 +1267,47 @@ app FastBinding {
 }
 
 #[test]
+fn select_with_unmatched_initial_value_falls_back_to_first_option_and_notes() {
+    let source = r#"
+app RegionPicker {
+  window { title: "Region" size: 640, 480 min_size: 400, 300 }
+  bind region: String = "Atlantis";
+  view {
+    Select(region) {
+      Option("jp", "Japan")
+      Option("kr", "Korea")
+    }
+  }
+}
+"#;
+    let runtime = compile("region_picker_fallback.ame", source)
+        .expect("unmatched initial value must still compile");
+    let tree = runtime
+        .view_tree()
+        .expect("unmatched initial Select value must still lower the view tree");
+    fn find_select(node: &crate::view::ViewNode) -> Option<&crate::view::ViewNode> {
+        if matches!(&node.kind, crate::view::ViewKind::Select { .. }) {
+            return Some(node);
+        }
+        node.children.iter().find_map(find_select)
+    }
+    let select = find_select(&tree.root).expect("select lowered with fallback");
+    let crate::view::ViewKind::Select { selected, .. } = &select.kind else {
+        panic!("expected Select node");
+    };
+    assert_eq!(selected, "jp", "first option id must be the fallback");
+    let notes = runtime.take_lowering_notes();
+    assert!(
+        notes
+            .iter()
+            .any(|note| note.contains("Atlantis") && note.contains("fell back")),
+        "fallback diagnostic must be drainable from the runtime; got {notes:?}"
+    );
+    // Draining again yields nothing until the next rebuild.
+    assert!(runtime.take_lowering_notes().is_empty());
+}
+
+#[test]
 fn select_binding_rejects_values_without_a_matching_option() {
     let source = r#"
 app RegionPicker {

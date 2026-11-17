@@ -409,6 +409,10 @@ pub(super) fn lower_pickers(
             // IDs remain canonical because actions return IDs. For projects
             // whose initial state stores the visible label, accept only one
             // exact label match rather than silently picking among duplicates.
+            // A value that matches neither still lowers the view: fall back to
+            // the last valid id remembered from a previous build (or the
+            // first option) and record a non-fatal diagnostic note instead
+            // of aborting the whole view tree (the Kagari black window).
             let selected_id = if options.iter().any(|option| option.id == *selected) {
                 selected.clone()
             } else {
@@ -419,17 +423,44 @@ pub(super) fn lower_pickers(
                 match label_matches.as_slice() {
                     [option] => option.id.clone(),
                     [] => {
-                        return Err(format!(
-                            "Select value `{selected}` matches neither an option ID nor a label"
-                        ));
+                        match states
+                            .last_valid_select(binding)
+                            .or_else(|| options.first().map(|option| option.id.clone()))
+                        {
+                            Some(fallback) => {
+                                states.note(&format!(
+                                    "Select binding `{binding}` value `{selected}` matches no option id or label; fell back to `{fallback}`"
+                                ));
+                                fallback
+                            }
+                            None => {
+                                return Err(format!(
+                                    "Select binding `{binding}` has no options and no fallible remembered selection"
+                                ));
+                            }
+                        }
                     }
                     _ => {
-                        return Err(format!(
-                            "Select label `{selected}` is ambiguous; initialize the binding with an option ID"
-                        ));
+                        match states
+                            .last_valid_select(binding)
+                            .or_else(|| options.first().map(|option| option.id.clone()))
+                        {
+                            Some(fallback) => {
+                                states.note(&format!(
+                                    "Select binding `{binding}` value `{selected}` is ambiguous as a label; fell back to `{fallback}`"
+                                ));
+                                fallback
+                            }
+                            None => {
+                                return Err(format!(
+                                    "Select binding `{binding}` is ambiguous as a label and no options remain"
+                                ));
+                            }
+                        }
                     }
                 }
             };
+            states.remember_select(binding, &selected_id);
             View::Select(
                 SelectView::new(selected_id, localized_options)
                     .action_id(action)

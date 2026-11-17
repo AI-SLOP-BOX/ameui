@@ -660,7 +660,14 @@ can opt into key bindings through `App::on_shortcut`.
   requires a String binding and a declared host action. Options use stable IDs
   separate from their visible labels; IDs must be unique. The initial binding may
   use either an ID or one unambiguous visible label; IDs take precedence when they
-  match. Picking an option always emits its ID as a string, and the host
+  match. If the binding holds a value that matches no option ID and no
+  unambiguous label, lowering does not reject the whole view tree; the widget
+  falls back to the selection remembered from a previous build (or, when the
+  build has never validated the binding, to the first declared option) and
+  records a non-fatal diagnostic. Hosts read those diagnostics with
+  `ame_ui::lang::AmeRuntime::take_lowering_notes()`; a host that wants strict
+  checking should reject such states itself. Picking an option always emits
+  its ID as a string, and the host
   writes the accepted value back to the binding. The menu also opens with Enter or
   Space, changes selection with the arrow keys, closes with Escape, and closes on
   an outside click. It flips above the control when the window has less room below,

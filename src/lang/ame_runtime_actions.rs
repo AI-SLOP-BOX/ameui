@@ -675,6 +675,9 @@ impl AmeRuntime {
     fn build_view_tree(&self) -> Result<ViewTree, Diagnostic> {
         let profile = std::env::var_os("AME_UI_PROFILE").is_some();
         let started = Instant::now();
+        // Notes accumulate across tree builds; draining here means callers
+        // see only what the *current* build produced.
+        self.lowering_notes.borrow_mut().clear();
         let lookup = RuntimeLookup {
             states: &self.states,
             translations: &self.translations,
@@ -691,6 +694,8 @@ impl AmeRuntime {
             virtual_list_source_indices: &self.virtual_list_source_indices,
             virtual_list_range_cursors: RefCell::new(HashMap::new()),
             reads: RefCell::new(HashSet::new()),
+            notes: &self.lowering_notes,
+            last_valid_select_ids: &self.last_valid_select_ids,
         };
         let view = lower::lower_widget(&self.view, &lookup, &self.components, &mut Vec::new())
             .map_err(|message| self.diagnostic(1, 1, message))?;

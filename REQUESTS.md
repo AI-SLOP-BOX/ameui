@@ -1885,3 +1885,10 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - REQ-374: `examples/branch_virtual_list_repro.ame` を追加（`amec check`/`measure` green, `7080d9b` CI 緑）。単体回帰テストは `lang::tests::branch_virtual_list_then_and_else_ranges_resolve_to_distinct_ids` が担当。
 - 未着手のまま（このセッションでは NOT landed）: REQ-231 incremental re-lowering 本体（依存する部分木のみ再 Lowering・差分適用・要設計）、Command Palette のスコープ絞り込み・アクション結果プレビュー（最近使用・閲覧順は完了、スコープは残件）、カーブエディタの easing プリセット、Table の差分更新最適化（Grid/コレクションへの適用含む）、REQ-258 の Task lifecycle 自動連携の残り、アニメーション一貫仕様の docs（motion 一般則）。
 - ユーザー側待ち（外部権限/実機/人の目）で前進不能: REQ-352 (crates.io credentials)、REQ-353 (macOS Pen/Eraser 実機)、REQ-361〜365/REQ-238/REQ-273 (GPU)、REQ-368 (Kagari 側環境)、REQ-105 (人の目の実描画確認)、REQ-121 (実機 OS ウィンドウ tear-off 検証)。
+
+## 2026-11-17 追加：Select フォールバック（黒窗修正）
+
+- ✅ `.ame` `Select` lowering: binding の値がどの option ID/ラベルとも一致しない（assignment 時ではなく初期値）場合に view tree の build を落とす代わりに、(a) 過去 build で記憶した最後の有効 ID（無ければ先頭 option ID）へフォールバック、(b) 非致命的診断を `AmeRuntime::lowering_notes` に記録。`take_lowering_notes()` で排出。Ambiguous ラベル match にも同じフォールバック。harness に回す
+- ✅ `AmeRuntime::take_lowering_notes()` 公開 API を追加。`lowering_notes` は `build_view_tree` の先頭でクリア（host が tree rebuild 後に読むと最新 build 分だけが取れる）。
+- ✅ `RuntimeLookup` / `ScopedState` / trait `StateLookup` に `note`・`last_valid_select`・`remember_select` を伝搬。UnitPicker / ShortcutEditor には未適用（Select 本体のみ）。
+- ✅ テスト `lang::tests::select_with_unmatched_initial_value_falls_back_to_first_option_and_notes` 追加（fallback→first option ID・note drainable・drainez 再読は空）。既存 `select_binding_rejects_values_without_a_matching_option`（host 側 `set_binding` は option membership を厳格拒否、元値維持）は維持。

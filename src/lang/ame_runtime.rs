@@ -107,9 +107,21 @@ pub struct AmeRuntime {
     pub(crate) task_status_bindings: HashMap<u64, runtime::tasks::TaskStatusBindings>,
     pub(crate) task_result_bindings: HashMap<u64, runtime::tasks::TaskResultBinding>,
     pub(crate) source: String,
+    /// Non-fatal diagnostics recorded while lowering the current/last view
+    /// tree (e.g. a Select binding matched no option and fell back to its
+    /// previous/first valid id). Drained with `take_lowering_notes`.
+    pub(crate) lowering_notes: RefCell<Vec<String>>,
+    /// Per-Select-binding remembered option id; a later build with an
+    /// unmatched binding falls back to this instead of canceling the tree.
+    pub(crate) last_valid_select_ids: RefCell<HashMap<String, String>>,
 }
 
 impl AmeRuntime {
+    /// Drains non-fatal lowering diagnostics recorded by the last tree build.
+    pub fn take_lowering_notes(&self) -> Vec<String> {
+        std::mem::take(&mut *self.lowering_notes.borrow_mut())
+    }
+
     /// Return the current key assignments as a versioned JSON document.
     /// The object is keyed by `.ame` binding name so hosts can persist it as-is.
     pub fn export_shortcut_bindings(&self) -> Result<String, Diagnostic> {

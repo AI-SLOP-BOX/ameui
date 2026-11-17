@@ -14,6 +14,17 @@ pub(crate) struct ForEachSelectionSpec<'a> {
 
 pub(crate) trait StateLookup {
     fn get(&self, name: &str) -> Option<&Value>;
+    /// Records a non-fatal lowering diagnostic for the host to inspect
+    /// (e.g. via `AmeRuntime::take_lowering_notes`). Default no-op.
+    fn note(&self, _message: &str) {}
+    /// Returns the last known-good effective option id previously remembered
+    /// for this binding (lowering writes it via `remember_select`).
+    fn last_valid_select(&self, _binding: &str) -> Option<String> {
+        None
+    }
+    /// Remember an option id so future builds with an unmatched binding can
+    /// fall back to the previously valid choice instead of losing the view.
+    fn remember_select(&self, _binding: &str, _id: &str) {}
     fn material(&self, _name: &str) -> Option<&MaterialSpec> {
         None
     }
@@ -124,6 +135,8 @@ pub(crate) struct RuntimeLookup<'a> {
     pub(crate) virtual_list_source_indices: &'a HashMap<String, usize>,
     pub(crate) virtual_list_range_cursors: RefCell<HashMap<String, usize>>,
     pub(crate) reads: RefCell<HashSet<String>>,
+    pub(crate) notes: &'a RefCell<Vec<String>>,
+    pub(crate) last_valid_select_ids: &'a RefCell<HashMap<String, String>>,
 }
 
 impl<'a> RuntimeLookup<'a> {
@@ -155,6 +168,17 @@ impl<'a> RuntimeLookup<'a> {
 }
 
 impl StateLookup for RuntimeLookup<'_> {
+    fn note(&self, message: &str) {
+        self.notes.borrow_mut().push(message.to_owned());
+    }
+    fn last_valid_select(&self, binding: &str) -> Option<String> {
+        self.last_valid_select_ids.borrow().get(binding).cloned()
+    }
+    fn remember_select(&self, binding: &str, id: &str) {
+        self.last_valid_select_ids
+            .borrow_mut()
+            .insert(binding.to_owned(), id.to_owned());
+    }
     fn get(&self, name: &str) -> Option<&Value> {
         self.reads.borrow_mut().insert(name.to_owned());
         map_value_path(self.states, name)
@@ -778,6 +802,18 @@ impl<'a, 'slot> ScopedState<'a, 'slot> {
 impl StateLookup for ScopedState<'_, '_> {
     fn get(&self, name: &str) -> Option<&Value> {
         map_value_path(&self.local, name).or_else(|| self.parent.get(name))
+    }
+
+    fn note(&self, message: &str) {
+        self.parent.note(message);
+    }
+
+    fn last_valid_select(&self, binding: &str) -> Option<String> {
+        self.parent.last_valid_select(binding)
+    }
+
+    fn remember_select(&self, binding: &str, id: &str) {
+        self.parent.remember_select(binding, id);
     }
 
     fn material(&self, name: &str) -> Option<&MaterialSpec> {
