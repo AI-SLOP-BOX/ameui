@@ -1881,7 +1881,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 - 2026-11-17 セッションで着地: examples CI freeze ゲート (default + 400×240 縮小 viewport、両方 `overflow/paint_clip` 通過必須)、 examples bitrot 修正 (json_host v77 fixture + KeepAlive ≥1 page / selected 境界 と AnimatedVisibility 厳密一の子の validator 規則)、 `scripts/check_examples.sh` に `cargo test --locked --examples` を追加 (Linux CI で examples unit tests を捕捉)、`ce9314a1` CI 緑 (CHECK OK / `cargo test --examples passed` / PYTHON TEST OK / UNIT TEST OK)、REQ-246 phase A/B (.ame DockSpace DSL + host-action dispatch 往復)、REQ-247 Undo budget DSL、REQ-378 CJK ボタン (Parley 実測)。
 - REQ-374: `examples/branch_virtual_list_repro.ame` を追加（`amec check`/`measure` green, `7080d9b` CI 緑）。単体回帰テストは `lang::tests::branch_virtual_list_then_and_else_ranges_resolve_to_distinct_ids` が担当。
-- 未着手のまま（このセッションでは NOT landed）: REQ-231 incremental re-lowering 本体（依存する部分木のみ再 Lowering・差分適用・要設計）、Command Palette のスコープ絞り込み・アクション結果プレビュー（最近使用・閲覧順は完了、スコープは残件）、カーブエディタの easing プリセット、Table の差分更新最適化（Grid/コレクションへの適用含む）、REQ-258 の Task lifecycle 自動連携の残り、アニメーション一貫仕様の docs（motion 一般則）。
+- 未着手のまま（2026-11-17 セッション時点）: REQ-231 incremental re-lowering 本体（依存する部分木のみ再 Lowering・差分適用・要設計）、Command Palette のアクション結果プレビュー（スコープは `3ab3a707` で着地）、Table の差分更新最適化（Grid/コレクションへの適用含む）。
 - ユーザー側待ち（外部権限/実機/人の目）で前進不能: REQ-352 (crates.io credentials)、REQ-353 (macOS Pen/Eraser 実機)、REQ-361〜365/REQ-238/REQ-273 (GPU)、REQ-368 (Kagari 側環境)、REQ-105 (人の目の実描画確認)、REQ-121 (実機 OS ウィンドウ tear-off 検証)。
 
 ## 2026-11-17 追加：Select フォールバック（黒窗修正）
