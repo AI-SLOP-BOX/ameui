@@ -1867,3 +1867,10 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `lang::tests::unread_binding_updates_preserve_the_cached_tree` — `Text("hello")` reads no bindings; `set_binding("unrelated", ...)` leaves `cached_view_tree_arc()` as the same Arc.
 - ✅ `lang::tests::unrelated_binding_updates_rebuild_the_tree` — both `If` branches lower eagerly, so the dependency set already contains `rows`; `set_binding("rows", ...)` invalidates the cache and rebuilds.
 - These are pins, not behavior changes: the dependency tracking lives in `view_binding_dependencies` / `invalidate_view_tree_for_bindings`. Incremental re-lowering itself remains an open follow-through (large refactor, design required).
+## 2026-11-17 追加：example bitrot — v77 fixture fix + missing KeepAlive/AnimatedVisibility validator rules
+
+- ✅ `examples/json_host.rs` `shared_tree_fixtures_match_host_validation` was silently broken (`cargo test --examples` is not run on CI): the shared fixture was bumped to `view-tree-v77.json` but the example still pointed at `view-tree-v76.json`, whose `version: 76` no longer matches `ViewTree::CURRENT_VERSION = 77`. Fixture reference updated to v77.
+- ✅ Real validator gap found through the same fixture: the shared fixture marks `keep_alive` with `selected` out of children bounds (`invalid_keep_alive_selection_out_of_children`) as invalid, but this Rust-side validator never checked. Added to `validate.rs`: KeepAlive must contain ≥1 page and `selected` must be < children.len() (`invalid_keep_alive_requires_a_page` covers the empty case).
+- ✅ Same for `animated_visibility_requires_one_child`: AnimatedVisibility must contain exactly one child — was silently accepted with 0 children; now rejected.
+- ✅ `scripts/check_examples.sh` now runs `cargo test --locked --offline --examples` (with an online fallback), so example-level UnitReader fixtures/host-protocol round trips are gated in Linux CI (was the silent rot path: CI ran only `cargo test --lib`).
+- Verified locally: `cargo test --examples` green (41 example binaries), `cargo test --lib` 572 passed, `scripts/check_examples.sh` exit 0 including the new gate, clippy `-D warnings` clean, fmt clean.

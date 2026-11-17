@@ -246,6 +246,17 @@ impl ViewTree {
             if matches!(node.kind, ViewKind::ZStack) && node.children.is_empty() {
                 return Err("ZStack must contain at least one child".to_owned());
             }
+            if matches!(node.kind, ViewKind::AnimatedVisibility) && node.children.is_empty() {
+                return Err("animated visibility must contain exactly one child".to_owned());
+            }
+            if let ViewKind::KeepAlive { selected } = &node.kind {
+                if node.children.is_empty() {
+                    return Err("keep alive must contain at least one page".to_owned());
+                }
+                if usize::try_from(*selected).map_or(true, |index| index >= node.children.len()) {
+                    return Err("keep alive selected page is out of range".to_owned());
+                }
+            }
             if matches!(
                 node.kind,
                 ViewKind::Frame { .. }

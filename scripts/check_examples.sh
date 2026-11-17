@@ -82,3 +82,16 @@ echo "All stand-alone examples pass amec measure"
 # unless this script builds them too.
 cargo check --locked --examples >/dev/null 2>&1 || { echo "cargo check --examples failed"; exit 1; }
 echo "cargo check --examples passed"
+
+# Rust examples also carry their own unit tests (host protocol round trips,
+# host-side harness flows). Clippy and cargo check never execute them, so a
+# bitrotten fixture or validator regression used to go unnoticed until
+# someone ran `cargo test --examples` locally. Run them here; keep the
+# online fallback for hosts whose registry cache is incomplete.
+if ! cargo test --locked --offline --examples >/dev/null 2>&1; then
+    if ! cargo test --locked --examples; then
+        echo "cargo test --examples failed" >&2
+        exit 1
+    fi
+fi
+echo "cargo test --examples passed"
