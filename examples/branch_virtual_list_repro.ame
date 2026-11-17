@@ -1,0 +1,24 @@
+// REQ-374 repro: If/else branches containing VirtualLists that read the same
+// List binding must both lower with stable, distinct source IDs; the
+// inactive branch must not consume the active branch's window.
+app BranchVirtualListRepro {
+  window { title: "Repro" size: 400, 240 min_size: 320, 200 }
+  theme dark;
+  record TrackRow {
+    id: Int;
+    name: String;
+  }
+  bind use_alt: Bool = false;
+  bind tracks: List<TrackRow> = [];
+  view {
+    If(use_alt) {
+      VirtualList(tracks, track, key: id, height: 120, row_height: 30, overscan: 2) {
+        Text("{track.name}")
+      }
+    } else {
+      VirtualList(tracks, track, key: id, height: 120, row_height: 30, overscan: 2) {
+        Text("{track.name}")
+      }
+    }
+  }
+}

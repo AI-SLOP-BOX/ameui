@@ -1874,3 +1874,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Same for `animated_visibility_requires_one_child`: AnimatedVisibility must contain exactly one child — was silently accepted with 0 children; now rejected.
 - ✅ `scripts/check_examples.sh` now runs `cargo test --locked --offline --examples` (with an online fallback), so example-level UnitReader fixtures/host-protocol round trips are gated in Linux CI (was the silent rot path: CI ran only `cargo test --lib`).
 - Verified locally: `cargo test --examples` green (41 example binaries), `cargo test --lib` 572 passed, `scripts/check_examples.sh` exit 0 including the new gate, clippy `-D warnings` clean, fmt clean.
+
+## 2026-11-17 追加：REQ-374 — `examples/branch_virtual_list_repro.ame` を追加
+
+- ✅ The `BranchVirtualListRepro` minimal `.ame` from リクエスト.md's 2026-11-15 entry is now shipped in-tree. `amec check` green; `amec measure` green (`overflow_assertions_passed: true`). Pins the If/else-branch twin VirtualList contract for manual runs; the unit test `lang::tests::branch_virtual_list_then_and_else_ranges_resolve_to_distinct_ids` stays the regression gate.
