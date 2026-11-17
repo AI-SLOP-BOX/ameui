@@ -1643,6 +1643,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 設計判断が必要な4件（DockLayout DSL / Undo DSL 露出 / fluid reflow / incremental re-lowering）は上記いずれにも含まれず、USER の設計指示待ちです。
 
+## 2026-11-17 追加：`examples/responsive_shell.ame` は `.relative_frame(height: 360)` で amec measure が壊れていた
+
+- **`.ame` examples を横並びで `amec measure` したら `responsive_shell.ame` が「RelativeFrame height must be a finite fraction from 0 to 4」と失敗していた** のを修正。`.relative_frame` の `height:` は **0.0..=4.0 の割合指定**であり 360(px) は違法。実際に必要だったのは `frame(height: 360)` で置き換え済み（`amec check` / `amec measure` 通過確認）。
+- この事故は Linux 側の `amec measure` で検出され、macOS line/py では examples の measure を実行していなかったため macOS 単独では目に見えなかった。**examples 全件の `amec measure` を Linux CI ゲートに追加することを提案したい**（現状 `scripts/check_examples.sh` は `amec check` でパス止まり）。
+- Linux に `examples/responsive_shell.ame` を実測 "ResponsiveShell: ok" で確認。lib 567 pass、examples amec check green。
+- Linux CI green を確認する。
+
 ## 2026-11-17 追加：v69 リグレッション — `ViewKind::RelativeWidth` が container 扱いされていなかった
 
 - **`ViewKind::RelativeWidth` が ViewTree validator の container 判定リストに抜けており、`Text("x").relative_width(...)` のような入れ子を含む View が `leaf node cannot have children` で拒否される不具合を修正** — `.ame` `examples/relative_width.ame` と `examples/textfield_sizing.ame` が `amec measure` / `amec check` で壊れていた。`src/view/validate.rs` の `(true, Some(1))` bucket に `RelativeWidth { .. }` を追加。
