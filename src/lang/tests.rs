@@ -5422,3 +5422,82 @@ app RelativeWidthTextProbe {
         "file must lower to a tree containing RelativeWidth"
     );
 }
+
+#[test]
+fn dock_space_ame_example_lowers_and_includes_dock_buttons() {
+    let source = include_str!("../../examples/dock_space.ame");
+    let runtime = compile("dock_space.ame", source).expect("example compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    let mut kinds = Vec::new();
+    fn collect(node: &crate::view::ViewNode, kinds: &mut Vec<String>) {
+        if let crate::view::ViewKind::Button {
+            action_id: Some(id),
+            ..
+        } = &node.kind
+        {
+            kinds.push(id.clone());
+        }
+        for child in &node.children {
+            collect(child, kinds);
+        }
+    }
+    collect(&tree.root, &mut kinds);
+    assert!(
+        kinds
+            .iter()
+            .any(|id| id.starts_with("__ame_dock__workspace_layout|docking_changed|activate|")),
+        "dock tab activate button must emit a dock action id, got: {kinds:?}"
+    );
+    assert!(
+        kinds
+            .iter()
+            .any(|id| id.starts_with("__ame_dock__workspace_layout|docking_changed|close|")),
+        "close button must emit a dock action id, got: {kinds:?}"
+    );
+}
+
+#[test]
+fn dock_space_ame_activate_round_trip_through_action_dispatch() {
+    let source = include_str!("../../examples/dock_space.ame");
+    let mut runtime = compile("dock_space.ame", source).expect("compiles");
+    let workspace_layout_before = match runtime.state("workspace_layout") {
+        Some(crate::lang::Value::String(s)) => s.clone(),
+        other => panic!("expected String binding, got {other:?}"),
+    };
+    // Simulate the user selecting the `library` tab.
+    runtime
+        .invoke_action_with_context(
+            "__ame_dock__workspace_layout|docking_changed|activate|side",
+            Some(crate::lang::ActionValue::Text("library".to_owned())),
+            None,
+            crate::event::KeyModifiers::default(),
+        )
+        .expect("dock activate resolves");
+    let workspace_layout_after = match runtime.state("workspace_layout") {
+        Some(crate::lang::Value::String(s)) => s.clone(),
+        other => panic!("expected String binding, got {other:?}"),
+    };
+    assert_ne!(workspace_layout_before, workspace_layout_after);
+    // The `active` field of the `side` tab group must now be `library`.
+    let parsed: serde_json::Value =
+        serde_json::from_str(&workspace_layout_after).expect("layout still valid JSON");
+    fn find_panels<'a>(node: &'a serde_json::Value, target: &str) -> Option<&'a serde_json::Value> {
+        if let Some(object) = node.as_object() {
+            if object.get("id").and_then(|v| v.as_str()) == Some(target)
+                && object.get("type").and_then(|v| v.as_str()) == Some("tabs")
+            {
+                return Some(node);
+            }
+            for key in ["first", "second"] {
+                if let Some(child) = object.get(key)
+                    && let Some(found) = find_panels(child, target)
+                {
+                    return Some(found);
+                }
+            }
+        }
+        None
+    }
+    let side = find_panels(&parsed["root"], "side").expect("side tab group present");
+    assert_eq!(side["active"], "library");
+}

@@ -13,18 +13,23 @@ else
     # Build once, then reuse the cached binary for every example. On hosts
     # without network access (for example a headless sandbox) fall back to
     # --offline so the build still produces a usable amec.
+    # Honor cargo's configured target dir so hosts that redirect builds out
+    # of the project (e.g. Mac ~/.cargo config) produce a path that exists.
+    amec_path="$(cargo metadata --no-deps --format-version 1 2>/dev/null \
+        | python3 -c 'import json, sys; print(json.load(sys.stdin)["target_directory"] + "/debug/amec")' \
+        || echo target/debug/amec)"
     if cargo build --locked --offline --bin amec >/dev/null 2>&1; then
         cargo build --locked --offline --bin amec
-        amec_cmd="cargo run --locked --offline --bin amec"
-        amec_path="target/debug/amec"
     elif cargo build --locked --bin amec >/dev/null 2>&1; then
         cargo build --locked --bin amec
-        amec_cmd="cargo run --locked --bin amec"
-        amec_path="target/debug/amec"
     else
         echo "check_examples.sh: could not build amec; set AMEC=/path/to/amec" >&2
         exit 1
     fi
+    # Use the freshly built binary directly instead of `cargo run`, which
+    # would re-evaluate the fingerprint and may recompile inside every
+    # example iteration on hosts with unstable target dirs.
+    amec_cmd="$amec_path"
 fi
 
 failed=0

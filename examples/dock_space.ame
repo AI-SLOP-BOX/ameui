@@ -11,7 +11,7 @@ app DockSpaceDemo {
     min_size: 720, 480
   }
 
-  bind workspace_layout: String = "{\"root\":{\"type\":\"split\",\"id\":\"root\",\"axis\":\"horizontal\",\"ratio\":0.72,\"first\":{\"type\":\"tabs\",\"id\":\"main\",\"panels\":[\"scene\"],\"active\":\"scene\"},\"second\":{\"type\":\"tabs\",\"id\":\"side\",\"panels\":[\"inspector\"],\"active\":\"inspector\"}}}";
+  bind workspace_layout: String = "{\"root\":{\"type\":\"split\",\"id\":\"root\",\"axis\":\"horizontal\",\"ratio\":0.72,\"first\":{\"type\":\"tabs\",\"id\":\"main\",\"panels\":[\"scene\"],\"active\":\"scene\"},\"second\":{\"type\":\"tabs\",\"id\":\"side\",\"panels\":[\"inspector\",\"library\"],\"active\":\"inspector\"}}}";
   action docking_changed;
 
   view {
@@ -29,6 +29,13 @@ app DockSpaceDemo {
           VStack(spacing: 8) {
             Title("Inspector")
             Caption("DockSpace round-trips its layout through the `String` binding.")
+          }
+        }
+      }
+      DockPanel(library, "Library") {
+        Padding(20) {
+          VStack(spacing: 8) {
+            Caption("Switch this tab from the dock bar.")
           }
         }
       }

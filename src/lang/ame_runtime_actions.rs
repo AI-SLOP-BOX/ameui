@@ -71,6 +71,54 @@ impl AmeRuntime {
         {
             return self.launch_file_write(spec);
         }
+        // Built-in intrinsic: a dock action emitted by a declarative DockSpace
+        // (or a host connected to the same wire format) is applied to the
+        // dock layout held in the `binding` and written back so the next
+        // render reflects the new topology.
+        if let Some((binding, _action, _kind, _node)) = crate::docking::parse_host_action_id(name) {
+            match self.states.get(&binding).cloned() {
+                Some(Value::String(layout_str)) => {
+                    let mut layout: crate::docking::DockLayout = match serde_json::from_str(
+                        &layout_str,
+                    ) {
+                        Ok(layout) => layout,
+                        Err(error) => {
+                            return Err(self.diagnostic(
+                                1,
+                                1,
+                                format!("DockSpace layout `{binding}` is not a valid DockLayout document: {error}"),
+                            ));
+                        }
+                    };
+                    let Some(_applied) =
+                        crate::docking::apply_host_action(&mut layout, name, value.as_ref())
+                    else {
+                        // Not a host-applicable dock action kind.
+                        return Ok(());
+                    };
+                    let json = serde_json::to_string(&layout).map_err(|error| {
+                        self.diagnostic(
+                            1,
+                            1,
+                            format!("could not serialize dock layout `{binding}` after dock action: {error}"),
+                        )
+                    })?;
+                    self.set_binding(&binding, Value::String(json))?;
+                    // Dock actions may also trigger the host's named action handler
+                    // if it is registered (e.g. the host wants to log the event). The
+                    // host can then distinguish dock vs ordinary calls by the `__ame_dock__`
+                    // prefix and ignore accordingly.
+                    return Ok(());
+                }
+                _ => {
+                    return Err(self.diagnostic(
+                        1,
+                        1,
+                        format!("dock action `{name}` targets binding `{binding}` which is not a String dock layout"),
+                    ));
+                }
+            }
+        }
         // Built-in intrinsic: a reserved action name with no user body performs
         // the runtime's own UndoHistory; users override by declaring statements.
         // The inverse action dispatched by the intrinsic is flagged
