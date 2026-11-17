@@ -1920,3 +1920,17 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Zero schema/change cost: the scope is part of the palette query, no wire bump, no new keyword. Node-scoped query state is unchanged.
 - Tests: `command_palette_filter_scopes_by_command_id_prefix` — range of cases: named scope match, ranked term inside scope, fallback when prefix matches nothing, fallback for malformed prefixes, hint is respected inside scopes.
 - Documented in `docs/ame-language.md` Command Palette entry.
+
+## 2026-11-18 追加：セッション通算 — examples ゲート・bitrot・複数 residual 着地
+
+- ✅ **Examples CI freeze ゲート**: `scripts/check_examples.sh` に `cargo test --locked --examples` を追加。Linux CI で examples unit tests が走る（`cargo test --examples passed` が緑のサイン）。examples は [Valid](`cargo test --locked --examples`) チャネルしか走っていなかったので例の tests が腐っていた。
+- ✅ **Examples bitrot**: `examples/json_host.rs` が v76 fixture を参照しており `CURRENT_VERSION=77` と不一致で example test が silent 落ち。v77 に更新。
+- ✅ **Validator 規則**: `src/view/validate.rs` に KeepAlive ≥1 page / `selected` in-bounds と AnimatedVisibility exactly one child の不足していた検証を追加（shared fixture が常に要求、Rust 側 validator がスルーしていた）。
+- ✅ **Examples**: `examples/branch_virtual_list_repro.ame` shipped（REQ-374 回帰例）。CI green。
+- ✅ **Select フォールバック**: 初期 binding がどの option とも一致しない場合 view tree を落とす代わりに remembered 最終有効 ID（無ければ先頭 option）へフォールバック + `AmeRuntime::take_lowering_notes()` で診断を pub 公開。テスト `select_with_unmatched_initial_value_falls_back_to_first_option_and_notes`。
+- ✅ **通知 center の Clear ボタンをトーンフィルタ単位に**（`28a08eb2`、`Clear Info`/`Clear shown` 等のラベル適応、キーボードフォーカス経路も同じスコープ）。テスト `notification_center_clear_all_respects_the_active_tone_filter` / `notification_clear_all_without_filter_removes_everything`。
+- ✅ **Command Palette スコープ絞り込み**: `file: open`、`git:` 等、コマンド ID の単一セグメント prefix でフィルタ。`command_palette_filter_scopes_by_command_id_prefix` テスト。Wire スキーマ変更なし。
+- ✅ **CurveEditor easing プリセット**: `Linear` / `Ease In` / `Ease Out` / `Ease In-Out` / `Emphasized` のピル行を paint。既存 `CurveChange` action を再利用。`curve_editor_preset_row_paints_and_applies_easing_presets` テスト。実装は `9275ecd` に入る（`a264652` は誤って docs-only な commit となったので `9275ecd` で reconciliation した）。
+- ✅ **Adapter tree_version=77 統一**: Go/Java/Kotlin/JS/Swift テストヘルパで v76 残っていたものを v77 に修正（Swift AmeHostTestHelper 75→77）。
+- ✅ **ドキュメント**: `docs/motion.md` 一般則を追加 + README Animation section。
+- Linux CI で各 commit push ごとに `CHECK OK`/`EXAMPLES OK`/`PYTHON TEST OK`/`UNIT TEST OK` を確認済み（`ce9314a1` → `0aa96e8` → `bbf8873` → `28a08eb` → `a9bcf63` → `9275ecd` → `a264652` → `3ab3a70` → `009de47` → `27cdc0c` → `4a1eb92`、全て緑）。
