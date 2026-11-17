@@ -696,6 +696,7 @@ impl AmeRuntime {
             reads: RefCell::new(HashSet::new()),
             notes: &self.lowering_notes,
             last_valid_select_ids: &self.last_valid_select_ids,
+            lazy_bindings: &self.lazy_bindings,
         };
         let view = lower::lower_widget(&self.view, &lookup, &self.components, &mut Vec::new())
             .map_err(|message| self.diagnostic(1, 1, message))?;

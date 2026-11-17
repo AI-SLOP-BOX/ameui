@@ -215,6 +215,7 @@ struct Parser {
     visible_types: HashMap<String, AmeType>,
     constants: HashMap<String, Value>,
     host_bindings: HashSet<String>,
+    lazy_bindings: HashSet<String>,
     record_fields: HashMap<String, HashMap<String, AmeType>>,
     collection_records: HashMap<String, String>,
     functions: HashMap<String, PureFunction>,
@@ -354,6 +355,7 @@ impl Parser {
             visible_types: HashMap::new(),
             constants: HashMap::new(),
             host_bindings: HashSet::new(),
+            lazy_bindings: HashSet::new(),
             record_fields: HashMap::new(),
             collection_records: HashMap::new(),
             functions: HashMap::new(),
@@ -892,6 +894,7 @@ impl Parser {
             })
             .collect();
         let undo_limit = undo_spec.limit.unwrap_or(100);
+        let lazy_bindings = std::mem::take(&mut self.lazy_bindings);
         let undoable_log = match undo_spec.byte_budget {
             Some(budget) => crate::undo::UndoHistory::with_memory_budget(
                 undoable_initial,
@@ -969,6 +972,7 @@ impl Parser {
             binding_generations,
             validated_virtual_list_generations,
             binding_spans,
+            lazy_bindings,
             tree_visibility_cache: std::cell::RefCell::new(HashMap::new()),
             foreach_selection_cache: std::cell::RefCell::new(HashMap::new()),
             virtual_list_source_indices,

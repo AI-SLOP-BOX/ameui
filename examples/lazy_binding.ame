@@ -1,0 +1,25 @@
+// Bind a host-owned collection lazily: the host pushes visible slices into
+// the runtime via AmeRuntime::set_virtual_list_window (or set_virtual_list_size
+// for a total-only declaration). Until the host pushes a window, the built
+// tree carries the binding as an empty list instead of failing the build.
+app LazyBindingDemo {
+  window { title: "Lazy binding" size: 720, 480 min_size: 480, 320 }
+  theme dark;
+  record LayerRow {
+    id: Int;
+    name: String;
+  }
+  bind layers: List<LayerRow> = lazy;
+  action apply_selection;
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Layers")
+        Caption("Host-owned; the runtime cannot lower the tree before a window is pushed — this app compiles and boots on an empty binding.")
+        VirtualList(layers, layer, key: id, height: 320, row_height: 32, overscan: 4) {
+          Text("{layer.name}")
+        }
+      }
+    }
+  }
+}

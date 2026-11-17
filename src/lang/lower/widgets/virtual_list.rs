@@ -22,7 +22,10 @@ pub(super) fn lower_virtual_list(
             lazy,
             body,
         } => {
-            if *lazy && states.virtual_list_total(collection).is_none() {
+            if *lazy
+                && states.virtual_list_total(collection).is_none()
+                && !states.is_lazy_binding(collection)
+            {
                 return Err(format!(
                     "HorizontalVirtualList `{collection}` declares `lazy: true` but no window has been pushed; call AmeRuntime::set_virtual_list_window (or set_virtual_list_size) before building the tree"
                 ));
@@ -133,7 +136,10 @@ pub(super) fn lower_virtual_list(
             lazy,
             body,
         } => {
-            if *lazy && states.virtual_list_total(collection).is_none() {
+            if *lazy
+                && states.virtual_list_total(collection).is_none()
+                && !states.is_lazy_binding(collection)
+            {
                 return Err(format!(
                     "VirtualList `{collection}` declares `lazy: true` but no window has been pushed; call AmeRuntime::set_virtual_list_window (or set_virtual_list_size) before building the tree"
                 ));

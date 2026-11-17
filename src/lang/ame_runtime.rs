@@ -91,6 +91,8 @@ pub struct AmeRuntime {
     pub(crate) virtual_list_key_fields: HashMap<String, Vec<String>>,
     pub(crate) binding_generations: HashMap<String, u64>,
     pub(crate) binding_spans: HashMap<String, (usize, usize)>,
+    /// `.ame` bindings declared with `= lazy` (host pushes slices later).
+    pub(crate) lazy_bindings: HashSet<String>,
     pub(crate) validated_virtual_list_generations: HashMap<(String, String), u64>,
     pub(crate) tree_visibility_cache: TreeVisibilityCache,
     pub(crate) foreach_selection_cache: ForEachSelectionCache,

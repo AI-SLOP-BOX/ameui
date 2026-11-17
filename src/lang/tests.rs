@@ -103,6 +103,84 @@ app LazyRows {
 }
 
 #[test]
+fn lazy_list_binding_declaration_is_accepted_and_builds_empty_window() {
+    let source = r#"
+app LazyBind {
+  window { title: "Lazy" size: 640, 480 min_size: 400, 300 }
+  record Layer { id: Int; name: String; }
+  bind layers: List<Layer> = lazy;
+  view {
+    VirtualList(layers, layer, key: id, height: 120, row_height: 30, overscan: 1, lazy: true) {
+      Text("{layer.name}")
+    }
+  }
+}
+"#;
+    let mut runtime =
+        compile("lazy_bind_empty.ame", source).expect("lazy-declared binding compiles");
+    // No host-pushed window yet: the tree still builds and the list lowers
+    // to an empty window instead of rejecting the build.
+    let tree = runtime
+        .view_tree()
+        .expect("tree builds with an unpushed lazy binding");
+    fn find_virtual_list(node: &crate::view::ViewNode) -> Option<&crate::view::ViewNode> {
+        if matches!(&node.kind, crate::view::ViewKind::VirtualList { .. }) {
+            return Some(node);
+        }
+        node.children.iter().find_map(find_virtual_list)
+    }
+    let list = find_virtual_list(&tree.root).expect("VirtualList lowered");
+    let crate::view::ViewKind::VirtualList { total_count, .. } = &list.kind else {
+        panic!("expected VirtualList");
+    };
+    assert_eq!(*total_count, 0);
+
+    // After the host pushes a window, the next build carries the real rows.
+    runtime
+        .set_virtual_list_window(
+            "layers",
+            0,
+            1,
+            vec![crate::lang::Value::Record(
+                [
+                    ("id".to_owned(), crate::lang::Value::Int(1)),
+                    (
+                        "name".to_owned(),
+                        crate::lang::Value::String("Layer 1".to_owned()),
+                    ),
+                ]
+                .into_iter()
+                .collect(),
+            )],
+        )
+        .expect("window pushes");
+    let tree = runtime
+        .view_tree()
+        .expect("tree re-builds after window push");
+    let list = find_virtual_list(&tree.root).expect("VirtualList lowered after push");
+    let crate::view::ViewKind::VirtualList { total_count, .. } = &list.kind else {
+        panic!("expected VirtualList");
+    };
+    assert_eq!(*total_count, 1);
+}
+
+#[test]
+fn lazy_list_binding_declaration_rejects_non_list_record_types() {
+    let source = r#"
+app BadLazy {
+  window { title: "Bad" size: 400, 240 min_size: 320, 180 }
+  bind flag: Bool = lazy;
+  view { Text("probe") }
+}
+"#;
+    let error = compile("bad_lazy_bool.ame", source).expect_err("lazy non-List binding must fail");
+    assert!(
+        error.to_string().contains("lazy") || error.to_string().contains("parse"),
+        "diagnostic must point at the lazy declaration, got: {error}"
+    );
+}
+
+#[test]
 fn virtual_list_lazy_flag_requires_a_host_pushed_window() {
     let source = r#"
 app LazyRows {

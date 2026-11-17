@@ -17,6 +17,12 @@ pub(crate) trait StateLookup {
     /// Records a non-fatal lowering diagnostic for the host to inspect
     /// (e.g. via `AmeRuntime::take_lowering_notes`). Default no-op.
     fn note(&self, _message: &str) {}
+    /// True when `.ame` declared the binding with `= lazy`; the host wires
+    /// windowed slices into the runtime so lowering can proceed with an
+    /// empty placeholder list instead of erroring.
+    fn is_lazy_binding(&self, _name: &str) -> bool {
+        false
+    }
     /// Returns the last known-good effective option id previously remembered
     /// for this binding (lowering writes it via `remember_select`).
     fn last_valid_select(&self, _binding: &str) -> Option<String> {
@@ -137,6 +143,7 @@ pub(crate) struct RuntimeLookup<'a> {
     pub(crate) reads: RefCell<HashSet<String>>,
     pub(crate) notes: &'a RefCell<Vec<String>>,
     pub(crate) last_valid_select_ids: &'a RefCell<HashMap<String, String>>,
+    pub(crate) lazy_bindings: &'a HashSet<String>,
 }
 
 impl<'a> RuntimeLookup<'a> {
@@ -170,6 +177,9 @@ impl<'a> RuntimeLookup<'a> {
 impl StateLookup for RuntimeLookup<'_> {
     fn note(&self, message: &str) {
         self.notes.borrow_mut().push(message.to_owned());
+    }
+    fn is_lazy_binding(&self, name: &str) -> bool {
+        self.lazy_bindings.contains(name)
     }
     fn last_valid_select(&self, binding: &str) -> Option<String> {
         self.last_valid_select_ids.borrow().get(binding).cloned()
@@ -806,6 +816,9 @@ impl StateLookup for ScopedState<'_, '_> {
 
     fn note(&self, message: &str) {
         self.parent.note(message);
+    }
+    fn is_lazy_binding(&self, name: &str) -> bool {
+        self.parent.is_lazy_binding(name)
     }
 
     fn last_valid_select(&self, binding: &str) -> Option<String> {

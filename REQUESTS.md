@@ -1934,3 +1934,10 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ **Adapter tree_version=77 統一**: Go/Java/Kotlin/JS/Swift テストヘルパで v76 残っていたものを v77 に修正（Swift AmeHostTestHelper 75→77）。
 - ✅ **ドキュメント**: `docs/motion.md` 一般則を追加 + README Animation section。
 - Linux CI で各 commit push ごとに `CHECK OK`/`EXAMPLES OK`/`PYTHON TEST OK`/`UNIT TEST OK` を確認済み（`ce9314a1` → `0aa96e8` → `bbf8873` → `28a08eb` → `a9bcf63` → `9275ecd` → `a264652` → `3ab3a70` → `009de47` → `27cdc0c` → `4a1eb92`、全て緑）。
+
+## 2026-11-18 追加：.ame lazy list declaration
+
+- ✅ `.ame` gains `bind layers: List<LayerRow> = lazy;` for host-owned lazily-staged collections. Records bound this way initialize as an empty list; `VirtualList(..., lazy: true)` and `HorizontalVirtualList(..., lazy: true)` lower on the empty placeholder instead of rejecting the build when no window has been pushed yet. `= lazy` is only valid for `List<Record>` typed bindings; scalars and other types reject the declaration. The host can still stage an empty window first if it prefers.
+- ✅ Example shipped at `examples/lazy_binding.ame`; `amec check` green.
+- Tests: `lazy_list_binding_declaration_is_accepted_and_builds_empty_window`, `lazy_list_binding_declaration_rejects_non_list_record_types`.
+- Docs: `docs/ame-language.md` records the contract (=set of rules around placeholder, window pushing, type restriction).

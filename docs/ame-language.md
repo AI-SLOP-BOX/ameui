@@ -1164,7 +1164,14 @@ can opt into key bindings through `App::on_shortcut`.
   start through `AmeRuntime::set_virtual_list_window` (or `set_virtual_list_size`
   for a known total). A `lazy: true` list built before the host pushes its
   window fails lowering with a source-level diagnostic instead of silently
-  rendering an empty list.
+  rendering an empty list. For host-owned data that always rides on the lazy
+  path, declare the backing binding with `= lazy` so the app compiles and
+  boots before any window is staged: `bind layers: List<Layer> = lazy;`. The
+  binding's runtime value is an empty list until the host pushes its window,
+  and `VirtualList(..., lazy: true)` tolerates that state instead of erroring
+  on lowering. Only `List<Record>` supports the `lazy` declaration; scalars
+  and other types reject it. The host may attach the first window after
+  boot; "empty-placeholder" is the declared contract, not a fallback.
   Variable-height rows are available two ways. `VirtualList(items, item,
   key: id, height: 200, row_height: 40, overscan: 1, variable_height: true)`
   treats `row_height` as an estimate: rows measure their natural height, the

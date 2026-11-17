@@ -486,7 +486,17 @@ impl Parser {
             (None, None)
         };
         self.expect_symbol('=')?;
-        let mut value = if let Some(AmeType::Enum(enum_id)) = declared_type {
+        // Direct lazy declaration for host-owned lists:
+        //   bind layers: List<Layer> = lazy;
+        // The initial binding is an empty slice; the host pushes windows
+        // afterwards with AmeRuntime::set_virtual_list_window.
+        let lazy_initial = matches!(&self.current().kind, TokenKind::Ident(name) if name == "lazy")
+            && matches!(&declared_type, Some(AmeType::ListRecord));
+        let mut value = if lazy_initial {
+            self.advance();
+            self.lazy_bindings.insert(name.clone());
+            Value::List(Vec::new())
+        } else if let Some(AmeType::Enum(enum_id)) = declared_type {
             self.parse_enum_literal(enum_id)?
         } else {
             self.parse_literal()?
