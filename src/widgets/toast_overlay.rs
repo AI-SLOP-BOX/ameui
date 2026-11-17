@@ -390,21 +390,24 @@ impl WidgetRenderer {
             Wrap::None,
             Scroll::default(),
         );
-        let clear_x = panel_x + panel_width - 64.0;
-        let clear_text = "Clear all";
+        // Label and removal scope both follow the active tone filter.
+        let clear_text = clear_label_for_tone_filter(self.notification_tone_filter);
+        let (clear_text_w, _) = self.measure_text(&clear_text, 11.0);
+        let clear_w = (clear_text_w + 16.0).max(58.0);
+        let clear_x = panel_x + panel_width - clear_w - 6.0;
         self.draw_text_with_scroll(
             scene,
-            clear_text,
+            &clear_text,
             clear_x + 6.0,
             panel_y + 6.0,
-            58.0,
+            clear_w - 12.0,
             HEADER_HEIGHT,
             11.0,
             Color::from_rgb8(140, 160, 230),
             Wrap::None,
             Scroll::default(),
         );
-        self.notification_clear_all_bounds = Some([clear_x, panel_y, 58.0, HEADER_HEIGHT]);
+        self.notification_clear_all_bounds = Some([clear_x, panel_y, clear_w, HEADER_HEIGHT]);
         self.notification_panel_focusables
             .push(NotificationFocusItem::ClearAll);
         // "Read all" only paints when there is unread inbox content; dismissed
@@ -888,7 +891,7 @@ impl WidgetRenderer {
                 Some(NotificationPanelAction::ChipToggled)
             }
             NotificationFocusItem::ClearAll => {
-                self.notification_history.clear();
+                self.remove_notifications_matching_filter();
                 self.notification_panel_focus = None;
                 self.notification_center_open = false;
                 Some(NotificationPanelAction::Cleared)
@@ -932,6 +935,21 @@ impl WidgetRenderer {
             },
             None => None,
         }
+    }
+
+    /// Removes only the entries whose tone is included in the active filter,
+    /// matching the "clear shown" / "clear {tone}" button label.
+    fn remove_notifications_matching_filter(&mut self) {
+        let mask = self.notification_tone_filter;
+        self.notification_history.retain(|entry| {
+            let bit = match entry.tone {
+                crate::notification::ToastTone::Info => 0b0001,
+                crate::notification::ToastTone::Success => 0b0010,
+                crate::notification::ToastTone::Warning => 0b0100,
+                crate::notification::ToastTone::Error => 0b1000,
+            };
+            mask & bit == 0
+        });
     }
 
     /// Whether the notification center panel is open.
@@ -1027,7 +1045,7 @@ impl WidgetRenderer {
             .as_ref()
             .is_some_and(contains)
         {
-            self.notification_history.clear();
+            self.remove_notifications_matching_filter();
             self.notification_center_open = false;
             self.notification_panel_focus = None;
             return true;
@@ -1061,5 +1079,22 @@ impl WidgetRenderer {
             return true;
         }
         false
+    }
+}
+
+/// Label for the notification-center clear button, scoped to the active
+/// tone-filter bitmask. Single-tone filters get a named button; mixed
+/// non-`All` filters read "Clear shown"; the unfiltered `All` mask keeps
+/// the long-standing "Clear all".
+fn clear_label_for_tone_filter(filter: u8) -> String {
+    if filter == 0b1111 {
+        return "Clear all".to_owned();
+    }
+    match filter {
+        0b0001 => "Clear Info".to_owned(),
+        0b0010 => "Clear Success".to_owned(),
+        0b0100 => "Clear Warning".to_owned(),
+        0b1000 => "Clear Error".to_owned(),
+        _ => "Clear shown".to_owned(),
     }
 }

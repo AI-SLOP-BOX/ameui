@@ -1898,3 +1898,9 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `docs/motion.md` を追加: 何が animate できるか (opacity/scale/frame size/split ratio/layout_motion/exit_retention)、spring(N) vs spring_physics(stiffness, damping, mass_milli) の使い分け、keyframes 書式、stagger は delay_ms で実現すること、reduced_motion の collapse 意味、exit retention (220 ms ghost)、haptics hooks (Tap/Selection/Step/Commit/Warning/Error)、animated image bounded decode、参考 .ame examples 群を一覧。
 - ✅ README に `## Animation primitives` セクションを追加し `docs/motion.md` へリンク。
 - 正直な残件: `.ame` grammar 側に Haptics 宣言キーワード自体は未提供 (haptics は host 連携のため意図的に Rust host contract 側)。BiDi編集の選択・折返し境界は引き続き未着手。Command Palette のスコープ絞り込み・アクション結果プレビューも残件。
+
+## 2026-11-17 追加：NotificationCenter — filter-scoped clear
+
+- ✅ The inbox "Clear" button is now filter-scoped: with `0b1111` (`All`) active it behaves exactly as before (drains the whole inbox); with a single tone toggled on it reads `Clear Info`/`Clear Success`/`Clear Warning`/`Clear Error` and drains only entries of that tone; with mixed masks it reads `Clear shown` and drains only the visible set. The keyboard-focused path (`notification_panel_activate_focused` → `ClearAll`) follows the same scoping, matching the click path.
+- ✅ The button bounds are measured from the actual label width so single-tone labels only reserve what they need (the fixed 58px was wide enough for "Clear all" but not for "Clear Warning").
+- Tests: `notification_center_clear_all_respects_the_active_tone_filter` (filter to Error-only, scoped clear empties only Error rows, Info/Success rows stay), `notification_clear_all_without_filter_removes_everything`.

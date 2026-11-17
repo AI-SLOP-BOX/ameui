@@ -4684,6 +4684,171 @@ fn notification_center_retry_button_returns_action_id() {
 }
 
 #[test]
+fn notification_center_clear_all_respects_the_active_tone_filter() {
+    let tree = View::Text("hi".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 300,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+
+    renderer.show_global_toast(
+        "info row".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Info,
+        crate::notification::ToastPriority::Normal,
+        None,
+        None,
+    );
+    renderer.show_global_toast(
+        "success row".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Success,
+        crate::notification::ToastPriority::Normal,
+        None,
+        None,
+    );
+    renderer.show_global_toast(
+        "error row".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Error,
+        crate::notification::ToastPriority::Normal,
+        None,
+        None,
+    );
+    renderer.notification_center_open = true;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("initial draw succeeds");
+    assert_eq!(renderer.notification_history.len(), 3);
+
+    // Turn Info/Success/Warning off so only Error rows can be shown.
+    for mask in [0b0001_u8, 0b0010, 0b0100] {
+        let chip = renderer
+            .notification_chip_bounds
+            .iter()
+            .find(|(_, m)| *m == mask)
+            .map(|(bounds, _)| *bounds)
+            .expect("chip exists");
+        let [cx, cy, cw, ch] = chip;
+        assert!(
+            renderer.notification_center_consume_click(
+                f64::from(cx + cw * 0.5),
+                f64::from(cy + ch * 0.5),
+            )
+        );
+        renderer
+            .draw(
+                &mut Scene::new(),
+                &tree,
+                viewport,
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("redraw succeeds");
+    }
+    assert_eq!(
+        renderer.notification_dismiss_bounds.len(),
+        1,
+        "only the error row is visible under the Info+Success+Warning-off filter"
+    );
+    assert_eq!(
+        renderer.notification_tone_filter(),
+        0b1000,
+        "error-only filter mask"
+    );
+
+    // The scoped clear button removes only the visible (error) row.
+    let [cx, cy, cw, ch] = renderer
+        .notification_clear_all_bounds
+        .expect("clear bounds set while panel is open");
+    assert!(
+        renderer
+            .notification_center_consume_click(f64::from(cx + cw * 0.5), f64::from(cy + ch * 0.5),)
+    );
+    assert_eq!(
+        renderer.notification_history.len(),
+        2,
+        "scoped clear removes error entries only, keeping info/success entries"
+    );
+    assert!(
+        renderer
+            .notification_history
+            .iter()
+            .all(|entry| entry.tone != crate::notification::ToastTone::Error),
+        "no Error entries remain after the scoped clear"
+    );
+}
+
+#[test]
+fn notification_clear_all_without_filter_removes_everything() {
+    let tree = View::Text("hi".to_owned())
+        .build()
+        .expect("tree builds")
+        .tree;
+    let viewport = crate::app::Viewport {
+        width: 400,
+        height: 300,
+    };
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let base = std::time::Instant::now();
+    renderer.set_animation_time_override(Some(base));
+
+    renderer.show_global_toast(
+        "a".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Info,
+        crate::notification::ToastPriority::Normal,
+        None,
+        None,
+    );
+    renderer.show_global_toast(
+        "b".to_owned(),
+        std::time::Duration::from_millis(10_000),
+        crate::notification::ToastTone::Error,
+        crate::notification::ToastPriority::Normal,
+        None,
+        None,
+    );
+    renderer.notification_center_open = true;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("draw succeeds");
+    let [cx, cy, cw, ch] = renderer
+        .notification_clear_all_bounds
+        .expect("clear bounds set");
+    assert!(
+        renderer
+            .notification_center_consume_click(f64::from(cx + cw * 0.5), f64::from(cy + ch * 0.5),)
+    );
+    assert!(renderer.notification_history.is_empty());
+}
+
+#[test]
 fn notification_center_filter_chips_toggle_tones() {
     let tree = View::Text("hi".to_owned())
         .build()
