@@ -1941,3 +1941,9 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Example shipped at `examples/lazy_binding.ame`; `amec check` green.
 - Tests: `lazy_list_binding_declaration_is_accepted_and_builds_empty_window`, `lazy_list_binding_declaration_rejects_non_list_record_types`.
 - Docs: `docs/ame-language.md` records the contract (=set of rules around placeholder, window pushing, type restriction).
+
+## 2026-11-18 追加：.ame lazy list binding — 着地確認（CI 緑 `1e5854a0`）
+
+- ✅ `bind layers: List<LayerRow> = lazy;` shipped. `VirtualList(..., lazy: true)` no longer errors on lowering before the host pushes a window when the binding is declared `lazy`; the binding initializes empty and the host pushes slices later with `set_virtual_list_window`/`set_virtual_list_size`. `lazy` is restricted to `List<Record>` — scalars/Lists-of-non-records reject with diagnostic.
+- ✅ `.ame` examples freeze gate (`scripts/check_examples.sh`) now also runs `cargo test --examples`; `ce9314a1` CI green (`cargo test --examples passed`).
+- 言及迂回なし: `.ame` lazy binding 挙動のビルド条件は `VirtualList`/`HorizontalVirtualList` lowering の `lazy` フラグ側にあり、`is_lazy_binding` thrower 経路でのみ回避。host push が無いままに実行描画を試みると単に行が描画されない（空プレースホルダ表示）。
