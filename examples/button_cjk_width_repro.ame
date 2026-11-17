@@ -1,0 +1,21 @@
+// REQ-378 repro: CJK button labels must not measure wider than the paint
+// path renders them. Measured with `amec measure`; button text stays
+// visually centered with even horizontal padding.
+app ButtonCjkWidthRepro {
+  theme dark;
+  window {
+    title: "Repro"
+    size: 480, 240
+    min_size: 320, 180
+  }
+  action open_item;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Button("編集を再開  →", action: open_item, tone: secondary, size: small)
+        Button("すべて表示  →", action: open_item, tone: secondary, size: small)
+      }
+    }
+  }
+}

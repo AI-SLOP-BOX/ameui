@@ -255,7 +255,19 @@ impl WidgetRenderer {
         let height = (font_size * 1.35).max(layout.height());
         let intrinsic_width = if font_family.is_some() {
             width.max(1.0)
+        } else if width > 1.0 {
+            // Parley resolved the label against DEFAULT_UI_FONT_FAMILY, so
+            // its measured width is authoritative for the paint path too
+            // (which shapes the same family). Trusting it keeps Button
+            // boxes from outgrowing their labels — the old per-glyph
+            // conservative floor padded CJK labels by 20-30px, which left a
+            // one-sided gap on the trailing edge while the label was kept
+            // at `x + horizontal_padding / 2.0` (REQ-378).
+            width
         } else {
+            // Parley produced no measurable width (the default family was
+            // unresolvable in this host). Fall back to the per-glyph floor
+            // so buttons still fit their labels instead of clipping them.
             let conservative_width = text
                 .chars()
                 .map(|ch| {
@@ -268,7 +280,7 @@ impl WidgetRenderer {
                     }
                 })
                 .sum::<f32>();
-            width.max(conservative_width).max(1.0)
+            conservative_width.max(1.0)
         };
         // Layout measures intrinsic widths with parley, but the raster paint
         // path (cosmic-text/swash) shapes the same font a couple of percent

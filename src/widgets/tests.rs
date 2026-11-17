@@ -5871,3 +5871,32 @@ fn layout_motion_tween_shares_frame_tween_cadence_when_both_run() {
     assert_eq!(tween.duration, std::time::Duration::from_millis(380));
     assert_eq!(tween.easing, crate::view::Easing::Linear);
 }
+#[test]
+fn cjk_button_labels_measure_like_parley_not_the_per_glyph_floor() {
+    let mut renderer = WidgetRenderer::new();
+    // Matches the `size: small` Button font (body_font_size * 0.75). The
+    // previous per-glyph conservative floor measured these labels at
+    // ~79.8px, which left a visibly larger trailing gap on the right for
+    // CJK content — REQ-378.
+    let size = 10.5;
+    for (text, _expected) in [("編集を再開  →", 74.1_f32), ("すべて表示  →", 73.2_f32)]
+    {
+        let (width, _) = renderer.measure_text(text, size);
+        let legacy_floor: f32 = text
+            .chars()
+            .map(|ch| {
+                if ch.is_ascii() {
+                    size * 0.65
+                } else if (ch as u32) >= 0x1100 {
+                    size * 1.05
+                } else {
+                    size
+                }
+            })
+            .sum();
+        assert!(
+            width < legacy_floor,
+            "CJK label {text:?} must measure like Parley (< {legacy_floor}px), got {width}px — REQ-378 regression"
+        );
+    }
+}
