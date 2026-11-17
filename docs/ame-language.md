@@ -1296,6 +1296,7 @@ can opt into key bindings through `App::on_shortcut`.
   input and button as ordinary focusable controls. `SettingsCard("Preferences")`
   supplies a themed card with a title, 16px inset, and 12px content spacing.
   `UnitPicker(value, unit, min: 0.0, max: 10.0, value_action: ..., unit_action: ...)`
+  treats unmatched initial unit bindings the same way `Select` treats them: falls back to the remembered effective option id (or the first declared option) and records a non-fatal diagnostic (`AmeRuntime::take_lowering_notes()`); unit bindings passed by the host go through the regular strict validation instead.
   combines a numeric drag field with a unit Select; declare its available units
   with `Option("id", "label")` entries in the body. The numeric and unit changes
   remain separate typed actions. `ValueSlider(memory_gb, min: 0.0, max: 16.0, unit: "GB", precision: 1)`

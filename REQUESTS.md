@@ -1947,3 +1947,8 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `bind layers: List<LayerRow> = lazy;` shipped. `VirtualList(..., lazy: true)` no longer errors on lowering before the host pushes a window when the binding is declared `lazy`; the binding initializes empty and the host pushes slices later with `set_virtual_list_window`/`set_virtual_list_size`. `lazy` is restricted to `List<Record>` — scalars/Lists-of-non-records reject with diagnostic.
 - ✅ `.ame` examples freeze gate (`scripts/check_examples.sh`) now also runs `cargo test --examples`; `ce9314a1` CI green (`cargo test --examples passed`).
 - 言及迂回なし: `.ame` lazy binding 挙動のビルド条件は `VirtualList`/`HorizontalVirtualList` lowering の `lazy` フラグ側にあり、`is_lazy_binding` thrower 経路でのみ回避。host push が無いままに実行描画を試みると単に行が描画されない（空プレースホルダ表示）。
+
+## 2026-11-18 追加：UnitPicker — same fallback as Select
+
+- ✅ `.ame` `UnitPicker` lowering falls back to the remembered effective unit selection (or the first declared option) when the initial `unit_binding` value matches no option ID or unique label — it no longer aborts the whole view tree (same black-window mode as mismatched Select). Records a non-fatal diagnostic in `lowering_notes`; `AmeRuntime::take_lowering_notes()` drains them (same contract as Select). Host-set bindings go through the strict validation path (`select_option_ids`) unchanged.
+- Tests: `unit_picker_with_unmatched_initial_unit_falls_back_to_first_option_and_notes`.

@@ -1386,6 +1386,49 @@ app RegionPicker {
 }
 
 #[test]
+fn unit_picker_with_unmatched_initial_unit_falls_back_to_first_option_and_notes() {
+    let source = r#"
+app ScalePicker {
+  window { title: "Scale" size: 640, 480 min_size: 400, 300 }
+  bind scale: Float = 1.0;
+  bind scale_unit: String = "furlongs";
+  action scale_changed;
+  action scale_unit_changed;
+  view {
+    UnitPicker(scale, scale_unit, min: 0.25, max: 4.0, value_action: scale_changed, unit_action: scale_unit_changed) {
+      Option("x", "×")
+      Option("percent", "%")
+    }
+  }
+}
+"#;
+    let runtime = compile("scale_picker_fallback.ame", source)
+        .expect("unmatched initial unit must still compile");
+    let tree = runtime
+        .view_tree()
+        .expect("unmatched initial UnitPicker value must still lower the view tree");
+    fn find_select(node: &crate::view::ViewNode) -> Option<&crate::view::ViewNode> {
+        if matches!(&node.kind, crate::view::ViewKind::Select { .. }) {
+            return Some(node);
+        }
+        node.children.iter().find_map(find_select)
+    }
+    let select = find_select(&tree.root).expect("unit picker lowered with fallback");
+    let crate::view::ViewKind::Select { selected, .. } = &select.kind else {
+        panic!("expected Select node");
+    };
+    assert_eq!(selected, "x", "first option id must be the fallback");
+    let notes = runtime.take_lowering_notes();
+    assert!(
+        notes
+            .iter()
+            .any(|note| note.contains("furlongs") && note.contains("fell back")),
+        "fallback diagnostic must be drainable from the runtime; got {notes:?}"
+    );
+    assert!(runtime.take_lowering_notes().is_empty());
+}
+
+#[test]
 fn select_binding_rejects_values_without_a_matching_option() {
     let source = r#"
 app RegionPicker {

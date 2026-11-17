@@ -158,6 +158,10 @@ pub(super) fn lower_pickers(
                     ))
                 })
                 .collect::<Result<Vec<_>, String>>()?;
+            // Same fallback as `.ame` Select: an unmatched unit binding value
+            // must not abort the whole view build. Remember the last good
+            // option id per binding; on mismatch, fall back to it (or the
+            // first declared option) and record a non-fatal diagnostic note.
             let selected_id = if options.iter().any(|option| option.id == *selected) {
                 selected.clone()
             } else {
@@ -168,13 +172,44 @@ pub(super) fn lower_pickers(
                 match matches.as_slice() {
                     [option] => option.id.clone(),
                     [] => {
-                        return Err(format!(
-                            "UnitPicker unit `{selected}` is not an option ID or label"
-                        ));
+                        match states
+                            .last_valid_select(unit_binding)
+                            .or_else(|| options.first().map(|option| option.id.clone()))
+                        {
+                            Some(fallback) => {
+                                states.note(&format!(
+                                    "UnitPicker unit binding `{unit_binding}` value `{selected}` matches no option id or label; fell back to `{fallback}`"
+                                ));
+                                fallback
+                            }
+                            None => {
+                                return Err(format!(
+                                    "UnitPicker binding `{unit_binding}` has no options and no remembered selection"
+                                ));
+                            }
+                        }
                     }
-                    _ => return Err(format!("UnitPicker label `{selected}` is ambiguous")),
+                    _ => {
+                        match states
+                            .last_valid_select(unit_binding)
+                            .or_else(|| options.first().map(|option| option.id.clone()))
+                        {
+                            Some(fallback) => {
+                                states.note(&format!(
+                                    "UnitPicker unit binding `{unit_binding}` value `{selected}` is ambiguous as a label; fell back to `{fallback}`"
+                                ));
+                                fallback
+                            }
+                            None => {
+                                return Err(format!(
+                                    "UnitPicker unit binding `{unit_binding}` is ambiguous as a label and no options remain"
+                                ));
+                            }
+                        }
+                    }
                 }
             };
+            states.remember_select(unit_binding, &selected_id);
             View::Stack {
                 axis: StackAxis::Horizontal,
                 spacing: 8,
