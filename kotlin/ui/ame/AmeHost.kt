@@ -1,6 +1,6 @@
 /*
  * Ame host SDK for Kotlin. Mirrors java/ui/ame/AmeHost.java exactly:
- * same JSON Lines protocol (v9), same shared ViewTree version (72), the same
+ * same JSON Lines protocol (v9), same shared ViewTree version (77), the same
  * handshake, the same binding/asset validation contract. No dependencies.
  */
 package ui.ame
