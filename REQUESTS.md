@@ -1915,3 +1915,10 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `menu::click_curve_preset(x, y) -> Option<(ViewId, String)>` records the point replacement into the editor's stored bounds and returns the canonical JSON; `event_pointer` dispatches it from the same `CurveEditor` chain as `click_curve_canvas` (drag → preset → canvas-insert).
 - ✅ Preset pills are hit only when the pointer lands inside the pill rect and its clip is satisfied, so they do not shadow the plot insertion area.
 - Tests: existing `curve_editor_drag_moves_points_and_canvas_click_inserts` updated for the preset-row reduced plot height; new `curve_editor_preset_row_paints_and_applies_easing_presets` (row order, Ease Out applies, JSON round-trip, Emphasized deceleration ordering, editor bounds mutated in place).
+
+## 2026-11-17 追加：Command Palette — scope filter via ID prefix
+
+- ✅ `palette_filter` accepts an optional `scope:` prefix on the query (`file: open`, `git:`, etc.). When the prefix before the first `:` is all-lowercase `[a-z0-9_-]` and at least one command id starts with `{scope}.`, the result set is restricted to that scope and the remaining term filters/ranks as usual (`"git: open"` shows `git.open_graph` etc.); bare `file:` shows the whole scope. Unrecognized or empty prefixes fall back to ordinary matching so nothing breaks.
+- Zero schema/change cost: the scope is part of the palette query, no wire bump, no new keyword. Node-scoped query state is unchanged.
+- Tests: `command_palette_filter_scopes_by_command_id_prefix` — range of cases: named scope match, ranked term inside scope, fallback when prefix matches nothing, fallback for malformed prefixes, hint is respected inside scopes.
+- Documented in `docs/ame-language.md` Command Palette entry.

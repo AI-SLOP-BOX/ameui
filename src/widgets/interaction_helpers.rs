@@ -1,5 +1,36 @@
 use super::*;
 
+/// Splits a query like `git: commit` into `("git", "commit")` when the text
+/// before the first colon looks like a command-id scope (lowercase ascii
+/// identifier) and at least one command id in the palette uses that scope
+/// (`git.commit`). Returns `(None, query)` otherwise so unrecognized prefixes
+/// like `todo:` fall back to ordinary substring matching.
+fn split_palette_scope<'a>(
+    query: &'a str,
+    commands: &[crate::view::CommandEntry],
+) -> (Option<&'a str>, &'a str) {
+    let Some((scope, term)) = query.split_once(':') else {
+        return (None, query);
+    };
+    let scope = scope.trim();
+    if scope.is_empty()
+        || !scope
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
+    {
+        return (None, query);
+    }
+    let prefix = format!("{scope}.");
+    if commands
+        .iter()
+        .any(|command| command.id.starts_with(&prefix))
+    {
+        (Some(scope), term.trim())
+    } else {
+        (None, query)
+    }
+}
+
 pub(crate) fn palette_filter(
     commands: &[crate::view::CommandEntry],
     query: &str,
@@ -21,9 +52,17 @@ pub(crate) fn palette_filter(
         ranked.extend(rest);
         return ranked;
     }
+    let (scope, filter_query) = split_palette_scope(&query, commands);
+    let scope_prefix = scope.map(|scope| format!("{scope}."));
+    let in_scope = |index: &usize| match &scope_prefix {
+        Some(prefix) => commands[*index].id.starts_with(prefix.as_str()),
+        None => true,
+    };
+    let query = filter_query.to_owned();
     let mut scored: Vec<(f64, usize)> = commands
         .iter()
         .enumerate()
+        .filter(|(index, _)| in_scope(index))
         .filter_map(|(index, command)| {
             let label = command.label.to_lowercase();
             let score = if let Some(position) = label.find(&query) {

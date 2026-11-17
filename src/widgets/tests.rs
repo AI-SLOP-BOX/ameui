@@ -2661,6 +2661,61 @@ fn command_palette_filter_ranks_prefixes_then_subsequences() {
 }
 
 #[test]
+fn command_palette_filter_scopes_by_command_id_prefix() {
+    use crate::view::CommandEntry;
+    let commands = [
+        CommandEntry::new("file.new", "New File"),
+        CommandEntry::new("file.save", "Save"),
+        CommandEntry::new("git.commit", "Commit"),
+        CommandEntry::new("git.open_graph", "Open Graph"),
+        CommandEntry::new("edit.paste", "Paste"),
+        CommandEntry::new("plain", "Plain Command"),
+    ];
+    // `scope:` keeps only commands whose id carries that single-token scope.
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "file: ", &[]),
+        vec![0, 1]
+    );
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "git: ", &[]),
+        vec![2, 3]
+    );
+    // The term after the colon is still ranked inside the scope.
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "git: open", &[]),
+        vec![3]
+    );
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "file: save", &[]),
+        vec![1]
+    );
+    // A prefix that matches nothing falls back to ordinary substring matching
+    // on the whole query, so `todo:` is not silently swallowed.
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "zz: ", &[]),
+        Vec::<usize>::new()
+    );
+    // A prefix with an unsupported shape falls back to ordinary matching too.
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "fi: new", &[]),
+        Vec::<usize>::new()
+    );
+    assert_eq!(
+        crate::widgets::palette_filter(&commands, "file:new", &[]),
+        vec![0]
+    );
+    // Hints and subsequences still apply inside a scope.
+    let scoped = [
+        CommandEntry::new("git.open", "Open Graph").with_hint("Ctrl+G"),
+        CommandEntry::new("other.thing", "Open Other").with_hint("G"),
+    ];
+    assert_eq!(
+        crate::widgets::palette_filter(&scoped, "git: G", &[]),
+        vec![0]
+    );
+}
+
+#[test]
 fn command_palette_filter_empty_query_prefers_recent_commands() {
     use crate::view::CommandEntry;
     let commands = [

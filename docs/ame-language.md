@@ -702,6 +702,16 @@ can opt into key bindings through `App::on_shortcut`.
   the empty-query prompt; commands accept
   1–1024 entries with unique IDs (1–256 characters), labels (1–1024
   characters), and optional right-aligned hints (1–256 characters).
+  Scopes are derived from the command ID prefix: typing
+  `file: open` restricts the list to commands whose IDs start with
+  `file.` (for example `file.new`, `file.open`, `file.save`) and ranks
+  the rest of the query inside that scope; the bare `file:` lists the
+  whole scope. `⌘K git:` shows every `git.*` command. The scope
+  convention treats the prefix before the first `.` as a value; queries
+  like `file: open` work with zero new schema or keyword plumbing — the
+  scope is simply part of the palette query string. Scopes keep the
+  keyboard-first show-hide pattern Kagari needs for its global command
+  palette.
   Standard file I/O turns a picked path into contents and back:
 
   ```ame
