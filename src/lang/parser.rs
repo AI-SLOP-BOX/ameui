@@ -108,6 +108,8 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "VirtualList",
     "Wrap",
     "ZStack",
+    "DockSpace",
+    "DockPanel",
 ];
 
 pub(crate) fn reserved_widget_name(name: &str) -> bool {

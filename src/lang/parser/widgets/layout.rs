@@ -2,6 +2,14 @@
 
 use super::*;
 
+fn valid_panel_id(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+}
+
 impl Parser {
     pub(super) fn parse_layout_widget(
         &mut self,
@@ -151,6 +159,49 @@ impl Parser {
                             .pop()
                             .ok_or_else(|| self.error_here("missing Positioned child"))?,
                     ),
+                })
+            }
+            "DockSpace" => {
+                self.expect_symbol('(')?;
+                self.expect_keyword("layout")?;
+                self.expect_symbol(':')?;
+                let binding = self.take_ident("dock space layout binding")?;
+                let action = if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("action")?;
+                    self.expect_symbol(':')?;
+                    Some(self.take_ident("dock space action")?)
+                } else {
+                    None
+                };
+                self.expect_symbol(')')?;
+                let children = self.parse_widget_block_children()?;
+                if children.is_empty() {
+                    return Err(self.error_here("DockSpace must contain at least one DockPanel"));
+                }
+                Ok(Widget::DockSpace {
+                    binding,
+                    action,
+                    children,
+                })
+            }
+            "DockPanel" => {
+                self.expect_symbol('(')?;
+                let id = self.take_ident("dock panel id")?;
+                if !valid_panel_id(&id) {
+                    return Err(self.error_here("DockPanel id must be 1-64 chars of [A-Za-z0-9_-]"));
+                }
+                self.expect_symbol(',')?;
+                let title = self.take_string("dock panel title")?;
+                if title.is_empty() || title.chars().count() > 128 {
+                    return Err(self.error_here("DockPanel title must be 1-128 characters"));
+                }
+                self.expect_symbol(')')?;
+                let child = self.parse_widget_block()?;
+                Ok(Widget::DockPanel {
+                    id,
+                    title,
+                    child: Box::new(child),
                 })
             }
             "SplitPane" => {

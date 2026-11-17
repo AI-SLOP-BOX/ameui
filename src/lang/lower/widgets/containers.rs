@@ -91,6 +91,65 @@ pub(super) fn lower_containers(
                 second: Box::new(lower_widget(second, states, components, component_stack)?),
             }
         }
+        Widget::DockSpace {
+            binding,
+            action,
+            children,
+        } => {
+            // The layout lives in a host-owned `String` binding as a serialized
+            // DockLayout JSON document. Mirror the DockWorkspace flow:
+            // de-serialize, validate, lower each panel child, then build the
+            // declarative action-view so the host can apply layout changes
+            // through the on-change action.
+            let action = action.as_deref().unwrap_or("dock_changed");
+            let Some(Value::String(layout_str)) = states.get(binding) else {
+                return Err(format!(
+                    "DockSpace layout `{binding}` must be a String (a serialized docking::DockLayout JSON document)"
+                ));
+            };
+            let layout: crate::docking::DockLayout = serde_json::from_str(layout_str.as_str())
+                .map_err(|error| {
+                    format!(
+                        "DockSpace layout `{binding}` is not a valid DockLayout document: {error}"
+                    )
+                })?;
+            layout
+                .validate()
+                .map_err(|error| format!("DockSpace layout `{binding}` is invalid: {error}"))?;
+            let mut panels = std::collections::HashMap::new();
+            for child in children {
+                match child {
+                    Widget::DockPanel { id, title, child } => {
+                        let lowered = lower_widget(child, states, components, component_stack)?;
+                        panels.insert(
+                            id.clone(),
+                            crate::docking::DockPanel::new(title.clone(), lowered),
+                        );
+                    }
+                    other => {
+                        return Err(format!(
+                            "DockSpace only accepts DockPanel children; got {other:?}"
+                        ));
+                    }
+                }
+            }
+            // The serialized layout must only reference panels that were declared
+            // both in source and in the layout JSON; mismatch is a hard error so
+            // stale layouts fail loudly at load time, not later in the window pump.
+            for panel_id in layout.panel_ids() {
+                if !panels.contains_key(&panel_id) {
+                    let missing = panel_id.clone();
+                    let declared = panels.keys().cloned().collect::<Vec<_>>();
+                    return Err(format!(
+                        "DockSpace layout references panel `{missing}` but the source only declares panels {declared:?}"
+                    ));
+                }
+            }
+            return layout
+                .to_action_view(panels, binding, action)
+                .map(Some)
+                .map_err(|error| format!("DockSpace view build failed: {error}"));
+        }
         Widget::MultiSplit {
             axis,
             action,

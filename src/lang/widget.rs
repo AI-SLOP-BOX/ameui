@@ -768,4 +768,20 @@ pub(crate) enum Widget {
         lazy: bool,
         body: Box<Widget>,
     },
+    DockSpace {
+        #[allow(dead_code)]
+        binding: String,
+        #[allow(dead_code)]
+        action: Option<String>,
+        #[allow(dead_code)]
+        children: Vec<Widget>,
+    },
+    DockPanel {
+        #[allow(dead_code)]
+        id: String,
+        #[allow(dead_code)]
+        title: String,
+        #[allow(dead_code)]
+        child: Box<Widget>,
+    },
 }

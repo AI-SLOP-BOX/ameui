@@ -1,0 +1,37 @@
+// Persistent dock workspace: tabs, split panes, detach-to-floating.
+// The layout is stored in a `String` binding written by the host (or by
+// `.ame` via `action`) as a serialized `docking::DockLayout` JSON document;
+// the runtime deserializes it at lowering time and renders the same view
+// every layout change exercises.
+app DockSpaceDemo {
+  theme dark;
+  window {
+    title: "Ame Dock Space"
+    size: 1280, 800
+    min_size: 720, 480
+  }
+
+  bind workspace_layout: String = "{\"root\":{\"type\":\"split\",\"id\":\"root\",\"axis\":\"horizontal\",\"ratio\":0.72,\"first\":{\"type\":\"tabs\",\"id\":\"main\",\"panels\":[\"scene\"],\"active\":\"scene\"},\"second\":{\"type\":\"tabs\",\"id\":\"side\",\"panels\":[\"inspector\"],\"active\":\"inspector\"}}}";
+  action docking_changed;
+
+  view {
+    DockSpace(layout: workspace_layout, action: docking_changed) {
+      DockPanel(scene, "Scene") {
+        Padding(20) {
+          VStack(spacing: 8) {
+            Text("Scene").accent()
+            Caption("Drag the tab to split or float this panel; close emptied panes.")
+          }
+        }
+      }
+      DockPanel(inspector, "Inspector") {
+        Padding(20) {
+          VStack(spacing: 8) {
+            Title("Inspector")
+            Caption("DockSpace round-trips its layout through the `String` binding.")
+          }
+        }
+      }
+    }
+  }
+}
