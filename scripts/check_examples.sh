@@ -8,6 +8,7 @@ cd "$(dirname "$0")/.."
 
 if [ -n "$AMEC" ]; then
     amec_cmd="$AMEC"
+    amec_path="$AMEC"
 else
     # Build once, then reuse the cached binary for every example. On hosts
     # without network access (for example a headless sandbox) fall back to
@@ -15,9 +16,11 @@ else
     if cargo build --locked --offline --bin amec >/dev/null 2>&1; then
         cargo build --locked --offline --bin amec
         amec_cmd="cargo run --locked --offline --bin amec"
+        amec_path="target/debug/amec"
     elif cargo build --locked --bin amec >/dev/null 2>&1; then
         cargo build --locked --bin amec
         amec_cmd="cargo run --locked --bin amec"
+        amec_path="target/debug/amec"
     else
         echo "check_examples.sh: could not build amec; set AMEC=/path/to/amec" >&2
         exit 1
@@ -38,6 +41,33 @@ if [ "$failed" -ne 0 ]; then
     exit 1
 fi
 echo "All stand-alone examples pass amec check"
+
+# Headless measure is stricter than amec check: it catches lazy-host contract
+# issues, invalid RelativeFrame fractions, and widget combinations the checker
+# cannot diagnose statically. Lazy virtual lists require a host-pushed window
+# before their tree can be built, so skip them; everything else must measure
+# cleanly or CI is red.
+measure_failed=0
+for file in examples/*.ame; do
+    grep -qE '^app ' "$file" || continue
+    if grep -qE '(lazy: *true)' "$file"; then
+        # LazyVirtualList / HorizontalVirtualList rely on a host-pushed
+        # window; measure cannot run without the host, so skip.
+        continue
+    fi
+    out="$($amec_path measure "$file" 2>&1)"
+    if [ -z "$out" ] || ! printf '%s' "$out" | python3 -c 'import json, sys; d = json.load(sys.stdin); assert isinstance(d, dict)' 2>/dev/null; then
+        echo "amec measure failed: $file" >&2
+        printf '%s\n' "$out" >&2
+        measure_failed=$((measure_failed + 1))
+    fi
+done
+if [ "$measure_failed" -ne 0 ]; then
+    echo "$measure_failed example(s) failed amec measure"
+    exit 1
+fi
+echo "All stand-alone examples pass amec measure"
+
 # Rust examples are not referenced by lib tests, so they can silently break
 # unless this script builds them too.
 cargo check --locked --examples >/dev/null 2>&1 || { echo "cargo check --examples failed"; exit 1; }
