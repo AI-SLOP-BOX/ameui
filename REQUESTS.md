@@ -143,8 +143,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   基本形を実装: `CurveEditor(curve_json, action: curve_changed)` / `CurveEditorView`。
   正規化 0..=1 ドメインの制御点ドラッグ（内点は隣接間に制限、端点は x 固定）、空クリックで
   補間点挿入、Catmull-Rom スプライン描画、編集ごとに正準 JSON `[[x, y], ...]` を
-  `ActionKind::CurveChange` で通知し binding へ往復。ベジェハンドルの個別編集・ズーム・
-  easing プリセットは残件。
+  `ActionKind::CurveChange` で通知し binding へ往復。easing プリセットは `a264652`/`9275ecd` で着地（`CurvePreset`: Linear/Ease In/Ease Out/Ease In-Out/Emphasized、33 サンプル、ドラッグと同じ `CurveChange` action に放送）。ベジェハンドルの個別編集・ズームは残件。
 - **Viewport 上の直接操作セット**: hit test、snap ガイド、bezier pen、トリミング用ハンドルなど。画像/ドキュメント編集など横展開にそのまま使える。
 - ✅ **Color / Font / Gradient Picker**: 汎用ピッカー三つ。設定面のスラ往復を減らし、一般的な設定 UI として使える構成で。
   ColorPicker（HSV ドラッグ）は既存。FontPicker（実行時ファミリー列挙＋書体プレビュー、
@@ -175,7 +174,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 - **リッチテキスト / Markdown アウトライナー**: 埋め込みカード、見出し折りたたみ、テーブル、斜線コマンド、検索置換、undo/redo。ノートアプリや仕様書共有でもそのまま使える。
 - **タイムアウトークン / バッジ / Toast 通知センター**: 複数アプリで要る進行表示と優先度付き通知。DAW のエクスポート進捗、VFX のレンダーキュー、office の同期ステータスに同じ設計が刺さる。
-- **Command Palette の拡張: コンテキスト予測 / 最近使用 / fuzzy スコア表示**: 上記 P1 の Command Palette を、履歴・スコープ絞り込み・アクション結果プレビューまで含めて育てる。基本形（fuzzy 絞り込み＋キーボード操作＋hint 表示）は実装済み。最近使用履歴も実装済み（Enter/行クリックで node-scope に記録、空クエリは履歴優先ランキング）。スコープ・プレビューは残件。
+- **Command Palette の拡張: コンテキスト予測 / 最近使用 / fuzzy スコア表示**: 上記 P1 の Command Palette を、履歴・スコープ絞り込み・アクション結果プレビューまで含めて育てる。基本形（fuzzy 絞り込み＋キーボード操作＋hint 表示）は実装済み。最近使用履歴も実装済み（Enter/行クリックで node-scope に記録、空クエリは履歴優先ランキング）。スコープ絞り込みは `3ab3a707` で着地（`file: open` ・`git:` 型のプレフィックス、`a-z0-9_-` の none-prefix のみ候補化、未知プレフィックスは通常マッチにフォールバック。Wire スキーマ変更なし、ノードスコープの query 状態も不変）。アクション結果プレビューは残件。
 - **差分 Viewer (Diff)**: ファイル/テキスト/プロパティの side-by-side・unified 差分、単語単位ハイライト。コードレビュー・設定差分・履歴比較の汎用用途。
 
 ### P2
@@ -210,7 +209,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - **プラグイン/拡張スロット**: カスタムドロワー、ウィジェット拡張、設定ページ拡張。Kagari 専用でなくてカスタム可な構造として。
 - **マルチウィンドウ/ポップアウト**: タブの tear-off、別窓ピンマネキン、ディープリンク・ファイル紐づけ。GIS や医療の複数モニタでも効く。
 - **設定プロファイル同期 / 権限ロール**: ユーザーごとのレイアウト保存、役割による出し分け。共有 workstation でも使える。
-- **アニメーション一貫仕様**: ✅ spring physics（`spring(damping)`、400 超でオーバーシュートする減衰ばね、duration 端で厳密に target に収束）と ✅ stagger（`delay_ms` + `examples/stagger.ame`）は 2026-11-13 に実装済み。reduced-motion 配慮と触覚フィードバックの hooks は未着手。UI モーションの一般則も README で言及していない。
+- **アニメーション一貫仕様**: ✅ spring physics（`spring(damping)`、400 超でオーバーシュートする減衰ばね、duration 端で厳密に target に収束）と ✅ stagger（`delay_ms` + `examples/stagger.ame`）は 2026-11-13 に実装済み。reduced-motion 配慮は 2026-11-14 までに `set_reduced_motion` と各アニメーション sample path（`widgets::tests::reduced_motion_collapses_all_sample_paths_to_their_targets` 等で担保）と hover.rs、testing.rs での `.ui_reduced_motion` → runtime `accessibility { reduced_motion: true }` 経路まで着地・自動配線済み。触覚フィードバックの hooks は REQ-249 (2026-11-16) で着地（`ame_ui::haptics::{HapticKind, HapticEvent, HapticSink}`、`set_haptic_sink`/`take_pending_haptics`、Tab/Selection/Step/Commit 系分類とテスト pinned）。UI モーションの一般則は `docs/motion.md`（docs のモーションジェネラル・リファレンス）にまとめ、README からもリンク済み。
 - **デバッグ HUD の一般化**: FPS / メモリ / pane 別 CPU、レイアウト inspector を公式機能に。すでにある `amec preview --metrics --inspect` を拡張する形で。
 - **i18n 深掘り**: RTL レイアウト方向、複数・時差・数値フォーマット、フォントフォールバック宣言。医療/行政/GIS でもすぐ要る区分。
 
@@ -1084,8 +1083,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ テスト: `notification_center_filter_chips_toggle_tones`（Info チップで1行に、All で2行に戻る）、
   `close_notification_center_returns_open_state_and_closes`、harness 統合テスト
   `harness_opens_notification_center_via_pill_click`（toast を発火→ pill クリック→パネルが開き inbox に1件）。
-- 正直なスコープ: チップはトーン単位のみ。検索/ソート（priority 順、新しい順、キーワード絞り込み）、
-  "Dismiss all" のトーンごと対応、キーボードフォーカスは未実装。
+- 正直なスコープ: チップはトーン単位のみ。検索/ソート（priority 順、新しい順、キーワード絞り込み）は残件。Dismiss all のトーンごと対応は `28a08eb2` で着地（クリアボタンは表示中フィルタのスコープで削除: All=全削除 / 単一トーン=そのトーンのみ / 混合=表示中のみ。label は実測幅、キーボード経路も同じスコープ）。キーボードフォーカスは実装済み（`notification_panel_focus`／`notification_panel_move`／`notification_panel_activate_focused` とテスト済み）。
 
 ## 2026-11-15 追加：Global / saved search — framework primitive Phase 1
 
