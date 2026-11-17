@@ -43,7 +43,7 @@ app ResponsiveShell {
               Text("Toggle the sidebar to watch sibling reflow.")
             }
           }
-          .relative_frame(height: 360, min_height: 180, max_height: 420)
+          .frame(height: 360)
         }
         .padding(24)
         .grow(1)
