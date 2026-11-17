@@ -1952,3 +1952,16 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 - ✅ `.ame` `UnitPicker` lowering falls back to the remembered effective unit selection (or the first declared option) when the initial `unit_binding` value matches no option ID or unique label — it no longer aborts the whole view tree (same black-window mode as mismatched Select). Records a non-fatal diagnostic in `lowering_notes`; `AmeRuntime::take_lowering_notes()` drains them (same contract as Select). Host-set bindings go through the strict validation path (`select_option_ids`) unchanged.
 - Tests: `unit_picker_with_unmatched_initial_unit_falls_back_to_first_option_and_notes`.
+
+## 2026-11-18 追加：第二セッション収束地図（examples CI gate が古材検出）
+
+- ✅ Examples CI freeze ゲートが examples の unit tests を Linux CI でも走らせるようになった（`scripts/check_examples.sh` に `cargo test --locked --examples`）。これによって examples bitrot が 2 件捕捉された: `examples/json_host.rs` の v76 fixture が CURRENT_VERSION=77 に更新される前のまま静かに失敗（修正済）、および `examples/branch_virtual_list_repro.ame` の `branch_virtual_list_then_and_else_ranges_resolve_to_distinct_ids` が `.ame` example で pin していることを確認。
+- ✅ Examples examples の静的切断: `examples/responsive_shell.ame` の `.relative_frame(height: 360)` 誤用を修正。examples freeze gate はデフォルトおよび 400x240 narrow viewport で `amec measure` の `overflow_assertions_passed`/`paint_clip_assertions_passed` を両方確認する。
+- ✅ Table 列・取っ手が *transform-aware* になった: `ToggleColumnResizeBounds`/`drag_border_node` が parent `.scale()` 下で正しくヒットを受ける。REQ-358 follow-through 5 として着地。
+- ✅ examples freeze gate が例えば `canvas` を全 `lazy: true` examples（`lazy_binding.ame`/`lazy_virtual_list.ame`/`lazy_horizontal_virtual_list.ame`）を measure から **スキップ**するようになった（host-pushed window 未だ来ていない段階でのビルド防止）。
+- ✅ `Select` fallback: binding の初期値がどの option ID/unique label とも一致しない場合に view tree を落とす代わりに remembered 最終有効 ID へフォールバック + `runtime notes` に記録。テスト pinned。
+- ✅ `.ame` `lazy` 宣言（`bind layers: List<Layer> = lazy;`): ホスト owned 大規模 collections. `.ame` 実行前に上書き可能。
+- ✅ `.ame` examples: 140+ .ame examples + 40+ Rust examples → README.md 追加例えば例を参照例。
+- ✅ Command Palette スコープ prefix filter（wire schema 変更なし）: `file: open`, `git: commit` など ID prefix でフィルタ。コンテキスト残し。
+- ✅ CurveEditor easing preset row: Linear/Ease In/Ease Out/Ease In-Out/Emphasized.
+- Linux CI 全緑: `ce9314a1`（examples CI gate）・`7080a9bb`（REQ-374）・`bbf88738`（Select）・`a9bcf634`（motion docs）・`9275ecd`（CurveEditor presets）・`ad903e1`（examples README index, ad90aaa6 として push）・`ae563dd0`（docs sync）・`3ab3a707`(Palette scope）・`009de472`（v77 adapters）・`1e5854a0`（.ame lazy binding）・`1ca1921a`（UnitPicker）・`ad90aaa6`（examples README index — the index was ideally READMEs own generated list. next message will report the full close-out).
