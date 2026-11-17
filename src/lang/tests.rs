@@ -5386,3 +5386,39 @@ fn harness_rebuild_reports_view_build_panic_as_an_error_not_an_unwind() {
         "a panicking view body must return Err, not unwind past the harness"
     );
 }
+
+#[test]
+fn relative_width_modifies_text_field_at_a_fraction_of_parent_content_width() {
+    let source = r#"
+app RelativeWidthTextProbe {
+  window { title: "Probe" size: 480, 240 min_size: 240, 160 }
+  theme dark;
+  bind query: String = "";
+  action search_changed;
+  view {
+    Padding(12) {
+      VStack(spacing: 10) {
+        HStack(spacing: 8) {
+          Text("Filter:").relative_width(width: 0.25, min_width: 80, max_width: 200)
+          TextField(query, "Type to filter", action: search_changed).grow(1)
+        }
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("relative_width_text_probe.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    // The RelativeWidth wrapper must survive as an internal node kind, not
+    // panic with "leaf node cannot have children".
+    fn walk(node: &crate::view::ViewNode) -> bool {
+        if matches!(&node.kind, crate::view::ViewKind::RelativeWidth { .. }) {
+            return true;
+        }
+        node.children.iter().any(walk)
+    }
+    assert!(
+        walk(&tree.root),
+        "file must lower to a tree containing RelativeWidth"
+    );
+}

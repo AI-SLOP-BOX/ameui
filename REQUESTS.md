@@ -1643,6 +1643,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 設計判断が必要な4件（DockLayout DSL / Undo DSL 露出 / fluid reflow / incremental re-lowering）は上記いずれにも含まれず、USER の設計指示待ちです。
 
+## 2026-11-17 追加：v69 リグレッション — `ViewKind::RelativeWidth` が container 扱いされていなかった
+
+- **`ViewKind::RelativeWidth` が ViewTree validator の container 判定リストに抜けており、`Text("x").relative_width(...)` のような入れ子を含む View が `leaf node cannot have children` で拒否される不具合を修正** — `.ame` `examples/relative_width.ame` と `examples/textfield_sizing.ame` が `amec measure` / `amec check` で壊れていた。`src/view/validate.rs` の `(true, Some(1))` bucket に `RelativeWidth { .. }` を追加。
+- 回帰ピン `lang::tests::relative_width_modifies_text_field_at_a_fraction_of_parent_content_width` を追加。lib 567 pass。
+- Linux CI green を確認する。
+
 ## 2026-11-17 追加：A-7（AI-SLOP-Family 指摘） — binding エラー診断が宣言位置を報告するように
 
 - **binding エラーが常に `1:1` ではなく、宣言位置 `binding_spans` の実座標を返すようになった** — `AmeRuntime::binding_location(name)` helper を追加し、`set_binding` / `import/export_list_binding` / `export_list_binding('unknown binding' 他) / `runtime_app::execute` の host binding 拒否診断 / `validate_virtual_list_keys` の key 不正診断が宣言位置を報告するようになった。

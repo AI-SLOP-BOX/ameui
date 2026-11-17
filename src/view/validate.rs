@@ -167,6 +167,7 @@ impl ViewTree {
                 ViewKind::TableColumnTrack { .. } => (true, Some(1)),
                 ViewKind::Frame { .. }
                 | ViewKind::RelativeFrame { .. }
+                | ViewKind::RelativeWidth { .. }
                 | ViewKind::Positioned { .. }
                 | ViewKind::Aligned { .. }
                 | ViewKind::MaxWidth { .. }
