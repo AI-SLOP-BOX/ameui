@@ -1739,6 +1739,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `lang::tests::horizontal_virtual_list_lazy_window_reorder_lowers_in_pushed_order` — ホストが並び替え済み window を再 push すると（[4003,4001,4002] → sorted [4001,4002,4003])、lower 結果が push した順に追随することを pin（filter/reorder regression）。
 - REQ-354/355 tail: 残るは実機大量データ目視と、`HorizontalVirtualList` `lazy: true` の pull range provider および windowed re-insert 時の実速度測定のみ（100k 規模はAmeUI 単体では確認済み）。
 
+## 2026-11-17 追加：REQ-246/378 — CI green check (Linux push e3bc2931, 568 tests)
+
+- ✅ **REQ-246 phase B** (`51943e9`): `.ame` DockSpace host-action dispatch round trip — `docking::parse_host_action_id` splits the wire token; `docking::apply_host_action` clones it into typed `DockAction` (activate/close/open/resize/drop); `AmeRuntime` recognizes the prefix, applies the action to the layout held in the `String` binding, re-serializes, writes back, re-invalidates. Example `examples/dock_space.ame` carries a Library panel; `dock_space_ame_example_lowers_and_includes_dock_buttons` and `dock_space_ame_activate_round_trip_through_action_dispatch` pin lowering + end-to-end dispatch.
+- ✅ **examples freeze gate** (`51943e9` — check_examples.sh fix): the script resolves the freshly built binary path via `cargo metadata` (not the hard-coded `target/debug/amec`, which broke on Mac hosts that redirect cargo's target dir to /tmp) and invokes it directly instead of `cargo run` per example.
+- ✅ **REQ-378** (`064489d`): CJK Button labels measure via Parley like the paint path, not the per-glyph conservative floor. `Button("編集を再開  →")` now measures ~74px instead of ~79.8px, so allocation and paint agree and horizontal padding is symmetric. New example `examples/button_cjk_width_repro.ame`; test `cjk_button_labels_measure_like_parley_not_the_per_glyph_floor`.
+- ✅ Linux CI for push `e3bc2931`: 568 lib tests green, `amec measure` (default + 400x240) green, cargo check --examples green.
+
 ## 2026-11-17 追加：REQ-247 — Undo budget DSL (size cap + byte budget)
 
 - ✅ `.ame` `undo { limit: 50; byte_budget: 1048576; }` app-level declaration opts the runtime's `UndoHistory` into an entry cap and a retained-snapshot byte budget (undo + redo + open transaction). Both fields are optional with sensible defaults (100 entries, unbounded bytes). Wired end-to-end: parser (`app_config.rs` `undo` block + `take_u64` reader) → `UndoSpec` → `UndoHistory::with_memory_budget` for `Vec<(String, Value)>` snapshots using a recursive heap-size estimator.
