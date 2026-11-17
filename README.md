@@ -68,6 +68,20 @@ changing widget systems. See
 Desktop interaction defaults and the framework/app responsibility split are in
 [docs/desktop-interaction.md](docs/desktop-interaction.md).
 
+## Animation primitives
+
+Every animation in Ame is one of three mechanisms: property tweens (opacity,
+scale, frame size, split ratios), keyframed overrides on those tweens, or
+`layout_motion` positional interpolation for reorders. Springs come in two
+flavors — `spring(N)`, normalized to land exactly at `.animate(duration_ms:)`'s
+deadline, and `spring_physics(stiffness, damping, mass_milli)`, which carries
+position and velocity across mid-flight retargets. Stagger siblings with
+`delay_ms`; collapsed under `accessibility { reduced_motion: true }`. Exit
+presence is retained for 220 ms with `exit_retention: true`. Haptics are
+host-side hooks and only fire on user-confirmed actions — see
+[docs/motion.md](docs/motion.md) for the full rule set, reduced-motion semantics,
+and haptic event contracts.
+
 ## Run
 
 ```sh
