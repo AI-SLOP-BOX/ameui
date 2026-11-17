@@ -147,6 +147,18 @@ impl Default for AccessibilityAdaptation {
     }
 }
 
+/// Options for the automatic `.ame` `undoable bind` history.
+///
+/// `limit` caps the number of recorded steps; `byte_budget` caps the estimated
+/// sum of retained snapshot bytes (undo + redo + open transaction). When both
+/// are set, whichever bound trips first evicts the oldest entries. Omitted
+/// fields keep the compiled-in defaults (100 steps, unbounded bytes).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct UndoSpec {
+    pub limit: Option<usize>,
+    pub byte_budget: Option<usize>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum MaterialKind {

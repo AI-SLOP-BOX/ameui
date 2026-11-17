@@ -5501,3 +5501,50 @@ fn dock_space_ame_activate_round_trip_through_action_dispatch() {
     let side = find_panels(&parsed["root"], "side").expect("side tab group present");
     assert_eq!(side["active"], "library");
 }
+
+#[test]
+fn undo_config_block_controls_limit_and_byte_budget() {
+    let source = r#"
+app UndoBudgetProbe {
+  window { title: "P" size: 400, 240 min_size: 200, 160 }
+  undo { byte_budget: 4096; limit: 1; }
+  undoable bind notes: String = "start";
+  action add_a { notes = "a"; }
+  action add_b { notes = "b"; }
+  action undo;
+  view { Text("probe") }
+}"#;
+    let mut runtime = compile("undo_budget_probe.ame", source).expect("compiles");
+    assert_eq!(
+        runtime.undoable_log.memory_budget_bytes(),
+        Some(4096),
+        "byte_budget must be wired into UndoHistory"
+    );
+    runtime
+        .invoke_action_with_context("add_a", None, None, crate::event::KeyModifiers::default())
+        .expect("a dispatches");
+    runtime
+        .invoke_action_with_context("add_b", None, None, crate::event::KeyModifiers::default())
+        .expect("b dispatches");
+    assert_eq!(
+        runtime.undoable_log.undo_len(),
+        1,
+        "undo limit 1 must keep only the newest snapshot"
+    );
+}
+
+#[test]
+fn undo_config_block_rejects_unknown_options() {
+    let source = r#"
+app UndoBudgetProbe {
+  window { title: "P" size: 400, 240 min_size: 200, 160 }
+  undo { snapshot: 4096; }
+  undoable bind notes: String = "start";
+  view { Text("probe") }
+}"#;
+    let error = compile("undo_budget_probe.ame", source).expect_err("unknown option must fail");
+    assert!(
+        error.to_string().contains("unknown undo option"),
+        "expected diagnostic about unknown option, got {error}"
+    );
+}

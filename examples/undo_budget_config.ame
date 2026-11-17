@@ -1,0 +1,23 @@
+// REQ-247 follow-through: opt the runtime's UndoHistory into an entry cap and
+// a retained-snapshot byte budget from plain .ame syntax.
+// The default (no `undo { }` block) keeps 100 entries and unbounded bytes;
+// the block below limits history to 32 entries and ~1 MiB of retained snapshot
+// bytes (undo + redo + open transaction).
+app UndoBudgetDemo {
+  window { title: "Undo Budget" size: 480, 320 min_size: 400, 240 }
+  theme dark;
+
+  undo { limit: 32; byte_budget: 1048576; }
+  undoable bind document: String = "hello";
+
+  action type_line { document = "hello world"; }
+  action undo;
+
+  view {
+    VStack(spacing: 12) {
+      Text(document)
+      Button("Type", action: type_line)
+      Button("Undo", action: undo)
+    }
+  }
+}

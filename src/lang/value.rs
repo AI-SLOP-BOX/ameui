@@ -69,6 +69,41 @@ pub(crate) fn map_value_path<'a>(
     })
 }
 
+/// Best-effort heap estimate of one `Value` in bytes for retention budgeting.
+/// The number is an upper heuristic, not an allocator-accurate accounting:
+/// enough to guide undo snapshot eviction without needing layout introspection.
+pub(crate) fn value_estimated_bytes(value: &Value) -> usize {
+    match value {
+        Value::Int(_) | Value::Float(_) | Value::Bool(_) => 16,
+        Value::String(text) => 24_usize.saturating_add(text.len()),
+        Value::Optional(Some(inner)) => 8_usize.saturating_add(value_estimated_bytes(inner)),
+        Value::Optional(None) => 8,
+        Value::List(items) => items
+            .iter()
+            .fold(24_usize.saturating_add(items.len() * 16), |acc, item| {
+                acc.saturating_add(value_estimated_bytes(item))
+            }),
+        Value::Record(fields) => fields.iter().fold(
+            24_usize.saturating_add(fields.len() * 16),
+            |acc, (key, value)| {
+                acc.saturating_add(key.len().saturating_add(value_estimated_bytes(value)))
+            },
+        ),
+    }
+}
+
+/// Estimated bytes of one undo snapshot (the bound to `undoable bind`ings).
+/// The slice-like argument type is required signature-wise: UndoHistory
+/// expects a plain `fn(&T) -> usize` over `T = Vec<(String, Value)>`.
+#[allow(clippy::ptr_arg)]
+pub(crate) fn undoable_snapshot_estimated_bytes(snapshot: &Vec<(String, Value)>) -> usize {
+    snapshot.iter().fold(64_usize, |acc, (name, value)| {
+        acc.saturating_add(name.len())
+            .saturating_add(value_estimated_bytes(value))
+            .saturating_add(32)
+    })
+}
+
 impl Value {
     pub(crate) fn type_name(&self) -> &'static str {
         match self {

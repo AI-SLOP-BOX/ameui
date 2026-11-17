@@ -3,6 +3,7 @@
 use super::*;
 
 pub(super) struct AppConfigContext<'a> {
+    pub(super) undo: &'a mut super::UndoSpec,
     pub(super) selection_models: &'a mut HashMap<String, super::SelectionModel>,
     pub(super) accessibility: &'a mut super::AccessibilityAdaptation,
     pub(super) materials: &'a mut HashMap<String, super::MaterialSpec>,
@@ -36,6 +37,7 @@ impl Parser {
         let native_menus = &mut *ctx.native_menus;
         let translations = &mut *ctx.translations;
         let translation_locale_binding = &mut *ctx.translation_locale_binding;
+        let undo = &mut *ctx.undo;
         let translation_fallback_locale = &mut *ctx.translation_fallback_locale;
 
         match declaration {
@@ -104,6 +106,30 @@ impl Parser {
                             }
                             other => return Err(self.error_here(format!("unknown accessibility option `{other}`; expected `high_contrast`, `reduced_motion`, `exit_retention`, `layout_motion`, or `focus_ring`"))),
                         }
+                    if self.at_symbol(';') {
+                        self.advance();
+                    }
+                }
+                self.expect_symbol('}')?;
+            }
+            "undo" => {
+                self.expect_symbol('{')?;
+                while !self.at_symbol('}') {
+                    let key = self.take_ident("undo option")?;
+                    self.expect_symbol(':')?;
+                    match key.as_str() {
+                        "limit" => {
+                            undo.limit = Some(self.take_u32("undo limit")? as usize);
+                        }
+                        "byte_budget" => {
+                            undo.byte_budget = Some(self.take_u64("undo byte_budget")? as usize);
+                        }
+                        other => {
+                            return Err(self.error_here(format!(
+                                "unknown undo option `{other}`; expected `limit` or `byte_budget`",
+                            )));
+                        }
+                    }
                     if self.at_symbol(';') {
                         self.advance();
                     }

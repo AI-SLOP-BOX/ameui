@@ -904,12 +904,19 @@ can opt into key bindings through `App::on_shortcut`.
   `examples/global_shortcuts.ame` shows the shortcut plumbing side of the contract.
   Built-in undo/redo intrinsics: `action undo;` and `action redo;` (both with no body) are wired to the runtime's own `UndoHistory`. A user action like `toggle_playback { undo: revert; playing = !playing; }` is recorded in history automatically and undoes cleanly via Primary+Z. Bodyless `undo`/`redo` dispatched through the intrinsic does NOT re-record itself — keeps the redo stack consistent after pop_undo/pop_redo. Example: `examples/global_shortcuts.ame`.
   Typed undoable bindings: `undoable bind name: Type = initial;` marks a binding
-  as part of the runtime's own `UndoHistory` (100 entry cap). Any action that
+  as part of the runtime's own `UndoHistory` (default: 100 entry cap). Any action that
   mutates a tracked binding atomically records a snapshot step in history — no
   `undo:`/`redo:` metadata or manual `record_history` calls needed. The
   `undo`/`redo` intrinsics priority-restore the undoable history; the existing
   action-name-based UndoHistory kicks in for non-undoable-tracked actions. See
   `lang::tests::undoable_bind_round_trips_through_intrinsic`.
+  Undo budget DSL: `undo { limit: 50; byte_budget: 1048576; }` opts the
+  runtime's `UndoHistory` into an entry cap and a retained-snapshot byte budget
+  (undo + redo + open transaction). Both are optional; omitting `limit` keeps the
+  default of 100 and omitting `byte_budget` leaves byte retention unbounded.
+  The byte estimator counts each snapshot's name bytes plus a recursive size
+  estimate of binding values. See `lang::tests::undo_config_block_controls_limit_and_byte_budget`
+  and `undo_config_block_rejects_unknown_options`.
   `Breadcrumb(action: navigate) { Item("Home", target: "home") Item("Acme") }` lowers to the
   shared accessible breadcrumb (`View::accessible` over an HStack): every item except the last
   becomes a small secondary ghost button dispatching `action` with the item's `target` as the

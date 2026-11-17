@@ -399,6 +399,7 @@ impl Parser {
         let mut actions = HashMap::new();
         let mut action_metadata: HashMap<String, super::ActionMetadata> = HashMap::new();
         let mut selection_models: HashMap<String, super::SelectionModel> = HashMap::new();
+        let mut undo_spec = super::UndoSpec::default();
         let mut accessibility = super::AccessibilityAdaptation::default();
         let mut materials: HashMap<String, super::MaterialSpec> = HashMap::new();
         let mut settings: HashMap<String, super::SettingSpec> = HashMap::new();
@@ -746,6 +747,7 @@ impl Parser {
                 }
                 _ => {
                     let mut config_ctx = app_config::AppConfigContext {
+                        undo: &mut undo_spec,
                         selection_models: &mut selection_models,
                         accessibility: &mut accessibility,
                         materials: &mut materials,
@@ -889,7 +891,16 @@ impl Parser {
                 )
             })
             .collect();
-        let undoable_log = crate::undo::UndoHistory::new(undoable_initial, 100);
+        let undo_limit = undo_spec.limit.unwrap_or(100);
+        let undoable_log = match undo_spec.byte_budget {
+            Some(budget) => crate::undo::UndoHistory::with_memory_budget(
+                undoable_initial,
+                undo_limit,
+                budget,
+                super::value::undoable_snapshot_estimated_bytes,
+            ),
+            None => crate::undo::UndoHistory::new(undoable_initial, undo_limit),
+        };
         Ok(AmeRuntime {
             undoable_bindings,
             undoable_log,

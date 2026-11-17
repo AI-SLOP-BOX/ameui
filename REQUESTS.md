@@ -1739,6 +1739,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `lang::tests::horizontal_virtual_list_lazy_window_reorder_lowers_in_pushed_order` — ホストが並び替え済み window を再 push すると（[4003,4001,4002] → sorted [4001,4002,4003])、lower 結果が push した順に追随することを pin（filter/reorder regression）。
 - REQ-354/355 tail: 残るは実機大量データ目視と、`HorizontalVirtualList` `lazy: true` の pull range provider および windowed re-insert 時の実速度測定のみ（100k 規模はAmeUI 単体では確認済み）。
 
+## 2026-11-17 追加：REQ-247 — Undo budget DSL (size cap + byte budget)
+
+- ✅ `.ame` `undo { limit: 50; byte_budget: 1048576; }` app-level declaration opts the runtime's `UndoHistory` into an entry cap and a retained-snapshot byte budget (undo + redo + open transaction). Both fields are optional with sensible defaults (100 entries, unbounded bytes). Wired end-to-end: parser (`app_config.rs` `undo` block + `take_u64` reader) → `UndoSpec` → `UndoHistory::with_memory_budget` for `Vec<(String, Value)>` snapshots using a recursive heap-size estimator.
+- ✅ New example `examples/undo_budget_config.ame` demonstrates the contract; `amec check` + narrow-viewport measure both pass.
+- Tests: `lang::tests::undo_config_block_controls_limit_and_byte_budget` (byte_budget wired into history + limit enforcement via `undo_len`), `undo_config_block_rejects_unknown_options`, `undoable_snapshot_estimated_bytes` clippy-silenced with `#[allow(clippy::ptr_arg)]` because `UndoHistory::with_memory_budget` demands `fn(&T) -> usize` over `T = Vec<(String, Value)>`.
+- Doc: `docs/ame-language.md` Undo section updated with the new declaration and pointer to tests.
+- Note: honest scope — `byte_budget` covers retained undo/redo snapshots only; live current value is intentionally excluded. The `undo` block has no effect on the action-name-based command history (that path still uses default 100-entry UndoHistory); a host that wants byte-bound command history needs a manual `UndoHistory::with_memory_budget`+`record_history`.
+
 ## 2026-11-17 追加：REQ-247 v3 follow-through — snapshot rollback + example todo
 
 - ✅ `restore_undoable_snapshot` is now all-or-nothing: if any binding fails to write mid-restore, every earlier binding written in the same batch is rolled back, and the undoable log is rewound so an incomplete undo is not presented as done.

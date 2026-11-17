@@ -33,6 +33,26 @@ impl Parser {
         }
     }
 
+    pub(super) fn take_u64(&mut self, label: &str) -> Result<u64, Diagnostic> {
+        match self.current().kind.clone() {
+            TokenKind::Int(value) if value >= 0 => {
+                self.advance();
+                Ok(value as u64)
+            }
+            TokenKind::Ident(name) => match self.constants.get(&name).cloned() {
+                Some(Value::Int(value)) if value >= 0 => {
+                    self.advance();
+                    Ok(value as u64)
+                }
+                Some(_) => Err(self.error_here(format!(
+                    "constant `{name}` is not a non-negative integer for {label}"
+                ))),
+                None => Err(self.error_here(format!("expected non-negative {label}"))),
+            },
+            _ => Err(self.error_here(format!("expected non-negative {label}"))),
+        }
+    }
+
     pub(super) fn take_i32(&mut self, label: &str) -> Result<i32, Diagnostic> {
         let negative = self.at_symbol('-');
         if negative {
