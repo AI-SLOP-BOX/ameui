@@ -68,6 +68,13 @@ impl<A: App> AmeApplication<A> {
                 } else if self.widgets.begin_curve_drag(*x, *y)
                     || self
                         .widgets
+                        .click_curve_preset(*x, *y)
+                        .is_some_and(|(id, json)| {
+                            self.notify_curve_change(id, json);
+                            true
+                        })
+                    || self
+                        .widgets
                         .click_curve_canvas(*x, *y)
                         .is_some_and(|(id, json)| {
                             self.notify_curve_change(id, json);

@@ -225,11 +225,8 @@ impl WidgetRenderer {
                     .size
                     .height
                     .max(crate::widgets::CURVE_EDITOR_MIN_HEIGHT);
-                let inset = 8.0_f32;
-                let plot_x = x + inset;
-                let plot_y = y + inset;
-                let plot_w = (width - inset * 2.0).max(1.0);
-                let plot_h = (height - inset * 2.0).max(1.0);
+                let (plot_x, plot_y, plot_w, plot_h) =
+                    crate::widgets::interaction_helpers::curve_plot_rect(x, y, width, height);
                 let to_px = |point: &crate::view::CurvePoint| {
                     (
                         f64::from(plot_x + plot_w * point.x),
@@ -323,6 +320,70 @@ impl WidgetRenderer {
                         None,
                         &handle,
                     );
+                }
+                // Easing preset row: flat pills along the bottom edge of the
+                // editor slot. Clicking a pill replaces the editor's points
+                // with the preset curve and emits them through the usual
+                // CurveChange action path.
+                let preset_row_y = y + height
+                    - crate::widgets::interaction_helpers::CURVE_EDITOR_PRESET_ROW_HEIGHT;
+                let preset_row_height =
+                    crate::widgets::interaction_helpers::CURVE_EDITOR_PRESET_ROW_HEIGHT;
+                let pill_y = preset_row_y + 3.0;
+                let pill_h = (preset_row_height - 6.0).max(10.0);
+                let gap = 4.0_f32;
+                let pill_count = crate::view::CurvePreset::ALL.len() as f32;
+                let pill_w = ((plot_w - gap * (pill_count - 1.0)) / pill_count).max(28.0);
+                let mut pill_x = plot_x;
+                for preset in crate::view::CurvePreset::ALL {
+                    let pill = RoundedRect::new(
+                        f64::from(pill_x),
+                        f64::from(pill_y),
+                        f64::from(pill_x + pill_w),
+                        f64::from(pill_y + pill_h),
+                        f64::from(pill_h * 0.5),
+                    );
+                    scene.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        theme.input_background,
+                        None,
+                        &pill,
+                    );
+                    scene.stroke(
+                        &vello::kurbo::Stroke::new(1.0),
+                        Affine::IDENTITY,
+                        theme.surface_border,
+                        None,
+                        &pill,
+                    );
+                    let label = preset.label();
+                    let (label_w, label_h) = self.measure_text(label, 8.5);
+                    self.draw_text_with_scroll(
+                        scene,
+                        label,
+                        pill_x + (pill_w - label_w) * 0.5,
+                        pill_y + (pill_h - label_h) * 0.5,
+                        pill_w,
+                        pill_h,
+                        8.5,
+                        theme.text,
+                        Wrap::None,
+                        Scroll::default(),
+                    );
+                    if !self.preserve_interaction_metadata {
+                        self.curve_preset_bounds.push(CurvePresetBounds {
+                            id: node.id,
+                            identity: node.identity.clone(),
+                            preset: *preset,
+                            x: pill_x,
+                            y: pill_y,
+                            width: pill_w,
+                            height: pill_h,
+                            clips: self.active_clips.clone(),
+                        });
+                    }
+                    pill_x += pill_w + gap;
                 }
                 if !self.preserve_interaction_metadata {
                     self.curve_editor_bounds.push(CurveEditorBounds {

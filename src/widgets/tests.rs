@@ -2970,6 +2970,111 @@ fn gradient_picker_drag_repositions_and_track_click_inserts() {
 }
 
 #[test]
+fn curve_editor_preset_row_paints_and_applies_easing_presets() {
+    let tree = View::CurveEditor(
+        crate::view::CurveEditorView::new([
+            crate::view::CurvePoint::new(0.0, 0.0),
+            crate::view::CurvePoint::new(1.0, 1.0),
+        ])
+        .action_id("curve_changed"),
+    )
+    .frame(Some(240), Some(160))
+    .build()
+    .expect("curve editor builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 320,
+                height: 240,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("curve editor draws");
+
+    // The preset row paints one button per easing preset.
+    let presets = renderer.curve_preset_bounds.clone();
+    assert_eq!(
+        presets
+            .iter()
+            .map(|preset| preset.preset)
+            .collect::<Vec<_>>(),
+        vec![
+            crate::view::CurvePreset::Linear,
+            crate::view::CurvePreset::EaseIn,
+            crate::view::CurvePreset::EaseOut,
+            crate::view::CurvePreset::EaseInOut,
+            crate::view::CurvePreset::Emphasized,
+        ],
+        "preset row order"
+    );
+
+    // Clicking Ease Out replaces the points with the ease-out curve and
+    // reports the new canonical JSON.
+    let ease_out = presets
+        .iter()
+        .find(|preset| preset.preset == crate::view::CurvePreset::EaseOut)
+        .expect("ease out pill exists");
+    let (_id, json) = renderer
+        .click_curve_preset(
+            f64::from(ease_out.x + ease_out.width * 0.5),
+            f64::from(ease_out.y + ease_out.height * 0.5),
+        )
+        .expect("ease-out preset click applies");
+    let points = crate::view::parse_curve_json(&json).expect("preset emits canonical JSON");
+    assert_eq!(
+        crate::view::format_curve_json(&points),
+        crate::view::format_curve_json(&crate::view::easing_preset_points(
+            crate::view::CurvePreset::EaseOut
+        )),
+        "ease-out points applied"
+    );
+    assert_eq!(points.first().expect("start").y, 0.0);
+    assert_eq!(points.last().expect("end").y, 1.0);
+
+    // Emphasized is a deceleration shape: fast early, flattening late.
+    let emphasized = presets
+        .iter()
+        .find(|preset| preset.preset == crate::view::CurvePreset::Emphasized)
+        .expect("emphasized pill exists");
+    let (_id, json) = renderer
+        .click_curve_preset(
+            f64::from(emphasized.x + emphasized.width * 0.5),
+            f64::from(emphasized.y + emphasized.height * 0.5),
+        )
+        .expect("emphasized preset click applies");
+    let emphasized_points =
+        crate::view::parse_curve_json(&json).expect("preset emits canonical JSON");
+    // Emphasized is a deceleration shape: always strictly above linear on
+    // the open interval, endpoints pinned like the other presets.
+    let emphasized_mid_y = emphasized_points[emphasized_points.len() / 4].y;
+    assert!(
+        emphasized_mid_y > 0.25,
+        "emphasized must lead linear at x ~= 0.25: {emphasized_mid_y}"
+    );
+    assert_eq!(emphasized_points.first().expect("start").y, 0.0);
+    assert_eq!(emphasized_points.last().expect("end").y, 1.0);
+
+    // Editor bounds are updated in place: next drag read sees the new points.
+    let editor = renderer
+        .curve_editor_bounds
+        .first()
+        .expect("editor bounds exist");
+    assert_eq!(
+        editor.points,
+        crate::view::easing_preset_points(crate::view::CurvePreset::Emphasized),
+        "editor state follows the applied preset"
+    );
+}
+
+#[test]
 fn curve_editor_drag_moves_points_and_canvas_click_inserts() {
     let tree = View::CurveEditor(
         crate::view::CurveEditorView::new([
@@ -3005,11 +3110,12 @@ fn curve_editor_drag_moves_points_and_canvas_click_inserts() {
         .expect("bounds");
     let (plot_x, plot_y, plot_w, plot_h) = {
         let inset = 8.0;
+        let plot_h = bounds.height - inset * 2.0 - crate::widgets::CURVE_EDITOR_PRESET_ROW_HEIGHT;
         (
             f64::from(bounds.x + inset),
             f64::from(bounds.y + inset),
             f64::from(bounds.width - inset * 2.0),
-            f64::from(bounds.height - inset * 2.0),
+            f64::from(plot_h),
         )
     };
     // Dragging the endpoint keeps its pinned x but moves y.

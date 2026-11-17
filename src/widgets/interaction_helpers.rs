@@ -97,12 +97,40 @@ pub(crate) const GRADIENT_PICKER_HEIGHT: f32 = 56.0;
 /// Curve editor default and minimum canvas heights in logical pixels.
 pub(crate) const CURVE_EDITOR_DEFAULT_HEIGHT: f32 = 160.0;
 pub(crate) const CURVE_EDITOR_MIN_HEIGHT: f32 = 96.0;
+pub(crate) const CURVE_EDITOR_PRESET_ROW_HEIGHT: f32 = 20.0;
+pub(crate) const CURVE_EDITOR_INSET: f32 = 8.0;
+
+/// Plot rectangle inside a curve editor slot, given the slot's painted
+/// bounds. Shared by the painter and the pointer interaction code so
+/// drag/hit geometry always matches what was painted.
+pub(crate) fn curve_plot_rect(x: f32, y: f32, width: f32, height: f32) -> (f32, f32, f32, f32) {
+    let inset = CURVE_EDITOR_INSET;
+    let plot_x = x + inset;
+    let plot_y = y + inset;
+    let plot_w = (width - inset * 2.0).max(1.0);
+    let plot_h = (height - inset * 2.0 - CURVE_EDITOR_PRESET_ROW_HEIGHT).max(1.0);
+    (plot_x, plot_y, plot_w, plot_h)
+}
+
 /// Interaction geometry for a curve editor slot.
 #[derive(Clone)]
 pub(crate) struct CurveEditorBounds {
     pub(crate) id: ViewId,
     pub(crate) identity: crate::view::NodePath,
     pub(crate) points: Vec<crate::view::CurvePoint>,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) clips: Vec<ClipBounds>,
+}
+/// Interaction geometry for one of the easing preset buttons painted at the
+/// bottom of a curve editor slot.
+#[derive(Clone)]
+pub(crate) struct CurvePresetBounds {
+    pub(crate) id: ViewId,
+    pub(crate) identity: crate::view::NodePath,
+    pub(crate) preset: crate::view::CurvePreset,
     pub(crate) x: f32,
     pub(crate) y: f32,
     pub(crate) width: f32,

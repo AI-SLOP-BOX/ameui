@@ -812,6 +812,9 @@ pub struct WidgetRenderer {
     /// The active gradient drag: the stop index being moved.
     active_gradient_drag: Option<(crate::view::NodePath, usize)>,
     curve_editor_bounds: Vec<CurveEditorBounds>,
+    /// The easing preset buttons painted at the bottom of each curve editor
+    /// slot. Hit-tested by `menu::click_curve_preset`.
+    curve_preset_bounds: Vec<CurvePresetBounds>,
     /// The active curve point drag: the point index being moved.
     active_curve_drag: Option<(crate::view::NodePath, usize)>,
     /// Cached font family names; invalidated when fonts are loaded.

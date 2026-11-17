@@ -309,6 +309,7 @@ impl WidgetRenderer {
             self.font_picker_bounds.clear();
             self.gradient_picker_bounds.clear();
             self.curve_editor_bounds.clear();
+            self.curve_preset_bounds.clear();
             self.selection_bounds.clear();
             self.table_cell_bounds.clear();
             self.table_column_resize_bounds.clear();

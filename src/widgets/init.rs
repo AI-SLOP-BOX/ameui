@@ -74,6 +74,7 @@ impl Default for WidgetRenderer {
             gradient_picker_bounds: Vec::new(),
             active_gradient_drag: None,
             curve_editor_bounds: Vec::new(),
+            curve_preset_bounds: Vec::new(),
             active_curve_drag: None,
             font_picker_cache: None,
             select_search_query: String::new(),

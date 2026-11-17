@@ -312,12 +312,42 @@ impl WidgetRenderer {
     }
 
     fn curve_plot(&self, bounds: &CurveEditorBounds) -> (f64, f64, f64, f64) {
-        let inset = 8.0;
-        let plot_x = f64::from(bounds.x + inset);
-        let plot_y = f64::from(bounds.y + inset);
-        let plot_w = f64::from((bounds.width - inset * 2.0).max(1.0));
-        let plot_h = f64::from((bounds.height - inset * 2.0).max(1.0));
-        (plot_x, plot_y, plot_w, plot_h)
+        let (x, y, w, h) = crate::widgets::interaction_helpers::curve_plot_rect(
+            bounds.x,
+            bounds.y,
+            bounds.width,
+            bounds.height,
+        );
+        (f64::from(x), f64::from(y), f64::from(w), f64::from(h))
+    }
+
+    /// Applies the named easing preset bound to the curve editor the pointer
+    /// landed on. Returns the node id and the preset's canonical JSON points
+    /// so the caller can emit the same `CurveChange` notification.
+    pub fn click_curve_preset(&mut self, x: f64, y: f64) -> Option<(ViewId, String)> {
+        let hit = self
+            .curve_preset_bounds
+            .iter()
+            .rev()
+            .find(|bounds| {
+                x >= f64::from(bounds.x)
+                    && x < f64::from(bounds.x + bounds.width)
+                    && y >= f64::from(bounds.y)
+                    && y < f64::from(bounds.y + bounds.height)
+                    && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+            })?
+            .clone();
+        let points = crate::view::easing_preset_points(hit.preset);
+        let json = crate::view::format_curve_json(&points);
+        if let Some(editor) = self
+            .curve_editor_bounds
+            .iter_mut()
+            .find(|editor| editor.identity == hit.identity)
+        {
+            editor.points = points;
+        }
+        self.invalidate_paint_cache();
+        Some((hit.id, json))
     }
 
     /// Starts a curve point drag when the pointer grabs a control point.

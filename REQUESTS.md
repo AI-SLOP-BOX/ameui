@@ -1905,6 +1905,9 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ The button bounds are measured from the actual label width so single-tone labels only reserve what they need (the fixed 58px was wide enough for "Clear all" but not for "Clear Warning").
 - Tests: `notification_center_clear_all_respects_the_active_tone_filter` (filter to Error-only, scoped clear empties only Error rows, Info/Success rows stay), `notification_clear_all_without_filter_removes_everything`.
 
+## 2026-11-17 追加：CurveEditor — easing プリセット行（実装追補）
+
+- NOTE: the previous commit `a264652` logged this entry but accidentally contained only this REQUESTS.md delta (mis-used `git add -u <pathspec>`). The implementation itself lands here in this commit. No behavior changed between the two commits.
 ## 2026-11-17 追加：CurveEditor — easing プリセット行
 
 - ✅ `ViewKind::CurveEditor` now paints an easing preset row at the bottom of the plot area: `Linear | Ease In | Ease Out | Ease In-Out | Emphasized`. Each pill replaces the editor's points with the preset's `easing_preset_points` (33 samples over `[0, 1]`, endpoints pinned) and emits the same `CurveChange` action id/JSON contract used by drags and canvas clicks — no new action kind needed; the host sees no distinction between a drag edit and a preset pick.

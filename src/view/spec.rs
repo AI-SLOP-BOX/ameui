@@ -590,6 +590,77 @@ impl CurvePoint {
     }
 }
 
+/// Easing preset one can apply to a [`CurveEditorView`] with one click. The
+/// preset row painted at the bottom of the editor exposes these buttons.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CurvePreset {
+    /// Flat line from (0, 0) to (1, 1).
+    Linear,
+    /// Cubic ease-in: `x^3`. Slow at the start, fast at the end.
+    EaseIn,
+    /// Cubic ease-out: `1 - (1 - x)^3`. Fast at the start, slow at the end.
+    EaseOut,
+    /// Cubic ease-in-out: `x < 0.5 ? 4 x^3 : 1 - (-2 x + 2)^3 / 2`.
+    EaseInOut,
+    /// Emphasized deceleration (Material-style): `1 - (1 - x)^1.6`.
+    Emphasized,
+}
+
+impl CurvePreset {
+    pub(crate) const ALL: &'static [CurvePreset] = &[
+        CurvePreset::Linear,
+        CurvePreset::EaseIn,
+        CurvePreset::EaseOut,
+        CurvePreset::EaseInOut,
+        CurvePreset::Emphasized,
+    ];
+
+    /// Short English label for the preset row button.
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            CurvePreset::Linear => "Linear",
+            CurvePreset::EaseIn => "Ease In",
+            CurvePreset::EaseOut => "Ease Out",
+            CurvePreset::EaseInOut => "Ease In-Out",
+            CurvePreset::Emphasized => "Emphasized",
+        }
+    }
+
+    /// How many sample points to bake into the canonical JSON. Catmull-Rom
+    /// smoothing makes a 33-sample polyline visually indistinguishable from
+    /// the underlying easing curve.
+    const SAMPLES: usize = 33;
+}
+
+/// Precomputed point list for an easing curve, sized to the editor's
+/// canonical-JSON format (33 samples over `[0, 1]`, y clamped to the valid
+/// domain by the parser when the host writes the value back).
+pub(crate) fn easing_preset_points(preset: CurvePreset) -> Vec<CurvePoint> {
+    let mut points = Vec::with_capacity(CurvePreset::SAMPLES);
+    for index in 0..CurvePreset::SAMPLES {
+        let x = index as f32 / (CurvePreset::SAMPLES - 1) as f32;
+        let y = match preset {
+            CurvePreset::Linear => x,
+            CurvePreset::EaseIn => x * x * x,
+            CurvePreset::EaseOut => {
+                let inv = 1.0_f32 - x;
+                1.0 - inv * inv * inv
+            }
+            CurvePreset::EaseInOut => {
+                if x < 0.5 {
+                    4.0 * x * x * x
+                } else {
+                    let t = -2.0_f32 * x + 2.0;
+                    1.0 - t * t * t / 2.0
+                }
+            }
+            CurvePreset::Emphasized => 1.0 - (1.0_f32 - x).powf(1.6),
+        };
+        points.push(CurvePoint::new(x, y));
+    }
+    points
+}
+
 /// A curve editor: draggable control points over a smooth spline in a
 /// normalized 0..=1 domain. Dragging moves a point (endpoints keep their
 /// x), clicking empty canvas inserts an interpolated point, and every edit
