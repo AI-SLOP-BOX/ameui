@@ -2186,3 +2186,11 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - **日本語入力の実機確認はできていない**（本環境に macOS IME 実キーボードは存在しない）。計測は harness レベルのルーティング証明まで。
   - preedit の inline 表示は palette は simplified（TextField のような位置カーソルモデルなし）。IME window アンカーの厳密制御は入っていない。
   - 検索可能 select（searchable_select）の preedit プレビューは append のみで inline 表示自体は出ない（既存の `select_search_append` の仕様どおり）。
+
+## 2026-11-18 追加：REQ-172 audit 完了記録 / orphan test suite 調査 / Mac ストレージ整理
+
+- ✅ **REQ-172（マルチファイル・モジュールインポート）は既に実装済みで、この残件表に記録が漏れていたとしてここに追記**: `src/lang/compile.rs` に `expand_ame_file` / `parse_import_line` / 深さ制限（256ファイル・32段・8 MiB）/ cycle・app ブロック・非 UTF-8 検出があり、回帰テスト `compile_file_expands_relative_component_imports`（module からの Component include が展開される）が常時 green。`docs/ame-language.md` の `### File imports` セクション、複数の実例（`examples/responsive_tokens.ame` / `proportional_layout.ame` / `motion_tokens.ame` が `breakpoints.ame` / `spacing.ame` / `theme.ame` を import）がある。実装・ドキュメントとも確定済みで、新規作業は不要。
+- ✅ **orphan test suite を発見・棚卸し**: `src/widgets/tests/{assets.rs, inspector.rs, rendering_controls.rs, text_edit.rs, layout.rs, layout/*.rs}` の約5,400行が、かつてのテスト分割リファクタの際に `#[path] mod` から外れ、**一度もコンパイルされていないまま** 残っていた。参照先は移転・削除された API（`view::RadioButton`, `TextEditorState` の `cursor_affinity` フィールド宣言、`text_field_cursor_position` 等）で、全数（278行×8ファイル+1121行+1105行+484行+142行）の機械的な生き返らせは不成立（レンダリング API が刷新されているため）。
+  - 唯一の例外: `rendering_controls.rs` は手直しで **4本の paint テスト（checkbox / switch checked / switch unchecked / select）を復活**させ、`#[path = "tests/rendering_controls.rs"] mod rendering_controls;` 配線済み。radio ペア2本だけは `view::RadioButton` 自体が view API から消えており、削除して文脈を残した。
+  - 残りの orphan 群（`assets.rs`, `inspector.rs`, `layout.rs`, `layout/*`, `text_edit.rs`）は**死んだ仕様書**として保持。再生するなら各モジュール単位で `WidgetRenderer` API への書き直しが要る（例: scroll/virtual-list 系は API 名が大幅に変わった）。今すぐの green 化はできないため欺瞞的に「復活済み」とは書かない。
+- 🧹 **Mac ローカルビルド成果物を削除（ユーザー指摘による対応）**: `/tmp/cargo-mac-ephemeral-target`（32GB）と `/tmp/origin-check`（505MB）を `rm -rf`。リポジトリ内 `target/` は `CARGO_TARGET_DIR=/tmp/...` 指定でのみ使っていたため未生成。今後の検証は **Linux CI（192.168.0.21）** に一本化し、Mac 上では `git push linux main` → `/home/aislopbox/ci-logs/ameui.log` の CHECK/EXAMPLES/UNIT TEST 結果を正とする。

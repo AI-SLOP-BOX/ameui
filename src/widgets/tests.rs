@@ -6,6 +6,8 @@ use crate::{
 
 #[path = "tests/interactions.rs"]
 mod interactions;
+#[path = "tests/rendering_controls.rs"]
+mod rendering_controls;
 
 fn primary_modifiers() -> KeyModifiers {
     // Matches the `DesktopPlatform::MacOs` used in the selection tests
