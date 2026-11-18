@@ -7514,3 +7514,102 @@ app LocalTabs {
         Some(&Value::String("two".to_owned())),
     );
 }
+
+#[test]
+fn local_state_drives_checkbox_switch_and_rating_via_local_actions() {
+    // REQ-181: Bool and Int two-way controls accept local state + local action.
+    let source = r#"
+app LocalBoolInt {
+  window { title: "Local" size: 400, 280 min_size: 260, 200 }
+  theme dark
+  state enabled: Bool = false
+  state switch_flag: Bool = true
+  state stars: Int = 1
+  action toggle_enabled {
+    enabled = !enabled
+  }
+  action flip_switch {
+    switch_flag = !switch_flag
+  }
+  action rate_more {
+    stars = stars + 1
+  }
+  view {
+    VStack(spacing: 8) {
+      Checkbox("Enabled", enabled, action: toggle_enabled)
+      Switch("Flag", switch_flag, action: flip_switch)
+      Rating(stars, max: 5, action: rate_more)
+    }
+  }
+}
+"#;
+    let mut runtime = compile("local_bool_int.ame", source)
+        .expect("Bool/Int two-way controls accept a local state handler and a local action");
+    runtime
+        .invoke_action("toggle_enabled")
+        .expect("toggle runs");
+    assert_eq!(runtime.state("enabled"), Some(&Value::Bool(true)));
+    runtime.invoke_action("flip_switch").expect("flip runs");
+    assert_eq!(runtime.state("switch_flag"), Some(&Value::Bool(false)));
+    runtime.invoke_action("rate_more").expect("rate_more runs");
+    assert_eq!(runtime.state("stars"), Some(&Value::Int(2)));
+}
+
+#[test]
+fn local_state_drives_select_via_a_declared_local_action() {
+    // REQ-181: Select accepts a local `state` String and a declared local action
+    // as its two-way handler, consistent with the rest of the two-way family.
+    let source = r#"
+app LocalSelect {
+  window { title: "Local" size: 520, 240 min_size: 400, 180 }
+  theme dark
+  state quality: String = "draft"
+  action choose {
+    quality = "balanced"
+  }
+  view {
+    VStack(spacing: 12) {
+      Select(quality, action: choose) {
+        Option("draft", "Draft")
+        Option("balanced", "Balanced")
+        Option("high", "High")
+      }
+    }
+  }
+}
+"#;
+    let mut runtime = compile("local_select.ame", source)
+        .expect("Select compiles with a local action as a two-way handler");
+    runtime.invoke_action("choose").expect("choose runs");
+    assert_eq!(
+        runtime.state("quality"),
+        Some(&Value::String("balanced".to_owned())),
+    );
+}
+
+#[test]
+fn local_state_drives_text_field_via_a_local_action_and_keeps_the_binding() {
+    // REQ-181: TextField accepts local handler with local state + local action.
+    let source = r#"
+app LocalText {
+  window { title: "Local" size: 400, 280 min_size: 260, 200 }
+  theme dark
+  state note: String = "start"
+  action edit_note {
+    note = "edited"
+  }
+  view {
+    VStack(spacing: 8) {
+      TextField(note, "placeholder", action: edit_note)
+    }
+  }
+}
+"#;
+    let mut runtime = compile("local_text.ame", source)
+        .expect("TextField accepts local state Float/String and a local action");
+    runtime.invoke_action("edit_note").expect("edit_note runs");
+    assert_eq!(
+        runtime.state("note"),
+        Some(&Value::String("edited".to_owned())),
+    );
+}

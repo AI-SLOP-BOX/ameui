@@ -2561,3 +2561,13 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：REQ-181 Tabs parity CI green
 
 - ✅ Linux CI green: push `3b903ae`（08:34–08:38 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（`local_state_drives_tabs_via_a_declared_local_action` green、lib 657）。
+
+## 2026-11-19 追加：REQ-181 — two-way matrix pins for Checkbox/Switch/Rating/Select/TextField
+
+- ✅ **3本のテスト追加**（全て live pin）:
+  - `local_state_drives_checkbox_switch_and_rating_via_local_actions` — Bool checkbox/switch と Int rating が local `state` + local `action` で駆動されること。
+  - `local_state_drives_select_via_a_declared_local_action` — `Select(state, action: choose)` の `.ame` 正しい形、`Option(id, "Label")` block 構文。
+  - `local_state_drives_text_field_via_a_local_action_and_keeps_the_binding` — TextField local action による state 更新。
+- lib 660 passed on Linux remote。
+- 正直なスコープ: 動作を pin するのは payload wiring のみ (TextField の IME-commit track, Form submit, Select-payload 衝突などは対象外)。examples への統合 (`examples/local_state_*.ame` への全部入り) は未着手。
+- Linux CI 確認予定（push 後ログ）。
