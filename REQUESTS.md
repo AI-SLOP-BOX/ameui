@@ -2512,3 +2512,7 @@ Linux CI 確認予定（push 後ログ）。
 - 正直なスコープ: 具体的すぎる y-pos pin ではなく row の推移のみ検査。実際の wrap 行 crossing の視覚 text ordering は縁の際どい限界ケース（cosmos 自体の caret model）に踏み入っており、この修正は row-consistency の規約に限定。
 - lib 653 green on Linux remote。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-055/BiDi line-crossing CI green
+
+- ✅ Linux CI green: push `e68876a`（07:40–07:44 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 653、`mixed_bidi_multiline_arrow_right_crosses_line_boundaries_in_visual_order` green）。`visual_boundaries` の global row_top/x sort も含む。
