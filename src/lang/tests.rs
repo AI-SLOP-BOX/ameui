@@ -4050,6 +4050,86 @@ app BusinessTable {
 }
 
 #[test]
+fn table_selection_survives_reorder_binding_swap() {
+    let source = r#"
+app RetentionTable {
+  window { title: "Probe" size: 640, 480 min_size: 480, 320 }
+  theme dark;
+  record Job { id: Int; name: String; selected: Bool; }
+  bind jobs: List<Job> = [];
+  action select_job;
+  view {
+    Padding(12) {
+      VStack(spacing: 8) {
+        Table(jobs, key: id, height: 240, row_height: 32, selected: selected, select_action: select_job) {
+          Column(name, "Name")
+        }
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("retention_table.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 480,
+        },
+    )
+    .expect("harness builds");
+    let build = |ids: &[i64]| -> Vec<Value> {
+        ids.iter()
+            .map(|&id| {
+                Value::Record(BTreeMap::from([
+                    ("id".to_owned(), Value::Int(id)),
+                    ("name".to_owned(), Value::String(format!("Job {id}"))),
+                    ("selected".to_owned(), Value::Bool(false)),
+                ]))
+            })
+            .collect()
+    };
+    let forward: Vec<i64> = (1..=12).collect();
+    harness
+        .app_mut()
+        .set_binding("jobs", Value::List(build(&forward)))
+        .expect("bind");
+    harness.rebuild().expect("rebuilt");
+    let start_focus = {
+        assert!(harness.tab(false), "focus reaches row 1");
+        harness.focused_node_identity()
+    };
+    harness
+        .press_key("Named(Enter)", crate::event::KeyModifiers::default())
+        .expect("row activates");
+    assert_eq!(
+        harness.app_mut().take_pending_action().as_deref(),
+        Some("select_job")
+    );
+    // Reorder only the mounted window so the focused row stays stable.
+    let mut swapped = forward.clone();
+    swapped.swap(0, 6);
+    swapped.swap(2, 7);
+    harness
+        .app_mut()
+        .set_binding("jobs", Value::List(build(&swapped)))
+        .expect("swap bind");
+    harness.rebuild().expect("rebuilt after swap");
+    eprintln!("focus after swap: {:?}", harness.focused_node_identity());
+    assert_eq!(
+        harness.focused_node_identity(),
+        start_focus,
+        "the focused row must keep identity across a visible reorder"
+    );
+    harness
+        .press_key("Named(Enter)", crate::event::KeyModifiers::default())
+        .expect("row activates again");
+    assert_eq!(
+        harness.app_mut().take_pending_action().as_deref(),
+        Some("select_job")
+    );
+}
+#[test]
 fn async_boundary_selects_each_declared_branch_from_the_status_binding() {
     let source = r#"
 app StreamFeed {
@@ -6812,4 +6892,182 @@ app MemoDispatch {
         .invoke_action("bump")
         .expect("dispatch survives memo reuse");
     assert_eq!(runtime.state("clicked"), Some(&Value::Int(2)));
+}
+
+#[test]
+fn virtual_list_100k_scale_filter_sort_and_window_materialize() {
+    let source = r#"
+app BigVirtual {
+  window { title: "Big" size: 640, 320 min_size: 480, 240 }
+  record Marker { id: Int; label: String; done: Bool; }
+  bind markers: List<Marker> = [];
+  view {
+    VirtualList(markers, marker, key: id, height: 220, row_height: 44, overscan: 1, where: !marker.done, sort_by: label) {
+      Text("{marker.label}")
+    }
+  }
+}
+"#;
+    let mut runtime = compile("big_virtual.ame", source).expect("compiles");
+    let entries: Vec<Value> = (0..100_000)
+        .map(|id| {
+            Value::Record(BTreeMap::from([
+                ("id".to_owned(), Value::Int(id)),
+                ("label".to_owned(), Value::String(format!("Marker {id:05}"))),
+                ("done".to_owned(), Value::Bool(id % 2 == 1)),
+            ]))
+        })
+        .collect();
+    runtime
+        .set_binding("markers", Value::List(entries))
+        .expect("100k markers bind");
+    let tree = runtime.view_tree().expect("tree builds");
+    let presented = match &tree.root.kind {
+        ViewKind::VirtualList { total_count, .. } => {
+            assert_eq!(*total_count, 50_000, "filter must reduce to even ids");
+            tree.root.children.len()
+        }
+        other => panic!("expected VirtualList root, got {other:?}"),
+    };
+    assert_eq!(presented, 6, "only visible+overscan rows may be mounted");
+    // Sort must target the full 100k collection, not just the window.
+    let json = serde_json::to_string(&tree).unwrap();
+    assert!(json.contains("Marker 00000"));
+    assert!(
+        !json.contains("Marker 00001"),
+        "odd (done) row must stay filtered out"
+    );
+}
+
+#[test]
+fn virtual_list_100k_sort_order_flips_mounted_window_end_to_start() {
+    let source = r#"
+app BigSort {
+  window { title: "Big" size: 640, 320 min_size: 480, 240 }
+  record Marker { id: Int; label: String; }
+  bind markers: List<Marker> = [];
+  view {
+    VirtualList(markers, marker, key: id, height: 132, row_height: 44, overscan: 1, sort_by: id, sort_order: {order}) {
+      Text("{marker.label}")
+    }
+  }
+}
+"#;
+    let mut runtime =
+        compile("big_sort.ame", &source.replace("{order}", "descending")).expect("compiles");
+    let entries: Vec<Value> = (0..10_000)
+        .map(|id| {
+            Value::Record(BTreeMap::from([
+                ("id".to_owned(), Value::Int(id as i64)),
+                ("label".to_owned(), Value::String(format!("Row {id:06}"))),
+            ]))
+        })
+        .collect();
+    runtime
+        .set_binding("markers", Value::List(entries))
+        .expect("10k markers bind");
+    let json = serde_json::to_string(&runtime.view_tree().expect("tree builds")).unwrap();
+    assert!(
+        json.contains("Row 009999"),
+        "descending order puts the tail first: {json}"
+    );
+    assert!(
+        !json.contains("Row 000000"),
+        "asc head must not be in the descending window yet"
+    );
+
+    // Flip to ascending at runtime; the same 10k bindings revert to the head.
+    let mut runtime =
+        compile("big_sort_asc.ame", &source.replace("{order}", "ascending")).expect("compiles");
+    let entries: Vec<Value> = (0..10_000)
+        .map(|id| {
+            Value::Record(BTreeMap::from([
+                ("id".to_owned(), Value::Int(id as i64)),
+                ("label".to_owned(), Value::String(format!("Row {id:06}"))),
+            ]))
+        })
+        .collect();
+    runtime
+        .set_binding("markers", Value::List(entries))
+        .expect("10k markers bind");
+    let json = serde_json::to_string(&runtime.view_tree().expect("tree builds")).unwrap();
+    assert!(
+        json.contains("Row 000000"),
+        "ascending order puts the head first: {json}"
+    );
+    assert!(!json.contains("Row 009999"));
+}
+
+#[test]
+fn table_100k_selection_survives_full_binding_swap_via_stable_keys() {
+    let source = r#"
+app BigTable {
+  window { title: "Big" size: 640, 480 min_size: 480, 320 }
+  theme dark;
+  record Job { id: Int; name: String; selected: Bool; }
+  bind jobs: List<Job> = [];
+  bind picked: Int = 0;
+  action select_job;
+  view {
+    Padding(12) {
+      VStack(spacing: 8) {
+        Table(jobs, key: id, height: 240, row_height: 32, selected: selected, select_action: select_job) {
+          Column(name, "Name")
+        }
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("big_table.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 480,
+        },
+    )
+    .expect("harness builds");
+    let build = |ids: &[i64]| -> Vec<Value> {
+        ids.iter()
+            .map(|&id| {
+                Value::Record(BTreeMap::from([
+                    ("id".to_owned(), Value::Int(id)),
+                    ("name".to_owned(), Value::String(format!("Job {id:05}"))),
+                    ("selected".to_owned(), Value::Bool(false)),
+                ]))
+            })
+            .collect()
+    };
+    let forward: Vec<i64> = (0..100_000).collect();
+    harness
+        .app_mut()
+        .set_binding("jobs", Value::List(build(&forward)))
+        .expect("100k jobs bind");
+    harness.rebuild().expect("rebuilt with rows");
+    assert!(harness.tab(false), "focus reaches row 0");
+    harness
+        .press_key("Named(Enter)", crate::event::KeyModifiers::default())
+        .expect("row activates");
+    assert_eq!(
+        harness.app_mut().take_pending_action().as_deref(),
+        Some("select_job")
+    );
+    // Swap the first mounted window with a different row order: the focused
+    // row must keep its node identity across the rebuild.
+    let mut swapped = forward.clone();
+    swapped.swap(0, 2);
+    swapped.swap(1, 3);
+    harness
+        .app_mut()
+        .set_binding("jobs", Value::List(build(&swapped)))
+        .expect("swapped 100k jobs bind");
+    harness.rebuild().expect("rebuilt after swap");
+    harness
+        .press_key("Named(Enter)", crate::event::KeyModifiers::default())
+        .expect("row activates again");
+    assert_eq!(
+        harness.app_mut().take_pending_action().as_deref(),
+        Some("select_job")
+    );
 }

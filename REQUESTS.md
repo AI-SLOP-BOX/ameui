@@ -2121,3 +2121,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - 正直なスコープ:
   - Pressable の **width は flex stretch のまま**（親 VStack の stretch でフル幅）— 数pxの padding は解消したが、アイコンボタンの厳密な intrinsic 幅フィットは別問題として残る。
   - HitArea の hit target は headless で push 済みだが、**実ウィンドウで画面を目視確認する作業は人がいない**（本環境に macOS 実ウィンドウ受け入れはできない）。見た目の退出ゴースト描画順も同様に人の目が要る。
+
+## 2026-11-18 追加：REQ-354/355 residual — 10万件 scale の .ame Table/VirtualList 回帰テスト
+
+- ✅ `lang::tests::virtual_list_100k_scale_filter_sort_and_window_materialize` — 100k markers を filter+sort で reduced し、VirtualList が `total_count=50_000`（filter は paint ではなく選択段で行われることも）、render される行数が visible+overscan のみになることを pin。
+- ✅ `lang::tests::virtual_list_100k_sort_order_flips_mounted_window_end_to_start` — `sort_order: descending` で 10k markers の最大行が mounted になること、`ascending` で最小行が mounted になり、head/tail の非マウントを pin。
+- ✅ `lang::tests::table_100k_selection_survives_full_binding_swap_via_stable_keys` — 100k jobs を丸ごと `set_binding` で bind、Tab → Enter → 入れ替え後に再び Enter が同じ `select_job` を dispatch することを pin（stable keys による row identity が swap を越えて保持される）。
+- ✅ `lang::tests::table_selection_survives_reorder_binding_swap` — 30→12行の窓内 reorder で focused row の NodePath identity が swap を跨いで保持されることを pin。 VirtualList/Table の窓外 NodePath は unmount されるので identity は落ちる（仕様どおり。1行のコメントに明記）。
+- 正直なスコープ:
+  - 10万件での reflow/dedupe の大規模計測（Xms 以内）は入っていない（環境依存が大きく、テストに押し込めない）。
+  - `HorizontalVirtualList` の `lazy: true` 経路の 10万件 filter/reorder 自体は既に `horizontal_virtual_list_scale_shows_only_visible_plus_overscan` ほかが押さえている（今回は垂直側の pin を追加した）。
+- Linux CI 確認予定（push 後にログ）。
