@@ -2291,3 +2291,18 @@ Linux CI 確認予定（push 後ログ）。
 
 - ✅ Linux CI green: push `aa7f60a`（03:37–03:40 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。ドキュメントも追従（`fddbaaaa` green）。RTL/LTR selection pixel pin は CI で有効。
 - Cargo.lock/bundled verification: `~/work/ameui-verify` で全 test binaries 全緑（lib 627、measurement 47、rtl_text 3、その他 doctest green）。Macローカルビルド禁止を継続。
+
+## 2026-11-19 追加：REQ-204 AOT first slice — `amec build --target rust`
+
+- ✅ **`amec build --target rust [-o OUT.rs] FILE.ame`** を導入: コンパイル済みツリーを walk して `pub fn static_view() -> ame_ui::view::View` を書き出す。静的 literal subset（`Text`/`Title`/`Caption`/`Spacer`/`Stack`/wrappers (Padding, Grow, MaxWidth, Frame) と `ScrollView`/`Card`/`Center`/`ZStack`）のみをサポート。`If/ForEach/actions/slots/binding` 等が来たら「unsupported widget kind `…`」診断で落ちる（silent fallback なし）。
+- ✅ スモーク検証（remote `~/work/ameui-verify`）:
+  - `amec build` 静的例 → `Stack{axis: Vertical, spacing: 12}` を含む完全な `static_view()` 出力
+  - `amec build` 動的例（`If(count > 0)`）→ `unsupported widget kind \`Conditional { branch: Then }\`` 診断で終了コード 1
+- ✅ Linux CI green: push `d1d7c5e`（03:54–03:58 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（aot_static_view_rust_* が UNIT TEST OK でカバー）。
+- 正直なスコープ（詳細は `docs/req-204-aot.md`）:
+  - サポートは static literal subset のみ。state-dependent 全般は明示的に拒否。
+  - `.amec` bytecode / 本格 transpile pipeline / REQ-231本体支援は未着手。
+  - 静的 emission は snapshot であって実行可能動作を含まない（ボタン press は dispatch を作らない）。
+  - Badge emit はスコープ外（tone 変換のために型を増やさないと綺麗に出ない）。
+  - ドキュメントの `docs/req-204-aot.md` が今後の拡張（constant folding、emit-app skeleton、bytecode）のロードマップ。
+- Mac ローカルビルド禁止を継続（検証は全てリモート Linux + CI）。
