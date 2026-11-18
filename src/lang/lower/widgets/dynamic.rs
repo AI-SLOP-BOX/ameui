@@ -16,20 +16,34 @@ pub(super) fn lower_dynamic(
             let Value::Bool(condition_value) = value else {
                 return Err("If condition must evaluate to Bool".to_owned());
             };
-            View::If {
-                condition: condition_value,
-                then_view: Box::new(lower_widget(
-                    then_widget,
-                    states,
-                    components,
-                    component_stack,
-                )?),
-                else_view: else_widget
-                    .as_ref()
-                    .map(|widget| {
-                        lower_widget(widget, states, components, component_stack).map(Box::new)
-                    })
-                    .transpose()?,
+            // REQ-379: lower only the active branch. The `View::If` payload
+            // for the inactive branch is a zero-cost placeholder — `build_node`
+            // drops it — so non-visible screens pay no lowering cost and their
+            // windowed collections never consume virtual-list ordinals
+            // (keeping the IDs in `virtual_list_source_indices` stable).
+            let placeholder = || View::Text(String::new());
+            if condition_value {
+                View::If {
+                    condition: true,
+                    then_view: Box::new(lower_widget(
+                        then_widget,
+                        states,
+                        components,
+                        component_stack,
+                    )?),
+                    else_view: else_widget.as_ref().map(|_| Box::new(placeholder())),
+                }
+            } else {
+                View::If {
+                    condition: false,
+                    then_view: Box::new(placeholder()),
+                    else_view: else_widget
+                        .as_ref()
+                        .map(|widget| {
+                            lower_widget(widget, states, components, component_stack).map(Box::new)
+                        })
+                        .transpose()?,
+                }
             }
         }
         Widget::Responsive {

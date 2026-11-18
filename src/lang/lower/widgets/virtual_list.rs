@@ -20,6 +20,7 @@ pub(super) fn lower_virtual_list(
             sort_by,
             sort_descending,
             lazy,
+            source_id,
             body,
         } => {
             if *lazy
@@ -61,9 +62,9 @@ pub(super) fn lower_virtual_list(
                 .min(total_count);
             let lazy = states.virtual_list_total(collection).is_some();
             let (requested_id, requested) = states
-                .virtual_list_range_with_id(collection)
+                .virtual_list_range_with_id(source_id)
                 .map(|(id, range)| (id, range.unwrap_or(0..initial_count)))
-                .unwrap_or_else(|| (collection.clone(), 0..initial_count));
+                .unwrap_or_else(|| (source_id.clone(), 0..initial_count));
             let local_start = requested.start.min(window_len);
             let local_end = requested.end.max(local_start).min(window_len);
             let abs_start_limit = window_start.saturating_add(window_len);
@@ -134,6 +135,7 @@ pub(super) fn lower_virtual_list(
             adaptive_grid,
             variable_height,
             lazy,
+            source_id,
             body,
         } => {
             if *lazy
@@ -227,9 +229,9 @@ pub(super) fn lower_virtual_list(
                 .min(total_count);
             let lazy = states.virtual_list_total(collection).is_some();
             let (requested_id, requested) = states
-                .virtual_list_range_with_id(collection)
+                .virtual_list_range_with_id(source_id)
                 .map(|(id, range)| (id, range.unwrap_or(0..initial_count)))
-                .unwrap_or_else(|| (collection.clone(), 0..initial_count));
+                .unwrap_or_else(|| (source_id.clone(), 0..initial_count));
             let local_start = requested.start.min(window_len);
             let local_end = requested.end.max(local_start).min(window_len);
             let abs_start_limit = window_start.saturating_add(window_len);

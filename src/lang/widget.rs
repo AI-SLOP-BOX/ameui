@@ -748,6 +748,7 @@ pub(crate) enum Widget {
         adaptive_grid: Option<AdaptiveGridOptions>,
         variable_height: Option<Expr>,
         lazy: bool,
+        source_id: String,
         body: Box<Widget>,
     },
     /// Horizontally windowed list. Items are laid out left-to-right; the
@@ -766,6 +767,7 @@ pub(crate) enum Widget {
         sort_by: Option<String>,
         sort_descending: bool,
         lazy: bool,
+        source_id: String,
         body: Box<Widget>,
     },
     DockSpace {

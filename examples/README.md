@@ -12,6 +12,7 @@ exercised by `cargo test --examples`.
 - `bench_catalog.rs` — Reproducible offscreen costs for the same `.ame` workspace screen at
 - `bench_resize.rs` — Measures view-tree construction, CPU layout/scene building, and completed
 - `bench_tree_rebuild.rs` — Bench: how expensive is a full tree rebuild when only an unrelated binding changes?
+- `lazy_if_bench.rs` — Bench: rebuild cost in a view dominated by *hidden* If branches (REQ-379).
 
 ## Design tokens & motion
 
@@ -194,6 +195,7 @@ exercised by `cargo test --examples`.
 - `click_latency_repro.ame` — ClickLatencyRepro
 - `conditional_overlay_overflow_repro.ame` — ConditionalOverlayOverflowRepro
 - `drag_value_and_horizontal_scroll_overflow_repro.ame` — DragValueAndHorizontalScrollOverflowRepro
+- `lazy_if_lowering.ame` — REQ-379 repro: hidden `If` branches are never lowered
 - `surface_hover_static_repro.ame` — SurfaceHoverStaticRepro
 
 ## Selection & search

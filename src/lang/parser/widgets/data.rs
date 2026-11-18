@@ -644,6 +644,8 @@ impl Parser {
                 }
                 self.expect_symbol(')')?;
                 let body = self.parse_widget_block()?;
+                let source_id = format!("ame_hvirtual_list_{}", self.next_tree_source);
+                self.next_tree_source += 1;
                 Ok(Widget::HorizontalVirtualList {
                     collection,
                     item_name,
@@ -657,6 +659,7 @@ impl Parser {
                     sort_by,
                     sort_descending,
                     lazy,
+                    source_id,
                     body: Box::new(body),
                 })
             }
@@ -776,6 +779,8 @@ impl Parser {
                 }
                 self.expect_symbol(')')?;
                 let body = self.parse_widget_block()?;
+                let source_id = format!("ame_virtual_list_{}", self.next_tree_source);
+                self.next_tree_source += 1;
                 Ok(Widget::VirtualList {
                     collection,
                     item_name,
@@ -789,6 +794,7 @@ impl Parser {
                     adaptive_grid,
                     variable_height,
                     lazy,
+                    source_id,
                     body: Box::new(body),
                 })
             }

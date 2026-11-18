@@ -844,13 +844,18 @@ impl Parser {
         for component in components.values() {
             super::collect_virtual_list_key_fields(&component.body, &mut virtual_list_key_fields);
         }
+        // Virtual-list source IDs are unique per widget occurrence
+        // (`ame_virtual_list_N` / `ame_hvirtual_list_N`), allocated in AST
+        // declaration order. Collecting them here — both branches of every
+        // If included — makes the sorted source table, and therefore the
+        // `ame-vl-{index}-0` IDs, stable across rebuilds regardless of
+        // which branches lower (REQ-374/REQ-379).
         let mut virtual_tree_sources = Vec::new();
         super::collect_virtual_tree_sources(&view, &mut virtual_tree_sources);
         for component in components.values() {
             super::collect_virtual_tree_sources(&component.body, &mut virtual_tree_sources);
         }
-        let mut virtual_list_sources: Vec<_> = virtual_list_key_fields.keys().cloned().collect();
-        virtual_list_sources.extend(virtual_tree_sources);
+        let mut virtual_list_sources: Vec<_> = virtual_tree_sources;
         virtual_list_sources.sort();
         virtual_list_sources.dedup();
         let virtual_list_source_indices = virtual_list_sources

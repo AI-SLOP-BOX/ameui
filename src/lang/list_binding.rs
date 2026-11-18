@@ -762,7 +762,9 @@ pub(crate) fn collect_virtual_tree_sources(widget: &Widget, output: &mut Vec<Str
         source_id,
         height: Some(_),
         ..
-    } = widget
+    }
+    | Widget::VirtualList { source_id, .. }
+    | Widget::HorizontalVirtualList { source_id, .. } = widget
     {
         output.push(source_id.clone());
     }

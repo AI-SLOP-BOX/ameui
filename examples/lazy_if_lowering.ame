@@ -1,0 +1,31 @@
+// REQ-379 repro: the non-active `If` branch must not be lowered. `amec tree`
+// on this source reports the inactive branch never being evaluated, so the
+// heavy branch's bind reads (and views) cost nothing while hidden.
+app LazyIfLoweringRepro {
+  window { title: "Lazy If lowering" size: 640, 400 min_size: 320, 240 }
+  theme dark;
+
+  record Row { id: Int; label: String; }
+  bind show_heavy: Bool = false;
+  bind heavy_items: List<Row> = [
+    {id: 1, label: "Composition"},
+    {id: 2, label: "Timeline"},
+    {id: 3, label: "Renderer"}
+  ];
+
+  view {
+    VStack(spacing: 12) {
+      Title("Lazy If lowering")
+      Caption("Only the active If branch is lowered; hidden branches cost nothing.")
+      If(show_heavy) {
+        Card {
+          ForEach(heavy_items, row, key: id) {
+            Text(row.label)
+          }
+        }
+      } else {
+        Text("Idle — the heavy branch is not lowered.").padding(8)
+      }
+    }
+  }
+}

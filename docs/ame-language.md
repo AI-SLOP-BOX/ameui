@@ -1223,6 +1223,11 @@ can opt into key bindings through `App::on_shortcut`.
   identity, so branch-local UI state does not leak across a condition change.
   Conditions and branches are evaluated from the same typed view model on every
   host update; the construct has no OS-specific behavior.
+  Only the active branch is lowered on each rebuild: the inactive branch's
+  widgets are never evaluated, so their bindings are not read, their errors
+  do not surface until the branch becomes active, and their windowed
+  collections keep stable `ame-vl-{index}-{ordinal}` source IDs across
+  branch flips (REQ-374/REQ-379).
   Logical operators require Bool operands and short-circuit. Precedence follows
   conventional rules: unary operators, arithmetic, comparison, `&&`, then `||`.
   Value expressions also support `condition ? when_true : when_false`; the

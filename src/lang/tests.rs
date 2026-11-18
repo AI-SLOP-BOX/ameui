@@ -386,9 +386,12 @@ app LazyRows {
             ..
         }
     ));
+    // The host receives the list's `ame-vl-{index}-{ordinal}` id in the
+    // tree (and via `requested_virtual_list_ranges`); static per-widget
+    // source ids keep that key stable across rebuilds (REQ-374/REQ-379).
     crate::app::App::set_virtual_list_ranges(
         &mut runtime,
-        &HashMap::from([("rows".to_owned(), 400..411)]),
+        &HashMap::from([("ame-vl-0-0".to_owned(), 400..411)]),
     );
     let windowed = runtime.view_tree().unwrap();
     assert_eq!(windowed.root.children.len(), 11);
@@ -2899,17 +2902,17 @@ app BranchVirtualListRepro {
     runtime
         .set_binding("rows", Value::List(rows))
         .expect("rows bind");
-    // ordinal=0 is the then-branch's list, ordinal=1 is the else-branch's.
-    // Give only the branch bound to ordinal=1 (`else`) the tail of rows 400-410
-    // so we can recognise which ordinal the rebuilt tree resolved to.
+    // Static per-widget source ids (REQ-379): the AST allocates
+    // `ame_virtual_list_0` / `ame_virtual_list_1` in declaration order, the
+    // sorted source table maps them to indices 0 / 1, and only the active
+    // branch is lowered. The IDs are therefore stable across branch flips.
     crate::app::App::set_virtual_list_ranges(
         &mut runtime,
-        &HashMap::from([("ame-vl-0-1".to_owned(), 20..30)]),
+        &HashMap::from([("ame-vl-1-0".to_owned(), 20..30)]),
     );
-    // The VirtualList node in the built tree must carry the ordinals
-    // allocated at lowering time — i.e. `ame-vl-0-0` for the then-branch and
-    // `ame-vl-0-1` for the else-branch — not ordinals recomputed over the
-    // surviving (active) branch alone (REQ-374).
+    // The VirtualList node in the built tree must carry the statically
+    // allocated source id of its *widget occurrence* — `ame-vl-0-0` for the
+    // then-branch, `ame-vl-1-0` for the else-branch (REQ-374/REQ-379).
     fn virtual_list_ids(node: &crate::view::ViewNode) -> Vec<String> {
         let mut ids = Vec::new();
         let mut stack = vec![node];
@@ -2927,22 +2930,104 @@ app BranchVirtualListRepro {
         }
         ids
     }
-    // Default flag=true: then-branch renders; ordinal 0 in lowering order.
+    // Default flag=true: then-branch renders; static source index 0.
     let then_ids = virtual_list_ids(&runtime.view_tree().expect("tree builds").root);
     assert_eq!(then_ids, vec!["ame-vl-0-0".to_owned()]);
-    // Flip: else-branch renders; lowering consumed ordinal 1 for it, so the
-    // node must carry ame-vl-0-1 (previously recomputed to ame-vl-0-0).
+    // Flip: else-branch renders; its static source id keeps it at
+    // index 1 / ordinal 0, so the node carries ame-vl-1-0 — stable across
+    // rebuilds regardless of which branch was lowered.
     runtime
         .set_binding("flag", Value::Bool(false))
         .expect("flag bind");
     let else_tree = runtime.view_tree().expect("tree builds");
     let else_ids = virtual_list_ids(&else_tree.root);
-    assert_eq!(else_ids, vec!["ame-vl-0-1".to_owned()]);
+    assert_eq!(else_ids, vec!["ame-vl-1-0".to_owned()]);
     let else_json = serde_json::to_string(&else_tree).unwrap();
-    // The else branch consumed ame-vl-0-1 at lowering; the explicitly-set
+    // The else branch carries ame-vl-1-0 at lowering; the explicitly-set
     // range 20..30 therefore applies.
     assert!(else_json.contains("else-Row 20"));
     assert!(!else_json.contains("else-Row 0"));
+}
+
+#[test]
+fn inactive_if_branch_is_not_lowered() {
+    let source = r#"
+app LazyIfLoweringRepro {
+  window { title: "Repro" size: 640, 400 min_size: 320, 240 }
+  record Row { id: Int; label: String; }
+  bind show_heavy: Bool = false;
+  bind heavy_items: List<Row> = [];
+  view {
+    VStack(spacing: 8) {
+      If(show_heavy) {
+        VirtualList(heavy_items, row, key: id, height: 200, row_height: 30, overscan: 1) { Text("{row.label}") }
+      } else {
+        Text("Idle")
+      }
+    }
+  }
+}
+"#;
+    let mut runtime = compile("lazy_if_lowering.ame", source).expect("compiles");
+    runtime.view_tree().expect("initial tree builds");
+    // REQ-379: the inactive branch must not be lowered at all — the
+    // collection backing it is never read, so it cannot appear in the
+    // build's binding dependencies.
+    assert!(
+        !runtime
+            .view_binding_dependencies
+            .borrow()
+            .contains("heavy_items"),
+        "inactive If branch was lowered: `heavy_items` shows up in build dependencies"
+    );
+    runtime
+        .set_binding("show_heavy", Value::Bool(true))
+        .expect("binding");
+    runtime.view_tree().expect("flipped tree builds");
+    assert!(
+        runtime
+            .view_binding_dependencies
+            .borrow()
+            .contains("heavy_items"),
+        "active If branch was not lowered: `heavy_items` missing from build dependencies"
+    );
+}
+
+#[test]
+fn inactive_if_branch_lowering_errors_do_not_fail_the_build() {
+    let source = r#"
+app LazyIfErrorRepro {
+  window { title: "Repro" size: 640, 400 min_size: 320, 240 }
+  record Row { id: Int; label: String; }
+  bind flag: Bool = true;
+  bind lazy_items: List<Row> = [];
+  view {
+    If(flag) {
+      Text("ok")
+    } else {
+      VirtualList(lazy_items, row, key: id, height: 200, row_height: 30, overscan: 1, lazy: true) { Text("{row.label}") }
+    }
+  }
+}
+"#;
+    let mut runtime = compile("lazy_if_error.ame", source).expect("compiles");
+    // The else branch declares a lazy VirtualList without a window ever
+    // having been pushed; that is a lowering-time diagnostic. Because the
+    // branch is inactive it must not fail the current build, and it must
+    // surface once the branch becomes active.
+    runtime
+        .view_tree()
+        .expect("inactive-branch error must not fail the build");
+    runtime
+        .set_binding("flag", Value::Bool(false))
+        .expect("binding");
+    let error = runtime
+        .view_tree()
+        .expect_err("active-branch error must surface");
+    assert!(
+        error.to_string().contains("lazy_items"),
+        "unexpected diagnostic: {error}"
+    );
 }
 
 #[test]
@@ -3282,9 +3367,10 @@ app DepsCache {
 "#;
     let mut runtime = compile("deps_cache.ame", source).expect("compiles");
     let first = runtime.cached_view_tree_arc().expect("tree builds");
-    // `If` lowers both branches eagerly, so the dependency tracker reads
-    // both `flag` and `rows`. Accordingly `set_binding("rows", ...)` must
-    // invalidate the cached tree.
+    // `If` lowers only the active branch (REQ-379), so with `flag = true`
+    // the dependency tracker reads `flag` and not `rows`. Accordingly
+    // `set_binding("rows", ...)` must NOT invalidate the cached tree;
+    // the inactive branch is re-lowered when it becomes active.
     let rows: Vec<Value> = vec![
         Value::Record(BTreeMap::from([
             ("id".to_owned(), Value::Int(1)),
@@ -3298,8 +3384,8 @@ app DepsCache {
     runtime.set_binding("rows", Value::List(rows)).unwrap();
     let second = runtime.cached_view_tree_arc().expect("tree rebuilds");
     assert!(
-        !Arc::ptr_eq(&first, &second),
-        "`rows` is eagerly lowered via both branches, so updating it must invalidate the cache"
+        Arc::ptr_eq(&first, &second),
+        "`rows` is read only by the inactive branch, so updating it must preserve the cache"
     );
     // Now flip the flag -> the `VirtualList` branch becomes active and reads
     // `rows`, so the cache must rebuild.

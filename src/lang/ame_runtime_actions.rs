@@ -703,10 +703,11 @@ impl AmeRuntime {
         let dependencies = lookup.reads.borrow().clone();
         let lowered = Instant::now();
         // VirtualList source IDs are stamped by the lowering itself via
-        // `virtual_list_range_with_id` (REQ-374): allocation happens at cursor
-        // consumption time, so the ID on each node always matches the range
-        // consumed for it — even for sibling/leftover effects of eager branch
-        // lowering whose nodes never land in the built tree.
+        // `virtual_list_range_with_id`: every windowed widget owns a static
+        // source id allocated at parse time (both If branches included), so
+        // the `ame-vl-{index}-{ordinal}` key on each node is stable across
+        // rebuilds even though non-active If branches are no longer lowered
+        // (REQ-374/REQ-379).
         let tree = view
             .build()
             .map(|built| built.tree)

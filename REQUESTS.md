@@ -1999,3 +1999,27 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `examples/table_lazy_binding.ame` — `.ame` `bind rows: List<Row> = lazy;` table demo (same contract as the VirtualList variant earlier; `examples/lazy_binding.ame` lives in Lists category).
 - ✅ Examples freeze gate re-verified after adding both new examples (`cargo test --examples passed` / `UNIT TEST OK` — push `6bdb6d13`, CI green at 17:13).
 - Docs/`examples/README.md` itself documents the freeze gate (default and 400×240 narrow viewport `amec measure` + `cargo test --examples`) so new examples preserve this contract automatically.
+
+## 2026-11-18 追加：REQ-379 — `If` 非アクティブ分岐の eager lowering 解消 + REQ-374 安定化
+
+- ✅ **REQ-379 着地**: `Widget::If` lowering が条件評価後、**アクティブ枝のみ** `lower_widget` するように変更（`src/lang/lower/widgets/dynamic.rs`）。非アクティブ枝は軽量な `View::Text("")` プレースホルダに置き換わり、`build_node` は従来どおりアクティブ枝だけをツリーへ構築する（プレースホルダは構造上そのまま破棄される）。効果:
+  - 非表示画面側の binding は一切読まれない（`view_binding_dependencies` にも現れない）→ 非関連 binding の更新で隠れ画面の分までツリーが無効化されない。
+  - 非アクティブ枝の lowering 時エラー（例: `lazy: true` の VirtualList に window 未 push）は現行ビルドを壊さず、分岐がアクティブになった時点で初めて診断が出る。
+  - 非アクティブ枝内の windowed collection が `virtual_list_range_cursors` を消費しなくなった。
+- ✅ **REQ-374 安定化を設計込みで解決**: `VirtualList` / `HorizontalVirtualList` に `source_id: String`（`ame_virtual_list_{n}` / `ame_hvirtual_list_{n}`、AST 宣言順に一意）を parse 時に付与し、`virtual_list_range_with_id` の source を binding 名から widget 一意 ID へ切替。`virtual_list_source_indices` は If 両分岐を含む静的収集（`collect_virtual_tree_sources` を拡張）をソートして確定するため、**早期 lowering を廃止しても** `ame-vl-{index}-{ordinal}` ID が rebuild / branch flip をまたいで安定。ホストの `set_virtual_list_ranges`（`requested_virtual_list_ranges` との round-trip 契約）は従来どおり ID キーのまま機能する。
+- ✅ **計測（`cargo run --example lazy_if_bench`、非関連 binding のみ swap、12 個の隠し重量画面つき）**:
+  - 着地前 (d8492702, eager): `nodes=28 mean=3.254ms p50=3.195 p95=3.560 max=4.164`
+  - 着地後 (本変更):        `nodes=28 mean=0.068ms p50=0.065 p95=0.078 max=0.216`
+  - 同じ view tree（28 ノード）を維持したまま rebuild が **約 48 倍** 高速化。REQ-205〜218/REQ-231 の差分適用とは別レイヤーの純粋 lowering 削減。
+- テスト:
+  - 新規 `lang::tests::inactive_if_branch_is_not_lowered` — inactive 時 `heavy_items` が build dependencies に現れず、branch flip で現れる。
+  - 新規 `lang::tests::inactive_if_branch_lowering_errors_do_not_fail_the_build` — inactive 枝の lazy-VirtualList エラーが build を潰さず、active 化で `lazy_items` を含む診断になって現れる。
+  - 既存 `unrelated_binding_updates_rebuild_the_tree` を REQ-379 セマンティクスへ更新（`rows` は inactive 読みのみなので cache 維持）。
+  - 既存 `ame_virtual_list_lowers_only_the_requested_window` の set_virtual_list_ranges キーを静的 ID（`ame-vl-0-0`）へ更新。
+  - 既存 `branch_virtual_list_then_and_else_ranges_resolve_to_distinct_ids` を静的 ID 期待値へ更新（then=`ame-vl-0-0`, else=`ame-vl-1-0`）。distinctness・stability は強化された。
+- ✅ Linux CI 確認予定（push 後にログ `/home/aislopbox/ci-logs/ameui.log` で検証）。
+- 正直なスコープ／残件:
+  - 依然として **全体 rebuild**（`cached_view_tree` を Arc で使い回す経路はあるが、差分適用ではない）。REQ-231 incremental re-lowering 本体は owner の設計判断（`Arc<View>` / id pinning / ordinal 契約）待ちで、本コミットでも手を付けていない。
+  - `Widget::If` 以外の遅延 lowering（`Responsive` の narrow 枝など）は従来どおり wide 枝のみ・両枝不採用の設計を別途検討。
+  - `view_binding_dependencies` に inactive 枝の読みが現れないため、**host が inactive 画面の binding を更新しても現行ツリーは rebuild されない**（従来は rebuild が走った）。これは仕様どおり（読みが無いので再構築の意味がない）だが、host が副作用としての rebuild を期待していた場合の挙動変化ではある。
+  - view! マクロ経路（Rust 宣言的 `View::If`）は両枝を eager に構築したまま（REQ-379 の対象は `.ame` DSL lowering）。
