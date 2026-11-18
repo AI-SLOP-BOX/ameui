@@ -2131,7 +2131,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - 正直なスコープ:
   - 10万件での reflow/dedupe の大規模計測（Xms 以内）は入っていない（環境依存が大きく、テストに押し込めない）。
   - `HorizontalVirtualList` の `lazy: true` 経路の 10万件 filter/reorder 自体は既に `horizontal_virtual_list_scale_shows_only_visible_plus_overscan` ほかが押さえている（今回は垂直側の pin を追加した）。
-- Linux CI 確認予定（push 後にログ）。
+- ✅ Linux CI green: push `2f6e953`（21:28–21:31 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（615）。
 
 ## 2026-11-18 追加：REQ-175 — `.ame` 文のセミコロンを任意化
 
@@ -2141,4 +2141,4 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - 正直なスコープ:
   - `enum` case の区切り文字は `,`（無変更）、list item の区切りは `,`（無変更）— 式の終端セミコロンとは別。
   - `amec check` 既存 example 群は `theme light;` のみ `theme light` に変更（`examples/ame_conditions.ame`）。他は据え置き。
-- Linux CI 確認予定（push 後にログ）。
+- ✅ Linux CI green: push `2f6e953`（21:28–21:31 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（615）。
