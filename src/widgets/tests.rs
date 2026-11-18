@@ -6997,3 +6997,48 @@ fn text_area_selection_spans_cover_ltr_prefix_without_rtl_tail() {
         "LTR prefix selection starts at the left edge: left_min={left_min} spans={spans:?}"
     );
 }
+
+#[test]
+fn mixed_bidi_multiline_word_wise_movement_crosses_wrap_boundary() {
+    // REQ-055: word-wise movement in a narrow mixed-direction TextArea walks
+    // the visual boundary list across wrapped rows and reaches the logical
+    // end without revisiting boundaries. Exact positions are font-dependent,
+    // so the pin covers termination + distinct-visit coverage, not pixel x.
+    let value = "aaa אבג דהו bbb ccc";
+    let (mut renderer, _) = focused_area(value, 0, 0);
+    renderer.text_field_bounds[0].width = 120.0;
+    let modifier = match crate::platform::DesktopPlatform::current() {
+        crate::platform::DesktopPlatform::MacOs | crate::platform::DesktopPlatform::Ios => {
+            KeyModifiers {
+                alt: true,
+                ..Default::default()
+            }
+        }
+        _ => KeyModifiers {
+            control: true,
+            ..Default::default()
+        },
+    };
+    let mut visited = Vec::new();
+    for _ in 0..40 {
+        let before = renderer.focused_field().unwrap().editor.get().cursor;
+        renderer.edit_key("Named(ArrowRight)", modifier);
+        let after = renderer.focused_field().unwrap().editor.get().cursor;
+        if after == before || after == value.len() {
+            break;
+        }
+        visited.push(after);
+    }
+    let final_cursor = renderer.focused_field().unwrap().editor.get().cursor;
+    assert_eq!(
+        final_cursor,
+        value.len(),
+        "word-wise visual movement must reach the logical end of the wrapped mixed-direction line"
+    );
+    let unique: std::collections::BTreeSet<usize> = visited.iter().copied().collect();
+    assert_eq!(
+        unique.len(),
+        visited.len(),
+        "word-wise visual movement must never revisit a boundary: {visited:?}"
+    );
+}

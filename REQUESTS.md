@@ -2533,3 +2533,12 @@ Linux CI 確認予定（push 後ログ）。
 - ✅ **`docs/ame-language.md` に `## Two-way controls and local state` を追加**（`3692a5a`）: どの two-way widgets が local `state` で駆動できるかの正典リスト（Checkbox/Switch/Slider/Stepper/Rating/TextField/TextArea/DragValue/ValueSlider/Select/FontPicker/GradientPicker/CurveEditor/Tabs/ColorPicker/DatePicker）、最小サンプル（`state volume: Float = 25.0` + `action volume_up { ... }` + `Slider(..., action: volume_up)`）、local action と host `bind` の依存関係の棲み分け、canonical reference は `examples/local_state_two_way.ame` + `examples/local_state_pickers.ame` と `src/lang/tests.rs` の `local_state_drives_*` テストだと明記。
 - ✅ Linux CI green: push `3692a5a`（08:06–08:10 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
 - 正直なスコープ: docs work only; no code change, no new widget coverage. Two-way example matrix は例2つ+テスト群が正典で、widget × payload 網羅テストの追加は任意の後続 slice として残す。
+
+## 2026-11-19 追加：REQ-055/BiDi — multiline word-wise movement across wrapped rows pin
+
+- ✅ **新テスト `mixed_bidi_multiline_word_wise_movement_crosses_wrap_boundary`**: 狭幅（120 px）の混在方向 TextArea `"aaa אבג דהו bbb ccc"` で word-modifier の ArrowRight を繰り返し実行し、logical end (`value.len()`) に到達し・途中で revisiting しないことを pin（`word_modifier` 経路が RTL を含むとき visual_word_move を使う）。
+- ✅ lib 654 green on Linux remote。
+- 正直なスコープ:
+  - exact glyph positions pin は font-dependent で避ける — pin 対象は終了性と訪問 distinct 性のみ。
+  - cosmic の wrapped mixed-row claim order は変わらない（前回記録した wrap-boundary caveat）。
+- Linux CI 確認予定（push 後ログ）。
