@@ -702,6 +702,14 @@ can opt into key bindings through `App::on_shortcut`.
   the empty-query prompt; commands accept
   1–1024 entries with unique IDs (1–256 characters), labels (1–1024
   characters), and optional right-aligned hints (1–256 characters).
+  While the palette is open and the highlighted row carries a non-empty
+  hint, the palette paints the full hint string in a dedicated preview
+  strip above the bottom edge (`PALETTE_PREVIEW_ROW_HEIGHT`, default 26px),
+  so the right column hint can stay terse (`⌘S`) while the preview line can
+  carry prose (`Save the active project to disk`). The hint is drawn in
+  `secondary_text`; it does not change the wire schema — the
+  `CommandPaletteView` reserves the strip at paint time only when the
+  selected row's command declares a hint.
   Scopes are derived from the command ID prefix: typing
   `file: open` restricts the list to commands whose IDs start with
   `file.` (for example `file.new`, `file.open`, `file.save`) and ranks

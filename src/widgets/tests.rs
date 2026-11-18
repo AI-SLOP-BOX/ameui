@@ -2661,6 +2661,42 @@ fn command_palette_filter_ranks_prefixes_then_subsequences() {
 }
 
 #[test]
+fn command_palette_preview_text_follows_selected_row_hint() {
+    use crate::view::CommandEntry;
+    let commands = [
+        CommandEntry::new("file.save", "Save Project").with_hint("Save the active project to disk"),
+        CommandEntry::new("file.open", "Open Project…"),
+        CommandEntry::new("git.commit", "Commit").with_hint("Stage every change and record it"),
+    ];
+    // Highlighted row with a hint paints preview text.
+    assert_eq!(
+        crate::widgets::palette_preview_text(&commands, &[0, 1, 2], 0),
+        Some("Save the active project to disk".to_owned()),
+    );
+    assert_eq!(
+        crate::widgets::palette_preview_text(&commands, &[0, 1, 2], 2),
+        Some("Stage every change and record it".to_owned()),
+    );
+    // Row without hint shows nothing — the preview stays empty even when other
+    // commands have one.
+    assert_eq!(
+        crate::widgets::palette_preview_text(&commands, &[0, 1, 2], 1),
+        None
+    );
+    // Out-of-range selection does not panic.
+    assert_eq!(
+        crate::widgets::palette_preview_text(&commands, &[0, 1, 2], 99),
+        Some("Stage every change and record it".to_owned()),
+    );
+    // Empty hint trimmed to None.
+    let with_blank = [CommandEntry::new("x", "x").with_hint("   ")];
+    assert_eq!(
+        crate::widgets::palette_preview_text(&with_blank, &[0], 0),
+        None
+    );
+}
+
+#[test]
 fn command_palette_filter_scopes_by_command_id_prefix() {
     use crate::view::CommandEntry;
     let commands = [

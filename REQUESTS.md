@@ -1976,3 +1976,11 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - この問題の正規の出口: `Arc<View>` にして on_change を共有所有にする、若しくは `widget_contains_virtual_list` 以外の制約を持つ多層キャッシュ + `seed_generation` と id space の revisions pinning、さらには invalidation キューによる遅延削除。屋上の owner 判断が要る。
 - ブリッジとして、未確定な部分は本セッションで物理的に埋まっていない（`value_content_hash`・`widget_contains_virtual_list`・ComponentCall memo の呼び出しラインも含めて revert 済み）。REQ-231 は引き続き P0 の残件。
 - したがって本リクエストは、今回も "未着手/要owner判断" で閉じる（Linux CI はコード変更なしのため all-green 維持）。owner が `.ame` 側のコンポーネントモデル決定後の再着手が確定した時点で改めて取り組む。
+
+## 2026-11-18 追加：Command Palette — action-result preview row
+
+- ✅ The palette reserves a `PALETTE_PREVIEW_ROW_HEIGHT` (26px) strip at the bottom of the panel when the highlighted command declares a non-empty hint, and paints the full hint string there (small text, secondary tone) so the right-aligned hint on each row can stay terse (`⌘S`) while the preview carries prose (`Save the active project to disk`). No wire/schema change; the strip is painted only when the selected row actually has a hint (empty hint → no reserved/drawn row).
+- ✅ Pure accessor `widgets::palette_preview_text` keeps the selection/hint logic testable without reaching into the paint path.
+- ✅ `examples/palette_shortcut.ame` now exercises preview text; `docs/ame-language.md` documents the preview row alongside the existing palette contract.
+- Tests: `command_palette_preview_text_follows_selected_row_hint` (non-empty hint → preview; empty hint → no preview; out-of-range selection does not panic; blank-only hint trimmed to None).
+- Linux CI green for this commit (`cargo test --examples passed`, `UNIT TEST OK`).

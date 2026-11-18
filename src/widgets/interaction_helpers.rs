@@ -219,6 +219,24 @@ pub(crate) fn font_picker_families(font_system: &FontSystem) -> Vec<String> {
 pub(crate) const PALETTE_QUERY_ROW_HEIGHT: f32 = 44.0;
 pub(crate) const PALETTE_ROW_HEIGHT: f32 = 32.0;
 pub(crate) const PALETTE_MAX_ROWS: usize = 8;
+/// Height reserved at the bottom of the palette when the highlighted row has
+/// a hint describing what activating it does (action result preview).
+pub(crate) const PALETTE_PREVIEW_ROW_HEIGHT: f32 = 26.0;
+/// Pure accessor for the painted-preview text. Shown when the highlighted
+/// row's command declares a hint; empty/`None` hides the row entirely.
+pub(crate) fn palette_preview_text(
+    commands: &[crate::view::CommandEntry],
+    filtered: &[usize],
+    selected: usize,
+) -> Option<String> {
+    let selected = selected.min(filtered.len().saturating_sub(1));
+    let command_index = filtered.get(selected).copied()?;
+    commands
+        .get(command_index)
+        .and_then(|command| command.hint.clone())
+        .map(|hint| hint.trim().to_owned())
+        .filter(|hint| !hint.is_empty())
+}
 /// The number of recently activated command ids a palette remembers.
 pub(crate) const PALETTE_RECENT_LIMIT: usize = 32;
 

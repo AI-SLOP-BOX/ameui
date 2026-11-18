@@ -136,7 +136,15 @@ impl WidgetRenderer {
                     })
                     .unwrap_or_default();
                 let filtered = crate::widgets::palette_filter(commands, &query, &recent);
-                let rows_area = height - crate::widgets::PALETTE_QUERY_ROW_HEIGHT - 12.0;
+                let preview_text =
+                    crate::widgets::palette_preview_text(commands, &filtered, selected);
+                let preview_height = if preview_text.is_some() {
+                    crate::widgets::PALETTE_PREVIEW_ROW_HEIGHT
+                } else {
+                    0.0
+                };
+                let rows_area =
+                    height - crate::widgets::PALETTE_QUERY_ROW_HEIGHT - 12.0 - preview_height;
                 let visible_rows = ((rows_area / crate::widgets::PALETTE_ROW_HEIGHT).floor()
                     as usize)
                     .min(crate::widgets::PALETTE_MAX_ROWS);
@@ -216,6 +224,34 @@ impl WidgetRenderer {
                         width - 24.0,
                         crate::widgets::PALETTE_ROW_HEIGHT,
                         font_size,
+                        theme.secondary_text,
+                        Wrap::None,
+                    );
+                }
+
+                if let Some(preview) = &preview_text {
+                    let preview_y = y + height - crate::widgets::PALETTE_PREVIEW_ROW_HEIGHT - 4.0;
+                    scene.fill(
+                        Fill::NonZero,
+                        Affine::IDENTITY,
+                        theme.input_background,
+                        None,
+                        &RoundedRect::new(
+                            f64::from(x + 8.0),
+                            f64::from(preview_y),
+                            f64::from(x + width - 8.0),
+                            f64::from(preview_y + crate::widgets::PALETTE_PREVIEW_ROW_HEIGHT - 4.0),
+                            5.0,
+                        ),
+                    );
+                    self.draw_text(
+                        scene,
+                        preview,
+                        x + 16.0,
+                        preview_y + 2.0,
+                        width - 32.0,
+                        crate::widgets::PALETTE_PREVIEW_ROW_HEIGHT - 6.0,
+                        theme.caption_font_size,
                         theme.secondary_text,
                         Wrap::None,
                     );

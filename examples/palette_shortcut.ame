@@ -23,8 +23,8 @@ app PaletteShortcut {
         Button("Toggle palette", action: toggle_palette, tone: primary)
         If(show_palette) {
           CommandPalette(action: run_command) {
-            Command("save", "Save project", hint: "S")
-            Command("build", "Build project", hint: "B")
+            Command("save", "Save project", hint: "Save the active project to disk")
+            Command("build", "Build project", hint: "Compile every target and repackage")
           }
         }
       }
