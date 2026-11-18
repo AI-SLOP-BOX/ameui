@@ -2194,3 +2194,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - 唯一の例外: `rendering_controls.rs` は手直しで **4本の paint テスト（checkbox / switch checked / switch unchecked / select）を復活**させ、`#[path = "tests/rendering_controls.rs"] mod rendering_controls;` 配線済み。radio ペア2本だけは `view::RadioButton` 自体が view API から消えており、削除して文脈を残した。
   - 残りの orphan 群（`assets.rs`, `inspector.rs`, `layout.rs`, `layout/*`, `text_edit.rs`）は**死んだ仕様書**として保持。再生するなら各モジュール単位で `WidgetRenderer` API への書き直しが要る（例: scroll/virtual-list 系は API 名が大幅に変わった）。今すぐの green 化はできないため欺瞞的に「復活済み」とは書かない。
 - 🧹 **Mac ローカルビルド成果物を削除（ユーザー指摘による対応）**: `/tmp/cargo-mac-ephemeral-target`（32GB）と `/tmp/origin-check`（505MB）を `rm -rf`。リポジトリ内 `target/` は `CARGO_TARGET_DIR=/tmp/...` 指定でのみ使っていたため未生成。今後の検証は **Linux CI（192.168.0.21）** に一本化し、Mac 上では `git push linux main` → `/home/aislopbox/ci-logs/ameui.log` の CHECK/EXAMPLES/UNIT TEST 結果を正とする。
+
+## 2026-11-18 追加：rendering_controls revival CI green
+
+- ✅ Linux CI green: push `f1a3280`（23:07–23:10 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（624 lib）。Mac ローカルのビルド成果物は削除済み（/tmp/cargo-mac-ephemeral-target 32GB, /tmp/origin-check 505MB）。検証は今後も Linux CI に一本化。
