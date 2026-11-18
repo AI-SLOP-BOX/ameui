@@ -2091,6 +2091,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `ActionStateOverlay` に `locals` レイヤーを追加し、既存の 2 つの overlay 初期化をシグネチャ統一。
 - テスト（新規6本）: `action_const_binding_is_local_and_flows_into_app_state`、`action_const_binding_reads_staged_updates_from_earlier_assignments`、`action_const_binding_rejects_shadowing_app_state_and_duplicates`、`action_const_binding_rejects_local_in_template_scope`、`action_const_binding_with_if_else_only_executes_one_branch`、`action_if_else_updates_state_from_both_branches`（if/else の両枝実行 — 2026-11-01 時点で構文は入っていたがテストは無かった）、`action_const_assignment_target_is_checked_like_an_assignment`。
 - ✅ ドキュメント: `docs/ame-language.md` Semantics 節に statement 一覧＋`const` ルール、`examples/action_const.ame`、examples 索引に登録。
+- ✅ Linux CI green: push `6b59600`（19:35–19:37 確認、`/home/aislopbox/ci-logs/ameui.log`）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（605）。
 - 正直なスコープ:
   - ループ（`for`/`while`）は未導入 — REQ-174 原文にはあるが、状態遷移のみで完結する要件は `if/else`＋`const` で充足する判断（アクション内ループは infinite-loop/reentrancy の設計が要る）。入れる場合は別 REQ で設計から。
   - `const` の型注釈は未対応（推論のみ）。`+=` は `const` に書けない（`const` は再代入可能な通常のローカル — テンプレート用の `const` 記述が混じるなら改考案可能。命名は ToString のため一応 `const` = ローカルと読める）。
