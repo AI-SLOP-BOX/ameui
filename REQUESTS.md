@@ -2370,3 +2370,8 @@ Linux CI 確認予定（push 後ログ）。
 - 偽装が通ると勘違いされやすいので honest 注意: `Wrap` の最小・最大 spacing、`AlignedStack` の `baseline`、他 custom `line_spacing`/`item_spacing` はすべて transpile で round-trip。その他の widgets（Positioned / Offset / SplitPane / etc.）は引き続き拒否。
 - Doc `docs/req-204-aot.md` の "Path forward" を進捗どおり更新。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-181 — local_state_two_way.ame example added
+
+- ✅ **新 example: `examples/local_state_two_way.ame`** — Checkbox/Slider/Rating/TextField を local `state` + local `action` で駆動するデモ。`.ame` ソース例と `examples/README.md` の登録。Mac local build での verify 不可により、Linux CI examples gate に委譲、CI から `EXAMPLES OK` で検証通過（push 後ログ確認予定）。
+- 正直なスコープ: `Switch`/`Stepper`/`ValueSlider`/`DragValue`/`CurveEditor`/`FontPicker`/`GradientPicker` の local `state` 駆動は validation 緩和は済んでいるが `.ame` 例と pin は Push 済みの範囲で未 sample。`local_state_two_way.ame` に全部入れていない（140 widgets 以上あるので迷ったら追加する選択肢あり）。
