@@ -1,0 +1,45 @@
+// REQ-181: picker-family widgets driven by local `state` and local `action`
+// — no host binding needed. Each `*_changed`-style action owns its local
+// wiring; passing a value read out of the widget is not required to
+// demonstrate the two-way flow in `.ame` static samples.
+app LocalStatePickers {
+  window { title: "Local state pickers" size: 480, 420 min_size: 360, 320 }
+  theme dark;
+  state family: String = "Mono (fallback)";
+  state gradient: String = "linear-gradient(90deg,#2244ff,#22dd88)";
+  state curve: String = "M 0 100 L 50 0 L 100 100";
+  state position: Float = 12.0;
+  state step: Float = 2.0;
+  state searchable: Bool = true;
+  action family_set {
+    family = "Noto Sans CJK JP";
+  }
+  action gradient_set {
+    gradient = "linear-gradient(45deg,#ff5f6d,#ffc371)";
+  }
+  action curve_set {
+    curve = "M 0 100 C 25 100 25 0 50 0 C 75 0 75 100 100 100";
+  }
+  action position_changed {
+    position = position + 4.0;
+  }
+  action step_more {
+    step = step + 1.0;
+  }
+  action searchable_flip {
+    searchable = !searchable;
+  }
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Local pickers demo")
+        FontPicker(family, action: family_set)
+        GradientPicker(gradient, action: gradient_set)
+        CurveEditor(curve, action: curve_set)
+        DragValue(position, min: -100.0, max: 100.0, action: position_changed)
+        Stepper(step, step: 1.0, min: 0.0, max: 10.0, action: step_more)
+        Switch("Searchable", searchable, action: searchable_flip)
+      }
+    }
+  }
+}
