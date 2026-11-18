@@ -62,7 +62,7 @@ impl WidgetRenderer {
                             f64::from(bounds.size.width * 0.5 + 3.0),
                         );
                         scene.stroke(
-                            &vello::kurbo::Stroke::new(2.0),
+                            &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 }),
                             Affine::IDENTITY,
                             theme.focus_ring,
                             None,
@@ -158,14 +158,14 @@ impl WidgetRenderer {
                         let outer = vello::kurbo::Circle::new(center, 14.0);
                         let inner = vello::kurbo::Circle::new(center, 12.0);
                         scene.stroke(
-                            &vello::kurbo::Stroke::new(2.0),
+                            &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 }),
                             Affine::IDENTITY,
                             theme.surface,
                             None,
                             &outer,
                         );
                         scene.stroke(
-                            &vello::kurbo::Stroke::new(2.0),
+                            &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 }),
                             Affine::IDENTITY,
                             theme.accent,
                             None,
@@ -174,7 +174,7 @@ impl WidgetRenderer {
                     } else if hovered.get() && !disabled {
                         let hover_ring = vello::kurbo::Circle::new(center, 14.0);
                         scene.stroke(
-                            &vello::kurbo::Stroke::new(2.0),
+                            &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 }),
                             Affine::IDENTITY,
                             theme.accent_hover,
                             None,

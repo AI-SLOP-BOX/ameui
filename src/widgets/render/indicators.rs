@@ -599,7 +599,7 @@ impl WidgetRenderer {
                 let cursor =
                     vello::kurbo::Circle::new((f64::from(cursor_x), f64::from(cursor_y)), 5.0);
                 scene.stroke(
-                    &vello::kurbo::Stroke::new(2.0),
+                    &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 }),
                     Affine::IDENTITY,
                     vello::peniko::Color::from_rgba8(255, 255, 255, 235),
                     None,
@@ -643,7 +643,7 @@ impl WidgetRenderer {
                     2.0,
                 );
                 scene.stroke(
-                    &vello::kurbo::Stroke::new(2.0),
+                    &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 }),
                     Affine::IDENTITY,
                     vello::peniko::Color::from_rgba8(255, 255, 255, 235),
                     None,

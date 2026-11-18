@@ -223,6 +223,7 @@ impl Default for WidgetRenderer {
             last_animation_tick: None,
             animation_time_override: None,
             reduced_motion: false,
+            high_contrast: false,
             full_bleed: false,
             scroll_physics: crate::platform::ScrollPhysics::current().normalized(),
             selection_anchors: HashMap::new(),
@@ -270,6 +271,20 @@ impl WidgetRenderer {
     /// Accessibility-driven reduced motion: when set, every explicit `.ame`
     /// animation collapses to its end state immediately and
     /// `has_active_animations` reports false, so hosts can skip redraw-loops.
+    /// Accessibility: High Contrast Mode (Windows/macOS) adaptation. The
+    /// renderer paints a heavier focus ring and thicker borders when set;
+    /// `accessibility { high_contrast: true }` in `.ame` opts in app-wide.
+    pub fn set_high_contrast(&mut self, enabled: bool) {
+        if self.high_contrast != enabled {
+            self.high_contrast = enabled;
+            self.invalidate_paint_cache();
+        }
+    }
+    /// Whether high-contrast rendering is active.
+    pub fn high_contrast(&self) -> bool {
+        self.high_contrast
+    }
+
     pub fn set_reduced_motion(&mut self, enabled: bool) {
         if self.reduced_motion != enabled {
             self.reduced_motion = enabled;

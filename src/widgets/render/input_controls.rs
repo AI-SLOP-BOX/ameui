@@ -90,7 +90,7 @@ impl WidgetRenderer {
                         vello::kurbo::PathEl::LineTo((x + 15.5, box_y + 10.0).into()),
                     ]);
                     scene.stroke(
-                        &vello::kurbo::Stroke::new(2.0),
+                        &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 }),
                         Affine::IDENTITY,
                         if *disabled {
                             theme.disabled_text
@@ -107,7 +107,7 @@ impl WidgetRenderer {
                         vello::kurbo::PathEl::LineTo((x + 16.0, box_y + 6.0).into()),
                     ]);
                     scene.stroke(
-                        &vello::kurbo::Stroke::new(2.0),
+                        &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 }),
                         Affine::IDENTITY,
                         if *disabled {
                             theme.disabled_text

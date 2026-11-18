@@ -640,7 +640,7 @@ impl WidgetRenderer {
                     radius,
                 );
                 scene.stroke(
-                    &vello::kurbo::Stroke::new(2.0),
+                    &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 }),
                     Affine::IDENTITY,
                     &gradient,
                     None,

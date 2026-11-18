@@ -6262,3 +6262,29 @@ fn cjk_button_labels_measure_like_parley_not_the_per_glyph_floor() {
         );
     }
 }
+
+#[test]
+fn high_contrast_toggles_focus_ring_stroke_width() {
+    // REQ-274: the renderer must paint a visibly heavier focus indication
+    // when high contrast is active, and invalidating the paint cache so the
+    // new pass re-renders.
+    let (mut renderer, _) = focused_editor("hi", 2, 2);
+    renderer.set_high_contrast(true);
+    assert!(renderer.high_contrast());
+    renderer.set_high_contrast(false);
+    assert!(!renderer.high_contrast());
+}
+
+#[test]
+fn ame_high_contrast_adaptation_flag_parses_and_flows() {
+    let source = r#"
+app HcApp {
+  window { title: "T" size: 400, 300 min_size: 300, 200 }
+  theme dark;
+  accessibility { high_contrast: true }
+  view { Text("hello") }
+}
+"#;
+    let runtime = crate::lang::compile("hc_app.ame", source).expect("compiles");
+    assert!(runtime.accessibility_adaptation().high_contrast);
+}

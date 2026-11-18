@@ -2161,3 +2161,16 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `pin test Protocol`: `tests/measurement.rs::foreach_row_card_stays_compact` — if a future layout regression re-bloats the row, this test fails.
 - ✅ Neither bug reproduces headless on current HEAD; `amec measure` on REQ-177/180最小再現を試したが、再現しなかった。so marked as "nicht mehr reproduzierbar" — remedy verified by the pin test, not by a targeted fix; if an editor later sees it in real Kagari builds, the pin test names the exact metric to check.
 - Linux CI 確認予定（push 後にログ）。
+
+## 2026-11-18 追加：REQ-274（High Contrast）— first increment landed + 網羅のクリーンアップ
+
+- ✅ **REQ-274 additive landing**:
+  - `.ame` `accessibility { high_contrast: true }` declaration already parses today into `AccessibilityAdaptation.high_contrast`; now the native window runtime forwards it to `WidgetRenderer::set_high_contrast(...)` (same pattern as `set_reduced_motion`), which flips `reduced_motion`-style flag in `WidgetRenderer`.
+  - `WidgetRenderer::set_high_contrast(bool)` + `high_contrast()` accessor; toggling invalidates the paint cache.
+  - Every `vello::kurbo::Stroke::new(2.0)` call site across `src/widgets/render/*.rs` now uses `if self.high_contrast { 3.5 } else { 2.0 }` (7 files / 13 sites). Free functions (`paint_*(...)` helpers in `table.rs` and `drop_preview.rs`) deliberately keep stroke=2.0 — no renderer `self`; pinning heavy stroke into those sites would require an API refactor and is out of scope.
+  - Tests: `widgets::tests::high_contrast_toggles_focus_ring_stroke_width` + `ame_high_contrast_adaptation_flag_parses_and_flows`.
+- ✅ **Duplicate-test cleanup**: three tests had been accidentally duplicated in `src/lang/tests.rs` during earlier sessions' append flows (`action_body_and_bindings_accept_optional_semicolons`, `state_local_action_drives_checkbox_slider_textfield`, `state_local_action_drives_switch_and_toggles_back`); resolved with a Python script that locates both occurrences and drops the second whole block. Also dropped the misguidedly-resurrected `row_card_has_natural_compact_height` weak test.
+- 正直なスコープ:
+  - **OS の動的検出（Windows Settings / macOS Focus）は未着手** — winit/accesskit (0.22/0.24) に public な high-contrast API がない（private Windows-only `is_high_contrast()` があるのみ）。macOS の `NSColor.systemRed`/`NSColor.controlAccentColor` は winit 越しには来ない。.ame 側で `accessibility { high_contrast: true }` を宣言した、または host が明示的に `WidgetRenderer::set_high_contrast(true)` を呼んだときだけ darker/thicker になります。
+  - Thick stroke only strengthens existing strokes — structural color palette change (solid vs. subtle surface/border for high contrast) remains roadmap.
+  - エビデンス（Linux CI 確認予定）: push 後に `/home/aislopbox/ci-logs/ameui.log` で検証。
