@@ -2181,6 +2181,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ harness `ime_preedit`/`ime_commit`（`UiTestHarness`）を、native window runtime（`src/core/window/event_pointer.rs`）と同型にした: `searchable_select_open()` を先に見て検索セルへ inline 反映、palette focused なら `palette_update_preedit`/`palette_append_text` 経路へ、どれでもなければ TextField の inline composition へ。
 - ✅ テスト: `tests/measurement.rs::command_palette_ime_preedit_composes_then_commit_reaches_query` — palette にフォーカスした状態で preedit を打っても on_query が出ず、commit した時点で query に届き `on_query` が `"日本"` で発火することを pin。
 - `cargo test --offline` 620 lib + 47 measurement 全緑、examples freeze gate green。
+- ✅ Linux CI green: push `9ef07bf`（22:37–22:39 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（620 lib）。
 - 正直なスコープ:
   - **日本語入力の実機確認はできていない**（本環境に macOS IME 実キーボードは存在しない）。計測は harness レベルのルーティング証明まで。
   - preedit の inline 表示は palette は simplified（TextField のような位置カーソルモデルなし）。IME window アンカーの厳密制御は入っていない。
