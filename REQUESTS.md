@@ -2475,3 +2475,7 @@ Linux CI 確認予定（push 後ログ）。
   - **fast-start 統合は未着手**（host 側の起動経路変更はここでの所有外）。
   - REQ-231本体には触れない（依然 owner decision 待ち）。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-204 `--target bytecode` CI green
+
+- ✅ Linux CI green: push `ef046ab`（06:45–06:49 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（650 lib、`emit_bytecode_amec_round_trips_tree_and_header` / `decode_bytecode_amec_rejects_wrong_magic` / `decode_bytecode_amec_rejects_wrong_version` green）。
