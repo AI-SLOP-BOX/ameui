@@ -67,7 +67,10 @@ pub(super) fn validate_pickers(
             {
                 return Err("Slider bounds must be finite f32 values with min < max".to_owned());
             }
-            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+            if !is_implicit_binding_action(action)
+                && !host_actions.contains(action)
+                && !actions.contains_key(action)
+            {
                 return Err(format!("Slider requires a declared host action `{action}`"));
             }
             if !is_implicit_binding_action(action) {
@@ -102,7 +105,10 @@ pub(super) fn validate_pickers(
             if unit.chars().count() > 16 || *precision > 3 {
                 return Err("ValueSlider unit or precision is invalid".to_owned());
             }
-            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+            if !is_implicit_binding_action(action)
+                && !host_actions.contains(action)
+                && !actions.contains_key(action)
+            {
                 return Err(format!(
                     "ValueSlider requires a declared host action `{action}`"
                 ));
@@ -360,7 +366,10 @@ pub(super) fn validate_pickers(
             for option in options {
                 validate_template(&option.label, state_types)?;
             }
-            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+            if !is_implicit_binding_action(action)
+                && !host_actions.contains(action)
+                && !actions.contains_key(action)
+            {
                 return Err(format!("Select requires a declared host action `{action}`"));
             }
             if !is_implicit_binding_action(action) {

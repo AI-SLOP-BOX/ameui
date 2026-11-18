@@ -98,7 +98,10 @@ pub(super) fn validate_inputs(
                 state_types,
                 bindings,
             )?;
-            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+            if !is_implicit_binding_action(action)
+                && !host_actions.contains(action)
+                && !actions.contains_key(action)
+            {
                 return Err(format!(
                     "TextField requires a declared host action `{action}`"
                 ));
@@ -137,7 +140,10 @@ pub(super) fn validate_inputs(
             if *height == 0 || *height > 16_384 {
                 return Err("TextArea height must be between 1 and 16384 logical pixels".to_owned());
             }
-            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+            if !is_implicit_binding_action(action)
+                && !host_actions.contains(action)
+                && !actions.contains_key(action)
+            {
                 return Err(format!(
                     "TextArea requires a declared host action `{action}`"
                 ));
@@ -166,7 +172,10 @@ pub(super) fn validate_inputs(
             {
                 return Err("Checkbox `mixed` expression must be Bool".to_owned());
             }
-            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+            if !is_implicit_binding_action(action)
+                && !host_actions.contains(action)
+                && !actions.contains_key(action)
+            {
                 return Err(format!(
                     "Checkbox requires a declared host action `{action}`"
                 ));
@@ -182,7 +191,10 @@ pub(super) fn validate_inputs(
         } => {
             validate_control_value_path(binding, AmeType::Bool, "Switch", state_types, bindings)?;
             validate_template(label, state_types)?;
-            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+            if !is_implicit_binding_action(action)
+                && !host_actions.contains(action)
+                && !actions.contains_key(action)
+            {
                 return Err(format!("Switch requires a declared host action `{action}`"));
             }
             if !is_implicit_binding_action(action) {
@@ -198,7 +210,10 @@ pub(super) fn validate_inputs(
             if !(1..=10).contains(max) {
                 return Err("Rating max must be between 1 and 10".to_owned());
             }
-            if !is_implicit_binding_action(action) && !host_actions.contains(action) {
+            if !is_implicit_binding_action(action)
+                && !host_actions.contains(action)
+                && !actions.contains_key(action)
+            {
                 return Err(format!("Rating requires a declared host action `{action}`"));
             }
             if !is_implicit_binding_action(action) {

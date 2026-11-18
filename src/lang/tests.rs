@@ -7095,3 +7095,66 @@ app SemisOptional {
     runtime.invoke_action("bump").expect("action runs");
     assert_eq!(runtime.state("count"), Some(&Value::Int(1)));
 }
+
+#[test]
+fn state_local_action_drives_checkbox_slider_textfield() {
+    let source = r#"
+app StateTwo {
+  window { title: "StateTW" size: 320, 240 min_size: 280, 200 }
+  theme dark
+  state checked: Bool = true
+  state volume: Float = 0.5
+  state label: String = "x"
+  action flip {
+    checked = !checked
+  }
+  action bump_vol {
+    volume = 0.9
+  }
+  action edit {
+    label = "written"
+  }
+  view {
+    VStack(spacing: 8) {
+      Checkbox("Toggle", checked, action: flip)
+      Slider(volume, min: 0.0, max: 1.0, action: bump_vol)
+      TextField(label, "hint", action: edit)
+    }
+  }
+}
+"#;
+    let mut runtime = compile("state_two_way.ame", source).expect("compiles");
+    runtime.invoke_action("flip").expect("flip runs");
+    assert_eq!(runtime.state("checked"), Some(&Value::Bool(false)));
+    runtime.invoke_action("bump_vol").expect("bump_vol runs");
+    assert_eq!(runtime.state("volume"), Some(&Value::Float(0.9)));
+    runtime.invoke_action("edit").expect("edit runs");
+    assert_eq!(
+        runtime.state("label"),
+        Some(&Value::String("written".to_owned()))
+    );
+}
+
+#[test]
+fn state_local_action_drives_switch_and_toggles_back() {
+    let source = r#"
+app StateSwitch {
+  window { title: "StateSW" size: 320, 240 min_size: 280, 200 }
+  theme dark
+  state flag: Bool = true
+  action toggle {
+    flag = !flag
+  }
+  view {
+    VStack(spacing: 8) {
+      Switch("Flag", flag, action: toggle)
+    }
+  }
+}
+"#;
+    let mut runtime = compile("state_switch.ame", source).expect("compiles");
+    runtime.invoke_action("toggle").expect("toggle runs");
+    assert_eq!(runtime.state("flag"), Some(&Value::Bool(false)));
+    runtime.invoke_action("toggle").expect("toggle runs again");
+    assert_eq!(runtime.state("flag"), Some(&Value::Bool(true)));
+}

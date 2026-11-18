@@ -490,6 +490,11 @@ can opt into key bindings through `App::on_shortcut`.
   explicitly or infer it from its initial literal. `+` accepts two integers or
   two strings; mixed types are a compile error. Assignments must match the
   declared state type.
+- Two-way controls (Checkbox/Switch/Slider/TextField/Stepper/Rating) accept
+  any matching-typed declared `state` or host `bind` — `state` values round-trip
+  through the runtime, and the local `action` block updates them on change;
+  `bind` values round-trip through `AmeRuntime::set_binding` and host action
+  handlers.
 - Actions run sequentially against app state. A failed action leaves state
   unchanged. Rebuilding `view` evaluates templates from the new state.
   Statements are `name = expr;`, `name += expr;`, `const name = expr;`, or

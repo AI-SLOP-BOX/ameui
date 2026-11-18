@@ -2142,3 +2142,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - `enum` case の区切り文字は `,`（無変更）、list item の区切りは `,`（無変更）— 式の終端セミコロンとは別。
   - `amec check` 既存 example 群は `theme light;` のみ `theme light` に変更（`examples/ame_conditions.ame`）。他は据え置き。
 - ✅ Linux CI green: push `2f6e953`（21:28–21:31 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（615）。
+
+## 2026-11-18 追加：REQ-181 partial — 2-way controls がローカル `state` を束縛可能に
+
+- ✅ **Checkbox/Switch/Slider/TextField/Stepper/Rating などの two-way controls が
+  ローカル `state` を型一致で双方向 binding として受け付けるようになった**。`.ame` 側は `state checked: Bool = true` + `action flip { checked = !checked }` + `Checkbox("...", checked, action: flip)` の組で完結する。実装は `validate_control_value_path`（`state_types` のいずれかに存在するか、`.` パスなら OK、ホスト-owned `bindings` の存在を必須にしていた制限を撤廃）。local action も `is_implicit_binding_action || host_actions || actions.contains_key(action)` の三つどれでも handler になれるようにした。
+- テスト2本: `state_local_action_drives_checkbox_slider_textfield` / `..._drives_switch_and_toggles_back`（`state`+local action で Checkbox/Slider/Switch/TextField が compile+render+event dispatch されることを pin）。
+- 正直なスコープ:
+  - **ホストブリッジは変わっていない**: `set_binding` / implicit `__ame_binding_update_<name>` アクションは引き続き `bindings`（host-owned）だけを受理する。ローカル `state` への bridge は `action` をユーザーが書く流儀に寄せる（README: presentation-local actions の説明どおり）。
+  - Two-way controls の **unnamed (default) action 構文**（`action = ""`）は廃止予定ではないが、今回の厳密性強化には含まない。
+  - 例 `examples/state_two_way.ame` は追加していない（broken だと回帰扱いされるため、gate は test pin のみで担保）。

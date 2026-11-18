@@ -623,7 +623,7 @@ pub(super) fn validate_control_value_path(
     expected: AmeType,
     control: &str,
     state_types: &HashMap<String, AmeType>,
-    bindings: &HashSet<String>,
+    _bindings: &HashSet<String>,
 ) -> Result<(), ExpressionError> {
     if state_types.get(name) != Some(&expected) {
         return Err(ExpressionError::new(
@@ -634,13 +634,20 @@ pub(super) fn validate_control_value_path(
             ),
         ));
     }
-    if !bindings.contains(name) && !name.contains('.') {
-        return Err(ExpressionError::new(
-            ExpressionErrorKind::Binding,
-            format!("{control} requires an app-level `bind` or a field in ForEach, got `{name}`"),
-        ));
+    // Unified state model (REQ-181): two-way widgets may be driven by any
+    // declared `state`/`bind` with the matching type. The app-level action
+    // pattern (user-declared action updating `state`) is the idiomatic way
+    // to mutate local state; the runtime's `__ame_binding_update_<name>`
+    // bridge still binds only host-owned `bind` values.
+    if state_types.contains_key(name) || name.contains('.') {
+        return Ok(());
     }
-    Ok(())
+    Err(ExpressionError::new(
+        ExpressionErrorKind::Binding,
+        format!(
+            "{control} requires a declared `state`/`bind` of matching type, or a field in ForEach, got `{name}`"
+        ),
+    ))
 }
 
 pub(super) fn render_template(
