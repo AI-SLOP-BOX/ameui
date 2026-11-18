@@ -2017,7 +2017,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - 既存 `unrelated_binding_updates_rebuild_the_tree` を REQ-379 セマンティクスへ更新（`rows` は inactive 読みのみなので cache 維持）。
   - 既存 `ame_virtual_list_lowers_only_the_requested_window` の set_virtual_list_ranges キーを静的 ID（`ame-vl-0-0`）へ更新。
   - 既存 `branch_virtual_list_then_and_else_ranges_resolve_to_distinct_ids` を静的 ID 期待値へ更新（then=`ame-vl-0-0`, else=`ame-vl-1-0`）。distinctness・stability は強化された。
-- ✅ Linux CI 確認予定（push 後にログ `/home/aislopbox/ci-logs/ameui.log` で検証）。
+- ✅ Linux CI green: push `5a67144`（17:48–17:51 確認、`/home/aislopbox/ci-logs/ameui.log`）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（UNIT TEST 585 相当）。
 - 正直なスコープ／残件:
   - 依然として **全体 rebuild**（`cached_view_tree` を Arc で使い回す経路はあるが、差分適用ではない）。REQ-231 incremental re-lowering 本体は owner の設計判断（`Arc<View>` / id pinning / ordinal 契約）待ちで、本コミットでも手を付けていない。
   - `Widget::If` 以外の遅延 lowering（`Responsive` の narrow 枝など）は従来どおり wide 枝のみ・両枝不採用の設計を別途検討。
