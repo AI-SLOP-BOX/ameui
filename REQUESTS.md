@@ -1992,3 +1992,10 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `examples/command_scope_palette.ame` exercises scope filter (`file:` / `git:`) with hint-ful commands; registered in examples index (`examples/README.md`, 182 entries).
 - Docs updated (`docs/ame-language.md`) to note the reserved preview strip alongside existing palette contract.
 - Linux CI green (`29527fe`) verified: CHECK OK / `cargo test --examples passed` / UNIT TEST OK.
+
+## 2026-11-18 追加：examples — `examples/README.md` インデックス + `table_lazy_binding.ame`
+
+- ✅ Examples index generated: `examples/README.md` — 181 runnable examples (.ame and .rs) categorized by theme (Lists/grids/tables, Selection & search, Interaction & cursors, Benchmarks, Studios & workspaces, etc). Documented heading texts come from the first meaningful comment/`app` line.
+- ✅ `examples/table_lazy_binding.ame` — `.ame` `bind rows: List<Row> = lazy;` table demo (same contract as the VirtualList variant earlier; `examples/lazy_binding.ame` lives in Lists category).
+- ✅ Examples freeze gate re-verified after adding both new examples (`cargo test --examples passed` / `UNIT TEST OK` — push `6bdb6d13`, CI green at 17:13).
+- Docs/`examples/README.md` itself documents the freeze gate (default and 400×240 narrow viewport `amec measure` + `cargo test --examples`) so new examples preserve this contract automatically.
