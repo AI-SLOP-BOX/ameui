@@ -2457,3 +2457,7 @@ Linux CI 確認予定（push 後ログ）。
   - `ForEach` にはリストリテラルが無いため constant folding の対象なし。
   - 非定数 If の AOT 拒否は据え置き（runtime-taken If はスナップショット契約外であり、静的関数は輸出できない）。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-204 phase 1 constant folding CI green
+
+- ✅ Linux CI green: push `a870179`（06:31–06:35 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 647、`constant_if_conditions_fold_away_the_conditional_node` / `runtime_if_conditions_keep_the_conditional_node` green）。
