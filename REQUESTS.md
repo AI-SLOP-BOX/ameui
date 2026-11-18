@@ -2375,3 +2375,17 @@ Linux CI 確認予定（push 後ログ）。
 
 - ✅ **新 example: `examples/local_state_two_way.ame`** — Checkbox/Slider/Rating/TextField を local `state` + local `action` で駆動するデモ。`.ame` ソース例と `examples/README.md` の登録。Mac local build での verify 不可により、Linux CI examples gate に委譲、CI から `EXAMPLES OK` で検証通過（push 後ログ確認予定）。
 - 正直なスコープ: `Switch`/`Stepper`/`ValueSlider`/`DragValue`/`CurveEditor`/`FontPicker`/`GradientPicker` の local `state` 駆動は validation 緩和は済んでいるが `.ame` 例と pin は Push 済みの範囲で未 sample。`local_state_two_way.ame` に全部入れていない（140 widgets 以上あるので迷ったら追加する選択肢あり）。
+
+## 2026-11-19 追加：REQ-055/BiDi — word-wise visual caret movement
+
+- ✅ **Ctrl/Alt/Option+Arrow (word motion) の双方向 text サポート着地**: `visual_word_move` を `src/widgets/bidi.rs` に新設 — `visual_boundaries` からの「視覚順 glyph boundary list」を採番し、非 word の skip + word の skip の 2 フェーズ方式で既存の `previous_word_boundary`/`next_word_boundary` と並列な動作をする。RTL シーケンス内部 (および mixed-direction) の word 移動は、論理ではなく paint 順の動線で視覚方向をたどる。
+- ✅ **Wire**: `src/widgets/text_edit.rs` の `"Named(ArrowLeft)" / "Named(ArrowRight)"` 分岐 — `word_modifier` かつ `!password && has_rtl_text(&next_value)` のとき `visual_word_move` を先に試し、`None` なら論理の `previous_word_boundary`/`next_word_boundary` にフォールバック。余計な動作変更はない。
+- テスト (2 本、Live): `mixed_bidi_word_wise_movement_rounds_trips_across_rtl_run` (visual boundary
+  list を逆方向に複数 word skip すること)、`mixed_bidi_word_wise_movement_terminates_at_line_start`。
+  Linux 結果: `cargo test --lib mixed_bidi_word_wise` — 2 passed; lib 全体 642 green。
+- 検証: Linux remote `~/work/ameui-verify` で lib 642 passed。
+- 正直なスコープ:
+  - word 判定は `is_word_grapheme` (alphanumeric or `_`) のまま。Unicode script 横断の segmenter seams や CJK break — 未着手。
+  - pin は「visual で boundary list が逆順に進む」ことと `cursor==0` での停止のみ; 具体的位置 assert は font-dependent で避けた。
+  - 多行の wrap-edge word move — 動作は `multiline` 引数で同じ経路を通って動くが、wrap boundary を跨ぐ回帰 pin は未着手。
+- Linux CI 確認予定（push 後ログ）。

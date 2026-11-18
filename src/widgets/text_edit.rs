@@ -1755,6 +1755,25 @@ impl WidgetRenderer {
                         } else {
                             0
                         }
+                    } else if word_modifier && !field.password && Self::has_rtl_text(&next_value) {
+                        self.visual_word_move(
+                            &next_value,
+                            field.font_size,
+                            if field.multiline {
+                                field.width - 24.0
+                            } else {
+                                field.width
+                            },
+                            editor.cursor,
+                            editor.cursor_affinity,
+                            true,
+                            field.multiline,
+                        )
+                        .map(|(index, affinity)| {
+                            editor.cursor_affinity = affinity;
+                            index
+                        })
+                        .unwrap_or_else(|| previous_word_boundary(&next_value, editor.cursor))
                     } else if word_modifier {
                         previous_word_boundary(&next_value, editor.cursor)
                     } else if !field.password && Self::has_rtl_text(&next_value) {
@@ -1794,6 +1813,25 @@ impl WidgetRenderer {
                         } else {
                             next_value.len()
                         }
+                    } else if word_modifier && !field.password && Self::has_rtl_text(&next_value) {
+                        self.visual_word_move(
+                            &next_value,
+                            field.font_size,
+                            if field.multiline {
+                                field.width - 24.0
+                            } else {
+                                field.width
+                            },
+                            editor.cursor,
+                            editor.cursor_affinity,
+                            false,
+                            field.multiline,
+                        )
+                        .map(|(index, affinity)| {
+                            editor.cursor_affinity = affinity;
+                            index
+                        })
+                        .unwrap_or_else(|| next_word_boundary(&next_value, editor.cursor))
                     } else if word_modifier {
                         next_word_boundary(&next_value, editor.cursor)
                     } else if !field.password && Self::has_rtl_text(&next_value) {

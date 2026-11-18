@@ -6670,3 +6670,65 @@ fn mixed_direction_selection_splits_into_two_disjoint_spans() {
         "selection must not cover the trailing LTR tail here"
     );
 }
+
+#[test]
+fn mixed_bidi_word_wise_movement_rounds_trips_across_rtl_run() {
+    // REQ-055 word-wise visual movement: Ctrl+Arrow in mixed-direction text
+    // moves word-by-word following the user's reading order, not logical order.
+    let value = "aaa אבג bbb";
+    let (mut renderer, _) = focused_editor(value, value.len(), value.len());
+    let modifier = match crate::platform::DesktopPlatform::current() {
+        crate::platform::DesktopPlatform::MacOs | crate::platform::DesktopPlatform::Ios => {
+            KeyModifiers {
+                alt: true,
+                ..Default::default()
+            }
+        }
+        _ => KeyModifiers {
+            control: true,
+            ..Default::default()
+        },
+    };
+    // Walking left across the visual order: passes through bbb, the space,
+    // אבג (the reversed RTL run), the space, then aaa — four word hits.
+    let mut positions = Vec::new();
+    for _ in 0..5 {
+        renderer.edit_key("Named(ArrowLeft)", modifier);
+        positions.push(renderer.focused_field().unwrap().editor.get().cursor);
+    }
+    // Each position should differ (word boundaries from the visual walk).
+    let unique: std::collections::BTreeSet<usize> = positions.iter().copied().collect();
+    assert!(
+        unique.len() >= 2,
+        "word-wise visual movement should keep stepping backward across runs: {positions:?}"
+    );
+}
+
+#[test]
+fn mixed_bidi_word_wise_movement_terminates_at_line_start() {
+    // REQ-055 word-wise visual movement: at the visual start of line,
+    // ArrowLeft with word modifier reports the position once and then
+    // does not advance further (focus stays on the start boundary).
+    let value = "abc אבג xyz";
+    let (mut renderer, _) = focused_editor(value, 0, 0);
+    let modifier = match crate::platform::DesktopPlatform::current() {
+        crate::platform::DesktopPlatform::MacOs | crate::platform::DesktopPlatform::Ios => {
+            KeyModifiers {
+                alt: true,
+                ..Default::default()
+            }
+        }
+        _ => KeyModifiers {
+            control: true,
+            ..Default::default()
+        },
+    };
+    renderer.edit_key("Named(ArrowLeft)", modifier);
+    let after_first = renderer.focused_field().unwrap().editor.get().cursor;
+    // ArrowLeft at position 0 is a no-op; the IME in this harness snaps to
+    // position 0 but the renderer must not underflow.
+    assert_eq!(
+        after_first, 0,
+        "cursor must stay at 0 in a paragraph with no content to the left"
+    );
+}

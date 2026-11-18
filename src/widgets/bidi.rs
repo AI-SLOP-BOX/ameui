@@ -167,6 +167,94 @@ impl WidgetRenderer {
         }
     }
 
+    /// Visual-order word-wise caret movement for mixed-direction text.
+    /// Mirrors `next_word_boundary`/`previous_word_boundary` but walks the
+    /// shaped glyph boundary list instead of logical byte indices, so Ctrl+Arrow
+    /// stays consistent with what the user sees.
+    pub(super) fn visual_word_move(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        width: f32,
+        index: usize,
+        affinity: Affinity,
+        left: bool,
+        multiline: bool,
+    ) -> Option<(usize, Affinity)> {
+        let wrap = if multiline {
+            Wrap::WordOrGlyph
+        } else {
+            Wrap::None
+        };
+        let boundaries = self.visual_boundaries(
+            text,
+            font_size,
+            Some((width * self.scale_factor).max(1.0)),
+            wrap,
+        )?;
+        if boundaries.is_empty() {
+            return None;
+        }
+        // Map (index, affinity) to a position in visual order.
+        let current = boundaries
+            .iter()
+            .position(|&edge| edge.0 == index && edge.1 == affinity)
+            .or_else(|| {
+                boundaries
+                    .iter()
+                    .enumerate()
+                    .find(|(_, edge)| edge.0 == index)
+                    .map(|(p, _)| p)
+            })?;
+
+        let is_word_at = |byte_idx: usize| -> bool {
+            if byte_idx >= text.len() {
+                return false;
+            }
+            match text[byte_idx..].graphemes(true).next() {
+                Some(grapheme) => is_word_grapheme(grapheme),
+                None => false,
+            }
+        };
+
+        // Walk toward `left`/`right` in the visual boundary sequence,
+        // mirroring the two-phase traversal used by the logical word helpers:
+        // phase 1 skips non-word boundaries to reach the nearest word-side
+        // edge; phase 2 skips word boundaries until the unit ends. The end of
+        // the boundary list in either direction terminates the walk silently.
+        let in_bounds = |pos: usize| -> bool {
+            if left {
+                pos > 0
+            } else {
+                pos + 1 < boundaries.len()
+            }
+        };
+        let next = |pos: usize| -> usize { if left { pos - 1 } else { pos + 1 } };
+
+        let mut pos = current;
+        loop {
+            if !in_bounds(pos) {
+                return None;
+            }
+            let probe = next(pos);
+            if is_word_at(boundaries[probe].0) {
+                break;
+            }
+            pos = probe;
+        }
+        loop {
+            if !in_bounds(pos) {
+                return Some(boundaries[pos]);
+            }
+            let probe = next(pos);
+            if !is_word_at(boundaries[probe].0) {
+                break;
+            }
+            pos = probe;
+        }
+        Some(boundaries[pos])
+    }
+
     /// Visual x (logical pixels) of a single-line caret, honouring BiDi.
     /// Falls back to `None` on shaping failure.
     pub(super) fn single_line_caret_x(
