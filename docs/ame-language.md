@@ -484,6 +484,43 @@ window loses focus or suspends. A matched host shortcut queues the ordinary
 action event without changing the host protocol. Custom `App` implementations
 can opt into key bindings through `App::on_shortcut`.
 
+## Two-way controls and local state
+
+Two-way built-in widgets (`Checkbox`, `Switch`, `Slider`, `Stepper`, `Rating`,
+`TextField`, `TextArea`, `DragValue`, `ValueSlider`, `Select`, `FontPicker`,
+`GradientPicker`, `CurveEditor`, `Tabs`, `ColorPicker`, `DatePicker`) accept a plain
+local `state` slice of a matching type as their first argument — not only a host
+`bind`. The control writes the new value back through a declared local `action`
+(see the two examples):
+
+```ame
+state volume: Float = 25.0
+action volume_up {
+  volume = volume + 12.5
+}
+view {
+  Slider(volume, min: 0.0, max: 100.0, action: volume_up)
+}
+```
+
+`host_action_types` registers implicit two-way payloads so conflicts across control
+kinds resolve deterministically (`Slider` + `String` action, `Checkbox` + `Int` action,
+...). Local actions declared against the same value type as a host action do not
+conflict. What still requires a host `bind`:
+
+- values the host owns or restores elsewhere (undo snapshots, form reset,
+  cross-widget dependencies on a single source of truth);
+- payloads passed to host actions via `Widget*action`-shape events (form-field
+  `submit_action`, `Select`'s option-id report, tab change events);
+- anything the runtime can't infer on its own — today the action signature is fixed
+  per control kind, so each payload uses the widget default type.
+
+See `examples/local_state_two_way.ame` (`Checkbox`, `Switch`, `Slider`, `Stepper`,
+`Rating`, `TextField` on local state) and `examples/local_state_pickers.ame`
+(FontPicker/CurveEditor/GradientPicker/DragValue/Stepper/Switch on local state). These
+two shipped examples are the canonical reference today; the widget × payload matrix
+coverage lives in `src/lang/tests.rs` (search `local_state_drives_`).
+
 ## Right-to-left and BiDi text
 
 BiDi handling is live but incremental. What ships today:
