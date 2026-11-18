@@ -2499,3 +2499,7 @@ Linux CI 確認予定（push 後ログ）。
   - Multiline/TextArea の horizontal scroll は未着手。wrap boundary での scroll direction（BiDi row）と同じく helper を流せるが別 slice。
   - 実機の長 RTL 行の paint clip は pixel pin 未達（bounds-test 不要/飽き相当）。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-055 RTL horizontal scroll CI green
+
+- ✅ Linux CI green: push `bd34a41`（07:19–07:23 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 652、`rtl_single_line_field_scrolls_behind_the_right_aligned_text_tail` / `mixed_ltr_paragraph_keeps_positive_scroll_direction` green）。
