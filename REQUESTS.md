@@ -2286,3 +2286,8 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - Unit pin は span 位置、pixel pin は RTL/LTR band side＋selection_range のみ（厳密ピクセル位置は font 依存で避けた）。
 
 Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-055 selection pixel pin CI green
+
+- ✅ Linux CI green: push `aa7f60a`（03:37–03:40 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。ドキュメントも追従（`fddbaaaa` green）。RTL/LTR selection pixel pin は CI で有効。
+- Cargo.lock/bundled verification: `~/work/ameui-verify` で全 test binaries 全緑（lib 627、measurement 47、rtl_text 3、その他 doctest green）。Macローカルビルド禁止を継続。
