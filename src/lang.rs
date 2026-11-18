@@ -81,7 +81,10 @@ pub(crate) type ComponentDependencyScanCache = RefCell<HashMap<String, Arc<BTree
 
 #[path = "lang/eval.rs"]
 mod eval;
-pub use aot::{emit_rust_app_skeleton, emit_static_view_rust};
+pub use aot::{
+    AMEC_MAGIC, AMEC_VERSION, AmecDocument, AmecHeader, decode_bytecode_amec, emit_bytecode_amec,
+    emit_rust_app_skeleton, emit_static_view_rust,
+};
 use eval::*;
 pub use eval::{ExpressionError, ExpressionErrorKind};
 

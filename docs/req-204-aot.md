@@ -87,10 +87,17 @@ Supported node kinds in this slice:
 5. Emit a `Writer` trait path that bypasses `interp.rs` for static
    subtrees in live apps (deeper surgery — touched with REQ-231 owner
    decision).
-6. `amec build --target bytecode` (AOT → `.amec` precompiled state,
-   byte-identical wire format to current `ViewTree`) for runtime fast-start.
-   Straightforward given existing schema round-trip; helps remote-download
-   startup and embedded distribution.
+6. ~~`amec build --target bytecode` (AOT → `.amec` precompiled state)~~ — done, scoped explicitly:
+   `--target bytecode -o OUT.amec` writes `{magic "AMEC" | u32 version (1) | u32 header_len | header_json (app/title/width/height/min_width/min_height/theme) | tree_json (serde_json ViewTree)}`.
+   The blob is a **static view template**, not a runtime: it carries no action
+   table, no binds, no modifier state — hosts that need interaction still
+   interpret `.ame` or sit behind a Rust-side codegen path. This is deliberate:
+   `AmeRuntime` is not serde-serializable by design (AppEventSender, caches,
+   and host hooks live there), and pretending otherwise would produce a blob
+   that cannot be driven. `decode_bytecode_amec` exposes the header + tree to
+   any host that wants to skip parse/lower for pure-static screens (e.g.
+   remote-download scenarios). Full server-side fast-start integration is a
+   host-side decision, not an amec flag.
 
 ## Honest status
 
@@ -101,4 +108,6 @@ Supported node kinds in this slice:
   paths). Phase 3 landed (`--emit-app DIR` scaffold + lockfile copy;
   end-to-end verified, CI green). Phase 1 landed (constant folding of
   provably-constant `If` conditions at lowering time; AOT smoke fixture
-  with `If(1 + 1 == 2)` verified end-to-end, CI green).
+  with `If(1 + 1 == 2)` verified end-to-end, CI green). Phase 5 landed
+  (`--target bytecode`; `.amec` blob with round-trip test; explicit
+  static-template non-goal).

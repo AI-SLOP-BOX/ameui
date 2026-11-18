@@ -71,7 +71,7 @@ fn run() -> Result<(), String> {
         while let Some(item) = iter.next() {
             match item.as_str() {
                 "--target" => {}
-                "rust" if target.is_none() => target = Some(item),
+                "rust" | "bytecode" if target.is_none() => target = Some(item),
                 "--output" | "-o" => output_path = iter.next(),
                 "--emit-app" => emit_app_dir = iter.next(),
                 other if other.ends_with(".ame") && source_path.is_none() => {
@@ -84,12 +84,27 @@ fn run() -> Result<(), String> {
             return Err(usage());
         };
         let Some(target) = target else {
-            return Err("build requires --target rust".to_owned());
+            return Err("build requires --target rust|bytecode".to_owned());
         };
-        if target != "rust" {
-            return Err(format!("unknown build target `{target}`; use rust"));
-        }
+        let target = Some(target);
+        let bytecode = target.as_deref() == Some("bytecode");
         let runtime = compile_file(&source_path).map_err(|error| error.to_string())?;
+        if bytecode {
+            let blob =
+                ame_ui::lang::emit_bytecode_amec(&runtime).map_err(|error| error.to_string())?;
+            match output_path {
+                Some(path) => {
+                    fs::write(&path, &blob).map_err(|error| format!("{}: {error}", path))?;
+                    eprintln!("wrote {} bytes to {path}", blob.len());
+                }
+                None => {
+                    return Err(
+                        "--target bytecode requires -o OUT.amec (the blob is binary)".to_owned(),
+                    );
+                }
+            }
+            return Ok(());
+        }
         if let Some(dir) = emit_app_dir {
             let dir = std::path::Path::new(&dir);
             std::fs::create_dir_all(dir).map_err(|error| {
@@ -480,7 +495,8 @@ fn valid_project_name(name: &str) -> bool {
 
 fn usage() -> String {
     "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame\n  amec tree FILE.ame [--action NAME ...]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python
-  amec build FILE.ame --target rust [-o OUT.rs] [--emit-app DIR]  (static view tree transpile; unsupported widgets error out; --emit-app DIR writes a full Cargo.toml + src/main.rs scaffold)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
+  amec build FILE.ame --target rust [-o OUT.rs] [--emit-app DIR]  (static view tree transpile; unsupported widgets error out; --emit-app DIR writes a full Cargo.toml + src/main.rs scaffold)
+  amec build FILE.ame --target bytecode -o OUT.amec  (static view tree + window/theme blob; format version 1; see docs/req-204-aot.md)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
         .to_owned()
 }
 

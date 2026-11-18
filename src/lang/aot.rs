@@ -369,3 +369,186 @@ fn crate_name_from_title(title: &str) -> String {
         }
     )
 }
+
+/// REQ-204 phase 5: `.amec` fast-start blob.
+///
+/// Format (all integers little-endian):
+/// ```text
+/// magic:      "AMEC"                 (4 bytes)
+/// version:    u32                    (currently 1)
+/// header_len: u32                    (byte length of the header JSON)
+/// header:     <header_len> bytes     (UTF-8 JSON: app/title/window/theme)
+/// payload:    UTF-8 JSON             (serde_json encoding of the ViewTree)
+/// ```
+///
+/// This is a *static view template* artifact, not a full compiled app: it
+/// carries no action table, no binds, no layout direction preferences — a
+/// host that wants interactive behavior still needs `.ame` interpretation or
+/// a Rust-side codegen phase. The blob exists so startup can skip parsing
+/// and lowering for pure-static screens (e.g. remote-download scenarios).
+pub const AMEC_MAGIC: &[u8; 4] = b"AMEC";
+pub const AMEC_VERSION: u32 = 1;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct AmecHeader {
+    pub app: String,
+    pub title: String,
+    pub width: f64,
+    pub height: f64,
+    pub min_width: f64,
+    pub min_height: f64,
+    pub theme: String,
+}
+
+/// Decode a `.amec` blob: header (window/theme metadata) + tree.
+#[derive(Debug)]
+pub struct AmecDocument {
+    pub header: AmecHeader,
+    pub tree: crate::view::ViewTree,
+}
+
+pub fn emit_bytecode_amec(runtime: &AmeRuntime) -> Result<Vec<u8>, Diagnostic> {
+    let tree = runtime.view_tree().map_err(|error| Diagnostic {
+        source: "<ame build --target bytecode>".to_owned(),
+        line: 1,
+        column: 1,
+        message: format!("view tree could not be built for emission: {error}"),
+        related: Vec::new(),
+    })?;
+    let theme = match runtime.theme_mode {
+        super::specs::ThemeMode::Light => "light",
+        super::specs::ThemeMode::Dark => "dark",
+    };
+    let header = AmecHeader {
+        app: runtime.app_name.clone(),
+        title: runtime.window.title.clone(),
+        width: runtime.window.width,
+        height: runtime.window.height,
+        min_width: runtime.window.min_width,
+        min_height: runtime.window.min_height,
+        theme: theme.to_owned(),
+    };
+    let header_json = serde_json::to_vec(&serde_json::json!({
+        "app": header.app,
+        "title": header.title,
+        "width": header.width,
+        "height": header.height,
+        "min_width": header.min_width,
+        "min_height": header.min_height,
+        "theme": header.theme,
+    }))
+    .map_err(|error| Diagnostic {
+        source: "<ame build --target bytecode>".to_owned(),
+        line: 1,
+        column: 1,
+        message: format!("could not serialize .amec header: {error}"),
+        related: Vec::new(),
+    })?;
+    let tree_json = serde_json::to_vec(&tree).map_err(|error| Diagnostic {
+        source: "<ame build --target bytecode>".to_owned(),
+        line: 1,
+        column: 1,
+        message: format!("could not serialize .amec payload: {error}"),
+        related: Vec::new(),
+    })?;
+    let mut out = Vec::with_capacity(4 + 4 + 4 + header_json.len() + tree_json.len());
+    out.extend_from_slice(AMEC_MAGIC);
+    out.extend_from_slice(&AMEC_VERSION.to_le_bytes());
+    out.extend_from_slice(&(header_json.len() as u32).to_le_bytes());
+    out.extend_from_slice(&header_json);
+    out.extend_from_slice(&tree_json);
+    Ok(out)
+}
+
+/// Decode a `.amec` blob previously produced by `emit_bytecode_amec`.
+/// Returns a diagnostic naming the exact byte offset on any mismatch.
+pub fn decode_bytecode_amec(blob: &[u8]) -> Result<AmecDocument, Diagnostic> {
+    const NEED: usize = 4 + 4 + 4;
+    if blob.len() < NEED {
+        return Err(Diagnostic {
+            source: "<amec artifact>".to_owned(),
+            line: 1,
+            column: 1,
+            message: format!(
+                "not a .amec blob: {} byte(s), need at least {NEED}",
+                blob.len()
+            ),
+            related: Vec::new(),
+        });
+    }
+    if &blob[..4] != AMEC_MAGIC {
+        return Err(Diagnostic {
+            source: "<amec artifact>".to_owned(),
+            line: 1,
+            column: 1,
+            message: "not a .amec blob: wrong magic (expected AMEC)".to_owned(),
+            related: Vec::new(),
+        });
+    }
+    let version = u32::from_le_bytes(blob[4..8].try_into().expect("4 bytes"));
+    if version != AMEC_VERSION {
+        return Err(Diagnostic {
+            source: "<amec artifact>".to_owned(),
+            line: 1,
+            column: 1,
+            message: format!("unsupported .amec version {version} (expected {AMEC_VERSION})"),
+            related: Vec::new(),
+        });
+    }
+    let header_len = u32::from_le_bytes(blob[8..12].try_into().expect("4 bytes")) as usize;
+    let body_start = 4 + 4 + 4;
+    if blob.len() < body_start + header_len {
+        return Err(Diagnostic {
+            source: "<amec artifact>".to_owned(),
+            line: 1,
+            column: 1,
+            message: format!(
+                "truncated .amec header: header_len {header_len} exceeds blob of {} bytes",
+                blob.len()
+            ),
+            related: Vec::new(),
+        });
+    }
+    let header_json = &blob[body_start..body_start + header_len];
+    let header: serde_json::Value =
+        serde_json::from_slice(header_json).map_err(|error| Diagnostic {
+            source: "<amec artifact>".to_owned(),
+            line: 1,
+            column: 1,
+            message: format!("could not decode .amec header: {error}"),
+            related: Vec::new(),
+        })?;
+    let header_field = |name: &str| -> Result<serde_json::Value, Diagnostic> {
+        header.get(name).cloned().ok_or_else(|| Diagnostic {
+            source: "<amec artifact>".to_owned(),
+            line: 1,
+            column: 1,
+            message: format!(".amec header missing `{name}`"),
+            related: Vec::new(),
+        })
+    };
+    let header = AmecHeader {
+        app: header_field("app")?.as_str().unwrap_or_default().to_owned(),
+        title: header_field("title")?
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        width: header_field("width")?.as_f64().unwrap_or(280.0),
+        height: header_field("height")?.as_f64().unwrap_or(220.0),
+        min_width: header_field("min_width")?.as_f64().unwrap_or(200.0),
+        min_height: header_field("min_height")?.as_f64().unwrap_or(160.0),
+        theme: header_field("theme")?
+            .as_str()
+            .unwrap_or("light")
+            .to_owned(),
+    };
+    let tree: crate::view::ViewTree = serde_json::from_slice(&blob[body_start + header_len..])
+        .map_err(|error| Diagnostic {
+            source: "<amec artifact>".to_owned(),
+            line: 1,
+            column: 1,
+            message: format!("could not decode .amec payload: {error}"),
+            related: Vec::new(),
+        })?;
+    Ok(AmecDocument { header, tree })
+}

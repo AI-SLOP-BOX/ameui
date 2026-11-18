@@ -7428,3 +7428,55 @@ app RuntimeIf {
         "state-dependent If must keep the Conditional node"
     );
 }
+
+#[test]
+fn emit_bytecode_amec_round_trips_tree_and_header() {
+    let source = r#"
+app AmecTest {
+  window { title: "Amec" size: 280, 240 min_size: 200, 120 }
+  theme dark
+  view {
+    VStack(spacing: 8) {
+      Title("Amec")
+      Caption("fast-start")
+    }
+  }
+}
+"#;
+    let runtime = compile("amec_roundtrip.ame", source).expect("compiles");
+    let blob = super::emit_bytecode_amec(&runtime).expect("emits");
+    assert_eq!(&blob[..4], super::AMEC_MAGIC);
+    let decoded = super::decode_bytecode_amec(&blob).expect("decodes");
+    assert_eq!(decoded.header.app, "AmecTest");
+    assert_eq!(decoded.header.title, "Amec");
+    assert_eq!(decoded.header.width, 280.0);
+    assert_eq!(decoded.header.theme, "dark");
+    fn any_text(node: &crate::view::ViewNode, target: &str) -> bool {
+        matches!(
+            &node.kind,
+            crate::view::ViewKind::Title(text)
+                | crate::view::ViewKind::Caption(text)
+                | crate::view::ViewKind::Text(text)
+                if text == target
+        ) || node.children.iter().any(|child| any_text(child, target))
+    }
+    assert!(any_text(&decoded.tree.root, "Amec"));
+    assert!(any_text(&decoded.tree.root, "fast-start"));
+}
+
+#[test]
+fn decode_bytecode_amec_rejects_wrong_magic() {
+    let error = super::decode_bytecode_amec(b"XXXX\x01\x00\x00\x00\x00\x00\x00\x00")
+        .expect_err("wrong magic must be rejected");
+    assert!(error.message.contains("AMEC"), "{}", error.message);
+}
+
+#[test]
+fn decode_bytecode_amec_rejects_wrong_version() {
+    let mut blob = Vec::new();
+    blob.extend_from_slice(super::AMEC_MAGIC);
+    blob.extend_from_slice(&99u32.to_le_bytes());
+    blob.extend_from_slice(&0u32.to_le_bytes());
+    let error = super::decode_bytecode_amec(&blob).expect_err("wrong version must be rejected");
+    assert!(error.message.contains("version"), "{}", error.message);
+}

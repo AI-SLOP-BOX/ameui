@@ -2461,3 +2461,17 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：REQ-204 phase 1 constant folding CI green
 
 - ✅ Linux CI green: push `a870179`（06:31–06:35 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 647、`constant_if_conditions_fold_away_the_conditional_node` / `runtime_if_conditions_keep_the_conditional_node` green）。
+
+## 2026-11-19 追加：REQ-204 `--target bytecode` (.amec) — static view template blob
+
+- ✅ **`amec build --target bytecode FILE.ame -o OUT.amec` を追加**。バイナリ blob 形式:
+  `AMEC` magic + `u32 version (=1)` + `u32 header_len` + header JSON（app/title/width/height/min_width/min_height/theme）+ serde_json ViewTree。
+- ✅ **lib API**: `ame_ui::lang::{emit_bytecode_amec, decode_bytecode_amec, AmecDocument, AmecHeader, AMEC_MAGIC, AMEC_VERSION}` — 復号側は検証失敗バイト位置を診断メッセージに含む（wrong magic / wrong version / truncated header / bad JSON をそれぞれテスト）。
+- 検証（Linux remote `~/work/ameui-verify`）:
+  - `cargo test --offline --locked --lib amec` → **4 passed**（含む `emit_bytecode_amec_round_trips_tree_and_header` / `decode_bytecode_amec_rejects_wrong_magic` / `decode_bytecode_amec_rejects_wrong_version`）。
+  - CLI 実証: `amec build /tmp/emit_token.ame --target bytecode -o /tmp/emit_test.amec` → 506 bytes、magic 確認、`--target bytecode` without -o → error を返すことを確認。
+- 正直なスコープ:
+  - **`.amec` は静的 view template**。action / binds / modifier state / hydrate は含まない（AmeRuntime は serde 化不可、意図）。interactive は .ame 解釈または Rust codegen 経路しかない。
+  - **fast-start 統合は未着手**（host 側の起動経路変更はここでの所有外）。
+  - REQ-231本体には触れない（依然 owner decision 待ち）。
+- Linux CI 確認予定（push 後ログ）。
