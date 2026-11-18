@@ -2096,3 +2096,17 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - ループ（`for`/`while`）は未導入 — REQ-174 原文にはあるが、状態遷移のみで完結する要件は `if/else`＋`const` で充足する判断（アクション内ループは infinite-loop/reentrancy の設計が要る）。入れる場合は別 REQ で設計から。
   - `const` の型注釈は未対応（推論のみ）。`+=` は `const` に書けない（`const` は再代入可能な通常のローカル — テンプレート用の `const` 記述が混じるなら改考案可能。命名は ToString のため一応 `const` = ローカルと読める）。
   - ネストしたブランチで `const` した binding を外の状態更新やウィンドウスコープから参照することはできない（スコープそのもの）。
+
+## 2026-11-18 追加：REQ-231 increment — component-call memo (partial)
+
+- ✅ **`.ame` `ComponentCall` の build memo を導入**: `component Item(label: String) { Card { VStack { Text("{label}") } } }` のような pure presentational コンポーネントを unrelated binding の swap で再 Lowering しなくなった。キャッシュ鍵は「引数値 (debug-serialized, 評価済み値)」×「body が読み得る binding の generation 一覧」。Dependency scan は Component 本体の AST を一度だけ walk（cache つき）。interactive slot を持つ component と `has_children_slot` 宣言ありは常に bypass。standalone build した `ViewNode` を `Arc` に畳んで workspace に store → hit 時は `rebase_embedded_node` で親の slot に attach し直す（id re-stamp、binding generations 変更時のみ invalidate）。
+- ✅ **`.ame` Rust 側 `.on_press` 登録は standalone 候補が 0 件のときのみ cache**: 1 つでも Rust callback を登録する component は memo できない（registered ids が rebase 後に食い違うため）。`.ame` の Button 等はこのため常に memo 可能。既存 binding 世代を持つ build は validate をパスするのでスキップ。
+- 計測（`examples/memo_bench.rs`、200 identical component cards、`tick` swap、初回 build 後のみ計測）:
+  - 着地前: mean ≈ 2.8 ms / p95 ≈ 3.9 ms
+  - 着地後: mean ≈ 1.43 ms / p95 ≈ 1.9 ms（**≈2 倍高速**、memo hits=20,000 / misses=200 — hit 率 ~99%）
+- テスト（5 本）: `component_memo_hits_when_no_component_dependency_changes` / `..._misses_when_component_dependency_changes` / `..._misses_when_argument_value_changes` / `..._bypassed_for_slot_components` / `..._preserves_button_dispatch_across_rebuilds`。
+- 正直なスコープ（REQ-231 本丸ではない）:
+  - **Incremental re-lowering は未着手のまま**: ツリー全体は依然として毎回 build される（`build_view_tree` の Arc caching 以外に部分 invalidation はない）。Component 単位の memo はその手前の緩和策。
+  - `cache.len() >= CAPACITY` で新規 entry を捨てる（既存の hit 候補は残る）。容量 512。LRU 化はしていない。
+  - 依存 scan が拾うのは「明示的に読んでいる変数のうち binding/state のもの」— `Expr::Modifier` や外部ホスト action は対象外（読まないので generation key に載らない）。
+  - `virtual_list_ranges` など host-pushed の値は binding generation として追跡されるので、memo と整合している（lazy な VL 子 component も正しく invalidate される）。

@@ -662,6 +662,16 @@ impl AmeRuntime {
         self.cached_view_tree_arc()
     }
 
+    /// Component-call memo diagnostics (REQ-231): (hits, misses) across all
+    /// tree builds this runtime performed. Useful for hosts and perf probes.
+    pub fn component_memo_stats(&self) -> (u64, u64) {
+        (
+            self.component_memo_hits.get(),
+            self.component_memo_misses.get(),
+        )
+    }
+
+    /// Shared view-tree cache fast path.
     pub(crate) fn cached_view_tree_arc(&self) -> Result<Arc<ViewTree>, Diagnostic> {
         if let Some(tree) = self.cached_view_tree.borrow().as_ref() {
             return Ok(Arc::clone(tree));
@@ -722,6 +732,11 @@ impl AmeRuntime {
             notes: &self.lowering_notes,
             last_valid_select_ids: &self.last_valid_select_ids,
             lazy_bindings: &self.lazy_bindings,
+            component_memo: &self.component_memo,
+            component_dependency_scans: &self.component_dependency_scans,
+            component_memo_hits: &self.component_memo_hits,
+            component_memo_misses: &self.component_memo_misses,
+            components: &self.components,
         };
         let view = lower::lower_widget(&self.view, &lookup, &self.components, &mut Vec::new())
             .map_err(|message| self.diagnostic(1, 1, message))?;

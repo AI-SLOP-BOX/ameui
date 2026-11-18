@@ -461,6 +461,13 @@ pub enum View {
     /// Splice a versioned tree from another frontend, such as `.ame`, into a
     /// Rust-authored view. Node IDs and identities are rebased at build time.
     EmbeddedTree(ViewTree),
+    /// Splice a memoized component subtree that was built once already.
+    /// Node IDs and identities are rebased at build time, identical to
+    /// `EmbeddedTree`, but this bypasses re-lowering entirely (REQ-231
+    /// component-level memoization).
+    #[doc(hidden)]
+    #[allow(missing_docs)]
+    EmbeddedArc(std::sync::Arc<ViewNode>),
     Padding {
         insets: EdgeInsets,
         child: Box<View>,
@@ -640,7 +647,7 @@ impl std::fmt::Display for UnsupportedViewTreeVersion {
 impl std::error::Error for UnsupportedViewTreeVersion {}
 
 #[path = "view/builder.rs"]
-mod builder;
+pub(crate) mod builder;
 #[path = "view/leaves.rs"]
 mod leaves;
 #[path = "view/validate.rs"]
@@ -669,7 +676,7 @@ mod macros;
 mod modifiers;
 mod navigation;
 mod paths;
-mod registry;
+pub(crate) mod registry;
 mod spec;
 mod timeline;
 mod widgets;

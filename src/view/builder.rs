@@ -84,6 +84,14 @@ pub(crate) fn build_node(
             rebase_embedded_node(&mut tree.root, next_id, identity, 0)?;
             return Ok(tree.root);
         }
+        View::EmbeddedArc(arc) => {
+            // A node built before this compile. Its identity is arbitrary
+            // (its former root); rebase re-roots the whole subtree, so no
+            // validation re-run is needed — it passed at insertion time.
+            let mut root = std::sync::Arc::unwrap_or_clone(arc);
+            rebase_embedded_node(&mut root, next_id, identity, 0)?;
+            return Ok(root);
+        }
         view => view,
     };
     const MAX_SAFE_JSON_INTEGER: u64 = 9_007_199_254_740_991;
@@ -233,9 +241,9 @@ pub(crate) fn build_node(
                 "accessibility wrapper was not unwrapped before node construction".to_owned(),
             ));
         }
-        View::EmbeddedTree(_) => {
+        View::EmbeddedTree(_) | View::EmbeddedArc(_) => {
             return Err(ViewBuildError::InvalidTree(
-                "embedded tree was not spliced before node construction".to_owned(),
+                "embedded subtree was not spliced before node construction".to_owned(),
             ));
         }
         View::VStack(children) => (

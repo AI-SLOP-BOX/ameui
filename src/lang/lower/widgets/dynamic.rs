@@ -65,31 +65,96 @@ pub(super) fn lower_dynamic(
             if component_stack.contains(name) {
                 return Err(format!("recursive component expansion involving `{name}`"));
             }
-            let mut local_states = ScopedState::new(states);
-            local_states.slot = children.as_deref().map(|widget| {
-                if matches!(widget, Widget::Slot) {
-                    states.slot_binding().unwrap_or((widget, states))
-                } else {
-                    (widget, states)
-                }
-            });
+            // Evaluate argument expressions up front so a memo key can be
+            // computed before any lowering work is done (REQ-231). The same
+            // evaluated values feed the local scope, so lowering happens
+            // exactly once.
             let argument_map: HashMap<_, _> = arguments
                 .iter()
                 .map(|(argument_name, expression)| (argument_name.as_str(), expression))
                 .collect();
+            let mut evaluated_arguments = Vec::with_capacity(component.parameters.len());
             for parameter in &component.parameters {
                 let expression = argument_map.get(parameter.name.as_str()).ok_or_else(|| {
                     format!("component `{name}` missing argument `{}`", parameter.name)
                 })?;
-                local_states.insert(
-                    &parameter.name,
-                    super::optionalize(parameter.ty, evaluate(expression, states)?),
-                );
+                let value = super::optionalize(parameter.ty, evaluate(expression, states)?);
+                evaluated_arguments.push((parameter.name.clone(), value));
             }
-            component_stack.push(name.clone());
-            let result = lower_widget(&component.body, &local_states, components, component_stack);
-            component_stack.pop();
-            result?
+            // Memoize pure presentational component calls keyed on the
+            // arguments and every binding the body may read. Hit path is a
+            // shallow Arc clone plus a rebasing walk; miss path builds the
+            // candidate node standalone and caches it for the next build.
+            let memo_key = children.is_none().then(|| {
+                let mut dependencies = Vec::new();
+                for dependency in states.component_dependencies(name).iter() {
+                    dependencies.push((
+                        dependency.clone(),
+                        states.binding_generation(dependency).unwrap_or_default(),
+                    ));
+                }
+                crate::lang::ComponentMemoKey {
+                    component: name.clone(),
+                    args_key: format!("{evaluated_arguments:?}"),
+                    dependencies,
+                }
+            });
+            if let Some(cached) = memo_key
+                .as_ref()
+                .and_then(|key| states.component_memo_lookup(key))
+            {
+                View::EmbeddedArc(cached)
+            } else {
+                let memoize = memo_key.is_some() && !component.has_children_slot;
+                let mut local_states = ScopedState::new(states);
+                local_states.slot = children.as_deref().map(|widget| {
+                    if matches!(widget, Widget::Slot) {
+                        states.slot_binding().unwrap_or((widget, states))
+                    } else {
+                        (widget, states)
+                    }
+                });
+                for (parameter_name, value) in &evaluated_arguments {
+                    local_states.insert(parameter_name, value.clone());
+                }
+                component_stack.push(name.clone());
+                let lowered =
+                    lower_widget(&component.body, &local_states, components, component_stack);
+                component_stack.pop();
+                let lowered = lowered?;
+
+                if !memoize {
+                    return Ok(Some(lowered));
+                }
+
+                // Build the standalone candidate for the cache. `.ame` views
+                // never register Rust callbacks (buttons wire action ids by
+                // string), so an untouched registry means the cached node is
+                // reusable verbatim. If anything registered, never cache.
+                let mut scratch_id = 0_u64;
+                let mut scratch_actions = crate::view::registry::ActionRegistry::default();
+                let standalone = crate::view::builder::build_node(
+                    lowered,
+                    &mut scratch_id,
+                    &mut scratch_actions,
+                    &crate::view::NodePath {
+                        segments: Vec::new(),
+                    },
+                )
+                .map_err(|error| error.to_string())?;
+                let node = std::sync::Arc::new(standalone);
+                if scratch_actions.is_empty() {
+                    if let Some(key) = memo_key {
+                        states.component_memo_store(key, std::sync::Arc::clone(&node));
+                    }
+                    View::EmbeddedArc(node)
+                } else {
+                    View::EmbeddedTree(crate::view::ViewTree {
+                        version: crate::view::ViewTree::CURRENT_VERSION,
+                        root: std::sync::Arc::unwrap_or_clone(node),
+                    })
+                }
+            }
         }
         Widget::ForEach {
             collection,

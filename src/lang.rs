@@ -61,6 +61,24 @@ type TreeVisibilityCache = RefCell<HashMap<String, (Vec<(String, u64)>, TreeVisi
 type ForEachSelectionResult = Result<Arc<[usize]>, String>;
 type ForEachSelectionCache = RefCell<HashMap<String, (Vec<(String, u64)>, ForEachSelectionResult)>>;
 
+/// Key for the component-call memo (REQ-231). A component invocation
+/// re-uses its previously built subtree only when the arguments are equal
+/// AND every binding the component body may read has an unchanged
+/// generation stamp since the cached build.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct ComponentMemoKey {
+    pub(crate) component: String,
+    /// Canonical debug encoding of the argument values (in parameter order).
+    pub(crate) args_key: String,
+    /// (binding, generation) pairs for every binding the component body
+    /// may read via expressions, templates, or binding fields.
+    pub(crate) dependencies: Vec<(String, u64)>,
+}
+
+/// The memoized component subtrees (REQ-231).
+pub(crate) type ComponentMemoCache = RefCell<HashMap<ComponentMemoKey, Arc<crate::view::ViewNode>>>;
+pub(crate) type ComponentDependencyScanCache = RefCell<HashMap<String, Arc<BTreeSet<String>>>>;
+
 #[path = "lang/eval.rs"]
 mod eval;
 use eval::*;

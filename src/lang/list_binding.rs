@@ -48,6 +48,28 @@ pub(crate) trait StateLookup {
     fn modifier_pressed(&self, _key: ModifierKey) -> bool {
         false
     }
+    /// Generation stamp of a binding (REQ-231 memo dependency tracking).
+    fn binding_generation(&self, _name: &str) -> Option<u64> {
+        None
+    }
+    /// Memoized subtree for a component call with these args and binding
+    /// generations (REQ-231). `None` when the memo is unavailable.
+    fn component_memo_lookup(
+        &self,
+        _key: &crate::lang::ComponentMemoKey,
+    ) -> Option<Arc<crate::view::ViewNode>> {
+        None
+    }
+    fn component_memo_store(
+        &self,
+        _key: crate::lang::ComponentMemoKey,
+        _node: Arc<crate::view::ViewNode>,
+    ) {
+    }
+    /// Static set of binding names the component body may read.
+    fn component_dependencies(&self, _component: &str) -> Arc<BTreeSet<String>> {
+        Arc::new(BTreeSet::new())
+    }
     /// Allocate (and return) the `ame-vl-{index}-{ordinal}` source ID for the
     /// Nth lowering of `source`, alongside the range for that allocation.
     /// Each call consumes the shared ordinal cursor exactly once, so the ID
@@ -158,6 +180,11 @@ pub(crate) struct RuntimeLookup<'a> {
     pub(crate) notes: &'a RefCell<Vec<String>>,
     pub(crate) last_valid_select_ids: &'a RefCell<HashMap<String, String>>,
     pub(crate) lazy_bindings: &'a HashSet<String>,
+    pub(crate) component_memo: &'a ComponentMemoCache,
+    pub(crate) component_dependency_scans: &'a ComponentDependencyScanCache,
+    pub(crate) component_memo_hits: &'a std::cell::Cell<u64>,
+    pub(crate) component_memo_misses: &'a std::cell::Cell<u64>,
+    pub(crate) components: &'a HashMap<String, crate::lang::Component>,
 }
 
 impl<'a> RuntimeLookup<'a> {
@@ -206,6 +233,57 @@ impl StateLookup for RuntimeLookup<'_> {
     fn get(&self, name: &str) -> Option<&Value> {
         self.reads.borrow_mut().insert(name.to_owned());
         map_value_path(self.states, name)
+    }
+
+    fn binding_generation(&self, name: &str) -> Option<u64> {
+        self.binding_generations.get(name).copied()
+    }
+
+    fn component_memo_lookup(
+        &self,
+        key: &crate::lang::ComponentMemoKey,
+    ) -> Option<Arc<crate::view::ViewNode>> {
+        let cached = self.component_memo.borrow().get(key).cloned();
+        if cached.is_some() {
+            self.component_memo_hits
+                .set(self.component_memo_hits.get() + 1);
+        } else {
+            self.component_memo_misses
+                .set(self.component_memo_misses.get() + 1);
+        }
+        cached
+    }
+
+    fn component_memo_store(
+        &self,
+        key: crate::lang::ComponentMemoKey,
+        node: Arc<crate::view::ViewNode>,
+    ) {
+        const CAPACITY: usize = 512;
+        let mut cache = self.component_memo.borrow_mut();
+        // At capacity, keep everything that already proved reusable instead
+        // of evicting — hits stay warm for the working set.
+        if cache.len() >= CAPACITY && !cache.contains_key(&key) {
+            return;
+        }
+        cache.insert(key, node);
+    }
+
+    fn component_dependencies(&self, component: &str) -> Arc<BTreeSet<String>> {
+        if let Some(cached) = self.component_dependency_scans.borrow().get(component) {
+            return Arc::clone(cached);
+        }
+        let mut reads = BTreeSet::new();
+        if let Some(component_def) = self.components.get(component) {
+            collect_binding_reads(&component_def.body, &mut reads);
+        }
+        let reads = Arc::new(reads);
+        let mut cache = self.component_dependency_scans.borrow_mut();
+        if cache.len() >= 256 {
+            cache.clear();
+        }
+        cache.insert(component.to_owned(), Arc::clone(&reads));
+        reads
     }
     fn material(&self, name: &str) -> Option<&MaterialSpec> {
         self.materials.get(name)
@@ -969,6 +1047,172 @@ pub(crate) fn collect_virtual_tree_sources(widget: &Widget, output: &mut Vec<Str
     }
     for child in parser::validation_children(widget) {
         collect_virtual_tree_sources(child, output);
+    }
+}
+
+/// Collect every binding path the widget tree may read. Used to key the
+/// component memo: any generation change of a collected binding invalidates
+/// cached subtrees (REQ-231). Conservative by construction — it scans the
+/// Debug dump for `Expr::Variable(...)` (positional completeness), the
+/// template placeholders of every text-like widget (shared `widget_templates`
+/// walker), and the binding fields of every widget that carries one.
+pub(crate) fn collect_binding_reads(widget: &Widget, output: &mut BTreeSet<String>) {
+    for template in crate::lang::parser::validation::widget_templates(widget) {
+        collect_template_reads(template, output);
+    }
+    // Any expression variable anywhere in the subtree. This is the
+    // completeness net for expression fields spread over ~120 widget
+    // variants (`Scale.factor`, `Indent.depth`, `Offset.x`, `Diff` sources…).
+    let dump = format!("{widget:?}");
+    let mut remainder = dump.as_str();
+    while let Some(start) = remainder.find("Variable(\"") {
+        remainder = &remainder[start + "Variable(\"".len()..];
+        let Some(end) = remainder.find('"') else {
+            break;
+        };
+        output.insert(remainder[..end].to_owned());
+        remainder = &remainder[end + 1..];
+    }
+    collect_binding_walk(widget, output);
+}
+
+fn collect_template_reads(template: &str, output: &mut BTreeSet<String>) {
+    let mut remainder = template;
+    while let Some(start) = remainder.find('{') {
+        remainder = &remainder[start + 1..];
+        let Some(end) = remainder.find('}') else {
+            break;
+        };
+        let placeholder = remainder[..end].trim();
+        remainder = &remainder[end + 1..];
+        let mut name = placeholder;
+        // plural selector: the argument is a binding reference
+        if let Some(open) = name.find('[')
+            && let Some(close) = name.find(']')
+        {
+            let plural_argument = name[open + 1..close].trim();
+            if !plural_argument.is_empty() {
+                output.insert(plural_argument.to_owned());
+            }
+            name = name[..open].trim();
+        }
+        // format specifier: strip `:.NNf` / `:NN` etc.
+        if let Some(colon) = name.find(':') {
+            name = name[..colon].trim();
+        }
+        if name.starts_with("t.") {
+            continue; // localization key, not a binding
+        }
+        let name = name.trim();
+        if !name.is_empty()
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'.')
+        {
+            output.insert(name.to_owned());
+        }
+    }
+}
+
+fn collect_binding_walk(widget: &Widget, output: &mut BTreeSet<String>) {
+    match widget {
+        Widget::ForEach { collection, .. }
+        | Widget::VirtualList { collection, .. }
+        | Widget::HorizontalVirtualList { collection, .. }
+        | Widget::Tree { collection, .. }
+        | Widget::EmptyState { collection, .. } => {
+            output.insert(collection.clone());
+        }
+        Widget::Table {
+            collection,
+            filter,
+            sort_field,
+            sort_descending,
+            selection,
+            column_widths,
+            ..
+        } => {
+            output.insert(collection.clone());
+            output.extend(
+                [
+                    filter,
+                    sort_field,
+                    sort_descending,
+                    selection,
+                    column_widths,
+                ]
+                .into_iter()
+                .flatten()
+                .cloned(),
+            );
+        }
+        Widget::SplitPane { binding, .. }
+        | Widget::Opacity { binding, .. }
+        | Widget::Slider { binding, .. }
+        | Widget::ColorPicker { binding, .. }
+        | Widget::Stepper { binding, .. }
+        | Widget::Timeline { binding, .. }
+        | Widget::DatePicker { binding, .. }
+        | Widget::ValueSlider { binding, .. }
+        | Widget::DragValue { binding, .. }
+        | Widget::Select { binding, .. }
+        | Widget::FontPicker { binding, .. }
+        | Widget::GradientPicker { binding, .. }
+        | Widget::CurveEditor { binding, .. }
+        | Widget::Tabs { binding, .. }
+        | Widget::TextField { binding, .. }
+        | Widget::TextArea { binding, .. }
+        | Widget::Checkbox { binding, .. }
+        | Widget::Switch { binding, .. }
+        | Widget::Rating { binding, .. }
+        | Widget::AsyncBoundary { binding, .. }
+        | Widget::EditableText { binding, .. }
+        | Widget::DockSpace { binding, .. } => {
+            output.insert(binding.clone());
+        }
+        Widget::UnitPicker {
+            value_binding,
+            unit_binding,
+            ..
+        } => {
+            output.insert(value_binding.clone());
+            output.insert(unit_binding.clone());
+        }
+        Widget::ColorSwatches { binding, .. } => {
+            output.insert(binding.clone());
+        }
+        Widget::ShortcutEditor {
+            category_binding,
+            search_binding,
+            ..
+        } => {
+            output.insert(category_binding.clone());
+            output.insert(search_binding.clone());
+        }
+        Widget::MultiSplit { ratio_bindings, .. } => {
+            for name in ratio_bindings {
+                output.insert(name.clone());
+            }
+        }
+        Widget::ScrollView {
+            follow_binding,
+            scroll_binding,
+            ..
+        } => {
+            for name in [follow_binding, scroll_binding].into_iter().flatten() {
+                output.insert(name.clone());
+            }
+        }
+        Widget::FormField {
+            error_binding: Some(name),
+            ..
+        } => {
+            output.insert(name.clone());
+        }
+        _ => {}
+    }
+    for child in parser::validation_children(widget) {
+        collect_binding_walk(child, output);
     }
 }
 

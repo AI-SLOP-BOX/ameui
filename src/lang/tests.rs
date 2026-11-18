@@ -6635,3 +6635,181 @@ app ConstScope {
         "unexpected diagnostic: {error}"
     );
 }
+
+#[test]
+fn component_memo_hits_when_no_component_dependency_changes() {
+    let source = r#"
+app MemoProbe {
+  window { title: "Memo" size: 400, 240 min_size: 300, 180 }
+  bind tick: Int = 0;
+  bind label: String = "stable";
+  component Twice() {
+    Text("{label}")
+  }
+  view {
+    VStack(spacing: 4) {
+      Twice()
+      Text("tick {tick}")
+    }
+  }
+}
+"#;
+    let mut runtime = compile("memo_unrelated.ame", source).expect("compiles");
+    // First build primes the memo (cold miss).
+    runtime.view_tree().expect("first build");
+    let hits_before = runtime.component_memo_hits.get();
+    runtime
+        .set_binding("tick", Value::Int(9))
+        .expect("tick accepts Int");
+    runtime.view_tree().expect("rebuilds");
+    let hits_after = runtime.component_memo_hits.get();
+    assert!(
+        hits_after > hits_before,
+        "unrelated binding change must hit the component memo"
+    );
+}
+
+#[test]
+fn component_memo_misses_when_component_dependency_changes() {
+    let source = r#"
+app MemoInvalidate {
+  window { title: "Memo" size: 400, 240 min_size: 300, 180 }
+  bind tick: Int = 0;
+  bind label: String = "stable";
+  component Twice() {
+    Text("{label}")
+  }
+  view {
+    VStack(spacing: 4) {
+      Twice()
+      Text("tick {tick}")
+    }
+  }
+}
+"#;
+    let mut runtime = compile("memo_invalidate.ame", source).expect("compiles");
+    runtime.view_tree().expect("first build");
+    let misses_before = runtime.component_memo_misses.get();
+    runtime
+        .set_binding("label", Value::String("changed".to_owned()))
+        .expect("label accepts String");
+    runtime.view_tree().expect("rebuilds");
+    let misses_after = runtime.component_memo_misses.get();
+    assert!(
+        misses_after > misses_before,
+        "a binding the component body reads must invalidate the memo"
+    );
+    assert_eq!(
+        runtime.state("label"),
+        Some(&Value::String("changed".to_owned()))
+    );
+}
+
+#[test]
+fn component_memo_misses_when_argument_value_changes() {
+    let source = r#"
+app MemoArg {
+  window { title: "Memo" size: 400, 240 min_size: 300, 180 }
+  bind label: String = "stable";
+  component UserPill(text: String) {
+    Text("{text}")
+  }
+  view {
+    VStack(spacing: 4) {
+      UserPill(text: label)
+    }
+  }
+}
+"#;
+    let mut runtime = compile("memo_arg.ame", source).expect("compiles");
+    runtime.view_tree().expect("first build");
+    let misses_before = runtime.component_memo_misses.get();
+    runtime
+        .set_binding("label", Value::String("changed".to_owned()))
+        .expect("label accepts String");
+    runtime.view_tree().expect("rebuilds");
+    assert!(
+        runtime.component_memo_misses.get() > misses_before,
+        "argument change must miss the memo"
+    );
+}
+
+#[test]
+fn component_memo_bypassed_for_slot_components() {
+    let source = r#"
+app MemoSlot {
+  window { title: "Memo" size: 400, 240 min_size: 300, 180 }
+  bind tick: Int = 0;
+  component Panel() {
+    Card {
+      slot
+    }
+  }
+  view {
+    VStack(spacing: 4) {
+      Panel() {
+        Text("tick {tick}")
+        Button("Fire", action: fire)
+      }
+    }
+  }
+  action fire {
+    tick = tick + 1;
+  }
+}
+"#;
+    let mut runtime = compile("memo_slot.ame", source).expect("compiles");
+    runtime.view_tree().expect("first build");
+    let before_misses = runtime.component_memo_misses.get();
+    let before_hits = runtime.component_memo_hits.get();
+    runtime
+        .set_binding("tick", Value::Int(1))
+        .expect("tick accepts Int");
+    runtime.view_tree().expect("rebuilds");
+    assert_eq!(
+        runtime.component_memo_misses.get(),
+        before_misses,
+        "slot components must never enter the memo"
+    );
+    assert_eq!(
+        runtime.component_memo_hits.get(),
+        before_hits,
+        "slot components must never produce memo hits"
+    );
+}
+
+#[test]
+fn component_memo_preserves_button_dispatch_across_rebuilds() {
+    let source = r#"
+app MemoDispatch {
+  window { title: "Memo" size: 400, 240 min_size: 300, 180 }
+  bind tick: Int = 0;
+  state clicked: Int = 0;
+  component Stamp() {
+    Button("Stamp", action: bump)
+  }
+  view {
+    VStack(spacing: 4) {
+      Stamp()
+      Text("tick {tick}")
+    }
+  }
+  action bump {
+    clicked = clicked + 1;
+  }
+}
+"#;
+    let mut runtime = compile("memo_dispatch.ame", source).expect("compiles");
+    runtime
+        .invoke_action("bump")
+        .expect("first invocation works");
+    assert_eq!(runtime.state("clicked"), Some(&Value::Int(1)));
+    runtime
+        .set_binding("tick", Value::Int(42))
+        .expect("tick accepts Int");
+    runtime.view_tree().expect("rebuilds");
+    runtime
+        .invoke_action("bump")
+        .expect("dispatch survives memo reuse");
+    assert_eq!(runtime.state("clicked"), Some(&Value::Int(2)));
+}

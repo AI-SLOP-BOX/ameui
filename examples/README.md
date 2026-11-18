@@ -13,6 +13,7 @@ exercised by `cargo test --examples`.
 - `bench_resize.rs` — Measures view-tree construction, CPU layout/scene building, and completed
 - `bench_tree_rebuild.rs` — Bench: how expensive is a full tree rebuild when only an unrelated binding changes?
 - `lazy_if_bench.rs` — Bench: rebuild cost in a view dominated by *hidden* If branches (REQ-379).
+- `memo_bench.rs` — Bench: component-call memo hits (200 identical components, unrelated binding swap; REQ-231 increment).
 
 ## Design tokens & motion
 

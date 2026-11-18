@@ -32,6 +32,35 @@ pub struct ActionRegistry {
 }
 
 impl ActionRegistry {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.actions.is_empty()
+            && self.text_changes.is_empty()
+            && self.text_submissions.is_empty()
+            && self.text_focus_changes.is_empty()
+            && self.checkbox_changes.is_empty()
+            && self.slider_changes.is_empty()
+            && self.slider_releases.is_empty()
+            && self.timeline_scrubs.is_empty()
+            && self.timeline_zooms.is_empty()
+            && self.timeline_pans.is_empty()
+            && self.timeline_navigations.is_empty()
+            && self.timeline_marker_moves.is_empty()
+            && self.timeline_marker_adds.is_empty()
+            && self.timeline_marker_deletes.is_empty()
+            && self.timeline_loop_changes.is_empty()
+            && self.timeline_selection_changes.is_empty()
+            && self.color_changes.is_empty()
+            && self.date_changes.is_empty()
+            && self.stepper_changes.is_empty()
+            && self.select_changes.is_empty()
+            && self.palette_queries.is_empty()
+            && self.font_changes.is_empty()
+            && self.gradient_changes.is_empty()
+            && self.curve_changes.is_empty()
+            && self.palette_selections.is_empty()
+            && self.split_pane_changes.is_empty()
+    }
+
     pub fn invoke(&mut self, id: ViewId, event: PressEvent) -> bool {
         if let Some(action) = self.actions.get_mut(&id) {
             action(event);

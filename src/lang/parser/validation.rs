@@ -267,7 +267,7 @@ pub(super) fn localization_references(template: &str) -> Vec<&str> {
     references
 }
 
-pub(super) fn widget_templates(widget: &Widget) -> Vec<&str> {
+pub(crate) fn widget_templates(widget: &Widget) -> Vec<&str> {
     let mut templates = Vec::new();
     match widget {
         Widget::Text(value)

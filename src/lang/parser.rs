@@ -195,7 +195,7 @@ mod modifiers;
 #[path = "parser/reader.rs"]
 mod reader;
 #[path = "parser/validation.rs"]
-mod validation;
+pub(crate) mod validation;
 #[path = "parser/widgets.rs"]
 mod widgets;
 pub(crate) use validation::*;
@@ -997,6 +997,10 @@ impl Parser {
             host_actions,
             host_action_types,
             drag_value_actions: self.drag_value_actions,
+            component_memo: std::cell::RefCell::new(HashMap::new()),
+            component_dependency_scans: std::cell::RefCell::new(HashMap::new()),
+            component_memo_hits: std::cell::Cell::new(0),
+            component_memo_misses: std::cell::Cell::new(0),
             current_modifiers: crate::event::KeyModifiers::default(),
             pending_actions: Vec::new(),
             pending_shortcut_capture: None,

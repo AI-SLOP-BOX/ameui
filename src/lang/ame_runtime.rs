@@ -99,6 +99,12 @@ pub struct AmeRuntime {
     pub(crate) virtual_list_source_indices: HashMap<String, usize>,
     pub(crate) frame_metrics_output: bool,
     pub(crate) layout_inspector_output: bool,
+    /// Component-call memo (REQ-231): reusable subtree builds keyed on args
+    /// and the generations of every binding the component body may read.
+    pub(crate) component_memo: crate::lang::ComponentMemoCache,
+    pub(crate) component_dependency_scans: crate::lang::ComponentDependencyScanCache,
+    pub(crate) component_memo_hits: std::cell::Cell<u64>,
+    pub(crate) component_memo_misses: std::cell::Cell<u64>,
     /// Haptic sink registered by the host; `None` (default) makes haptics
     /// a pure bookkeeping cost of a Vec::is_empty check.
     pub(crate) haptic_sink: Option<crate::haptics::HapticSink>,
