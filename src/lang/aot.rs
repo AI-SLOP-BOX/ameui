@@ -73,6 +73,32 @@ impl StaticViewEmitter {
             {
                 self.write_stack(axis, "HStack", *spacing, node)?;
             }
+            crate::view::ViewKind::Wrap {
+                item_spacing,
+                line_spacing,
+            } => {
+                self.output.push_str(&format!(
+                    "ame_ui::view::View::Wrap {{ item_spacing: {item_spacing}, line_spacing: {line_spacing}, children: vec!["
+                ));
+                self.emit_children(node)?;
+                self.output.push_str("] }");
+            }
+            crate::view::ViewKind::AlignedStack {
+                axis,
+                spacing,
+                align_items,
+            } => {
+                self.output.push_str(&format!(
+                    "ame_ui::view::View::AlignedStack {{ axis: ame_ui::view::StackAxis::{axis:?}, spacing: {spacing}, align_items: ame_ui::view::CrossAlignment::{align_items:?}, children: vec!["
+                ));
+                self.emit_children(node)?;
+                self.output.push_str("] }");
+            }
+            crate::view::ViewKind::Badge { text, tone } => {
+                self.output.push_str(&format!(
+                    "ame_ui::view::View::Badge {{ text: {text:?}, tone: ame_ui::view::BadgeTone::{tone:?} }}"
+                ));
+            }
             crate::view::ViewKind::ZStack => {
                 self.emit_spaced_container("ZStack", node)?;
             }

@@ -7177,7 +7177,7 @@ app AotStatic {
 }
 "#;
     let runtime = compile("aot_static.ame", source).expect("compiles");
-    let code = crate::lang::emit_static_view_rust(&runtime).expect("emits");
+    let code = super::emit_static_view_rust(&runtime).expect("emits");
     assert!(code.contains("ame_ui::view::Title(\"Hello\")"), "{code}");
     assert!(code.contains("ame_ui::view::Caption(\"world\")"), "{code}");
     assert!(
@@ -7201,7 +7201,7 @@ app AotDynamic {
 }
 "#;
     let runtime = compile("aot_dynamic.ame", source).expect("compiles");
-    let error = crate::lang::emit_static_view_rust(&runtime)
+    let error = super::emit_static_view_rust(&runtime)
         .expect_err("dynamic If must be rejected from static emission");
     assert!(
         error.message.contains("Conditional"),
@@ -7270,4 +7270,35 @@ app LocalFont {
         runtime.state("font_family"),
         Some(&Value::String("Noto Sans CJK JP".to_owned())),
     );
+}
+
+#[test]
+fn aot_static_view_rust_transpiles_wrap_and_aligned_stack() {
+    let source = r#"
+app AotWrap {
+  window { title: "AOT" size: 280, 220 min_size: 200, 120 }
+  view {
+    VStack(spacing: 8) {
+      Wrap(item_spacing: 6, line_spacing: 6) {
+        Text("First")
+        Text("Second")
+      }
+      Caption("alignment on a stack")
+      VStack(spacing: 4, align_items: start) {
+        Text("One")
+        Text("Two")
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("aot_wrap.ame", source).expect("wrap+alignment compile");
+    let code = super::emit_static_view_rust(&runtime).expect("emits");
+    assert!(code.contains("View::Wrap"), "{code}");
+    assert!(code.contains("View::AlignedStack"), "{code}");
+    assert!(
+        code.contains("ame_ui::view::Caption(\"alignment on a stack\")"),
+        "{code}"
+    );
+    assert!(code.contains("Text(\"First\")"), "{code}");
 }

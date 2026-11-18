@@ -2358,3 +2358,15 @@ Linux CI 確認予定（push 後ログ）。
   - Decision 2: VirtualList ordinal stability across rebuilds (anchor reset vs ordinal pinning contract)
   - memo-hit path で VirtualList ordinal になる invraise が保証されないため、owner 判断が要る。
 - Linux CI green: push `5b7f13b`（04:34–04:37 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
+
+## 2026-11-19 追加：REQ-204 AOT phase — Wrap / AlignedStack / Badge supported
+
+- ✅ **`amec build --target rust` に以下を追加**:
+  - `Wrap(item_spacing: N, line_spacing: M) { ... }` → `ame_ui::view::View::Wrap { item_spacing, line_spacing, children: vec![...] }`
+  - `.ame` `VStack(spacing: N, align_items: start)` → emit through `View::AlignedStack` (the `.ame` surface has no own `AlignedStack` keyword — it is the lowered Rust view for align_items) — emits `ame_ui::view::View::AlignedStack { axis, spacing, align_items, children: vec![...] }`
+  - `ViewKind::Badge { text, tone }` → `ame_ui::view::View::Badge { text, tone }`
+- 新テスト: `aot_static_view_rust_transpiles_wrap_and_aligned_stack`（Wrap / VStack(align_items: start) → ElevatedStack 出力を pin）。
+- 検証: Linux remote `cargo test --lib ..aot_` → **3 passed**。
+- 偽装が通ると勘違いされやすいので honest 注意: `Wrap` の最小・最大 spacing、`AlignedStack` の `baseline`、他 custom `line_spacing`/`item_spacing` はすべて transpile で round-trip。その他の widgets（Positioned / Offset / SplitPane / etc.）は引き続き拒否。
+- Doc `docs/req-204-aot.md` の "Path forward" を進捗どおり更新。
+- Linux CI 確認予定（push 後ログ）。

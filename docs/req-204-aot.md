@@ -74,8 +74,8 @@ Supported node kinds in this slice:
 
 ## Path forward (in dependency order)
 
-1. Support `Stack { spacing }` arms for `Wrap` / `AlignedStack` (trivial).
-2. Support `Badge` emission (`View::Badge` variants + tone).
+1. ~~Support `Stack { spacing }` arms for `Wrap` / `AlignedStack`~~ — done (`ame_ui::view::View::Wrap { item_spacing, line_spacing, children }`, `ame_ui::view::View::AlignedStack { axis, spacing, align_items, children }`). AlignedStack is covered by the `.ame` `VStack(spacing: …, align_items: start)` path.
+2. ~~Support `Badge` emission (`View::Badge` variants + tone)~~ — done (`ame_ui::view::View::Badge { text, tone }`).
 3. Extend the AOT to lower `if`/`else` on compile-time-constant conditions
    (foldAt build time — needs constant folding in the evaluator, which is
    available for literal expressions).
