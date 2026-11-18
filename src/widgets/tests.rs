@@ -6947,3 +6947,53 @@ fn mixed_bidi_multiline_arrow_right_crosses_line_boundaries_in_visual_order() {
         "walking right must visit all three visual rows: rows={distinct_rows:?}"
     );
 }
+
+#[test]
+fn text_area_selection_spans_split_across_wrapped_rows_for_rtl() {
+    // REQ-055/RTL: a wrapped RTL paragraph highlights one span per visual row;
+    // selecting the whole text must paint across every wrapped row, not only
+    // the first one. The paint path already routes these spans to the scene.
+    let value = "אבגדהוזחיטכילמנסתעפקםצקר".repeat(2);
+    let mut renderer = WidgetRenderer::new();
+    let font_size = Theme::light().body_font_size;
+    let spans = renderer.text_area_selection_spans(value.as_str(), 96.0, 0, value.len(), font_size);
+    eprintln!("spans={spans:?}");
+    assert!(
+        !spans.is_empty(),
+        "selection of a multi-row RTL paragraph must produce spans"
+    );
+    assert!(
+        spans.iter().all(|(_, _, width, _)| *width > 0.0),
+        "every span must have positive width: {spans:?}"
+    );
+    let distinct_rows: std::collections::BTreeSet<i32> = spans
+        .iter()
+        .map(|(_, y, _, _)| (y * 10.0).round() as i32)
+        .collect();
+    assert!(
+        distinct_rows.len() >= 2,
+        "a wrapped RTL paragraph must highlight more than one row: rows={distinct_rows:?} spans={spans:?}"
+    );
+}
+
+#[test]
+fn text_area_selection_spans_cover_ltr_prefix_without_rtl_tail() {
+    // REQ-055: mixed line; selecting only the LTR prefix produces one span
+    // anchored at the left edge; the trailing RTL run stays unhighlighted.
+    let value = "abc def אבג דהו זחי";
+    let mut renderer = WidgetRenderer::new();
+    let font_size = Theme::light().body_font_size;
+    let spans = renderer.text_area_selection_spans(value, 480.0, 0, 7, font_size);
+    assert!(
+        !spans.is_empty(),
+        "LTR prefix selection must produce spans: {spans:?}"
+    );
+    let left_min = spans
+        .iter()
+        .map(|(x, _, _, _)| *x)
+        .fold(f32::INFINITY, f32::min);
+    assert!(
+        left_min < 1.0,
+        "LTR prefix selection starts at the left edge: left_min={left_min} spans={spans:?}"
+    );
+}

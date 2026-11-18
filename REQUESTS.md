@@ -2516,3 +2516,10 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：REQ-055/BiDi line-crossing CI green
 
 - ✅ Linux CI green: push `e68876a`（07:40–07:44 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 653、`mixed_bidi_multiline_arrow_right_crosses_line_boundaries_in_visual_order` green）。`visual_boundaries` の global row_top/x sort も含む。
+
+## 2026-11-19 追加：REQ-055/RTL — multiline selection-span pins + ame-language.md RTL section
+
+- ✅ `span-level` は既存のスパン予測を踏まえて多行の RTL Wrapped 段落について「selection spans split across rows」（`text_area_selection_spans_split_across_wrapped_rows_for_rtl`）を pin。wrapped RTL paragraph 全選択で 2 行以上の span を paint 対象とすることをアサート。mixed line の LTR prefix 選択が left edge から始まることもピン（`text_area_selection_spans_cover_ltr_prefix_without_rtl_tail`）。
+- ✅ **`docs/ame-language.md`**: `## Right-to-left and BiDi text` セクションを新設（done/limit の両方を正直に列挙：visual-order caret、word-wise visual、RTL h-scroll、pixel pin、direction-detection、selection spans ———— 未対応事項：no app-level direction override / no mirroring / no RTL alignment / cosmic の wrapped-row claim order の制約 / OS locale detection など）。translations セクションの "RTL layout direction … not implemented yet" 誤記を修正。
+- 検証: Linux remote `cargo test --lib text_area_selection` → **3 passed**。
+- Linux CI 確認予定（push 後ログ）。
