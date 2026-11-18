@@ -180,7 +180,40 @@ impl WidgetRenderer {
             editor.last_insert = None;
             editor.last_insert_cursor = None;
         });
-        before.cursor != field.editor.get().cursor
+        let changed = before.cursor != field.editor.get().cursor;
+        if changed {
+            // The next frame must repaint to show the new selection.
+            self.invalidate_paint_cache();
+        }
+        changed
+    }
+
+    /// Begin a new text selection anchored at `(x, y)`, matching a native
+    /// pointer-down: the anchor and caret both move to the clicked boundary.
+    pub fn begin_text_selection(&mut self, x: f64, y: f64) -> bool {
+        let Some(field) = self.focused_field().cloned() else {
+            return false;
+        };
+        let cursor = self.cursor_index_at(&field, x, y);
+        field.editor.update(|editor| {
+            editor.block_selection = None;
+            editor.block_selection_anchor = None;
+            editor.anchor = cursor;
+            editor.cursor = cursor;
+            editor.preferred_x = None;
+            editor.last_insert = None;
+            editor.last_insert_cursor = None;
+        });
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// REQ-055 pin: the observed (start, end) byte range of the focused
+    /// text field's selection, clamped to the field's current value.
+    pub(crate) fn focused_selection_range(&mut self) -> Option<(usize, usize)> {
+        let field = self.focused_field()?.clone();
+        let (start, end) = selection_range(&field.editor.get(), &field.value);
+        Some((start.min(field.value.len()), end.min(field.value.len())))
     }
 
     pub fn begin_block_selection(&mut self, x: f64, y: f64) -> bool {
@@ -600,12 +633,13 @@ impl WidgetRenderer {
         start: usize,
         end: usize,
         font_size: f32,
+        width: f32,
     ) -> Vec<(f32, f32)> {
         let scale = self.scale_factor;
         self.with_shaped_buffer(
             text,
             font_size,
-            Some(1_000_000.0),
+            Some((width * scale).max(1.0)),
             Wrap::None,
             |buffer, _| {
                 let start_cursor = text_cursor(text, start);
@@ -1336,6 +1370,7 @@ impl WidgetRenderer {
                     self.single_line_caret_x(
                         &display,
                         field.font_size,
+                        (field.width - 24.0).max(1.0),
                         caret,
                         field.editor.get().cursor_affinity,
                     )

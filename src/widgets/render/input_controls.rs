@@ -426,6 +426,7 @@ impl WidgetRenderer {
                     self.single_line_caret_x(
                         &display_value,
                         editor_font_size,
+                        content_width,
                         caret_index,
                         editor_value.cursor_affinity,
                     )
@@ -563,12 +564,14 @@ impl WidgetRenderer {
                         // BiDi-aware selection spans via layout; the old LTR
                         // prefix measure painted RTL selections on the wrong
                         // side of the line for mixed-direction content.
-                        for (start_x, span_width) in self.text_field_selection_spans(
+                        let spans = self.text_field_selection_spans(
                             &value,
                             selection_start,
                             selection_end,
                             editor_font_size,
-                        ) {
+                            content_width,
+                        );
+                        for (start_x, span_width) in spans {
                             let start_x = x + 12.0 + start_x - horizontal_scroll;
                             let end_x = start_x + span_width;
                             let selection_rect = Rect::new(

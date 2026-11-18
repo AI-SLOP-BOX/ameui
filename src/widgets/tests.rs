@@ -1640,7 +1640,7 @@ fn long_text_field_scrolls_to_caret_and_maps_clicks_through_offset() {
     let font_size = field.font_size;
     let affinity = editor.cursor_affinity;
     let caret_x = renderer
-        .single_line_caret_x(value.as_str(), font_size, value.len(), affinity)
+        .single_line_caret_x(value.as_str(), font_size, 240.0, value.len(), affinity)
         .expect("caret position at the end of the line");
     assert!(editor.horizontal_scroll > 0.0);
     assert!(caret_x - editor.horizontal_scroll >= 0.0);
@@ -6346,7 +6346,7 @@ fn mixed_bidi_arrow_left_moves_in_visual_glyph_order() {
         .get()
         .cursor_affinity;
     let before = renderer
-        .single_line_caret_x(value, font_size, cursor, start_affinity)
+        .single_line_caret_x(value, font_size, 240.0, cursor, start_affinity)
         .expect("caret position before move");
     let key_result = renderer.edit_key("Named(ArrowLeft)", KeyModifiers::default());
     assert_eq!(
@@ -6358,6 +6358,7 @@ fn mixed_bidi_arrow_left_moves_in_visual_glyph_order() {
         .single_line_caret_x(
             value,
             font_size,
+            240.0,
             after_editor.cursor,
             after_editor.cursor_affinity,
         )
@@ -6603,7 +6604,7 @@ fn text_field_selection_spans_cover_the_rtl_paragraph_run() {
     // select "אבג" inside "abc אבג xyz" (logical bytes 4..10);
     // under RTL paragraph direction the word paints on the right side of
     // the line, after the LTR prefix.
-    let spans = renderer.text_field_selection_spans("abc אבג xyz", 4, 10, font_size);
+    let spans = renderer.text_field_selection_spans("abc אבג xyz", 4, 10, font_size, 240.0);
     assert!(!spans.is_empty());
     let prefix_width = renderer.measure_text("abc ", font_size).0;
     let right_min = spans.iter().map(|(x, _)| *x).fold(f32::INFINITY, f32::min);
@@ -6622,7 +6623,7 @@ fn text_field_selection_spans_cover_the_rtl_paragraph_run() {
 fn text_field_selection_spans_cover_ltr_prefix_in_mixed_line() {
     let mut renderer = WidgetRenderer::new();
     let font_size = Theme::light().body_font_size;
-    let spans = renderer.text_field_selection_spans("abc אבג xyz", 0, 3, font_size);
+    let spans = renderer.text_field_selection_spans("abc אבג xyz", 0, 3, font_size, 240.0);
     assert!(!spans.is_empty());
     let left_min = spans.iter().map(|(x, _)| *x).fold(f32::INFINITY, f32::min);
     assert!(

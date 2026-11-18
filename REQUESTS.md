@@ -2271,3 +2271,18 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 - ✅ Linux CI green: push `9556cb7`（02:19–02:23 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（627 lib）。Mac local builds remain unrun; verification via `~/work/ameui-verify` + CI.
 - 注意: コミット`9556cb7`の push はクライアント側がタイムアウトしたが、remote は無事に merge 済み（履歴以上タイムアウト [01:47] might have completed server-side）。以後 fetch/remote-state でも `linux/main` を正とする。
+
+## 2026-11-19 追加：REQ-055/BiDi — selection pixel-level paint pin landed (drag selection fix + width fix)
+
+- ✅ **`UiTestHarness::selection_range()` 観測 API を新設**（`testing.rs`）— focused text field の選択範囲 `(start, end)` byte を返す pin 経路。`WidgetRenderer::focused_selection_range`（super-invisible method でなく public。ユーザー API 拡張に合致。）。
+- ✅ **`drag_select_text` の selection anchor バグ修正**: `select_to_point(start_x)` 相当だった処理が `editor.anchor` を一度もセットしておらず、native の「pointer-down で選択開始」を pin にしていなかった。`WidgetRenderer::begin_text_selection` を新設し、drag 開始点を anchor に立てる。これまで drag で得た selection 範囲は常に空だった。
+- ✅ **`WidgetRenderer::select_to_point` / `begin_text_selection` が `invalidate_paint_cache()` するように修正** — 以前のドラッグ再描画はペインキャッシュが生きていて paint がスキップされ、snapshot が古いバッファを読んで「描かれているように見える」という逆バグだった。direct mutation を行う renderer-internal entry point は invalidation を伴うのが正しい。
+- ✅ **single-line TextField の width バグ修正**: `single_line_caret_x` / `text_field_selection_spans` / `visual_boundaries` の shaped buffer 幅を `Some(1_000_000.0)` 固定にしていたため RTL 行の右寄せで glyph x が ~999,900 まで飛び、**RTL 選択ハイライトが画面外に描かれていた**（発覚の経緯: pixel scanline が全部背景 → spans ダンプ → `spans=[(999923.8, 76.18)]`）。コンテンツ幅（field.width - 24.0）を引数にして paint buffer と同じ幅で shaped し直した。LTR は変化なし（左寄せで 1M px の影響なし）、RTL でスパンが正しく右端 179.79 に配置されるように。
+- ✅ **テスト2本を live に戻し**: `rtl_selection_range_and_highlight_paint_on_the_right` / `ltr_selection_range_and_highlight_paint_on_the_left` — drag → selection_range が `Some((0, len))`、mid-line scanline で selection ブレンド色 `[192,213,208]` が LTR は左半分、RTL は右半分のみに現れることをピン。
+- 検証: Linux remote `~/work/ameui-verify` で **lib 627 green**、`cargo test` 全 test binaries（measurement 47、rtl_text 3、etc.）全緑、doctest green。Mac ローカルビルド実行なし。
+- 正直なスコープ:
+  - harness-level の観測であって実機 IME 検証ではない。
+  - `focused_selection_range` は renderer へ `pub(crate)` で追加（retain choice）。
+  - Unit pin は span 位置、pixel pin は RTL/LTR band side＋selection_range のみ（厳密ピクセル位置は font 依存で避けた）。
+
+Linux CI 確認予定（push 後ログ）。

@@ -136,11 +136,11 @@ impl WidgetRenderer {
         multiline: bool,
     ) -> Option<(usize, Affinity)> {
         let scale = self.scale_factor;
-        let width_px = if multiline {
-            Some((width * scale).max(1.0))
-        } else {
-            Some(1_000_000.0)
-        };
+        // Use the real content width from the caller for both paths. For
+        // RTL paragraphs the layout right-aligns inside the buffer; a
+        // synthetic 1_000_000px buffer pushed every glyph to astronomically
+        // large x positions that paint nothing.
+        let width_px = Some((width * scale).max(1.0));
         let wrap = if multiline {
             Wrap::WordOrGlyph
         } else {
@@ -173,6 +173,7 @@ impl WidgetRenderer {
         &mut self,
         text: &str,
         font_size: f32,
+        width: f32,
         index: usize,
         affinity: Affinity,
     ) -> Option<f32> {
@@ -180,7 +181,7 @@ impl WidgetRenderer {
         self.with_shaped_buffer(
             text,
             font_size,
-            Some(1_000_000.0),
+            Some((width * scale).max(1.0)),
             Wrap::None,
             |buffer, _| {
                 buffer

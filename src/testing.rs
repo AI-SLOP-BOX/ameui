@@ -727,7 +727,8 @@ impl<A: App> UiTestHarness<A> {
             });
             return Ok(false);
         }
-        self.renderer.select_to_point(start_x, start_y);
+        // Native pointer-down begins a fresh selection at the clicked point.
+        self.renderer.begin_text_selection(start_x, start_y);
         self.app
             .on_event(&crate::event::AmeEvent::PointerMoved { x: end_x, y: end_y });
         let changed = self.renderer.select_to_point(end_x, end_y);
@@ -740,6 +741,13 @@ impl<A: App> UiTestHarness<A> {
             self.draw_current()?;
         }
         Ok(changed)
+    }
+
+    /// REQ-055 pin: the focused text field's observed selection range
+    /// `(start, end)` in byte offsets, clamped to its value, or `None`
+    /// when no text field has focus.
+    pub fn selection_range(&mut self) -> Option<(usize, usize)> {
+        self.renderer.focused_selection_range()
     }
 
     /// Chooses a `Select` option by its stable option ID, mirroring the
