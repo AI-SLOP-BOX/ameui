@@ -1,0 +1,30 @@
+// REQ-174 — local `const` bindings inside `.ame` action bodies. Temporaries
+// live for the action invocation only; they never write to app state.
+app ActionConst {
+  window { title: "Action const" size: 480, 360 min_size: 320, 240 }
+  theme dark;
+
+  bind count: Int = 2;
+  bind doubled: Int = 0;
+  bind health: String = "unset";
+
+  action bump {
+    const twice = count * 2;
+    doubled = twice + 1;
+    if (twice > 6) {
+      health = "high";
+    } else {
+      health = "low";
+    }
+  }
+
+  view {
+    VStack(spacing: 12) {
+      Title("Action const")
+      Text("count: {count}")
+      Text("doubled: {doubled}")
+      Text("health: {health}")
+      Button("Bump", action: bump)
+    }
+  }
+}

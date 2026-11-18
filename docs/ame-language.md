@@ -492,6 +492,12 @@ can opt into key bindings through `App::on_shortcut`.
   declared state type.
 - Actions run sequentially against app state. A failed action leaves state
   unchanged. Rebuilding `view` evaluates templates from the new state.
+  Statements are `name = expr;`, `name += expr;`, `const name = expr;`, or
+  `if (cond) { ... } else { ... }` (with optional `else`, and nesting allowed).
+  `const` temporaries live only for the action invocation — they are never
+  written to app state, cannot shadow app state or constants, and are in scope
+  for later statements in the same action (including inside `if` branches);
+  they disappear when their lexical block exits.
 - Action names are stable semantic identifiers. The current tree node ID is
   only a routing ID for that particular tree snapshot.
 - `action name;` declares a host event. `invoke_action` queues it and

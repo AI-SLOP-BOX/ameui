@@ -2082,3 +2082,16 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - Record パラメータは **値渡し・immutable** — コンポーネント本体からの record フィールド書き換えは未対応（本来は budget of mutate clause needed）。
   - `List<Record>` パラメータの `optional`（`items: List<ItemRow>?`）は未対応。
   - 子スコープの記録パスは再帰 component では依然 stack 経由の整合が要る訳ではなく、普通に動作する。
+
+## 2026-11-18 追加：REQ-174 — `.ame` action 本体に `const` ローカル束縛 + `if/else` 網羅テスト
+
+- ✅ **`const name = expr;` を action 本体に導入**（`ActionStatement::LocalBinding`）。そのアクション呼び出しの間だけ生存するテンポラリ binding——app state/bind には一切書き戻さない（executor は `updates` ではなく独立した `locals` マップへ書き、式評価の優先順位も `locals > updates > base`）。検証は `check_action_block` で順序つきに行い、`const` は宣言順に型を `working_types` へ登録する sehingga 後続の `const` が先の `const` を参照できる（`const b = a + 1;` が通る）。`working_types` は最終 app state を全て含むので変数名衝突とアクション引数の型注釈がそのまま効く。
+- ✅ **if/else 分岐はレキシカルスコープ**: ブランチ内で `const` した binding はブランチ終端で消える（executor はブランチに入った時点の `keys` を `retain` で復元、検証側は working_types/local_names をブランチごとに clone）。兄弟ブランチ同名 `const` は衝突しない（`if (f) { const pick = "then"; … } else { const pick = "else"; … }` が正しい）。ただしトップレベルの同名 `const` との衝突は依然エラー。
+- ✅ 同ブロック内の重複 `const` は診断（`local action binding `x` is declared more than once`）。app state/constant との名前衝突は `shadows app state or constant`。`const` は裸名のみ（`const a.b = …` は parser で拒否）。ローカル名をテンプレート `{…}` が参照するのは従来どおり `unknown state` 診断（locals がビューへ漏れないことをテストで pin）。
+- ✅ `ActionStateOverlay` に `locals` レイヤーを追加し、既存の 2 つの overlay 初期化をシグネチャ統一。
+- テスト（新規6本）: `action_const_binding_is_local_and_flows_into_app_state`、`action_const_binding_reads_staged_updates_from_earlier_assignments`、`action_const_binding_rejects_shadowing_app_state_and_duplicates`、`action_const_binding_rejects_local_in_template_scope`、`action_const_binding_with_if_else_only_executes_one_branch`、`action_if_else_updates_state_from_both_branches`（if/else の両枝実行 — 2026-11-01 時点で構文は入っていたがテストは無かった）、`action_const_assignment_target_is_checked_like_an_assignment`。
+- ✅ ドキュメント: `docs/ame-language.md` Semantics 節に statement 一覧＋`const` ルール、`examples/action_const.ame`、examples 索引に登録。
+- 正直なスコープ:
+  - ループ（`for`/`while`）は未導入 — REQ-174 原文にはあるが、状態遷移のみで完結する要件は `if/else`＋`const` で充足する判断（アクション内ループは infinite-loop/reentrancy の設計が要る）。入れる場合は別 REQ で設計から。
+  - `const` の型注釈は未対応（推論のみ）。`+=` は `const` に書けない（`const` は再代入可能な通常のローカル — テンプレート用の `const` 記述が混じるなら改考案可能。命名は ToString のため一応 `const` = ローカルと読める）。
+  - ネストしたブランチで `const` した binding を外の状態更新やウィンドウスコープから参照することはできない（スコープそのもの）。

@@ -267,27 +267,6 @@ pub(super) fn localization_references(template: &str) -> Vec<&str> {
     references
 }
 
-pub(super) fn collect_action_statements<'a>(
-    statements: &'a [ActionStatement],
-    assignments: &mut Vec<&'a Assignment>,
-    conditions: &mut Vec<&'a Expr>,
-) {
-    for statement in statements {
-        match statement {
-            ActionStatement::Assignment(assignment) => assignments.push(assignment),
-            ActionStatement::If {
-                condition,
-                then_branch,
-                else_branch,
-            } => {
-                conditions.push(condition);
-                collect_action_statements(then_branch, assignments, conditions);
-                collect_action_statements(else_branch, assignments, conditions);
-            }
-        }
-    }
-}
-
 pub(super) fn widget_templates(widget: &Widget) -> Vec<&str> {
     let mut templates = Vec::new();
     match widget {
@@ -343,73 +322,17 @@ impl Parser {
         action_names.sort_by_key(|name| action_lines.get(*name).copied().unwrap_or_default());
         for action_name in action_names {
             let statements = &actions[action_name];
-            let mut assignments = Vec::new();
-            let mut conditions = Vec::new();
-            collect_action_statements(statements, &mut assignments, &mut conditions);
-            for condition in conditions {
-                match check_expression(condition, state_types) {
-                    Ok(AmeType::Bool) => {}
-                    Ok(actual) => {
-                        let (line, column) = action_lines[action_name];
-                        action_diagnostics.push(self.error_at(
-                            line,
-                            column,
-                            format!("if condition must be Bool, got {}", actual.name()),
-                        ));
-                    }
-                    Err(message) => {
-                        let (line, column) = action_lines[action_name];
-                        action_diagnostics.push(self.error_at(line, column, message.to_string()));
-                    }
-                }
-            }
-            for statement in assignments {
-                if self.constants.contains_key(&statement.name) {
-                    let (line, column) = action_lines[action_name];
-                    action_diagnostics.push(self.error_at(
-                        line,
-                        column,
-                        format!("cannot assign to immutable constant `{}`", statement.name),
-                    ));
-                    continue;
-                }
-                let Some(expected) = state_types.get(&statement.name) else {
-                    action_diagnostics
-                        .push(self.validation_error(format!("unknown state `{}`", statement.name)));
-                    continue;
-                };
-                let actual = match check_expression(&statement.value, state_types) {
-                    Ok(actual) => actual,
-                    Err(message) => {
-                        let (line, column) = action_lines[action_name];
-                        action_diagnostics.push(self.error_at(line, column, message.to_string()));
-                        continue;
-                    }
-                };
-                if actual != *expected
-                    && !(matches!(expected, AmeType::Optional(_))
-                        && is_null_literal(&statement.value))
-                    && !matches!(
-                        (expected, actual),
-                        (AmeType::Optional(ScalarType::Int), AmeType::Int)
-                            | (AmeType::Optional(ScalarType::Float), AmeType::Float)
-                            | (AmeType::Optional(ScalarType::Bool), AmeType::Bool)
-                            | (AmeType::Optional(ScalarType::String), AmeType::String)
-                    )
-                {
-                    let (line, column) = action_lines[action_name];
-                    action_diagnostics.push(self.error_at(
-                        line,
-                        column,
-                        format!(
-                            "cannot assign {} to {} state `{}`",
-                            actual.name(),
-                            expected.name(),
-                            statement.name
-                        ),
-                    ));
-                }
-            }
+            let mut working_types = state_types.clone();
+            let mut local_names = std::collections::HashSet::new();
+            self.check_action_block(
+                statements,
+                action_name,
+                action_lines,
+                state_types,
+                &mut working_types,
+                &mut local_names,
+                &mut action_diagnostics,
+            );
         }
         if !action_diagnostics.is_empty() {
             let mut primary = action_diagnostics.remove(0);
@@ -417,6 +340,145 @@ impl Parser {
             return Err(primary);
         }
         Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn check_action_block(
+        &self,
+        statements: &[ActionStatement],
+        action_name: &str,
+        action_lines: &HashMap<String, (usize, usize)>,
+        state_types: &HashMap<String, AmeType>,
+        working_types: &mut HashMap<String, AmeType>,
+        local_names: &mut std::collections::HashSet<String>,
+        diagnostics: &mut Vec<Diagnostic>,
+    ) {
+        for statement in statements {
+            let (line, column) = action_lines[action_name];
+            match statement {
+                ActionStatement::Assignment(assignment) => {
+                    if self.constants.contains_key(&assignment.name) {
+                        diagnostics.push(self.error_at(
+                            line,
+                            column,
+                            format!("cannot assign to immutable constant `{}`", assignment.name),
+                        ));
+                        continue;
+                    }
+                    let is_local = local_names.contains(&assignment.name);
+                    let expected = if is_local {
+                        working_types.get(&assignment.name).copied()
+                    } else {
+                        state_types.get(&assignment.name).copied()
+                    };
+                    let Some(expected) = expected else {
+                        diagnostics.push(
+                            self.validation_error(format!("unknown state `{}`", assignment.name)),
+                        );
+                        continue;
+                    };
+                    let actual = match check_expression(&assignment.value, working_types) {
+                        Ok(actual) => actual,
+                        Err(message) => {
+                            diagnostics.push(self.error_at(line, column, message.to_string()));
+                            continue;
+                        }
+                    };
+                    if actual != expected
+                        && !(matches!(expected, AmeType::Optional(_))
+                            && is_null_literal(&assignment.value))
+                        && !matches!(
+                            (expected, actual),
+                            (AmeType::Optional(ScalarType::Int), AmeType::Int)
+                                | (AmeType::Optional(ScalarType::Float), AmeType::Float)
+                                | (AmeType::Optional(ScalarType::Bool), AmeType::Bool)
+                                | (AmeType::Optional(ScalarType::String), AmeType::String)
+                        )
+                    {
+                        diagnostics.push(self.error_at(
+                            line,
+                            column,
+                            format!(
+                                "cannot assign {} to {} state `{}`",
+                                actual.name(),
+                                expected.name(),
+                                assignment.name
+                            ),
+                        ));
+                    }
+                }
+                ActionStatement::LocalBinding { name, value } => {
+                    if local_names.contains(name) {
+                        diagnostics.push(self.error_at(
+                            line,
+                            column,
+                            format!("local action binding `{name}` is declared more than once"),
+                        ));
+                        continue;
+                    }
+                    if working_types.contains_key(name) || self.constants.contains_key(name) {
+                        diagnostics.push(self.error_at(
+                            line,
+                            column,
+                            format!("local action binding `{name}` shadows app state or constant"),
+                        ));
+                        continue;
+                    }
+                    match check_expression(value, working_types) {
+                        Ok(actual) => {
+                            working_types.insert(name.clone(), actual);
+                            local_names.insert(name.clone());
+                        }
+                        Err(message) => {
+                            diagnostics.push(self.error_at(line, column, message.to_string()));
+                        }
+                    }
+                }
+                ActionStatement::If {
+                    condition,
+                    then_branch,
+                    else_branch,
+                } => {
+                    match check_expression(condition, working_types) {
+                        Ok(AmeType::Bool) => {}
+                        Ok(actual) => {
+                            diagnostics.push(self.error_at(
+                                line,
+                                column,
+                                format!("if condition must be Bool, got {}", actual.name()),
+                            ));
+                        }
+                        Err(message) => {
+                            diagnostics.push(self.error_at(line, column, message.to_string()));
+                        }
+                    }
+                    // Lexical branch scope, mirroring the executor: locals
+                    // created inside a branch are invisible afterwards.
+                    let mut then_types = working_types.clone();
+                    let mut then_locals = local_names.clone();
+                    self.check_action_block(
+                        then_branch,
+                        action_name,
+                        action_lines,
+                        state_types,
+                        &mut then_types,
+                        &mut then_locals,
+                        diagnostics,
+                    );
+                    let mut else_types = working_types.clone();
+                    let mut else_locals = local_names.clone();
+                    self.check_action_block(
+                        else_branch,
+                        action_name,
+                        action_lines,
+                        state_types,
+                        &mut else_types,
+                        &mut else_locals,
+                        diagnostics,
+                    );
+                }
+            }
+        }
     }
 }
 

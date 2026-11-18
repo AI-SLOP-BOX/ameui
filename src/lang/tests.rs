@@ -6375,3 +6375,263 @@ app NotifyTwice {
         "both payload types must be named: {message}"
     );
 }
+
+#[test]
+fn action_const_binding_is_local_and_flows_into_app_state() {
+    let source = r#"
+app ConstProbe {
+  window { title: "Probe" size: 400, 320 min_size: 320, 240 }
+  state count: Int = 2;
+  bind doubled: Int = 0;
+  bind health: String = "unset";
+  view {
+    VStack(spacing: 8) {
+      Text("{count}")
+      Text("{doubled}")
+      Text("{health}")
+      Button("Bump", action: bump)
+    }
+  }
+  action bump {
+    const twice = count * 2;
+    doubled = twice + 1;
+    if (twice > 5) {
+      health = "high";
+    } else {
+      health = "low";
+    }
+  }
+}
+"#;
+    let mut runtime = compile("const_probe.ame", source).expect("compiles");
+    runtime.invoke_action("bump").expect("action runs");
+    assert_eq!(runtime.state("doubled"), Some(&Value::Int(5)));
+    assert_eq!(
+        runtime.state("health"),
+        Some(&Value::String("low".to_owned()))
+    );
+    assert_eq!(runtime.state("count"), Some(&Value::Int(2)));
+    // The local itself must not leak into the app state namespace.
+    assert!(runtime.state("twice").is_none());
+}
+
+#[test]
+fn action_const_binding_reads_staged_updates_from_earlier_assignments() {
+    let source = r#"
+app ConstOrder {
+  window { title: "Probe" size: 400, 320 min_size: 320, 240 }
+  state count: Int = 1;
+  view {
+    VStack(spacing: 8) {
+      Text("{count}")
+      Button("Go", action: go)
+    }
+  }
+  action go {
+    const base = count;
+    count = count + 10;
+    const sum = base + 100;
+    count = sum;
+  }
+}
+"#;
+    let mut runtime = compile("const_order.ame", source).expect("compiles");
+    runtime.invoke_action("go").expect("action runs");
+    assert_eq!(runtime.state("count"), Some(&Value::Int(101)));
+}
+
+#[test]
+fn action_const_binding_rejects_shadowing_app_state_and_duplicates() {
+    let source = r#"
+app ConstShadow {
+  window { title: "Probe" size: 400, 320 min_size: 320, 240 }
+  state count: Int = 1;
+  view {
+    VStack(spacing: 8) {
+      Text("{count}")
+      Button("Go", action: go)
+    }
+  }
+  action go {
+    const count = 99;
+  }
+}
+"#;
+    let error = compile("const_shadow.ame", source).expect_err("must reject shadowed state");
+    assert!(
+        error.to_string().contains("shadows"),
+        "unexpected diagnostic: {error}"
+    );
+
+    let duplicate = r#"
+app ConstDuplicate {
+  window { title: "Probe" size: 400, 320 min_size: 320, 240 }
+  state count: Int = 1;
+  view {
+    VStack(spacing: 8) {
+      Text("{count}")
+      Button("Go", action: go)
+    }
+  }
+  action go {
+    const value = 1;
+    const value = 2;
+  }
+}
+"#;
+    let error = compile("const_duplicate.ame", duplicate).expect_err("must reject duplicate local");
+    assert!(
+        error.to_string().contains("more than once"),
+        "unexpected diagnostic: {error}"
+    );
+}
+
+#[test]
+fn action_const_binding_rejects_local_in_template_scope() {
+    let source = r#"
+app ConstTemplate {
+  window { title: "Probe" size: 400, 320 min_size: 320, 240 }
+  state count: Int = 1;
+  view {
+    VStack(spacing: 8) {
+      Text("{twice}")
+      Button("Go", action: go)
+    }
+  }
+  action go {
+    const twice = count * 2;
+    count = twice;
+  }
+}
+"#;
+    let error = compile("const_template.ame", source).expect_err("local must not leak into views");
+    assert!(
+        error.to_string().contains("unknown state"),
+        "unexpected diagnostic: {error}"
+    );
+}
+
+#[test]
+fn action_const_binding_with_if_else_only_executes_one_branch() {
+    let source = r#"
+app ConstBranch {
+  window { title: "Probe" size: 400, 320 min_size: 320, 240 }
+  bind flag: Bool = true;
+  state side: String = "unset";
+  view {
+    VStack(spacing: 8) {
+      Button("Go", action: go)
+    }
+  }
+  action go {
+    if (flag) {
+      const pick = "then";
+      side = pick;
+    } else {
+      const pick = "else";
+      side = pick;
+    }
+  }
+}
+"#;
+    let mut runtime = compile("const_branch.ame", source).expect("compiles");
+    runtime.invoke_action("go").expect("action runs");
+    assert_eq!(
+        runtime.state("side"),
+        Some(&Value::String("then".to_owned()))
+    );
+    runtime
+        .set_binding("flag", Value::Bool(false))
+        .expect("binding");
+    runtime.invoke_action("go").expect("action runs again");
+    assert_eq!(
+        runtime.state("side"),
+        Some(&Value::String("else".to_owned()))
+    );
+}
+
+#[test]
+fn action_if_else_updates_state_from_both_branches() {
+    let source = r#"
+app IfElseProbe {
+  window { title: "Probe" size: 400, 320 min_size: 320, 240 }
+  bind flag: Bool = true;
+  state number: Int = 0;
+  view {
+    VStack(spacing: 8) {
+      Text("{number}")
+      Button("Go", action: go)
+    }
+  }
+  action go {
+    if (flag) {
+      number = number + 1;
+    } else {
+      number = number - 1;
+    }
+  }
+}
+"#;
+    let mut runtime = compile("if_else_probe.ame", source).expect("compiles");
+    runtime.invoke_action("go").expect("then-branch");
+    assert_eq!(runtime.state("number"), Some(&Value::Int(1)));
+    runtime
+        .set_binding("flag", Value::Bool(false))
+        .expect("flag flips");
+    runtime.invoke_action("go").expect("else-branch");
+    assert_eq!(runtime.state("number"), Some(&Value::Int(0)));
+}
+
+#[test]
+fn action_const_assignment_target_is_checked_like_an_assignment() {
+    let source = r#"
+app ConstTarget {
+  window { title: "Probe" size: 400, 320 min_size: 320, 240 }
+  state count: Int = 1;
+  view {
+    VStack(spacing: 8) {
+      Text("{count}")
+      Button("Go", action: go)
+    }
+  }
+  action go {
+    const twice = count * 2;
+    twice = twice + 1;
+  }
+}
+"#;
+    let mut runtime = compile("const_target.ame", source).expect("compiles");
+    runtime
+        .invoke_action("go")
+        .expect("local reassignment runs");
+    assert_eq!(runtime.state("count"), Some(&Value::Int(1)));
+}
+
+#[test]
+fn action_const_binding_in_branch_does_not_escape_scope() {
+    let source = r#"
+app ConstScope {
+  window { title: "Probe" size: 400, 320 min_size: 320, 240 }
+  bind flag: Bool = true;
+  state side: String = "unset";
+  view {
+    VStack(spacing: 8) {
+      Button("Go", action: go)
+    }
+  }
+  action go {
+    if (flag) {
+      const pick = "then";
+      side = pick;
+    }
+    side = pick;
+  }
+}
+"#;
+    let error = compile("const_scope.ame", source)
+        .expect_err("branch-local const must not escape its branch");
+    assert!(
+        error.to_string().contains("unknown state"),
+        "unexpected diagnostic: {error}"
+    );
+}

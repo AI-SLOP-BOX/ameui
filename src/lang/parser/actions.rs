@@ -358,6 +358,9 @@ impl Parser {
     }
 
     pub(super) fn parse_action_statement(&mut self) -> Result<ActionStatement, Diagnostic> {
+        if matches!(&self.current().kind, TokenKind::Ident(keyword) if keyword == "const") {
+            return self.parse_local_binding();
+        }
         if !matches!(&self.current().kind, TokenKind::Ident(keyword) if keyword == "if") {
             return self.parse_assignment().map(ActionStatement::Assignment);
         }
@@ -368,6 +371,25 @@ impl Parser {
         let result = self.parse_if_action_statement();
         self.recursion_depth -= 1;
         result
+    }
+
+    /// `const name = expression;` — a temporary binding scoped to the
+    /// enclosing action invocation. See `ActionStatement::LocalBinding`.
+    pub(super) fn parse_local_binding(&mut self) -> Result<ActionStatement, Diagnostic> {
+        self.expect_keyword("const")?;
+        let (line, column) = self.location();
+        let name = self.take_ident("local binding name")?;
+        if name.contains('.') {
+            return Err(self.error_at(
+                line,
+                column,
+                "local action bindings must be bare names, use `state = ...` for nested paths",
+            ));
+        }
+        self.expect_symbol('=')?;
+        let value = self.parse_expression()?;
+        self.expect_symbol(';')?;
+        Ok(ActionStatement::LocalBinding { name, value })
     }
 
     pub(super) fn parse_if_action_statement(&mut self) -> Result<ActionStatement, Diagnostic> {

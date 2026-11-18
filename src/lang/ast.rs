@@ -164,6 +164,12 @@ pub(crate) struct Assignment {
 // a condition after earlier assignments and change ordinary if/else semantics.
 pub(crate) enum ActionStatement {
     Assignment(Assignment),
+    /// `const name = expr;` — a binding that lives only for the duration of
+    /// the action invocation. It is never written to app state.
+    LocalBinding {
+        name: String,
+        value: Expr,
+    },
     If {
         condition: Expr,
         then_branch: Vec<ActionStatement>,

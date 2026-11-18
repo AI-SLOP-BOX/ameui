@@ -212,7 +212,8 @@ impl AmeRuntime {
             .cloned()
             .ok_or_else(|| self.diagnostic(1, 1, format!("unknown action `{name}`")))?;
         let mut updates = HashMap::new();
-        self.execute_action_statements(&statements, modifiers, &mut updates)
+        let mut locals = HashMap::new();
+        self.execute_action_statements(&statements, modifiers, &mut updates, &mut locals)
             .map_err(|message| self.diagnostic(1, 1, message))?;
         let changed_bindings: Vec<_> = updates
             .iter()
@@ -546,13 +547,16 @@ impl AmeRuntime {
         statements: &[ActionStatement],
         modifiers: crate::event::KeyModifiers,
         updates: &mut HashMap<String, Value>,
+        locals: &mut HashMap<String, Value>,
     ) -> Result<(), String> {
         for statement in statements {
             match statement {
                 ActionStatement::Assignment(assignment) => {
+                    let is_local = locals.contains_key(&assignment.name);
                     let state = ActionStateOverlay {
                         base: &self.states,
                         updates,
+                        locals,
                         modifiers,
                     };
                     let value = evaluate(&assignment.value, &state)?;
@@ -562,6 +566,10 @@ impl AmeRuntime {
                         .copied()
                         .map(|ty| optionalize(ty, value.clone()))
                         .unwrap_or(value);
+                    if is_local {
+                        locals.insert(assignment.name.clone(), value);
+                        continue;
+                    }
                     if let Some((root_name, path)) = assignment.name.split_once('.') {
                         let Some(mut root) = updates
                             .get(root_name)
@@ -584,6 +592,16 @@ impl AmeRuntime {
                         updates.insert(assignment.name.clone(), value);
                     }
                 }
+                ActionStatement::LocalBinding { name, value } => {
+                    let state = ActionStateOverlay {
+                        base: &self.states,
+                        updates,
+                        locals,
+                        modifiers,
+                    };
+                    let value = evaluate(value, &state)?;
+                    locals.insert(name.clone(), value);
+                }
                 ActionStatement::If {
                     condition,
                     then_branch,
@@ -592,6 +610,7 @@ impl AmeRuntime {
                     let state = ActionStateOverlay {
                         base: &self.states,
                         updates,
+                        locals,
                         modifiers,
                     };
                     let branch = match evaluate(condition, &state)? {
@@ -599,7 +618,13 @@ impl AmeRuntime {
                         Value::Bool(false) => else_branch,
                         _ => return Err("if condition did not evaluate to Bool".to_owned()),
                     };
-                    self.execute_action_statements(branch, modifiers, updates)?;
+                    // Lexical scope for the branch: bindings created inside die
+                    // at the branch boundary. Assignments to a local bound
+                    // before the branch keep the outer binding alive.
+                    let keys_before: std::collections::HashSet<String> =
+                        locals.keys().cloned().collect();
+                    self.execute_action_statements(branch, modifiers, updates, locals)?;
+                    locals.retain(|key, _| keys_before.contains(key));
                 }
             }
         }

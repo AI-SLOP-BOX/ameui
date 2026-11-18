@@ -110,12 +110,15 @@ pub(crate) trait StateLookup {
 pub(crate) struct ActionStateOverlay<'a> {
     pub(crate) base: &'a HashMap<String, Value>,
     pub(crate) updates: &'a HashMap<String, Value>,
+    pub(crate) locals: &'a HashMap<String, Value>,
     pub(crate) modifiers: crate::event::KeyModifiers,
 }
 
 impl StateLookup for ActionStateOverlay<'_> {
     fn get(&self, name: &str) -> Option<&Value> {
-        map_value_path(self.updates, name).or_else(|| map_value_path(self.base, name))
+        map_value_path(self.locals, name)
+            .or_else(|| map_value_path(self.updates, name))
+            .or_else(|| map_value_path(self.base, name))
     }
 
     fn modifier_pressed(&self, key: ModifierKey) -> bool {
