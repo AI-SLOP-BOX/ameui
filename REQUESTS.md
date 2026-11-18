@@ -1965,3 +1965,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ Command Palette スコープ prefix filter（wire schema 変更なし）: `file: open`, `git: commit` など ID prefix でフィルタ。コンテキスト残し。
 - ✅ CurveEditor easing preset row: Linear/Ease In/Ease Out/Ease In-Out/Emphasized.
 - Linux CI 全緑: `ce9314a1`（examples CI gate）・`7080a9bb`（REQ-374）・`bbf88738`（Select）・`a9bcf634`（motion docs）・`9275ecd`（CurveEditor presets）・`ad903e1`（examples README index, ad90aaa6 として push）・`ae563dd0`（docs sync）・`3ab3a707`(Palette scope）・`009de472`（v77 adapters）・`1e5854a0`（.ame lazy binding）・`1ca1921a`（UnitPicker）・`ad90aaa6`（examples README index — the index was ideally READMEs own generated list. next message will report the full close-out).
+
+## 2026-11-18 追加：REQ-231 incremental re-lowering — 設計結論と再試行
+
+- ✅ REQ-231 incremental re-lowering: 2026-11-17 セッションで一度触れて撤退し、本セッションではより慎重に取り組んだ。結果、`View` 生成の再利用は unsafe の壁があるためキャッシュしてはならないと結論づけた：
+  - `View` enum は `Box<dyn FnMut(f32)>`（Slider.on_change）を含むため Clone/Send が derive されておらず、ビルド間でキャッシュ済み View を持ち越せない（unsafe レイヤーを探しに行く方向）。
+  - `View::build()` は各ビルドごとに `ViewId` を 0 から採番し直すため、ビルドをまたぐと id をリベースする必要があり、builder 側改修か子ノード基準で id を発番し直す子ノード単位のリベースが要る。
+  - `VirtualList`/`HorizontalVirtualList` の ordinal (`virtual_list_source_indices`) 採番順序が依存パス順に進行するため、メモ化されたサブツリーを別の位置で再使用すると採番がずれる。`widget_contains_virtual_list` のような静的スキャンで除外すれば部分かつ可能なことは見えていたが、View が Clone できないため実現不可。
+  - `ScopedState` はビルド間持ち越しの都合で、`grid.rs` や `ForEach` 昇順 sweep の決定論的採番に依存しており、デザインの変更には慎重な提案が要る。
+- この問題の正規の出口: `Arc<View>` にして on_change を共有所有にする、若しくは `widget_contains_virtual_list` 以外の制約を持つ多層キャッシュ + `seed_generation` と id space の revisions pinning、さらには invalidation キューによる遅延削除。屋上の owner 判断が要る。
+- ブリッジとして、未確定な部分は本セッションで物理的に埋まっていない（`value_content_hash`・`widget_contains_virtual_list`・ComponentCall memo の呼び出しラインも含めて revert 済み）。REQ-231 は引き続き P0 の残件。
+- したがって本リクエストは、今回も "未着手/要owner判断" で閉じる（Linux CI はコード変更なしのため all-green 維持）。owner が `.ame` 側のコンポーネントモデル決定後の再着手が確定した時点で改めて取り組む。
