@@ -2523,3 +2523,7 @@ Linux CI 確認予定（push 後ログ）。
 - ✅ **`docs/ame-language.md`**: `## Right-to-left and BiDi text` セクションを新設（done/limit の両方を正直に列挙：visual-order caret、word-wise visual、RTL h-scroll、pixel pin、direction-detection、selection spans ———— 未対応事項：no app-level direction override / no mirroring / no RTL alignment / cosmic の wrapped-row claim order の制約 / OS locale detection など）。translations セクションの "RTL layout direction … not implemented yet" 誤記を修正。
 - 検証: Linux remote `cargo test --lib text_area_selection` → **3 passed**。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-055 multiline RTL selection spans + RTL docs CI green
+
+- ✅ Linux CI green: push `e2aff06`（07:53–07:57 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（`text_area_selection_spans_split_across_wrapped_rows_for_rtl` / `text_area_selection_spans_cover_ltr_prefix_without_rtl_tail` green）。
