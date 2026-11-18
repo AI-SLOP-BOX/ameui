@@ -7208,3 +7208,66 @@ app AotDynamic {
         "diagnostic must name the unsupported widget kind: {error}"
     );
 }
+
+#[test]
+fn local_state_drives_value_slider_drag_value_and_curve_editor() {
+    let source = r#"
+app LocalTwoWay {
+  window { title: "Local" size: 400, 280 min_size: 260, 200 }
+  theme dark
+  state slider_value: Float = 0.5
+  state drag_value: Float = 20.0
+  state curve_json: String = ""
+  action set_slider {
+    slider_value = 0.75
+  }
+  action set_drag {
+    drag_value = 30.0
+  }
+  action set_curve {
+    curve_json = ""
+  }
+  view {
+    VStack(spacing: 8) {
+      ValueSlider(slider_value, min: 0.0, max: 1.0, unit: "px", precision: 1, action: set_slider)
+      DragValue(drag_value, min: 0.0, max: 100.0, action: set_drag)
+      CurveEditor(curve_json, action: set_curve)
+    }
+  }
+}
+"#;
+    let mut runtime = compile("local_two_way.ame", source)
+        .expect("compiles with local actions as two-way handlers");
+    runtime
+        .invoke_action("set_slider")
+        .expect("set_slider runs");
+    assert_eq!(runtime.state("slider_value"), Some(&Value::Float(0.75)));
+    runtime.invoke_action("set_drag").expect("set_drag runs");
+    assert_eq!(runtime.state("drag_value"), Some(&Value::Float(30.0)));
+}
+
+#[test]
+fn local_state_drives_value_slider_and_curve_editor() {
+    let source = r#"
+app LocalFont {
+  window { title: "Local" size: 400, 280 min_size: 260, 200 }
+  theme dark
+  state font_family: String = "Mono (fallback)"
+  action set_font {
+    font_family = "Noto Sans CJK JP"
+  }
+  view {
+    VStack(spacing: 8) {
+      FontPicker(font_family, action: set_font)
+    }
+  }
+}
+"#;
+    let mut runtime =
+        compile("local_font.ame", source).expect("FontPicker accepts a local action handler");
+    runtime.invoke_action("set_font").expect("set_font runs");
+    assert_eq!(
+        runtime.state("font_family"),
+        Some(&Value::String("Noto Sans CJK JP".to_owned())),
+    );
+}

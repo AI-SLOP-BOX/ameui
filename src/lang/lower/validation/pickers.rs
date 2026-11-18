@@ -143,10 +143,8 @@ pub(super) fn validate_pickers(
             {
                 return Err("DragValue bounds must be finite f32 values with min < max".to_owned());
             }
-            if !host_actions.contains(action) {
-                return Err(format!(
-                    "DragValue requires a declared host action `{action}`"
-                ));
+            if !host_actions.contains(action) && !actions.contains_key(action) {
+                return Err(format!("DragValue requires a declared action `{action}`"));
             }
             register_host_action_type(action, AmeType::Float, "DragValue", host_action_types)?;
         }
@@ -390,10 +388,8 @@ pub(super) fn validate_pickers(
                 state_types,
                 bindings,
             )?;
-            if !host_actions.contains(action) {
-                return Err(format!(
-                    "CurveEditor requires a declared host action `{action}`"
-                ));
+            if !host_actions.contains(action) && !actions.contains_key(action) {
+                return Err(format!("CurveEditor requires a declared action `{action}`"));
             }
             register_host_action_type(action, AmeType::String, "CurveEditor", host_action_types)?;
         }
@@ -405,9 +401,9 @@ pub(super) fn validate_pickers(
                 state_types,
                 bindings,
             )?;
-            if !host_actions.contains(action) {
+            if !host_actions.contains(action) && !actions.contains_key(action) {
                 return Err(format!(
-                    "GradientPicker requires a declared host action `{action}`"
+                    "GradientPicker requires a declared action `{action}`"
                 ));
             }
             register_host_action_type(
@@ -425,10 +421,8 @@ pub(super) fn validate_pickers(
                 state_types,
                 bindings,
             )?;
-            if !host_actions.contains(action) {
-                return Err(format!(
-                    "FontPicker requires a declared host action `{action}`"
-                ));
+            if !host_actions.contains(action) && !actions.contains_key(action) {
+                return Err(format!("FontPicker requires a declared action `{action}`"));
             }
             register_host_action_type(action, AmeType::String, "FontPicker", host_action_types)?;
         }

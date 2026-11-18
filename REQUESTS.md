@@ -2316,3 +2316,15 @@ Linux CI 確認予定（push 後ログ）。
   - span 位置は pixel-precise pin（font-metric 依存で上限なし）—— 代わりに span 数・局所的 disjoint 性・順序・span width の sign（単調成長でないこと以前は発生していた）のみ検査。
   - span 分割は single-line のみ。multiline の wrap 境界 disjoint span は別 slice。
   - RTL selection paint pin は `alpha ≈ 30%` のソースオーバー合成に対する channel 差分で決定的な一意 color（＝white bg）を計算して pin した（LTR/RTL それぞれ）。
+
+## 2026-11-19 追加：REQ-181 完全版 — two-way widgets がローカル `state` + ローカル `action` を受理（残件拡大）
+
+- ✅ **FontPicker / GradientPicker / CurveEditor / DragValue** がローカル `state`/`action` を正式に受理するように拡張（従来の `host_actions` 限定チェックを取り除き、ローカル `action` 宣言も許容）。`.ame` 側では `state font_family: String = "Noto Sans"` + `action set_font { font_family = "X" }` + `FontPicker(font_family, action: set_font)` がコンパイル可能。
+- ✅ サマリ（前セッション分を含む）: `validate_control_value_path` を「宣言された状態型一致（`state_types` に存在、あるいは dot パス）」とすることで Checkbox/Switch/Slider/TextField/Stepper/Rating/Select/Tabs/ValueSlider/DatePicker/TextArea/ColorPicker/FontPicker/GradientPicker/CurveEditor/DragValue/UnitPicker/ProgressBar など広くカバーされるが、Action 側の制限（host_actions 必須）が残っていた FontPicker/GradientPicker/CurveEditor/DragValue をローカル action 受入へ揃えた。
+- ✅ テスト（2本、Live）: `local_state_drives_value_slider_drag_value_and_curve_editor` / `local_state_drives_value_slider_and_curve_editor`。ValueSlider/DragValue/CurveEditor/FontPicker へのローカル action ハンドリングおよび状態更新が pin。
+- 検証: Linux remote `~/work/ameui-verify` で **lib 632 green**。
+- 正直なスコープ（REQ-181 完全版の残件）:
+  - host `bind` は相変わらず `AmeRuntime::set_binding` 経由かつ observable だが、ローカル `state` の暗黙 binding bridge（`__ame_binding_update_<name>`）は挿入していない（設計上の挙動変更になりうるため、docs the existing idiomatic pattern に寄せる）。
+  - ShortcutEditor の reset/import/export action は host-only のまま（ローカル action 化する意義が薄い）。
+  - Local action dispatch の `host_action_types` への登録は意図的（REQ-182 の payload 衝突診断に相乗りするため）。
+- Linux CI 確認予定（push 後ログ）。
