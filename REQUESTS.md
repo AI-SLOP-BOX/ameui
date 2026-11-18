@@ -2345,3 +2345,16 @@ Linux CI 確認予定（push 後ログ）。
 - 正直なスコープ:
   - 削除 8 ファイル約 3,300 行の旧テストプレースホルダは、機能移行時の仕様書としては有益（だが単体で再利用する行程なし）。いつか `git log` で再構成したい者のために hash のみ記録。
   - Retireement rationale: "orphan test modules that have never been compiled against this API have been retired rather than ported silently"; 見つかったカバレッジの一部は既存 live テストが押さえ済み。
+
+## 2026-11-19 追加：REQ-231 本体 — blocked-design note + orphan suite retired
+
+- ✅ **Orphan test suite debt retired** (`5b7f13b`):
+  - Text/layout/containers の revivable な部分を hybrid current API に port（containers.rs 残存: ForEach/root_column_grow）。text_layout 残存: 5本。
+  - `aspect_ratio_*`（View::aspect_ratio 削除）と `for_each_uses_the_axis_of_its_parent_stack`（If 側の方向が垂直方向強制となっており親 axis への追従はしない現行契約のため）、`rich_text_wrap_aligns_markdown_and_button_baselines`（RichTextBuilder 削除）を削除。
+  - Dead orphan ファイル群（assets.rs / inspector.rs / text_edit.rs / layout/{adaptive_grid,scroll,sizing,split_pane,variable_height,virtual_list}.rs）は削除。到達不能な API に固定されており shipping unit として機能しない「死んだ仕様書」。git log 検出可能性のためファイル名を記録。
+  - 検証: Linux remote lib **639 green**、CI で `tests::layout::*` が green。
+- ✅ **REQ-231 本体: docs/req-231-incremental-lowering.md を起こした** — 現状の partial re-lowering が解けない形のまま承認できるように named block を整理:
+  - Decision 1: `Arc<View>` + host reference embedding, or stable id pinning + host-side `AmeRuntime::invalidate_...` (slot authority)
+  - Decision 2: VirtualList ordinal stability across rebuilds (anchor reset vs ordinal pinning contract)
+  - memo-hit path で VirtualList ordinal になる invraise が保証されないため、owner 判断が要る。
+- Linux CI green: push `5b7f13b`（04:34–04:37 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
