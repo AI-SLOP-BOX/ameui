@@ -2542,3 +2542,7 @@ Linux CI 確認予定（push 後ログ）。
   - exact glyph positions pin は font-dependent で避ける — pin 対象は終了性と訪問 distinct 性のみ。
   - cosmic の wrapped mixed-row claim order は変わらない（前回記録した wrap-boundary caveat）。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-055 multiline word-wise wrap pin CI green
+
+- ✅ Linux CI green: push `ba2f870`（08:18–08:22 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 654、`mixed_bidi_multiline_word_wise_movement_crosses_wrap_boundary` green）。
