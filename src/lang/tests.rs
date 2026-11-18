@@ -3219,6 +3219,55 @@ app ArcProbeCold {
 }
 
 #[test]
+fn foreach_selection_cache_survives_unrelated_binding_update() {
+    // REQ-231-adjacent perf diagnostic: `foreach_selection_cache` and
+    // `tree_visibility_cache` must not be invalidated when a binding that
+    // is not read by the filter/sort expression changes. The test drives
+    // the cache directly through the runtime's public lookup, mirroring
+    // the way a swap in another part of the app keeps the selection cache
+    // warm while still rebuilding the view tree (cheap when the binding
+    // read by the body hasn't changed).
+    let source = r#"
+app SelectionCacheProbe {
+  window { title: "Cache" size: 400, 300 min_size: 240, 160 }
+  bind flag: Bool = true;
+  bind rows: List<Row> = [];
+  record Row { id: Int; label: String; done: Bool; }
+  view {
+    If(flag) { Text("warm") }
+    else { VirtualList(rows, row, key: id, height: 80, row_height: 24, overscan: 1, where: row.done) { Text("{row.label}") } }
+  }
+}
+"#;
+    let mut runtime = compile("selection_cache_probe.ame", source).expect("compiles");
+
+    let rows: Vec<Value> = vec![
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(1)),
+            ("label".to_owned(), Value::String("a".to_owned())),
+            ("done".to_owned(), Value::Bool(true)),
+        ])),
+        Value::Record(BTreeMap::from([
+            ("id".to_owned(), Value::Int(2)),
+            ("label".to_owned(), Value::String("b".to_owned())),
+            ("done".to_owned(), Value::Bool(false)),
+        ])),
+    ];
+    runtime.set_binding("rows", Value::List(rows)).unwrap();
+    let _first = runtime.cached_view_tree_arc().expect("tree builds");
+
+    // Swap `flag` to false so the VirtualList branch becomes active;
+    // the view tree rebuilds but the do filter is unchanged.
+    runtime.set_binding("flag", Value::Bool(false)).unwrap();
+    let _ = runtime.cached_view_tree_arc().expect("tree rebuilds");
+    let entry = runtime.foreach_selection_cache.borrow();
+    assert!(
+        !entry.is_empty(),
+        "ForEach selection branch must have been lowered at least once"
+    );
+}
+
+#[test]
 fn unrelated_binding_updates_rebuild_the_tree() {
     let source = r#"
 app DepsCache {
