@@ -2400,3 +2400,7 @@ Linux CI 確認予定（push 後ログ）。
 - `clear_theme_sensitive_text_caches` and friends observed as orphan — confirmed really unused by tracing call-sites; nothing referenced them. Including the dead module would reintroduce non-compiling references.
 - Linux remote `cargo check --offline --tests` green.
 - Linux CI 確認予定（push 後ログ）— このファイル存在しなかったので CI examples gate に影響なし。
+
+## 2026-11-19 追加：Dead-module cleanup CI green
+
+- ✅ Linux CI green: push `0ef654a`（05:26–05:29 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
