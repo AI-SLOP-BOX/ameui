@@ -2439,3 +2439,8 @@ Linux CI 確認予定（push 後ログ）。
 - lib 645 passed on Linux remote。
 - 正直なスコープ: static-only widgets のみ（動的 widgets は codegen 拒否）。`.amec` bytecode / constant folding / REQ-231 連携は未着手。scaffold の `Cargo.lock` はコピー元の ame-ui と同じバージョン集合を使う設計で、作り直したいときは削除して再解決すればよい。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-204 emit-app skeleton CI green
+
+- ✅ Linux CI green: push `281763b`（06:08–06:11 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 645、`emit_rust_app_skeleton_produces_compilable_crate_files` green）。
+- 生成物 end-to-end も Linux remote で検証済み（`/tmp/emit_app_dest5` の `cargo check --offline` が `Checking ame-static-app-emit-tokens` まで通過）。
