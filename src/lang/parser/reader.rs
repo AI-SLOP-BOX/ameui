@@ -217,6 +217,15 @@ impl Parser {
         self.current().kind == TokenKind::Symbol(symbol)
     }
 
+    /// Consumes a trailing `;` when present. REQ-175: semicolons are
+    /// optional statement terminators; the parser accepts both with and
+    /// without.
+    pub(super) fn optional_symbol(&mut self, symbol: char) {
+        if self.at_symbol(symbol) {
+            self.advance();
+        }
+    }
+
     pub(super) fn current(&self) -> &Token {
         &self.tokens[self.cursor]
     }

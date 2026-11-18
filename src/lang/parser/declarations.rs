@@ -31,7 +31,7 @@ impl Parser {
             }
             if key == "default" {
                 profile.default_family = Some(family);
-                self.expect_symbol(';')?;
+                self.optional_symbol(';');
                 continue;
             }
             let script = match key.as_str() {
@@ -75,7 +75,7 @@ impl Parser {
                 }
                 (ratio * 1000.0).round() as u16
             };
-            self.expect_symbol(';')?;
+            self.optional_symbol(';');
             profile.scripts.insert(
                 script,
                 crate::font::FontFaceSpec {
@@ -161,7 +161,7 @@ impl Parser {
                     ));
                 }
             }
-            self.expect_symbol(';')?;
+            self.optional_symbol(';');
         }
         self.expect_symbol('}')?;
 
@@ -406,7 +406,7 @@ impl Parser {
             }
             self.expect_keyword("action")?;
             let action_id = self.take_ident("native menu action name")?;
-            self.expect_symbol(';')?;
+            self.optional_symbol(';');
             if !action_ids.insert(action_id.clone()) {
                 return Err(self.error_at(
                     line,
@@ -534,7 +534,7 @@ impl Parser {
                 "list state `{name}` requires an explicit List<Record> type"
             )));
         }
-        self.expect_symbol(';')?;
+        self.optional_symbol(';');
         Ok((name, ty, value, item_type))
     }
 
@@ -554,7 +554,7 @@ impl Parser {
             self.expect_symbol(':')?;
             let type_name = self.take_ident("record field type")?;
             let ty = self.take_declared_scalar_type_after_name(type_name, "record field type")?;
-            self.expect_symbol(';')?;
+            self.optional_symbol(';');
             fields.insert(name, ty);
         }
         self.expect_symbol('}')?;

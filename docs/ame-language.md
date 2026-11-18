@@ -498,6 +498,9 @@ can opt into key bindings through `App::on_shortcut`.
   written to app state, cannot shadow app state or constants, and are in scope
   for later statements in the same action (including inside `if` branches);
   they disappear when their lexical block exits.
+  Statement terminators are optional everywhere: `bind count: Int = 0`,
+  `count = count + 1`, and in-line action bodies all compile without trailing
+  semicolons. Semicolons between statements remain legal.
 - Action names are stable semantic identifiers. The current tree node ID is
   only a routing ID for that particular tree snapshot.
 - `action name;` declares a host event. `invoke_action` queues it and

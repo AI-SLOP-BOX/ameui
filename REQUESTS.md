@@ -2132,3 +2132,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - 10万件での reflow/dedupe の大規模計測（Xms 以内）は入っていない（環境依存が大きく、テストに押し込めない）。
   - `HorizontalVirtualList` の `lazy: true` 経路の 10万件 filter/reorder 自体は既に `horizontal_virtual_list_scale_shows_only_visible_plus_overscan` ほかが押さえている（今回は垂直側の pin を追加した）。
 - Linux CI 確認予定（push 後にログ）。
+
+## 2026-11-18 追加：REQ-175 — `.ame` 文のセミコロンを任意化
+
+- ✅ `.ame` の全 statement で `;` を任意に（`bind`/`state`/`const`/`record` field/`fn` 引数/plural template/theme block/action body/shortcut/native menu）。`;` を維持したまま新規導入のみ optional 化で、既存のセミコロンありソースはそのまま通る。widget ブロック内の `;` は 2026 edition の既存ルールどおり（任意）。
+- テスト: `action_body_and_bindings_accept_optional_semicolons`（no-semi `bind`/`record`/action body が compile+invoke して Int が 1 になること）。
+- 確認: 既存 615 lib テスト全緑、examples freeze gate green（`amec check`/`measure`/`cargo test --examples`）。
+- 正直なスコープ:
+  - `enum` case の区切り文字は `,`（無変更）、list item の区切りは `,`（無変更）— 式の終端セミコロンとは別。
+  - `amec check` 既存 example 群は `theme light;` のみ `theme light` に変更（`examples/ame_conditions.ame`）。他は据え置き。
+- Linux CI 確認予定（push 後にログ）。

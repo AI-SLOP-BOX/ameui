@@ -4,7 +4,7 @@ app Conditions {
     size: 720, 480
     min_size: 420, 320
   }
-  theme light;
+  theme light
 
   record Task { id: Int; title: String; done: Bool; }
   bind tasks: List<Task> = [

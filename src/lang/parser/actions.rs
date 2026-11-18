@@ -388,7 +388,7 @@ impl Parser {
         }
         self.expect_symbol('=')?;
         let value = self.parse_expression()?;
-        self.expect_symbol(';')?;
+        self.optional_symbol(';');
         Ok(ActionStatement::LocalBinding { name, value })
     }
 
@@ -441,7 +441,7 @@ impl Parser {
         } else {
             return Err(self.error_here("expected `=` or `+=` after state name"));
         };
-        self.expect_symbol(';')?;
+        self.optional_symbol(';');
         Ok(Assignment { name, value })
     }
 

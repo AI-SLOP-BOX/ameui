@@ -468,7 +468,7 @@ impl Parser {
                             "dark" => (ThemeMode::Dark, crate::theme::Theme::dark()),
                             name => return Err(self.error_at(line, column, format!("unknown theme `{name}`; expected `light`, `dark`, or a theme block"))),
                         };
-                        self.expect_symbol(';')?;
+                        self.optional_symbol(';');
                     }
                     theme_seen = true;
                 }

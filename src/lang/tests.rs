@@ -7071,3 +7071,27 @@ app BigTable {
         Some("select_job")
     );
 }
+
+#[test]
+fn action_body_and_bindings_accept_optional_semicolons() {
+    let source = r#"
+app SemisOptional {
+  window { title: "Semis" size: 400, 240 min_size: 300, 180 }
+  theme dark
+  record Row { id: Int name: String }
+  bind count: Int = 0
+  view {
+    VStack(spacing: 8) {
+      Text("Count {count}")
+      Button("Add", action: bump)
+    }
+  }
+  action bump {
+    count = count + 1
+  }
+}
+"#;
+    let mut runtime = compile("optional_semicolons.ame", source).expect("compiles");
+    runtime.invoke_action("bump").expect("action runs");
+    assert_eq!(runtime.state("count"), Some(&Value::Int(1)));
+}

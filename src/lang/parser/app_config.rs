@@ -385,7 +385,7 @@ impl Parser {
                 }
                 self.expect_keyword("action")?;
                 let action = self.take_ident("shortcut action name")?;
-                self.expect_symbol(';')?;
+                self.optional_symbol(';');
                 let existing_index = shortcuts.iter().position(|existing| {
                     existing.key.eq_ignore_ascii_case(&key)
                         && existing.modifiers.primary == modifiers.primary
@@ -480,7 +480,7 @@ impl Parser {
                                 let selector = self.take_ident("plural selector")?;
                                 self.expect_symbol(':')?;
                                 let value = self.take_string("plural template")?;
-                                self.expect_symbol(';')?;
+                                self.optional_symbol(';');
                                 match selector.as_str() {
                                     "one" => {
                                         if one.is_some() {
@@ -512,7 +512,7 @@ impl Parser {
                                 }
                             }
                             self.expect_symbol('}')?;
-                            self.expect_symbol(';')?;
+                            self.optional_symbol(';');
                             let other = other.ok_or_else(|| {
                                 self.error_at(
                                     key_line,
@@ -526,7 +526,7 @@ impl Parser {
                             }
                         } else {
                             let value = self.take_string("translated string")?;
-                            self.expect_symbol(';')?;
+                            self.optional_symbol(';');
                             super::TranslationEntry::Plain(value)
                         };
                         if entries.insert(key.clone(), entry).is_some() {
