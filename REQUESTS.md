@@ -2063,3 +2063,22 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - 23 の call sites に対応ウィジェットのコンテスト literal を付与（Tree/Table/TextField/TextArea/Checkbox/Switch/Rating/Select/Tabs/…）。
 - ✅ Linux CI green: push `c128f54`（18:50–18:52 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
 - 正直なスコープ: ウィジェットごとの双方向方向 payload の静的拒否（String を Checkbox に渡す等）は変わらず有効。エラー時の行/列は引き続き `1,1`（validation の診断はメッセージベースで、site の行コラムは収集していない）— 将来的に `binding_spans` 相当の action-site spans を集めれば行番号付きにできる。
+
+## 2026-11-18 追加：REQ-173 — コンポーネントパラメータに Record / List<Record> を許可
+
+- ✅ **params: `user: User` と `items: List<TaskRow>` を宣言・受け渡し・本体使用が一通り動く**:
+  - parser `take_component_parameter_type` — scalar/enum/Record は従来どおり、`List<RecordType>` を `List<Record>` として受理（レコード型名つき、未宣言のレコード型は診断）。
+  - Record パラメータ: 本体内で `user.name` のようなフィールドパスが型検査付きで使える（parse-time・call-time・declaration-time の 3 つの検証コンテキストすべてに record-path 展開を配線。`collect_record_paths_for` を `value.rs` に共通化）。
+  - `List<Record>` パラメータ: 本体内の `ForEach(items, item, key: id)` / `VirtualList` の source としてトップレベル bind と全く同じ契約で使える（`bindings`/`collection_types` を component スコープで拡張、parse-time の `ForEach` source チェックも通る）。
+  - 呼び出し側: `TaskList(items: tasks)` — 引数の型 `List<Record>` は厳密一致（コンポーネント引数はこれまでどおり厳密。Coerce なし）。`UserCard(user: owner)` も同様。不一致は `expects <Type>, got <Type>` 診断。
+- テスト4本追加:
+  - `component_accepts_record_parameter_and_renders_field_paths`（user.name の描画 pin）
+  - `component_accepts_list_record_parameter_as_foreach_source`（ForEach 経由で alpha/beta 描画 pin）
+  - `component_argument_type_mismatch_names_the_parameter`（expects … got …）
+  - `component_list_parameter_unknown_record_type_is_rejected`
+- ✅ `examples/component_parameters.ame` を出荷（`amec check`/`amec measure` green、`overflow_budget_passed: true`、画面は OwnerCard + TaskList コンポーネントが両方描画）、examples 索引に登録、docs に `List<Record>` パラメータを記載。
+- 正直なスコープ:
+  - `List<Scalar>`（例: `List<String>`）型そのものは言語に未導入 — REQ-173 の原文にある `List<String>` ではなく `List<Record>` のみをサポート。スカラー list は言語全体の型として未着手のまま。
+  - Record パラメータは **値渡し・immutable** — コンポーネント本体からの record フィールド書き換えは未対応（本来は budget of mutate clause needed）。
+  - `List<Record>` パラメータの `optional`（`items: List<ItemRow>?`）は未対応。
+  - 子スコープの記録パスは再帰 component では依然 stack 経由の整合が要る訳ではなく、普通に動作する。
