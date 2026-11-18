@@ -2039,3 +2039,18 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 - ✅ `lang::tests::virtual_list_reorder_and_filter_keep_stable_keys` — vertical `VirtualList` 行の `Key(id)` identity が、binding 逆転・偶数 id フィルタをまたいで再採番されないことを pin（水平版の `horizontal_virtual_list_reorder_and_filter_keep_stable_keys` と同じ契約を垂直経路に拡張）。Table ヘッダ tap → sort flip の e2e pin `table_header_tap_flips_sort_field_and_rows_lower_in_sorted_order`、`apply_list_patch` 系（validate/atomic/generation bump）は既存のまま。
 - 正直なスコープ: これは REQ-231 本体（変更依存 View のみ再 Lowering する差分適用）ではなく、stable-key reconcile の回帰ガードの拡張。差分適用/型付き IR は依然 owner 設計判断待ち。
+
+## 2026-11-18 追加：REQ-199/203 residual — Card が子をクリップする（描画・ヒット両方）
+
+- ✅ **根本原因**: `stacks.rs` の共有 container paint パスは Card/Frame の末端子をクリップ層なしで描いていた（scroll/split pane/SplitPane は push_clip_layer 済みだが Card 系にクリップが無かった）。2026-11-01 の「Frame/Card をクリップする」修正はリファクタで実質的に失われていた。narrow Card 内の oversized Button がピクセル・ヒットテストの両方で隣接領域へ漏れていた（REQ-199/200/201/203 の実例クラス）。
+- ✅ **修正**: 共有 container arm で `ViewKind::Card | ViewKind::CardStyled { .. }` のとき、`x..x+width × y..y+height` の Rect クリップをシーンと `active_clips` に push して子を描画（paint 側 vello clip layer + hit-test 側 `clipped_bounds_visible` / `contains_clip` の点判定の両方に効く）。
+- ✅ **Frame はクリップしない（意図的）**: `.frame(width:)` や `.scale(2.0)` 配下の presentation transform は layout 境界を意図的にはみ出す（REQ-358 の "tapping painted-but-not-laid-out" 契約）。明示 Frame に無条件クリップを入れると REQ-358 の 5 テストが全滅したため、Frame の spill 残件（REQ-200 系 / サイドバー狭幅）はクリップ以外の手段（アイコン化・Ellipsis・min-intrinsic 幅）で対処が必要。カードクリップで代替可能なケース（Card に content を包む）はカバーした。
+- テスト:
+  - `tests/measurement.rs::card_clips_overflowing_children_paint_and_hit`（Card がはみ出し Button を水平クリップ: paint clip 診断 + クリップ外クリックが action を発火せず、クリップ内は発火）。対照: 実装を stash した状態でこのテストが FAIL することを確認してから commit。
+  - `tests/measurement.rs::explicit_width_frame_does_not_clip_for_transform_bleed` — 明示 Frame 非クリップの判断を pin（paint_clips 空 + はみ出し領域でも click が通る）。
+  - `tests/measurement.rs::height_only_frame_does_not_clip_horizontally` — height-only Frame が水平クリップを生じさせないことを pin（将来の広汎クリップ防止）。
+- ドキュメント honest コメント: `src/widgets/render/stacks.rs` に Frame 非クリップの理由を明記。
+- 正直なスコープ:
+  - REQ-200「Button 内テキストの断頭台（ピル外はみ出し）」の Ellipsis 側・サイドバー狭幅収束は依然未解決（Frame にクリップを入れられないため）。Card 包みでのみ実効。
+  - REQ-201（Card 背景のストロー状縮退）そのものはこの One-pixel クリップではなく、子配置/背景同期の設計問題として残る。
+  - paint は Rect クリップ（カードの角丸を厳密追従しない。vello は Path クリップも可能だが他 clip との整合と簡潔さを優先、角丸外の数 px は許容）。

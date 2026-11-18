@@ -2590,3 +2590,147 @@ app Files {{
     );
     std::fs::remove_dir_all(&directory).ok();
 }
+
+struct NarrowCardApp(std::rc::Rc<std::cell::Cell<bool>>);
+
+impl App for NarrowCardApp {
+    fn view(&mut self) -> View {
+        let clicked = std::rc::Rc::clone(&self.0);
+        View::Card(vec![View::Button(
+            Button("A very wide button label for clip testing".to_owned())
+                .on_press(move |_| clicked.set(true)),
+        )])
+        .frame(Some(80), Some(80))
+    }
+}
+
+#[test]
+fn card_clips_overflowing_children_paint_and_hit() {
+    let clicked = std::rc::Rc::new(std::cell::Cell::new(false));
+    let mut harness = UiTestHarness::new(
+        NarrowCardApp(std::rc::Rc::clone(&clicked)),
+        Viewport {
+            width: 240,
+            height: 120,
+        },
+    )
+    .unwrap();
+    let clips = harness.paint_clips().unwrap();
+    assert!(
+        clips
+            .iter()
+            .any(|clip| clip.visible_bounds[2] < clip.bounds[2]),
+        "the overflowing button must report a horizontal paint clip under the narrow card: {clips:?}"
+    );
+    // Click far beyond the card's right edge but still inside the button's
+    // intrinsic width: the clip hides that part of the button from hit testing.
+    let report = harness.measurement_report().unwrap();
+    let (bounds, _) = report
+        .nodes
+        .iter()
+        .find(|node| node.kind == "button")
+        .and_then(|node| node.geometry.map(|g| (g.bounds, g.center)))
+        .unwrap_or_else(|| panic!("button node missing from report: {report:?}"));
+    let mid_y = bounds[1] + bounds[3] / 2.0;
+    let clip_right = report
+        .nodes
+        .iter()
+        .find(|node| node.kind == "card")
+        .and_then(|node| node.geometry.map(|g| g.bounds[0] + g.bounds[2]))
+        .unwrap_or(80.0);
+    assert!(
+        bounds[0] + bounds[2] > clip_right,
+        "button must overflow the card: button ends at {} > {clip_right}",
+        bounds[0] + bounds[2]
+    );
+    let outside_x = f64::from(clip_right + 6.0);
+    assert!(
+        !harness.click_at(outside_x, f64::from(mid_y)).unwrap(),
+        "clipped-out region of the button must not dispatch the action"
+    );
+    assert!(!clicked.get(), "clicked via a clipped-out hit region");
+    assert!(
+        harness
+            .click_at(f64::from(bounds[0] + 4.0), f64::from(mid_y))
+            .unwrap(),
+        "left half of the button must still dispatch the action"
+    );
+    assert!(clicked.get());
+}
+
+struct NarrowFrameApp(std::rc::Rc<std::cell::Cell<bool>>);
+
+impl App for NarrowFrameApp {
+    fn view(&mut self) -> View {
+        let clicked = std::rc::Rc::clone(&self.0);
+        View::Button(
+            Button("A very wide button label for frame clip testing".to_owned())
+                .on_press(move |_| clicked.set(true)),
+        )
+        .frame(Some(80), None)
+    }
+}
+
+/// 明示 width の Frame は transform 退避のためクリップしない（REQ-358 の transform bleed
+/// を守るための判断。明示 Frame での content spill は残件）
+#[test]
+fn explicit_width_frame_does_not_clip_for_transform_bleed() {
+    let clicked = std::rc::Rc::new(std::cell::Cell::new(false));
+    let mut harness = UiTestHarness::new(
+        NarrowFrameApp(std::rc::Rc::clone(&clicked)),
+        Viewport {
+            width: 240,
+            height: 120,
+        },
+    )
+    .unwrap();
+    // The button intentionally paints and hit-tests beyond the declared
+    // 80px width: `.scale(2.0)` relies on the same bleed for its painted
+    // surface, and REQ-358 taps in painted-but-not-laid-out regions must
+    // keep working. Card clipping is the bounded alternative (REQ-203).
+    let clips = harness.paint_clips().unwrap();
+    assert!(clips.is_empty(), "explicit Frames must not clip: {clips:?}");
+    let report = harness.measurement_report().unwrap();
+    let [button_x, button_y, button_w, button_h] = report
+        .nodes
+        .iter()
+        .find(|node| node.kind == "button")
+        .and_then(|node| node.geometry.map(|g| g.bounds))
+        .unwrap_or_else(|| panic!("button node missing from report: {report:?}"));
+    let mid_y = button_y + button_h / 2.0;
+    assert!(
+        button_x + button_w > 80.0,
+        "probe requires an overflowing button"
+    );
+    assert!(harness.click_at(84.0, f64::from(mid_y)).unwrap());
+}
+
+struct HeightOnlyFrameApp;
+
+impl App for HeightOnlyFrameApp {
+    fn view(&mut self) -> View {
+        View::VStack(vec![View::Text(
+            "Short text that would normally ellipsize or wrap".to_owned(),
+        )])
+        .frame(None, Some(16))
+    }
+}
+
+#[test]
+fn height_only_frame_does_not_clip_horizontally() {
+    let mut harness = UiTestHarness::new(
+        HeightOnlyFrameApp,
+        Viewport {
+            width: 400,
+            height: 200,
+        },
+    )
+    .unwrap();
+    let clips = harness.paint_clips().unwrap();
+    assert!(
+        !clips
+            .iter()
+            .any(|clip| clip.visible_bounds[2] < clip.bounds[2] && clip.visible_bounds[2] > 400.0),
+        "a height-only Frame must not clip horizontal content: {clips:?}"
+    );
+}

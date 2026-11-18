@@ -409,19 +409,68 @@ impl WidgetRenderer {
                         );
                     }
                 }
-                for child in &node.children {
-                    self.paint_node(
-                        scene,
-                        layout,
-                        child,
-                        states,
-                        theme,
-                        assets,
-                        state_context,
+                // REQ-199/203: Cards bound their subtree to the rounded
+                // surface; children that exceed the declared box — and any
+                // siblings that would collide with them — are clipped in the
+                // scene and hidden from hit testing via `active_clips`.
+                // Explicit-size Frames are deliberately NOT clipped: declared
+                // presentation transforms (`.scale(2.0)`) intentionally bleed
+                // beyond their layout bounds, and the REQ-358 contract taps
+                // in that painted-but-not-laid-out region must keep working.
+                // Ordinary stacks/ZStacks are not clipped either.
+                let forced_clip = match &node.kind {
+                    ViewKind::Card | ViewKind::CardStyled { .. } => Some(ClipBounds {
                         x,
                         y,
-                        canvas,
-                    )?;
+                        width: bounds.size.width,
+                        height: bounds.size.height,
+                    }),
+                    _ => None,
+                };
+                if let Some(clip) = forced_clip {
+                    let clip_rect = Rect::new(
+                        f64::from(clip.x),
+                        f64::from(clip.y),
+                        f64::from(clip.x + clip.width),
+                        f64::from(clip.y + clip.height),
+                    );
+                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
+                    self.active_clips.push(clip);
+                    let result = (|| -> Result<(), String> {
+                        for child in &node.children {
+                            self.paint_node(
+                                scene,
+                                layout,
+                                child,
+                                states,
+                                theme,
+                                assets,
+                                state_context,
+                                x,
+                                y,
+                                canvas,
+                            )?;
+                        }
+                        Ok(())
+                    })();
+                    self.active_clips.pop();
+                    scene.pop_layer();
+                    result?;
+                } else {
+                    for child in &node.children {
+                        self.paint_node(
+                            scene,
+                            layout,
+                            child,
+                            states,
+                            theme,
+                            assets,
+                            state_context,
+                            x,
+                            y,
+                            canvas,
+                        )?;
+                    }
                 }
                 if matches!(node.kind, ViewKind::DragSource { .. })
                     && self.focused_drag_source.as_ref() == Some(&node.identity)
