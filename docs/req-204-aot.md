@@ -79,9 +79,13 @@ Supported node kinds in this slice:
 3. Extend the AOT to lower `if`/`else` on compile-time-constant conditions
    (foldAt build time — needs constant folding in the evaluator, which is
    available for literal expressions).
-4. Emit first-class Rust app skeleton (`ame build --target rust --emit-app`
-   writes `src/main.rs` + `ame.toml` `[app]` section for the static subset),
-   cutting-out `App` dependency entirely. Gated on (3).
+4. ~~Emit first-class Rust app skeleton~~ — done (`amec build --target rust
+   --emit-app DIR FILE.ame`): writes `Cargo.toml` (path dependency on the
+   ame-ui checkout, resolvable via `AME_UI_PATH` or the compiling toolchain's
+   `CARGO_MANIFEST_DIR`), `src/main.rs` (`static_view()` + `impl App for
+   GeneratedApp` + `run_with(create_app)`), and a verbatim copy of the ame-ui
+   `Cargo.lock` so offline resolution works. Verified end-to-end on Linux: the
+   emitted crate passes `cargo check --offline`.
 5. Emit a `Writer` trait path that bypasses `interp.rs` for static
    subtrees in live apps (deeper surgery — touched with REQ-231 owner
    decision).
@@ -95,3 +99,6 @@ Supported node kinds in this slice:
 - 2026-11-18: first compilable slice landed (`amec build --target rust`).
   Two tests pin the static emission and the dynamic-rejection path.
   Linux CI verified green.
+- 2026-11-19: phase 2 landed (`Wrap` / `AlignedStack` / `Badge` emit
+  paths). Phase 3 landed (`--emit-app DIR` scaffold + lockfile copy;
+  end-to-end verified, CI green).
