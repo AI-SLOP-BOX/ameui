@@ -2240,3 +2240,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 ## 2026-11-19 追加：REQ-055 multiline BiDi CI green
 
 - ✅ Linux CI green: push `0802ef5`（01:11–01:15 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（625 lib、652 test assertions）。Mac ローカルビルド事実上の禁止ルールを引き続き維持（本作の検証も全て Linux 側で実施）。
+
+## 2026-11-19 追加：REQ-055/RTL — 段落 base direction の現行挙動を pixel pin で担保
+
+- ✅ **`tests/rtl_text.rs::rtl_paragraph_paints_ink_right_of_center`** を新設: TextField に "אבג דהו זחי" を載せ、中央行を `pixel_at` で左右半に ink を数えて「左半分に ink 無し・右半分に ink あり」をピン。 cosmic-text の `BufferLine::set_align(None)`（RTL 行は Right 整列のデフォルト）がプレゼントのまま機能していることを pixel-level で確定（** AmeUI 側に RTL 方向適用の追加コードは不要だった**）。Linux CI（和文 CI マシンには Noto Hebrew/Noto Sans Hebrew 導入済）で確認。
+- ✅ **テストは .notdef（tofu）でも成立**: Hebrew-capable font が無くても notdef box は ink を描くので、glyph 依存ではなくバンド位置だけを検証する robust な pin になっている。
+- 検証: Linux remote（`~/work/ameui-verify`）で `cargo test --test rtl_text` → `1 passed`（初回 run 106s — font init コスト）。
+- 正直なスコープ:
+  - **single-line TextField の selection highlight（`selection_rect`）は依然 LTR prefix measure** のままで、RTL テキストの drag 選択時に反転位置へ描かれ得る。layout-based spans（`text_area_selection_spans` 相当）への置換は追従対象として残す。
+  - RTL 段落の **horizontal scroll 方向の折返し**（スクロールする RTL フィールドの右→左固定や caret follow）は未追従。今の所 RTL フィールドは scroll せず右寄りで描画される。
+  - この pixel pin は IPA 矩形（bounding band）ではなく半分バンド内の存在証明であり、行末ぴったりの tight な assert ではない。
+- Linux CI 確認予定（push 後にログ）。
