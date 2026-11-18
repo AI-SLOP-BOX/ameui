@@ -2557,3 +2557,7 @@ Linux CI 確認予定（push 後ログ）。
   - 既存 `dock_workspace.ame` / `host_bound_controls.ame` / `tabs_keep_alive.ame` は host action を `actions` として宣言しているため恩恵はないが、整合性向上のみ。新規コードだけが "使うかもしれない"。
   - ColorPicker / DatePicker は action 引数を持たない（change で binding に書き戻し）ので緩和対象外。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-181 Tabs parity CI green
+
+- ✅ Linux CI green: push `3b903ae`（08:34–08:38 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（`local_state_drives_tabs_via_a_declared_local_action` green、lib 657）。
