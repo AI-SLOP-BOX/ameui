@@ -2236,3 +2236,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - **Dead code 棚卸し**（本セッションで判明）: `src/widgets/text_edit/{cursor.rs, selection.rs, state.rs}` は宣言される module が無い（`widgets.rs` に `mod` 行なし）—— `text_helpers.rs` / `hit_test.rs` / `text_edit.rs` と同一ロジックの古いコピー群（clone の残骸）。本日付時点では削除せず警告記録に留める。再生コストを工面する必要は無い。
 - **ユーザー（実機/資格情報/人の目）でしか閉じられない項目はブロック扱いを継続**: REQ-352 (crates.io credential/CI), REQ-353 (macOS Pen/Eraser 実機), REQ-361〜365 / REQ-238 / REQ-273 (GPU/実機), REQ-368 (Kagari 側 kagari_studio.ame), REQ-105 (実描画目視), REQ-121 (native tear-off), REQ-274 OS high-contrast 動的検出 (winit 0.30 / accesskit 0.22・0.24 に公開 API が無く、Windows の private `is_high_contrast()` のみ。`.ame` の `accessibility { high_contrast: true }` 経路と `set_high_contrast` は landing 済み)。
 - **検証経路の一本化**: ビルド/テスト/clippy/examples gate は **Linux CI（192.168.0.21）** のみ（この Mac では `cargo` を動かさない）。examples gate も CI 側で `amec check` / `amec measure` を実行し EXAMPLES OK を返す。Mac 上のビルド成果物は全件削除済み（32GB+0.5GB）。
+
+## 2026-11-19 追加：REQ-055 multiline BiDi CI green
+
+- ✅ Linux CI green: push `0802ef5`（01:11–01:15 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（625 lib、652 test assertions）。Mac ローカルビルド事実上の禁止ルールを引き続き維持（本作の検証も全て Linux 側で実施）。
