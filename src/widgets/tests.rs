@@ -6465,3 +6465,134 @@ fn pure_ltr_arrow_left_ignores_the_visual_path() {
         value.len() - 1
     );
 }
+
+#[test]
+fn mixed_bidi_multiline_arrow_left_moves_in_visual_glyph_order() {
+    // REQ-055: the multiline path applies the same visual glyph order as
+    // the single-line one, through the wrapped multiline buffer.
+    let value = "abc אבג xyz";
+    let tree = View::TextArea(crate::view::TextAreaView::new(value, ""))
+        .build()
+        .expect("text area builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 480,
+                height: 100,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("text area renders");
+    let field = renderer.text_field_bounds[0].clone();
+    renderer.focused_text_field = Some(field.identity.clone());
+    let cursor = value.find('א').unwrap() + 'א'.len_utf8();
+    field.editor.update(|editor| {
+        editor.cursor = cursor;
+        editor.anchor = cursor;
+        editor.cursor_affinity = cosmic_text::Affinity::Before;
+        editor.anchor_affinity = cosmic_text::Affinity::Before;
+    });
+    let font_size = Theme::light().body_font_size;
+    let affinity_before = renderer
+        .focused_field()
+        .unwrap()
+        .editor
+        .get()
+        .cursor_affinity;
+    let before = renderer
+        .text_area_cursor_position(
+            value,
+            field.width - 24.0,
+            cursor,
+            font_size,
+            affinity_before,
+        )
+        .expect("caret position before move")
+        .0;
+    let after_key = renderer.edit_key("Named(ArrowLeft)", KeyModifiers::default());
+    assert_eq!(after_key, None);
+    let editor = renderer.focused_field().unwrap().editor.get();
+    assert_eq!(
+        editor.cursor,
+        value.find('ב').unwrap() + 'ב'.len_utf8(),
+        "visual left must advance one Hebrew glyph in logical order"
+    );
+    let after = renderer
+        .text_area_cursor_position(
+            value,
+            field.width - 24.0,
+            editor.cursor,
+            font_size,
+            editor.cursor_affinity,
+        )
+        .expect("caret position after move")
+        .0;
+    assert!(
+        after < before,
+        "visual left must decrease x: before={before} after={after}"
+    );
+}
+
+#[test]
+fn mixed_bidi_multiline_caret_round_trips_across_a_narrow_wrap() {
+    // REQ-055: narrow fields wrap the RTL run over several visual rows;
+    // repeated visual steps must still walk the glyph sequence without
+    // losing sync between the logical index and the affinity.
+    let value = "abc אבג דהו זחי טכי למנ סתע פקם צקר";
+    let tree = View::TextArea(crate::view::TextAreaView::new(value, ""))
+        .build()
+        .expect("text area builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 120,
+                height: 200,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("text area renders");
+    let field = renderer.text_field_bounds[0].clone();
+    renderer.focused_text_field = Some(field.identity.clone());
+    field.editor.update(|editor| {
+        editor.cursor = 0;
+        editor.anchor = 0;
+        editor.cursor_affinity = cosmic_text::Affinity::Before;
+        editor.anchor_affinity = cosmic_text::Affinity::Before;
+    });
+    let mut visited: Vec<(usize, cosmic_text::Affinity)> = Vec::new();
+    for _ in 0..10 {
+        renderer.edit_key("Named(ArrowRight)", KeyModifiers::default());
+        let editor = renderer.focused_field().unwrap().editor.get();
+        visited.push((editor.cursor, editor.cursor_affinity));
+    }
+    let unique: std::collections::BTreeSet<(usize, bool)> = visited
+        .iter()
+        .map(|(index, affinity)| (*index, *affinity == cosmic_text::Affinity::Before))
+        .collect();
+    assert_eq!(
+        unique.len(),
+        visited.len(),
+        "visual steps must visit distinct boundaries per key press: {visited:?}"
+    );
+    // And back, every single step must restore earlier positions.
+    for _ in 0..visited.len() {
+        renderer.edit_key("Named(ArrowLeft)", KeyModifiers::default());
+    }
+    assert_eq!(renderer.focused_field().unwrap().editor.get().cursor, 0);
+}

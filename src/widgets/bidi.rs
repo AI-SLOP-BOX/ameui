@@ -1,19 +1,25 @@
-//! Visual-order caret movement for mixed-direction text (REQ-055 slice).
+//! Visual-order caret movement for mixed-direction text (REQ-055).
 //!
 //! TextField carets are stored as a logical UTF-8 byte index plus a cosmic-text
 //! `Affinity`. Painting and editing both need the *visual* position on screen.
-//! This module builds the boundary sequence from the same shaping the paint
-//! path uses and steps through it for ArrowLeft/ArrowRight.
+//! This module enumerates the caret's edges in visual order from the same
+//! shaping the paint path uses and steps through them for ArrowLeft/ArrowRight.
 //!
 //! Scope of this slice (honest):
-//! - single-line text fields only for movement; multiline fields keep logical
-//!   Arrow keys until cross-visual-line movement lands;
-//! - word-wise movement (Alt/Ctrl+Arrow) stays logical;
-//! - text areas still paint the caret with the old path.
+//! - single-line TextField and multiline TextArea both move visually when the
+//!   text contains BiDi (RTL) characters; pure LTR keeps the logical boundary
+//!   fast path;
+//! - word-wise movement (Ctrl/Alt+Arrow) stays logical;
+//! - password fields keep logical movement (caret is on the masked string);
+//! - edit positions do not scroll to keep the RTL boundary's glyph visible —
+//!   horizontal/vertical scroll bookkeeping is unchanged (see `advance_x`/
+//!   `visible_text_scroll` in the paint path);
+//! - migration to a full RTL layout direction for the whole window remains an
+//!   open roadmap item.
 //!
-//! The boundary model follows cosmic-text's caret convention: a boundary is a
-//! (x position, logical index, affinity) triple; RTL glyphs place the logical
-//! end before the start in visual space.
+//! The boundary model follows cosmic-text's caret convention: a boundary is an
+//! (index, affinity) pair; RTL glyphs place the logical end before the start in
+//! visual space.
 
 use super::*;
 
@@ -28,11 +34,12 @@ impl WidgetRenderer {
             .any(unicode_bidi::Level::is_rtl)
     }
 
-    fn with_shaped_single_line_buffer<R>(
+    fn with_shaped_buffer<R>(
         &mut self,
         text: &str,
         font_size: f32,
         width_px: Option<f32>,
+        wrap: Wrap,
         f: impl FnOnce(&mut Buffer, &mut FontSystem) -> R,
     ) -> R {
         let scale = self.scale_factor;
@@ -59,107 +66,104 @@ impl WidgetRenderer {
             );
             buffer
         });
-        buffer.set_size(width_px, Some(scaled_line_height));
-        buffer.set_wrap(Wrap::None);
+        buffer.set_size(width_px, Some(1_000_000.0));
+        buffer.set_wrap(wrap);
         buffer.set_scroll(Scroll::default());
         buffer.shape_until_scroll(font_system, false);
         f(buffer, font_system)
     }
 
-    /// Visual order boundaries of `text`: x-ascending list of
-    /// (pixel_x, logical_index, affinity). Duplicates (same triple) are
-    /// collapsed in stable order.
-    fn single_line_boundaries(
+    /// Visual-order caret edges of `text`: one edge per glyph in the order the
+    /// glyphs are painted, plus a final edge at the end of the content. The
+    /// edge position is the glyph's visual start (left for LTR glyphs, right
+    /// for RTL glyphs); the final edge closes the buffer's logical end.
+    fn visual_boundaries(
         &mut self,
         text: &str,
         font_size: f32,
-    ) -> Option<Vec<(f32, usize, Affinity)>> {
-        self.with_shaped_single_line_buffer(
-            text,
-            font_size,
-            Some(1_000_000.0),
-            |buffer, font_system| {
-                let layout = buffer.line_layout(font_system, 0)?;
-                let mut boundaries: Vec<(f32, usize, Affinity)> = Vec::new();
-                for line in layout {
-                    for glyph in &line.glyphs {
-                        if glyph.level.is_rtl() {
-                            boundaries.push((glyph.x + glyph.w, glyph.start, Affinity::After));
-                            boundaries.push((glyph.x, glyph.end, Affinity::Before));
-                        } else {
-                            boundaries.push((glyph.x, glyph.start, Affinity::After));
-                            boundaries.push((glyph.x + glyph.w, glyph.end, Affinity::Before));
-                        }
-                    }
+        width_px: Option<f32>,
+        wrap: Wrap,
+    ) -> Option<Vec<(usize, Affinity)>> {
+        self.with_shaped_buffer(text, font_size, width_px, wrap, |buffer, _| {
+            let mut line_starts = Vec::with_capacity(buffer.lines.len());
+            let mut cursor = 0usize;
+            for line in buffer.lines.iter() {
+                line_starts.push(cursor);
+                cursor += line.text().len() + 1;
+            }
+            let mut boundaries: Vec<(usize, Affinity)> = Vec::new();
+            for run in buffer.layout_runs() {
+                let base = line_starts[run.line_i];
+                let mut row: Vec<(f32, usize)> = Vec::with_capacity(run.glyphs.len());
+                for glyph in run.glyphs.iter() {
+                    let x = if glyph.level.is_rtl() {
+                        glyph.x + glyph.w
+                    } else {
+                        glyph.x
+                    };
+                    row.push((x, base + glyph.start));
                 }
-                boundaries.sort_by(|left, right| {
+                row.sort_by(|left, right| {
                     left.0
                         .partial_cmp(&right.0)
                         .unwrap_or(std::cmp::Ordering::Equal)
                         .then_with(|| left.1.cmp(&right.1))
-                        .then_with(|| (left.2 as u8).cmp(&(right.2 as u8)))
                 });
-                boundaries.dedup_by(|left, right| {
-                    (left.0 - right.0).abs() < f32::EPSILON
-                        && left.1 == right.1
-                        && left.2 == right.2
-                });
-                Some(boundaries)
-            },
-        )
+                boundaries.extend(row.into_iter().map(|(_, index)| (index, Affinity::After)));
+            }
+            boundaries.push((text.len(), Affinity::Before));
+            let mut deduped: Vec<(usize, Affinity)> = Vec::with_capacity(boundaries.len());
+            for boundary in boundaries {
+                if deduped.last() != Some(&boundary) {
+                    deduped.push(boundary);
+                }
+            }
+            Some(deduped)
+        })
     }
 
     /// Move the caret one visual glyph edge. `left = true` is ArrowLeft.
-    /// Returns the new (index, affinity) or `None` at the visual ends of the
-    /// line (callers keep the logical boundary then).
+    /// Returns the new (index, affinity) or `None` when the boundary step
+    /// lands outside the shaped content (callers fall back to logical).
     pub(super) fn visual_caret_move(
         &mut self,
         text: &str,
         font_size: f32,
+        width: f32,
         index: usize,
         affinity: Affinity,
         left: bool,
+        multiline: bool,
     ) -> Option<(usize, Affinity)> {
-        let boundaries = self.single_line_boundaries(text, font_size)?;
-        if boundaries.is_empty() {
-            return None;
-        }
-        // Exact (index, affinity) match is the expected case for carets we
-        // placed ourselves.
-        let mut current = boundaries
+        let scale = self.scale_factor;
+        let width_px = if multiline {
+            Some((width * scale).max(1.0))
+        } else {
+            Some(1_000_000.0)
+        };
+        let wrap = if multiline {
+            Wrap::WordOrGlyph
+        } else {
+            Wrap::None
+        };
+        let boundaries = self.visual_boundaries(text, font_size, width_px, wrap)?;
+        let exact = boundaries
             .iter()
-            .position(|boundary| boundary.1 == index && boundary.2 == affinity);
-        if current.is_none() {
-            // Fall back to the nearest boundary with the same logical index;
-            // prefer the glyph edge on the side the caret was moving from so
-            // unknown host states still don't teleport the caret.
-            let candidates: Vec<(f32, usize)> = boundaries
+            .position(|&edge| edge.0 == index && edge.1 == affinity);
+        let current = exact.or_else(|| {
+            boundaries
                 .iter()
                 .enumerate()
-                .filter(|(_, boundary)| boundary.1 == index)
-                .map(|(position, boundary)| (boundary.0, position))
-                .collect();
-            if candidates.is_empty() {
-                return None;
-            }
-            let reference = boundaries[candidates[0].1].0;
-            // Nearest x edge to the reference side.
-            current = candidates.into_iter().map(|(_, i)| i).min_by(|a, b| {
-                let da = (boundaries[*a].0 - reference).abs();
-                let db = (boundaries[*b].0 - reference).abs();
-                da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
-            });
-        }
-        let current = current?;
+                .find(|(_, edge)| edge.0 == index)
+                .map(|(position, _)| position)
+        })?;
         if left {
             if current == 0 {
                 return None;
             }
-            Some((boundaries[current - 1].1, boundaries[current - 1].2))
+            Some(boundaries[current - 1])
         } else {
-            boundaries
-                .get(current + 1)
-                .map(|boundary| (boundary.1, boundary.2))
+            boundaries.get(current + 1).copied()
         }
     }
 
@@ -173,18 +177,16 @@ impl WidgetRenderer {
         affinity: Affinity,
     ) -> Option<f32> {
         let scale = self.scale_factor;
-        self.with_shaped_single_line_buffer(text, font_size, Some(1_000_000.0), |buffer, _| {
-            buffer
-                .cursor_position(&Cursor::new_with_affinity(0, index, affinity))
-                .map(|(x, _)| x / scale)
-        })
-    }
-
-    /// Visual y offset for single-line caret painting; always 0 with the
-    /// current single-line field layout but kept for the paint site to use
-    /// uniformly.
-    #[allow(dead_code)]
-    pub(super) fn single_line_caret_y(&self) -> f32 {
-        0.0
+        self.with_shaped_buffer(
+            text,
+            font_size,
+            Some(1_000_000.0),
+            Wrap::None,
+            |buffer, _| {
+                buffer
+                    .cursor_position(&Cursor::new_with_affinity(0, index, affinity))
+                    .map(|(x, _)| x / scale)
+            },
+        )
     }
 }

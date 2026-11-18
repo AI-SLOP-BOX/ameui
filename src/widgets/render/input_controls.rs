@@ -405,6 +405,7 @@ impl WidgetRenderer {
                             content_width,
                             caret_index,
                             editor_font_size,
+                            editor_value.cursor_affinity,
                         )
                     })
                     .flatten();
@@ -643,6 +644,7 @@ impl WidgetRenderer {
                                 content_width,
                                 composition_start,
                                 editor_font_size,
+                                editor_value.cursor_affinity,
                             )
                         })
                         .flatten();

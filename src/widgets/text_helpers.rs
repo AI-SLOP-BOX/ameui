@@ -15,6 +15,16 @@ pub(super) fn text_cursor(value: &str, index: usize) -> Cursor {
     Cursor::new(line, index.saturating_sub(line_start))
 }
 
+pub(super) fn text_cursor_with_affinity(
+    value: &str,
+    index: usize,
+    affinity: cosmic_text::Affinity,
+) -> Cursor {
+    let mut cursor = text_cursor(value, index);
+    cursor.affinity = affinity;
+    cursor
+}
+
 pub(super) fn vertical_line_target(value: &str, cursor: usize, down: bool) -> usize {
     let (line, line_start) = line_at_byte(value, cursor);
     let current_column = value[line_start..cursor].grapheme_indices(true).count();

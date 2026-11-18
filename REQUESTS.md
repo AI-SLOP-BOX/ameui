@@ -2209,7 +2209,20 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - ❌ shell/text selection 分割描画、RTL 段落の base direction 自体（display direction）、RTL 段落内のテキスト alignment、多行（TextArea）での視覚移動、word 単位移動、IME 合成中の caret、caret pixel の clip 残処理、文字化けした Arabic/Hebrew の整列表示の目視確認。
   - ❌ RTL 段落の fold（RTL 文字で始まる段落の表示位置/揃え）は現状どおり（cosmic-text 内部の BiDi で個々の shaped line は正しく出るが、AmeUI 側に paragraph direction を宣言する経路はない）。
   - `src/widgets/text_edit/**`（cursor.rs / selection.rs / state.rs）は古いコピーの dead duplicate（`text_helpers.rs` / `text_edit.rs` / `hit_test.rs` と同一ロジックを外部から宣言されず保持）。削除せず残置したが、いつかの掃除候補として明示する。
-- Linux CI で green を構成予定（push 後に `/home/aislopbox/ci-logs/ameui.log` を確認）。Mac ローカルでのビルド/テスト実行は禁止（ユーザー指摘で `/tmp/cargo-mac-ephemeral-target` 32GB 削除済み）。
+- Linux CI green: push `a3556299`（00:42–00:46 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（623 lib）。
+
+## 2026-11-19 追加：REQ-055 BiDi slice — multiline TextArea の視覚 caret 移動
+
+- ✅ **`visual_caret_move` を multiline（TextArea）対応に一般化**: `Wrap::WordOrGlyph` + 実幅で shaped して buffer 全体の glyph（視覚 row 順）を基準列にし、横 arrow の移動を混在方向テキストでも視覚順にできるようにした。single-line は `Wrap::None` のまま同じ関数を共有。pure LTR は従来の論理境界ファストパス。
+- ✅ **row wrap を跨ぐ移動**: 視覚行の右端境界から次行の左端境界への移動（wrap 境界を挟んだ glyph sequence の連続性）をカバー。narrow TextArea（width=120）で RTL を含む 10 連 ArrowRight → boundaries が全部 distinct であること、および 10 連 ArrowLeft で index=0 に復帰することまで pin。
+- ✅ **caret paint（multiline）も affinity 対応**: `text_area_cursor_position` に `Affinity` 引数を追加し、`text_cursor_with_affinity` を使う。update 不要だった orphan `src/widgets/text_edit/cursor.rs` に既に在った同名関数はデッドコピーと判明していたため **live helper `text_helpers::text_cursor_with_affinity` を新設**して参照を寄せた（デッドコピーは依然残置、掃除候補）。
+- テスト2本追加（live）: `mixed_bidi_multiline_arrow_left_moves_in_visual_glyph_order` / `mixed_bidi_multiline_caret_round_trips_across_a_narrow_wrap`。lib suite 625 green on Linux remote。
+- 正直なスコープ:
+  - **wrap 境界を跨ぐ具体位置文字数の pin は nano test では無い**（「distinct boundaries visited」「index 全域で復帰」で pin）。どの glyph row にどれだけ折り返すかの期待値は glyph 幅依存で脆いので避ける。
+  - RTL 段落の base direction 自体・alignment・折返し規則・選択範囲の分割描画は依然未着手（`word_boundary` 的な wrap 行処理も同じく未 pin）。
+  - `mixed_bidi_arrow_left...` と `..._round_trips...` の境界列モデルは「各 glyph の visual start 辺 + 終端辺」1辺/glyph、vs cosmic-text 標準の affinity pair ではない（前段の `before/after affinity flip` を含む prod の caret micro-step は取りやめ、参照モデルをVsCode 風に変えた）。affinity flip micro-step 非含有が純結果。
+- Linux CI 確認予定（push 後にログ）。
+
 
 ## 2026-11-18 追加：REQ-055 BiDi slice CI green
 

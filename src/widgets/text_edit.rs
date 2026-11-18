@@ -376,6 +376,7 @@ impl WidgetRenderer {
         width: f32,
         index: usize,
         font_size: f32,
+        affinity: Affinity,
     ) -> Option<(f32, f32, f32)> {
         let scale = self.scale_factor;
         let scaled_font_size = (font_size * scale).round().max(1.0);
@@ -404,7 +405,7 @@ impl WidgetRenderer {
         buffer.set_wrap(Wrap::WordOrGlyph);
         buffer.set_scroll(Scroll::default());
         buffer.shape_until_scroll(font_system, false);
-        let cursor = text_cursor(text, index);
+        let cursor = text_cursor_with_affinity(text, index, affinity);
         let (x, y) = buffer.cursor_position(&cursor)?;
         let height = buffer
             .layout_runs()
@@ -1287,7 +1288,13 @@ impl WidgetRenderer {
         let multiline_position = field
             .multiline
             .then(|| {
-                self.text_area_cursor_position(&display, field.width - 24.0, caret, field.font_size)
+                self.text_area_cursor_position(
+                    &display,
+                    field.width - 24.0,
+                    caret,
+                    field.font_size,
+                    field.editor.get().cursor_affinity,
+                )
             })
             .flatten();
         let x = field.x
@@ -1683,14 +1690,19 @@ impl WidgetRenderer {
                         }
                     } else if word_modifier {
                         previous_word_boundary(&next_value, editor.cursor)
-                    } else if !field.multiline && !field.password && Self::has_rtl_text(&next_value)
-                    {
+                    } else if !field.password && Self::has_rtl_text(&next_value) {
                         self.visual_caret_move(
                             &next_value,
                             field.font_size,
+                            if field.multiline {
+                                field.width - 24.0
+                            } else {
+                                field.width
+                            },
                             editor.cursor,
                             editor.cursor_affinity,
                             true,
+                            field.multiline,
                         )
                         .map(|(index, affinity)| {
                             editor.cursor_affinity = affinity;
@@ -1717,14 +1729,19 @@ impl WidgetRenderer {
                         }
                     } else if word_modifier {
                         next_word_boundary(&next_value, editor.cursor)
-                    } else if !field.multiline && !field.password && Self::has_rtl_text(&next_value)
-                    {
+                    } else if !field.password && Self::has_rtl_text(&next_value) {
                         self.visual_caret_move(
                             &next_value,
                             field.font_size,
+                            if field.multiline {
+                                field.width - 24.0
+                            } else {
+                                field.width
+                            },
                             editor.cursor,
                             editor.cursor_affinity,
                             false,
+                            field.multiline,
                         )
                         .map(|(index, affinity)| {
                             editor.cursor_affinity = affinity;
