@@ -57,7 +57,7 @@ pub use manifest::AmeEdition;
 // Cached tree visibility / selection computation result aliases shared by
 // the runtime and the virtual-list binding support modules.
 type TreeVisibilityResult = Result<Arc<[usize]>, String>;
-type TreeVisibilityCache = RefCell<HashMap<String, (u64, TreeVisibilityResult)>>;
+type TreeVisibilityCache = RefCell<HashMap<String, (Vec<(String, u64)>, TreeVisibilityResult)>>;
 type ForEachSelectionResult = Result<Arc<[usize]>, String>;
 type ForEachSelectionCache = RefCell<HashMap<String, (Vec<(String, u64)>, ForEachSelectionResult)>>;
 
