@@ -2821,3 +2821,71 @@ app ForEachRowMeasure {
         "single-line row card should stay compact (~52-60px), not blow out to 150px like in the original REQ-180 report: {card:?}"
     );
 }
+
+#[test]
+fn command_palette_ime_preedit_composes_then_commit_reaches_query() {
+    use std::sync::{Arc, Mutex};
+
+    let queries = Arc::new(Mutex::new(Vec::<String>::new()));
+    let chosen = Arc::new(Mutex::new(Vec::<String>::new()));
+
+    struct PaletteApp {
+        queries: Arc<Mutex<Vec<String>>>,
+        chosen: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl App for PaletteApp {
+        fn view(&mut self) -> View {
+            let queries = Arc::clone(&self.queries);
+            let chosen = Arc::clone(&self.chosen);
+            View::CommandPalette(
+                ame_ui::view::CommandPaletteView::new([
+                    ame_ui::view::CommandEntry::new("file.save", "Save Project"),
+                    ame_ui::view::CommandEntry::new("file.open", "Open Project…"),
+                    ame_ui::view::CommandEntry::new("render.export", "Export Render"),
+                ])
+                .action_id("palette.run")
+                .on_query(move |query| queries.lock().unwrap().push(query))
+                .on_change(move |command_id| chosen.lock().unwrap().push(command_id)),
+            )
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        PaletteApp {
+            queries: Arc::clone(&queries),
+            chosen: Arc::clone(&chosen),
+        },
+        Viewport {
+            width: 600,
+            height: 480,
+        },
+    )
+    .unwrap();
+    let palette = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::CommandPalette { .. })
+    })
+    .expect("palette should exist");
+    let bounds = harness.layout_metrics(palette).unwrap().bounds;
+    let slot_x = f64::from(bounds[0]);
+    let query_y = f64::from(bounds[1]) + 20.0;
+
+    // Focus the query row through a canvas click mirroring pointer-down.
+    harness.click(slot_x + 40.0, query_y).unwrap();
+    // IME preedit composes without committing.
+    assert!(
+        harness
+            .ime_preedit("にほん".to_owned(), Some((0, "にほん".len())))
+            .unwrap(),
+        "preedit must reach the palette when it is focused"
+    );
+    assert_eq!(
+        queries.lock().unwrap().last().map(String::as_str),
+        None,
+        "preedit alone must not dispatch on_query"
+    );
+    // Committing delivers the committed text as the query and fires on_query.
+    assert!(harness.ime_commit("日本").unwrap());
+    let received = queries.lock().unwrap().clone();
+    assert_eq!(received.last().map(String::as_str), Some("日本"));
+}

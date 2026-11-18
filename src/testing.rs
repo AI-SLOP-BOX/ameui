@@ -1026,6 +1026,18 @@ impl<A: App> UiTestHarness<A> {
             text: text.clone(),
             cursor_range,
         });
+        // REQ-394: mirror the native window runtime — palette / searchable
+        // select route to their own preedit, the ordinary input path falls
+        // back to the text field's inline composition.
+        if self.renderer.searchable_select_open() {
+            // The preview is inline-only; no renderer preedit needed.
+            self.draw_current()?;
+            return Ok(true);
+        }
+        if self.renderer.palette_focused() && self.renderer.palette_update_preedit(&text) {
+            self.draw_current()?;
+            return Ok(true);
+        }
         let changed = self.renderer.update_preedit(text, cursor_range);
         if changed {
             self.draw_current()?;
@@ -1040,9 +1052,23 @@ impl<A: App> UiTestHarness<A> {
         if text.is_empty() {
             let changed = self.renderer.cancel_preedit();
             if changed {
+                self.renderer.palette_clear_preedit();
                 self.draw_current()?;
             }
             return Ok(changed);
+        }
+        if self.renderer.searchable_select_open() && self.renderer.select_search_append(text) {
+            self.rebuild()?;
+            return Ok(true);
+        }
+        if self.renderer.palette_focused() {
+            if self.renderer.palette_append_text(&mut self.state, text) {
+                if let Some((id, query)) = self.renderer.focused_palette_query(&mut self.state) {
+                    self.actions.invoke_palette_query(id, query);
+                }
+                self.rebuild()?;
+            }
+            return Ok(true);
         }
         let Some((id, value)) = self.renderer.insert_text(text) else {
             return Ok(false);
