@@ -2174,3 +2174,4 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - **OS の動的検出（Windows Settings / macOS Focus）は未着手** — winit/accesskit (0.22/0.24) に public な high-contrast API がない（private Windows-only `is_high_contrast()` があるのみ）。macOS の `NSColor.systemRed`/`NSColor.controlAccentColor` は winit 越しには来ない。.ame 側で `accessibility { high_contrast: true }` を宣言した、または host が明示的に `WidgetRenderer::set_high_contrast(true)` を呼んだときだけ darker/thicker になります。
   - Thick stroke only strengthens existing strokes — structural color palette change (solid vs. subtle surface/border for high contrast) remains roadmap.
   - エビデンス（Linux CI 確認予定）: push 後に `/home/aislopbox/ci-logs/ameui.log` で検証。
+- ✅ Linux CI green: push `cc64802`（22:21–22:23 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（620）。
