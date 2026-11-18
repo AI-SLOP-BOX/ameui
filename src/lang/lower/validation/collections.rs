@@ -8,7 +8,7 @@ pub(super) fn validate_collections(
     state_types: &HashMap<String, AmeType>,
     _actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, AmeType>,
+    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
     bindings: &HashSet<String>,
     _components: &HashMap<String, Component>,
     _component_stack: &mut Vec<String>,
@@ -65,7 +65,7 @@ pub(super) fn validate_collections(
                 if !host_actions.contains(action) {
                     return Err(format!("Tree requires declared host action `{action}`"));
                 }
-                register_host_action_type(action, AmeType::String, host_action_types)?;
+                register_host_action_type(action, AmeType::String, "Tree", host_action_types)?;
             }
         }
         Widget::Table {
@@ -275,7 +275,7 @@ pub(super) fn validate_collections(
                 if !host_actions.contains(action) {
                     return Err(format!("Table requires a declared sort action `{action}`"));
                 }
-                register_host_action_type(action, AmeType::String, host_action_types)?;
+                register_host_action_type(action, AmeType::String, "Table", host_action_types)?;
             }
             if let Some(action) = select_action {
                 if !host_actions.contains(action) {
@@ -283,7 +283,7 @@ pub(super) fn validate_collections(
                         "Table requires a declared selection action `{action}`"
                     ));
                 }
-                register_host_action_type(action, AmeType::String, host_action_types)?;
+                register_host_action_type(action, AmeType::String, "Table", host_action_types)?;
             }
         }
 

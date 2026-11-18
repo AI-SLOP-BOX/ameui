@@ -6230,3 +6230,36 @@ app UndoBudgetProbe {
         "expected diagnostic about unknown option, got {error}"
     );
 }
+
+#[test]
+fn host_action_payload_conflict_names_both_widgets() {
+    let source = r#"
+app NotifyTwice {
+  window { title: "Notify" size: 400, 320 min_size: 240, 200 }
+  bind enabled: Bool = true;
+  bind email: String = "";
+  action notify;
+  view {
+    VStack(spacing: 8) {
+      TextField(email, "notify@example.com", action: notify)
+      Checkbox("Enabled", enabled, action: notify)
+    }
+  }
+}
+"#;
+    let error = compile("notify_twice.ame", source)
+        .expect_err("mixed payload types on one host action must be rejected");
+    let message = error.to_string();
+    assert!(
+        message.contains("TextField"),
+        "the prior use site must be named: {message}"
+    );
+    assert!(
+        message.contains("Checkbox"),
+        "the conflicting use site must be named: {message}"
+    );
+    assert!(
+        message.contains("String") && message.contains("Bool"),
+        "both payload types must be named: {message}"
+    );
+}

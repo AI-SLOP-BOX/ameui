@@ -2054,3 +2054,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - REQ-200「Button 内テキストの断頭台（ピル外はみ出し）」の Ellipsis 側・サイドバー狭幅収束は依然未解決（Frame にクリップを入れられないため）。Card 包みでのみ実効。
   - REQ-201（Card 背景のストロー状縮退）そのものはこの One-pixel クリップではなく、子配置/背景同期の設計問題として残る。
   - paint は Rect クリップ（カードの角丸を厳密追従しない。vello は Path クリップも可能だが他 clip との整合と簡潔さを優先、角丸外の数 px は許容）。
+
+## 2026-11-18 追加：REQ-182 — host action ペイロード型衝突の診断を両サイト明示に
+
+- ✅ `register_host_action_type` が保持する Map を `(AmeType, &'static str)` に変え、wire/codegen/runtime には payload type のみを引き継ぎ（AmeRuntime の `host_action_types` は従来どおり `HashMap<String, AmeType>`）。validation 終了時に split する。
+- ✅ エラーメッセージが両使用サイトのウィジェット名を出すようになった:
+  `host action \`notify\` is used with incompatible value types String (via TextField) and Bool (via Checkbox); separate the action per control kind, or collapse payloads to one type`
+- 23 の call sites に対応ウィジェットのコンテスト literal を付与（Tree/Table/TextField/TextArea/Checkbox/Switch/Rating/Select/Tabs/…）。
+- テスト: `lang::tests::host_action_payload_conflict_names_both_widgets`（両ウィジェット名 + 両型名を含む診断を pin）。Linux CI 確認予定。
+- 正直なスコープ: ウィジェットごとの双方向方向 payload の静的拒否（String を Checkbox に渡す等）は変わらず有効。エラー時の行/列は引き続き `1,1`（validation の診断はメッセージベースで、site の行コラムは収集していない）— 将来的に `binding_spans` 相当の action-site spans を集めれば行番号付きにできる。

@@ -8,7 +8,7 @@ pub(super) fn validate_inputs(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, AmeType>,
+    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
     bindings: &HashSet<String>,
     components: &HashMap<String, Component>,
     component_stack: &mut Vec<String>,
@@ -104,7 +104,7 @@ pub(super) fn validate_inputs(
                 ));
             }
             if !is_implicit_binding_action(action) {
-                register_host_action_type(action, AmeType::String, host_action_types)?;
+                register_host_action_type(action, AmeType::String, "TextField", host_action_types)?;
             }
             if let Some(submit_action) = submit_action
                 && !actions.contains_key(submit_action)
@@ -143,7 +143,7 @@ pub(super) fn validate_inputs(
                 ));
             }
             if !is_implicit_binding_action(action) {
-                register_host_action_type(action, AmeType::String, host_action_types)?;
+                register_host_action_type(action, AmeType::String, "TextArea", host_action_types)?;
             }
             if let Some(submit_action) = submit_action
                 && !actions.contains_key(submit_action)
@@ -172,7 +172,7 @@ pub(super) fn validate_inputs(
                 ));
             }
             if !is_implicit_binding_action(action) {
-                register_host_action_type(action, AmeType::Bool, host_action_types)?;
+                register_host_action_type(action, AmeType::Bool, "Checkbox", host_action_types)?;
             }
         }
         Widget::Switch {
@@ -186,7 +186,7 @@ pub(super) fn validate_inputs(
                 return Err(format!("Switch requires a declared host action `{action}`"));
             }
             if !is_implicit_binding_action(action) {
-                register_host_action_type(action, AmeType::Bool, host_action_types)?;
+                register_host_action_type(action, AmeType::Bool, "Switch", host_action_types)?;
             }
         }
         Widget::Rating {
@@ -205,7 +205,7 @@ pub(super) fn validate_inputs(
                 // Rating is rendered as ordinary star buttons whose established
                 // action payload is text; only the implicit binding bridge parses
                 // that payload back into the Int state value.
-                register_host_action_type(action, AmeType::String, host_action_types)?;
+                register_host_action_type(action, AmeType::String, "Rating", host_action_types)?;
             }
         }
         _ => return Ok(false),

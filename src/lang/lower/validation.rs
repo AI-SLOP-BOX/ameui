@@ -29,7 +29,7 @@ pub(crate) fn validate_widget(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, AmeType>,
+    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
     bindings: &HashSet<String>,
     components: &HashMap<String, Component>,
     component_stack: &mut Vec<String>,
@@ -172,13 +172,15 @@ pub(super) fn is_implicit_binding_action(action: &str) -> bool {
 pub(super) fn register_host_action_type(
     action: &str,
     value_type: AmeType,
-    action_types: &mut HashMap<String, AmeType>,
+    context: &'static str,
+    action_types: &mut HashMap<String, (AmeType, &'static str)>,
 ) -> Result<(), String> {
-    if let Some(previous) = action_types.insert(action.to_owned(), value_type)
+    if let Some((previous, previous_context)) =
+        action_types.insert(action.to_owned(), (value_type, context))
         && previous != value_type
     {
         return Err(format!(
-            "host action `{action}` is used with incompatible value types {} and {}",
+            "host action `{action}` is used with incompatible value types {} (via {previous_context}) and {} (via {context}); separate the action per control kind, or collapse payloads to one type",
             previous.name(),
             value_type.name()
         ));

@@ -8,7 +8,7 @@ pub(super) fn validate_containers(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, AmeType>,
+    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
     bindings: &HashSet<String>,
     components: &HashMap<String, Component>,
     component_stack: &mut Vec<String>,
@@ -562,7 +562,7 @@ pub(super) fn validate_containers(
                     "SplitPane requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::Float, host_action_types)?;
+            register_host_action_type(action, AmeType::Float, "SplitPane", host_action_types)?;
             for child in [first.as_ref(), second.as_ref()] {
                 validate_widget(
                     child,
@@ -589,7 +589,7 @@ pub(super) fn validate_containers(
                     "MultiSplit requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::Float, host_action_types)?;
+            register_host_action_type(action, AmeType::Float, "MultiSplit", host_action_types)?;
             if children.len() < 2 || children.len() != ratio_bindings.len() + 1 {
                 return Err(format!(
                     "MultiSplit requires at least two panes and one divider ratio per divider (got {} panes and {} ratios)",

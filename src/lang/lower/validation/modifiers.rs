@@ -8,7 +8,7 @@ pub(super) fn validate_modifiers(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, AmeType>,
+    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
     bindings: &HashSet<String>,
     components: &HashMap<String, Component>,
     component_stack: &mut Vec<String>,
@@ -32,7 +32,7 @@ pub(super) fn validate_modifiers(
                     "DragSource requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::String, host_action_types)?;
+            register_host_action_type(action, AmeType::String, "DragSource", host_action_types)?;
             validate_widget(
                 child,
                 state_types,
@@ -89,7 +89,7 @@ pub(super) fn validate_modifiers(
                     "DropTarget requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::String, host_action_types)?;
+            register_host_action_type(action, AmeType::String, "DropTarget", host_action_types)?;
             validate_widget(
                 child,
                 state_types,

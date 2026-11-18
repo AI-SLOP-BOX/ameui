@@ -8,7 +8,7 @@ pub(super) fn validate_pickers(
     state_types: &HashMap<String, AmeType>,
     actions: &HashMap<String, Vec<ActionStatement>>,
     host_actions: &HashSet<String>,
-    host_action_types: &mut HashMap<String, AmeType>,
+    host_action_types: &mut HashMap<String, (AmeType, &'static str)>,
     bindings: &HashSet<String>,
     components: &HashMap<String, Component>,
     component_stack: &mut Vec<String>,
@@ -71,7 +71,7 @@ pub(super) fn validate_pickers(
                 return Err(format!("Slider requires a declared host action `{action}`"));
             }
             if !is_implicit_binding_action(action) {
-                register_host_action_type(action, AmeType::Float, host_action_types)?;
+                register_host_action_type(action, AmeType::Float, "Slider", host_action_types)?;
             }
         }
         Widget::ValueSlider {
@@ -108,7 +108,12 @@ pub(super) fn validate_pickers(
                 ));
             }
             if !is_implicit_binding_action(action) {
-                register_host_action_type(action, AmeType::Float, host_action_types)?;
+                register_host_action_type(
+                    action,
+                    AmeType::Float,
+                    "ValueSlider",
+                    host_action_types,
+                )?;
             }
         }
         Widget::DragValue {
@@ -137,7 +142,7 @@ pub(super) fn validate_pickers(
                     "DragValue requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::Float, host_action_types)?;
+            register_host_action_type(action, AmeType::Float, "DragValue", host_action_types)?;
         }
         Widget::UnitPicker {
             value_binding,
@@ -180,8 +185,18 @@ pub(super) fn validate_pickers(
                     "UnitPicker requires a declared unit action `{unit_action}`"
                 ));
             }
-            register_host_action_type(value_action, AmeType::Float, host_action_types)?;
-            register_host_action_type(unit_action, AmeType::String, host_action_types)?;
+            register_host_action_type(
+                value_action,
+                AmeType::Float,
+                "UnitPicker",
+                host_action_types,
+            )?;
+            register_host_action_type(
+                unit_action,
+                AmeType::String,
+                "UnitPicker",
+                host_action_types,
+            )?;
             if options.is_empty() || options.len() > 64 {
                 return Err("UnitPicker must contain 1–64 unit options".to_owned());
             }
@@ -318,7 +333,7 @@ pub(super) fn validate_pickers(
             if !host_actions.contains(action) {
                 return Err(format!("Tabs requires a declared host action `{action}`"));
             }
-            register_host_action_type(action, AmeType::String, host_action_types)?;
+            register_host_action_type(action, AmeType::String, "Tabs", host_action_types)?;
             for tab in tabs {
                 validate_template(&tab.label, state_types)?;
                 validate_widget(
@@ -349,7 +364,7 @@ pub(super) fn validate_pickers(
                 return Err(format!("Select requires a declared host action `{action}`"));
             }
             if !is_implicit_binding_action(action) {
-                register_host_action_type(action, AmeType::String, host_action_types)?;
+                register_host_action_type(action, AmeType::String, "Select", host_action_types)?;
             }
             if options
                 .iter()
@@ -371,7 +386,7 @@ pub(super) fn validate_pickers(
                     "CurveEditor requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::String, host_action_types)?;
+            register_host_action_type(action, AmeType::String, "CurveEditor", host_action_types)?;
         }
         Widget::GradientPicker { binding, action } => {
             validate_control_value_path(
@@ -386,7 +401,12 @@ pub(super) fn validate_pickers(
                     "GradientPicker requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::String, host_action_types)?;
+            register_host_action_type(
+                action,
+                AmeType::String,
+                "GradientPicker",
+                host_action_types,
+            )?;
         }
         Widget::FontPicker { binding, action } => {
             validate_control_value_path(
@@ -401,7 +421,7 @@ pub(super) fn validate_pickers(
                     "FontPicker requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::String, host_action_types)?;
+            register_host_action_type(action, AmeType::String, "FontPicker", host_action_types)?;
         }
         Widget::Diff { old, new, mode: _ } => match (old, new) {
             (DiffSource::Template(old), DiffSource::Template(new)) => {
@@ -429,7 +449,12 @@ pub(super) fn validate_pickers(
                     "CommandPalette requires a declared host action `{action}`"
                 ));
             }
-            register_host_action_type(action, AmeType::String, host_action_types)?;
+            register_host_action_type(
+                action,
+                AmeType::String,
+                "CommandPalette",
+                host_action_types,
+            )?;
             if commands.is_empty() || commands.len() > 1024 {
                 return Err("CommandPalette must contain between 1 and 1024 commands".to_owned());
             }
