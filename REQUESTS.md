@@ -2214,3 +2214,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 ## 2026-11-18 追加：REQ-055 BiDi slice CI green
 
 - ✅ Linux CI green: push `a355629`（00:42–00:46 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。検証3123 (623 lib tests) green。`cargo test --offline --lib` は Linux 側のミラー clone（`~/work/ameui-verify`）でビルド確認後に push。Mac ローカルビルドは未実行（$0 target/ 汚染）。
+
+## 2026-11-18 追加：残件バックログの現況スナップショット（re-affirm）
+
+- **REQ-231 本体（view tree 部分 invalidation / incremental re-lowering）は意図的に保留**。`Arc<View>` への移行、child id pinning の所有権、VirtualList の ordinal/ID 契約 — どれを owner とするかの設計判断が無いまま着手するのは安全ではないため、着手していない。着地済みは component-call memo mitigation（バイトエイズで `a2c4cb1`）のみで、これは近似策であって本体ではない（完全な部分 invalidation は行っていない、view tree 全体を毎回再構築する挙動は不変）。
+- **BiDi/RTL**: REQ-055 first slice 着地済み（single-line TextField の視覚 caret 移動 + affinity）。未着手: multiline（TextArea）の視覚移動、RTL 選択範囲の分割描画、RTL 段落の base direction / 既定 alignment、word 単位の視覚移動、IME 合成中の BiDi caret、RTL 段落での整列・禁則・折返し、fill-plane/hit-test の方向追従。つまり「BiDi は着手済み」だが「RTL レイアウト完成」と誤認は不適切。
+- **REQ-204（AOT コンパイラ基盤）**: 完全に未着手。設計から入る必要があり、軽微な局所変更では完結しない。
+- **Dead code 棚卸し**（本セッションで判明）: `src/widgets/text_edit/{cursor.rs, selection.rs, state.rs}` は宣言される module が無い（`widgets.rs` に `mod` 行なし）—— `text_helpers.rs` / `hit_test.rs` / `text_edit.rs` と同一ロジックの古いコピー群（clone の残骸）。本日付時点では削除せず警告記録に留める。再生コストを工面する必要は無い。
+- **ユーザー（実機/資格情報/人の目）でしか閉じられない項目はブロック扱いを継続**: REQ-352 (crates.io credential/CI), REQ-353 (macOS Pen/Eraser 実機), REQ-361〜365 / REQ-238 / REQ-273 (GPU/実機), REQ-368 (Kagari 側 kagari_studio.ame), REQ-105 (実描画目視), REQ-121 (native tear-off), REQ-274 OS high-contrast 動的検出 (winit 0.30 / accesskit 0.22・0.24 に公開 API が無く、Windows の private `is_high_contrast()` のみ。`.ame` の `accessibility { high_contrast: true }` 経路と `set_high_contrast` は landing 済み)。
+- **検証経路の一本化**: ビルド/テスト/clippy/examples gate は **Linux CI（192.168.0.21）** のみ（この Mac では `cargo` を動かさない）。examples gate も CI 側で `amec check` / `amec measure` を実行し EXAMPLES OK を返す。Mac 上のビルド成果物は全件削除済み（32GB+0.5GB）。
