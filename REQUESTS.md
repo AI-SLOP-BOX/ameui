@@ -2527,3 +2527,9 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：REQ-055 multiline RTL selection spans + RTL docs CI green
 
 - ✅ Linux CI green: push `e2aff06`（07:53–07:57 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（`text_area_selection_spans_split_across_wrapped_rows_for_rtl` / `text_area_selection_spans_cover_ltr_prefix_without_rtl_tail` green）。
+
+## 2026-11-19 追加：REQ-181 formalisation — ame-language.md two-way section + CI green
+
+- ✅ **`docs/ame-language.md` に `## Two-way controls and local state` を追加**（`3692a5a`）: どの two-way widgets が local `state` で駆動できるかの正典リスト（Checkbox/Switch/Slider/Stepper/Rating/TextField/TextArea/DragValue/ValueSlider/Select/FontPicker/GradientPicker/CurveEditor/Tabs/ColorPicker/DatePicker）、最小サンプル（`state volume: Float = 25.0` + `action volume_up { ... }` + `Slider(..., action: volume_up)`）、local action と host `bind` の依存関係の棲み分け、canonical reference は `examples/local_state_two_way.ame` + `examples/local_state_pickers.ame` と `src/lang/tests.rs` の `local_state_drives_*` テストだと明記。
+- ✅ Linux CI green: push `3692a5a`（08:06–08:10 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
+- 正直なスコープ: docs work only; no code change, no new widget coverage. Two-way example matrix は例2つ+テスト群が正典で、widget × payload 網羅テストの追加は任意の後続 slice として残す。
