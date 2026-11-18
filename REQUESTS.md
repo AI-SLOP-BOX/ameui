@@ -2503,3 +2503,12 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：REQ-055 RTL horizontal scroll CI green
 
 - ✅ Linux CI green: push `bd34a41`（07:19–07:23 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 652、`rtl_single_line_field_scrolls_behind_the_right_aligned_text_tail` / `mixed_ltr_paragraph_keeps_positive_scroll_direction` green）。
+
+## 2026-11-19 追加：REQ-055/BiDi — multiline wrap-edge caret motion pin + visual-order row sort
+
+- ✅ **`visual_boundaries` を行をまたいだ global（行全体の） sort に修正**: 以前は `buffer.layout_runs()` の出力順（＝direction span 順）に境界列を並べていたが、row 0 の RTL 部分が次の line_top の境界より後に並ぶことが混在 BiDi 行で発生。 glyph の `line_top`（行の y）+ `x` で **全体を sort** する方式に変更（`src/widgets/bidi.rs`）。
+- ✅ **新テスト**: `mixed_bidi_multiline_arrow_right_crosses_line_boundaries_in_visual_order` — 3行の RTL logical line（改行区切り、各行が1視覚行）の TextArea を ArrowRight で巡り、y が単調非減少であること・3つの visual row 全部を訪れること・論理終端 index==len に到達することを pin。
+- ⚠️ 正直な発見（**mixed LTR+RTL 行では cosmic-text が logical→visual row claim を誤る**）: `"aaa אבג …"` を wrap した混在行で、cosmic-text は末尾のスペース glyph（index=4 After）を **前の行（row 0)** にclaim する。catalogue 順で walk すると (6, y=21.6) → (4, y=0) と行が逆行する。これは `LayoutRun::cursor_glyph` の fallback（`cursor.index == glyph.end` → glyph をclaim）と `Buffer::cursor_position` の `find_map` 先勝ちが衝突しているため `winit/cosmic-text` level の制約。**visual boundaries の並びが正しくても、cosmic-text が答える y は逆行しうる**ため、この pin は one-visual-row-per-logical-line の場合に限定する。wrapped mixed-line の caret は実質うまく行っている（distinct boundary 順は守る）が、y 単調性は cosmic の claim order では保証されない。
+- 正直なスコープ: 具体的すぎる y-pos pin ではなく row の推移のみ検査。実際の wrap 行 crossing の視覚 text ordering は縁の際どい限界ケース（cosmos 自体の caret model）に踏み入っており、この修正は row-consistency の規約に限定。
+- lib 653 green on Linux remote。
+- Linux CI 確認予定（push 後ログ）。

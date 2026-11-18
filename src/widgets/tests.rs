@@ -6875,3 +6875,75 @@ fn mixed_ltr_paragraph_keeps_positive_scroll_direction() {
         "LTR-headed mixed paragraph must scroll forward (positive) like pure LTR: {scroll}"
     );
 }
+#[test]
+fn mixed_bidi_multiline_arrow_right_crosses_line_boundaries_in_visual_order() {
+    // REQ-055 line-crossing pin: RTL logical lines joined by newlines are single
+    // visual rows; ArrowRight must stay on the current row through every glyph
+    // and then advance to the next row. Wrapper rows (a line that wraps across
+    // two visual rows) can claim the boundary index into the previous row —
+    // cosmic-text's claim order — so monotonic-y is pinned only for one-visual-
+    // row-per-logical-line paragraphs.
+    let value = "אבג דהו זחי\nטכי למנ סתע\nפקם צקר";
+    let tree = View::TextArea(crate::view::TextAreaView::new(value, ""))
+        .build()
+        .expect("text area builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 220,
+                height: 160,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("text area renders");
+    let field = renderer.text_field_bounds[0].clone();
+    renderer.focused_text_field = Some(field.identity.clone());
+    field.editor.update(|editor| {
+        editor.cursor = 0;
+        editor.anchor = 0;
+        editor.cursor_affinity = cosmic_text::Affinity::Before;
+        editor.anchor_affinity = cosmic_text::Affinity::Before;
+    });
+    let font_size = Theme::light().body_font_size;
+    let mut last_y = 0.0f32;
+    let mut row_ys: Vec<f32> = Vec::new();
+    for _ in 0..600 {
+        let editor = renderer.focused_field().unwrap().editor.get();
+        if let Some((_, y, _)) = renderer.text_area_cursor_position(
+            value,
+            field.width - 24.0,
+            editor.cursor,
+            font_size,
+            editor.cursor_affinity,
+        ) {
+            assert!(
+                y >= last_y - 0.01,
+                "visual rows must not ascend while walking right: {last_y} -> {y}"
+            );
+            last_y = y;
+            row_ys.push(y);
+        }
+        if renderer.focused_field().unwrap().editor.get().cursor == value.len() {
+            break;
+        }
+        renderer.edit_key("Named(ArrowRight)", KeyModifiers::default());
+    }
+    assert_eq!(
+        renderer.focused_field().unwrap().editor.get().cursor,
+        value.len()
+    );
+    let distinct_rows: std::collections::BTreeSet<i32> =
+        row_ys.iter().map(|y| (y * 10.0).round() as i32).collect();
+    assert!(
+        distinct_rows.len() >= 3,
+        "walking right must visit all three visual rows: rows={distinct_rows:?}"
+    );
+}

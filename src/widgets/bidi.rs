@@ -91,26 +91,36 @@ impl WidgetRenderer {
                 line_starts.push(cursor);
                 cursor += line.text().len() + 1;
             }
-            let mut boundaries: Vec<(usize, Affinity)> = Vec::new();
+            // Layout runs are *direction spans*, not guaranteed to be emitted
+            // in visual row order for mixed paragraphs. Gather positions with
+            // their row's y and sort globally: row-top first, x within the row.
+            let mut placed: Vec<(f32, f32, usize)> = Vec::new();
             for run in buffer.layout_runs() {
                 let base = line_starts[run.line_i];
-                let mut row: Vec<(f32, usize)> = Vec::with_capacity(run.glyphs.len());
                 for glyph in run.glyphs.iter() {
                     let x = if glyph.level.is_rtl() {
                         glyph.x + glyph.w
                     } else {
                         glyph.x
                     };
-                    row.push((x, base + glyph.start));
+                    placed.push((run.line_top, x, base + glyph.start));
                 }
-                row.sort_by(|left, right| {
-                    left.0
-                        .partial_cmp(&right.0)
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                        .then_with(|| left.1.cmp(&right.1))
-                });
-                boundaries.extend(row.into_iter().map(|(_, index)| (index, Affinity::After)));
             }
+            placed.sort_by(|left, right| {
+                left.0
+                    .partial_cmp(&right.0)
+                    .unwrap_or(std::cmp::Ordering::Equal)
+                    .then_with(|| {
+                        left.1
+                            .partial_cmp(&right.1)
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    })
+                    .then_with(|| left.2.cmp(&right.2))
+            });
+            let mut boundaries: Vec<(usize, Affinity)> = placed
+                .into_iter()
+                .map(|(_, _, index)| (index, Affinity::After))
+                .collect();
             boundaries.push((text.len(), Affinity::Before));
             let mut deduped: Vec<(usize, Affinity)> = Vec::with_capacity(boundaries.len());
             for boundary in boundaries {
