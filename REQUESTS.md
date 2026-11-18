@@ -2486,3 +2486,16 @@ Linux CI 確認予定（push 後ログ）。
 - ⚠️ 初回 push `e8c94c6` は **EXAMPLES FAILED** で red（measure ステージで `GradientPicker`/`CurveEditor` のバインディングが canonical 形式でないと拒否される点を見落とし）。**`c941372` で修正**（gradient は `linear-gradient(45deg, 0% #ff5f6d, 100% #ffc371)`、curve は `[[x, y], ...]` JSON の pinned domain）— Linux remote の `amec measure` で green を確認してから push。
 - ✅ Linux CI green: push `c941372`（07:03–07:06 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
 - REQ-181 正直なスコープ: `Switch("Searchable", ...)` の action は値 payload を使わない形で統一。`Slider`/`TextField` は `local_state_two_way.ame`、ピッカー群は `local_state_pickers.ame` に分散。`Stepper` の binding は Float 必須（Int は不可）を検証で確認。
+
+## 2026-11-19 追加：REQ-055/RTL — single-line field の horizontal scroll direction
+
+- ✅ **RTL paragraph (right-aligned) 用の negative scroll range を追加**: `visible_text_scroll_dir`（`rtl: bool` 引数）と `paragraph_level_is_rtl`（`unicode_bidi::InitialInfo` の最初の strong character で dir を判定）を `text_helpers.rs` に新設。RTL の場合、scrollable range は `[-max(width-content_width), 0.0]`。paint 側の `x + 12.0 - horizontal_scroll` を共用 — negative scroll で左方向の offscreen text が窓に入る。
+- ✅ 純 LTR と mixed (first strong = LTR) は挙動不変。
+- ✅ テスト2本（Live）: `rtl_single_line_field_scrolls_behind_the_right_aligned_text_tail`（logical end=visual left tail で scroll < 0、logical start=anchored right edge で 0 に snap）、`mixed_ltr_paragraph_keeps_positive_scroll_direction`（LTR-headed mixed paragraph は従来の positive scroll）。
+- lib 652 green on Linux remote。
+- 正直なスコープ:
+  - BUG FIX: initial commit had the caret positions backward (logical start = visual LEFT tail). Correct behavior: for RTL, logical end = visual left tail (clipped by default) — `rtl_single_line` test pins exactly this.
+  - Password フィールド（masked bullets）は引き続き LTR scroll range（directionally neutral なため）。
+  - Multiline/TextArea の horizontal scroll は未着手。wrap boundary での scroll direction（BiDi row）と同じく helper を流せるが別 slice。
+  - 実機の長 RTL 行の paint clip は pixel pin 未達（bounds-test 不要/飽き相当）。
+- Linux CI 確認予定（push 後ログ）。

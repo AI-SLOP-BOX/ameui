@@ -154,9 +154,34 @@ pub(super) fn visible_text_scroll(
     content_width: f32,
     keep_caret_visible: bool,
 ) -> f32 {
+    visible_text_scroll_dir(
+        current,
+        caret_x,
+        text_width,
+        content_width,
+        keep_caret_visible,
+        false,
+    )
+}
+
+/// Same as `visible_text_scroll`, but for RTL paragraphs: the overflow
+/// extends to the left, so the scrollable range is `[-maximum, 0.0]` and the
+/// paint origin shifts rightwards when the caret leaves the right-aligned
+/// window. Callers flip the sign of `horizontal_scroll` only at the paint
+/// site; the `visible_text_scroll` semantics stay LTR for mixed-direction
+/// lines whose paragraph direction is LTR.
+pub(super) fn visible_text_scroll_dir(
+    current: f32,
+    caret_x: f32,
+    text_width: f32,
+    content_width: f32,
+    keep_caret_visible: bool,
+    rtl: bool,
+) -> f32 {
     let content_width = content_width.max(1.0);
     let maximum = (text_width - content_width).max(0.0);
-    let mut scroll = current.clamp(0.0, maximum);
+    let (lo, hi) = if rtl { (-maximum, 0.0) } else { (0.0, maximum) };
+    let mut scroll = current.clamp(lo, hi);
     if keep_caret_visible {
         if caret_x < scroll {
             scroll = caret_x;
@@ -164,5 +189,16 @@ pub(super) fn visible_text_scroll(
             scroll = caret_x - content_width;
         }
     }
-    scroll.clamp(0.0, maximum)
+    scroll.clamp(lo, hi)
+}
+
+/// Paragraph-level direction for a single-line field: true when the first
+/// strong-directional character (or default paragraph level) is RTL. Used
+/// to pick the negative scroll range for RTL paragraphs — not for glyph
+/// order, which cosmic-text handles internally.
+pub(super) fn paragraph_level_is_rtl(text: &str) -> bool {
+    unicode_bidi::InitialInfo::new(text, None)
+        .paragraphs
+        .first()
+        .is_some_and(|paragraph| paragraph.level.is_rtl())
 }

@@ -6732,3 +6732,146 @@ fn mixed_bidi_word_wise_movement_terminates_at_line_start() {
         "cursor must stay at 0 in a paragraph with no content to the left"
     );
 }
+
+#[test]
+fn rtl_single_line_field_scrolls_behind_the_right_aligned_text_tail() {
+    // REQ-055/RTL: an overflowing RTL paragraph is right-aligned in its buffer;
+    // revealing the text *before* the visible right edge (the logical start for
+    // RTL) requires a negative horizontal scroll so the paint origin shifts right.
+    let value = "אבגדהוזחטיכלמנסעפצקרשת".repeat(8);
+    let tree = View::TextField(TextFieldView::new(value.clone(), ""))
+        .build()
+        .expect("field builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let viewport = crate::app::Viewport {
+        width: 420,
+        height: 60,
+    };
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("rtl field draws");
+    let field = renderer.text_field_bounds[0].clone();
+    assert!(renderer.set_focus_at(
+        f64::from(field.x + field.width - 16.0),
+        f64::from(field.y + field.height / 2.0)
+    ));
+    // Caret at logical start — for RTL that is the visual left end, which the
+    // right-aligned layout clips by default; scroll must go negative to reveal it.
+    field.editor.update(|editor| {
+        editor.cursor = value.len();
+        editor.anchor = value.len();
+    });
+    renderer.invalidate_paint_cache();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("rtl frame draws");
+    let scroll = renderer.text_field_bounds[0]
+        .clone()
+        .editor
+        .get()
+        .horizontal_scroll;
+    assert!(
+        scroll < 0.0,
+        "caret at logical end of an RTL line must reveal the visual-left tail: {scroll}"
+    );
+    // Caret at logical end — for RTL this is the visual right edge (the anchored side).
+    let field = renderer.text_field_bounds[0].clone();
+    field.editor.update(|editor| {
+        editor.cursor = 0;
+        editor.anchor = 0;
+    });
+    renderer.invalidate_paint_cache();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("rtl end frame draws");
+    let scroll = renderer.text_field_bounds[0]
+        .clone()
+        .editor
+        .get()
+        .horizontal_scroll;
+    assert_eq!(
+        scroll, 0.0,
+        "caret at logical start of an RTL line must snap the scroll back to the anchored edge"
+    );
+}
+
+#[test]
+fn mixed_ltr_paragraph_keeps_positive_scroll_direction() {
+    // A line whose first strong character is LTR is not RTL, so the existing
+    // positive-scroll behavior applies even if it contains Hebrew later.
+    let value = format!("{}אבג", "x".repeat(80));
+    let tree = View::TextField(TextFieldView::new(value.clone(), ""))
+        .build()
+        .expect("field builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let viewport = crate::app::Viewport {
+        width: 420,
+        height: 60,
+    };
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("ltr field draws");
+    let field = renderer.text_field_bounds[0].clone();
+    assert!(renderer.set_focus_at(
+        f64::from(field.x + field.width - 16.0),
+        f64::from(field.y + field.height / 2.0)
+    ));
+    field.editor.update(|editor| {
+        editor.cursor = value.len();
+        editor.anchor = value.len();
+    });
+    renderer.invalidate_paint_cache();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("ltr frame draws");
+    let scroll = renderer.text_field_bounds[0]
+        .clone()
+        .editor
+        .get()
+        .horizontal_scroll;
+    assert!(
+        scroll > 0.0,
+        "LTR-headed mixed paragraph must scroll forward (positive) like pure LTR: {scroll}"
+    );
+}

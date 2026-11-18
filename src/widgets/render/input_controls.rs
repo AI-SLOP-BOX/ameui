@@ -471,12 +471,13 @@ impl WidgetRenderer {
                 let horizontal_scroll = if multiline {
                     0.0
                 } else {
-                    visible_text_scroll(
+                    visible_text_scroll_dir(
                         editor_value.horizontal_scroll,
                         caret_x,
                         full_text_width,
                         content_width,
                         focused,
+                        paragraph_level_is_rtl(&display_value),
                     )
                 };
                 if horizontal_scroll != editor_value.horizontal_scroll {
