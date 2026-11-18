@@ -2775,3 +2775,49 @@ fn pressable_content_is_placed_without_forced_padding() {
         "pressable child must start at the button origin, not after forced padding"
     );
 }
+
+#[test]
+fn foreach_row_card_stays_compact() {
+    let source = r#"
+app ForEachRowMeasure {
+  window { title: "Measure" size: 480, 320 min_size: 300, 220 }
+  theme dark;
+  record Row { id: Int; label: String; done: Bool; }
+  bind rows: List<Row> = [ { id: 1, label: "Close the window", done: false } ];
+  action noop {}
+  view {
+    Padding(12) {
+      VStack(spacing: 8) {
+        ForEach(rows, row, key: id) {
+          Card {
+            HStack(spacing: 8) {
+              Checkbox("t-{row.id}", row.done, action: noop)
+              Text(row.label)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+"#;
+    let mut harness = UiTestHarness::new(
+        Preview(compile("foreach_row.ame", source).unwrap()),
+        Viewport {
+            width: 480,
+            height: 320,
+        },
+    )
+    .unwrap();
+    let report = harness.measurement_report().unwrap();
+    let card = report
+        .nodes
+        .iter()
+        .find(|node| node.kind == "card")
+        .and_then(|node| node.geometry.map(|g| g.bounds))
+        .unwrap_or_else(|| panic!("card node missing from report: {report:?}"));
+    assert!(
+        card[3] < 80.0,
+        "single-line row card should stay compact (~52-60px), not blow out to 150px like in the original REQ-180 report: {card:?}"
+    );
+}

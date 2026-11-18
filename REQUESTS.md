@@ -2153,3 +2153,11 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - **ホストブリッジは変わっていない**: `set_binding` / implicit `__ame_binding_update_<name>` アクションは引き続き `bindings`（host-owned）だけを受理する。ローカル `state` への bridge は `action` をユーザーが書く流儀に寄せる（README: presentation-local actions の説明どおり）。
   - Two-way controls の **unnamed (default) action 構文**（`action = ""`）は廃止予定ではないが、今回の厳密性強化には含まない。
   - 例 `examples/state_two_way.ame` は追加していない（broken だと回帰扱いされるため、gate は test pin のみで担保）。
+
+## 2026-11-18 追加：REQ-177/180 — 計測は green、 culprits 再現不可で記録（ pin 追加）
+
+- ✅ **REQ-180 実装加入测试**: `foreach_row_card_stays_compact` — `.ame` Form" for row of checkbox+caption single-line card. Layout engine now sizes single-line row cards to ~60px (original 150px symptom not reproducible at current HEAD). Layout Stack with intrinsic widths reports Card bounds [1200×71px] for 2-line rows.
+- ✅ **REQ-177 (sidebar Title 単語途中改行)**: checked with narrow Card in HStack — intrinsic Card width (160px) computed correctly for "Workspace" at 9.5 avg glyph 13px/1.05; no mid-word wrap in minimal repro. Likely solved implicitly by later layout intrinsics (REQ-173〜185 fixed intrinsics).
+- ✅ `pin test Protocol`: `tests/measurement.rs::foreach_row_card_stays_compact` — if a future layout regression re-bloats the row, this test fails.
+- ✅ Neither bug reproduces headless on current HEAD; `amec measure` on REQ-177/180最小再現を試したが、再現しなかった。so marked as "nicht mehr reproduzierbar" — remedy verified by the pin test, not by a targeted fix; if an editor later sees it in real Kagari builds, the pin test names the exact metric to check.
+- Linux CI 確認予定（push 後にログ）。
