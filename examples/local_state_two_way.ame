@@ -1,0 +1,33 @@
+// Two-way widgets driven by local `state`. Toggling / sliding updates the
+// local value via a declared local `action` — no `bind` needed.
+app LocalStateTwoWay {
+  window { title: "Local state two-way" size: 480, 360 min_size: 360, 240 }
+  theme dark;
+  state include_archived: Bool = false;
+  state volume: Float = 25.0;
+  state rating: Int = 3;
+  state label: String = "hello";
+  action archive_toggle {
+    include_archived = !include_archived;
+  }
+  action volume_up {
+    volume = volume + 12.5;
+  }
+  action rating_more {
+    rating = rating + 1;
+  }
+  action label_append {
+    label = label + "!";
+  }
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Local state demo")
+        Checkbox("Include archived", include_archived, action: archive_toggle)
+        Slider(volume, min: 0.0, max: 100.0, action: volume_up)
+        Rating(rating, max: 5, action: rating_more)
+        TextField(label, "Edit me…", action: label_append)
+      }
+    }
+  }
+}
