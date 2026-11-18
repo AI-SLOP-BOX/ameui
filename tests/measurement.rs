@@ -2734,3 +2734,44 @@ fn height_only_frame_does_not_clip_horizontally() {
         "a height-only Frame must not clip horizontal content: {clips:?}"
     );
 }
+
+struct PressablePassthroughApp;
+
+impl App for PressablePassthroughApp {
+    fn view(&mut self) -> View {
+        View::Button(
+            Button("Nav")
+                .secondary()
+                .content(View::Text("Item".to_owned())),
+        )
+    }
+}
+
+#[test]
+fn pressable_content_is_placed_without_forced_padding() {
+    let mut harness = UiTestHarness::new(
+        PressablePassthroughApp,
+        Viewport {
+            width: 320,
+            height: 180,
+        },
+    )
+    .unwrap();
+    let report = harness.measurement_report().unwrap();
+    let button = report
+        .nodes
+        .iter()
+        .find(|node| node.kind == "button")
+        .and_then(|node| node.geometry.map(|g| g.bounds))
+        .unwrap_or_else(|| panic!("button missing from report: {report:?}"));
+    let text = report
+        .nodes
+        .iter()
+        .find(|node| node.kind == "text")
+        .and_then(|node| node.geometry.map(|g| g.bounds))
+        .unwrap_or_else(|| panic!("text missing from report: {report:?}"));
+    assert_eq!(
+        text[0], button[0],
+        "pressable child must start at the button origin, not after forced padding"
+    );
+}

@@ -165,7 +165,10 @@ impl<A: App> AmeApplication<A> {
                 if let Some((x, y)) = self.widgets.accessibility_node_center(id) {
                     match kind {
                         crate::view::ViewKind::Button { .. }
-                        | crate::view::ViewKind::Checkbox { .. } => self.activate_control(id, x, y),
+                        | crate::view::ViewKind::Checkbox { .. }
+                        | crate::view::ViewKind::AccessibleHitArea { .. } => {
+                            self.activate_control(id, x, y)
+                        }
                         crate::view::ViewKind::Select { .. } => {
                             let (changed, value) = self.widgets.activate_select_at(x, y);
                             if let Some((target, value)) = value {

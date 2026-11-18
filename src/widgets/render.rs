@@ -275,6 +275,10 @@ impl WidgetRenderer {
             let bounds = layout.layout(layout_node)?;
             let x = parent_x + bounds.location.x;
             let y = parent_y + bounds.location.y;
+            if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
+                return Ok(());
+            }
+            self.record_inspector_node(node, &bounds, x, y);
             if !self.preserve_interaction_metadata {
                 let hovered = states
                     .state_for(&node.identity, false)
@@ -343,6 +347,27 @@ impl WidgetRenderer {
             let x = parent_x + bounds.location.x;
             let y = parent_y + bounds.location.y;
             let alpha = self.sample_opacity(&node.identity, *opacity, animation.clone());
+            // REQ-380: a fully transparent subtree must emit no GPU layer —
+            // `push_layer`/`pop_layer` at alpha 0 costs a frame of offscreen
+            // blending for zero pixels. Paint into a discarded scratch scene
+            // so layout, hit targets and focus order still register, while
+            // zero ink reaches the real scene.
+            if alpha <= 0.0 {
+                let mut detached = Scene::new();
+                let result = self.paint_node_inner(
+                    &mut detached,
+                    layout,
+                    child,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    x,
+                    y,
+                    canvas,
+                );
+                return result;
+            }
             let clip = Rect::new(
                 f64::from(x),
                 f64::from(y),
@@ -675,91 +700,7 @@ impl WidgetRenderer {
         if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
             return Ok(());
         }
-        if self.inspector_enabled || self.accessibility_enabled {
-            let (clip_left, clip_top, clip_right, clip_bottom) = self.active_clips.iter().fold(
-                (x, y, x + bounds.size.width, y + bounds.size.height),
-                |rect, clip| {
-                    (
-                        rect.0.max(clip.x),
-                        rect.1.max(clip.y),
-                        rect.2.min(clip.x + clip.width),
-                        rect.3.min(clip.y + clip.height),
-                    )
-                },
-            );
-            let clip_width = (clip_right - clip_left).max(0.0);
-            let clip_height = (clip_bottom - clip_top).max(0.0);
-            // Axis-aligned painted bounds: transform the layout corners with
-            // the current presentation transform, then take the bounding box.
-            let corners = [
-                (f64::from(x), f64::from(y)),
-                (f64::from(x + bounds.size.width), f64::from(y)),
-                (f64::from(x), f64::from(y + bounds.size.height)),
-                (
-                    f64::from(x + bounds.size.width),
-                    f64::from(y + bounds.size.height),
-                ),
-            ];
-            let transformed = corners.map(|(corner_x, corner_y)| {
-                let mapped = self.paint_transform * vello::kurbo::Point::new(corner_x, corner_y);
-                (mapped.x as f32, mapped.y as f32)
-            });
-            let paint_left = transformed
-                .iter()
-                .map(|point| point.0)
-                .fold(f32::INFINITY, f32::min);
-            let paint_top = transformed
-                .iter()
-                .map(|point| point.1)
-                .fold(f32::INFINITY, f32::min);
-            let paint_right = transformed
-                .iter()
-                .map(|point| point.0)
-                .fold(f32::NEG_INFINITY, f32::max);
-            let paint_bottom = transformed
-                .iter()
-                .map(|point| point.1)
-                .fold(f32::NEG_INFINITY, f32::max);
-            self.inspector_nodes.push(super::InspectorNodeBounds {
-                id: node.id,
-                identity: node.identity.clone(),
-                kind: inspector_kind_name(&node.kind),
-                label: inspector_node_label(node),
-                layout: inspector_layout_summary(&node.kind),
-                accessibility: node.accessibility.as_ref().and_then(|properties| {
-                    let values = [
-                        properties.role.map(|role| format!("role: {role:?}")),
-                        properties.name.as_ref().map(|name| format!("name: {name}")),
-                        properties
-                            .description
-                            .as_ref()
-                            .map(|description| format!("description: {description}")),
-                    ]
-                    .into_iter()
-                    .flatten()
-                    .collect::<Vec<_>>();
-                    (!values.is_empty()).then(|| values.join("  ·  "))
-                }),
-                depth: node.identity.segments.len().saturating_sub(1),
-                x,
-                y,
-                width: bounds.size.width,
-                height: bounds.size.height,
-                paint_x: paint_left,
-                paint_y: paint_top,
-                paint_width: paint_right - paint_left,
-                paint_height: paint_bottom - paint_top,
-                clip_x: clip_left,
-                clip_y: clip_top,
-                clip_width,
-                clip_height,
-                is_clipped: clip_left > x
-                    || clip_top > y
-                    || clip_right < x + bounds.size.width
-                    || clip_bottom < y + bounds.size.height,
-                clips: self.active_clips.clone(),
-            });
-        }
+        self.record_inspector_node(node, &bounds, x, y);
         match &node.kind {
             ViewKind::Canvas { .. } | ViewKind::Overlay { .. } => {
                 self.paint_viewport_container(
@@ -1083,3 +1024,101 @@ pub(super) mod stacks;
 pub(super) mod text_leaf;
 #[path = "render/viewport_containers.rs"]
 pub(super) mod viewport_containers;
+
+impl WidgetRenderer {
+    /// Push the inspector/a11y record for a painted node. Shared by every
+    /// paint path so AccessibleHitArea (an early-paint shortcut) and the
+    /// generic uncached path record identical metadata.
+    fn record_inspector_node(
+        &mut self,
+        node: &ViewNode,
+        bounds: &crate::layout::LayoutBox,
+        x: f32,
+        y: f32,
+    ) {
+        if !(self.inspector_enabled || self.accessibility_enabled) {
+            return;
+        }
+        let (clip_left, clip_top, clip_right, clip_bottom) = self.active_clips.iter().fold(
+            (x, y, x + bounds.size.width, y + bounds.size.height),
+            |rect, clip| {
+                (
+                    rect.0.max(clip.x),
+                    rect.1.max(clip.y),
+                    rect.2.min(clip.x + clip.width),
+                    rect.3.min(clip.y + clip.height),
+                )
+            },
+        );
+        let clip_width = (clip_right - clip_left).max(0.0);
+        let clip_height = (clip_bottom - clip_top).max(0.0);
+        let corners = [
+            (f64::from(x), f64::from(y)),
+            (f64::from(x + bounds.size.width), f64::from(y)),
+            (f64::from(x), f64::from(y + bounds.size.height)),
+            (
+                f64::from(x + bounds.size.width),
+                f64::from(y + bounds.size.height),
+            ),
+        ];
+        let transformed = corners.map(|(corner_x, corner_y)| {
+            let mapped = self.paint_transform * vello::kurbo::Point::new(corner_x, corner_y);
+            (mapped.x as f32, mapped.y as f32)
+        });
+        let paint_left = transformed
+            .iter()
+            .map(|point| point.0)
+            .fold(f32::INFINITY, f32::min);
+        let paint_top = transformed
+            .iter()
+            .map(|point| point.1)
+            .fold(f32::INFINITY, f32::min);
+        let paint_right = transformed
+            .iter()
+            .map(|point| point.0)
+            .fold(f32::NEG_INFINITY, f32::max);
+        let paint_bottom = transformed
+            .iter()
+            .map(|point| point.1)
+            .fold(f32::NEG_INFINITY, f32::max);
+        self.inspector_nodes.push(super::InspectorNodeBounds {
+            id: node.id,
+            identity: node.identity.clone(),
+            kind: inspector_kind_name(&node.kind),
+            label: inspector_node_label(node),
+            layout: inspector_layout_summary(&node.kind),
+            accessibility: node.accessibility.as_ref().and_then(|properties| {
+                let values = [
+                    properties.role.map(|role| format!("role: {role:?}")),
+                    properties.name.as_ref().map(|name| format!("name: {name}")),
+                    properties
+                        .description
+                        .as_ref()
+                        .map(|description| format!("description: {description}")),
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>();
+                (!values.is_empty()).then(|| values.join("  ·  "))
+            }),
+            depth: node.identity.segments.len().saturating_sub(1),
+            x,
+            y,
+            width: bounds.size.width,
+            height: bounds.size.height,
+            paint_x: paint_left,
+            paint_y: paint_top,
+            paint_width: paint_right - paint_left,
+            paint_height: paint_bottom - paint_top,
+            clip_x: clip_left,
+            clip_y: clip_top,
+            clip_width,
+            clip_height,
+            is_clipped: clip_left > x
+                || clip_top > y
+                || clip_right < x + bounds.size.width
+                || clip_bottom < y + bounds.size.height,
+            clips: self.active_clips.clone(),
+        });
+    }
+}

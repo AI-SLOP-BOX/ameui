@@ -513,9 +513,12 @@ impl WidgetRenderer {
         if profile {
             tail_started = Some(Instant::now());
         }
-        self.paint_presence_residues(scene, theme, states, assets, state_context, canvas);
-        scene.append(&widget_scene, None);
         // Toasts paint on top of the widget tree (window-resident overlay).
+        // REQ-382: exit-animation ghosts (`exit_retention`) draw on top of the
+        // widget scene too so a closing modal's fading copy stays z-ordered
+        // above background content instead of vanishing behind it.
+        scene.append(&widget_scene, None);
+        self.paint_presence_residues(scene, theme, states, assets, state_context, canvas);
         self.draw_toast_overlay(scene, viewport, theme);
         self.draw_notification_center(scene, viewport, theme);
         self.draw_pointer_drag_ghost(scene, viewport);

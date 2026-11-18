@@ -446,11 +446,16 @@ impl WidgetRenderer {
                 parent_is_horizontal,
             ),
             ViewKind::Button { label, size, .. } if !node.children.is_empty() => {
+                // REQ-380: a Button with a view payload (Pressable) is a
+                // transparent click target for arbitrary layouts — it must not
+                // force intrinsic padding or centering onto its child subtree.
+                // Zero padding and start-justification keep icon+text rows and
+                // navigation lists exactly where the child placed them.
                 let density = self.theme.density.scale() as f32;
-                let (_, horizontal_padding, min_height, vertical_padding) = match size {
-                    ButtonSize::Small => (0.75, 20.0 * density, 28.0 * density, 8.0 * density),
-                    ButtonSize::Regular => (0.875, 28.0 * density, 36.0 * density, 12.0 * density),
-                    ButtonSize::Large => (1.0, 36.0 * density, 44.0 * density, 16.0 * density),
+                let (_, min_height, _) = match size {
+                    ButtonSize::Small => (0.75, 28.0 * density, 8.0 * density),
+                    ButtonSize::Regular => (0.875, 36.0 * density, 12.0 * density),
+                    ButtonSize::Large => (1.0, 44.0 * density, 16.0 * density),
                 };
                 let children = node
                     .children
@@ -471,12 +476,12 @@ impl WidgetRenderer {
                             height: length(min_height),
                         },
                         align_items: taffy::AlignItems::CENTER,
-                        justify_content: taffy::JustifyContent::CENTER,
+                        justify_content: taffy::JustifyContent::FLEX_START,
                         padding: taffy::geometry::Rect {
-                            left: taffy::style::LengthPercentage::length(horizontal_padding / 2.0),
-                            right: taffy::style::LengthPercentage::length(horizontal_padding / 2.0),
-                            top: taffy::style::LengthPercentage::length(vertical_padding / 2.0),
-                            bottom: taffy::style::LengthPercentage::length(vertical_padding / 2.0),
+                            left: taffy::style::LengthPercentage::length(0.0),
+                            right: taffy::style::LengthPercentage::length(0.0),
+                            top: taffy::style::LengthPercentage::length(0.0),
+                            bottom: taffy::style::LengthPercentage::length(0.0),
                         },
                         flex_shrink: 0.0,
                         ..Default::default()

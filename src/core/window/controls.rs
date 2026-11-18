@@ -9,6 +9,18 @@ impl<A: App> AmeApplication<A> {
             .map(|node| node.kind.clone());
         match kind {
             Some(crate::view::ViewKind::Button { disabled: true, .. }) => {}
+            Some(crate::view::ViewKind::AccessibleHitArea { action_id: _ }) => {
+                // REQ-380: HitArea is a paintless but click-ready ghost —
+                // route it through the same Button action dispatch path so
+                // real windows activate it (headless press already worked).
+                self.actions.invoke(id, PressEvent { x, y });
+                self.app.on_event(&AmeEvent::ButtonClicked(id));
+                if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+                    event::action_invoked(tree, id, event::ActionKind::ButtonPress, None)
+                }) {
+                    self.app.on_event(&action);
+                }
+            }
             Some(crate::view::ViewKind::Checkbox { disabled: true, .. }) => {}
             Some(crate::view::ViewKind::Button {
                 selection_group: Some(_),
@@ -141,7 +153,9 @@ impl<A: App> AmeApplication<A> {
         }
         let is_activatable = matches!(
             kind,
-            crate::view::ViewKind::Button { .. } | crate::view::ViewKind::Checkbox { .. }
+            crate::view::ViewKind::Button { .. }
+                | crate::view::ViewKind::Checkbox { .. }
+                | crate::view::ViewKind::AccessibleHitArea { .. }
         );
         if matches!(kind, crate::view::ViewKind::Select { .. })
             && matches!(key, "Named(Enter)" | "Named(Space)")

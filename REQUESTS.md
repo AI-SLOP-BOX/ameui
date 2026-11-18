@@ -2110,3 +2110,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - `cache.len() >= CAPACITY` で新規 entry を捨てる（既存の hit 候補は残る）。容量 512。LRU 化はしていない。
   - 依存 scan が拾うのは「明示的に読んでいる変数のうち binding/state のもの」— `Expr::Modifier` や外部ホスト action は対象外（読まないので generation key に載らない）。
   - `virtual_list_ranges` など host-pushed の値は binding generation として追跡されるので、memo と整合している（lazy な VL 子 component も正しく invalidate される）。
+
+## 2026-11-18 追加：REQ-380 — Pressable passthrough / HitArea 実ウィンドウ操作 / Opacity(0) GPU 層抑止
+
+- ✅ **① Pressable（子要素付き Button）が強制パディング・CENTER 配置を押し付けていたのを、ゼロパディング＋ FLEX_START のパススルー配置へ変更**（`layout_nodes/controls.rs`）。レイアウト上の X は child の origin = button の origin に一致。回帰テスト: `tests/measurement.rs::pressable_content_is_placed_without_forced_padding`。
+- ✅ **② `.ame` `AccessibleHitArea` が headless harness では動くのに実ウィンドウで click に反応しない修正**（`activate_control` の `AccessibleHitArea` arm + a11y `Action::Click` + keyboard `Enter`/`Space` の `is_activatable` に HitArea を追加）。アクセシビリティ `Click` 経路のテスト: `testing::tests::accessibility_action_click_activates_the_accessible_hit_area`（既存の Button 版も green）。
+- ✅ **③ REQ-382 — exit_retention ゴーストが `widget_scene` の後ろに回り込んで消えていたのを、ゴーストを widget_scene のあとに描画するよう変更**（`draw_pipeline.rs`）。`accessibility { exit_retention: true }` の modal 退出演出が正しく前面へ出る。
+- ✅ **opacity `0.0` の GPU layer 抑止**（`render.rs`）: `sample_opacity` の結果が `<= 0.0` のとき、`push_layer/pop_layer` を発行せず、子 view を破棄する detached `Scene` に描いて ink を流し込む。ボタン等の hit target / focus order はそのまま登録される（REQ-370 の invisible hitbox 契約は維持 — `opacity_zero_positioned_button_keeps_hit_target_and_focus_order` green）。
+- Linux CI 確認予定（issue ではなく commit 側に — push 後にログで検証）。
+- 正直なスコープ:
+  - Pressable の **width は flex stretch のまま**（親 VStack の stretch でフル幅）— 数pxの padding は解消したが、アイコンボタンの厳密な intrinsic 幅フィットは別問題として残る。
+  - HitArea の hit target は headless で push 済みだが、**実ウィンドウで画面を目視確認する作業は人がいない**（本環境に macOS 実ウィンドウ受け入れはできない）。見た目の退出ゴースト描画順も同様に人の目が要る。
