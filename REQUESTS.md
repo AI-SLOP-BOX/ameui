@@ -2571,3 +2571,7 @@ Linux CI 確認予定（push 後ログ）。
 - lib 660 passed on Linux remote。
 - 正直なスコープ: 動作を pin するのは payload wiring のみ (TextField の IME-commit track, Form submit, Select-payload 衝突などは対象外)。examples への統合 (`examples/local_state_*.ame` への全部入り) は未着手。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-181 two-way matrix pins CI green
+
+- ✅ Linux CI green: push `6be2ab5`（08:48–08:52 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 660、該当 pins 4本 green）。`Tabs` 前段 push `3b903ae`（08:34–08:38）も green（`local_state_drives_tabs_via_a_declared_local_action` green）。
