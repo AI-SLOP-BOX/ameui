@@ -2479,3 +2479,10 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：REQ-204 `--target bytecode` CI green
 
 - ✅ Linux CI green: push `ef046ab`（06:45–06:49 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（650 lib、`emit_bytecode_amec_round_trips_tree_and_header` / `decode_bytecode_amec_rejects_wrong_magic` / `decode_bytecode_amec_rejects_wrong_version` green）。
+
+## 2026-11-19 追加：REQ-181 examples — local_state_pickers.ame landed + CI green
+
+- ✅ 新 example **`examples/local_state_pickers.ame`** — FontPicker / GradientPicker / CurveEditor / DragValue / Stepper / Switch が local `state` + local `action` で駆動することを示すデモ。
+- ⚠️ 初回 push `e8c94c6` は **EXAMPLES FAILED** で red（measure ステージで `GradientPicker`/`CurveEditor` のバインディングが canonical 形式でないと拒否される点を見落とし）。**`c941372` で修正**（gradient は `linear-gradient(45deg, 0% #ff5f6d, 100% #ffc371)`、curve は `[[x, y], ...]` JSON の pinned domain）— Linux remote の `amec measure` で green を確認してから push。
+- ✅ Linux CI green: push `c941372`（07:03–07:06 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
+- REQ-181 正直なスコープ: `Switch("Searchable", ...)` の action は値 payload を使わない形で統一。`Slider`/`TextField` は `local_state_two_way.ame`、ピッカー群は `local_state_pickers.ame` に分散。`Stepper` の binding は Float 必須（Int は不可）を検証で確認。
