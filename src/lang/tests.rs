@@ -3031,6 +3031,310 @@ app LazyIfErrorRepro {
 }
 
 #[test]
+fn tree_where_keeps_ancestors_of_matching_rows_and_drops_non_matching() {
+    let source = r#"
+app FilterTree {
+  window { title: "Tree" size: 720, 560 min_size: 480, 360 }
+  record LayerRow { id: Int; label: String; depth: Int; has_children: Bool; expanded: Bool; selected: Bool; priority: Int; }
+  bind visible_layers: List<LayerRow> = [
+    { id: 1, label: "Alpha", depth: 0, has_children: true, expanded: true, selected: false, priority: 1 },
+    { id: 2, label: "alpha-one", depth: 1, has_children: false, expanded: false, selected: false, priority: 5 },
+    { id: 3, label: "alpha-two", depth: 1, has_children: false, expanded: false, selected: false, priority: 3 },
+    { id: 4, label: "alpha-three", depth: 1, has_children: false, expanded: false, selected: false, priority: 2 },
+    { id: 5, label: "Beta", depth: 0, has_children: false, expanded: false, selected: false, priority: 9 },
+    { id: 6, label: "Gamma", depth: 0, has_children: false, expanded: false, selected: false, priority: 2 }
+  ];
+  action select_layer;
+  action toggle_layer;
+  view {
+    Tree(
+      visible_layers,
+      height: 420, row_height: 36, overscan: 4,
+      key: id, depth: depth, label: label,
+      has_children: has_children, expanded: expanded, selected: selected,
+      select_action: select_layer, toggle_action: toggle_layer,
+      where: row.priority >= 3
+    )
+  }
+}
+"#;
+    let runtime = compile("filter_tree.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    let json = serde_json::to_string(&tree).unwrap();
+    let pos = |label: &str| json.find(label).unwrap_or(usize::MAX);
+    assert!(
+        pos("Alpha") < pos("alpha-one"),
+        "parent before children: {json}"
+    );
+    assert!(pos("alpha-one") < pos("alpha-two"));
+    assert!(pos("alpha-two") < pos("Beta"));
+    assert!(
+        !json.contains("alpha-three"),
+        "non-matching child dropped: {json}"
+    );
+    assert!(!json.contains("Gamma"), "non-matching root dropped: {json}");
+}
+
+#[test]
+fn tree_sort_by_orders_sibling_groups_without_breaking_preorder() {
+    let source = r#"
+app SortTree {
+  window { title: "Tree" size: 720, 560 min_size: 480, 360 }
+  record LayerRow { id: Int; label: String; depth: Int; has_children: Bool; expanded: Bool; selected: Bool; priority: Int; }
+  bind visible_layers: List<LayerRow> = [
+    { id: 1, label: "Alpha", depth: 0, has_children: true, expanded: true, selected: false, priority: 1 },
+    { id: 2, label: "alpha-one", depth: 1, has_children: false, expanded: false, selected: false, priority: 5 },
+    { id: 3, label: "alpha-two", depth: 1, has_children: false, expanded: false, selected: false, priority: 3 },
+    { id: 4, label: "alpha-three", depth: 1, has_children: false, expanded: false, selected: false, priority: 2 },
+    { id: 5, label: "Beta", depth: 0, has_children: false, expanded: false, selected: false, priority: 9 },
+    { id: 6, label: "Gamma", depth: 0, has_children: false, expanded: false, selected: false, priority: 2 }
+  ];
+  action select_layer;
+  action toggle_layer;
+  view {
+    Tree(
+      visible_layers,
+      height: 420, row_height: 36, overscan: 4,
+      key: id, depth: depth, label: label,
+      has_children: has_children, expanded: expanded, selected: selected,
+      select_action: select_layer, toggle_action: toggle_layer,
+      sort_by: priority, sort_order: {order}
+    )
+  }
+}
+"#;
+    let descending = source.replace("{order}", "descending");
+    let ascending = source.replace("{order}", "ascending");
+
+    let runtime = compile("sort_tree_desc.ame", &descending).expect("compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    let json = serde_json::to_string(&tree).unwrap();
+    // Roots sorted desc: Beta (9), Gamma (2), Alpha (1). Alpha's children
+    // stay under it, also sorted desc.
+    let pos = |label: &str| json.find(label).unwrap_or(usize::MAX);
+    for pair in [
+        ("Beta", "Gamma"),
+        ("Gamma", "Alpha"),
+        ("Alpha", "alpha-one"),
+        ("alpha-one", "alpha-two"),
+        ("alpha-two", "alpha-three"),
+    ] {
+        assert!(
+            pos(pair.0) < pos(pair.1),
+            "descending order failed for {:?}: {json}",
+            pair
+        );
+    }
+
+    let runtime = compile("sort_tree_asc.ame", &ascending).expect("compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    let json = serde_json::to_string(&tree).unwrap();
+    // Roots sorted asc: Alpha (1), Gamma (2), Beta (9). Children asc.
+    let pos = |label: &str| json.find(label).unwrap_or(usize::MAX);
+    for pair in [
+        ("Alpha", "alpha-three"),
+        ("alpha-three", "alpha-two"),
+        ("alpha-two", "alpha-one"),
+        ("alpha-one", "Gamma"),
+        ("Gamma", "Beta"),
+    ] {
+        assert!(
+            pos(pair.0) < pos(pair.1),
+            "ascending order failed for {:?}: {json}",
+            pair
+        );
+    }
+}
+
+#[test]
+fn tree_collapsed_parent_hides_sorted_and_filtered_children() {
+    let source = r#"
+app CollapseTree {
+  window { title: "Tree" size: 720, 560 min_size: 480, 360 }
+  record LayerRow { id: Int; label: String; depth: Int; has_children: Bool; expanded: Bool; selected: Bool; priority: Int; }
+  bind visible_layers: List<LayerRow> = [
+    { id: 1, label: "Alpha", depth: 0, has_children: true, expanded: false, selected: false, priority: 1 },
+    { id: 2, label: "alpha-one", depth: 1, has_children: false, expanded: false, selected: false, priority: 5 },
+    { id: 3, label: "alpha-two", depth: 1, has_children: false, expanded: false, selected: false, priority: 3 },
+    { id: 5, label: "Beta", depth: 0, has_children: false, expanded: false, selected: false, priority: 9 }
+  ];
+  action select_layer;
+  action toggle_layer;
+  view {
+    Tree(
+      visible_layers,
+      height: 420, row_height: 36, overscan: 4,
+      key: id, depth: depth, label: label,
+      has_children: has_children, expanded: expanded, selected: selected,
+      select_action: select_layer, toggle_action: toggle_layer,
+      where: row.priority >= 3, sort_by: priority, sort_order: descending
+    )
+  }
+}
+"#;
+    let runtime = compile("collapse_tree.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    let json = serde_json::to_string(&tree).unwrap();
+    assert!(json.contains("Beta"));
+    assert!(json.contains("Alpha"));
+    assert!(
+        !json.contains("alpha-one"),
+        "collapsed parent hides children"
+    );
+    assert!(
+        !json.contains("alpha-two"),
+        "collapsed parent hides children"
+    );
+}
+
+#[test]
+fn tree_where_reads_external_binding_and_invalidates_on_change() {
+    let source = r#"
+app ReactiveFilterTree {
+  window { title: "Tree" size: 720, 560 min_size: 480, 360 }
+  record LayerRow { id: Int; label: String; depth: Int; has_children: Bool; expanded: Bool; selected: Bool; priority: Int; }
+  bind min_priority: Int = 3;
+  bind visible_layers: List<LayerRow> = [
+    { id: 1, label: "Alpha", depth: 0, has_children: true, expanded: true, selected: false, priority: 1 },
+    { id: 2, label: "alpha-one", depth: 1, has_children: false, expanded: false, selected: false, priority: 5 },
+    { id: 3, label: "alpha-two", depth: 1, has_children: false, expanded: false, selected: false, priority: 3 },
+    { id: 4, label: "alpha-three", depth: 1, has_children: false, expanded: false, selected: false, priority: 2 },
+    { id: 5, label: "Beta", depth: 0, has_children: false, expanded: false, selected: false, priority: 9 }
+  ];
+  action select_layer;
+  action toggle_layer;
+  view {
+    Tree(
+      visible_layers,
+      height: 420, row_height: 36, overscan: 4,
+      key: id, depth: depth, label: label,
+      has_children: has_children, expanded: expanded, selected: selected,
+      select_action: select_layer, toggle_action: toggle_layer,
+      where: row.priority >= min_priority
+    )
+  }
+}
+"#;
+    let mut runtime = compile("reactive_filter_tree.ame", source).expect("compiles");
+    let first = runtime.view_tree().expect("tree lowers");
+    let json = serde_json::to_string(&first).unwrap();
+    assert!(json.contains("alpha-one") && json.contains("alpha-two"));
+    runtime
+        .set_binding("min_priority", Value::Int(6))
+        .expect("min_priority accepts Int");
+    let second = runtime.view_tree().expect("tree rebuilds");
+    let json = serde_json::to_string(&second).unwrap();
+    assert!(
+        !json.contains("alpha-one"),
+        "binding-driven filter re-applied"
+    );
+    assert!(
+        !json.contains("alpha-two"),
+        "binding-driven filter re-applied"
+    );
+    assert!(
+        !json.contains("Alpha"),
+        "Alpha has no kept descendants at min=6"
+    );
+    assert!(json.contains("Beta"));
+}
+
+#[test]
+fn tree_where_rejects_non_bool_condition() {
+    let source = r#"
+app NonBoolTree {
+  window { title: "Tree" size: 720, 560 min_size: 480, 360 }
+  record LayerRow { id: Int; label: String; depth: Int; has_children: Bool; expanded: Bool; selected: Bool; priority: Int; }
+  bind visible_layers: List<LayerRow> = [
+    { id: 1, label: "Alpha", depth: 0, has_children: false, expanded: false, selected: false, priority: 1 },
+    { id: 2, label: "Beta", depth: 0, has_children: false, expanded: false, selected: false, priority: 2 }
+  ];
+  action select_layer;
+  action toggle_layer;
+  view {
+    Tree(
+      visible_layers,
+      height: 420, row_height: 36, overscan: 4,
+      key: id, depth: depth, label: label,
+      has_children: has_children, expanded: expanded, selected: selected,
+      select_action: select_layer, toggle_action: toggle_layer,
+      where: row.priority
+    )
+  }
+}
+"#;
+    let runtime = compile("non_bool_tree.ame", source).expect("compiles");
+    let error = runtime.view_tree().expect_err("Int filter must fail");
+    assert!(
+        error.to_string().contains("Bool"),
+        "unexpected diagnostic: {error}"
+    );
+}
+
+#[test]
+fn tree_sort_by_missing_field_reports_a_lowering_diagnostic() {
+    let source = r#"
+app MissingSortFieldTree {
+  window { title: "Tree" size: 720, 560 min_size: 480, 360 }
+  record LayerRow { id: Int; label: String; depth: Int; has_children: Bool; expanded: Bool; selected: Bool; priority: Int; }
+  bind visible_layers: List<LayerRow> = [
+    { id: 1, label: "Alpha", depth: 0, has_children: false, expanded: false, selected: false, priority: 1 },
+    { id: 2, label: "Beta", depth: 0, has_children: false, expanded: false, selected: false, priority: 2 }
+  ];
+  action select_layer;
+  action toggle_layer;
+  view {
+    Tree(
+      visible_layers,
+      height: 420, row_height: 36, overscan: 4,
+      key: id, depth: depth, label: label,
+      has_children: has_children, expanded: expanded, selected: selected,
+      select_action: select_layer, toggle_action: toggle_layer,
+      sort_by: no_such_field
+    )
+  }
+}
+"#;
+    let runtime = compile("missing_sort_field_tree.ame", source).expect("compiles");
+    let error = runtime
+        .view_tree()
+        .expect_err("missing sort field must fail");
+    assert!(
+        error.to_string().contains("no_such_field"),
+        "unexpected diagnostic: {error}"
+    );
+}
+
+#[test]
+fn tree_parser_rejects_unknown_sort_order() {
+    let source = r#"
+app BadSortOrderTree {
+  window { title: "Tree" size: 720, 560 min_size: 480, 360 }
+  record LayerRow { id: Int; label: String; depth: Int; has_children: Bool; expanded: Bool; selected: Bool; priority: Int; }
+  bind visible_layers: List<LayerRow> = [];
+  action select_layer;
+  action toggle_layer;
+  view {
+    Tree(
+      visible_layers,
+      height: 420, row_height: 36, overscan: 4,
+      key: id, depth: depth, label: label,
+      has_children: has_children, expanded: expanded, selected: selected,
+      select_action: select_layer, toggle_action: toggle_layer,
+      sort_order: sideways
+    )
+  }
+}
+"#;
+    let error =
+        compile("bad_sort_order_tree.ame", source).expect_err("invalid sort_order must fail");
+    assert!(
+        error.to_string().contains("sort_order"),
+        "unexpected diagnostic: {error}"
+    );
+}
+
+#[test]
 fn horizontal_virtual_list_scale_shows_only_visible_plus_overscan() {
     let source = r#"
 app BigMarkers {

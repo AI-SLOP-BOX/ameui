@@ -2023,3 +2023,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - `Widget::If` 以外の遅延 lowering（`Responsive` の narrow 枝など）は従来どおり wide 枝のみ・両枝不採用の設計を別途検討。
   - `view_binding_dependencies` に inactive 枝の読みが現れないため、**host が inactive 画面の binding を更新しても現行ツリーは rebuild されない**（従来は rebuild が走った）。これは仕様どおり（読みが無いので再構築の意味がない）だが、host が副作用としての rebuild を期待していた場合の挙動変化ではある。
   - view! マクロ経路（Rust 宣言的 `View::If`）は両枝を eager に構築したまま（REQ-379 の対象は `.ame` DSL lowering）。
+
+## 2026-11-18 追加：Tree — `where:` / `sort_by:` / `sort_order:` (REQ-303 residual)
+
+- ✅ **`.ame` `Tree(...)` に `where:` / `sort_by:` / `sort_order:` を実装**。Filter は ForEach と同一の `evaluate` 経路で、レコードは `row` という暗黙スコープで束縛（`where: row.priority >= min_priority` のように外側 binding も参照可能）。ancestors-retention: マッチ行の祖先も保持し、surviving 親が filtered children を連れていく（unmatched な sibling/子孫は drop）。`sort_by:` は **sibling グループ単位の安定ソート**（Int/Float/Bool/String の scalar）で、子は常にソート済み親の後ろに来るため depth/collapse の意味論が保存される。`sort_order:` は `ascending`（既定）/`descending`。
+- ✅ Tree 可視性キャッシュを `foreach_selection_cache` と同じ `(Vec<(String, u64)>, …)` 形へ変更し、`where` 式の**外部 binding reads が世代で無効化される**ようにした（例: `min_priority` の set_binding で正しく再 filter されることをテストで pin）。テスト: `tree_where_keeps_ancestors_of_matching_rows_and_drops_non_matching`、`tree_sort_by_orders_sibling_groups_without_breaking_preorder`（asc/desc）、`tree_collapsed_parent_hides_sorted_and_filtered_children`、`tree_where_reads_external_binding_and_invalidates_on_change`、`tree_where_rejects_non_bool_condition`、`tree_sort_by_missing_field_reports_a_lowering_diagnostic`、`tree_parser_rejects_unknown_sort_order`。
+- ✅ ドキュメント: `docs/ame-language.md` grammar + Tree 節、`examples/tree_sort_filter.ame`（`amec check` / `amec measure` green、examples freeze gate 通過）、examples index に登録。
+- 正直なスコープ:
+  - `sort_by:` は **flat record の scalar path のみ**。子をまたぐ sort key や、stable 順以外の tie-break は未対応（matches ForEach）。
+  - 折り畳み行の hidden な子孫は sort の対象に含まれたまま（展開時に正しい順序で現れる）。ソートは visible 判定より前に走る。
+  - Table の fold+sort/filter 併用禁止ポリシーとは別問題；Tree は hierarchy が必須なので sort は sibling 単位に限定している。
+  - BiDi/RTL は依然として未実装（`docs/ame-language.md` に明記）。

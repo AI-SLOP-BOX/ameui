@@ -588,6 +588,9 @@ pub(crate) enum Widget {
         selected_field: String,
         select_action: String,
         toggle_action: String,
+        filter: Option<Expr>,
+        sort_by: Option<String>,
+        sort_descending: bool,
     },
     Table {
         collection: String,

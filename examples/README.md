@@ -197,6 +197,7 @@ exercised by `cargo test --examples`.
 - `drag_value_and_horizontal_scroll_overflow_repro.ame` — DragValueAndHorizontalScrollOverflowRepro
 - `lazy_if_lowering.ame` — REQ-379 repro: hidden `If` branches are never lowered
 - `surface_hover_static_repro.ame` — SurfaceHoverStaticRepro
+- `tree_sort_filter.ame` — REQ-303/Tree `where:` (ancestors kept) + sibling `sort_by:`/`sort_order:`
 
 ## Selection & search
 

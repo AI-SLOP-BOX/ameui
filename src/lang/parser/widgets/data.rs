@@ -205,16 +205,38 @@ impl Parser {
             "Tree" => {
                 self.expect_symbol('(')?;
                 let collection = self.take_ident("tree row collection")?;
+                // Make the implicit `row` scope visible to the `where:`
+                // expression while the options are parsed, mirroring the
+                // ForEach item scope. Restored before this block returns.
+                let previous_visible_types = self.visible_types.clone();
+                if let Some(record_name) = self.collection_records.get(&collection).cloned()
+                    && let Some(row_fields) = self.record_fields.get(&record_name).cloned()
+                {
+                    self.visible_types
+                        .insert("row".to_owned(), AmeType::ListRecord);
+                    for (field, ty) in row_fields {
+                        self.visible_types.insert(format!("row.{field}"), ty);
+                        insert_record_path_types(
+                            &format!("row.{field}"),
+                            ty,
+                            &self.record_fields,
+                            &mut self.visible_types,
+                        );
+                    }
+                }
                 let mut fields = HashMap::new();
                 let mut actions = HashMap::new();
                 let mut option_names = HashSet::new();
                 let mut height = 360;
                 let mut row_height = 28;
                 let mut overscan = 3;
+                let mut filter: Option<Expr> = None;
+                let mut sort_by: Option<String> = None;
+                let mut sort_descending = false;
                 while self.at_symbol(',') {
                     self.advance();
                     let (option_line, option_column) = self.location();
-                    let option = self.take_ident("Tree field or action option")?;
+                    let option = self.take_ident("Tree field, action, or clause option")?;
                     if !option_names.insert(option.clone()) {
                         return Err(self.error_at(
                             option_line,
@@ -231,6 +253,42 @@ impl Parser {
                             _ => &mut overscan,
                         };
                         *target = value;
+                        continue;
+                    }
+                    if option == "where" {
+                        if filter.is_some() {
+                            return Err(self.error_at(
+                                option_line,
+                                option_column,
+                                "duplicate Tree option `where`".to_owned(),
+                            ));
+                        }
+                        filter = Some(self.parse_expression()?);
+                        continue;
+                    }
+                    if option == "sort_by" {
+                        if sort_by.is_some() {
+                            return Err(self.error_at(
+                                option_line,
+                                option_column,
+                                "duplicate Tree option `sort_by`".to_owned(),
+                            ));
+                        }
+                        sort_by = Some(self.take_path("sort field")?);
+                        continue;
+                    }
+                    if option == "sort_order" {
+                        sort_descending = match self.take_ident("sort order")?.as_str() {
+                            "ascending" => false,
+                            "descending" => true,
+                            other => {
+                                return Err(self.error_at(
+                                    option_line,
+                                    option_column,
+                                    format!("sort_order must be `ascending` or `descending`, got `{other}`"),
+                                ));
+                            }
+                        };
                         continue;
                     }
                     let is_action = matches!(option.as_str(), "select_action" | "toggle_action");
@@ -268,7 +326,7 @@ impl Parser {
                         .cloned()
                         .ok_or_else(|| self.error_here(format!("Tree requires `{key}: ...`")))
                 };
-                Ok(Widget::Tree {
+                let tree = Widget::Tree {
                     collection,
                     height,
                     row_height,
@@ -282,7 +340,12 @@ impl Parser {
                     selected_field: required(&fields, "selected")?,
                     select_action: required(&actions, "select_action")?,
                     toggle_action: required(&actions, "toggle_action")?,
-                })
+                    filter,
+                    sort_by,
+                    sort_descending,
+                };
+                self.visible_types = previous_visible_types;
+                Ok(tree)
             }
             "Table" => {
                 self.expect_symbol('(')?;

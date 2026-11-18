@@ -246,6 +246,9 @@ tree          = "Tree" "(" identifier "," tree-option {"," tree-option} ")"
 tree-option   = ("key" | "depth" | "label" | "has_children" | "expanded" | "selected"
                 | "select_action" | "toggle_action") ":" identifier
               | ("height" | "row_height" | "overscan") ":" integer
+              | "where" ":" expression
+              | "sort_by" ":" path          // scalar record field
+              | "sort_order" ":" ("ascending" | "descending")
 table         = "Table" "(" identifier "," table-option {"," table-option} ")"
                 "{" table-column+ "}"
 table-option  = "key" ":" identifier | ("height" | "row_height" | "overscan") ":" integer
@@ -979,6 +982,17 @@ can opt into key bindings through `App::on_shortcut`.
   current selection anchor. When movement reaches the edge of the currently
   materialized virtual rows, the viewport reveals the adjacent row and replays
   the pending navigation after that row has been built.
+  Optional `where:`, `sort_by:` and `sort_order:` clauses apply the same
+  filter/ordering contract as `ForEach`, adapted to the hierarchy.
+  `where:` keeps rows matching the predicate *and their ancestors*, so a
+  surviving parent carries its filtered children (the row record is bound as
+  `row` in the predicate; unmatched descendants of kept rows are dropped).
+  `sort_by:` stably reorders sibling groups by a scalar field (Int, Float,
+  Bool, String); children always follow their sorted parent, so the depth
+  interpretation the collapse pass relies on is preserved. `sort_order`
+  defaults to `ascending`. Sorting and filtering run before row virtualization,
+  and the `where:` expression's external binding reads participate in the
+  runtime's build-cache invalidation.
   With a tree row focused, Right expands a collapsed parent and Left collapses
   an expanded parent by invoking its existing `toggle_action` with that row key.
   Optional `height`,

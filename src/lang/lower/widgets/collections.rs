@@ -21,6 +21,9 @@ pub(super) fn lower_collections(
             selected_field,
             select_action,
             toggle_action,
+            filter,
+            sort_by,
+            sort_descending,
             ..
         } => {
             let Some(Value::List(items)) = states.get(collection) else {
@@ -36,6 +39,9 @@ pub(super) fn lower_collections(
                 has_children_field,
                 expanded_field,
                 selected_field,
+                filter.as_ref(),
+                sort_by.as_deref(),
+                *sort_descending,
             )?;
             let total_count = visible_items.len();
             let initial_count = ((*height as usize).div_ceil(*row_height as usize))

@@ -82,17 +82,28 @@ pub(crate) trait StateLookup {
         has_children_field: &str,
         expanded_field: &str,
         selected_field: &str,
+        filter: Option<&Expr>,
+        sort_by: Option<&str>,
+        sort_descending: bool,
     ) -> Result<Arc<[usize]>, String> {
-        compute_tree_visible_indices(
-            items,
-            key_field,
-            depth_field,
-            label_field,
-            has_children_field,
-            expanded_field,
-            selected_field,
-        )
-        .map(Arc::<[usize]>::from)
+        if filter.is_none() {
+            let empty: HashMap<String, Value> = HashMap::new();
+            return compute_tree_visible_indices(
+                &empty,
+                items,
+                key_field,
+                depth_field,
+                label_field,
+                has_children_field,
+                expanded_field,
+                selected_field,
+                None,
+                sort_by,
+                sort_descending,
+            )
+            .map(Arc::<[usize]>::from);
+        }
+        Err("tree `where` requires a states-aware lookup implementation".to_owned())
     }
 }
 
@@ -281,19 +292,33 @@ impl StateLookup for RuntimeLookup<'_> {
         has_children_field: &str,
         expanded_field: &str,
         selected_field: &str,
+        filter: Option<&Expr>,
+        sort_by: Option<&str>,
+        sort_descending: bool,
     ) -> Result<Arc<[usize]>, String> {
-        let generation = self
-            .binding_generations
-            .get(collection)
-            .copied()
-            .unwrap_or_default();
+        let dependency_generations = |names: BTreeSet<String>| {
+            names
+                .into_iter()
+                .map(|name| {
+                    let generation = self
+                        .binding_generations
+                        .get(&name)
+                        .copied()
+                        .unwrap_or_default();
+                    (name, generation)
+                })
+                .collect::<Vec<_>>()
+        };
+        let generations =
+            dependency_generations(tree_visibility_dependencies(collection, filter, "row"));
         let mut cache = self.tree_visibility_cache.borrow_mut();
-        if let Some((cached_generation, cached_result)) = cache.get(source_id)
-            && *cached_generation == generation
+        if let Some((cached_generations, cached_result)) = cache.get(source_id)
+            && *cached_generations == generations
         {
             return cached_result.clone();
         }
         let result = compute_tree_visible_indices(
+            self,
             items,
             key_field,
             depth_field,
@@ -301,9 +326,12 @@ impl StateLookup for RuntimeLookup<'_> {
             has_children_field,
             expanded_field,
             selected_field,
+            filter,
+            sort_by,
+            sort_descending,
         )
         .map(Arc::<[usize]>::from);
-        cache.insert(source_id.to_owned(), (generation, result.clone()));
+        cache.insert(source_id.to_owned(), (generations, result.clone()));
         result
     }
 }
@@ -354,7 +382,26 @@ pub(crate) fn collect_expression_variables(expression: &Expr, output: &mut BTree
     }
 }
 
+pub(crate) fn tree_visibility_dependencies(
+    collection: &str,
+    filter: Option<&Expr>,
+    item_name: &str,
+) -> BTreeSet<String> {
+    foreach_selection_dependencies(ForEachSelectionSpec {
+        source_id: "",
+        collection,
+        item_name,
+        key_field: "",
+        filter,
+        sort_by: None,
+        sort_descending: false,
+        validate_keys: false,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn compute_tree_visible_indices(
+    states: &dyn StateLookup,
     items: &[Value],
     key_field: &str,
     depth_field: &str,
@@ -362,6 +409,9 @@ pub(crate) fn compute_tree_visible_indices(
     has_children_field: &str,
     expanded_field: &str,
     selected_field: &str,
+    filter: Option<&Expr>,
+    sort_by: Option<&str>,
+    sort_descending: bool,
 ) -> Result<Vec<usize>, String> {
     const MAX_TREE_ROWS: usize = 1_000_000;
     if items.len() > MAX_TREE_ROWS {
@@ -370,10 +420,29 @@ pub(crate) fn compute_tree_visible_indices(
             MAX_TREE_ROWS
         ));
     }
-    let mut visible = Vec::with_capacity(items.len().min(4096));
+    let depth_of = |item: &Value| -> Result<usize, String> {
+        let Value::Record(fields) = item else {
+            return Err("Tree source contains a non-record item".to_owned());
+        };
+        let Value::Int(depth) = fields
+            .get(depth_field)
+            .ok_or_else(|| format!("Tree row is missing depth field `{depth_field}`"))?
+        else {
+            return Err(format!("Tree depth field `{depth_field}` must be Int"));
+        };
+        if !(0..=64).contains(depth) {
+            return Err("Tree row depth must be between 0 and 64".to_owned());
+        }
+        Ok(*depth as usize)
+    };
+    // Pass 1 — validate every row and remember the structural fields the
+    // later passes need; every declared field is checked regardless of the
+    // filter so bad records fail the build exactly as before.
+    let mut depths = Vec::with_capacity(items.len());
+    let mut expanded_flags = Vec::with_capacity(items.len());
+    let mut has_children_flags = Vec::with_capacity(items.len());
     let mut seen_keys = HashSet::with_capacity(items.len());
-    let mut collapsed_depth: Option<usize> = None;
-    for (index, item) in items.iter().enumerate() {
+    for item in items.iter() {
         let Value::Record(fields) = item else {
             return Err("Tree source contains a non-record item".to_owned());
         };
@@ -388,20 +457,7 @@ pub(crate) fn compute_tree_visible_indices(
         if !seen_keys.insert(key.clone()) {
             return Err(format!("Tree contains duplicate key `{key:?}`"));
         }
-        let Value::Int(depth) = fields
-            .get(depth_field)
-            .ok_or_else(|| format!("Tree row is missing depth field `{depth_field}`"))?
-        else {
-            return Err(format!("Tree depth field `{depth_field}` must be Int"));
-        };
-        if !(0..=64).contains(depth) {
-            return Err("Tree row depth must be between 0 and 64".to_owned());
-        }
-        let depth = *depth as usize;
-        if collapsed_depth.is_some_and(|collapsed| depth > collapsed) {
-            continue;
-        }
-        collapsed_depth = None;
+        depths.push(depth_of(item)?);
 
         let Value::String(label) = fields
             .get(label_field)
@@ -421,13 +477,153 @@ pub(crate) fn compute_tree_visible_indices(
         };
         let has_children = read_bool(has_children_field)?;
         let expanded = read_bool(expanded_field)?;
+        has_children_flags.push(has_children);
+        expanded_flags.push(expanded);
         let _selected = read_bool(selected_field)?;
-        if has_children && !expanded {
+    }
+    // Pass 2 — filter. A row survives when it matches the predicate or when
+    // a descendant of it does, so surviving parents carry their filtered
+    // children with them (preorder structure is preserved).
+    let mut keep = vec![false; items.len()];
+    if let Some(filter) = filter {
+        for (index, item) in items.iter().enumerate() {
+            let row_states = RecordScope::new(states, "row", item);
+            match evaluate(filter, &row_states)? {
+                Value::Bool(value) => keep[index] = value,
+                _ => {
+                    return Err("Tree where condition must evaluate to Bool".to_owned());
+                }
+            }
+        }
+        let mut stack: Vec<usize> = Vec::new();
+        for index in (0..items.len()).rev() {
+            while let Some(&top) = stack.last() {
+                if depths[top] <= depths[index] {
+                    stack.pop();
+                } else {
+                    break;
+                }
+            }
+            if keep[index] || !stack.is_empty() {
+                keep[index] = true;
+                stack.push(index);
+            }
+        }
+    } else {
+        keep.fill(true);
+    }
+    let kept: Vec<usize> = (0..items.len()).filter(|&index| keep[index]).collect();
+    // Pass 3 — sort siblings. Children always follow their (sorted) parent,
+    // so the preorder shape — and the depth interpretation the visibility
+    // pass relies on — is preserved.
+    let order = match sort_by {
+        Some(sort_field) => {
+            sort_tree_siblings(items, &kept, &depth_of, sort_field, sort_descending)?
+        }
+        None => kept,
+    };
+    // Pass 4 — visibility: hide everything under a collapsed parent.
+    let mut visible = Vec::with_capacity(order.len().min(4096));
+    let mut collapsed_depth: Option<usize> = None;
+    for index in order {
+        let depth = depths[index];
+        if collapsed_depth.is_some_and(|collapsed| depth > collapsed) {
+            continue;
+        }
+        collapsed_depth = None;
+        if has_children_flags[index] && !expanded_flags[index] {
             collapsed_depth = Some(depth);
         }
         visible.push(index);
     }
     Ok(visible)
+}
+
+/// Stable sibling-group sort: splits a preorder slice of row indices into
+/// maximal sibling groups (a row and the deeper rows that follow it),
+/// sorts each group by `sort_field`, and recurses into the children.
+fn sort_tree_siblings(
+    items: &[Value],
+    rows: &[usize],
+    depth_of: &dyn Fn(&Value) -> Result<usize, String>,
+    sort_field: &str,
+    sort_descending: bool,
+) -> Result<Vec<usize>, String> {
+    if rows.len() <= 1 {
+        return Ok(rows.to_vec());
+    }
+    let depth = |position: usize| -> Result<usize, String> { depth_of(&items[rows[position]]) };
+    let min_depth = rows
+        .iter()
+        .map(|&row| depth_of(&items[row]))
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .min()
+        .unwrap_or(0);
+    // Split the slice into sibling groups at the shallowest depth.
+    let mut groups: Vec<(usize, usize)> = Vec::new();
+    let mut i = 0;
+    while i < rows.len() {
+        if depth(i)? == min_depth {
+            let mut j = i + 1;
+            while j < rows.len() && depth(j)? > min_depth {
+                j += 1;
+            }
+            groups.push((i, j));
+            i = j;
+        } else {
+            // Defensive: a shallower-than-min row cannot occur after the
+            // min computation; treat it as a singleton group.
+            groups.push((i, i + 1));
+            i += 1;
+        }
+    }
+    // Sort sibling groups stably by the requested scalar key.
+    let key_of = |position: usize| -> Result<&Value, String> {
+        let Value::Record(fields) = &items[rows[position]] else {
+            return Err("Tree source contains a non-record item".to_owned());
+        };
+        let key = fields
+            .get(sort_field)
+            .ok_or_else(|| format!("Tree sort field `{sort_field}` is missing from an item"))?;
+        if !matches!(
+            key,
+            Value::Int(_) | Value::Float(_) | Value::Bool(_) | Value::String(_)
+        ) {
+            return Err(format!("Tree sort field `{sort_field}` must be scalar"));
+        }
+        Ok(key)
+    };
+    let mut keyed: Vec<((usize, usize), &Value)> = Vec::with_capacity(groups.len());
+    for &(start, end) in &groups {
+        keyed.push(((start, end), key_of(start)?));
+    }
+    keyed.sort_by(|(_, left), (_, right)| {
+        let order = match (left, right) {
+            (Value::Int(left), Value::Int(right)) => left.cmp(right),
+            (Value::Float(left), Value::Float(right)) => left.total_cmp(right),
+            (Value::Bool(left), Value::Bool(right)) => left.cmp(right),
+            (Value::String(left), Value::String(right)) => left.cmp(right),
+            _ => std::cmp::Ordering::Equal,
+        };
+        if sort_descending {
+            order.reverse()
+        } else {
+            order
+        }
+    });
+    let mut out = Vec::with_capacity(rows.len());
+    for ((start, end), _) in keyed {
+        out.push(rows[start]);
+        out.extend(sort_tree_siblings(
+            items,
+            &rows[start + 1..end],
+            depth_of,
+            sort_field,
+            sort_descending,
+        )?);
+    }
+    Ok(out)
 }
 
 pub(crate) fn compute_foreach_selection(
@@ -888,6 +1084,9 @@ impl StateLookup for ScopedState<'_, '_> {
         has_children_field: &str,
         expanded_field: &str,
         selected_field: &str,
+        filter: Option<&Expr>,
+        sort_by: Option<&str>,
+        sort_descending: bool,
     ) -> Result<Arc<[usize]>, String> {
         self.parent.tree_visible_indices(
             source_id,
@@ -899,6 +1098,9 @@ impl StateLookup for ScopedState<'_, '_> {
             has_children_field,
             expanded_field,
             selected_field,
+            filter,
+            sort_by,
+            sort_descending,
         )
     }
 }
@@ -981,6 +1183,9 @@ impl<S: StateLookup + ?Sized> StateLookup for RecordScope<'_, S> {
         has_children_field: &str,
         expanded_field: &str,
         selected_field: &str,
+        filter: Option<&Expr>,
+        sort_by: Option<&str>,
+        sort_descending: bool,
     ) -> Result<Arc<[usize]>, String> {
         self.parent.tree_visible_indices(
             source_id,
@@ -992,6 +1197,9 @@ impl<S: StateLookup + ?Sized> StateLookup for RecordScope<'_, S> {
             has_children_field,
             expanded_field,
             selected_field,
+            filter,
+            sort_by,
+            sort_descending,
         )
     }
 }
