@@ -2061,5 +2061,5 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ エラーメッセージが両使用サイトのウィジェット名を出すようになった:
   `host action \`notify\` is used with incompatible value types String (via TextField) and Bool (via Checkbox); separate the action per control kind, or collapse payloads to one type`
 - 23 の call sites に対応ウィジェットのコンテスト literal を付与（Tree/Table/TextField/TextArea/Checkbox/Switch/Rating/Select/Tabs/…）。
-- テスト: `lang::tests::host_action_payload_conflict_names_both_widgets`（両ウィジェット名 + 両型名を含む診断を pin）。Linux CI 確認予定。
+- ✅ Linux CI green: push `c128f54`（18:50–18:52 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
 - 正直なスコープ: ウィジェットごとの双方向方向 payload の静的拒否（String を Checkbox に渡す等）は変わらず有効。エラー時の行/列は引き続き `1,1`（validation の診断はメッセージベースで、site の行コラムは収集していない）— 将来的に `binding_spans` 相当の action-site spans を集めれば行番号付きにできる。
