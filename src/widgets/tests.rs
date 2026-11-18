@@ -6379,13 +6379,12 @@ fn mixed_bidi_arrow_left_moves_in_visual_glyph_order() {
 }
 
 #[test]
-fn mixed_bidi_arrow_right_from_logical_start_lands_on_first_rtl_glyph() {
+fn mixed_bidi_leading_ltr_prefix_moves_logically() {
     // REQ-055: from the caret at the very start of "abc אבג xyz" (visual
     // left edge), ArrowRight steps one visual edge forward, landing inside
-    // the leading LTR run rather than at logical index 1 vs visual: for
-    // pure LTR it's a plain boundary step; this test pins the LTR baseline
-    // of the same mixed buffer so regressions in the visual path are
-    // caught on the simple direction first.
+    // the leading LTR run; for pure LTR it's a plain boundary step. This
+    // test pins the LTR baseline of the same mixed buffer so regressions in
+    // the visual path are caught on the simple direction first.
     let value = "abc אבג xyz";
     let mut renderer = WidgetRenderer::new();
     let context = StateContext::default();
