@@ -2266,3 +2266,8 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - **selection の paint パスのピクセル検証はできていない**: このホストの `drag_select_text` 経由の pixel テストで selection-colored pixels を数える方式を試したが、`theme.selection`（alpha 78）の composite が `[192,213,208]` 相当で、テストが期待した raw channel とも一致せず、意に反して `0` が返った。スキャンライン上の selection 出現有無さえ確認しきれておらず、これは harness の selection-in paint 経路の検証失敗として保留にした（描画コード自体は compile green + unit span green であり、paint 到達時に layout spans を使って描くことは確認できているが、**pixel での照合は行っていない**）。
   - harness の `drag_select_text` は select_to_point しか呼ばず（begin_selection 相当を返さない）、pointer up 後に selection survive するかを、この環境では確認できていない。ピクセル pin をやるには harness に selection 観測 API（pub fn selection_range(id) 等）を足す必要があり、本タスクでは過剰改変と判断して保留。
 - Linux CI 確認予定（push 後にログ）。
+
+## 2026-11-19 追加：BiDi single-line selection spans CI green
+
+- ✅ Linux CI green: push `9556cb7`（02:19–02:23 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（627 lib）。Mac local builds remain unrun; verification via `~/work/ameui-verify` + CI.
+- 注意: コミット`9556cb7`の push はクライアント側がタイムアウトしたが、remote は無事に merge 済み（履歴以上タイムアウト [01:47] might have completed server-side）。以後 fetch/remote-state でも `linux/main` を正とする。
