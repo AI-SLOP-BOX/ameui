@@ -1984,3 +1984,11 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ `examples/palette_shortcut.ame` now exercises preview text; `docs/ame-language.md` documents the preview row alongside the existing palette contract.
 - Tests: `command_palette_preview_text_follows_selected_row_hint` (non-empty hint → preview; empty hint → no preview; out-of-range selection does not panic; blank-only hint trimmed to None).
 - Linux CI green for this commit (`cargo test --examples passed`, `UNIT TEST OK`).
+
+## 2026-11-18 追加：Command Palette — action-result preview row (実装済)
+
+- ✅ The highlighted row's `hint` is now painted in a dedicated bottom preview strip (`PALETTE_PREVIEW_ROW_HEIGHT`, 26px) when present. Row hints stay terse (⌘S/B/Ctrl+G); the preview carries prose (`Stage every change and record it`). No wire changes — preview text rides the existing `hint` field (the user's directive: "hint 欄に詳細説明を入れる" = keep right-aligned terse hint + painted preview strip).
+- ✅ `palette_preview_text` pure accessor + tests (`command_palette_preview_text_follows_selected_row_hint`) for empty-hint / blank-hint / out-of-range selection rules.
+- ✅ `examples/command_scope_palette.ame` exercises scope filter (`file:` / `git:`) with hint-ful commands; registered in examples index (`examples/README.md`, 182 entries).
+- Docs updated (`docs/ame-language.md`) to note the reserved preview strip alongside existing palette contract.
+- Linux CI green (`29527fe`) verified: CHECK OK / `cargo test --examples passed` / UNIT TEST OK.

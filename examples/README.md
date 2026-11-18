@@ -20,11 +20,11 @@ exercised by `cargo test --examples`.
 - `layout_motion.ame` — LayoutMotionDemo
 - `motion.ame` — Shared timing values for transitions. Easing controls the shape of a motion;
 - `motion_effects.ame` — MotionEffects
-- `motion_tokens.ame`
+- `motion_tokens.ame` — MotionTokensExample
 - `offset_motion.ame` — OffsetMotionExample
-- `proportional_layout.ame`
+- `proportional_layout.ame` — ProportionalLayout
 - `responsive_shell.ame` — Responsive shell: a workspace layout that reacts to bound state.
-- `responsive_tokens.ame`
+- `responsive_tokens.ame` — ResponsiveTokensExample
 - `scale.ame` — ScaleExample
 - `spring_physics_motion.ame` — SpringPhysicsMotion
 - `stagger.ame` — StaggerExample
@@ -34,7 +34,6 @@ exercised by `cargo test --examples`.
 
 ## Feature demos & language
 
-- `ae_home_authentic.ame` — MotionHome
 - `ame_capabilities.ame` — AmeCapabilities
 - `ame_conditions.ame` — Conditions
 - `ame_direct_bindings.ame` — DirectBindings
@@ -96,8 +95,6 @@ exercised by `cargo test --examples`.
 
 ## Forms & settings
 
-- `ae_composition_settings.ame` — MotionCompositionSettings
-- `ae_preferences.ame` — MotionPreferences
 - `form_field.ame` — FormFieldExample
 - `form_validation.ame` — FormValidation
 - `form_validation_runtime.ame` — FormValidationRuntime
@@ -183,6 +180,7 @@ exercised by `cargo test --examples`.
 ## Palette & shortcuts
 
 - `codex_command_center.ame` — Material wrappers were removed because the native renderer did not apply them.
+- `command_scope_palette.ame` — Command palette demo for the scoped prefix filter (`file: open` / `git: commit`).
 - `global_shortcuts.ame` — Global shortcuts: Primary+Z / Primary+Shift+Z trigger the runtime's
 - `palette_shortcut.ame` — PaletteShortcut
 - `shortcut_editor.ame` — ShortcutEditorExample
@@ -205,6 +203,9 @@ exercised by `cargo test --examples`.
 
 ## Studios & workspaces
 
+- `ae_composition_settings.ame` — MotionCompositionSettings
+- `ae_home_authentic.ame` — MotionHome
+- `ae_preferences.ame` — MotionPreferences
 - `after_effects_studio.ame` — AfterEffectsStudio
 - `dock_workspace.ame` — A dock-style workspace built from the primitives that exist today:
 - `photo_home.ame` — PhotoStudioHome
