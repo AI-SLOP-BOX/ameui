@@ -4082,3 +4082,96 @@ app CursorApp {
         assert!(nodes.iter().all(|node| node.bounds[3] > 0.0));
     }
 }
+
+#[test]
+fn harness_ime_round_trip_in_rtl_text_preserves_binding() {
+    let source = r#"
+app ImeRtlApp {
+  window { title: "T" size: 400, 300 min_size: 300, 200 }
+  bind arabic: String = "";
+  view {
+    Padding(12) { TextField(arabic, "arabic") }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("ime_rtl_app.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 300,
+        },
+    )
+    .expect("harness builds");
+    let nodes = harness.painted_nodes().expect("painted");
+    let field = nodes
+        .iter()
+        .find(|node| node.label.contains("arabic"))
+        .expect("text field paints its placeholder label");
+    let [x, y, w, h] = field.bounds;
+    let _ = harness.click_at(
+        f64::from(x) + f64::from(w) / 2.0,
+        f64::from(y) + f64::from(h) / 2.0,
+    );
+    let preedit = "مرحبا".to_owned();
+    let preedit_range = (0, preedit.len());
+    assert!(
+        harness
+            .ime_preedit(preedit, Some(preedit_range))
+            .unwrap_or(false),
+        "preedit is accepted on an empty RTL field"
+    );
+    assert_eq!(harness.state_json("arabic"), Some(serde_json::json!("")));
+    assert!(harness.ime_commit("مرحبا").unwrap_or(false));
+    assert_eq!(
+        harness.state_json("arabic"),
+        Some(serde_json::json!("مرحبا")),
+        "binding must carry the committed Arabic text"
+    );
+}
+
+#[test]
+fn harness_ime_round_trip_in_mixed_latin_and_rtl_text_preserves_binding() {
+    let source = r#"
+app ImeMixedApp {
+  window { title: "T" size: 400, 300 min_size: 300, 200 }
+  bind display: String = "";
+  view {
+    Padding(12) { TextField(display, "display") }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("ime_mixed_app.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 300,
+        },
+    )
+    .expect("harness builds");
+    let nodes = harness.painted_nodes().expect("painted");
+    let field = nodes
+        .iter()
+        .find(|node| node.label.contains("display"))
+        .expect("text field paints its placeholder label");
+    let [x, y, w, h] = field.bounds;
+    let _ = harness.click_at(
+        f64::from(x) + f64::from(w) / 2.0,
+        f64::from(y) + f64::from(h) / 2.0,
+    );
+    let preedit = "Name: مريم".to_owned();
+    assert!(
+        harness
+            .ime_preedit(preedit, Some((0, "Name: مريم".len())))
+            .unwrap_or(false),
+        "preedit accepted for mixed-language string"
+    );
+    assert_eq!(harness.state_json("display"), Some(serde_json::json!("")));
+    assert!(harness.ime_commit("Name: مريم").unwrap_or(false));
+    assert_eq!(
+        harness.state_json("display"),
+        Some(serde_json::json!("Name: مريم")),
+        "binding preserves the mixed-language committed string verbatim"
+    );
+}

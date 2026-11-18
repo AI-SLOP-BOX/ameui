@@ -2417,3 +2417,13 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：Dead modules CI green
 
 - ✅ Linux CI green: push `b73b611`（05:38–05:41 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。5,368+行の dead module 撤去。
+
+## 2026-11-19 追加：REQ-055/BiDi — IME round-trip RTL テキスト
+
+- ✅ **`harness_ime_round_trip_in_rtl_text_preserves_binding`** — Arabic-only preedit+commit の IME round-trip pin。
+- ✅ **`harness_ime_round_trip_in_mixed_latin_and_rtl_text_preserves_binding`** — mixed-language ("Name: مريم") round-trip pin。`"Name: مريم"` が `state.json("display")` に正確に書き戻されることを確認。
+- 検証: Linux remote `cargo test --lib harness_ime_round` — 2 passed, 全 lib 642 green。
+- 正直なスコープ:
+  - "IME round-trip verification" の完了ではなく、harness-level の IME commit 回りくどさを RTL+LTR mixed run の bindings に限って pin したもの。実機 IME (e.g. 日本語/Arabic IME driver から実キーボード入力) は環境外。
+  - RTL 段落での整列・禁則・fold/IME placement の edge は依然 pin なし。
+- Linux CI 確認予定（push 後ログ）。
