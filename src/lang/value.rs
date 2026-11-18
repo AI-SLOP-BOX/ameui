@@ -155,6 +155,25 @@ pub(crate) fn record_schema_key(id: u32) -> String {
     format!("\0{id}")
 }
 
+pub(crate) fn collect_record_paths_for(
+    prefix: &str,
+    ty: AmeType,
+    records: &HashMap<String, HashMap<String, AmeType>>,
+    output: &mut HashMap<String, AmeType>,
+) {
+    let AmeType::Record(record_id) = ty else {
+        return;
+    };
+    let Some(fields) = records.get(&record_schema_key(record_id)) else {
+        return;
+    };
+    for (field, field_type) in fields {
+        let path = format!("{prefix}.{field}");
+        output.insert(path.clone(), *field_type);
+        collect_record_paths_for(&path, *field_type, records, output);
+    }
+}
+
 impl AmeType {
     pub(crate) fn from_value(value: &Value) -> Option<Self> {
         Some(match value {

@@ -137,7 +137,7 @@ digit         = "0" … "9"
 view          = "view" "{" widget "}"
 component     = "component" identifier "(" [parameter ("," parameter)*] ")"
                 "{" widget* "}"
-parameter     = identifier ":" type
+parameter     = identifier ":" (type | "List" "<" record-type ">")
 widget        = primary-widget {modifier}
 primary-widget = stack | wrap | grid | grid-span | card | overlay | padding | indent | tree | max-width | align | scroll-view | spacer | divider | text | markdown | selectable-text | title-widget | caption
                 | button | text-field | text-area | checkbox | switch | slider | tabs | icon | svg | conditional | component-call | for-each
@@ -1145,6 +1145,7 @@ can opt into key bindings through `App::on_shortcut`.
   type mismatches are compile errors. Component and pure function names share
   one namespace and cannot collide. A component can include one default `slot`
   and receive caller-owned content with `Name(title: "Preferences") { ... }`.
+  Parameters accept the scalar types plus `RecordType` (`component UserCard(user: User) { Text(user.name) }` — record field paths are in scope inside the body and are type-checked) and `List<RecordType>` (`component TaskList(items: List<ItemRow>) { ForEach(items, row, key: id) { ... } }` — the parameter is a valid `ForEach` source with its own row scope, exactly like a top-level list binding). `examples/component_parameters.ame` demonstrates both.
   Slot content is lowered in the caller's binding scope and receives stable
   structural node identities. Supplying content to a component without a slot,
   or omitting content for a component that declares one, is a compile error.

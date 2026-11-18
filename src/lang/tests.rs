@@ -2588,6 +2588,118 @@ app Components {
 }
 
 #[test]
+fn component_accepts_record_parameter_and_renders_field_paths() {
+    let source = r#"
+app RecordParam {
+  window { title: "Record" size: 400, 300 min_size: 300, 200 }
+  record User { id: Int; name: String; }
+  bind owner: User = { id: 1, name: "Ada" };
+  component UserCard(user: User) {
+    Text(user.name)
+  }
+  view {
+    VStack(spacing: 8) {
+      UserCard(user: owner)
+    }
+  }
+}
+"#;
+    let runtime = compile("record_param.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("tree builds");
+    let json = serde_json::to_string(&tree).unwrap();
+    assert!(json.contains("Ada"), "record field path rendered: {json}");
+}
+
+#[test]
+fn component_accepts_list_record_parameter_as_foreach_source() {
+    let source = r#"
+app ListParam {
+  window { title: "List" size: 400, 300 min_size: 300, 200 }
+  record ItemRow { id: Int; label: String; }
+  bind tasks: List<ItemRow> = [
+    { id: 1, label: "alpha" },
+    { id: 2, label: "beta" }
+  ];
+  component TaskList(items: List<ItemRow>) {
+    ForEach(items, item, key: id) {
+      Text(item.label)
+    }
+  }
+  view {
+    VStack(spacing: 8) {
+      TaskList(items: tasks)
+    }
+  }
+}
+"#;
+    let runtime = compile("list_param.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("tree builds");
+    let json = serde_json::to_string(&tree).unwrap();
+    assert!(json.contains("alpha"));
+    assert!(json.contains("beta"));
+}
+
+#[test]
+fn component_argument_type_mismatch_names_the_parameter() {
+    let source = r#"
+app TypeMismatch {
+  window { title: "Mismatch" size: 400, 300 min_size: 300, 200 }
+  record User { id: Int; name: String; }
+  bind flag: Bool = false;
+  component UserCard(user: User) {
+    Text(user.name)
+  }
+  view {
+    UserCard(user: flag)
+  }
+}
+"#;
+    let error = compile("type_mismatch.ame", source)
+        .expect_err("Bool argument must not satisfy a User parameter");
+    assert!(
+        error.to_string().contains("expects"),
+        "unexpected diagnostic: {error}"
+    );
+
+    let scalar_into_list = source
+        .replace(
+            "component UserCard(user: User) {",
+            "component TaskList(items: List<ItemRow>) {",
+        )
+        .replace(
+            "record User { id: Int; name: String; }",
+            "record ItemRow { id: Int; label: String; }",
+        )
+        .replace("bind flag: Bool = false;", "bind label: String = \"x\";")
+        .replace("Text(user.name)", "Text(label)")
+        .replace("UserCard(user: flag)", "TaskList(items: label)");
+    let error = compile("list_mismatch.ame", &scalar_into_list)
+        .expect_err("String argument must not satisfy a List<Record> parameter");
+    assert!(
+        error.to_string().contains("expects"),
+        "unexpected diagnostic: {error}"
+    );
+}
+
+#[test]
+fn component_list_parameter_unknown_record_type_is_rejected() {
+    let source = r#"
+app UnknownRecord {
+  window { title: "Unknown" size: 400, 300 min_size: 300, 200 }
+  component Broken(items: List<DoesNotExist>) {
+    Text("never")
+  }
+  view { Text("idle") }
+}
+"#;
+    let error = compile("unknown_record.ame", source).expect_err("unknown record type must fail");
+    assert!(
+        error.to_string().contains("DoesNotExist"),
+        "unexpected diagnostic: {error}"
+    );
+}
+
+#[test]
 fn text_area_uses_typed_host_change_events_and_rejects_wrong_binding_types() {
     let source = r#"
 app Editor {

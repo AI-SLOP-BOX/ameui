@@ -223,6 +223,7 @@ pub use ame_runtime::AmeRuntime;
 pub use compile::{compile, compile_file, compile_with_edition};
 pub use diagnostic::Diagnostic;
 pub use value::Value;
+pub(crate) use value::collect_record_paths_for;
 
 pub use diagnostic::*;
 pub use specs::*;

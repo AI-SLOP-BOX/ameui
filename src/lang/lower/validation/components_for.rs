@@ -66,6 +66,12 @@ pub(super) fn validate_components_and_loops(
                     collection_types,
                 )?;
             }
+            // A List<Record> parameter is a ForEach source in the component
+            // body, exactly like a top-level list `bind`. Scope the binding
+            // set and collection types the same way so the for-each
+            // validation below accepts it.
+            let mut scoped_collection_types = collection_types.clone();
+            let mut scoped_bindings = bindings.clone();
             let mut scoped_types = state_types.clone();
             for parameter in &component.parameters {
                 let expression = argument_values
@@ -98,8 +104,19 @@ pub(super) fn validate_components_and_loops(
                 }
                 // A nested component's lexical parameters may shadow its
                 // caller's parameters; only parameters colliding with app
-                // state are rejected when the component is declared.
+                // state are rejected when the component is declared. Record
+                // parameters expose their field paths so the body type-checks.
                 scoped_types.insert(parameter.name.clone(), parameter.ty);
+                crate::lang::collect_record_paths_for(
+                    &parameter.name,
+                    parameter.ty,
+                    records,
+                    &mut scoped_types,
+                );
+                if let Some(record_name) = &parameter.record_name {
+                    scoped_bindings.insert(parameter.name.clone());
+                    scoped_collection_types.insert(parameter.name.clone(), record_name.clone());
+                }
             }
             component_stack.push(name.clone());
             let result = validate_widget(
@@ -108,11 +125,11 @@ pub(super) fn validate_components_and_loops(
                 actions,
                 host_actions,
                 host_action_types,
-                bindings,
+                &scoped_bindings,
                 components,
                 component_stack,
                 records,
-                collection_types,
+                &scoped_collection_types,
             );
             component_stack.pop();
             result?;

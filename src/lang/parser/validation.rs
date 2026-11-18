@@ -472,6 +472,8 @@ impl Parser {
         for component_name in component_names {
             let component = &components[component_name];
             let mut component_types = state_types.clone();
+            let mut component_bindings = bindings.clone();
+            let mut component_collection_types = collection_types.clone();
             for parameter in &component.parameters {
                 if component_types
                     .insert(parameter.name.clone(), parameter.ty)
@@ -482,6 +484,16 @@ impl Parser {
                         parameter.name
                     )));
                 }
+                crate::lang::collect_record_paths_for(
+                    &parameter.name,
+                    parameter.ty,
+                    records,
+                    &mut component_types,
+                );
+                if let Some(record_name) = &parameter.record_name {
+                    component_bindings.insert(parameter.name.clone());
+                    component_collection_types.insert(parameter.name.clone(), record_name.clone());
+                }
             }
             if let Err(message) = super::lower::validate_widget(
                 &component.body,
@@ -489,11 +501,11 @@ impl Parser {
                 actions,
                 host_actions,
                 host_action_types,
-                bindings,
+                &component_bindings,
                 components,
                 &mut Vec::new(),
                 records,
-                collection_types,
+                &component_collection_types,
             ) {
                 let mut diagnostics = self.collect_widget_diagnostics(
                     &component.body,
@@ -501,10 +513,10 @@ impl Parser {
                     actions,
                     host_actions,
                     host_action_types,
-                    bindings,
+                    &component_bindings,
                     components,
                     records,
-                    collection_types,
+                    &component_collection_types,
                 );
                 if diagnostics.is_empty() {
                     diagnostics.push(self.validation_error(message));

@@ -1,0 +1,56 @@
+// REQ-173 component parameters: component declarations accept scalar, enum,
+// Record and List<Record> parameters. Record parameters render field paths
+// (`user.name`) and List<Record> parameters drive `ForEach` directly inside
+// the component — the same body contract as a top-level list binding.
+app ComponentParameters {
+  window {
+    title: "Component parameters"
+    size: 720, 560
+    min_size: 480, 360
+  }
+  theme dark;
+
+  record Owner { id: Int; name: String; }
+  record TaskRow { id: Int; label: String; done: Bool; }
+
+  bind owner: Owner = { id: 1, name: "Ada Lovelace" };
+  bind tasks: List<TaskRow> = [
+    { id: 1, label: "Design token audit", done: true },
+    { id: 2, label: "Ship component parameters", done: false },
+    { id: 3, label: "Wire host callbacks", done: false }
+  ];
+
+  action select_task;
+  action toggle_layer;
+
+  component OwnerCard(user: Owner) {
+    Card {
+      VStack(spacing: 4) {
+        Title("担当者")
+        Text(user.name)
+        Caption("record parameter field path")
+      }
+    }
+  }
+
+  component TaskList(items: List<TaskRow>) {
+    ForEach(items, row, key: id) {
+      HStack(spacing: 8) {
+        Checkbox("", row.done, action: select_task)
+        Text(row.label)
+      }
+    }
+  }
+
+  view {
+    VStack(spacing: 12) {
+      OwnerCard(user: owner)
+      Card {
+        VStack(spacing: 4) {
+          Title("タスク")
+          TaskList(items: tasks)
+        }
+      }
+    }
+  }
+}

@@ -43,6 +43,7 @@ exercised by `cargo test --examples`.
 - `ame_expressions.ame` — A small language-only example: arithmetic and control flow need no host code.
 - `ame_nested_record_binding.ame` — NestedRecordBinding
 - `badge.ame` — BadgeExample
+- `component_parameters.ame` — REQ-173 component parameters: `Record` field paths and `List<Record>` `ForEach` sources
 - `breadcrumb.ame` — navigation handled by the host
 - `button_content.ame` — The visible contents are a custom horizontal view; the label remains the accessible name.
 - `card_density.ame` — CardDensityExample

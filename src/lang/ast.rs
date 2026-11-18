@@ -175,6 +175,9 @@ pub(crate) enum ActionStatement {
 pub(crate) struct ComponentParameter {
     pub(crate) name: String,
     pub(crate) ty: AmeType,
+    /// For `List<Record>` parameters, the record type name backing the list
+    /// (used to scope `ForEach` row fields inside the component body).
+    pub(crate) record_name: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

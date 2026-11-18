@@ -268,6 +268,34 @@ impl Parser {
         self.take_declared_scalar_type_after_name(type_name, context)
     }
 
+    /// Component parameters accept the scalar/record types of
+    /// `take_declared_scalar_type` plus `List<RecordType>` for list-row
+    /// parameters (`component UserCard(items: List<ItemRow>) { ForEach(items, item, key: id) { ... } }`).
+    fn take_component_parameter_type(&mut self) -> Result<(AmeType, Option<String>), Diagnostic> {
+        if matches!(&self.current().kind, TokenKind::Ident(word) if word == "List")
+            && self
+                .tokens
+                .get(self.cursor + 1)
+                .is_some_and(|token| matches!(token.kind, TokenKind::Compare(CompareOp::Less)))
+        {
+            self.advance();
+            self.expect_type_angle(CompareOp::Less)?;
+            let (line, column) = self.location();
+            let item_type = self.take_ident("list record parameter type")?;
+            self.expect_type_angle(CompareOp::Greater)?;
+            if !self.record_ids.contains_key(&item_type) {
+                return Err(self.error_at(
+                    line,
+                    column,
+                    format!("unknown record type `{item_type}` in List parameter"),
+                ));
+            }
+            return Ok((AmeType::ListRecord, Some(item_type)));
+        }
+        let ty = self.take_declared_scalar_type("component parameter type")?;
+        Ok((ty, None))
+    }
+
     fn take_declared_scalar_type_after_name(
         &mut self,
         type_name: String,

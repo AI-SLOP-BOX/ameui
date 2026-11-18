@@ -467,8 +467,12 @@ impl Parser {
                     ));
                 }
                 self.expect_symbol(':')?;
-                let ty = self.take_declared_scalar_type("component parameter type")?;
-                parameters.push(ComponentParameter { name, ty });
+                let (ty, record_name) = self.take_component_parameter_type()?;
+                parameters.push(ComponentParameter {
+                    name,
+                    ty,
+                    record_name,
+                });
                 if !self.at_symbol(',') {
                     break;
                 }
@@ -481,11 +485,25 @@ impl Parser {
         for parameter in &parameters {
             self.visible_types
                 .insert(parameter.name.clone(), parameter.ty);
+            insert_record_path_types(
+                &parameter.name,
+                parameter.ty,
+                &self.record_fields,
+                &mut self.visible_types,
+            );
+        }
+        let previous_collection_records = self.collection_records.clone();
+        for parameter in &parameters {
+            if let Some(record_name) = &parameter.record_name {
+                self.collection_records
+                    .insert(parameter.name.clone(), record_name.clone());
+            }
         }
         self.expect_symbol('{')?;
         let previous_slot_allowed = std::mem::replace(&mut self.component_slot_allowed, true);
         let parsed_children = self.parse_widget_block_children_after_open();
         self.component_slot_allowed = previous_slot_allowed;
+        self.collection_records = previous_collection_records;
         self.visible_types = previous_types;
         let children = parsed_children?;
         let body = Widget::Stack {
@@ -525,7 +543,11 @@ impl Parser {
                 if ty == AmeType::ListRecord {
                     return Err(self.error_here("functions currently accept scalar parameters"));
                 }
-                parameters.push(ComponentParameter { name, ty });
+                parameters.push(ComponentParameter {
+                    name,
+                    ty,
+                    record_name: None,
+                });
                 if !self.at_symbol(',') {
                     break;
                 }
