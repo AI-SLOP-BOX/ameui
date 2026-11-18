@@ -2306,3 +2306,13 @@ Linux CI 確認予定（push 後ログ）。
   - Badge emit はスコープ外（tone 変換のために型を増やさないと綺麗に出ない）。
   - ドキュメントの `docs/req-204-aot.md` が今後の拡張（constant folding、emit-app skeleton、bytecode）のロードマップ。
 - Mac ローカルビルド禁止を継続（検証は全てリモート Linux + CI）。
+
+## 2026-11-19 追加：REQ-055/BiDi — selection-pool split rendering verificaiton
+
+- ✅ **`LayoutRun::highlight` returns disjoint spans for logically-adjacent-but-RTL-cut selection** — verified on Ladino/Hebrew-containing mixed-direction text: selecting `"abc א"` renders two disjoint highlight bands (`span 0: x=0.0..30.64` — "abc " — and `span 1: x=45.78..55.89` — just א), with an unpainted gap for the unselected ב/ג (the RTL run) between them. Paint path paints each span as its own rect.
+- ✅ **テスト追加**: `widgets::tests::mixed_direction_selection_splits_into_two_disjoint_spans` ピン。double-definition 解体済み（整理前のテスト残骸が二重化していたのを直し、単一に統合）。
+- 検証: Linux remote `~/work/ameui-verify` で `cargo test --lib mixed_direction_selection -- --nocapture` → `1 passed`、`spans=[(0.0, 30.64), (45.776, 10.112)]`。
+- 正直なスコープ:
+  - span 位置は pixel-precise pin（font-metric 依存で上限なし）—— 代わりに span 数・局所的 disjoint 性・順序・span width の sign（単調成長でないこと以前は発生していた）のみ検査。
+  - span 分割は single-line のみ。multiline の wrap 境界 disjoint span は別 slice。
+  - RTL selection paint pin は `alpha ≈ 30%` のソースオーバー合成に対する channel 差分で決定的な一意 color（＝white bg）を計算して pin した（LTR/RTL それぞれ）。

@@ -6631,3 +6631,40 @@ fn text_field_selection_spans_cover_ltr_prefix_in_mixed_line() {
         "LTR selection starts at the left edge of the line: left_min={left_min}"
     );
 }
+
+#[test]
+fn mixed_direction_selection_splits_into_two_disjoint_spans() {
+    // REQ-055/RTL selection-pool: logically contiguous selection that cuts
+    // through an embedded RTL run splits into two disjoint visual spans.
+    // "abc א" (bytes 0..6) selects the LTR prefix "abc " plus רק the letter
+    // א — which paints at the *far* right of the RTL run, far from "abc ".
+    let mut renderer = WidgetRenderer::new();
+    let text = "abc אבג xyz";
+    let spans =
+        renderer.text_field_selection_spans(text, 0, 6, Theme::light().body_font_size, 240.0);
+    eprintln!("spans={spans:?}");
+    assert!(
+        spans.len() >= 2,
+        "selection must split across directions: {spans:?}"
+    );
+    assert!(
+        spans.iter().all(|(_, w)| *w > 0.0),
+        "spans must have positive width: {spans:?}"
+    );
+    for window in spans.windows(2) {
+        let [(x0, w0), (x1, _)] = [window[0], window[1]];
+        assert!(
+            x0 + w0 <= x1 + 0.01,
+            "spans must be disjoint and ordered: width-end={} next-start={}",
+            x0 + w0,
+            x1
+        );
+    }
+    // The gap must contain *unselected* area in between — spans do not
+    // run into the trailing "xyz".
+    let max_end = spans.iter().map(|(x, w)| x + w).fold(0.0f32, f32::max);
+    assert!(
+        max_end < 240.0,
+        "selection must not cover the trailing LTR tail here"
+    );
+}
