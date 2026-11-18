@@ -41,7 +41,6 @@ exercised by `cargo test --examples`.
 - `ame_expression_sugar.ame` — ExpressionSugar
 - `ame_expressions.ame` — A small language-only example: arithmetic and control flow need no host code.
 - `ame_nested_record_binding.ame` — NestedRecordBinding
-- `ame_row_scope_functions.ame` — RowScopeFunctions
 - `badge.ame` — BadgeExample
 - `breadcrumb.ame` — navigation handled by the host
 - `button_content.ame` — The visible contents are a custom horizontal view; the label remains the accessible name.
@@ -138,6 +137,7 @@ exercised by `cargo test --examples`.
 - `table_column_widths.ame` — TableColumnWidthsExample
 - `table_fold.ame` — TableFold
 - `table_horizontal_scroll.ame` — WideTableExample
+- `table_lazy_binding.ame` — REQ-246/REQ-231: use the new lazy List binding for host-owned table rows.
 - `table_pagination.ame` — TablePaginationExample
 - `table_selection.ame` — TableSelectionExample
 - `grid_span.rs`
@@ -179,6 +179,7 @@ exercised by `cargo test --examples`.
 
 ## Palette & shortcuts
 
+- `ame_row_scope_functions.ame` — RowScopeFunctions
 - `codex_command_center.ame` — Material wrappers were removed because the native renderer did not apply them.
 - `command_scope_palette.ame` — Command palette demo for the scoped prefix filter (`file: open` / `git: commit`).
 - `global_shortcuts.ame` — Global shortcuts: Primary+Z / Primary+Shift+Z trigger the runtime's

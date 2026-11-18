@@ -1,0 +1,29 @@
+// REQ-246/REQ-231: use the new lazy List binding for host-owned table rows.
+// The host stages only the visible window; the binding initializes empty
+// and `.ame` lowering carries it through `Table(lazy_table)` cleanly.
+app TableLazyBinding {
+  window { title: "Lazy Table" size: 720, 480 min_size: 480, 320 }
+  theme dark;
+  record Row {
+    id: Int;
+    name: String;
+    active: Bool;
+    selected: Bool;
+  }
+  bind rows: List<Row> = lazy;
+  bind selected: List<Row> = [];
+  action select_row;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Lazy table")
+        Caption("Host-owned; rows appear once the host pushes its window.")
+        Table(rows, key: id, height: 320, row_height: 36, overscan: 4, selection: selected, select_action: select_row) {
+          Column(name, "Name", width: 300)
+          Column(active, "Enabled", width: 80)
+        }
+      }
+    }
+  }
+}
