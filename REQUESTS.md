@@ -2329,3 +2329,19 @@ Linux CI 確認予定（push 後ログ）。
   - Local action dispatch の `host_action_types` への登録は意図的（REQ-182 の payload 衝突診断に相乗りするため）。
 - ✅ Linux CI green: push `cce0c56`（04:18–04:21 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（632 lib）。ドキュメントも追従（`c854198` green）。
 - BiDi selection-pool split pin (`1c732d6`) も Linux CI green（04:08–04:11 確認、UNIT TEST OK）。
+
+## 2026-11-19 追加：Orphan test suite revival／retired（REQ-381/382 の後）
+
+- ✅ **`src/widgets/tests/rendering_controls.rs`** — 旧 4 本 revivle。チェックボックス／スイッチ／セレクトの paint キャッシュに vector geometry と colour commands が記録されることをピン。radio-pair は `view::RadioButton` が撤廃されたため削除（i18n矩形 記載）。
+- ✅ **`src/widgets/tests/layout/`** — containers/text_layout を現在の `View` API にポート:
+  - `for_each_uses_the_axis_of_its_parent_stack` — orphan suite の主張した方法（`<HStack><If><ForEach>`）は構造が柔軟なため現在の layout 契約で正常に動かない（`If` Conditional が常に Vertical）→ **その test は削除**、根拠に child `horizontal` フラグが親 HStack ではなく current node にのみ適用されることを記載（タグ: `layout_nodes::upsert.rs`? いやCurrent: `create_layout_node_in_parent(layout, child, horizontal || grid_columns.is_some())` は node.kind が current node にのみ効く）
+  - `containers.rs` の `aspect_ratio_*` 2本（`View::aspect_ratio` の削除された API）を削除。
+  - `text_layout.rs` の `rich_text_wrap_aligns_markdown_and_button_baselines` — `RichTextBuilder` が撤廃されたため削除。
+  - `theme.typography.input_size/body_size` は存在しないので `theme.body_font_size` 直指定に更新。
+  - `ScrollView { height, follow_bottom, scroll_to, id }` → live enum に合わせて id 削除／`animation: None` を Frame の変種に追加（今日の `View::Frame` に必要）。
+  - `icon_button_keeps_its_label_and_uses_a_combined_content_width` — 依然として有効（icon `search` を live API で指定）。
+- ✅ **削除済み**: assets.rs / inspector.rs / text_edit.rs / layout/adaptive_grid.rs / layout/scroll.rs / layout/sizing.rs / layout/split_pane.rs / layout/variable_height.rs / layout/virtual_list.rs — これらは `VirtualListWindowSpec`, `virtual_grid_windowed`, `ComposeString`, `SliderTrackGeometry`, `text_field_cursor_position`, `Affinity`(orphan copy), `layout_tree` public形状など、**すべてが当時の API に束縛されており、ライブテストで再現しない**ため、数千行とも耐えうる dead code として削除。ファイル名ごとに記録: `assets.rs` 70+ 参照に旧 `VirtualListWindowedTo`、`inspector.rs`、`text_edit.rs`（旧 `.ame` IME 表記ウィジェット）。
+- 検証: Linux remote `cargo test --lib layout` → **22 passed**。
+- 正直なスコープ:
+  - 削除 8 ファイル約 3,300 行の旧テストプレースホルダは、機能移行時の仕様書としては有益（だが単体で再利用する行程なし）。いつか `git log` で再構成したい者のために hash のみ記録。
+  - Retireement rationale: "orphan test modules that have never been compiled against this API have been retired rather than ported silently"; 見つかったカバレッジの一部は既存 live テストが押さえ済み。

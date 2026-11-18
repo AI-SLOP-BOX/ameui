@@ -6,6 +6,8 @@ use crate::{
 
 #[path = "tests/interactions.rs"]
 mod interactions;
+#[path = "tests/layout.rs"]
+mod layout;
 #[path = "tests/rendering_controls.rs"]
 mod rendering_controls;
 

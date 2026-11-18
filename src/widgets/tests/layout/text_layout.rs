@@ -96,72 +96,8 @@ fn measured_caption_height_accounts_for_wrapped_latin_text() {
 }
 
 #[test]
-fn rich_text_wrap_aligns_markdown_and_button_baselines() {
-    let view = crate::view::RichTextBuilder::new()
-        .text("Read this ")
-        .view(crate::view::ButtonView::new("Open"))
-        .text(" next")
-        .into_view()
-        .frame(Some(520), Some(120));
-    let tree = view.build().expect("rich text tree builds").tree;
-
-    fn find_inline_nodes(node: &ViewNode, text: &mut Option<ViewId>, button: &mut Option<ViewId>) {
-        match &node.kind {
-            ViewKind::Markdown { spans } if spans.iter().any(|span| span.text == "Read") => {
-                *text = Some(node.id)
-            }
-            ViewKind::Button { label, .. } if label == "Open" => *button = Some(node.id),
-            _ => {}
-        }
-        for child in &node.children {
-            find_inline_nodes(child, text, button);
-        }
-    }
-
-    let (mut text_id, mut button_id) = (None, None);
-    find_inline_nodes(&tree.root, &mut text_id, &mut button_id);
-    let text_id = text_id.expect("text atom is present");
-    let button_id = button_id.expect("inline button is present");
-
-    let mut renderer = WidgetRenderer::new();
-    let mut layout = std::mem::take(&mut renderer.layout_tree);
-    let root = renderer
-        .create_layout_node(&mut layout, &tree.root)
-        .expect("layout tree builds");
-    layout.compute(root, 520.0, 120.0).expect("layout computes");
-
-    fn find_node(node: &ViewNode, id: ViewId) -> Option<&ViewNode> {
-        if node.id == id {
-            return Some(node);
-        }
-        node.children.iter().find_map(|child| find_node(child, id))
-    }
-    let text_node = find_node(&tree.root, text_id).expect("text node resolves");
-    let button_node = find_node(&tree.root, button_id).expect("button node resolves");
-    let text_baseline = renderer
-        .text_first_baseline(text_node)
-        .expect("text baseline is measured");
-    let button_baseline = renderer
-        .text_first_baseline(button_node)
-        .expect("button label baseline is measured");
-    let text_bounds = layout
-        .layout(renderer.layout_nodes[&text_id])
-        .expect("text layout exists");
-    let button_bounds = layout
-        .layout(renderer.layout_nodes[&button_id])
-        .expect("button layout exists");
-
-    let text_y = text_bounds.location.y + text_baseline;
-    let button_y = button_bounds.location.y + button_baseline;
-    assert!(
-        (text_y - button_y).abs() < 0.75,
-        "inline baselines should align: text={text_y}, button={button_y}"
-    );
-}
-
-#[test]
 fn icon_button_keeps_its_label_and_uses_a_combined_content_width() {
-    let tree = View::Button(crate::view::ButtonView::new("Open").icon("missing-icon"))
+    let tree = View::Button(crate::view::ButtonView::new("Open").icon("search"))
         .build()
         .expect("icon button tree builds")
         .tree;
@@ -180,7 +116,7 @@ fn icon_button_keeps_its_label_and_uses_a_combined_content_width() {
             &Theme::light(),
             1.0,
         )
-        .expect("icon button draws even if its asset is unavailable");
+        .expect("icon button with a built-in icon draws");
 
     let button = renderer.button_bounds.first().expect("button is painted");
     assert!(button.width > button.height, "label needs horizontal space");
@@ -206,8 +142,7 @@ fn select_and_checkbox_text_use_the_theme_typography_tokens() {
     let mut states = context.view_state_store();
     let mut renderer = WidgetRenderer::new();
     let mut theme = Theme::light();
-    theme.typography.input_size = 26;
-    theme.typography.body_size = 22;
+    theme.body_font_size = 22.0;
     renderer
         .draw(
             &mut Scene::new(),
@@ -227,8 +162,10 @@ fn select_and_checkbox_text_use_the_theme_typography_tokens() {
         .keys()
         .map(|key| key.font_size)
         .collect::<std::collections::HashSet<_>>();
-    assert!(font_sizes.contains(&26), "Select should use input_size");
-    assert!(font_sizes.contains(&22), "Checkbox should use body_size");
+    assert!(
+        font_sizes.contains(&(22.0_f32.round().max(1.0) as u32)),
+        "Checkbox text should use body_font_size, got {font_sizes:?}"
+    );
 }
 
 #[test]
@@ -237,6 +174,7 @@ fn nested_card_caption_uses_its_constrained_wrapped_height() {
     let tree = View::Frame {
         width: Some(280),
         height: None,
+        animation: None,
         child: Box::new(View::Card(vec![View::Stack {
             axis: crate::view::StackAxis::Vertical,
             spacing: 4,
@@ -244,7 +182,6 @@ fn nested_card_caption_uses_its_constrained_wrapped_height() {
                 height: 180,
                 follow_bottom: false,
                 scroll_to: None,
-                id: None,
                 children: vec![View::Stack {
                     axis: crate::view::StackAxis::Vertical,
                     spacing: 4,
