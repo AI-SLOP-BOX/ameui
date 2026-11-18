@@ -81,6 +81,7 @@ pub(crate) type ComponentDependencyScanCache = RefCell<HashMap<String, Arc<BTree
 
 #[path = "lang/eval.rs"]
 mod eval;
+pub use aot::emit_static_view_rust;
 use eval::*;
 pub use eval::{ExpressionError, ExpressionErrorKind};
 
@@ -89,6 +90,7 @@ mod lower;
 
 mod ame_runtime;
 mod ame_runtime_actions;
+mod aot;
 mod ast;
 mod compile;
 mod diagnostic;

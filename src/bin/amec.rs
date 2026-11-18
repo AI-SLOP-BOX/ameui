@@ -60,6 +60,45 @@ fn run() -> Result<(), String> {
         );
         return Ok(());
     }
+    if command == "build" {
+        // `amec build --target rust`: static-only AOT slice (REQ-204).
+        let mut target: Option<String> = None;
+        let mut source_path: Option<String> = None;
+        let mut output_path: Option<String> = None;
+        let remaining: Vec<String> = args.collect();
+        let mut iter = remaining.into_iter();
+        while let Some(item) = iter.next() {
+            match item.as_str() {
+                "--target" => {}
+                "rust" if target.is_none() => target = Some(item),
+                "--output" | "-o" => output_path = iter.next(),
+                other if other.ends_with(".ame") && source_path.is_none() => {
+                    source_path = Some(other.to_owned())
+                }
+                other => return Err(format!("unexpected build argument `{other}`")),
+            }
+        }
+        let Some(source_path) = source_path else {
+            return Err(usage());
+        };
+        let Some(target) = target else {
+            return Err("build requires --target rust".to_owned());
+        };
+        if target != "rust" {
+            return Err(format!("unknown build target `{target}`; use rust"));
+        }
+        let runtime = compile_file(&source_path).map_err(|error| error.to_string())?;
+        let code =
+            ame_ui::lang::emit_static_view_rust(&runtime).map_err(|error| error.to_string())?;
+        match output_path {
+            Some(path) => {
+                fs::write(&path, code).map_err(|error| format!("{}: {error}", path))?;
+                eprintln!("wrote {path}");
+            }
+            None => println!("{code}"),
+        }
+        return Ok(());
+    }
     if command == "new" {
         return new_project(args.collect());
     }
@@ -425,7 +464,8 @@ fn valid_project_name(name: &str) -> bool {
 }
 
 fn usage() -> String {
-    "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame\n  amec tree FILE.ame [--action NAME ...]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
+    "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame\n  amec tree FILE.ame [--action NAME ...]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python
+  amec build FILE.ame --target rust [-o OUT.rs]  (static view tree transpile; unsupported nodes error out)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
         .to_owned()
 }
 

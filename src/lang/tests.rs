@@ -7158,3 +7158,53 @@ app StateSwitch {
     runtime.invoke_action("toggle").expect("toggle runs again");
     assert_eq!(runtime.state("flag"), Some(&Value::Bool(true)));
 }
+
+#[test]
+fn aot_static_view_rust_transpiles_static_widgets() {
+    let source = r#"
+app AotStatic {
+  window { title: "AOT" size: 280, 220 min_size: 200, 120 }
+  view {
+    VStack(spacing: 8) {
+      Title("Hello")
+      Caption("world")
+      Card {
+        Text("inside card")
+      }
+      Spacer
+    }
+  }
+}
+"#;
+    let runtime = compile("aot_static.ame", source).expect("compiles");
+    let code = crate::lang::emit_static_view_rust(&runtime).expect("emits");
+    assert!(code.contains("ame_ui::view::Title(\"Hello\")"), "{code}");
+    assert!(code.contains("ame_ui::view::Caption(\"world\")"), "{code}");
+    assert!(
+        code.contains("ame_ui::view::View::Card(vec![ame_ui::view::Text(\"inside card\")])"),
+        "{code}"
+    );
+    assert!(code.contains("ame_ui::view::VStack(vec!["), "{code}");
+}
+
+#[test]
+fn aot_static_view_rust_rejects_dynamic_widgets() {
+    let source = r#"
+app AotDynamic {
+  window { title: "AOT" size: 280, 220 min_size: 200, 120 }
+  bind count: Int = 1
+  view {
+    If(count > 0) {
+      Text("one")
+    }
+  }
+}
+"#;
+    let runtime = compile("aot_dynamic.ame", source).expect("compiles");
+    let error = crate::lang::emit_static_view_rust(&runtime)
+        .expect_err("dynamic If must be rejected from static emission");
+    assert!(
+        error.message.contains("Conditional"),
+        "diagnostic must name the unsupported widget kind: {error}"
+    );
+}
