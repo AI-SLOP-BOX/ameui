@@ -2034,3 +2034,8 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - 折り畳み行の hidden な子孫は sort の対象に含まれたまま（展開時に正しい順序で現れる）。ソートは visible 判定より前に走る。
   - Table の fold+sort/filter 併用禁止ポリシーとは別問題；Tree は hierarchy が必須なので sort は sibling 単位に限定している。
   - BiDi/RTL は依然として未実装（`docs/ame-language.md` に明記）。
+
+## 2026-11-18 追加：VirtualList vertical stable-key pin (REQ-232 ムーブメント)
+
+- ✅ `lang::tests::virtual_list_reorder_and_filter_keep_stable_keys` — vertical `VirtualList` 行の `Key(id)` identity が、binding 逆転・偶数 id フィルタをまたいで再採番されないことを pin（水平版の `horizontal_virtual_list_reorder_and_filter_keep_stable_keys` と同じ契約を垂直経路に拡張）。Table ヘッダ tap → sort flip の e2e pin `table_header_tap_flips_sort_field_and_rows_lower_in_sorted_order`、`apply_list_patch` 系（validate/atomic/generation bump）は既存のまま。
+- 正直なスコープ: これは REQ-231 本体（変更依存 View のみ再 Lowering する差分適用）ではなく、stable-key reconcile の回帰ガードの拡張。差分適用/型付き IR は依然 owner 設計判断待ち。

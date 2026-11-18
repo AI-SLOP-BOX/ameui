@@ -3441,6 +3441,87 @@ app ReorderableMarkers {
 }
 
 #[test]
+fn virtual_list_reorder_and_filter_keep_stable_keys() {
+    let source = r#"
+app ReorderableRows {
+  window { title: "Rows" size: 640, 480 min_size: 400, 240 }
+  record Marker { id: Int; name: String; }
+  bind markers: List<Marker> = [];
+  view { VirtualList(markers, marker, key: id, height: 240, row_height: 24, overscan: 1) { Text("{marker.name}") } }
+}
+"#;
+    let mut runtime = compile("reorderable_rows.ame", source).expect("compiles");
+    let make = |ids: &[i64]| {
+        Value::List(
+            ids.iter()
+                .map(|&id| {
+                    Value::Record(BTreeMap::from([
+                        ("id".to_owned(), Value::Int(id)),
+                        ("name".to_owned(), Value::String(format!("Marker {id}"))),
+                    ]))
+                })
+                .collect(),
+        )
+    };
+    let row_keys = |tree: &crate::view::ViewTree| {
+        let mut stack = vec![&tree.root];
+        let mut keys = Vec::new();
+        while let Some(node) = stack.pop() {
+            if let Some(crate::view::NodePathSegment::Key(key)) = node.identity.segments.last() {
+                keys.push(key.clone());
+            }
+            for child in node.children.iter().rev() {
+                stack.push(child);
+            }
+        }
+        keys
+    };
+    let forward = (0..8).collect::<Vec<i64>>();
+    runtime
+        .set_binding("markers", make(&forward))
+        .expect("initial list binds");
+    // 240 / 24 = 10 visible, capped by the 8 rows; overscan keeps them all.
+    let keys = row_keys(&runtime.view_tree().expect("tree builds"));
+    assert_eq!(
+        keys,
+        (0..8)
+            .map(crate::view::StableKey::Integer)
+            .collect::<Vec<_>>(),
+        "rows mount in binding order with stable keys"
+    );
+    // Reverse the binding: the surviving row identities must be the same
+    // keys in the pushed order (stable-key reconcile, VirtualList path).
+    let reverse = forward.iter().rev().copied().collect::<Vec<i64>>();
+    runtime
+        .set_binding("markers", make(&reverse))
+        .expect("reordered list binds");
+    let keys = row_keys(&runtime.view_tree().expect("tree builds"));
+    assert_eq!(
+        keys,
+        (0..8)
+            .rev()
+            .map(crate::view::StableKey::Integer)
+            .collect::<Vec<_>>(),
+        "reorder must flip the mounted keys, not reissue them"
+    );
+    // Filter in place: drop the odd ids; survivors keep their keys.
+    let filtered: Vec<i64> = reverse.into_iter().filter(|id| id % 2 == 0).collect();
+    runtime
+        .set_binding("markers", make(&filtered))
+        .expect("filtered list binds");
+    let keys = row_keys(&runtime.view_tree().expect("tree builds"));
+    assert_eq!(
+        keys,
+        (0..8)
+            .rev()
+            .filter(|id| id % 2 == 0)
+            .map(crate::view::StableKey::Integer)
+            .collect::<Vec<_>>(),
+        "filter must keep survivor keys"
+    );
+}
+
+#[test]
 fn ame_window_cursor_flows_to_window_config_default_cursor() {
     let source = r#"
 app CursorDemo {
