@@ -65,6 +65,7 @@ fn run() -> Result<(), String> {
         let mut target: Option<String> = None;
         let mut source_path: Option<String> = None;
         let mut output_path: Option<String> = None;
+        let mut emit_app_dir: Option<String> = None;
         let remaining: Vec<String> = args.collect();
         let mut iter = remaining.into_iter();
         while let Some(item) = iter.next() {
@@ -72,6 +73,7 @@ fn run() -> Result<(), String> {
                 "--target" => {}
                 "rust" if target.is_none() => target = Some(item),
                 "--output" | "-o" => output_path = iter.next(),
+                "--emit-app" => emit_app_dir = iter.next(),
                 other if other.ends_with(".ame") && source_path.is_none() => {
                     source_path = Some(other.to_owned())
                 }
@@ -88,6 +90,19 @@ fn run() -> Result<(), String> {
             return Err(format!("unknown build target `{target}`; use rust"));
         }
         let runtime = compile_file(&source_path).map_err(|error| error.to_string())?;
+        if let Some(dir) = emit_app_dir {
+            let dir = std::path::Path::new(&dir);
+            std::fs::create_dir_all(dir).map_err(|error| {
+                format!(
+                    "`{}: could not create emit-app dir: {error}`",
+                    dir.display()
+                )
+            })?;
+            ame_ui::lang::emit_rust_app_skeleton(&runtime, dir)
+                .map_err(|error| error.to_string())?;
+            eprintln!("wrote emit-app skeleton to {}", dir.display());
+            return Ok(());
+        }
         let code =
             ame_ui::lang::emit_static_view_rust(&runtime).map_err(|error| error.to_string())?;
         match output_path {
@@ -465,7 +480,7 @@ fn valid_project_name(name: &str) -> bool {
 
 fn usage() -> String {
     "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame\n  amec tree FILE.ame [--action NAME ...]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python
-  amec build FILE.ame --target rust [-o OUT.rs]  (static view tree transpile; unsupported nodes error out)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
+  amec build FILE.ame --target rust [-o OUT.rs] [--emit-app DIR]  (static view tree transpile; unsupported widgets error out; --emit-app DIR writes a full Cargo.toml + src/main.rs scaffold)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
         .to_owned()
 }
 

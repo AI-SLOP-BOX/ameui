@@ -2427,3 +2427,15 @@ Linux CI 確認予定（push 後ログ）。
   - "IME round-trip verification" の完了ではなく、harness-level の IME commit 回りくどさを RTL+LTR mixed run の bindings に限って pin したもの。実機 IME (e.g. 日本語/Arabic IME driver から実キーボード入力) は環境外。
   - RTL 段落での整列・禁則・fold/IME placement の edge は依然 pin なし。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-204 emit-app skeleton phase — landed and verified end-to-end
+
+- ✅ **`amec build --target rust --emit-app DIR FILE.ame` を追加**。生成物:
+  - `<DIR>/Cargo.toml` — `ame-ui = { path = "<ame-ui checkout>" }` への path 依存。チェックアウトの解決順は (1) 実行時の `AME_UI_PATH`、(2) コンパイル時の `env!("CARGO_MANIFEST_DIR")`（＝この amec をビルドした ame-ui ワークスペース）。
+  - `<DIR>/src/main.rs` — `static_view()` + `impl App for GeneratedApp` + `run_with(create_app)` の一式、`{width:.1}_f64` リテラル化済みで生成物そのまま `cargo check` が通る。
+  - `<DIR>/Cargo.lock` — ame-ui チェックアウトのロックをそのままコピー（yanked な推移依存での新規解決失敗を回避）。
+- ✅ **end-to-end 実証**: `/tmp/emit_app_dest5` で、生成物が `cargo check --offline` を実際に通過（`Checking ame-static-app-emit-tokens v0.1.0` → `Finished`）。Mac local build 禁止のため Linux remote (`~/work/ameui-verify`) で実施。
+- ✅ **テスト追加**: `lang::tests::emit_rust_app_skeleton_produces_compilable_crate_files`（生成ファイルの存在・主要シンボルの固定）。
+- lib 645 passed on Linux remote。
+- 正直なスコープ: static-only widgets のみ（動的 widgets は codegen 拒否）。`.amec` bytecode / constant folding / REQ-231 連携は未着手。scaffold の `Cargo.lock` はコピー元の ame-ui と同じバージョン集合を使う設計で、作り直したいときは削除して再解決すればよい。
+- Linux CI 確認予定（push 後ログ）。

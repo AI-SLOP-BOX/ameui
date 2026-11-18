@@ -7302,3 +7302,58 @@ app AotWrap {
     );
     assert!(code.contains("Text(\"First\")"), "{code}");
 }
+
+#[test]
+fn emit_rust_app_skeleton_produces_compilable_crate_files() {
+    let source = r#"
+app EmitSmoke {
+  window { title: "Emit smoke" size: 280, 200 min_size: 200, 100 }
+  view {
+    VStack(spacing: 8) {
+      Title("Hi")
+      Caption("emit smoke")
+    }
+  }
+}
+"#;
+    let runtime = compile("emit_smoke.ame", source).expect("compiles");
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let out_dir = std::env::temp_dir().join(format!("ame-emit-app-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&out_dir).unwrap();
+    crate::lang::emit_rust_app_skeleton(&runtime, &out_dir).expect("skeleton emits");
+    let main_rs_path = out_dir.join("src/main.rs");
+    let cargo_toml_path = out_dir.join("Cargo.toml");
+    assert!(main_rs_path.exists(), "src/main.rs must be written");
+    assert!(cargo_toml_path.exists(), "Cargo.toml must be written");
+    let main_rs = std::fs::read_to_string(&main_rs_path).unwrap();
+    assert!(
+        main_rs.contains("pub fn static_view()"),
+        "static_view inline: {main_rs}"
+    );
+    assert!(
+        main_rs.contains("pub struct GeneratedApp"),
+        "GeneratedApp: {main_rs}"
+    );
+    assert!(main_rs.contains("fn main()"), "main(): {main_rs}");
+    assert!(
+        main_rs.contains("ame_ui::app::run_with(create_app)"),
+        "run_with call: {main_rs}"
+    );
+    assert!(
+        main_rs.contains("ame_ui::view::Title(\"Hi\")"),
+        "specific title: {main_rs}"
+    );
+    let cargo_toml = std::fs::read_to_string(&cargo_toml_path).unwrap();
+    assert!(
+        cargo_toml.contains("[package]"),
+        "package section: {cargo_toml}"
+    );
+    assert!(
+        cargo_toml.contains("edition = \"2024\""),
+        "edition line: {cargo_toml}"
+    );
+    let _ = std::fs::remove_dir_all(&out_dir);
+}
