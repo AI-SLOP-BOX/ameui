@@ -2327,4 +2327,5 @@ Linux CI 確認予定（push 後ログ）。
   - host `bind` は相変わらず `AmeRuntime::set_binding` 経由かつ observable だが、ローカル `state` の暗黙 binding bridge（`__ame_binding_update_<name>`）は挿入していない（設計上の挙動変更になりうるため、docs the existing idiomatic pattern に寄せる）。
   - ShortcutEditor の reset/import/export action は host-only のまま（ローカル action 化する意義が薄い）。
   - Local action dispatch の `host_action_types` への登録は意図的（REQ-182 の payload 衝突診断に相乗りするため）。
-- Linux CI 確認予定（push 後ログ）。
+- ✅ Linux CI green: push `cce0c56`（04:18–04:21 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（632 lib）。ドキュメントも追従（`c854198` green）。
+- BiDi selection-pool split pin (`1c732d6`) も Linux CI green（04:08–04:11 確認、UNIT TEST OK）。
