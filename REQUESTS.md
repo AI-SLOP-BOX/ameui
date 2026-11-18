@@ -2210,3 +2210,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - ❌ RTL 段落の fold（RTL 文字で始まる段落の表示位置/揃え）は現状どおり（cosmic-text 内部の BiDi で個々の shaped line は正しく出るが、AmeUI 側に paragraph direction を宣言する経路はない）。
   - `src/widgets/text_edit/**`（cursor.rs / selection.rs / state.rs）は古いコピーの dead duplicate（`text_helpers.rs` / `text_edit.rs` / `hit_test.rs` と同一ロジックを外部から宣言されず保持）。削除せず残置したが、いつかの掃除候補として明示する。
 - Linux CI で green を構成予定（push 後に `/home/aislopbox/ci-logs/ameui.log` を確認）。Mac ローカルでのビルド/テスト実行は禁止（ユーザー指摘で `/tmp/cargo-mac-ephemeral-target` 32GB 削除済み）。
+
+## 2026-11-18 追加：REQ-055 BiDi slice CI green
+
+- ✅ Linux CI green: push `a355629`（00:42–00:46 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。検証3123 (623 lib tests) green。`cargo test --offline --lib` は Linux 側のミラー clone（`~/work/ameui-verify`）でビルド確認後に push。Mac ローカルビルドは未実行（$0 target/ 汚染）。
