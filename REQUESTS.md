@@ -2404,3 +2404,16 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：Dead-module cleanup CI green
 
 - ✅ Linux CI green: push `0ef654a`（05:26–05:29 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
+
+## 2026-11-19 追加：Dead modules cleanup CI green + orphan-test files removed
+
+- ✅ **`src/testing/measurement.rs`, `src/testing/snapshot_tests.rs`削除** — `pub use snapshot::{compare_snapshots, save_snapshot_png};` 以下の `pub(crate) mod snapshot;` のみが live で、`measurement.rs` と `snapshot_tests.rs` はどこからも mod 宣言されていない dead files（合計 2,140 行）。
+- ✅ **`src/lang/source.rs`削除** — `pub mod source` として mod 宣言される場所が無い (556 行、重複の src/lang/compile.rs により superseded)。
+- ✅ **`src/widgets/inspector.rs`, `src/widgets/text_edit/cursor.rs` 削除** — mod として宣言されていない dead files。`text_edit/cursor.rs` は `text_helpers.rs`（live）の古い clone を含む。
+- ✅ **`src/widgets/tests/interactions/{accessibility,animation,drag_drop,focus,overlay_focus,scrolling}.rs` 削除** — `widgets/tests/interactions.rs` は `interaction_basics` と `selection` のみ mod 宣言しており、6 ファイル合計 4,278 行は orphan files。
+- Linux remote `cargo check --offline --tests` green。
+- Mac ローカルビルド禁止継続。
+
+## 2026-11-19 追加：Dead modules CI green
+
+- ✅ Linux CI green: push `0ef654a`/`6684ea1`/`<this>`（05:26–05:29 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
