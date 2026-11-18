@@ -2117,7 +2117,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - ✅ **② `.ame` `AccessibleHitArea` が headless harness では動くのに実ウィンドウで click に反応しない修正**（`activate_control` の `AccessibleHitArea` arm + a11y `Action::Click` + keyboard `Enter`/`Space` の `is_activatable` に HitArea を追加）。アクセシビリティ `Click` 経路のテスト: `testing::tests::accessibility_action_click_activates_the_accessible_hit_area`（既存の Button 版も green）。
 - ✅ **③ REQ-382 — exit_retention ゴーストが `widget_scene` の後ろに回り込んで消えていたのを、ゴーストを widget_scene のあとに描画するよう変更**（`draw_pipeline.rs`）。`accessibility { exit_retention: true }` の modal 退出演出が正しく前面へ出る。
 - ✅ **opacity `0.0` の GPU layer 抑止**（`render.rs`）: `sample_opacity` の結果が `<= 0.0` のとき、`push_layer/pop_layer` を発行せず、子 view を破棄する detached `Scene` に描いて ink を流し込む。ボタン等の hit target / focus order はそのまま登録される（REQ-370 の invisible hitbox 契約は維持 — `opacity_zero_positioned_button_keeps_hit_target_and_focus_order` green）。
-- Linux CI 確認予定（issue ではなく commit 側に — push 後にログで検証）。
+- ✅ Linux CI green: push `4e7c1b7`（20:35–20:37 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
 - 正直なスコープ:
   - Pressable の **width は flex stretch のまま**（親 VStack の stretch でフル幅）— 数pxの padding は解消したが、アイコンボタンの厳密な intrinsic 幅フィットは別問題として残る。
   - HitArea の hit target は headless で push 済みだが、**実ウィンドウで画面を目視確認する作業は人がいない**（本環境に macOS 実ウィンドウ受け入れはできない）。見た目の退出ゴースト描画順も同様に人の目が要る。
