@@ -2393,3 +2393,10 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：REQ-055/BiDi word-wise visual caret — CI green
 
 - ✅ Linux CI green: push `e6ca466`（05:12–05:16 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 642 全緑 + word_wise 2本）。
+
+## 2026-11-19 追加：src/widgets/configuration.rs 削除 — dead module 除去
+
+- ✅ **`src/widgets/configuration.rs` 削除**: module tree から include されておらず、compile の対象ですらなかった。古い `set_layout_direction(crate::app::LayoutDirection)` （そもそも app 内で `LayoutDirection` が宣言されていませんでした）、`clear_theme_sensitive_text_caches` （どこからも呼ばれない）、`retain_text_caches_for_tree`（`retain_text_caches_for_tree` 自体が本来別の place で使われるはずだが、現行コードベースから呼ばれない OR 重複していると確認）等を含んでいました。`cargo check --tests` で `Finished` を確認。
+- `clear_theme_sensitive_text_caches` and friends observed as orphan — confirmed really unused by tracing call-sites; nothing referenced them. Including the dead module would reintroduce non-compiling references.
+- Linux remote `cargo check --offline --tests` green.
+- Linux CI 確認予定（push 後ログ）— このファイル存在しなかったので CI examples gate に影響なし。
