@@ -10,8 +10,8 @@ use std::{
 };
 
 use cosmic_text::{
-    Attrs, Buffer, Color as TextColor, Cursor, Ellipsize, EllipsizeHeightLimit, Family, FontSystem,
-    Metrics, Scroll, Shaping, SwashCache, Wrap,
+    Affinity, Attrs, Buffer, Color as TextColor, Cursor, Ellipsize, EllipsizeHeightLimit, Family,
+    FontSystem, Metrics, Scroll, Shaping, SwashCache, Wrap,
 };
 use unicode_script::{Script, UnicodeScript};
 use unicode_segmentation::UnicodeSegmentation;
@@ -209,6 +209,8 @@ struct TextEditorState {
     observed_value: String,
     cursor: usize,
     anchor: usize,
+    cursor_affinity: Affinity,
+    anchor_affinity: Affinity,
     preedit: String,
     preedit_cursor: Option<(usize, usize)>,
     horizontal_scroll: f32,
@@ -228,6 +230,8 @@ struct TextEditSnapshot {
     value: String,
     cursor: usize,
     anchor: usize,
+    cursor_affinity: Affinity,
+    anchor_affinity: Affinity,
 }
 
 const TEXT_EDIT_HISTORY_LIMIT: usize = 100;
@@ -246,6 +250,8 @@ impl TextEditorState {
         self.observed_value = value.to_owned();
         self.cursor = value.len();
         self.anchor = self.cursor;
+        self.cursor_affinity = Affinity::Before;
+        self.anchor_affinity = Affinity::Before;
         self.preedit.clear();
         self.preedit_cursor = None;
         self.horizontal_scroll = 0.0;
@@ -727,6 +733,8 @@ pub(crate) mod presence;
 #[path = "widgets/toast_overlay.rs"]
 pub(crate) mod toast_overlay;
 pub(crate) use inspector_helpers::*;
+#[path = "widgets/bidi.rs"]
+mod bidi;
 #[path = "widgets/inspector_overlay.rs"]
 pub(crate) mod inspector_overlay;
 #[path = "widgets/menu.rs"]

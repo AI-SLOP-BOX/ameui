@@ -408,16 +408,34 @@ impl WidgetRenderer {
                         )
                     })
                     .flatten();
-                let caret_x = caret_layout.map_or_else(
-                    || {
+                let caret_x = if multiline {
+                    caret_layout.map_or_else(
+                        || {
+                            self.measure_text(
+                                &display_value[caret_line_start..caret_index],
+                                editor_font_size,
+                            )
+                            .0
+                        },
+                        |position| position.0,
+                    )
+                } else {
+                    // BiDi-aware caret placement; the old prefix measure
+                    // painted RTL carets at the wrong side of the line.
+                    self.single_line_caret_x(
+                        &display_value,
+                        editor_font_size,
+                        caret_index,
+                        editor_value.cursor_affinity,
+                    )
+                    .unwrap_or_else(|| {
                         self.measure_text(
                             &display_value[caret_line_start..caret_index],
                             editor_font_size,
                         )
                         .0
-                    },
-                    |position| position.0,
-                );
+                    })
+                };
                 let full_text_width = self.measure_text(&display_value, editor_font_size).0;
                 let content_height = if multiline {
                     self.text_area_content_height(&display_value, content_width, editor_font_size)

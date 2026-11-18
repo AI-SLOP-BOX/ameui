@@ -170,6 +170,7 @@ dependencies = [
  "taffy",
  "toml_edit",
  "tray-icon",
+ "unicode-bidi",
  "unicode-script",
  "unicode-segmentation",
  "unicode-width",

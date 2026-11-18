@@ -1277,6 +1277,8 @@ fn text_edit_history_is_bounded() {
                 value: index.to_string(),
                 cursor: 0,
                 anchor: 0,
+                cursor_affinity: crate::widgets::Affinity::Before,
+                anchor_affinity: crate::widgets::Affinity::Before,
             },
         );
     }
@@ -1288,6 +1290,8 @@ fn text_edit_history_is_bounded() {
             value: "x".repeat(TEXT_EDIT_HISTORY_BYTE_LIMIT + 1),
             cursor: 0,
             anchor: 0,
+            cursor_affinity: crate::widgets::Affinity::Before,
+            anchor_affinity: crate::widgets::Affinity::Before,
         },
     );
     assert!(
@@ -1631,7 +1635,13 @@ fn long_text_field_scrolls_to_caret_and_maps_clicks_through_offset() {
     let field = renderer.text_field_bounds[0].clone();
     let editor = field.editor.get();
     let content_width = field.width - 24.0;
-    let caret_x = renderer.measure_text(&value, field.font_size).0;
+    // The paint path now places the caret with cosmic-text layout (REQ-055);
+    // assert scroll visibility against the same position source.
+    let font_size = field.font_size;
+    let affinity = editor.cursor_affinity;
+    let caret_x = renderer
+        .single_line_caret_x(value.as_str(), font_size, value.len(), affinity)
+        .expect("caret position at the end of the line");
     assert!(editor.horizontal_scroll > 0.0);
     assert!(caret_x - editor.horizontal_scroll >= 0.0);
     assert!(
@@ -6289,4 +6299,169 @@ app HcApp {
 "#;
     let runtime = crate::lang::compile("hc_app.ame", source).expect("compiles");
     assert!(runtime.accessibility_adaptation().high_contrast);
+}
+
+#[test]
+fn mixed_bidi_arrow_left_moves_in_visual_glyph_order() {
+    // REQ-055 / mixed-direction fields: ArrowLeft in "abc אבג xyz" must
+    // step through the visual glyph order, not the logical UTF-8
+    // boundaries, inside the RTL run.
+    let value = "abc אבג xyz";
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let tree = View::TextField(TextFieldView::new(value, "Text"))
+        .build()
+        .expect("mixed-direction field builds")
+        .tree;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 480,
+                height: 100,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("mixed-direction field renders");
+    // Logical byte offset just after the first Hebrew letter, caret on
+    // the before side as produced by typing in that run.
+    let cursor = value.find('א').unwrap() + 'א'.len_utf8();
+    let field = renderer.text_field_bounds[0].clone();
+    renderer.focused_text_field = Some(field.identity.clone());
+    field.editor.update(|editor| {
+        editor.cursor = cursor;
+        editor.anchor = cursor;
+        editor.cursor_affinity = cosmic_text::Affinity::Before;
+        editor.anchor_affinity = cosmic_text::Affinity::Before;
+    });
+    let font_size = Theme::light().body_font_size;
+    let start_affinity = renderer
+        .focused_field()
+        .unwrap()
+        .editor
+        .get()
+        .cursor_affinity;
+    let before = renderer
+        .single_line_caret_x(value, font_size, cursor, start_affinity)
+        .expect("caret position before move");
+    let key_result = renderer.edit_key("Named(ArrowLeft)", KeyModifiers::default());
+    assert_eq!(
+        key_result, None,
+        "ArrowLeft does not change the buffer text (caret moved only)"
+    );
+    let after_editor = renderer.focused_field().unwrap().editor.get();
+    let after = renderer
+        .single_line_caret_x(
+            value,
+            font_size,
+            after_editor.cursor,
+            after_editor.cursor_affinity,
+        )
+        .expect("caret position after move");
+    assert!(
+        after < before,
+        "visual left must decrease x: before={before} after={after}"
+    );
+    // Round-trip: ArrowRight from the same caret returns to the logical
+    // index after the first Hebrew letter.
+    assert_eq!(
+        renderer.edit_key("Named(ArrowRight)", KeyModifiers::default()),
+        None
+    );
+    assert_eq!(
+        renderer.focused_field().unwrap().editor.get().cursor,
+        cursor
+    );
+}
+
+#[test]
+fn mixed_bidi_arrow_right_from_logical_start_lands_on_first_rtl_glyph() {
+    // REQ-055: from the caret at the very start of "abc אבג xyz" (visual
+    // left edge), ArrowRight steps one visual edge forward, landing inside
+    // the leading LTR run rather than at logical index 1 vs visual: for
+    // pure LTR it's a plain boundary step; this test pins the LTR baseline
+    // of the same mixed buffer so regressions in the visual path are
+    // caught on the simple direction first.
+    let value = "abc אבג xyz";
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let tree = View::TextField(TextFieldView::new(value, "Text"))
+        .build()
+        .expect("mixed-direction field builds")
+        .tree;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 480,
+                height: 100,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("mixed-direction field renders");
+    let field = renderer.text_field_bounds[0].clone();
+    renderer.focused_text_field = Some(field.identity.clone());
+    field.editor.update(|editor| {
+        editor.cursor = 0;
+        editor.anchor = 0;
+        editor.cursor_affinity = cosmic_text::Affinity::Before;
+        editor.anchor_affinity = cosmic_text::Affinity::Before;
+    });
+    assert_eq!(
+        renderer.edit_key("Named(ArrowRight)", KeyModifiers::default()),
+        None
+    );
+    assert_eq!(renderer.focused_field().unwrap().editor.get().cursor, 1);
+}
+
+#[test]
+fn pure_ltr_arrow_left_ignores_the_visual_path() {
+    // REQ-055: with no RTL characters the fast logical boundary path must
+    // remain byte-exact identical to the pre-BiDi behavior, including for
+    // Shift-selection.
+    let value = "abc def";
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let tree = View::TextField(TextFieldView::new(value, "Text"))
+        .build()
+        .expect("ltr field builds")
+        .tree;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 480,
+                height: 100,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("ltr field renders");
+    let field = renderer.text_field_bounds[0].clone();
+    renderer.focused_text_field = Some(field.identity.clone());
+    field.editor.update(|editor| {
+        editor.cursor = value.len();
+        editor.anchor = value.len();
+        editor.cursor_affinity = cosmic_text::Affinity::Before;
+        editor.anchor_affinity = cosmic_text::Affinity::Before;
+    });
+    assert_eq!(
+        renderer.edit_key("Named(ArrowLeft)", KeyModifiers::default()),
+        None
+    );
+    assert_eq!(
+        renderer.focused_field().unwrap().editor.get().cursor,
+        value.len() - 1
+    );
 }

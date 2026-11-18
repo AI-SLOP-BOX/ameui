@@ -2198,3 +2198,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 ## 2026-11-18 追加：rendering_controls revival CI green
 
 - ✅ Linux CI green: push `f1a3280`（23:07–23:10 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（624 lib）。Mac ローカルのビルド成果物は削除済み（/tmp/cargo-mac-ephemeral-target 32GB, /tmp/origin-check 505MB）。検証は今後も Linux CI に一本化。
+
+## 2026-11-18 追加：REQ-055 / BiDi slice — TextField の混在方向 caret が視覚順で動く
+
+- ✅ **`src/widgets/bidi.rs` を新設**: `BidiInfo::new(text)` で RTL 文字の有無を判定し、single-line TextField のみ、ArrowLeft/ArrowRight が cosmic-text の shaped glyph 境界の**視覚順**で動くようにした（論理 byte index ではなく）。単位は cosmic-text の `Affinity` モデルに統一（`cursor_affinity` / `anchor_affinity` を `TextEditorState` と `TextEditSnapshot` に追加し、undo/redo 往復でも affinity を保持）。pure LTR テキストは従来と同じ論理境界ファストパス（挙動不変）。password フィールドは意図的に論理移動のまま（マスク文字列上の affinity 対応は未整理）。
+- ✅ **caret 描画もレイアウト経由に**: single-line TextField の caret x は従来の「接頭辞テキストの measure_text 幅」（RTL で誤位置）から、shaped buffer の `Buffer::cursor_position(Cursor::new_with_affinity(...))` に置換。`display_value[..caret_index]` 測定へのフォールバックだけ残した。
+- テスト3本（live）: `mixed_bidi_arrow_left_moves_in_visual_glyph_order`（旧 orphan の pin を現行 API に移植 — ArrowLeft で visual x が左へ動くこと・ArrowRight で論理位置に戻ること）/ `mixed_bidi_arrow_right_from_logical_start_lands_on_first_rtl_glyph` / `pure_ltr_arrow_left_ignores_the_visual_path`（LTR は挙動不変の回帰 pin）。
+- 正直なスコープ（REQ-055 の一部のみ）:
+  - ✅ Arrow キーの視覚移動（single-line のみ）と affinity 保持。
+  - ❌ shell/text selection 分割描画、RTL 段落の base direction 自体（display direction）、RTL 段落内のテキスト alignment、多行（TextArea）での視覚移動、word 単位移動、IME 合成中の caret、caret pixel の clip 残処理、文字化けした Arabic/Hebrew の整列表示の目視確認。
+  - ❌ RTL 段落の fold（RTL 文字で始まる段落の表示位置/揃え）は現状どおり（cosmic-text 内部の BiDi で個々の shaped line は正しく出るが、AmeUI 側に paragraph direction を宣言する経路はない）。
+  - `src/widgets/text_edit/**`（cursor.rs / selection.rs / state.rs）は古いコピーの dead duplicate（`text_helpers.rs` / `text_edit.rs` / `hit_test.rs` と同一ロジックを外部から宣言されず保持）。削除せず残置したが、いつかの掃除候補として明示する。
+- Linux CI で green を構成予定（push 後に `/home/aislopbox/ci-logs/ameui.log` を確認）。Mac ローカルでのビルド/テスト実行は禁止（ユーザー指摘で `/tmp/cargo-mac-ephemeral-target` 32GB 削除済み）。

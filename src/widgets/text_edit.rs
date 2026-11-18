@@ -1294,8 +1294,16 @@ impl WidgetRenderer {
             + 12.0
             + multiline_position.map_or_else(
                 || {
-                    self.measure_text(&display[line_start..caret], field.font_size)
-                        .0
+                    self.single_line_caret_x(
+                        &display,
+                        field.font_size,
+                        caret,
+                        field.editor.get().cursor_affinity,
+                    )
+                    .unwrap_or_else(|| {
+                        self.measure_text(&display[line_start..caret], field.font_size)
+                            .0
+                    })
                 },
                 |position| position.0,
             )
@@ -1338,6 +1346,8 @@ impl WidgetRenderer {
                             value: next_value.clone(),
                             cursor: editor.cursor,
                             anchor: editor.anchor,
+                            cursor_affinity: editor.cursor_affinity,
+                            anchor_affinity: editor.anchor_affinity,
                         },
                     );
                     for range in ranges.iter().rev() {
@@ -1381,6 +1391,8 @@ impl WidgetRenderer {
                 value: next_value.clone(),
                 cursor: editor.cursor,
                 anchor: editor.anchor,
+                cursor_affinity: editor.cursor_affinity,
+                anchor_affinity: editor.anchor_affinity,
             };
             let (start, end) = selection_range(editor, &next_value);
             let grouped = start == end
@@ -1449,6 +1461,8 @@ impl WidgetRenderer {
                         value: next_value.clone(),
                         cursor: editor.cursor,
                         anchor: editor.anchor,
+                        cursor_affinity: editor.cursor_affinity,
+                        anchor_affinity: editor.anchor_affinity,
                     },
                 );
                 for range in ranges.iter().rev() {
@@ -1474,6 +1488,8 @@ impl WidgetRenderer {
                     value: next_value.clone(),
                     cursor: editor.cursor,
                     anchor: editor.anchor,
+                    cursor_affinity: editor.cursor_affinity,
+                    anchor_affinity: editor.anchor_affinity,
                 },
             );
             next_value.replace_range(start..end, "");
@@ -1578,6 +1594,8 @@ impl WidgetRenderer {
                 value: next_value.clone(),
                 cursor: editor.cursor,
                 anchor: editor.anchor,
+                cursor_affinity: editor.cursor_affinity,
+                anchor_affinity: editor.anchor_affinity,
             };
             if (key == "z" || key == "Z") && (modifiers.control || modifiers.super_key) {
                 let snapshot = if modifiers.shift {
@@ -1593,6 +1611,8 @@ impl WidgetRenderer {
                     next_value = snapshot.value;
                     editor.cursor = clamp_boundary(&next_value, snapshot.cursor);
                     editor.anchor = clamp_boundary(&next_value, snapshot.anchor);
+                    editor.cursor_affinity = snapshot.cursor_affinity;
+                    editor.anchor_affinity = snapshot.anchor_affinity;
                     editor.preedit.clear();
                     editor.preedit_cursor = None;
                     changed = next_value != field.value;
@@ -1605,6 +1625,8 @@ impl WidgetRenderer {
                     next_value = snapshot.value;
                     editor.cursor = clamp_boundary(&next_value, snapshot.cursor);
                     editor.anchor = clamp_boundary(&next_value, snapshot.anchor);
+                    editor.cursor_affinity = snapshot.cursor_affinity;
+                    editor.anchor_affinity = snapshot.anchor_affinity;
                     editor.preedit.clear();
                     editor.preedit_cursor = None;
                     changed = next_value != field.value;
@@ -1661,12 +1683,27 @@ impl WidgetRenderer {
                         }
                     } else if word_modifier {
                         previous_word_boundary(&next_value, editor.cursor)
+                    } else if !field.multiline && !field.password && Self::has_rtl_text(&next_value)
+                    {
+                        self.visual_caret_move(
+                            &next_value,
+                            field.font_size,
+                            editor.cursor,
+                            editor.cursor_affinity,
+                            true,
+                        )
+                        .map(|(index, affinity)| {
+                            editor.cursor_affinity = affinity;
+                            index
+                        })
+                        .unwrap_or_else(|| previous_boundary(&next_value, editor.cursor))
                     } else {
                         previous_boundary(&next_value, editor.cursor)
                     };
                     editor.cursor = cursor;
                     if !modifiers.shift {
                         editor.anchor = cursor;
+                        editor.anchor_affinity = editor.cursor_affinity;
                     }
                 }
                 "Named(ArrowRight)" => {
@@ -1680,12 +1717,27 @@ impl WidgetRenderer {
                         }
                     } else if word_modifier {
                         next_word_boundary(&next_value, editor.cursor)
+                    } else if !field.multiline && !field.password && Self::has_rtl_text(&next_value)
+                    {
+                        self.visual_caret_move(
+                            &next_value,
+                            field.font_size,
+                            editor.cursor,
+                            editor.cursor_affinity,
+                            false,
+                        )
+                        .map(|(index, affinity)| {
+                            editor.cursor_affinity = affinity;
+                            index
+                        })
+                        .unwrap_or_else(|| next_boundary(&next_value, editor.cursor))
                     } else {
                         next_boundary(&next_value, editor.cursor)
                     };
                     editor.cursor = cursor;
                     if !modifiers.shift {
                         editor.anchor = cursor;
+                        editor.anchor_affinity = editor.cursor_affinity;
                     }
                 }
                 "Named(ArrowUp)" if field.multiline => {
@@ -1699,6 +1751,7 @@ impl WidgetRenderer {
                     editor.preferred_x = Some(preferred_x);
                     if !modifiers.shift {
                         editor.anchor = cursor;
+                        editor.anchor_affinity = editor.cursor_affinity;
                     }
                 }
                 "Named(ArrowDown)" if field.multiline => {
@@ -1712,6 +1765,7 @@ impl WidgetRenderer {
                     editor.preferred_x = Some(preferred_x);
                     if !modifiers.shift {
                         editor.anchor = cursor;
+                        editor.anchor_affinity = editor.cursor_affinity;
                     }
                 }
                 "Named(Home)" => {
@@ -1724,6 +1778,7 @@ impl WidgetRenderer {
                     };
                     if !modifiers.shift {
                         editor.anchor = editor.cursor;
+                        editor.anchor_affinity = editor.cursor_affinity;
                     }
                 }
                 "Named(End)" => {
@@ -1741,6 +1796,7 @@ impl WidgetRenderer {
                     };
                     if !modifiers.shift {
                         editor.anchor = editor.cursor;
+                        editor.anchor_affinity = editor.cursor_affinity;
                     }
                 }
                 _ => {}
