@@ -2389,3 +2389,7 @@ Linux CI 確認予定（push 後ログ）。
   - pin は「visual で boundary list が逆順に進む」ことと `cursor==0` での停止のみ; 具体的位置 assert は font-dependent で避けた。
   - 多行の wrap-edge word move — 動作は `multiline` 引数で同じ経路を通って動くが、wrap boundary を跨ぐ回帰 pin は未着手。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-055/BiDi word-wise visual caret — CI green
+
+- ✅ Linux CI green: push `e6ca466`（05:12–05:16 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 642 全緑 + word_wise 2本）。
