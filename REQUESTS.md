@@ -2416,4 +2416,4 @@ Linux CI 確認予定（push 後ログ）。
 
 ## 2026-11-19 追加：Dead modules CI green
 
-- ✅ Linux CI green: push `0ef654a`/`6684ea1`/`<this>`（05:26–05:29 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
+- ✅ Linux CI green: push `b73b611`（05:38–05:41 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。5,368+行の dead module 撤去。
