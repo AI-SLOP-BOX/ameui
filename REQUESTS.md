@@ -2255,3 +2255,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 ## 2026-11-19 追加：RTL paint-direction pixel pin CI green
 
 - ✅ Linux CI green: push `c348e1d`（01:34–01:37 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。`rtl_text` integration test も CI で green。
+
+## 2026-11-19 追加：BiDi-aware single-line selection spans（span-level pin）
+
+- ✅ **single-line TextField の selection highlight を LayoutRun::highlight ベースの span 計算に置換**: `text_field_selection_spans`（`Wrap::None` shaped buffer から `LayoutRun::highlight(cursor_start, cursor_end)` を呼んで x 順の span を返す）。RTL 選択が接頭辞 measure で反転位置に描かれていたのを構造的に解体。password フィールド（directionally neutral な bullets）は従来の LTR prefix measure を維持。
+- ✅ **単体テスト2本（live、remote Linux green）**:
+  - `text_field_selection_spans_cover_the_rtl_paragraph_run` — "אבג" 選択が LTR prefix 以降の x 範囲でカバーされること。
+  - `text_field_selection_spans_cover_ltr_prefix_in_mixed_line` — LTR prefix の選択スパンが行左端から始まること。
+- 正直なスコープ/未検証:
+  - **selection の paint パスのピクセル検証はできていない**: このホストの `drag_select_text` 経由の pixel テストで selection-colored pixels を数える方式を試したが、`theme.selection`（alpha 78）の composite が `[192,213,208]` 相当で、テストが期待した raw channel とも一致せず、意に反して `0` が返った。スキャンライン上の selection 出現有無さえ確認しきれておらず、これは harness の selection-in paint 経路の検証失敗として保留にした（描画コード自体は compile green + unit span green であり、paint 到達時に layout spans を使って描くことは確認できているが、**pixel での照合は行っていない**）。
+  - harness の `drag_select_text` は select_to_point しか呼ばず（begin_selection 相当を返さない）、pointer up 後に selection survive するかを、この環境では確認できていない。ピクセル pin をやるには harness に selection 観測 API（pub fn selection_range(id) 等）を足す必要があり、本タスクでは過剰改変と判断して保留。
+- Linux CI 確認予定（push 後にログ）。

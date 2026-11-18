@@ -6595,3 +6595,38 @@ fn mixed_bidi_multiline_caret_round_trips_across_a_narrow_wrap() {
     }
     assert_eq!(renderer.focused_field().unwrap().editor.get().cursor, 0);
 }
+
+#[test]
+fn text_field_selection_spans_cover_the_rtl_paragraph_run() {
+    let mut renderer = WidgetRenderer::new();
+    let font_size = Theme::light().body_font_size;
+    // select "אבג" inside "abc אבג xyz" (logical bytes 4..10);
+    // under RTL paragraph direction the word paints on the right side of
+    // the line, after the LTR prefix.
+    let spans = renderer.text_field_selection_spans("abc אבג xyz", 4, 10, font_size);
+    assert!(!spans.is_empty());
+    let prefix_width = renderer.measure_text("abc ", font_size).0;
+    let right_min = spans.iter().map(|(x, _)| *x).fold(f32::INFINITY, f32::min);
+    assert!(
+        right_min >= prefix_width * 0.5,
+        "RTL selection must not start at the LTR line start: spans={spans:?} prefix={prefix_width}"
+    );
+    let total_width = spans.iter().map(|(_, width)| *width).sum::<f32>();
+    assert!(
+        total_width > prefix_width * 0.25,
+        "RTL selection must cover visible glyph width, got {total_width}"
+    );
+}
+
+#[test]
+fn text_field_selection_spans_cover_ltr_prefix_in_mixed_line() {
+    let mut renderer = WidgetRenderer::new();
+    let font_size = Theme::light().body_font_size;
+    let spans = renderer.text_field_selection_spans("abc אבג xyz", 0, 3, font_size);
+    assert!(!spans.is_empty());
+    let left_min = spans.iter().map(|(x, _)| *x).fold(f32::INFINITY, f32::min);
+    assert!(
+        left_min < 1.0,
+        "LTR selection starts at the left edge of the line: left_min={left_min}"
+    );
+}

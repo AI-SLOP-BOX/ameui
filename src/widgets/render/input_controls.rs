@@ -535,22 +535,15 @@ impl WidgetRenderer {
                                 );
                             }
                         }
-                    } else {
-                        let visual_selection = if password {
-                            let left = "•".repeat(value[..selection_start].graphemes(true).count());
-                            let right = "•".repeat(value[..selection_end].graphemes(true).count());
-                            (
-                                self.measure_text(&left, editor_font_size).0,
-                                self.measure_text(&right, editor_font_size).0,
-                            )
-                        } else {
-                            (
-                                self.measure_text(&value[..selection_start], editor_font_size)
-                                    .0,
-                                self.measure_text(&value[..selection_end], editor_font_size)
-                                    .0,
-                            )
-                        };
+                    } else if password {
+                        // Masked string stays on the LTR prefix path: bullets
+                        // are directionally neutral.
+                        let left = "•".repeat(value[..selection_start].graphemes(true).count());
+                        let right = "•".repeat(value[..selection_end].graphemes(true).count());
+                        let visual_selection = (
+                            self.measure_text(&left, editor_font_size).0,
+                            self.measure_text(&right, editor_font_size).0,
+                        );
                         let start_x = x + 12.0 + visual_selection.0 - horizontal_scroll;
                         let end_x = x + 12.0 + visual_selection.1 - horizontal_scroll;
                         let selection_rect = Rect::new(
@@ -566,6 +559,32 @@ impl WidgetRenderer {
                             None,
                             &selection_rect,
                         );
+                    } else {
+                        // BiDi-aware selection spans via layout; the old LTR
+                        // prefix measure painted RTL selections on the wrong
+                        // side of the line for mixed-direction content.
+                        for (start_x, span_width) in self.text_field_selection_spans(
+                            &value,
+                            selection_start,
+                            selection_end,
+                            editor_font_size,
+                        ) {
+                            let start_x = x + 12.0 + start_x - horizontal_scroll;
+                            let end_x = start_x + span_width;
+                            let selection_rect = Rect::new(
+                                f64::from(start_x),
+                                f64::from(y + (bounds.size.height - editor_line_height) * 0.5),
+                                f64::from(end_x),
+                                f64::from(y + (bounds.size.height + editor_line_height) * 0.5),
+                            );
+                            scene.fill(
+                                Fill::NonZero,
+                                Affine::IDENTITY,
+                                theme.selection,
+                                None,
+                                &selection_rect,
+                            );
+                        }
                     }
                 }
                 if multiline {

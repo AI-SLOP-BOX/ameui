@@ -34,7 +34,7 @@ impl WidgetRenderer {
             .any(unicode_bidi::Level::is_rtl)
     }
 
-    fn with_shaped_buffer<R>(
+    pub(super) fn with_shaped_buffer<R>(
         &mut self,
         text: &str,
         font_size: f32,

@@ -20,8 +20,7 @@ struct RtlApp;
 
 impl App for RtlApp {
     fn view(&mut self) -> View {
-        View::TextField(TextFieldView::new("אבג דהו זחי", "Hebrew"))
-            .frame(Some(280), Some(60))
+        View::TextField(TextFieldView::new("אבג דהו זחי", "Hebrew")).frame(Some(280), Some(60))
     }
 }
 
@@ -57,11 +56,11 @@ fn rtl_paragraph_paints_ink_right_of_center() {
     let mut left_ink = 0;
     let mut right_ink = 0;
     for px in x + 2..x + width - 2 {
-        let pixel = harness.pixel_at(px as f32 + 0.5, mid_y as f32 + 0.5).unwrap();
+        let pixel = harness
+            .pixel_at(px as f32 + 0.5, mid_y as f32 + 0.5)
+            .unwrap();
         let [r, g, b, _] = pixel;
-        let is_background = r == background[0]
-            && g == background[1]
-            && b == background[2];
+        let is_background = r == background[0] && g == background[1] && b == background[2];
         if is_background {
             continue;
         }

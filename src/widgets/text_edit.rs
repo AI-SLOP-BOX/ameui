@@ -590,6 +590,38 @@ impl WidgetRenderer {
             .collect()
     }
 
+    /// Layout-based selection spans for single-line text fields, in logical
+    /// pixels. BiDi-safe: spans follow glyph positions from `LayoutRun::highlight`
+    /// rather than LTR prefix measurement (RTL selections painted against the
+    /// wrong side before this existed).
+    pub(super) fn text_field_selection_spans(
+        &mut self,
+        text: &str,
+        start: usize,
+        end: usize,
+        font_size: f32,
+    ) -> Vec<(f32, f32)> {
+        let scale = self.scale_factor;
+        self.with_shaped_buffer(
+            text,
+            font_size,
+            Some(1_000_000.0),
+            Wrap::None,
+            |buffer, _| {
+                let start_cursor = text_cursor(text, start);
+                let end_cursor = text_cursor(text, end);
+                buffer
+                    .layout_runs()
+                    .flat_map(|run| {
+                        run.highlight(start_cursor, end_cursor)
+                            .map(|(x, width)| (x / scale, width / scale))
+                            .collect::<Vec<_>>()
+                    })
+                    .collect()
+            },
+        )
+    }
+
     pub fn has_text_focus(&self) -> bool {
         self.focused_text_field.is_some()
     }
