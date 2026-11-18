@@ -471,6 +471,42 @@ pub(crate) fn expression_within_limits(expression: &Expr) -> bool {
     true
 }
 
+/// Structural constant analysis for expressions. A constant expression is one
+/// whose value is independent of every observable input: it mentions no
+/// variables, records, modifiers, or equivalents. Literals, enum cases, and
+/// typed nulls are constant; operators fold their subtrees recursively.
+///
+/// Used by lowering to drop provably-dead `If` branches at compile time
+/// (REQ-204 constant folding and the shared lowering pass). Anything
+/// reading application state or host input is NOT constant and must stay an
+/// ordinary `View::If`; do not relax this rule without new evidence.
+pub(crate) fn expression_is_constant(expression: &Expr) -> bool {
+    match expression {
+        Expr::Literal(_) | Expr::EnumCase { .. } | Expr::TypedNull(_) => true,
+        Expr::Variable(_) | Expr::Modifier(_) => false,
+        Expr::Optionalize(value)
+        | Expr::Negate(value)
+        | Expr::Not(value)
+        | Expr::Length(value)
+        | Expr::Count(value) => expression_is_constant(value),
+        Expr::Arithmetic { left, right, .. }
+        | Expr::Compare { left, right, .. }
+        | Expr::Logical { left, right, .. }
+        | Expr::Coalesce { left, right } => {
+            expression_is_constant(left) && expression_is_constant(right)
+        }
+        Expr::Conditional {
+            condition,
+            when_true,
+            when_false,
+        } => {
+            expression_is_constant(condition)
+                && expression_is_constant(when_true)
+                && expression_is_constant(when_false)
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum ModifierKey {
     Shift,

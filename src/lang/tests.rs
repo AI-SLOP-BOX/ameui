@@ -7357,3 +7357,74 @@ app EmitSmoke {
     );
     let _ = std::fs::remove_dir_all(&out_dir);
 }
+
+#[test]
+fn constant_if_conditions_fold_away_the_conditional_node() {
+    // REQ-204 constant folding: a provably compile-time-constant condition
+    // never depends on runtime state, so lowering drops the `If` entirely.
+    let source = r#"
+app ConstIf {
+  window { title: "Const" size: 280, 200 min_size: 200, 160 }
+  view {
+    VStack(spacing: 8) {
+      If(1 + 1 == 2) {
+        Title("Always")
+      } else {
+        Title("Never")
+      }
+      If(1 + 1 == 3) {
+        Text("Nope")
+      }
+      Text("Done")
+    }
+  }
+}
+"#;
+    let runtime = compile("const_if.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn any_conditional(node: &crate::view::ViewNode) -> bool {
+        matches!(node.kind, crate::view::ViewKind::Conditional { .. })
+            || node.children.iter().any(any_conditional)
+    }
+    assert!(
+        !any_conditional(&tree.root),
+        "constant-if branches must not produce Conditional nodes"
+    );
+    fn has_text(node: &crate::view::ViewNode, target: &str) -> bool {
+        matches!(&node.kind, crate::view::ViewKind::Title(text) | crate::view::ViewKind::Text(text) if text == target)
+            || node.children.iter().any(|child| has_text(child, target))
+    }
+    assert!(has_text(&tree.root, "Always"));
+    assert!(!has_text(&tree.root, "Never"));
+    assert!(!has_text(&tree.root, "Nope"));
+    assert!(has_text(&tree.root, "Done"));
+}
+
+#[test]
+fn runtime_if_conditions_keep_the_conditional_node() {
+    // REQ-204: an If whose condition reads state stays a Conditional; the
+    // AOT emitter must still reject it for static output.
+    let source = r#"
+app RuntimeIf {
+  window { title: "Runtime" size: 280, 200 min_size: 200, 160 }
+  bind count: Int = 1
+  view {
+    VStack(spacing: 8) {
+      If(count > 0) {
+        Title("Yes")
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("runtime_if.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn any_conditional(node: &crate::view::ViewNode) -> bool {
+        matches!(node.kind, crate::view::ViewKind::Conditional { .. })
+            || node.children.iter().any(any_conditional)
+    }
+    assert!(
+        any_conditional(&tree.root),
+        "state-dependent If must keep the Conditional node"
+    );
+}

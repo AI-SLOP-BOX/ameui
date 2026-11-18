@@ -16,6 +16,23 @@ pub(super) fn lower_dynamic(
             let Value::Bool(condition_value) = value else {
                 return Err("If condition must evaluate to Bool".to_owned());
             };
+            // REQ-204 constant folding: a provably compile-time-constant
+            // condition yields the same result for every frame, so fold at
+            // lowering time and emit just the taken branch. `.ame` sources
+            // like `If(true)` / `If(1 + 1 == 2)` never produce a `View::If`
+            // at all. Runtime-dependent conditions fall through to the
+            // ordinary placeholder path below.
+            if crate::lang::expression_is_constant(condition) {
+                return match (condition_value, else_widget) {
+                    (true, _) => {
+                        lower_widget(then_widget, states, components, component_stack).map(Some)
+                    }
+                    (false, Some(widget)) => {
+                        lower_widget(widget, states, components, component_stack).map(Some)
+                    }
+                    (false, None) => Ok(Some(View::VStack(Vec::new()))),
+                };
+            }
             // REQ-379: lower only the active branch. The `View::If` payload
             // for the inactive branch is a zero-cost placeholder — `build_node`
             // drops it — so non-visible screens pay no lowering cost and their

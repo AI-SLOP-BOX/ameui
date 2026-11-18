@@ -2444,3 +2444,16 @@ Linux CI 確認予定（push 後ログ）。
 
 - ✅ Linux CI green: push `281763b`（06:08–06:11 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 645、`emit_rust_app_skeleton_produces_compilable_crate_files` green）。
 - 生成物 end-to-end も Linux remote で検証済み（`/tmp/emit_app_dest5` の `cargo check --offline` が `Checking ame-static-app-emit-tokens` まで通過）。
+
+## 2026-11-19 追加：REQ-204 constant folding — 定数 If を lowering で除去
+
+- ✅ **`expression_is_constant`（`src/lang/value.rs`）を新設**: `Literal / EnumCase / TypedNull` 葉のみ定数と判定。`Variable`・`Modifier`・`Coalesce` は常に非定数。`Arithmetic/Compare/Logical/Conditional/Optionalize/Negate/Not/Length/Count` は再帰的に畳む。
+- ✅ **`Widget::If` lowering（`src/lang/lower/widgets/dynamic.rs`）で定数条件を除去**: `value.is_constant && condition` なら else 側を lowering せず `then_view` だけを返し、偽なら else 側のみ（else なしなら空 `VStack`）を返す。`View::If` ノードを生成しない。live app にとっても zero-cost の正当な最適化になっている（同じ条件はフレーム毎に同じ結果になるため）。identity の割り当てもフォールド後の木に対して行われる。
+- ✅ **AOT への影響を実証**: `If(1 + 1 == 2) { Title("Always") }` を含む `.ame` ソースが `amec build --target rust --emit-app` で完全にコンパイル可能なスケルトンを生成（死んだ分岐も Conditional も出力中に姿を現さない）。
+- ✅ テスト（2本）: `constant_if_conditions_fold_away_the_conditional_node`（ツリー全体で Conditional 不在・"Never"/"Nope" 不在・"Always"/"Done" 存在）、`runtime_if_conditions_keep_the_conditional_node`（State 依存 If は Conditional を維持 = AOT で引き続き拒否）。
+- lib 647 passed on Linux remote。
+- 正直なスコープ:
+  - **名前参照される `const` はまだ畳めない**（`const FLAG: Bool = true` → `If(FLAG)`）。constants は parser 局所の HashMap で、runtime/lowering 共に名前では分別できない（`bind FLAG = true` との区別がつかない）shadowing 問題を避けるため明示的に unsupported。Record path (`If(config.debug)`) も同様に非定数扱い。
+  - `ForEach` にはリストリテラルが無いため constant folding の対象なし。
+  - 非定数 If の AOT 拒否は据え置き（runtime-taken If はスナップショット契約外であり、静的関数は輸出できない）。
+- Linux CI 確認予定（push 後ログ）。

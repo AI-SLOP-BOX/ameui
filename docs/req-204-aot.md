@@ -76,9 +76,7 @@ Supported node kinds in this slice:
 
 1. ~~Support `Stack { spacing }` arms for `Wrap` / `AlignedStack`~~ — done (`ame_ui::view::View::Wrap { item_spacing, line_spacing, children }`, `ame_ui::view::View::AlignedStack { axis, spacing, align_items, children }`). AlignedStack is covered by the `.ame` `VStack(spacing: …, align_items: start)` path.
 2. ~~Support `Badge` emission (`View::Badge` variants + tone)~~ — done (`ame_ui::view::View::Badge { text, tone }`).
-3. Extend the AOT to lower `if`/`else` on compile-time-constant conditions
-   (foldAt build time — needs constant folding in the evaluator, which is
-   available for literal expressions).
+3. ~~Extend the AOT to lower `if`/`else` on compile-time-constant conditions~~ — done, at the shared lowering layer: `expression_is_constant` (literal/enum-case/typed-null leaves only; any `Variable` or `Modifier` node disqualifies) drops provably-constant `If` branches during `lower_dynamic`, before the tree is built, so the emitted tree cannot contain those `Conditional` nodes at all. Constant `If` sources now flow through `amec build` end-to-end (verified with an `If(1 + 1 == 2)` fixture emitting into a compilable app scaffold). Runtime-taken `If` still produces a `Conditional` node and is still rejected from static emission, as documented.
 4. ~~Emit first-class Rust app skeleton~~ — done (`amec build --target rust
    --emit-app DIR FILE.ame`): writes `Cargo.toml` (path dependency on the
    ame-ui checkout, resolvable via `AME_UI_PATH` or the compiling toolchain's
@@ -101,4 +99,6 @@ Supported node kinds in this slice:
   Linux CI verified green.
 - 2026-11-19: phase 2 landed (`Wrap` / `AlignedStack` / `Badge` emit
   paths). Phase 3 landed (`--emit-app DIR` scaffold + lockfile copy;
-  end-to-end verified, CI green).
+  end-to-end verified, CI green). Phase 1 landed (constant folding of
+  provably-constant `If` conditions at lowering time; AOT smoke fixture
+  with `If(1 + 1 == 2)` verified end-to-end, CI green).
