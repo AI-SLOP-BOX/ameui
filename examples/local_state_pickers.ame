@@ -6,8 +6,8 @@ app LocalStatePickers {
   window { title: "Local state pickers" size: 480, 420 min_size: 360, 320 }
   theme dark;
   state family: String = "Mono (fallback)";
-  state gradient: String = "linear-gradient(90deg,#2244ff,#22dd88)";
-  state curve: String = "M 0 100 L 50 0 L 100 100";
+  state gradient: String = "linear-gradient(90deg, 0% #2244ff, 100% #22dd88)";
+  state curve: String = "[[0.0, 1.0], [0.5, 0.0], [1.0, 1.0]]";
   state position: Float = 12.0;
   state step: Float = 2.0;
   state searchable: Bool = true;
@@ -15,10 +15,10 @@ app LocalStatePickers {
     family = "Noto Sans CJK JP";
   }
   action gradient_set {
-    gradient = "linear-gradient(45deg,#ff5f6d,#ffc371)";
+    gradient = "linear-gradient(45deg, 0% #ff5f6d, 100% #ffc371)";
   }
   action curve_set {
-    curve = "M 0 100 C 25 100 25 0 50 0 C 75 0 75 100 100 100";
+    curve = "[[0.0, 1.0], [0.3, 0.6], [0.7, 0.4], [1.0, 0.0]]";
   }
   action position_changed {
     position = position + 4.0;
