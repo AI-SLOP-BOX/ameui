@@ -2251,3 +2251,7 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
   - RTL 段落の **horizontal scroll 方向の折返し**（スクロールする RTL フィールドの右→左固定や caret follow）は未追従。今の所 RTL フィールドは scroll せず右寄りで描画される。
   - この pixel pin は IPA 矩形（bounding band）ではなく半分バンド内の存在証明であり、行末ぴったりの tight な assert ではない。
 - Linux CI 確認予定（push 後にログ）。
+
+## 2026-11-19 追加：RTL paint-direction pixel pin CI green
+
+- ✅ Linux CI green: push `c348e1d`（01:34–01:37 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。`rtl_text` integration test も CI で green。
