@@ -7480,3 +7480,37 @@ fn decode_bytecode_amec_rejects_wrong_version() {
     let error = super::decode_bytecode_amec(&blob).expect_err("wrong version must be rejected");
     assert!(error.message.contains("version"), "{}", error.message);
 }
+
+#[test]
+fn local_state_drives_tabs_via_a_declared_local_action() {
+    // REQ-181: Tabs accepts a local `state` String and a declared local
+    // action as a two-way handler, matching Select/FontPicker/CurveEditor/
+    // GradientPicker/DragValue instead of demanding a host action.
+    let source = r#"
+app LocalTabs {
+  window { title: "Local" size: 480, 240 min_size: 360, 180 }
+  theme dark
+  state page: String = "one"
+  action page_change {
+    page = "two"
+  }
+  view {
+    Card {
+      Tabs(page, action: page_change) {
+        Tab("one", "One") { Text("first pane") }
+        Tab("two", "Two") { Text("second pane") }
+      }
+    }
+  }
+}
+"#;
+    let mut runtime = compile("local_tabs.ame", source)
+        .expect("Tabs accepts a declared local action as a two-way handler");
+    runtime
+        .invoke_action("page_change")
+        .expect("page_change runs");
+    assert_eq!(
+        runtime.state("page"),
+        Some(&Value::String("two".to_owned())),
+    );
+}

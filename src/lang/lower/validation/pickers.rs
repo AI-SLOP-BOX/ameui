@@ -334,8 +334,8 @@ pub(super) fn validate_pickers(
             tabs,
         } => {
             validate_control_value_path(binding, AmeType::String, "Tabs", state_types, bindings)?;
-            if !host_actions.contains(action) {
-                return Err(format!("Tabs requires a declared host action `{action}`"));
+            if !host_actions.contains(action) && !actions.contains_key(action) {
+                return Err(format!("Tabs requires a declared action `{action}`"));
             }
             register_host_action_type(action, AmeType::String, "Tabs", host_action_types)?;
             for tab in tabs {

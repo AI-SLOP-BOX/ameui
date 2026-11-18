@@ -2546,3 +2546,14 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：REQ-055 multiline word-wise wrap pin CI green
 
 - ✅ Linux CI green: push `ba2f870`（08:18–08:22 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 654、`mixed_bidi_multiline_word_wise_movement_crosses_wrap_boundary` green）。
+
+## 2026-11-19 追加：REQ-181 parity — Tabs accepts local `state` + local `action`
+
+- ✅ **Tabs の validator を two-way 系に揃えた**（`src/lang/lower/validation/pickers.rs`）: 従来 `host_actions.contains(action)` のみ許容だったのを、`!host_actions.contains(action) && !actions.contains_key(action)`（＝Select / FontPicker / GradientPicker / CurveEditor / DragValue と同レベル）に緩和。binding の payload は引き続き `AmeType::String`、`host_action_types` への登録も維持。
+- ✅ 新テスト `local_state_drives_tabs_via_a_declared_local_action` — ローカル state `page` + local action `page_change` で Tabs を駆動し、`invoke_action("page_change")` が state を "one"→"two" に更新することを pin。
+- lib 657 passed on Linux remote。
+- 正直なスコープ:
+  - 変更は validation の緩和のみで、lowering は既に `host_actions | local action` を等しく dispatch できる経路を使っている（Select と同じ）。host 側でも `.ame` でも同じ契約。
+  - 既存 `dock_workspace.ame` / `host_bound_controls.ame` / `tabs_keep_alive.ame` は host action を `actions` として宣言しているため恩恵はないが、整合性向上のみ。新規コードだけが "使うかもしれない"。
+  - ColorPicker / DatePicker は action 引数を持たない（change で binding に書き戻し）ので緩和対象外。
+- Linux CI 確認予定（push 後ログ）。
