@@ -2598,3 +2598,7 @@ Linux CI 確認予定（push 後ログ）。
   - `bidi.rs::visual_word_move` も `is_word_grapheme` を経由 — この改善は RTL テキストの word motion にも自動的に反映される。
   - unicode-segmentation の `unicode_words()` との整合は取っていない（現行文字クラスは正規 UAX#29 ではなく AmeUI 独自ポリシー）。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-055/CJK script seams + 1-grapheme word steps CI green
+
+- ✅ Linux CI green: push `ed13c60`（09:19–09:24 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 662、`word_wise_movement_stops_at_script_seams_and_steps_one_cjk_grapheme` / `word_wise_movement_keeps_hangul_as_single_graphemes` green）。
