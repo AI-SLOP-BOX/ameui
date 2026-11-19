@@ -2347,6 +2347,181 @@ app ReducedMotionApp {
 }
 
 #[test]
+fn localization_plural_cldr_categories_zero_two_few_many() {
+    // REQ-388: `plural { }` accepts the full CLDR category set and the
+    // selection respects the locale's plural rule, not just one/other.
+    let source = r#"
+app PluralCategories {
+  window { title: "Plural" size: 480, 320 min_size: 320, 240 }
+  theme dark;
+  bind locale: String = "en";
+  bind count: Int = 1;
+  translations(locale: locale, fallback: "en") {
+    locale "en" {
+      items: plural {
+        one: "{count} item";
+        other: "{count} items";
+      };
+    }
+    locale "pl" {
+      items: plural {
+        one: "{count} rzecz";
+        few: "{count} sztuki";
+        many: "{count} sztuk";
+        other: "{count} rzeczy";
+      };
+    }
+    locale "ar" {
+      items: plural {
+        zero: "لا عناصر";
+        one: "عنصر واحد";
+        two: "عنصران";
+        few: "{count} عناصر قليلة";
+        many: "{count} عناصر كثيرة";
+        other: "{count} عنصرًا";
+      };
+    }
+    locale "cy" {
+      items: plural {
+        zero: "dim eitemau";
+        one: "un eitem";
+        two: "dau eitem";
+        few: "tri eitem";
+        many: "chwech eitem";
+        other: "{count} o eitemau";
+      };
+    }
+    locale "lt" {
+      items: plural {
+        one: "{count} prekė";
+        few: "{count} prekės";
+        other: "{count} prekių";
+      };
+    }
+    locale "lv" {
+      items: plural {
+        zero: "nullei";
+        one: "viena";
+        other: "citas";
+      };
+    }
+  }
+  view { Text("{t.items[count]}") }
+}
+"#;
+    let mut runtime = compile("plural_categories.ame", source).expect("compiles");
+
+    // Polish: 1 one, 3 few, 5 many, 12 many, 22 few.
+    runtime
+        .set_binding("locale", Value::String("pl".to_owned()))
+        .unwrap();
+    for (count, expected) in [
+        (1, "1 rzecz"),
+        (3, "3 sztuki"),
+        (5, "5 sztuk"),
+        (12, "12 sztuk"),
+        (22, "22 sztuki"),
+        (2, "2 sztuki"),
+    ] {
+        runtime.set_binding("count", Value::Int(count)).unwrap();
+        let json = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+        assert!(
+            json.contains(expected),
+            "pl count {count}: {expected} in {json}"
+        );
+    }
+
+    // Arabic: 0 zero, 1 one, 2 two, 3-10 few, 11-99 many, 100 → other.
+    runtime
+        .set_binding("locale", Value::String("ar".to_owned()))
+        .unwrap();
+    for (count, expected) in [
+        (0, "لا عناصر"),
+        (1, "عنصر واحد"),
+        (2, "عنصران"),
+        (5, "5 عناصر قليلة"),
+        (11, "11 عناصر كثيرة"),
+        (99, "99 عناصر كثيرة"),
+    ] {
+        runtime.set_binding("count", Value::Int(count)).unwrap();
+        let json = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+        assert!(
+            json.contains(expected),
+            "ar count {count}: {expected} in {json}"
+        );
+    }
+
+    // Welsh: 0 zero, 1 one, 2 two, 3 few, 6 many, 4 other.
+    runtime
+        .set_binding("locale", Value::String("cy".to_owned()))
+        .unwrap();
+    for (count, expected) in [
+        (0, "dim eitemau"),
+        (1, "un eitem"),
+        (2, "dau eitem"),
+        (3, "tri eitem"),
+        (6, "chwech eitem"),
+        (4, "4 o eitemau"),
+    ] {
+        runtime.set_binding("count", Value::Int(count)).unwrap();
+        let json = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+        assert!(
+            json.contains(expected),
+            "cy count {count}: {expected} in {json}"
+        );
+    }
+
+    // Lithuanian: 1 one, 2 few, 11 other, 21 one, 22 few.
+    runtime
+        .set_binding("locale", Value::String("lt".to_owned()))
+        .unwrap();
+    for (count, expected) in [
+        (1, "1 prekė"),
+        (2, "2 prekės"),
+        (11, "11 prekių"),
+        (21, "21 prekė"),
+        (22, "22 prekės"),
+    ] {
+        runtime.set_binding("count", Value::Int(count)).unwrap();
+        let json = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+        assert!(
+            json.contains(expected),
+            "lt count {count}: {expected} in {json}"
+        );
+    }
+
+    // Latvian: 0 zero, 1 one, 11 zero, 20 zero, 2 one.
+    runtime
+        .set_binding("locale", Value::String("lv".to_owned()))
+        .unwrap();
+    for (count, expected) in [
+        (0, "nullei"),
+        (1, "viena"),
+        (11, "nullei"),
+        (120, "nullei"),
+        (2, "citas"),
+    ] {
+        runtime.set_binding("count", Value::Int(count)).unwrap();
+        let json = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+        assert!(
+            json.contains(expected),
+            "lv count {count}: {expected} in {json}"
+        );
+    }
+
+    // Backward compatibility: one/other entries behave as before (en).
+    runtime
+        .set_binding("locale", Value::String("en".to_owned()))
+        .unwrap();
+    runtime.set_binding("count", Value::Int(1)).unwrap();
+    let one_json = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(one_json.contains("1 item"));
+    runtime.set_binding("count", Value::Int(2)).unwrap();
+    let other_json = serde_json::to_string(&runtime.view_tree().unwrap()).unwrap();
+    assert!(other_json.contains("2 items"));
+}
+
+#[test]
 fn localization_plural_selects_one_and_other_branches() {
     // English selects `one` for count == 1; Japanese always selects `other`;
     // an undeclared locale falls back to the English plural rules.

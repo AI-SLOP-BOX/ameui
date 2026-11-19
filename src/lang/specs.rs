@@ -281,20 +281,195 @@ impl MaterialSpec {
     }
 }
 
-/// A translation catalog entry: one template shared for all counts, or a
-/// plural selector. `one` is optional — it defaults to `other`, matching the
-/// CLDR root rule and every `other`-only locale (e.g. `ja`).
+/// CLDR plural categories (REQ-388): a translation entry may declare any
+/// subset of the six categories; missing ones fall back to `other`, which is
+/// the only required branch. `one` is optional — it defaults to `other`,
+/// matching the CLDR root rule and every `other`-only locale (e.g. `ja`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PluralForms {
+    pub(crate) zero: Option<String>,
+    pub(crate) one: Option<String>,
+    pub(crate) two: Option<String>,
+    pub(crate) few: Option<String>,
+    pub(crate) many: Option<String>,
+    pub(crate) other: String,
+}
+
+/// CLDR plural category selected for a concrete count in a locale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PluralCategory {
+    Zero,
+    One,
+    Two,
+    Few,
+    Many,
+    Other,
+}
+
+/// Selects the CLDR plural category for `count` under `locale`.
+/// Root rule for unknown locales (`en`-like): `one` when the count is
+/// integral and equals 1. French treats both 0 and 1 as `one`.
+/// CJK and Southeast-Asian locales select `other` for every count.
+/// Slavic/Arabic/Welsh/Celtic/Baltic rules cover the full category set.
+pub(crate) fn select_plural_category(locale: &str, count: f64) -> PluralCategory {
+    let tag = locale.trim().to_ascii_lowercase().replace('_', "-");
+    let family = tag.split('-').next().unwrap_or("");
+    let integral = count.fract() == 0.0;
+    let n = count as i64;
+    let mod10 = n.rem_euclid(10);
+    let mod100 = n.rem_euclid(100);
+    match family {
+        // Always `other` (CJK & most SE-Asian families).
+        "ja" | "zh" | "ko" | "vi" | "th" | "lo" | "km" | "my" | "id" | "ms" => {
+            PluralCategory::Other
+        }
+        // French (and French-like families such as Brazilian fractions):
+        // 0 and 1 are `one`.
+        "fr" => {
+            if integral && (n == 0 || n == 1) {
+                PluralCategory::One
+            } else {
+                PluralCategory::Other
+            }
+        }
+        // Arabic: 0 zero, 1 one, 2 two, 3-10 few, 11-99 many.
+        "ar" => {
+            if !integral {
+                PluralCategory::Other
+            } else if n == 0 {
+                PluralCategory::Zero
+            } else if n == 1 {
+                PluralCategory::One
+            } else if n == 2 {
+                PluralCategory::Two
+            } else if (3..=10).contains(&mod100) {
+                PluralCategory::Few
+            } else if (11..=99).contains(&mod100) {
+                PluralCategory::Many
+            } else {
+                PluralCategory::Other
+            }
+        }
+        // Polish: 1 one; 2-4 (not 12-14) few; rest many.
+        "pl" => {
+            if !integral {
+                PluralCategory::Other
+            } else if n == 1 {
+                PluralCategory::One
+            } else if (2..=4).contains(&mod10) && !(12..=14).contains(&mod100) {
+                PluralCategory::Few
+            } else if mod10 <= 1 || mod10 >= 5 || (12..=14).contains(&mod100) {
+                PluralCategory::Many
+            } else {
+                PluralCategory::Other
+            }
+        }
+        // Russian/Ukrainian: 1 (not 11) one; 2-4 (not 12-14) few; rest many.
+        "ru" | "uk" => {
+            if !integral {
+                PluralCategory::Other
+            } else if mod10 == 1 && mod100 != 11 {
+                PluralCategory::One
+            } else if (2..=4).contains(&mod10) && !(12..=14).contains(&mod100) {
+                PluralCategory::Few
+            } else if mod10 == 0 || (5..=9).contains(&mod10) || (11..=14).contains(&mod100) {
+                PluralCategory::Many
+            } else {
+                PluralCategory::Other
+            }
+        }
+        // Bosnian/Croatian/Serbian: 1 one; 2-4 (not 12-14) few; other.
+        "bs" | "hr" | "sr" => {
+            if !integral {
+                PluralCategory::Other
+            } else if n == 1 {
+                PluralCategory::One
+            } else if (2..=4).contains(&mod10) && !(12..=14).contains(&mod100) && n != 1 {
+                PluralCategory::Few
+            } else {
+                PluralCategory::Other
+            }
+        }
+        // Welsh: 0 zero, 1 one, 2 two, 3 few, 6 many, else other.
+        "cy" => match n {
+            0 => PluralCategory::Zero,
+            1 => PluralCategory::One,
+            2 => PluralCategory::Two,
+            3 => PluralCategory::Few,
+            6 => PluralCategory::Many,
+            _ => PluralCategory::Other,
+        },
+        // Irish: 1 one, 2 two, 3-6 few, 7-10 many, else other.
+        "ga" => match n {
+            1 => PluralCategory::One,
+            2 => PluralCategory::Two,
+            x if (3..=6).contains(&x) => PluralCategory::Few,
+            x if (7..=10).contains(&x) => PluralCategory::Many,
+            _ => PluralCategory::Other,
+        },
+        // Lithuanian: 1 (not 11-19) one; 2-9 (not 11-19) few; else other.
+        "lt" => {
+            if !integral {
+                PluralCategory::Other
+            } else if mod10 == 1 && !(11..=19).contains(&mod100) {
+                PluralCategory::One
+            } else if (2..=9).contains(&mod10) && !(11..=19).contains(&mod100) {
+                PluralCategory::Few
+            } else {
+                PluralCategory::Other
+            }
+        }
+        // Latvian: 0 or 11-19 many; 1 (not 11) one; 0-inclusive zero; else other.
+        "lv" => {
+            if !integral {
+                PluralCategory::Other
+            } else if n == 0 || mod10 == 0 || (11..=19).contains(&mod100) {
+                PluralCategory::Zero
+            } else if mod10 == 1 && mod100 != 11 {
+                PluralCategory::One
+            } else {
+                PluralCategory::Other
+            }
+        }
+        // Macedonian: one for 1.
+        "mk" => {
+            if integral && mod10 == 1 {
+                PluralCategory::One
+            } else {
+                PluralCategory::Other
+            }
+        }
+        // Root rule (en-like): `one` for exactly 1 (integral only).
+        _ => {
+            if integral && n == 1 {
+                PluralCategory::One
+            } else {
+                PluralCategory::Other
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum TranslationEntry {
     Plain(String),
-    Plural { one: String, other: String },
+    Plural(PluralForms),
 }
 
 impl TranslationEntry {
     pub(crate) fn templates(&self) -> Vec<&str> {
         match self {
             Self::Plain(template) => vec![template.as_str()],
-            Self::Plural { one, other } => vec![one.as_str(), other.as_str()],
+            Self::Plural(forms) => forms
+                .zero
+                .as_deref()
+                .into_iter()
+                .chain(forms.one.as_deref())
+                .chain(forms.two.as_deref())
+                .chain(forms.few.as_deref())
+                .chain(forms.many.as_deref())
+                .chain(Some(forms.other.as_str()))
+                .collect(),
         }
     }
 
@@ -303,39 +478,23 @@ impl TranslationEntry {
     pub(crate) fn fallback_template(&self) -> &str {
         match self {
             Self::Plain(template) => template.as_str(),
-            Self::Plural { other, .. } => other.as_str(),
+            Self::Plural(forms) => forms.other.as_str(),
         }
     }
 
     /// Selects the branch for `count` using CLDR rules for `locale`.
-    /// Root rule for unknown locales (`en`-like): `one` when the count is
-    /// integral and equals 1. French treats both 0 and 1 as `one`.
-    /// CJK and Southeast-Asian locales select `other` for every count.
     pub(crate) fn for_count(&self, locale: &str, count: f64) -> &str {
         match self {
             Self::Plain(template) => template.as_str(),
-            Self::Plural { one, other } => {
-                let root = "ja";
-                let tag = locale.trim().to_ascii_lowercase().replace('_', "-");
-                let family = tag.split('-').next().unwrap_or("");
-                let rule = match family {
-                    "ja" | "zh" | "ko" | "vi" | "th" | "lo" | "km" | "my" | "id" | "ms" => {
-                        1 // Always `other`, like CLDR unique/no-plural subtokens.
-                    }
-                    "fr" => 2, // CLDR French: `one` for 0 and 1.
-                    _ => 0,    // Root rule (en-like): `one` for exactly 1.
-                };
-                let integral = count.fract() == 0.0;
-                let singular = match rule {
-                    1 => false,
-                    2 => integral && (count == 0.0 || count == 1.0),
-                    _ => integral && count == 1.0,
-                };
-                let _ = root;
-                if singular {
-                    one.as_str()
-                } else {
-                    other.as_str()
+            Self::Plural(forms) => {
+                let category = select_plural_category(locale, count);
+                match category {
+                    PluralCategory::Zero => forms.zero.as_deref().unwrap_or(&forms.other),
+                    PluralCategory::One => forms.one.as_deref().unwrap_or(&forms.other),
+                    PluralCategory::Two => forms.two.as_deref().unwrap_or(&forms.other),
+                    PluralCategory::Few => forms.few.as_deref().unwrap_or(&forms.other),
+                    PluralCategory::Many => forms.many.as_deref().unwrap_or(&forms.other),
+                    PluralCategory::Other => forms.other.as_str(),
                 }
             }
         }

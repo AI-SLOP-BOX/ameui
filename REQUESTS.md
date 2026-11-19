@@ -2684,3 +2684,14 @@ Linux CI 確認予定（push 後ログ）。
 - 正直なスコープ:
   - Escape でモーダルを閉じた後の背景へのフォーカス復元は `interactions/focus.rs` の `restore_overlay_focus`/`modal_interaction_scope` 側（未配線の dormant code）に委ねられている話で、本件の trap はフォーカス循環の遮断まで。背景復元そのものは別手段（`move_focus` ではなく `restore_overlay_focus` の配線が必要）であり、`interactions/` 配下のモジュールは現在本ツリーでは使われていない未成熟な基盤であることに注意。
   - CommandPalette/Select の trap 実動作の実ウィンドウ確認は本環境ではできない（ヘッドレス測定は CI/Linux の headless 描画で検証）。Unit-level pin は overlay モード。
+
+## 2026-11-19 追加：REQ-388 — `plural { }` の CLDR 複数形カテゴリ拡張（zero/two/few/many/other）
+
+- ✅ `TranslationEntry::Plural` を `Plural { one, other }` → **`Plural(PluralForms { zero, one, two, few, many, other })`**（`src/lang/specs.rs`）へ拡張。6 カテゴリすべて任意（missing → `other` fallback、`other` のみ必須）。
+- ✅ **CLDR plural ルールを locale ファミリ別に `select_plural_category` として実装**（root/en、fr、pl、ru/uk、bs/hr/sr、ar、cy、ga、lt、lv、mk、CJK/SE-Asian は常時 `other`）。非整数 count は全ルールで `other`。
+- ✅ **parser（`app_config.rs`）が `zero` `one` `two` `few` `many` `other` を受け付ける**ようにした（重複 selector は従来どおり reject、未知 selector は「plural selectors are `zero`, `one`, `two`, `few`, `many`, and `other`」）。
+- ✅ テスト `lang::tests::localization_plural_cldr_categories_zero_two_few_many` が pl/ar/cy/lt/lv/en のカテゴリ選択を pin。lib 666/666 green on Linux remote。
+- ✅ `docs/ame-language.md` に CLDR カテゴリ一覧と各言語の規則を追記。
+- 正直なスコープ:
+  - OS locale 検出・locale negotiation は未実装（仕様どおり `.ame` の binding で指定）。
+  - 非 Latin 系言語での 1.5 など非整数の特殊扱いや書式化（ICU MessageFormat 完全実装）は対象外。

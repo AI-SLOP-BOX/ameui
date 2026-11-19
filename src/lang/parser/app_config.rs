@@ -473,7 +473,11 @@ impl Parser {
                         let entry = if self.at_keyword("plural") {
                             self.expect_keyword("plural")?;
                             self.expect_symbol('{')?;
+                            let mut zero = None;
                             let mut one = None;
+                            let mut two = None;
+                            let mut few = None;
+                            let mut many = None;
                             let mut other = None;
                             while !self.at_symbol('}') {
                                 let (selector_line, selector_column) = self.location();
@@ -481,35 +485,29 @@ impl Parser {
                                 self.expect_symbol(':')?;
                                 let value = self.take_string("plural template")?;
                                 self.optional_symbol(';');
-                                match selector.as_str() {
-                                    "one" => {
-                                        if one.is_some() {
-                                            return Err(self.error_at(
-                                                selector_line,
-                                                selector_column,
-                                                "duplicate plural selector `one`",
-                                            ));
-                                        }
-                                        one = Some(value);
-                                    }
-                                    "other" => {
-                                        if other.is_some() {
-                                            return Err(self.error_at(
-                                                selector_line,
-                                                selector_column,
-                                                "duplicate plural selector `other`",
-                                            ));
-                                        }
-                                        other = Some(value);
-                                    }
+                                let slot: &mut Option<String> = match selector.as_str() {
+                                    "zero" => &mut zero,
+                                    "one" => &mut one,
+                                    "two" => &mut two,
+                                    "few" => &mut few,
+                                    "many" => &mut many,
+                                    "other" => &mut other,
                                     _ => {
                                         return Err(self.error_at(
                                             selector_line,
                                             selector_column,
-                                            "plural selectors are `one` and `other`",
+                                            "plural selectors are `zero`, `one`, `two`, `few`, `many`, and `other`",
                                         ));
                                     }
+                                };
+                                if slot.is_some() {
+                                    return Err(self.error_at(
+                                        selector_line,
+                                        selector_column,
+                                        format!("duplicate plural selector `{selector}`"),
+                                    ));
                                 }
+                                *slot = Some(value);
                             }
                             self.expect_symbol('}')?;
                             self.optional_symbol(';');
@@ -520,10 +518,14 @@ impl Parser {
                                     "plural requires an `other` branch",
                                 )
                             })?;
-                            super::TranslationEntry::Plural {
-                                one: one.unwrap_or_else(|| other.clone()),
+                            super::TranslationEntry::Plural(super::PluralForms {
+                                zero,
+                                one: one.or_else(|| Some(other.clone())),
+                                two,
+                                few,
+                                many,
                                 other,
-                            }
+                            })
                         } else {
                             let value = self.take_string("translated string")?;
                             self.optional_symbol(';');

@@ -353,13 +353,19 @@ that fallback. Translation expansion has a fixed depth limit. Locale negotiation
 locale discovery are not implemented yet. See [Right-to-left and BiDi text](#right-to-left-and-bidi-text) for paragraph-level direction behaviour.
 
 Plural-aware selection is built in. A catalog value can be a `plural { }` block
-with CLDR `one` and `other` branches; an omitted `one` branch defaults to
-`other` (every CJK/Southeast-Asian locale). Reference the entry with
-`{t.key[count_binding]}` where `count_binding` is an `Int` or `Float` state or
-binding; the branch is selected at render time using the CLDR root rule
-(`one` for integral 1) except: `ja zh ko vi th lo km my id ms` (`other` for
-every count), and `fr` (`one` for 0 and 1). `translations_plural.ame` shows
-both forms. Non-plural entries ignore the `[count]` argument.
+with the full CLDR category set: `zero`, `one`, `two`, `few`, `many`, `other`
+(`other` is the only required branch; the rest fall back to it when absent).
+Reference the entry with `{t.key[count_binding]}` where `count_binding` is an
+`Int` or `Float` state or binding; the branch is selected at render time using
+CLDR plural rules for the active locale: `ja zh ko vi th lo km my id ms`
+(`other` for every count), `fr` (`one` for 0 and 1), `pl` (`one` for 1,
+`few` for 2–4 except 12–14, `many` for 0/1/5–9 and 12–14), `ru uk`
+(one/few/many by the Slavic rules), `bs hr sr` (one/few/otherwise as by Serbian
+rules), `ar` (zero/one/two/few/many/other), `cy` (zero/one/two/few/many/other),
+`ga` (one/two/few/many/other), `lt` (one/few/other), `lv` (zero/one/other),
+`mk` (one for 1). Unknown locales use the CLDR root rule (`one` for integral
+1, `other` otherwise). `translations_plural.ame` shows the basic form. Non-
+plural entries ignore the `[count]` argument.
 
 ```ame
 bind locale: String = "en";
