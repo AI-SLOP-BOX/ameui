@@ -308,7 +308,57 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             event @ (AmeEvent::Pinch { .. } | AmeEvent::Pan { .. } | AmeEvent::Rotate { .. }) => {
-                self.deliver_unconsumed_gesture(event);
+                let position = self.pointer_position.or(self.last_touch_position);
+                let consumed = position.is_some_and(|(x, y)| {
+                    let Some(surface) = self.widgets.gesture_surface_at(x, y) else {
+                        return false;
+                    };
+                    let mut delivered = false;
+                    match event {
+                        AmeEvent::Pinch { delta, .. } => {
+                            if let Some(binding) = &surface.pinch_binding {
+                                self.app.on_event(&AmeEvent::ActionInvoked {
+                                    target: surface.id,
+                                    action_id: format!(
+                                        "{}{binding}",
+                                        crate::lang::ACCUMULATE_BINDING_ACTION_PREFIX
+                                    ),
+                                    value: Some(crate::event::ActionValue::Number(*delta)),
+                                });
+                                delivered = true;
+                            }
+                        }
+                        AmeEvent::Pan {
+                            delta_x, delta_y, ..
+                        } => {
+                            for (binding, delta) in [
+                                (&surface.pan_x_binding, *delta_x),
+                                (&surface.pan_y_binding, *delta_y),
+                            ] {
+                                if let Some(binding) = binding {
+                                    self.app.on_event(&AmeEvent::ActionInvoked {
+                                        target: surface.id,
+                                        action_id: format!(
+                                            "{}{binding}",
+                                            crate::lang::ACCUMULATE_BINDING_ACTION_PREFIX
+                                        ),
+                                        value: Some(crate::event::ActionValue::Number(delta)),
+                                    });
+                                    delivered = true;
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                    delivered
+                });
+                if consumed {
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                } else {
+                    self.deliver_unconsumed_gesture(event);
+                }
             }
             _ => {}
         }

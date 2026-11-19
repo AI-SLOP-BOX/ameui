@@ -125,6 +125,7 @@ impl Default for WidgetRenderer {
             layout_motion_enabled: false,
             drag_source_bounds: Vec::new(),
             drop_target_bounds: Vec::new(),
+            gesture_surface_bounds: Vec::new(),
             pending_pointer_drag: None,
             external_file_drag: None,
             keyboard_drag: None,

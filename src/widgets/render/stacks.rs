@@ -73,6 +73,7 @@ impl WidgetRenderer {
             | ViewKind::AdaptiveGrid { .. }
             | ViewKind::DragSource { .. }
             | ViewKind::DropTarget { .. }
+            | ViewKind::GestureSurface { .. }
             | ViewKind::ContextMenu { .. }
             | ViewKind::SelectionItem { .. }
             | ViewKind::ForEach
@@ -81,6 +82,26 @@ impl WidgetRenderer {
             | ViewKind::Conditional { .. } => {
                 if !self.preserve_interaction_metadata {
                     match &node.kind {
+                        ViewKind::GestureSurface {
+                            pinch,
+                            pan_x,
+                            pan_y,
+                        } => {
+                            self.gesture_surface_bounds
+                                .push(super::GestureSurfaceBounds {
+                                    id: node.id,
+                                    identity: node.identity.clone(),
+                                    pinch_binding: pinch.clone(),
+                                    pan_x_binding: pan_x.clone(),
+                                    pan_y_binding: pan_y.clone(),
+                                    x,
+                                    y,
+                                    width: bounds.size.width,
+                                    height: bounds.size.height,
+                                    clips: self.active_clips.clone(),
+                                    paint_transform: self.paint_transform,
+                                });
+                        }
                         ViewKind::DragSource { action_id, payload } => {
                             self.drag_source_bounds.push(super::DragSourceBounds {
                                 id: node.id,

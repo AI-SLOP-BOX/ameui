@@ -359,3 +359,12 @@ pub(super) fn line_at_byte(value: &str, index: usize) -> (usize, usize) {
     let start = value[..index].rfind('\n').map_or(0, |newline| newline + 1);
     (line, start)
 }
+
+pub(super) fn contains_gesture_surface(bounds: &GestureSurfaceBounds, x: f64, y: f64) -> bool {
+    let (rect_x, rect_y) = paint_local_point(bounds.paint_transform, x, y);
+    rect_x >= f64::from(bounds.x)
+        && rect_y >= f64::from(bounds.y)
+        && rect_x < f64::from(bounds.x + bounds.width)
+        && rect_y < f64::from(bounds.y + bounds.height)
+        && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}

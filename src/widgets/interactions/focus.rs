@@ -141,6 +141,7 @@ impl WidgetRenderer {
         self.table_column_resize_bounds.clear();
         self.drag_source_bounds.clear();
         self.drop_target_bounds.clear();
+        self.gesture_surface_bounds.clear();
         self.hover_action_bounds.clear();
         self.focus_action_bounds.clear();
         self.text_field_bounds.clear();

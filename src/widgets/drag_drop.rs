@@ -28,6 +28,21 @@ impl WidgetRenderer {
 }
 
 impl WidgetRenderer {
+    /// Topmost `GestureSurface` under `(x, y)`, inclusive of invisible
+    /// (`pointer-events: none`) surfaces — an OS gesture has no hit-opacity
+    /// semantics, and layout bounds still claim it.
+    pub fn gesture_surface_at(
+        &self,
+        x: f64,
+        y: f64,
+    ) -> Option<crate::widgets::GestureSurfaceBounds> {
+        self.gesture_surface_bounds
+            .iter()
+            .rev()
+            .find(|bounds| super::hit_test::contains_gesture_surface(bounds, x, y))
+            .cloned()
+    }
+
     pub fn begin_pointer_drag(&mut self, x: f64, y: f64) -> bool {
         self.keyboard_drag = None;
         let source_indices = if self

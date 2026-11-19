@@ -1189,6 +1189,18 @@ What is NOT implemented yet:
   This makes `DropTarget` a file-drop zone as well as an Ame-to-Ame drop
   target; the host handles the path payload in its declared action. See
   `examples/file_drop_zone.ame` for a minimal media-import surface.
+  A `.ame`-only drop zone can also bind the dropped path directly:
+  `DropTarget(bind: last_dropped_path, accepts: [file]) { ... }` writes the
+  path into the declared String binding through the runtime's implicit
+  `__ame_binding_update_*` accumulator actions — no host callback needed
+  (`bind:` and `action:` are mutually exclusive). See `examples/file_drop_binding.ame`.
+  OS pinch/pan gestures have an equivalent declarative wiring:
+  `GestureSurface(pinch: zoom, pan_x: offset_x, pan_y: offset_y) { ... }`.
+  Over the surface, pinch deltas accumulate into the declared Float
+  bindings via the runtime's `__ame_add_float_*` accumulator actions
+  (`pinch` adds to the zoom binding; `pan_x`/`pan_y` add their axes). At
+  least one binding is required. No host code is needed to build a
+  zoomable/pannable surface from `.ame` alone. See `examples/gesture_surface.ame`.
   Desktop apps can also open a native picker from an action:
   `action choose_file { file_dialog: pick_file; bind: selected_path; title: "Open"; filter: "Images"; extensions: "png,jpg"; }`.
   The result binding must be `String?`; after the asynchronous dialog closes, it

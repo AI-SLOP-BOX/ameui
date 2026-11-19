@@ -1,0 +1,1992 @@
+{
+  "cases": [
+    {
+      "name": "valid_text_root",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "Ready"
+              },
+              "children": []
+            },
+            {
+              "id": 2,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 1
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text_area",
+                "value": {
+                  "value": "Body",
+                  "placeholder": "Write",
+                  "height": 64,
+                  "change_action_id": "body.changed"
+                }
+              },
+              "children": []
+            },
+            {
+              "id": 3,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 2
+                  }
+                ]
+              },
+              "kind": {
+                "type": "button",
+                "value": {
+                  "label": "Save",
+                  "tone": "primary",
+                  "size": "regular",
+                  "disabled": false,
+                  "action_id": "save",
+                  "action_value": "settings"
+                }
+              },
+              "children": []
+            },
+            {
+              "id": 4,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 3
+                  }
+                ]
+              },
+              "kind": {
+                "type": "checkbox",
+                "value": {
+                  "label": "Enabled",
+                  "checked": true,
+                  "disabled": false,
+                  "action_id": "enabled.changed"
+                }
+              },
+              "children": []
+            },
+            {
+              "id": 5,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 4
+                  }
+                ]
+              },
+              "kind": {
+                "type": "for_each"
+              },
+              "children": [
+                {
+                  "id": 6,
+                  "identity": {
+                    "segments": [
+                      {
+                        "kind": "slot",
+                        "value": 4
+                      },
+                      {
+                        "kind": "key",
+                        "value": {
+                          "type": "string",
+                          "value": "row-1"
+                        }
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "type": "text",
+                    "value": "Keyed row"
+                  },
+                  "children": []
+                },
+                {
+                  "id": 7,
+                  "identity": {
+                    "segments": [
+                      {
+                        "kind": "slot",
+                        "value": 4
+                      },
+                      {
+                        "kind": "key",
+                        "value": {
+                          "type": "unsigned",
+                          "value": 9
+                        }
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "type": "text",
+                    "value": "Unsigned keyed row"
+                  },
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "unsupported_version",
+      "valid": false,
+      "input": {
+        "version": 29,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "text",
+            "value": "No"
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "duplicate_node_id",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "A"
+              },
+              "children": []
+            },
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 1
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "B"
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "duplicate_node_path",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "for_each"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "key",
+                    "value": {
+                      "type": "string",
+                      "value": "dup"
+                    }
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "A"
+              },
+              "children": []
+            },
+            {
+              "id": 2,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "key",
+                    "value": {
+                      "type": "string",
+                      "value": "dup"
+                    }
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "B"
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "out_of_range_text_area",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "text_area",
+            "value": {
+              "value": "",
+              "placeholder": "Write",
+              "height": 32
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "malformed_button_value",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "button",
+            "value": {
+              "label": "Save"
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "valid_image_cover",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "image",
+            "value": {
+              "source": "data:image/png;base64,AA==",
+              "width": 40,
+              "height": 24,
+              "fit": "cover"
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "valid_svg_fill",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "svg",
+            "value": {
+              "source": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"/>",
+              "width": 24,
+              "height": 32,
+              "fit": "fill"
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "invalid_image_fit",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "image",
+            "value": {
+              "source": "data:image/png;base64,AA==",
+              "width": 40,
+              "height": 24,
+              "fit": "stretch"
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "valid_asset_image_reference",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "asset_image",
+            "value": {
+              "asset_id": "profile.avatar",
+              "revision": 7,
+              "width": 48,
+              "height": 48,
+              "fit": "cover"
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "invalid_asset_image_reference",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "asset_image",
+            "value": {
+              "asset_id": "",
+              "revision": 7,
+              "width": 48,
+              "height": 48,
+              "fit": "cover"
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "valid_grid",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "grid",
+            "value": {
+              "columns": 2,
+              "spacing": 12
+            }
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "One"
+              },
+              "children": []
+            },
+            {
+              "id": 2,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 1
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "Two"
+              },
+              "children": []
+            },
+            {
+              "id": 3,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 2
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "Three"
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_grid_columns",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "grid",
+            "value": {
+              "columns": 0,
+              "spacing": 12
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "valid_virtual_list",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "virtual_list",
+            "value": {
+              "height": 480,
+              "row_height": 72,
+              "overscan": 3,
+              "total_count": 1,
+              "start_index": 0
+            }
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "key",
+                    "value": {
+                      "type": "string",
+                      "value": "first"
+                    }
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "First row"
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_virtual_list_overscan",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "virtual_list",
+            "value": {
+              "height": 480,
+              "row_height": 72,
+              "overscan": 65,
+              "total_count": 0,
+              "start_index": 0
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "valid_overlay_root",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "overlay",
+            "value": {
+              "dismiss_action_id": null
+            }
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "base"
+              },
+              "children": []
+            },
+            {
+              "id": 2,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 1
+                  }
+                ]
+              },
+              "kind": {
+                "type": "center"
+              },
+              "children": [
+                {
+                  "id": 3,
+                  "identity": {
+                    "segments": [
+                      {
+                        "kind": "slot",
+                        "value": 1
+                      },
+                      {
+                        "kind": "slot",
+                        "value": 0
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "type": "card"
+                  },
+                  "children": [
+                    {
+                      "id": 4,
+                      "identity": {
+                        "segments": [
+                          {
+                            "kind": "slot",
+                            "value": 1
+                          },
+                          {
+                            "kind": "slot",
+                            "value": 0
+                          },
+                          {
+                            "kind": "slot",
+                            "value": 0
+                          }
+                        ]
+                      },
+                      "kind": {
+                        "type": "button",
+                        "value": {
+                          "label": "Close",
+                          "tone": "primary",
+                          "size": "regular",
+                          "disabled": false,
+                          "action_id": "close"
+                        }
+                      },
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "valid_stepper_accordion_pagination_badge",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "stepper",
+                "value": {
+                  "value": 2.5,
+                  "step": 0.5,
+                  "min": 0.0,
+                  "max": 10.0,
+                  "disabled": false,
+                  "action_id": "amount.changed"
+                }
+              },
+              "children": []
+            },
+            {
+              "id": 2,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 1
+                  }
+                ]
+              },
+              "kind": {
+                "type": "accordion",
+                "value": {
+                  "header": "Details",
+                  "expanded": true
+                }
+              },
+              "children": [
+                {
+                  "id": 3,
+                  "identity": {
+                    "segments": [
+                      {
+                        "kind": "slot",
+                        "value": 1
+                      },
+                      {
+                        "kind": "slot",
+                        "value": 0
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "type": "text",
+                    "value": "Body"
+                  },
+                  "children": []
+                }
+              ]
+            },
+            {
+              "id": 4,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 2
+                  }
+                ]
+              },
+              "kind": {
+                "type": "pagination",
+                "value": {
+                  "page": 2,
+                  "total_pages": 9,
+                  "action_id": "page.changed"
+                }
+              },
+              "children": []
+            },
+            {
+              "id": 5,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 3
+                  }
+                ]
+              },
+              "kind": {
+                "type": "badge",
+                "value": {
+                  "text": "New",
+                  "tone": "primary"
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_stepper_missing_min",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "stepper",
+                "value": {
+                  "value": 1.0,
+                  "step": 0.0,
+                  "max": 5.0,
+                  "disabled": false
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_pagination_missing_total",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "pagination",
+                "value": {
+                  "page": 5
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_badge_unknown_tone",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "badge",
+                "value": {
+                  "text": "  ",
+                  "tone": "glowing"
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "valid_variable_height_virtual_list",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "virtual_list",
+                "value": {
+                  "height": 200,
+                  "row_height": 40,
+                  "overscan": 2,
+                  "total_count": 12,
+                  "start_index": 0,
+                  "variable_height": true
+                }
+              },
+              "children": [
+                {
+                  "id": 2,
+                  "identity": {
+                    "segments": [
+                      {
+                        "kind": "slot",
+                        "value": 0
+                      },
+                      {
+                        "kind": "key",
+                        "value": {
+                          "type": "integer",
+                          "value": 0
+                        }
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "type": "text",
+                    "value": "Row zero"
+                  },
+                  "children": []
+                },
+                {
+                  "id": 3,
+                  "identity": {
+                    "segments": [
+                      {
+                        "kind": "slot",
+                        "value": 0
+                      },
+                      {
+                        "kind": "key",
+                        "value": {
+                          "type": "integer",
+                          "value": 1
+                        }
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "type": "text",
+                    "value": "Row one"
+                  },
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_variable_height_wrong_type",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "virtual_list",
+                "value": {
+                  "height": 200,
+                  "row_height": 40,
+                  "overscan": 2,
+                  "total_count": 4,
+                  "start_index": 0,
+                  "variable_height": "yes"
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "valid_timeline",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "timeline",
+                "value": {
+                  "playhead": 12.5,
+                  "duration": 90.0,
+                  "height": 96,
+                  "markers": [
+                    {
+                      "time": 30.0,
+                      "label": "Drop"
+                    }
+                  ],
+                  "loop_region": [
+                    10.0,
+                    20.0
+                  ],
+                  "disabled": false
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_timeline_missing_duration",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "timeline",
+                "value": {
+                  "playhead": 0.0,
+                  "height": 10
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "valid_timeline_beats_domain",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "timeline",
+                "value": {
+                  "playhead": 4.5,
+                  "duration": 60.0,
+                  "height": 96,
+                  "header_indent": 104,
+                  "axis": {
+                    "type": "BeatsDomain",
+                    "numerator": 6,
+                    "denominator": 8
+                  },
+                  "zoom": 96.0,
+                  "offset": 4.0,
+                  "markers": [
+                    {
+                      "time": 6.0,
+                      "label": "Verse"
+                    }
+                  ],
+                  "loop_region": [
+                    3.0,
+                    15.0
+                  ],
+                  "selection": [
+                    6.0,
+                    12.0
+                  ],
+                  "disabled": false
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "valid_timeline_beats_axis",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "timeline",
+                "value": {
+                  "playhead": 4.5,
+                  "duration": 60.0,
+                  "height": 96,
+                  "axis": {
+                    "type": "Beats",
+                    "bpm": 120.0,
+                    "numerator": 4,
+                    "denominator": 4
+                  }
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_timeline_unknown_axis",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "timeline",
+                "value": {
+                  "playhead": 4.5,
+                  "duration": 60.0,
+                  "height": 96,
+                  "axis": {
+                    "type": "Measures"
+                  }
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "valid_command_palette",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "command_palette",
+                "value": {
+                  "commands": [
+                    {
+                      "id": "file.save",
+                      "label": "Save Project",
+                      "hint": "⌘S"
+                    },
+                    {
+                      "id": "file.open",
+                      "label": "Open Project…"
+                    },
+                    {
+                      "id": "render.export",
+                      "label": "Export Render",
+                      "hint": "⌘E"
+                    }
+                  ],
+                  "action_id": "palette.run",
+                  "placeholder": "Search commands…"
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_command_palette_empty_commands",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "command_palette",
+                "value": {
+                  "commands": []
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "valid_diff_split",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "diff",
+                "value": {
+                  "rows": [
+                    {
+                      "type": "equal",
+                      "old_number": 1,
+                      "new_number": 1,
+                      "text": "fn main() {"
+                    },
+                    {
+                      "type": "delete",
+                      "old_number": 2,
+                      "line": {
+                        "text": "    let count = 0;"
+                      }
+                    },
+                    {
+                      "type": "insert",
+                      "new_number": 2,
+                      "line": {
+                        "text": "    let count = 1;",
+                        "highlights": [
+                          [
+                            14,
+                            1
+                          ]
+                        ]
+                      }
+                    },
+                    {
+                      "type": "equal",
+                      "old_number": 3,
+                      "new_number": 3,
+                      "text": "}"
+                    }
+                  ],
+                  "mode": "split"
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_diff_unknown_row_type",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "diff",
+                "value": {
+                  "rows": [
+                    {
+                      "type": "moved"
+                    }
+                  ]
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "valid_font_picker",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "font_picker",
+                "value": {
+                  "selected": "Helvetica",
+                  "action_id": "font_changed"
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "valid_font_picker_empty_selected",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "font_picker",
+                "value": {
+                  "selected": ""
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "valid_gradient_picker",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "gradient_picker",
+                "value": {
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "position": 0,
+                      "color": "#FF6905"
+                    },
+                    {
+                      "position": 100,
+                      "color": "#30D158"
+                    }
+                  ],
+                  "action_id": "gradient_changed"
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_gradient_single_stop",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "gradient_picker",
+                "value": {
+                  "angle": 90,
+                  "stops": [
+                    {
+                      "position": 0,
+                      "color": "#FF6905"
+                    }
+                  ]
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "valid_curve_editor",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "curve_editor",
+                "value": {
+                  "points": [
+                    {
+                      "x": 0,
+                      "y": 0
+                    },
+                    {
+                      "x": 0.5,
+                      "y": 0.8
+                    },
+                    {
+                      "x": 1,
+                      "y": 1
+                    }
+                  ],
+                  "action_id": "curve_changed"
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_curve_unpinned_endpoint",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "curve_editor",
+                "value": {
+                  "points": [
+                    {
+                      "x": 0.1,
+                      "y": 0
+                    },
+                    {
+                      "x": 1,
+                      "y": 1
+                    }
+                  ]
+                }
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "valid_keep_alive_mounts_all_pages",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "v_stack"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "keep_alive",
+                "value": {
+                  "selected": 1
+                }
+              },
+              "children": [
+                {
+                  "id": 2,
+                  "identity": {
+                    "segments": [
+                      {
+                        "kind": "slot",
+                        "value": 0
+                      },
+                      {
+                        "kind": "slot",
+                        "value": 0
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "type": "text",
+                    "value": "First page"
+                  },
+                  "children": []
+                },
+                {
+                  "id": 3,
+                  "identity": {
+                    "segments": [
+                      {
+                        "kind": "slot",
+                        "value": 0
+                      },
+                      {
+                        "kind": "slot",
+                        "value": 1
+                      }
+                    ]
+                  },
+                  "kind": {
+                    "type": "text",
+                    "value": "Second page"
+                  },
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_keep_alive_selection_out_of_children",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "keep_alive",
+            "value": {
+              "selected": 5
+            }
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "Only child"
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "invalid_keep_alive_requires_a_page",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "keep_alive",
+            "value": {
+              "selected": 0
+            }
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "animated_visibility_container",
+      "valid": true,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "animated_visibility"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "text",
+                "value": "ephemeral"
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "animated_visibility_requires_one_child",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "animated_visibility"
+          },
+          "children": []
+        }
+      }
+    },
+    {
+      "name": "animated_visibility_requires_single_child",
+      "valid": false,
+      "input": {
+        "version": 78,
+        "root": {
+          "id": 0,
+          "identity": {
+            "segments": []
+          },
+          "kind": {
+            "type": "animated_visibility"
+          },
+          "children": [
+            {
+              "id": 1,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 0
+                  }
+                ]
+              },
+              "kind": {
+                "type": "spacer"
+              },
+              "children": []
+            },
+            {
+              "id": 2,
+              "identity": {
+                "segments": [
+                  {
+                    "kind": "slot",
+                    "value": 1
+                  }
+                ]
+              },
+              "kind": {
+                "type": "spacer"
+              },
+              "children": []
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

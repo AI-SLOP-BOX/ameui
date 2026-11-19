@@ -95,6 +95,7 @@ exercised by `cargo test --examples`.
 
 - `drag_drop.ame` — DragDropExample
 - `file_drop_zone.ame` — FileDropZoneExample
+- `gesture_surface.ame` — GestureSurfaceExample
 - `native_file_dialog.ame` — NativeFileDialogExample
 - `overlay_dialog.ame` — OverlayDialog
 - `drag_drop.rs`

@@ -316,6 +316,7 @@ impl WidgetRenderer {
             self.split_pane_bounds.clear();
             self.drag_source_bounds.clear();
             self.drop_target_bounds.clear();
+            self.gesture_surface_bounds.clear();
             self.text_field_bounds.clear();
             self.focus_order.clear();
             self.scroll_bounds.clear();

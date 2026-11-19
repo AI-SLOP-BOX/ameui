@@ -127,6 +127,7 @@ impl Diagnostic {
                     "Table",
                     "DragSource",
                     "DropTarget",
+                    "GestureSurface",
                     "MaxWidth",
                     "MinWidth",
                     "Frame",

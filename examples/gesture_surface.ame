@@ -1,0 +1,31 @@
+app GestureSurfaceExample {
+  window { title: "Ame - Gesture Surface" size: 720, 600 min_size: 480, 320 }
+  theme dark;
+
+  bind zoom: Float = 1.0;
+  bind offset_x: Float = 0.0;
+  bind offset_y: Float = 0.0;
+
+  view {
+    Padding(24) {
+      VStack(spacing: 16) {
+        Title("Gesture surface")
+        Caption("Pinch over the sheet to zoom; drag to pan. Deltas flow into `.ame` Float bindings directly.")
+        Text("zoom={zoom} x={offset_x} y={offset_y}")
+        Grow(1) {
+          GestureSurface(pinch: zoom, pan_x: offset_x, pan_y: offset_y) {
+            Card {
+              Padding(24) {
+                VStack(spacing: 10) {
+                  Icon("folder_open", 32)
+                  Text("Pinch here")
+                  Caption("OS gesture events are delivered without a Rust host.")
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

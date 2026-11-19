@@ -313,6 +313,33 @@ impl crate::app::App for AmeRuntime {
                 );
                 return;
             }
+            if let Some(binding) = action_id.strip_prefix(super::ACCUMULATE_BINDING_ACTION_PREFIX) {
+                let expected_type = self.state_types.get(binding).copied();
+                let delta = match value.as_ref() {
+                    Some(ActionValue::Number(delta)) if delta.is_finite() => *delta,
+                    _ => {
+                        return;
+                    }
+                };
+                let current = self.states.get(binding).cloned();
+                let next = match (current, expected_type) {
+                    (Some(Value::Float(current)), _) => Value::Float(current + delta),
+                    (Some(Value::Int(current)), _) => {
+                        let rounded =
+                            (delta.round() as i64).clamp(i64::MIN as i64, i64::MAX as i64);
+                        Value::Int(current.saturating_add(rounded))
+                    }
+                    (Some(_), _) | (None, _) => return,
+                };
+                if self.set_binding(binding, next).is_ok() {
+                    self.pending_actions.push(HostAction {
+                        name: action_id.clone(),
+                        value: value.clone(),
+                        target: identity,
+                    });
+                }
+                return;
+            }
             if let Some(binding) = action_id.strip_prefix(IMPLICIT_BINDING_ACTION_PREFIX) {
                 let expected_type = self.state_types.get(binding).copied();
                 let Some(binding_value) = value

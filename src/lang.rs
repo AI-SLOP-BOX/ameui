@@ -24,6 +24,10 @@ use crate::app::{FrameMetrics, NativeMenu, NativeMenuItem};
 use crate::event::ActionValue;
 
 pub(super) const IMPLICIT_BINDING_ACTION_PREFIX: &str = "__ame_binding_update_";
+/// Implicit accumulator actions a `GestureSurface` emits so `.ame` can
+/// implement canvas-free zoom/pan surfaces by writing gesture deltas into
+/// the declared Float bindings directly (no host code).
+pub(crate) const ACCUMULATE_BINDING_ACTION_PREFIX: &str = "__ame_add_float_";
 pub(super) const SHORTCUT_RECORD_ACTION_PREFIX: &str = "__ame_shortcut_record__";
 pub(super) const SHORTCUT_RECORDING_STATE: &str = "__ame_internal_shortcut_recording";
 pub(super) const SHORTCUT_RESET_ACTION_PREFIX: &str = "__ame_shortcut_reset__";

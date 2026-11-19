@@ -91,6 +91,14 @@ pub enum ViewKind {
         #[serde(default)]
         preview: DropPreview,
     },
+    GestureSurface {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pinch: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pan_x: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pan_y: Option<String>,
+    },
     ContextMenu {
         items: Vec<ContextMenuItem>,
     },

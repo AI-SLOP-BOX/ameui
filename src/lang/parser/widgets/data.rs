@@ -553,6 +553,63 @@ impl Parser {
                     fold_action,
                 })
             }
+            "GestureSurface" => {
+                self.expect_symbol('(')?;
+                let mut pinch = None;
+                let mut pan_x = None;
+                let mut pan_y = None;
+
+                while !self.at_symbol(')') {
+                    let key = self.take_ident("gesture surface option (pinch, pan_x, pan_y)")?;
+                    self.expect_symbol(':')?;
+                    match key.as_str() {
+                        "pinch" => {
+                            if pinch.replace(self.take_ident("pinch binding")?).is_some() {
+                                return Err(
+                                    self.error_here("GestureSurface option `pinch` is repeated")
+                                );
+                            }
+                        }
+                        "pan_x" => {
+                            if pan_x.replace(self.take_ident("pan x binding")?).is_some() {
+                                return Err(
+                                    self.error_here("GestureSurface option `pan_x` is repeated")
+                                );
+                            }
+                        }
+                        "pan_y" => {
+                            if pan_y.replace(self.take_ident("pan y binding")?).is_some() {
+                                return Err(
+                                    self.error_here("GestureSurface option `pan_y` is repeated")
+                                );
+                            }
+                        }
+                        other => {
+                            return Err(self.error_here(
+                                format!("unknown gesture surface option `{other}`; expected `pinch`, `pan_x`, or `pan_y`"),
+                            ));
+                        }
+                    }
+                    if self.at_symbol(',') {
+                        self.advance();
+                    } else {
+                        break;
+                    }
+                }
+                self.expect_symbol(')')?;
+                if pinch.is_none() && pan_x.is_none() && pan_y.is_none() {
+                    return Err(self.error_here(
+                        "GestureSurface requires at least one binding (`pinch`, `pan_x`, or `pan_y`)",
+                    ));
+                }
+                let child = self.parse_widget_block()?;
+                Ok(Widget::GestureSurface {
+                    pinch,
+                    pan_x,
+                    pan_y,
+                    child: Box::new(child),
+                })
+            }
             "DragSource" => {
                 self.expect_symbol('(')?;
                 let payload = self.parse_expression()?;

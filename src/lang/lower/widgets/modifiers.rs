@@ -22,6 +22,61 @@ pub(super) fn lower_modifiers(
                 lower_widget(child, states, components, component_stack)?,
             )
         }
+        Widget::GestureSurface {
+            pinch,
+            pan_x,
+            pan_y,
+            child,
+        } => {
+            let pinch = pinch
+                .as_ref()
+                .map(|name| -> Result<String, String> {
+                    match states.get(name) {
+                        Some(Value::Float(_)) => Ok(name.clone()),
+                        Some(_) => Err(format!(
+                            "GestureSurface `pinch` binding `{name}` must be Float"
+                        )),
+                        None => Err(format!(
+                            "GestureSurface `pinch` binding `{name}` is not declared"
+                        )),
+                    }
+                })
+                .transpose()?;
+            let pan_x = pan_x
+                .as_ref()
+                .map(|name| -> Result<String, String> {
+                    match states.get(name) {
+                        Some(Value::Float(_)) => Ok(name.clone()),
+                        Some(_) => Err(format!(
+                            "GestureSurface `pan_x` binding `{name}` must be Float"
+                        )),
+                        None => Err(format!(
+                            "GestureSurface `pan_x` binding `{name}` is not declared"
+                        )),
+                    }
+                })
+                .transpose()?;
+            let pan_y = pan_y
+                .as_ref()
+                .map(|name| -> Result<String, String> {
+                    match states.get(name) {
+                        Some(Value::Float(_)) => Ok(name.clone()),
+                        Some(_) => Err(format!(
+                            "GestureSurface `pan_y` binding `{name}` must be Float"
+                        )),
+                        None => Err(format!(
+                            "GestureSurface `pan_y` binding `{name}` is not declared"
+                        )),
+                    }
+                })
+                .transpose()?;
+            crate::view::View::gesture_surface(
+                pinch,
+                pan_x,
+                pan_y,
+                lower_widget(child, states, components, component_stack)?,
+            )
+        }
         Widget::DropTarget {
             action,
             accepts,

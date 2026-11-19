@@ -92,6 +92,12 @@ pub enum View {
         preview: DropPreview,
         child: Box<View>,
     },
+    GestureSurface {
+        pinch: Option<String>,
+        pan_x: Option<String>,
+        pan_y: Option<String>,
+        child: Box<View>,
+    },
     ContextMenu {
         items: Vec<ContextMenuItem>,
         child: Box<View>,

@@ -37,6 +37,7 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "DragSource",
     "DragValue",
     "DropTarget",
+    "GestureSurface",
     "DropdownButton",
     "EditableText",
     "EmptyState",

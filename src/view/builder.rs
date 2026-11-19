@@ -190,6 +190,42 @@ pub(crate) fn build_node(
                 )?],
             )
         }
+        View::GestureSurface {
+            pinch,
+            pan_x,
+            pan_y,
+            child,
+        } => {
+            if pinch.is_none() && pan_x.is_none() && pan_y.is_none() {
+                return Err(ViewBuildError::InvalidTree(
+                    "gesture surface requires at least one binding (pinch, pan_x or pan_y)"
+                        .to_owned(),
+                ));
+            }
+            if pinch
+                .iter()
+                .chain(pan_x.iter())
+                .chain(pan_y.iter())
+                .any(|name| name.trim().is_empty())
+            {
+                return Err(ViewBuildError::InvalidTree(
+                    "gesture surface binding names must not be empty".to_owned(),
+                ));
+            }
+            (
+                ViewKind::GestureSurface {
+                    pinch,
+                    pan_x,
+                    pan_y,
+                },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
         View::ContextMenu { items, child } => (
             ViewKind::ContextMenu { items },
             vec![build_node(

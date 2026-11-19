@@ -2347,6 +2347,86 @@ app ReducedMotionApp {
 }
 
 #[test]
+fn gesture_surface_accumulate_actions_add_float_bindings() {
+    // REQ-397: `.ame` `GestureSurface(pinch: zoom)` emits implicit
+    // `__ame_add_float_zoom` accumulator actions; the runtime must add the
+    // Number payload into the declared Float binding without a host.
+    let source = r#"
+app ZoomProbe {
+  window { title: "Zoom" size: 320, 240 min_size: 280, 200 }
+  theme dark;
+  bind zoom: Float = 1.0;
+  bind offset_x: Float = 0.0;
+  view {
+    GestureSurface(pinch: zoom, pan_x: offset_x) {
+      Image("photo.jpg", 320, 240)
+    }
+  }
+}
+"#;
+    let mut runtime = compile("gesture_surface.ame", source).expect("compiles");
+    let root = runtime.view_tree().expect("tree builds");
+    // The GestureSurface must lower with its Float bindings intact.
+    fn find_gesture(node: &crate::view::ViewNode) -> Option<crate::view::ViewNode> {
+        if matches!(&node.kind, crate::view::ViewKind::GestureSurface { .. }) {
+            return Some(node.clone());
+        }
+        node.children.iter().find_map(find_gesture)
+    }
+    let surface = find_gesture(&root.root).expect("gesture surface present");
+    assert!(matches!(
+        &surface.kind,
+        crate::view::ViewKind::GestureSurface {
+            pinch: Some(_),
+            pan_x: Some(_),
+            pan_y: None
+        }
+    ));
+
+    crate::app::App::on_event(
+        &mut runtime,
+        &crate::event::AmeEvent::ActionInvoked {
+            target: surface.id,
+            action_id: "__ame_add_float_zoom".to_owned(),
+            value: Some(crate::event::ActionValue::Number(0.5)),
+        },
+    );
+    assert_eq!(runtime.state("zoom"), Some(&Value::Float(1.5)));
+
+    crate::app::App::on_event(
+        &mut runtime,
+        &crate::event::AmeEvent::ActionInvoked {
+            target: surface.id,
+            action_id: "__ame_add_float_offset_x".to_owned(),
+            value: Some(crate::event::ActionValue::Number(12.0)),
+        },
+    );
+    assert_eq!(runtime.state("offset_x"), Some(&Value::Float(12.0)));
+
+    // Non-finite deltas are ignored.
+    crate::app::App::on_event(
+        &mut runtime,
+        &crate::event::AmeEvent::ActionInvoked {
+            target: surface.id,
+            action_id: "__ame_add_float_zoom".to_owned(),
+            value: Some(crate::event::ActionValue::Number(f64::INFINITY)),
+        },
+    );
+    assert_eq!(runtime.state("zoom"), Some(&Value::Float(1.5)));
+
+    // Unknown binding accumulator prefix is not treated as an implicit binding.
+    crate::app::App::on_event(
+        &mut runtime,
+        &crate::event::AmeEvent::ActionInvoked {
+            target: surface.id,
+            action_id: "__ame_add_float_unknown".to_owned(),
+            value: Some(crate::event::ActionValue::Number(1.0)),
+        },
+    );
+    assert_eq!(runtime.state("unknown"), None);
+}
+
+#[test]
 fn localization_plural_cldr_categories_zero_two_few_many() {
     // REQ-388: `plural { }` accepts the full CLDR category set and the
     // selection respects the locale's plural rule, not just one/other.

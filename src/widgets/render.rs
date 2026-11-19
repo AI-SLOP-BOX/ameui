@@ -54,6 +54,7 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         | ViewKind::CardStyled { .. }
         | ViewKind::DragSource { .. }
         | ViewKind::DropTarget { .. }
+        | ViewKind::GestureSurface { .. }
         | ViewKind::ContextMenu { .. }
         | ViewKind::SelectionItem { .. }
         | ViewKind::ForEach
@@ -809,6 +810,7 @@ impl WidgetRenderer {
             | ViewKind::AdaptiveGrid { .. }
             | ViewKind::DragSource { .. }
             | ViewKind::DropTarget { .. }
+            | ViewKind::GestureSurface { .. }
             | ViewKind::ContextMenu { .. }
             | ViewKind::SelectionItem { .. }
             | ViewKind::ForEach

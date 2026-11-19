@@ -46,6 +46,38 @@ pub(super) fn validate_modifiers(
                 collection_types,
             )?;
         }
+        Widget::GestureSurface {
+            pinch,
+            pan_x,
+            pan_y,
+            child,
+        } => {
+            for binding in [pinch.as_ref(), pan_x.as_ref(), pan_y.as_ref()]
+                .into_iter()
+                .flatten()
+            {
+                validate_control_value_path(
+                    binding,
+                    AmeType::Float,
+                    "GestureSurface",
+                    state_types,
+                    bindings,
+                )
+                .map_err(|error| error.to_string())?;
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
         Widget::DropTarget {
             action,
             accepts,

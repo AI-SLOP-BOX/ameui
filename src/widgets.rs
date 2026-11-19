@@ -795,6 +795,7 @@ pub struct WidgetRenderer {
     tooltip_hover_since: Option<(crate::view::NodePath, Instant)>,
     visible_tooltip: Option<crate::view::NodePath>,
     overlay_dismiss_bounds: Vec<OverlayDismissBounds>,
+    gesture_surface_bounds: Vec<GestureSurfaceBounds>,
     pending_overlay_dismiss: Option<crate::view::NodePath>,
     // Keep one focus checkpoint per visible modal so nested dialogs return
     // focus to their parent, then eventually to the control behind the stack.

@@ -636,6 +636,15 @@ pub(crate) enum Widget {
         bind: Option<String>,
         child: Box<Widget>,
     },
+    /// A container that claims pinch/pan gestures over its bounds and feeds
+    /// their deltas directly into declared `.ame` Float bindings — no host
+    /// Rust needed for canvas-free zoom/pan surfaces (REQ-397).
+    GestureSurface {
+        pinch: Option<String>,
+        pan_x: Option<String>,
+        pan_y: Option<String>,
+        child: Box<Widget>,
+    },
     ContextMenu {
         items: Vec<(String, String)>,
         child: Box<Widget>,

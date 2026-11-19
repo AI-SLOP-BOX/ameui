@@ -566,6 +566,23 @@ pub(crate) struct DropTargetBounds {
     pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
+/// Bounds of a `GestureSurface` node; over the surface, OS pinch/pan gestures
+/// write their deltas directly into the declared `.ame` Float bindings.
+#[derive(Clone)]
+pub(crate) struct GestureSurfaceBounds {
+    pub(crate) id: ViewId,
+    pub(crate) identity: crate::view::NodePath,
+    pub(crate) pinch_binding: Option<String>,
+    pub(crate) pan_x_binding: Option<String>,
+    pub(crate) pan_y_binding: Option<String>,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
+}
+
 pub(crate) struct PendingPointerDrag {
     pub(crate) source_id: ViewId,
     pub(crate) action_id: String,

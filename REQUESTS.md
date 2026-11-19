@@ -2762,3 +2762,15 @@ Linux CI 確認予定（push 後ログ）。
 - 正直なスコープ:
   - `FileDragEntered/Exited` の領域ヒント描画（hover glow 等）は未対応（現状 `.ame` DSL に exit-gallery レイヤーはない）。
   - **ピンチ/パンの `.ame` 宣言構文は未実装**（REQ-397 の残件）。Canvas に直接ポインタ/ジェスチャー処理を書く Rust 経路のみ。
+
+## 2026-11-19 追加：REQ-397 — `.ame` GestureSurface（OS ピンチ/パンの宣言的配線）
+
+- ✅ **OS ピンチ/パンジェスチャーの `.ame` 宣言構文**: `GestureSurface(pinch: zoom, pan_x: offset_x, pan_y: offset_y) { ... }`（`pan_y` optional, at least one binding required）。
+- ✅ `Widget::GestureSurface` を lowering 時に Float バインディング3種（pinch/pan_x/pan_y）として検証。ViewKind `GestureSurface`（builder 未知のビュー拒否を通過、`deny_unknown_fields`）。
+- ✅ ランタイム accumulate ハンドラ `__ame_add_float_<binding>`（`src/lang/runtime_app.rs`）：Number ペイロードを Float（またはInt）バインディングに加算し、pending host action として記録。非 finite は無視。
+- ✅ ウィンドウ層 `event_keys.rs`：`Pinch`/`Pan` イベントで現在のポインタ位置を hit-test し (`contains_gesture_surface`)、該当サーフェスへ `__ame_add_float_*` implicit action を発火。該当なしは従来の `deliver_unconsumed_gesture` へ。評価しなかった場合は OS デフォルト動作。
+- ✅ 例 `examples/gesture_surface.ame` — `amec check`/`amec measure` 両方 green（例インデックスに追加）。テスト `lang::tests::gesture_surface_accumulate_actions_add_float_bindings` が lowering 形・累積加算・非 finite 無視・未知 prefix 非漏洩を pin。view-tree schema は v77→v78（`gesture_surface` 単一子コンテナ）へ additive bump（`CURRENT_VERSION = 78`、v78 fixture 付き）。
+- lib 678/678 green on Linux remote。
+- 正直なスコープ:
+  - Pan の `delta` は winit/オールOS のネイティブジェスチャー差分（Linux/macOS では指間ピンチ/2本指の並進）であり、常に画面中心からのズーム意味論ではない — ズーム係数の解釈は `.ame` 側 bind 値しだい。
+  - 実機/実ディスプレイでの 1:1 追従性は未実地評価（タッチ面での連続感はこの環境では検証不可）。

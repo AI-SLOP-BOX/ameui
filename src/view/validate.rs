@@ -210,6 +210,7 @@ impl ViewTree {
                 ViewKind::Button { .. } => (true, Some(1)),
                 ViewKind::DragSource { .. }
                 | ViewKind::DropTarget { .. }
+                | ViewKind::GestureSurface { .. }
                 | ViewKind::ContextMenu { .. }
                 | ViewKind::SelectionItem { .. } => (true, Some(1)),
                 ViewKind::ForEach | ViewKind::AdaptiveGrid { .. } | ViewKind::KeepAlive { .. } => {
@@ -272,6 +273,7 @@ impl ViewTree {
                     | ViewKind::Magnify { .. }
                     | ViewKind::DragSource { .. }
                     | ViewKind::DropTarget { .. }
+                    | ViewKind::GestureSurface { .. }
                     | ViewKind::ContextMenu { .. }
                     | ViewKind::SelectionItem { .. }
                     | ViewKind::Shimmer { .. }

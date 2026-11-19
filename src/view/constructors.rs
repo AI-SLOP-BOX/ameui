@@ -215,6 +215,35 @@ impl View {
         }
     }
 
+    /// Claims pinch/pan gestures for its subtree: over the surface, OS
+    /// pinch/pan gestures write their deltas directly into the declared
+    /// `Float` bindings (`pinch` += delta, `pan_x` += delta_x, `pan_y` +=
+    /// delta_y) — no Rust host needed for canvas-free zoom/pan surfaces.
+    /// At least one binding is required.
+    pub fn gesture_surface(
+        pinch: Option<String>,
+        pan_x: Option<String>,
+        pan_y: Option<String>,
+        child: View,
+    ) -> Self {
+        Self::GestureSurface {
+            pinch,
+            pan_x,
+            pan_y,
+            child: Box::new(child),
+        }
+    }
+
+    /// Alias: claims both pan axes — the usual shape for pan surfaces.
+    pub fn pan_surface(pan_x: impl Into<String>, pan_y: impl Into<String>, child: View) -> Self {
+        Self::gesture_surface(None, Some(pan_x.into()), Some(pan_y.into()), child)
+    }
+
+    /// Alias: claims pinch only — the usual shape for a zoomable surface.
+    pub fn pinch_surface(zoom: impl Into<String>, child: View) -> Self {
+        Self::gesture_surface(Some(zoom.into()), None, None, child)
+    }
+
     /// Makes a drop target that only accepts the listed payload categories and
     /// shows `preview` while a compatible drag hovers over it. An empty
     /// `accepts` list accepts everything.
