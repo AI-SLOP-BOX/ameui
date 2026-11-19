@@ -699,7 +699,6 @@ fn backdrop_blur_panel_softens_the_scene_behind_it() {
 }
 
 #[test]
-#[test]
 fn backdrop_blur_panel_overlap_and_resize_softens_behind_each_panel() {
     use ame_ui::{
         app::{App, Viewport},

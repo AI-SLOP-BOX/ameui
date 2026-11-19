@@ -572,7 +572,6 @@ fn parse_timecode(value: &str, fps: u32) -> Option<u32> {
         .checked_add(frames)
 }
 
-#[allow(dead_code)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     app::run(AfterEffectsStudio::new()?)?;
     Ok(())
