@@ -516,6 +516,17 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 **対象**: REQ-258 残件。`ame`側でタスク連動 Button loading の宣言的な宣言は `Button loading: <bool expr>` + host `bind_task_status("phase", ..., task_id)` のパターンと同一デザインで `.ame` 宣言として解決可能であり、実際に検証済み。ホスト側は 4 終端テスト（success/failure/timeout/cancel）すべてで解放保証を pin、Linux CI green、amec measure green。
 
 
+## 2026-11-20 — REQ-358 完了: layout motion interpolation（re-insertion velocity）
+
+**対象**: REQ-358 residual の最後の条目「ウィンドウ再挿入時の velocity parity」。REQ-356 spring-physics 着地を受けて着地した。
+
+**着地**: `update_layout_motion` は node が消失しても `.retain` で tween を捨てず、`vanished_motion_tweens` へ（1600ms 保持）退避するように変更。再挿入 frame で stash を消費して復帰を始める（vanish 時座標から減衰開始）。入力領域は layout 座標のまま（ヒットテスト follow-throughs で同一座標を pin 済み）。
+
+**検証**: `layout_motion_tween_resumes_from_vanish_position_on_windowed_reinsert` pin。Linux CI green（ff286bc7、UNIT/CHECK/EXAMPLES/PYTHON 全 OK）。
+
+**残件**: なし（辺/サイズ変化は snap 契約を明示維持）。
+
+
 ## 2026-11-15 追加：A-10 residual pass + REQ-269 shortcut preferences + NotificationCenter row pill keyboard access
 
 - ✅ REQ-269 (`ユーザー設定可能なショートカットの残件` residual): the missing round-trip test now
