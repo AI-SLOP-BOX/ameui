@@ -488,6 +488,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 **残件**: Kagari 実機の 120fps present 計測は Kagari 側検証（kagari_studio.ame は現 HEAD で OpenFX bridge コンパイル破損のため本環境では検証不能）。
 
 
+## 2026-11-19 — REQ-356 完了
+
+**対象**: REQ-356（P1、汎用 Spring Motion API、速度保持）。
+
+**着地**: `ame_ui::motion::spring`（Spring/SpringDriver/retarget、1〜4 弾の settle physics、reduced motion collapse）+ `.ame spring_physics(...)` easing + renderer 全 tween 経路の velocity carry（`scalar_tween_step`/`sample_frame`）+ SplitPane flick-release settle。`examples/spring_physics_motion.ame`。
+
+**検証**: Linux CI green（spring ユニット 14 / split_pane flick pin / reduced motion / `amec check`/`measure` 共に OK）。受け入れ条件のうち headless 節は完遂。一般 View（SplitPane 以外）の declarative drag-follow → settle 統合は未実装（残件メモあり）。
+
+
 ## 2026-11-15 追加：A-10 residual pass + REQ-269 shortcut preferences + NotificationCenter row pill keyboard access
 
 - ✅ REQ-269 (`ユーザー設定可能なショートカットの残件` residual): the missing round-trip test now
