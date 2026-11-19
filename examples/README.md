@@ -161,6 +161,7 @@ exercised by `cargo test --examples`.
 - `chat_scroll.ame` — ChatScroll
 - `dock_magnify.ame` — DockMagnify
 - `dock_space.ame` — Persistent dock workspace: tabs, split panes, detach-to-floating.
+- `exit_retention_overlay.ame` — ExitRetentionOverlay
 - `exit_retention.ame` — ExitRetentionDemo
 - `liquid.ame` — LiquidExample
 - `multi_split.ame` — MultiSplitExample

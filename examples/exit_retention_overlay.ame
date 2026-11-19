@@ -1,0 +1,26 @@
+app ExitRetentionOverlay {
+  window { title: "Exit retention + overlay" size: 520, 420 min_size: 400, 320 }
+  theme dark;
+  state show: Bool = true;
+  action toggle { show = !show; }
+  accessibility { exit_retention: true }
+  view {
+    Padding(20) {
+      VStack(spacing: 16) {
+        Title("Toast / overlay integration")
+        Caption("The panel is an If branch; exit_retention keeps the closing copy as a fading ghost.")
+        If(show) {
+          Card {
+            Padding(16) {
+              VStack(spacing: 8) {
+                Text("Transient panel")
+                Caption("Fades out in place instead of vanishing.")
+              }
+            }
+          }
+        }
+        Button("Toggle panel", action: toggle)
+      }
+    }
+  }
+}
