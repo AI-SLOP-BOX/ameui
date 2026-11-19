@@ -506,6 +506,11 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 **残件**: なし（横断事項「Partial は ✅ と書かない」は運用として継続）。
 
 
+## 2026-11-20 — REQ-258 完了（宣言的 task-loading Button）
+
+**対象**: REQ-258 残件。`ame`側でタスク連動 Button loading の宣言的な宣言は `Button loading: <bool expr>` + host `bind_task_status("phase", ..., task_id)` のパターンと同一デザインで `.ame` 宣言として解決可能であり、実際に検証済み。ホスト側は 4 終端テスト（success/failure/timeout/cancel）すべてで解放保証を pin、Linux CI green、amec measure green。
+
+
 ## 2026-11-15 追加：A-10 residual pass + REQ-269 shortcut preferences + NotificationCenter row pill keyboard access
 
 - ✅ REQ-269 (`ユーザー設定可能なショートカットの残件` residual): the missing round-trip test now
