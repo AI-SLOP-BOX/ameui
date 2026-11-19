@@ -142,6 +142,8 @@ impl WidgetRenderer {
         self.drag_source_bounds.clear();
         self.drop_target_bounds.clear();
         self.gesture_surface_bounds.clear();
+        self.backdrop_blur_bounds.clear();
+        self.backdrop_blur_images.clear();
         self.hover_action_bounds.clear();
         self.focus_action_bounds.clear();
         self.text_field_bounds.clear();

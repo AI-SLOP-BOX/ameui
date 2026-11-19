@@ -568,6 +568,21 @@ pub(crate) struct DropTargetBounds {
     pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
+/// Bounds of a `BackdropBlur` panel in a capture pass; the caller renders
+/// the scene to an offscreen target, blurs the captured pixels over this
+/// rect, and registers them on the renderer for the paint pass.
+#[derive(Clone)]
+pub(crate) struct BackdropBlurBounds {
+    pub(crate) id: ViewId,
+    pub(crate) radius: u32,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
+}
+
 /// Bounds of a `GestureSurface` node; over the surface, OS pinch/pan gestures
 /// write their deltas directly into the declared `.ame` Float bindings.
 #[derive(Clone)]

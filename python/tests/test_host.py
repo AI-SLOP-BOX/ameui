@@ -37,7 +37,7 @@ class JsonHostTests(unittest.TestCase):
     def test_sends_validated_tree_and_theme_and_reads_protocol_events(self):
         host_program = r'''
 import json, sys
-print(json.dumps({"type":"ready", "protocol_version":9, "tree_version":78}), flush=True)
+print(json.dumps({"type":"ready", "protocol_version":9, "tree_version":79}), flush=True)
 for _ in range(4):
     line = sys.stdin.readline()
     if not line:

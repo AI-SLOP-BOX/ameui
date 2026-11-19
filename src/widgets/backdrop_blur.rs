@@ -1,0 +1,188 @@
+//! Backdrop blur helpers (REQ-273 stage 2).
+//!
+//! The widget renderer paints backdrop-blur panels in two passes: a capture
+//! pass renders the scene without the panels, its pixels are read back, and
+//! each panel's region is downsampled and blurred here on the CPU. The paint
+//! pass then draws the blurred image clipped to the panel's rounded bounds.
+//!
+//! The blur is a separable three-pass box blur over a downsampled grid —
+//! inexpensive (panels are typically ≤ 400×240 logical pixels and are
+//! reduced to ≈64 pixels of detail before blurring) and visually equivalent
+//! to a gaussian stack for small radii.
+
+use vello::peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
+
+/// Crops `pixels` (tightly packed RGBA8, `width * height` pixels) to the
+/// `(left, top, right, bottom)` rectangle, clamped to the source bounds.
+/// Returns `(cropped, width, height)`.
+fn crop_rgba(
+    pixels: &[u8],
+    width: u32,
+    height: u32,
+    (left, top, right, bottom): (u32, u32, u32, u32),
+) -> (Vec<u8>, u32, u32) {
+    let left = left.min(width);
+    let right = right.min(width);
+    let top = top.min(height);
+    let bottom = bottom.min(height);
+    if right <= left || bottom <= top {
+        return (Vec::new(), 0, 0);
+    }
+    let out_width = right - left;
+    let mut out = vec![0u8; out_width as usize * (bottom - top) as usize * 4];
+    for row in 0..(bottom - top) {
+        let source_row = ((top + row) * width * 4) as usize;
+        let destination_row = row as usize * out_width as usize * 4;
+        let span = out_width as usize * 4;
+        out[destination_row..destination_row + span]
+            .copy_from_slice(&pixels[source_row + left as usize * 4..source_row + right as usize * 4]);
+    }
+    (out, out_width, bottom - top)
+}
+
+/// Averages `src` down by a factor of `factor` (nearest integer ≥ 1),
+/// returning `(downsampled, downsampled_width, downsampled_height)`.
+fn downsample_rgba(src: &[u8], width: u32, height: u32, factor: u32) -> (Vec<u8>, u32, u32) {
+    let factor = factor.max(1);
+    if factor == 1 {
+        return (src.to_vec(), width, height);
+    }
+    let out_width = width.div_ceil(factor).max(1);
+    let out_height = height.div_ceil(factor).max(1);
+    let mut out = vec![0u8; out_width as usize * out_height as usize * 4];
+    for out_y in 0..out_height {
+        for out_x in 0..out_width {
+            let mut sum = [0u64; 4];
+            let mut count = 0u64;
+            let y0 = out_y * factor;
+            let y1 = (y0 + factor).min(height);
+            let x0 = out_x * factor;
+            let x1 = (x0 + factor).min(width);
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let index = (y * width + x) as usize * 4;
+                    for channel in 0..4 {
+                        sum[channel] += u64::from(src[index + channel]);
+                    }
+                    count += 1;
+                }
+            }
+            let out_index = (out_y * out_width + out_x) as usize * 4;
+            for channel in 0..4 {
+                out[out_index + channel] = (sum[channel] / count.max(1)) as u8;
+            }
+        }
+    }
+    (out, out_width, out_height)
+}
+
+/// One horizontal box-blur pass of `src` (RGBA8, `width * height` pixels),
+/// window `2 * radius + 1`.
+fn horizontal_blur(src: &[u8], width: u32, height: u32, radius: usize) -> Vec<u8> {
+    if radius == 0 {
+        return src.to_vec();
+    }
+    let stride = width as usize * 4;
+    let mut out = vec![0u8; src.len()];
+    for y in 0..height as usize {
+        let row = &src[y * stride..(y + 1) * stride];
+        let row_out = &mut out[y * stride..(y + 1) * stride];
+        for x in 0..width as usize {
+            let x0 = x.saturating_sub(radius);
+            let x1 = (x + radius).min(width as usize - 1);
+            let mut sum = [0usize; 4];
+            for index in x0..=x1 {
+                for channel in 0..4 {
+                    sum[channel] += usize::from(row[index * 4 + channel]);
+                }
+            }
+            let span = x1 - x0 + 1;
+            for channel in 0..4 {
+                row_out[x * 4 + channel] = (sum[channel] / span) as u8;
+            }
+        }
+    }
+    out
+}
+
+/// One vertical box-blur pass of `src` (RGBA8, `width * height` pixels),
+/// window `2 * radius + 1`.
+fn vertical_blur(src: &[u8], width: u32, height: u32, radius: usize) -> Vec<u8> {
+    if radius == 0 {
+        return src.to_vec();
+    }
+    let stride = width as usize * 4;
+    let mut out = vec![0u8; src.len()];
+    for x in 0..width as usize {
+        for y in 0..height as usize {
+            let y0 = y.saturating_sub(radius);
+            let y1 = (y + radius).min(height as usize - 1);
+            let mut sum = [0usize; 4];
+            for index in y0..=y1 {
+                let pixel = index * stride + x * 4;
+                for channel in 0..4 {
+                    sum[channel] += usize::from(src[pixel + channel]);
+                }
+            }
+            let span = y1 - y0 + 1;
+            let pixel = y * stride + x * 4;
+            for channel in 0..4 {
+                out[pixel + channel] = (sum[channel] / span) as u8;
+            }
+        }
+    }
+    out
+}
+
+/// Three box passes approximate a gaussian of the same standard deviation.
+pub(crate) fn box_blur_rgba(pixels: &[u8], width: u32, height: u32, radius: usize) -> Vec<u8> {
+    let pass_radius = radius.max(1);
+    let mut buffer = pixels.to_vec();
+    for _ in 0..3 {
+        buffer = horizontal_blur(&buffer, width, height, pass_radius);
+        buffer = vertical_blur(&buffer, width, height, pass_radius);
+    }
+    buffer
+}
+
+/// Builds the blurred panel images for each bound. Adjacent panels re-blur
+/// from the same capture, so the cost grows linearly with the number of
+/// panels; the crop is a small sub-rect of the frame in practice.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn blur_panel_regions(
+    pixels: &[u8],
+    width: u32,
+    height: u32,
+    panels: &[crate::widgets::BackdropBlurBounds],
+    scale: f32,
+) -> Vec<(crate::view::ViewId, ImageData)> {
+    let mut images = Vec::with_capacity(panels.len());
+    for panel in panels {
+        let left = (panel.x * scale).floor().max(0.0) as u32;
+        let top = (panel.y * scale).floor().max(0.0) as u32;
+        let right = ((panel.x + panel.width) * scale).ceil().min(width as f32) as u32;
+        let bottom = ((panel.y + panel.height) * scale).ceil().min(height as f32) as u32;
+        let (crop, crop_width, crop_height) = crop_rgba(pixels, width, height, (left, top, right, bottom));
+        if crop.is_empty() {
+            continue;
+        }
+        // Downsample to ≈ 64 logical pixels on the long edge (bounded blur cost).
+        let downsample = crop_width.max(crop_height).div_ceil(64).max(1);
+        let (small, small_width, small_height) = downsample_rgba(&crop, crop_width, crop_height, downsample);
+        // Three box passes at ~ radius/6 of the downsampled resolution.
+        let radius = ((f64::from(panel.radius) / f64::from(downsample)).round() as usize).max(1);
+        let blurred = box_blur_rgba(&small, small_width, small_height, radius);
+        images.push((
+            panel.id,
+            ImageData {
+                data: Blob::new(Blob::new(blurred.into_boxed_slice())),
+                format: ImageFormat::Rgba8,
+                alpha_type: ImageAlphaType::Alpha,
+                width: small_width,
+                height: small_height,
+            },
+        ));
+    }
+    images
+}
+

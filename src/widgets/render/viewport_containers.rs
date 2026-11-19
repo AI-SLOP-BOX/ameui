@@ -451,14 +451,24 @@ impl WidgetRenderer {
                 );
                 Ok(true)
             }
-            ViewKind::BackdropBlur { radius: _ } => {
-                // Frosted glass placeholder (stage 1): a translucent panel
-                // paints behind the children. The actual two-pass blurred
-                // backdrop composition (REQ-273 stage 2) samples the scene
-                // painted so far, blurs it on a downsampled grid, and swaps
-                // this fill for the blurred image clipped to the same bounds.
+            ViewKind::BackdropBlur { radius } => {
                 let corner = theme.panel_radius.min(18.0);
-                let backdrop = vello::peniko::Color::from_rgba8(255, 255, 255, 116);
+                if self.backdrop_skip_pass {
+                    // Capture pass: record this panel's physical bounds and
+                    // paint nothing (children are skipped too, so the
+                    // scratch blurred crop only holds what lies behind).
+                    self.backdrop_blur_bounds.push(super::BackdropBlurBounds {
+                        id: node.id,
+                        radius: *radius,
+                        x,
+                        y,
+                        width: bounds.size.width,
+                        height: bounds.size.height,
+                        clips: self.active_clips.clone(),
+                        paint_transform: self.paint_transform,
+                    });
+                    return Ok(true);
+                }
                 let rect = RoundedRect::new(
                     f64::from(x),
                     f64::from(y),
@@ -466,7 +476,23 @@ impl WidgetRenderer {
                     f64::from(y + bounds.size.height),
                     corner,
                 );
-                scene.fill(Fill::NonZero, Affine::IDENTITY, backdrop, None, &rect);
+                if let Some(image) = self.backdrop_blur_image(node.id).cloned() {
+                    // The panel blurs everything painted behind it on the
+                    // capture pass; here it composites that blur clipped to
+                    // its rounded bounds before painting its children.
+                    scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &rect);
+                    let scale_x = f64::from(bounds.size.width) / f64::from(image.width);
+                    let scale_y = f64::from(bounds.size.height) / f64::from(image.height);
+                    scene.draw_image(
+                        &vello::peniko::ImageBrush::new(image),
+                        Affine::translate((f64::from(x), f64::from(y))) * Affine::scale(scale_x, scale_y),
+                    );
+                    scene.pop_layer();
+                } else {
+                    // Frosted fallback when no capture pass registered an image.
+                    let backdrop = vello::peniko::Color::from_rgba8(255, 255, 255, 116);
+                    scene.fill(Fill::NonZero, Affine::IDENTITY, backdrop, None, &rect);
+                }
                 scene.stroke(
                     &vello::kurbo::Stroke::new(1.0),
                     Affine::IDENTITY,
@@ -474,6 +500,9 @@ impl WidgetRenderer {
                     None,
                     &rect,
                 );
+                // Children are unclipped here: overlays past the panel edge
+                // still paint (they are not double-counted in this blur since
+                // this subtree was skipped during capture).
                 for child in &node.children {
                     self.paint_node(
                         scene,

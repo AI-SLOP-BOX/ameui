@@ -667,6 +667,8 @@ impl FrameTween {
 
 #[path = "widgets/bounds.rs"]
 pub(crate) mod bounds;
+#[path = "widgets/backdrop_blur.rs"]
+pub(crate) mod backdrop_blur;
 /// Find the innermost named cursor under `(x, y)` and return its name.
 /// Union-find style: innermost match wins (pushed later → skipped first by
 /// reverse iteration).
@@ -796,6 +798,9 @@ pub struct WidgetRenderer {
     visible_tooltip: Option<crate::view::NodePath>,
     overlay_dismiss_bounds: Vec<OverlayDismissBounds>,
     gesture_surface_bounds: Vec<GestureSurfaceBounds>,
+    backdrop_blur_bounds: Vec<BackdropBlurBounds>,
+    backdrop_blur_images: std::collections::HashMap<ViewId, vello::peniko::ImageData>,
+    backdrop_skip_pass: bool,
     pending_overlay_dismiss: Option<crate::view::NodePath>,
     // Keep one focus checkpoint per visible modal so nested dialogs return
     // focus to their parent, then eventually to the control behind the stack.
