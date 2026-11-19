@@ -318,7 +318,6 @@ impl WidgetRenderer {
             self.drop_target_bounds.clear();
             self.gesture_surface_bounds.clear();
             self.backdrop_blur_bounds.clear();
-            self.backdrop_blur_images.clear();
             self.text_field_bounds.clear();
             self.focus_order.clear();
             self.scroll_bounds.clear();
@@ -672,29 +671,34 @@ impl WidgetRenderer {
     }
 }
 
-
 impl WidgetRenderer {
     /// Opt into backdrop-blur capture mode: panels paint nothing (their
     /// subtrees are skipped) so the scratch scene holds everything behind
     /// them. The caller then renders that scene offscreen and re-registers
     /// the blurred panel regions with `set_backdrop_blur_images`.
-    pub fn set_backdrop_skip_pass(&mut self, skip: bool) {
+    pub(crate) fn set_backdrop_skip_pass(&mut self, skip: bool) {
         self.backdrop_skip_pass = skip;
     }
 
     /// Drains the blur bounds recorded during a capture-mode pass.
-    pub fn take_backdrop_blur_bounds(&mut self) -> Vec<BackdropBlurBounds> {
+    pub(crate) fn take_backdrop_blur_bounds(&mut self) -> Vec<BackdropBlurBounds> {
         std::mem::take(&mut self.backdrop_blur_bounds)
     }
 
     /// Registers the blurred panel images produced for a capture pass. The
     /// caller must re-create them after every registered pass.
-    pub fn set_backdrop_blur_images(&mut self, images: Vec<(crate::view::ViewId, vello::peniko::ImageData)>) {
+    pub(crate) fn set_backdrop_blur_images(
+        &mut self,
+        images: Vec<(crate::view::ViewId, vello::peniko::ImageData)>,
+    ) {
         self.backdrop_blur_images = images.into_iter().collect();
     }
 
     /// Looks up the blurred image registered for a panel.
-    pub(super) fn backdrop_blur_image(&self, id: crate::view::ViewId) -> Option<&vello::peniko::ImageData> {
+    pub(super) fn backdrop_blur_image(
+        &self,
+        id: crate::view::ViewId,
+    ) -> Option<&vello::peniko::ImageData> {
         self.backdrop_blur_images.get(&id)
     }
 }

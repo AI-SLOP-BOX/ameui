@@ -579,8 +579,6 @@ pub(crate) struct BackdropBlurBounds {
     pub(crate) y: f32,
     pub(crate) width: f32,
     pub(crate) height: f32,
-    pub(crate) clips: Vec<ClipBounds>,
-    pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
 /// Bounds of a `GestureSurface` node; over the surface, OS pinch/pan gestures

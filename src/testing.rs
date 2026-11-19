@@ -2884,6 +2884,78 @@ impl<A: App> UiTestHarness<A> {
         let mut scene = vello::Scene::new();
         let mut record_ms = 0.0f64;
         {
+            let scale = self.scale_factor.max(1.0);
+            // Backdrop-blur capture pass (REQ-273): like the native path,
+            // paint behind the frosted panels first, render the scratch
+            // scene offscreen, and register blurred panel images for the
+            // real paint pass to composite. Runs before the main dispatch so
+            // its borrows do not overlap the real paint pass below.
+            let has_blur = crate::widgets::tree_contains_backdrop_blur(&self.tree);
+            if has_blur {
+                // Force a full capture paint; the unchanged-frame fast path
+                // replays the cached scene and records no backdrop bounds.
+                self.renderer.invalidate_paint_cache();
+                let mut scratch = vello::Scene::new();
+                self.renderer.set_backdrop_skip_pass(true);
+                let mut capture_record_ms = 0.0;
+                let capture_result = {
+                    let mut canvas_capture = crate::app::CanvasContext::new(
+                        device,
+                        queue,
+                        &mut engine,
+                        &theme,
+                        &self.app.font_data(),
+                    );
+                    let mut dispatch = crate::core::window::RuntimeCanvasDispatch {
+                        app: &mut self.app,
+                        context: &mut canvas_capture,
+                        viewport: self.viewport,
+                        tree: &self.tree,
+                        record_ms: &mut capture_record_ms,
+                    };
+                    self.renderer.draw_with_assets_and_canvas(
+                        &mut scratch,
+                        &self.tree,
+                        self.viewport,
+                        &mut self.state,
+                        &theme,
+                        scale,
+                        false,
+                        assets,
+                        &self.state_context,
+                        &mut dispatch,
+                    )
+                };
+                self.renderer.set_backdrop_skip_pass(false);
+                let blur_bounds = self.renderer.take_backdrop_blur_bounds();
+                if capture_result.is_ok() && !blur_bounds.is_empty() {
+                    let mut physical = vello::Scene::new();
+                    physical.append(&scratch, Some(vello::kurbo::Affine::scale(scale as f64)));
+                    let physical_w = (self.viewport.width as f32 * scale).ceil().max(1.0) as u32;
+                    let physical_h = (self.viewport.height as f32 * scale).ceil().max(1.0) as u32;
+                    if let Ok(image) = crate::widgets::render_scene_offscreen(
+                        device,
+                        queue,
+                        &mut engine,
+                        &physical,
+                        physical_w,
+                        physical_h,
+                        theme.background,
+                    ) {
+                        let images = crate::widgets::backdrop_blur::blur_panel_regions(
+                            image.as_raw(),
+                            physical_w,
+                            physical_h,
+                            &blur_bounds,
+                            scale,
+                        );
+                        self.renderer.set_backdrop_blur_images(images);
+                    }
+                }
+                // The scratch capture populated the cache without blur
+                // panels; the composite pass must repaint, not replay.
+                self.renderer.invalidate_paint_cache();
+            }
             let mut canvas_context = crate::app::CanvasContext::new(
                 device,
                 queue,
@@ -2905,7 +2977,7 @@ impl<A: App> UiTestHarness<A> {
                     self.viewport,
                     &mut self.state,
                     &theme,
-                    self.scale_factor,
+                    scale,
                     false,
                     assets,
                     &self.state_context,

@@ -34,8 +34,9 @@ fn crop_rgba(
         let source_row = ((top + row) * width * 4) as usize;
         let destination_row = row as usize * out_width as usize * 4;
         let span = out_width as usize * 4;
-        out[destination_row..destination_row + span]
-            .copy_from_slice(&pixels[source_row + left as usize * 4..source_row + right as usize * 4]);
+        out[destination_row..destination_row + span].copy_from_slice(
+            &pixels[source_row + left as usize * 4..source_row + right as usize * 4],
+        );
     }
     (out, out_width, bottom - top)
 }
@@ -162,20 +163,22 @@ pub(crate) fn blur_panel_regions(
         let top = (panel.y * scale).floor().max(0.0) as u32;
         let right = ((panel.x + panel.width) * scale).ceil().min(width as f32) as u32;
         let bottom = ((panel.y + panel.height) * scale).ceil().min(height as f32) as u32;
-        let (crop, crop_width, crop_height) = crop_rgba(pixels, width, height, (left, top, right, bottom));
+        let (crop, crop_width, crop_height) =
+            crop_rgba(pixels, width, height, (left, top, right, bottom));
         if crop.is_empty() {
             continue;
         }
         // Downsample to ≈ 64 logical pixels on the long edge (bounded blur cost).
         let downsample = crop_width.max(crop_height).div_ceil(64).max(1);
-        let (small, small_width, small_height) = downsample_rgba(&crop, crop_width, crop_height, downsample);
+        let (small, small_width, small_height) =
+            downsample_rgba(&crop, crop_width, crop_height, downsample);
         // Three box passes at ~ radius/6 of the downsampled resolution.
         let radius = ((f64::from(panel.radius) / f64::from(downsample)).round() as usize).max(1);
         let blurred = box_blur_rgba(&small, small_width, small_height, radius);
         images.push((
             panel.id,
             ImageData {
-                data: Blob::new(Blob::new(blurred.into_boxed_slice())),
+                data: Blob::new(std::sync::Arc::new(blurred.into_boxed_slice())),
                 format: ImageFormat::Rgba8,
                 alpha_type: ImageAlphaType::Alpha,
                 width: small_width,
@@ -185,4 +188,3 @@ pub(crate) fn blur_panel_regions(
     }
     images
 }
-

@@ -453,6 +453,11 @@ impl WidgetRenderer {
             }
             ViewKind::BackdropBlur { radius } => {
                 let corner = theme.panel_radius.min(18.0);
+                eprintln!(
+                    "BackdropBlur arm reached, skip_pass={} bounds_len={}",
+                    self.backdrop_skip_pass,
+                    self.backdrop_blur_bounds.len()
+                );
                 if self.backdrop_skip_pass {
                     // Capture pass: record this panel's physical bounds and
                     // paint nothing (children are skipped too, so the
@@ -464,8 +469,6 @@ impl WidgetRenderer {
                         y,
                         width: bounds.size.width,
                         height: bounds.size.height,
-                        clips: self.active_clips.clone(),
-                        paint_transform: self.paint_transform,
                     });
                     return Ok(true);
                 }
@@ -485,7 +488,8 @@ impl WidgetRenderer {
                     let scale_y = f64::from(bounds.size.height) / f64::from(image.height);
                     scene.draw_image(
                         &vello::peniko::ImageBrush::new(image),
-                        Affine::translate((f64::from(x), f64::from(y))) * Affine::scale(scale_x, scale_y),
+                        Affine::translate((f64::from(x), f64::from(y)))
+                            * Affine::scale_non_uniform(scale_x, scale_y),
                     );
                     scene.pop_layer();
                 } else {
