@@ -31,6 +31,37 @@ fn find_kind(
 }
 
 #[test]
+fn harness_snapshot_reuses_cached_frame_when_nothing_changed() {
+    struct StaticApp;
+
+    impl App for StaticApp {
+        fn view(&mut self) -> ame_ui::view::View {
+            View::VStack(vec![View::Text("hello static frame".to_owned())])
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        StaticApp,
+        Viewport {
+            width: 240,
+            height: 120,
+        },
+    )
+    .unwrap();
+    let first = harness.capture_snapshot().expect("first snapshot renders");
+    assert_eq!(harness.snapshot_cache_stats(), (0, 1));
+    let second = harness
+        .capture_snapshot()
+        .expect("second snapshot reuses cache");
+    assert_eq!(harness.snapshot_cache_stats(), (1, 1));
+    assert_eq!(
+        first.as_raw(),
+        second.as_raw(),
+        "cached pixel source agrees byte-for-byte"
+    );
+}
+
+#[test]
 fn layout_metrics_report_absolute_center_offset_from_direct_parent() {
     let harness = UiTestHarness::new(
         AlignmentApp,

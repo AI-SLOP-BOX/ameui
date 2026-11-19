@@ -62,6 +62,18 @@ pub struct UiTestHarness<A: App> {
     window_focused: bool,
     /// Latest pending debounced text change per node id: (expiry, value).
     text_change_debounces: std::collections::HashMap<ViewId, (Instant, String)>,
+    /// GPU-rendered snapshot reused by `capture_snapshot_with_assets` when no
+    /// rebuild has happened between captures; covers the `amec measure`
+    /// "unchanged static viewport" case and avoids a full GPU round trip.
+    snapshot_cache: Option<SnapshotCacheEntry>,
+    snapshot_cache_hits: u64,
+    snapshot_renders: u64,
+}
+
+struct SnapshotCacheEntry {
+    image: image::RgbaImage,
+    viewport: Viewport,
+    scale_factor: f32,
 }
 
 impl<A: App> UiTestHarness<A> {
@@ -109,6 +121,9 @@ impl<A: App> UiTestHarness<A> {
             last_focused_text: None,
             window_focused: true,
             text_change_debounces: std::collections::HashMap::new(),
+            snapshot_cache: None,
+            snapshot_cache_hits: 0,
+            snapshot_renders: 0,
         };
         harness.rebuild()?;
         Ok(harness)
@@ -1402,6 +1417,7 @@ impl<A: App> UiTestHarness<A> {
     }
 
     pub(crate) fn rebuild(&mut self) -> Result<(), UiTestError> {
+        self.snapshot_cache = None;
         // Language-driven apps own their whole tree through the shared-view
         // contract; prefer it so headless measurement matches the native
         // window runtime exactly. The native window loop wraps the shared-arc
@@ -1629,6 +1645,12 @@ impl<A: App> UiTestHarness<A> {
     /// Physical scale factor currently applied to the logical test viewport.
     pub fn scale_factor(&self) -> f32 {
         self.scale_factor
+    }
+
+    /// Offscreen snapshot reuse statistics: (cache_hits, gpu_renders).
+    #[doc(hidden)]
+    pub fn snapshot_cache_stats(&self) -> (u64, u64) {
+        (self.snapshot_cache_hits, self.snapshot_renders)
     }
 
     /// Title from the host's window configuration, when the app reports one.
@@ -2862,6 +2884,14 @@ impl<A: App> UiTestHarness<A> {
         use crate::core::engine::Engine;
         use vello::util::RenderContext;
 
+        if let Some(cache) = &self.snapshot_cache {
+            if cache.viewport == self.viewport && cache.scale_factor == self.scale_factor {
+                self.snapshot_cache_hits = self.snapshot_cache_hits.saturating_add(1);
+                return Ok(cache.image.clone());
+            }
+        }
+        self.snapshot_cache = None;
+
         let width = (self.viewport.width as f32 * self.scale_factor).ceil() as u32;
         let height = (self.viewport.height as f32 * self.scale_factor).ceil() as u32;
         if width == 0 || height == 0 {
@@ -3022,7 +3052,14 @@ impl<A: App> UiTestHarness<A> {
                 self.app.theme().background,
             )
             .map_err(|error| UiTestError::Render(error.to_string()))?;
-        read_snapshot_texture(device, queue, &texture, width, height)
+        let image = read_snapshot_texture(device, queue, &texture, width, height)?;
+        self.snapshot_renders = self.snapshot_renders.saturating_add(1);
+        self.snapshot_cache = Some(SnapshotCacheEntry {
+            image: image.clone(),
+            viewport: self.viewport,
+            scale_factor: self.scale_factor,
+        });
+        Ok(image)
     }
 
     /// Measure the contrast-weighted pixel center of a node and its painted
