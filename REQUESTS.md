@@ -2609,3 +2609,7 @@ Linux CI 確認予定（push 後ログ）。
 - ✅ **`docs/codebase-map.md` の stale 記述を現状に合わせて修正**: `configuration.rs`、`text_edit/{cursor,selection,state}.rs`、`inspector/{geometry,metrics,overlay}.rs`、`testing/{measurement,snapshot_tests}.rs` について "削除済み" と記載し、表内参照を `virtual_and_assets.rs` / `text_helpers.rs` / `bidi.rs` / `init.rs` / `cache.rs` に貼り替えた。孤立アイランド節も、以降のレールでは live tests のみあると明示。
 - Linux remote `cargo check --offline --tests` → `Finished`。Mac ローカルビルド一切なし。
 - 正直なスコープ: ドキュメント／orphan 削除のみ。機能差分はなし。
+
+## 2026-11-19 追加：codebase-map refresh CI green
+
+- ✅ Linux CI green: push `24ae62c`（09:34–09:38 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 662 green）。docs/codebase-map.md の stale 記述を現状に貼り替え、`src/widgets/assets.rs` orphan 削除済み。
