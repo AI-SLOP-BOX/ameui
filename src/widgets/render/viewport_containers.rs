@@ -453,11 +453,6 @@ impl WidgetRenderer {
             }
             ViewKind::BackdropBlur { radius } => {
                 let corner = theme.panel_radius.min(18.0);
-                eprintln!(
-                    "BackdropBlur arm reached, skip_pass={} bounds_len={}",
-                    self.backdrop_skip_pass,
-                    self.backdrop_blur_bounds.len()
-                );
                 if self.backdrop_skip_pass {
                     // Capture pass: record this panel's physical bounds and
                     // paint nothing (children are skipped too, so the
