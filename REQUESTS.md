@@ -2624,3 +2624,7 @@ Linux CI 確認予定（push 後ログ）。
   - 単一行のみ。`TextArea`（multiline）は従来通り wrapped visual-line path を使う。
   - click-affinity 同調の副作用: 以前 "stale affinity preserved" だったのが **click のたびに hit-affinity にリセット**される。これは RTL/BiDi で合理的な挙動（word motion が mouse の読み順と揃う）だが、pure-LTR でも reset affinity される点は挙動変化として記録。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-055/BiDi click-to-cursor CI green
+
+- ✅ Linux CI green: push `8383b5a`（13:05–13:17 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 663、`rtl_text_field_click_maps_to_expected_logical_bytes` green）。
