@@ -699,6 +699,150 @@ fn backdrop_blur_panel_softens_the_scene_behind_it() {
 }
 
 #[test]
+#[test]
+fn backdrop_blur_panel_overlap_and_resize_softens_behind_each_panel() {
+    use ame_ui::{
+        app::{App, Viewport},
+        view::{Text, View},
+    };
+
+    struct BlurOverlapApp;
+
+    impl App for BlurOverlapApp {
+        fn theme(&self) -> ame_ui::theme::Theme {
+            ame_ui::theme::Theme::dark()
+        }
+
+        fn view(&mut self) -> View {
+            let stripe_width = 12;
+            let bars: Vec<View> = (0..40)
+                .map(|index| {
+                    View::surface_styled(
+                        vec![View::Text(" ".to_owned()).frame(Some(12), Some(240))],
+                        Some(if index % 2 == 0 { "#f5f5f5" } else { "#111111" }.to_owned()),
+                        None,
+                        None,
+                        None,
+                    )
+                    .frame(Some(stripe_width), Some(240))
+                })
+                .collect();
+            let panel_a = View::Positioned {
+                top: Some(16),
+                right: None,
+                bottom: None,
+                left: Some(16),
+                child: Box::new(View::backdrop_blur(
+                    12,
+                    View::VStack(vec![Text(" ").frame(Some(160), Some(96))]),
+                )),
+            };
+            let panel_b = View::Positioned {
+                top: Some(48),
+                right: None,
+                bottom: None,
+                left: Some(96),
+                child: Box::new(View::backdrop_blur(
+                    12,
+                    View::VStack(vec![Text(" ").frame(Some(160), Some(96))]),
+                )),
+            };
+            View::ZStack(vec![View::HStack(bars), panel_a, panel_b])
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        BlurOverlapApp,
+        Viewport {
+            width: 480,
+            height: 240,
+        },
+    )
+    .unwrap();
+    let blur_ids: Vec<_> = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::BackdropBlur { .. })
+    })
+    .map(|first| vec![first])
+    .unwrap_or_default();
+    // Collect every BackdropBlur node for the two panels.
+    fn collect_blur(node: &ame_ui::view::ViewNode, out: &mut Vec<ame_ui::view::ViewId>) {
+        if matches!(node.kind, ViewKind::BackdropBlur { .. }) {
+            out.push(node.id);
+        }
+        for child in &node.children {
+            collect_blur(child, out);
+        }
+    }
+    let mut ids = Vec::new();
+    collect_blur(&harness.tree().root, &mut ids);
+    assert_eq!(ids.len(), 2, "both overlapping panels exist");
+    let _ = blur_ids;
+    let snapshot = harness.capture_snapshot();
+    let Ok(image) = snapshot else {
+        return; // no GPU adapter available
+    };
+    let gradient_rows = |image: &image::RgbaImage,
+                         y_range: std::ops::Range<u32>,
+                         x_range: std::ops::Range<u32>|
+     -> u64 {
+        let mut total = 0u64;
+        for y in y_range {
+            for x in x_range.clone() {
+                let here = image.get_pixel(x, y).0[0] as i64;
+                let there = image.get_pixel(x + 1, y).0[0] as i64;
+                total += (here - there).unsigned_abs();
+            }
+        }
+        total
+    };
+    // Each panel region must be softened relative to the sharp stripe baseline
+    // to its right.
+    for panel_id in &ids {
+        let bounds = harness
+            .layout_metrics(*panel_id)
+            .expect("panel reports bounds")
+            .bounds;
+        let panel_top = bounds[1] as u32;
+        let panel_bottom = (bounds[1] + bounds[3]) as u32;
+        let right_edge = (bounds[0] + bounds[2]) as u32;
+        let x_probe = bounds[0] as u32 + (bounds[2] as u32) / 2;
+        let y_mid = panel_top + (panel_bottom - panel_top) / 2;
+        let inside = gradient_rows(&image, y_mid - 3..y_mid + 3, x_probe - 30..x_probe + 30);
+        let unblurred = gradient_rows(&image, y_mid - 3..y_mid + 3, right_edge + 24..465);
+        assert!(
+            inside < unblurred,
+            "overlap panel must soften: inside={inside} unblurred={unblurred}"
+        );
+    }
+    // Resize and re-capture: blur still applies after a viewport change.
+    harness
+        .resize(Viewport {
+            width: 640,
+            height: 320,
+        })
+        .expect("resize ok");
+    let snapshot = harness.capture_snapshot();
+    let Ok(image) = snapshot else {
+        return; // no GPU adapter available
+    };
+    let bounds = harness
+        .layout_metrics(ids[0])
+        .expect("panel reports bounds after resize")
+        .bounds;
+    let panel_top = bounds[1] as u32;
+    let panel_bottom = (bounds[1] + bounds[3]) as u32;
+    let right_edge = (bounds[0] + bounds[2]) as u32;
+    let x_probe = bounds[0] as u32 + (bounds[2] as u32) / 2;
+    let y_mid = panel_top + (panel_bottom - panel_top) / 2;
+    let inside = gradient_rows(&image, y_mid - 3..y_mid + 3, x_probe - 30..x_probe + 30);
+    let unblurred = gradient_rows(&image, y_mid - 3..y_mid + 3, right_edge + 24..625);
+    assert!(
+        inside < unblurred,
+        "overlap panel must soften after resize: inside={inside} unblurred={unblurred}"
+    );
+}
+
+#[test]
 fn backdrop_blur_panel_softens_the_scene_behind_it_at_2x_scale() {
     use ame_ui::{
         app::{App, Viewport},
