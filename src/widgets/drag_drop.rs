@@ -31,7 +31,7 @@ impl WidgetRenderer {
     /// Topmost `GestureSurface` under `(x, y)`, inclusive of invisible
     /// (`pointer-events: none`) surfaces — an OS gesture has no hit-opacity
     /// semantics, and layout bounds still claim it.
-    pub fn gesture_surface_at(
+    pub(crate) fn gesture_surface_at(
         &self,
         x: f64,
         y: f64,

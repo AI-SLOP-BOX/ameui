@@ -90,7 +90,6 @@ impl WidgetRenderer {
                             self.gesture_surface_bounds
                                 .push(super::GestureSurfaceBounds {
                                     id: node.id,
-                                    identity: node.identity.clone(),
                                     pinch_binding: pinch.clone(),
                                     pan_x_binding: pan_x.clone(),
                                     pan_y_binding: pan_y.clone(),

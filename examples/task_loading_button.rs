@@ -136,6 +136,64 @@ mod tests {
     }
 
     #[test]
+    fn lock_unlocks_on_task_timeout_when_the_deadline_wins() {
+        let mut app = app(true);
+        let tasks = TaskManager::with_max_concurrency(1);
+        App::on_task_manager_ready(&mut app, tasks);
+        let handle_id = {
+            let scope = app.scope.as_mut().expect("scope attached");
+            // 40ms deadline, but the job needs ~250ms and checkpoints late:
+            // the elapsed-time deadline fires first, pinning Timeout semantics.
+            let handle = scope.spawn_latest_with_timeout(
+                "sync",
+                "Sync",
+                Duration::from_millis(40),
+                |context| {
+                    std::thread::sleep(Duration::from_millis(250));
+                    context.checkpoint()?;
+                    Ok("synced".to_owned())
+                },
+            );
+            let id = handle.id().get();
+            app.ui.bind_task_status("phase", None, handle.id()).unwrap();
+            id
+        };
+        settle(&mut app, handle_id, 2_000);
+        assert_eq!(
+            app.ui.state("phase"),
+            Some(&Value::String("timeout".to_owned())),
+            "timeout flips the status binding, releasing the button for free"
+        );
+    }
+
+    #[test]
+    fn lock_unlocks_on_task_cancellation_when_the_user_or_scope_drops_it() {
+        let mut app = app(true);
+        let tasks = TaskManager::with_max_concurrency(1);
+        App::on_task_manager_ready(&mut app, tasks);
+        let (handle_id, handle) = {
+            let scope = app.scope.as_mut().expect("scope attached");
+            let handle = scope.spawn("Sync", |context| {
+                std::thread::sleep(Duration::from_millis(250));
+                context.checkpoint()?;
+                Ok("synced".to_owned())
+            });
+            let id = handle.id().get();
+            app.ui.bind_task_status("phase", None, handle.id()).unwrap();
+            (id, handle)
+        };
+        // Request cancellation immediately; the worker notices at the next
+        // checkpoint (after the sleep) and terminates as Cancelled.
+        handle.cancel();
+        settle(&mut app, handle_id, 2_000);
+        assert_eq!(
+            app.ui.state("phase"),
+            Some(&Value::String("cancelled".to_owned())),
+            "cancel flips the status binding, releasing the button for free"
+        );
+    }
+
+    #[test]
     fn lock_unlocks_on_task_failure_and_preserves_the_error_toast() {
         let mut app = app(false);
         let tasks = TaskManager::with_max_concurrency(1);

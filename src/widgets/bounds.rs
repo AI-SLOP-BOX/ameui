@@ -6,6 +6,8 @@ pub(crate) struct ButtonBounds {
     pub(crate) identity: crate::view::NodePath,
     pub(crate) hovered: State<bool>,
     pub(crate) pressed: State<bool>,
+    /// Interaction lock (`.ame` `Button(loading:)` feeds `.loading(...)`,
+    /// folded in here so every activation path gates on one flag).
     pub(crate) disabled: bool,
     pub(crate) tooltip: Option<String>,
     pub(crate) selection_group: Option<String>,
@@ -571,7 +573,6 @@ pub(crate) struct DropTargetBounds {
 #[derive(Clone)]
 pub(crate) struct GestureSurfaceBounds {
     pub(crate) id: ViewId,
-    pub(crate) identity: crate::view::NodePath,
     pub(crate) pinch_binding: Option<String>,
     pub(crate) pan_x_binding: Option<String>,
     pub(crate) pan_y_binding: Option<String>,

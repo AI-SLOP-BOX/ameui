@@ -31,6 +31,7 @@ impl WidgetRenderer {
                 action_value,
                 selected,
                 swatch_color,
+                loading,
                 ..
             } => {
                 let (font_size, corner_radius) = match size {
@@ -51,7 +52,8 @@ impl WidgetRenderer {
                     f64::from(y + bounds.size.height),
                     corner_radius,
                 );
-                let focused = !disabled && self.focused_button.as_ref() == Some(&node.identity);
+                let locked = *disabled || *loading;
+                let focused = !locked && self.focused_button.as_ref() == Some(&node.identity);
                 if focused {
                     if swatch_color.is_some() {
                         let ring = vello::kurbo::Circle::new(
@@ -190,7 +192,7 @@ impl WidgetRenderer {
                         identity: node.identity.clone(),
                         hovered,
                         pressed,
-                        disabled: *disabled,
+                        disabled: locked,
                         tooltip: tooltip.clone(),
                         selection_group: selection_group.clone(),
                         selection_key: selection_key.clone(),
@@ -204,7 +206,7 @@ impl WidgetRenderer {
                         paint_transform: self.paint_transform,
                     });
                 }
-                if !disabled && !self.preserve_interaction_metadata {
+                if !locked && !self.preserve_interaction_metadata {
                     self.focus_order.push(FocusTarget {
                         id: node.id,
                         identity: node.identity.clone(),
@@ -217,12 +219,20 @@ impl WidgetRenderer {
                         is_timeline: false,
                     });
                 }
-                let preview_label = if rating_preview { "★" } else { label };
+                let preview_label = if *loading {
+                    ""
+                } else if rating_preview {
+                    "★"
+                } else {
+                    label
+                };
                 let has_visible_label = !label.is_empty()
                     && icon_name.as_deref() != Some(label.as_str())
                     && !rating_preview;
                 let (text_width, text_height) = self.measure_text(preview_label, font_size);
-                let label_color = if *disabled {
+                let label_color = if *loading {
+                    theme.disabled_text
+                } else if *disabled {
                     theme.disabled_text
                 } else {
                     match tone {
@@ -232,7 +242,36 @@ impl WidgetRenderer {
                         ButtonTone::Ghost | ButtonTone::Overlay => theme.text,
                     }
                 };
-                if node.children.is_empty() && swatch_color.is_none() {
+                if *loading {
+                    // Indeterminate spinner rotating with time; the measured
+                    // size (and therefore layout) is unchanged. Interaction
+                    // already locks because ButtonBounds reports disabled.
+                    static LOADING_EPOCH: std::sync::OnceLock<std::time::Instant> =
+                        std::sync::OnceLock::new();
+                    let epoch = LOADING_EPOCH.get_or_init(std::time::Instant::now);
+                    let elapsed = std::time::Instant::now()
+                        .saturating_duration_since(*epoch)
+                        .as_secs_f32();
+                    let center = (
+                        f64::from(x + bounds.size.width * 0.5),
+                        f64::from(y + bounds.size.height * 0.5),
+                    );
+                    let radius = f64::from((bounds.size.height * 0.21).clamp(7.0, 13.0));
+                    let circle = vello::kurbo::Circle::new(center, radius);
+                    let circumference = std::f64::consts::TAU * radius;
+                    let stroke = vello::kurbo::Stroke::new(2.5).with_dashes(
+                        f64::from(elapsed * 60.0),
+                        &[circumference * 0.22, circumference * 0.78],
+                    );
+                    scene.stroke(
+                        &stroke,
+                        Affine::IDENTITY,
+                        theme.disabled_text,
+                        None,
+                        &circle,
+                    );
+                }
+                if node.children.is_empty() && swatch_color.is_none() && !*loading {
                     if let Some(icon_name) = icon_name.as_deref().filter(|_| !rating_preview) {
                         // Icon-only buttons use the glyph as the whole content;
                         // icon+label buttons center both as one row.
