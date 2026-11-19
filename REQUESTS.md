@@ -2575,3 +2575,10 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：REQ-181 two-way matrix pins CI green
 
 - ✅ Linux CI green: push `6be2ab5`（08:48–08:52 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 660、該当 pins 4本 green）。`Tabs` 前段 push `3b903ae`（08:34–08:38）も green（`local_state_drives_tabs_via_a_declared_local_action` green）。
+
+## 2026-11-19 追加：REQ-181 — local_state_two_way_controls example + Tabs local action + dead-code cleanup CI green
+
+- ✅ **新 example: `examples/local_state_two_way_controls.ame`** — Checkbox/Switch/Rating/TextField/Slider/Tabs/Select を全部 local `state` + local `action` のみで駆動（host `bind` 不要）。`amec check` + `amec measure` green on Linux remote。README 登録。
+- ✅ **Tabs validator parity** (`src/lang/lower/validation/pickers.rs`): `host_actions.contains(action)` → `!host_actions.contains && !actions.contains_key` — Select/FontPicker/etc と同じ shape に揃えた。`local_state_drives_tabs_via_a_declared_local_action` pin 有効（前 push `3b903ae`）。
+- ✅ **`visible_text_scroll` を `#[cfg(test)]` 限定化**（`src/widgets/text_helpers.rs`）: BiDi 導入後 `visible_text_scroll_dir` が production 経路で、古い LTR-only helper はテスト用 assert 地点としてのみ残す。`cargo check --tests` green（dead-code warning 消滅）。
+- ✅ Linux CI green: push `9994fba`（09:01–09:05 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
