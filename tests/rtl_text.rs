@@ -234,3 +234,65 @@ fn ltr_selection_range_and_highlight_paint_on_the_left() {
         "LTR selection highlight must paint on the left half of the field"
     );
 }
+
+struct IfFalseSpacingApp;
+
+impl App for IfFalseSpacingApp {
+    fn view(&mut self) -> View {
+        View::VStack(vec![
+            ame_ui::view::Title("Tab A"),
+            View::If {
+                condition: false,
+                then_view: Box::new(View::Text(String::new())),
+                else_view: None,
+            },
+            ame_ui::view::Title("Tab B"),
+            View::If {
+                condition: false,
+                then_view: Box::new(View::Text(String::new())),
+                else_view: None,
+            },
+            ame_ui::view::Title("User"),
+        ])
+    }
+}
+
+#[test]
+fn if_false_with_no_else_does_not_consume_stack_spacing() {
+    // REQ-398: If(false) with no else lowers to a zero-size Conditional
+    // node; without the layout-side fix it consumes a Taffy gap slot and
+    // pushes following siblings down by one spacing unit.
+    let harness = UiTestHarness::new(
+        IfFalseSpacingApp,
+        Viewport {
+            width: 240,
+            height: 160,
+        },
+    )
+    .unwrap();
+    let tree = harness.tree().clone();
+    fn collect(node: &ame_ui::view::ViewNode, out: &mut Vec<ame_ui::view::ViewId>) {
+        if matches!(&node.kind, ame_ui::view::ViewKind::Title(_)) {
+            out.push(node.id);
+        }
+        for child in &node.children {
+            collect(child, out);
+        }
+    }
+    let mut ids = Vec::new();
+    collect(&tree.root, &mut ids);
+    assert_eq!(ids.len(), 3);
+    let a = harness.layout_metrics(ids[0]).unwrap();
+    let b = harness.layout_metrics(ids[1]).unwrap();
+    let u = harness.layout_metrics(ids[2]).unwrap();
+    let row_gap_ab = b.bounds[1] - (a.bounds[1] + a.bounds[3]);
+    let row_gap_bu = u.bounds[1] - (b.bounds[1] + b.bounds[3]);
+    eprintln!("a={:?} b={:?} u={:?}", a.bounds, b.bounds, u.bounds);
+    eprintln!("gap_ab={row_gap_ab} gap_bu={row_gap_bu}");
+    let expected = row_gap_ab.min(row_gap_bu);
+    assert_eq!(
+        row_gap_ab, row_gap_bu,
+        "If(false) with no else must not add a spacing step: ab={row_gap_ab} bu={row_gap_bu}"
+    );
+    assert!(expected >= 0.0, "gap cannot be negative: {expected}");
+}

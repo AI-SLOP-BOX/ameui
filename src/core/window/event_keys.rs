@@ -279,6 +279,24 @@ impl<A: App> AmeApplication<A> {
                         self.app.on_event(&action);
                     }
                 }
+                // Cursor-only moves (Arrow keys, Home/End, Cmd+A, Delete/Backspace
+                // on a selection, etc.) produce no value change but still need
+                // to refresh the caret glyph and sync IME cursor area.
+                if !self.ime_composing
+                    && matches!(
+                        key.as_str(),
+                        "Named(ArrowLeft)"
+                            | "Named(ArrowRight)"
+                            | "Named(ArrowUp)"
+                            | "Named(ArrowDown)"
+                            | "Named(Home)"
+                            | "Named(End)"
+                    )
+                    && let Some(window) = self.window.clone()
+                {
+                    self.sync_ime_cursor_area(&window);
+                    window.request_redraw();
+                }
             }
             AmeEvent::Focused(false) => {
                 self.handle_focus_lost();

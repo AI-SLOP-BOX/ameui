@@ -2645,3 +2645,15 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：REQ-274 OS high-contrast detection CI green
 
 - ✅ Linux CI green: push `140dc86`（14:40–14:44 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（`platform::high_contrast_tests::detect_os_high_contrast_honors_env_override` / `ame_high_contrast_adaptation_flag_parses_and_flows` / `high_contrast_toggles_focus_ring_stroke_width` green、lib 664）。
+
+## 2026-11-19 追加：REQ-395 — text-cursor keys で redraw + IME sync; REQ-398 — invisible If は gap を消費しない
+
+- ✅ **REQ-395** 修正: `dispatch_ame_event_keys` が Arrow/Home/End で cursor 移動後に `request_redraw()` + `sync_ime_cursor_area()` を呼ぶようにした（`src/core/window/event_keys.rs`）。IME 候補ウィンドウも追従する。
+- ✅ **REQ-398** 修正: Layout パスが「If(false) で else なし」のような invisible conditional（children=0）を **Taffy sibling から除外しつつ、ただし paint/hit-walk 用に NodeId は常に materialize** するよう変更（`src/widgets/render/layout_nodes.rs`）。VStack gap が invisible branches 分だけ積み上がらない。
+- ✅ 新テスト `tests/rtl_text.rs::if_false_with_no_else_does_not_consume_stack_spacing` — `If(false)`×2（no else）挟んだ VStack で、3 つの Title 間の Y ギャップが等しくなること（12=12, 12=12）を pin。
+- lib 664 passed on Linux remote。
+- 正直なスコープ:
+  - 修正の恩恵は `VStack/HStack/Stack/AlignedStack/ForEach/Center/Card/Wrap/Grid` 等全 container の children に適用。
+  - invisible conditional の paint は従来どおりスキップ。hit-test も children.is_empty() 以外の item のみ登録。
+  - REQ-395 の対象は `ArrowLeft/Right/Up/Down/Home/End` のみ; Backspace は既存経路（value changed 時のみ redraw）。`Cmd+A` など全選択時は text 変更なしなので redraw 対象外（Select all したあとにハイライト表示は必要だったかも — 別途検証）。
+- Linux CI 確認予定（push 後ログ）。

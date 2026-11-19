@@ -347,6 +347,10 @@ impl WidgetRenderer {
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
             }
+            // REQ-398: runtime-dependent `If(false) { ... }` with no else
+            // lowers to an invisible Conditional node with zero children. Keeping
+            // it would force Taffy to count a 0x0 child toward `gap`, pushing
+            // subsequent siblings down. Drop it from the layout child list entirely.
             ViewKind::VStack
             | ViewKind::HStack
             | ViewKind::Stack { .. }
@@ -379,7 +383,19 @@ impl WidgetRenderer {
                     ViewKind::Grid { columns, .. } => Some(*columns as usize),
                     _ => None,
                 };
-                let children = node
+                // REQ-398: a zero-child Conditional (the Lowering of
+                // `If(false)` with no else) has nothing to paint or measure and
+                // would still consume a Taffy `gap` slot, shifting siblings by
+                // one spacing unit. Drop it from the layout child list instead.
+                // Materialize layout nodes for every child (paint/hit walk),
+                // then keep only the visible ones as Taffy siblings so the
+                // invisible branch consumes no gap in the parent Stack.
+                let is_invisible_conditional = |child: &ViewNode| {
+                    matches!(&child.kind, ViewKind::Conditional { branch }
+                        if child.children.is_empty()
+                            && *branch == crate::view::ConditionalBranch::Else)
+                };
+                let all_children = node
                     .children
                     .iter()
                     .map(|child| {
@@ -390,6 +406,18 @@ impl WidgetRenderer {
                         )
                     })
                     .collect::<Result<Vec<_>, _>>()?;
+                let filtered_node_children: Vec<&ViewNode> = node
+                    .children
+                    .iter()
+                    .filter(|child| !is_invisible_conditional(child))
+                    .collect();
+                let children: Vec<taffy::NodeId> = node
+                    .children
+                    .iter()
+                    .zip(all_children.iter())
+                    .filter(|(child, _)| !is_invisible_conditional(child))
+                    .map(|(_, id)| *id)
+                    .collect();
                 // Overlays inside condition branches appear wrapped in a
                 // Stack (Widget::If lowering); search one wrapper level deep
                 // for the overlay so `fill_frame_child` applies there too.
@@ -407,7 +435,7 @@ impl WidgetRenderer {
                 let conditional_overlay = matches!(node.kind, ViewKind::Conditional { .. })
                     && node.children.iter().any(is_overlay);
                 if conditional_overlay {
-                    for (child, view) in children.iter().zip(node.children.iter()) {
+                    for (child, view) in children.iter().zip(filtered_node_children.iter()) {
                         if is_overlay(view) {
                             // fill_frame_child walks single-child wrappers,
                             // so a Stack wrapper around the Overlay is
