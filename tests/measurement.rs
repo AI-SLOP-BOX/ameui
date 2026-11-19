@@ -699,6 +699,96 @@ fn backdrop_blur_panel_softens_the_scene_behind_it() {
 }
 
 #[test]
+fn backdrop_blur_panel_softens_the_scene_behind_it_at_2x_scale() {
+    use ame_ui::{
+        app::{App, Viewport},
+        view::{Text, View},
+    };
+
+    struct BlurPinHiApp;
+
+    impl App for BlurPinHiApp {
+        fn theme(&self) -> ame_ui::theme::Theme {
+            ame_ui::theme::Theme::dark()
+        }
+
+        fn view(&mut self) -> View {
+            let stripe_width = 12;
+            let bars: Vec<View> = (0..40)
+                .map(|index| {
+                    View::surface_styled(
+                        vec![View::Text(" ".to_owned()).frame(Some(12), Some(200))],
+                        Some(if index % 2 == 0 { "#f5f5f5" } else { "#111111" }.to_owned()),
+                        None,
+                        None,
+                        None,
+                    )
+                    .frame(Some(stripe_width), Some(240))
+                })
+                .collect();
+            let panel = View::Positioned {
+                top: Some(16),
+                right: None,
+                bottom: None,
+                left: Some(16),
+                child: Box::new(View::backdrop_blur(
+                    12,
+                    View::VStack(vec![Text(" ").frame(Some(160), Some(96))]),
+                )),
+            };
+            View::ZStack(vec![View::HStack(bars), panel])
+        }
+    }
+
+    let mut harness = UiTestHarness::new_with_scale_factor(
+        BlurPinHiApp,
+        Viewport {
+            width: 480,
+            height: 240,
+        },
+        2.0,
+    )
+    .unwrap();
+    let card_id = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::BackdropBlur { .. })
+    })
+    .expect("backdrop blur panel exists");
+    let bounds = harness
+        .layout_metrics(card_id)
+        .expect("panel reports layout bounds")
+        .bounds;
+    let snapshot = harness.capture_snapshot();
+    let Ok(image) = snapshot else {
+        return; // no GPU adapter available
+    };
+    let panel_top = (bounds[1] as u32) * 2;
+    let panel_bottom = ((bounds[1] + bounds[3]) as u32) * 2;
+    let right_edge = ((bounds[0] + bounds[2]) as u32) * 2;
+    let gradient_rows = |image: &image::RgbaImage,
+                         y_range: std::ops::Range<u32>,
+                         x_range: std::ops::Range<u32>|
+     -> u64 {
+        let mut total = 0u64;
+        for y in y_range {
+            for x in x_range.clone() {
+                let here = image.get_pixel(x, y).0[0] as i64;
+                let there = image.get_pixel(x + 1, y).0[0] as i64;
+                total += (here - there).unsigned_abs();
+            }
+        }
+        total
+    };
+    let probe_y0 = panel_top + (panel_bottom - panel_top) / 2 - 8;
+    let x_probe = (bounds[0] as u32 + (bounds[2] as u32) / 2) * 2;
+    let inside = gradient_rows(&image, probe_y0..probe_y0 + 16, x_probe - 60..x_probe + 60);
+    let unblurred = gradient_rows(&image, probe_y0..probe_y0 + 16, right_edge + 48..925);
+    assert!(
+        inside < unblurred,
+        "backdrop blur must soften the stripes behind the panel at 2x scale: inside={inside} unblurred={unblurred}"
+    );
+}
+
+#[test]
 fn exit_retention_ghost_stays_at_the_modal_drop_point() {
     use ame_ui::{
         app::{App, Viewport},
