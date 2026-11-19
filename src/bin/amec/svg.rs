@@ -1,11 +1,22 @@
 //! `amec svg` — vector snapshot of a .ame app's painted nodes.
 //!
 //! The command reuses the headless harness (same paint walk as the window and
-//! accessibility paths) and serializes every painted node as an SVG rect, and
-//! every text label as an SVG `<text>`. Intended for documentation, design
-//! reviews, and diffing snapshots between commits without a GPU.
+//! accessibility paths) and serializes every painted node as an SVG element.
+//! Intended for documentation, design reviews, and diffing snapshots between
+//! commits without a GPU.
+//!
+//! Output elements per painted node:
+//!   * CardStyled — `<rect>` with `fill`/`rx`/`stroke` from the declared
+//!     background, radius and border colors (so surfaces, cards and their
+//!     rounding read correctly).
+//!   * Image / Svg — embedded `<image>` with the source inlined (data URI
+//!     passthrough, inline `<svg>` wrapped as base64).
+//!   * AssetImage — the registered asset's bytes are looked up in the app's
+//!     asset store and embedded as a data URI.
+//!   * Everything else keeps the original fallback (dashed outline + text
+//!     label) so existing diffs stay meaningful.
 
-use ame_ui::app::Viewport;
+use ame_ui::app::{App, Viewport};
 use ame_ui::lang::AmeRuntime;
 use ame_ui::testing::{PaintedNode, UiTestHarness};
 use std::fmt::Write as _;
@@ -13,13 +24,7 @@ use std::fs;
 use std::path::PathBuf;
 
 pub(super) fn usage() -> &'static str {
-    "usage: amec svg FILE.ame [--output PATH] [--width PX --height PX] [--viewport WIDTHxHEIGHT]
-
-Renders the app's painted nodes as an SVG vector snapshot.
-
-  --output PATH          write the SVG to PATH instead of stdout
-  --width PX --height PX logical viewport size (default 1280x800)
-  --viewport WIDTHxHEIGHT    same as --width x --height"
+    "usage: amec svg FILE.ame [--output PATH] [--width PX --height PX] [--viewport WIDTHxHEIGHT]\n\nRenders the app's painted nodes as an SVG vector snapshot.\n\n  --output PATH          write the SVG to PATH instead of stdout\n  --width PX --height PX logical viewport size (default 1280x800)\n  --viewport WIDTHxHEIGHT    same as --width x --height"
 }
 
 pub(super) fn run(
@@ -79,7 +84,15 @@ pub(super) fn run(
     let mut harness = UiTestHarness::new_with_scale_factor(runtime, viewport, 1.0)
         .map_err(|error| error.to_string())?;
     let nodes = harness.painted_nodes().map_err(|error| error.to_string())?;
-    let svg = render_painted_svg(&nodes, width, height);
+    let svg = render_painted_svg_with_context(
+        &nodes,
+        width,
+        height,
+        Some(PaintContext {
+            tree: harness.tree(),
+            assets: &harness.app().asset_store(),
+        }),
+    );
 
     match &output {
         Some(path) => fs::write(path, &svg)
@@ -98,12 +111,21 @@ pub(super) fn run(
     }
 }
 
-/// Pure rendering helper — testable without a runtime.
-pub(super) fn render_painted_svg(nodes: &[PaintedNode], width: u32, height: u32) -> String {
+struct PaintContext<'a> {
+    tree: &'a ame_ui::view::ViewTree,
+    assets: &'a ame_ui::asset::AssetStore,
+}
+
+fn render_painted_svg_with_context(
+    nodes: &[PaintedNode],
+    width: u32,
+    height: u32,
+    ctx: Option<PaintContext<'_>>,
+) -> String {
     let mut svg = String::with_capacity(nodes.len() * 256 + 512);
     let _ = writeln!(
         svg,
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width}\" height=\"{height}\" viewBox=\"0 0 {width} {height}\">"
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 {width} {height}\" width=\"{width}\" height=\"{height}\">"
     );
     let _ = writeln!(
         svg,
@@ -116,6 +138,15 @@ pub(super) fn render_painted_svg(nodes: &[PaintedNode], width: u32, height: u32)
     );
     for node in nodes {
         let [x, y, w, h] = node.bounds;
+        let kind = ctx
+            .as_ref()
+            .and_then(|ctx| ctx.tree.node(node.id))
+            .map(|node| &node.kind);
+        if let Some(kind) = kind {
+            if paint_kind(&mut svg, kind, x, y, w, h, ctx.as_ref(), node) {
+                continue;
+            }
+        }
         let _ = writeln!(
             svg,
             "  <rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\" fill=\"none\" stroke=\"#9AA5B1\" stroke-width=\"0.5\" stroke-dasharray=\"4 3\" opacity=\"0.9\"/>"
@@ -132,6 +163,123 @@ pub(super) fn render_painted_svg(nodes: &[PaintedNode], width: u32, height: u32)
     }
     let _ = writeln!(svg, "</svg>");
     svg
+}
+
+fn paint_kind(
+    svg: &mut String,
+    kind: &ame_ui::view::ViewKind,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    ctx: Option<&PaintContext<'_>>,
+    node: &PaintedNode,
+) -> bool {
+    use ame_ui::view::ViewKind;
+    match kind {
+        ViewKind::Card | ViewKind::CardStyled { .. } => {
+            let (fill, stroke, rx) = match kind {
+                ViewKind::CardStyled {
+                    background_color,
+                    border,
+                    border_color,
+                    radius,
+                    ..
+                } => {
+                    let fill = background_color.as_deref().unwrap_or("none");
+                    let stroke = match (border, border_color.as_deref()) {
+                        (Some(true), Some(color)) | (None, Some(color)) => Some(color),
+                        _ => None,
+                    };
+                    let rx = radius.unwrap_or(0.0);
+                    (fill, stroke, rx)
+                }
+                _ => ("none", None, 0.0),
+            };
+            let _ = writeln!(
+                svg,
+                "  <rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\" rx=\"{rx:.1}\" fill=\"{fill}\"{stroke}/>",
+                stroke = match stroke {
+                    Some(color) => format!(" stroke=\"{color}\" stroke-width=\"1\""),
+                    None => String::new(),
+                },
+            );
+            let label = escape_xml(&node.label);
+            if !label.is_empty() {
+                let baseline = y + h / 2.0 + 4.0;
+                let _ = writeln!(
+                    svg,
+                    "  <text x=\"{x:.1}\" y=\"{baseline:.1}\" font-family=\"sans-serif\" font-size=\"11\" fill=\"#111827\">{label}</text>"
+                );
+            }
+            true
+        }
+        ViewKind::Image { source, .. } => embed_image_href(svg, source, x, y, w, h),
+        ViewKind::Svg { source, .. } => embed_image_href(svg, source, x, y, w, h),
+        ViewKind::AssetImage {
+            asset_id, revision, ..
+        } => {
+            let Some(ctx) = ctx else {
+                return false;
+            };
+            let key = ame_ui::asset::AssetKey {
+                id: asset_id.clone(),
+                revision: *revision,
+            };
+            let href = ctx
+                .assets
+                .get(&key)
+                .and_then(|result| result.as_ref().ok())
+                .map(|data| {
+                    use base64::Engine as _;
+                    format!(
+                        "data:{};base64,{}",
+                        data.mime.as_str(),
+                        base64::engine::general_purpose::STANDARD.encode(data.bytes.as_ref())
+                    )
+                });
+            match href {
+                Some(uri) => write_image(svg, &uri, x, y, w, h),
+                None => {
+                    let _ = writeln!(
+                        svg,
+                        "  <rect x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\" fill=\"#f3f4f6\" stroke=\"#9AA5B1\" stroke-width=\"0.5\"/>",
+                    );
+                    true
+                }
+            }
+        }
+        _ => false,
+    }
+}
+
+fn embed_image_href(svg: &mut String, source: &str, x: f32, y: f32, w: f32, h: f32) -> bool {
+    let href = if source.starts_with("data:")
+        || source.starts_with("http://")
+        || source.starts_with("https://")
+        || source.starts_with("file://")
+    {
+        source.to_owned()
+    } else if source.starts_with('<') && source.contains("</svg>") {
+        use base64::Engine as _;
+        format!(
+            "data:image/svg+xml;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(source.as_bytes())
+        )
+    } else {
+        return false;
+    };
+    write_image(svg, &href, x, y, w, h)
+}
+
+fn write_image(svg: &mut String, href: &str, x: f32, y: f32, w: f32, h: f32) -> bool {
+    let _ = writeln!(
+        svg,
+        "  <image x=\"{x:.1}\" y=\"{y:.1}\" width=\"{w:.1}\" height=\"{h:.1}\" href=\"{}\" xlink:href=\"{}\" preserveAspectRatio=\"xMidYMid meet\"/>",
+        escape_xml(href),
+        escape_xml(href),
+    );
+    true
 }
 
 fn escape_xml(input: &str) -> String {
@@ -164,7 +312,7 @@ mod tests {
 
     #[test]
     fn escapes_xml_entities() {
-        let svg = render_painted_svg(&[node("a & <b> \"c\" 'd'")], 640, 480);
+        let svg = render_painted_svg_with_context(&[node("a & <b> \"c\" 'd'")], 640, 480, None);
         assert!(svg.contains("a &amp; &lt;b&gt; &quot;c&quot; &apos;d&apos;"));
         assert!(!svg.contains("<b>"));
         assert!(svg.contains("&amp;"));
@@ -172,7 +320,7 @@ mod tests {
 
     #[test]
     fn renders_rects_and_text() {
-        let svg = render_painted_svg(&[node("Save")], 640, 480);
+        let svg = render_painted_svg_with_context(&[node("Save")], 640, 480, None);
         assert!(svg.contains("viewBox=\"0 0 640 480\""));
         assert!(svg.contains("width=\"120.5\""));
         assert!(svg.contains(">Save</text>"));
@@ -181,7 +329,7 @@ mod tests {
 
     #[test]
     fn empty_label_skips_text_element() {
-        let svg = render_painted_svg(&[node("")], 640, 480);
+        let svg = render_painted_svg_with_context(&[node("")], 640, 480, None);
         assert!(!svg.contains("<text"));
     }
 }

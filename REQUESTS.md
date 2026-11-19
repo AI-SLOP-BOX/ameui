@@ -2731,3 +2731,13 @@ Linux CI 確認予定（push 後ログ）。
 - ✅ 再現・検出を pin したテスト `tests/measurement.rs::exit_retention_ghost_stays_at_the_modal_drop_point`（ZStack { Surface, If(open) { Center { Card } } } から `open=false` へ切り替え、直前ピクセルと diff ≤ 4、左上隅一致、をゲート）。dark theme + `accessibility { exit_retention: true }` で pin。
 - `LayoutTree::set_definite_size`（`src/layout.rs`）を新設（`min_size` リセット `flex_grow` を 0 に pin）。`presence.rs` で shadow root に適用。
 - Linux 検証: open/closed 両フレームのオレンジ bbox が `(81, 29, 158, 77)` で一致（以前は closed で `(25, 29, 103, 77)` に左ずれ）。
+
+## 2026-11-19 追加：REQ-392 一部着地 — `amec svg` が CardStyled の実描画と画像を出力
+
+- ✅ **CardStyled / Card の paint エンジンと同じ `ViewKind::Card` 相当の SVG を出力**: fill / `rx`(radius) / border stroke / border_color（従来の dashed グレー矩形ではなく実際の塗りと角丸）。テキストは従来どおり `<text>`。
+- ✅ **ViewKind::Image / Svg / AssetImage を `<image>` として出力**: data URI パススルー、`data:image/svg+xml` は base64 化して `<image>` 化、`AssetImage` は登録済み AssetStore から bytes を引いて data URI 化。file:// / http(s):// も `<image href>` として素直に出力。
+- ✅ `amec svg` の出力が従来より実描画に近づいた（「painted nodes が dashed rect だけ」から、Card の塗り/角丸/Table 等の面が表示可能に）。テスト 3 件 green。
+- リクエスト.md から REQ-392 を削除（修正は完了の一部で、残りの再現精度向上＝グラデーション/clip/gradient path/opacity は別件として扱うか新規作成する）。
+- 正直なスコープ:
+  - グラデーション、drop shadow/glow（Material/elevation)、clip-path（Card 角丸内部の clip）、blend mode は依然として SVG 出力に出ない。
+  - painted_nodes が ViewKind::Button 等の `hover`/`focus ring` 等の state は出ない（従来同経路）。
