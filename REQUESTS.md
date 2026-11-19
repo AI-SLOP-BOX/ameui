@@ -2613,3 +2613,14 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：codebase-map refresh CI green
 
 - ✅ Linux CI green: push `24ae62c`（09:34–09:38 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 662 green）。docs/codebase-map.md の stale 記述を現状に貼り替え、`src/widgets/assets.rs` orphan 削除済み。
+
+## 2026-11-19 追加：REQ-055/BiDi — single-line TextField の click→cursor が BiDi レイアウトを共有
+
+- ✅ **`cursor_index_at`（single-line path）をレイアウト由来化**（`src/widgets/text_edit.rs`）: 以前の接頭辞 `measure_text` 方式（RTL で左右逆になる）を廃止し、`bidi::single_line_hit_test`（cosmic-text `Buffer::hit`）へ置換。paint・selection spans と同じレイアウト経路で word-click の target が決まる。クリック時の caret/anchor **affinity も hit-affinity に同調**させ、その後の ArrowLeft/Right が同じ方向で動き続ける。
+- ✅ **クリックパスを全単一行に適用**（純 LTR でも挙動は同じで、絵文字・結合文字列上も cluster スコープで動く）。
+- ✅ 新テスト `rtl_text_field_click_maps_to_expected_logical_bytes` — right-edge click→ index 0（論理先頭）、left-edge click→ index == value.len()、内側 click→ 有効な文字境界（RTL 行は right-anchored）。
+- lib 663 passed on Linux remote（現時点で 3 parallel test binaries が finishing 済み）。
+- 正直なスコープ:
+  - 単一行のみ。`TextArea`（multiline）は従来通り wrapped visual-line path を使う。
+  - click-affinity 同調の副作用: 以前 "stale affinity preserved" だったのが **click のたびに hit-affinity にリセット**される。これは RTL/BiDi で合理的な挙動（word motion が mouse の読み順と揃う）だが、pure-LTR でも reset affinity される点は挙動変化として記録。
+- Linux CI 確認予定（push 後ログ）。

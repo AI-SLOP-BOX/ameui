@@ -7107,3 +7107,63 @@ fn word_wise_movement_keeps_hangul_as_single_graphemes() {
     assert_eq!(steps[1], "가나".len());
     assert_eq!(steps[2], "가나다".len());
 }
+
+#[test]
+fn rtl_text_field_click_maps_to_expected_logical_bytes() {
+    // REQ-055/BiDi: click positions in an RTL single-line field map to
+    // the logical byte indices cosmic-text assigns through its own layout,
+    // sharing paint/selection layout shape.
+    let value = "אבגדהוזחי"; // 9 Hebrew letters × 2 bytes = 18 bytes
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let tree = View::TextField(TextFieldView::new(value, ""))
+        .build()
+        .expect("rtl field builds")
+        .tree;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 480,
+                height: 100,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("rtl field renders");
+    let field = renderer.text_field_bounds[0].clone();
+    renderer.focused_text_field = Some(field.identity.clone());
+    // PurRTL line is right-anchored. Clicking past the right edge must
+    // land on the logical start (index 0); clicking past the left edge
+    // must land on the logical end (index == value.len()).
+    let far_right_x = f64::from(field.x + field.width - 2.0);
+    let far_left_x = f64::from(field.x + 2.0);
+    let right_hit =
+        renderer.cursor_index_at(&field, far_right_x, f64::from(field.y + field.height / 2.0));
+    assert_eq!(
+        right_hit, 0,
+        "click at the right edge of an RTL line must land on logical byte 0; got {right_hit}",
+    );
+    let left_hit =
+        renderer.cursor_index_at(&field, far_left_x, f64::from(field.y + field.height / 2.0));
+    assert_eq!(
+        left_hit,
+        value.len(),
+        "click at the left edge of an RTL line must land at logical end; got {left_hit}",
+    );
+    // A middle click must land on a byte boundary inside the Hebrew run.
+    // The RTL line is right-anchored; click inside the visible glyph run,
+    // not in the blank tail that lies to its left.
+    let mid_hit = renderer.cursor_index_at(
+        &field,
+        f64::from(field.x + field.width - 40.0),
+        f64::from(field.y + field.height / 2.0),
+    );
+    assert!(
+        mid_hit > 0 && mid_hit < value.len() && value.is_char_boundary(mid_hit),
+        "mid-field click must land on a byte boundary inside the RTL run; got {mid_hit}",
+    );
+}

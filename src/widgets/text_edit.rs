@@ -311,13 +311,22 @@ impl WidgetRenderer {
             return self.text_area_cursor_index_at(field, x, y);
         }
         let editor = field.editor.get();
-        let text_x = (x as f32 - field.x - 12.0
-            + if field.multiline {
-                0.0
-            } else {
-                editor.horizontal_scroll
-            })
-        .max(0.0);
+        let text_x = (x as f32 - field.x - 12.0 + editor.horizontal_scroll).max(0.0);
+        let content_width = (field.width - 24.0).max(1.0);
+        // BiDi/RTL-aware click mapping shares the same layout as paint and
+        // selection spans; the old prefix-measure path mapped pure-RTL
+        // fields onto visual-left-to-right coordinates.
+        if let Some((index, affinity)) =
+            self.single_line_hit_test(&field.value, field.font_size, content_width, text_x)
+        {
+            field.editor.update(|editor| {
+                editor.cursor_affinity = affinity;
+                editor.anchor_affinity = affinity;
+            });
+            return index;
+        }
+        // Fall back to the prefix-measure path for pathological shapes the
+        // buffer cannot hit-test (e.g. zero-width fields or empty strings).
         let line_start = 0;
         let Some(content) = field.value.get(line_start..) else {
             return field.value.len();

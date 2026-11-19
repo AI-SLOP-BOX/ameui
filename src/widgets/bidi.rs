@@ -265,6 +265,31 @@ impl WidgetRenderer {
         Some(boundaries[pos])
     }
 
+    /// Layout-based hit test for single-line fields, honouring BiDi and RTL
+    /// paragraph direction. Uses cosmic-text's `Buffer::hit` so the mapping
+    /// shares the exact same visual layout as paint and selection spans.
+    /// Returns the byte index and affinity, or `None` on empty/unshaped input.
+    pub(super) fn single_line_hit_test(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        width: f32,
+        x: f32,
+    ) -> Option<(usize, Affinity)> {
+        let scale = self.scale_factor;
+        self.with_shaped_buffer(
+            text,
+            font_size,
+            Some((width * scale).max(1.0)),
+            Wrap::None,
+            |buffer, _| {
+                buffer
+                    .hit(x * scale, 0.0)
+                    .map(|cursor| (cursor.index, cursor.affinity))
+            },
+        )
+    }
+
     /// Visual x (logical pixels) of a single-line caret, honouring BiDi.
     /// Falls back to `None` on shaping failure.
     pub(super) fn single_line_caret_x(
