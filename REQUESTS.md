@@ -545,6 +545,17 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 **残件**: 実ウィンドウの非同期シェーピングワーカー・古い結果の破棄は未着手。prewarm は同期 warm-up のみ。
 
 
+## 2026-11-20 — REQ-235 a11y 残件完了（AccessKit Row）
+
+**対象**: REQ-235 residual のうち「AccessKit 行読み上げ」。
+
+**着地**: `SelectionItem` → `accesskit::Role::ListItem` へ昇格（従来 GenericContainer で行として発話されなかった）。`set_selected` は元から正しく渡っており、role と action を一貫させた。
+
+**検証**: `widgets::tests::selection_rows_announce_as_list_items_with_selected_state` pin。Linux CI green（cdd1b592）。
+
+**残件**: REQ-235 residual の「検索ボックス→矢印キーで list 選択移動」は未着手（TextField focus 経路との衝突を避ける設計が必要）。REQ-233（in-place GPU 行更新）も未着手。
+
+
 ## 2026-11-15 追加：A-10 residual pass + REQ-269 shortcut preferences + NotificationCenter row pill keyboard access
 
 - ✅ REQ-269 (`ユーザー設定可能なショートカットの残件` residual): the missing round-trip test now
