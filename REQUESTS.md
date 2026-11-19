@@ -2641,3 +2641,7 @@ Linux CI 確認予定（push 後ログ）。
   - Static 検出のみ。runtime の ChangeNotification は負荷なので startup-at-first-frame のみ。
   - 実機での目視確認は未実施（REQ-105 同様、人の目が必要）。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-274 OS high-contrast detection CI green
+
+- ✅ Linux CI green: push `140dc86`（14:40–14:44 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（`platform::high_contrast_tests::detect_os_high_contrast_honors_env_override` / `ame_high_contrast_adaptation_flag_parses_and_flows` / `high_contrast_toggles_focus_ring_stroke_width` green、lib 664）。
