@@ -78,6 +78,24 @@ if [ "$measure_failed" -ne 0 ]; then
 fi
 echo "All stand-alone examples pass amec measure"
 
+# REQ-385 phase 1 — keep the wasm32-unknown-unknown compilation gate green.
+# The Linux CI box and linked development hosts both need the wasm-std target;
+# install it on demand so a fresh box passes without a manual step.
+echo "Checking wasm32-unknown-unknown compilation"
+if ! rustup target list --installed 2>/dev/null | grep -q '^wasm32-unknown-unknown$'; then
+    if ! rustup target add wasm32-unknown-unknown >/dev/null 2>&1; then
+        echo "WARN: wasm32-unknown-unknown target not installed and could not be fetched; skipping wasm check" >&2
+    else
+        cargo check --locked --offline --target wasm32-unknown-unknown --lib >/dev/null 2>&1 || { echo "cargo check --target wasm32-unknown-unknown (lib) failed" >&2; exit 1; }
+        cargo check --locked --offline --target wasm32-unknown-unknown --examples >/dev/null 2>&1 || { echo "cargo check --target wasm32-unknown-unknown (examples) failed" >&2; exit 1; }
+        echo "cargo check --target wasm32-unknown-unknown passed"
+    fi
+else
+    cargo check --locked --offline --target wasm32-unknown-unknown --lib >/dev/null 2>&1 || { echo "cargo check --target wasm32-unknown-unknown (lib) failed" >&2; exit 1; }
+    cargo check --locked --offline --target wasm32-unknown-unknown --examples >/dev/null 2>&1 || { echo "cargo check --target wasm32-unknown-unknown (examples) failed" >&2; exit 1; }
+    echo "cargo check --target wasm32-unknown-unknown passed"
+fi
+
 # A-12: guard against doc references to schema files that no longer exist.
 # Docs that pin a `vNN.schema.json` version name must keep pointing at the real
 # file; CI fails if a doc drifts from the implementation.
