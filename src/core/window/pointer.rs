@@ -541,6 +541,8 @@ impl<A: App> AmeApplication<A> {
         self.suppress_scroll_stop_click = false;
         self.ime_enabled = false;
         self.ime_composing = false;
+        self.last_ime_allowed = Some(false);
+        self.last_ime_cursor_area = None;
         self.widgets.cancel_preedit();
         self.widgets.clear_hover();
         self.widgets.release_focused_button();

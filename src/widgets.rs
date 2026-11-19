@@ -828,8 +828,10 @@ pub struct WidgetRenderer {
     /// Cached font family names; invalidated when fonts are loaded.
     font_picker_cache: Option<Vec<String>>,
     /// Query typed into an open searchable select menu, plus the
-    /// highlighted row within its filtered list.
+    /// highlighted row within its filtered list. `select_search_preedit`
+    /// holds the current IME composition inline (REQ-393).
     select_search_query: String,
+    select_search_preedit: String,
     select_menu_cursor: usize,
     /// The palette whose query row owns keyboard input.
     active_palette: Option<crate::view::NodePath>,

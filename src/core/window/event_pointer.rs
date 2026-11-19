@@ -429,7 +429,9 @@ impl<A: App> AmeApplication<A> {
                     return;
                 }
                 if text.is_empty() {
-                    if !self.widgets.palette_clear_preedit() {
+                    if self.widgets.searchable_select_open() {
+                        self.widgets.select_search_clear_preedit();
+                    } else if !self.widgets.palette_clear_preedit() {
                         self.widgets.cancel_preedit();
                     }
                     if let Some(window) = self.window.clone() {
@@ -452,6 +454,7 @@ impl<A: App> AmeApplication<A> {
                     self.notify_text_change(id, value);
                     if let Some(window) = self.window.clone() {
                         self.sync_ime_cursor_area(&window);
+                        window.request_redraw();
                     }
                 }
             }
@@ -460,9 +463,13 @@ impl<A: App> AmeApplication<A> {
                     return;
                 }
                 if self.widgets.searchable_select_open() {
-                    // Searchable select queries render preedit inline without
-                    // a caret model; the text preview is enough for v1.
-                    if let Some(window) = &self.window {
+                    if text.is_empty() {
+                        self.widgets.select_search_clear_preedit();
+                    } else {
+                        self.widgets.select_search_update_preedit(&text);
+                    }
+                    if let Some(window) = self.window.clone() {
+                        self.sync_ime_cursor_area(&window);
                         window.request_redraw();
                     }
                 } else if self.widgets.palette_focused() {

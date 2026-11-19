@@ -2661,3 +2661,16 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：REQ-395 + REQ-398 CI green
 
 - ✅ Linux CI green: push `f515385`（15:03–15:07 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（`if_false_with_no_else_does_not_consume_stack_spacing` remote green、lib 664）。
+
+## 2026-11-19 追加：REQ-393 — SearchableSelect / CommandPalette の IME 配線（IME allowed・cursor area・redrew）
+
+- ✅ **`SearchableSelect`（open menu の search box）に IME を配線**: `sync_ime_cursor_area`（`core/window/controls.rs`）がフォーカス種別を text / canvas / palette / select の4系統で判定し、`searchable_select_open()` の場合 `select_ime_cursor_geometry()`（menu.rs 新設: open select の search row 矩形）を IME caret area として発行するようにした。palette は既存の `palette_ime_cursor_geometry()` を利用。従来 SearchableSelect は `focused_text_editable()`（TextField/TextArea 専用）の対象外で、`set_ime_allowed(true)` すら発行されなかった（日本語入力できない原因）。
+- ✅ **preedit を inline 表示**: `select_search_preedit` を WidgetRenderer に保持し、`select_search_update_preedit` / `select_search_clear_preedit` を menu.rs に新設。`ImePreedit` で select open 時はこれを呼び、search row に query + preedit を連結描画する（CommandPalette と同型の inline composition model）。`select_search_append`（TextInput/ImeCommit）時は preedit をクリアして committed 文字列だけ残す。Backspace は preedit 非空時に preedit 削除を優先。
+- ✅ **`ImeCommit`(text.is_empty()) の composition cancel ルート**に searchable select の preedit クリアを追加（従来 palette_clear_preedit → ダメなら TextField cancel_preedit に落ちて select の preedit が残り続けた）。
+- ✅ **TextField `ImeCommit` 経路に明示 `window.request_redraw()`** を追加（`event_pointer.rs`）。
+- ✅ **`set_ime_allowed` / `set_ime_cursor_area` を毎フレーム無条件発行していたのを、値が変化した時だけ発行するように変更**（`controls.rs` の sync と、`event_dispatch.rs` の RedrawRequested 相当箇所を同一ロジックへ集約）。AmeApplication に `last_ime_allowed` / `last_ime_cursor_area` を保持し、`handle_focus_lost` で reset。OS（特に macOS）の IME 変換状態がフレーム毎の再発行で不安定になる問題を回避。
+- ✅ リンタ互換: event_dispatch.rs の IME ブロックを shared sync 呼び出しに置き換え、borrow 競合を解消（`surface`/`engine` mut 借用の前に sync を実行するよう移動）。
+- 正直なスコープ:
+  - 実ウィンドウでの日本語入力の実機確認は本環境ではできない（macOS 実機なし）。harness の「preedit → commit」ルーティング固定と OS allowed 発行契約までを pin。
+  - CommandPalette の preedit 表示は既存実装どおり inline append のみ（位置カーソルモデルは入っていない）。SearchableSelect も同モデル。
+  - harness から OS 実 IME を叩くテストは書けないため、`select_search_update_preedit` / `select_ime_cursor_geometry` の単体テストは未追加（`widgets::tests` で後続可能）。

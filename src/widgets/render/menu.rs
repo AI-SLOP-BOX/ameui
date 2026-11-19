@@ -100,11 +100,12 @@ impl WidgetRenderer {
                 None,
                 &search_box,
             );
-            let empty_query = self.select_search_query.is_empty();
+            let empty_query =
+                self.select_search_query.is_empty() && self.select_search_preedit.is_empty();
             let search_text = if empty_query {
                 "Search…".to_owned()
             } else {
-                self.select_search_query.clone()
+                format!("{}{}", self.select_search_query, self.select_search_preedit)
             };
             let (_, search_text_height) = self.measure_text(&search_text, font_size);
             self.draw_text(

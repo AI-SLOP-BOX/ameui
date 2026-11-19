@@ -189,6 +189,11 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) last_layout_scale_bits: Option<u32>,
     pub(crate) last_resize_redraw: Option<Instant>,
     pub(crate) resize_redraw_due: Option<Instant>,
+    /// Last ime_allowed value pushed to the OS (REQ-393): repeated calls
+    /// destabilize IME composition on some platforms.
+    pub(crate) last_ime_allowed: Option<bool>,
+    /// Last ime_cursor_area pushed to the OS (REQ-393), in physical pixels.
+    pub(crate) last_ime_cursor_area: Option<(f64, f64, f64, f64)>,
     pub(crate) caret_blink_due: Option<Instant>,
     pub(crate) canvas_redraw_due: Option<Instant>,
     pub(crate) canvas_only_redraw: bool,

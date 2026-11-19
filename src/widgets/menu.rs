@@ -635,6 +635,7 @@ impl WidgetRenderer {
         if !self.searchable_select_open() || text.is_empty() {
             return false;
         }
+        self.select_search_preedit.clear();
         self.select_search_query.push_str(text);
         self.select_menu_cursor = 0;
         self.select_menu_scroll = 0;
@@ -647,6 +648,9 @@ impl WidgetRenderer {
         if !self.searchable_select_open() {
             return false;
         }
+        if !self.select_search_preedit.is_empty() {
+            return self.select_search_clear_preedit();
+        }
         if self.select_search_query.pop().is_none() {
             return false;
         }
@@ -654,6 +658,50 @@ impl WidgetRenderer {
         self.select_menu_scroll = 0;
         self.invalidate_paint_cache();
         true
+    }
+
+    /// Updates the IME preedit for the open searchable select's query row.
+    /// Returns whether the stored preedit changed (renders inline next to
+    /// the typed query, mirroring CommandPalette).
+    pub fn select_search_update_preedit(&mut self, text: &str) -> bool {
+        if !self.searchable_select_open() {
+            return false;
+        }
+        if self.select_search_preedit == text {
+            return false;
+        }
+        self.select_search_preedit = text.to_owned();
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// Drops the inline IME preedit (composition cancelled or committed).
+    pub fn select_search_clear_preedit(&mut self) -> bool {
+        if self.select_search_preedit.is_empty() {
+            return false;
+        }
+        self.select_search_preedit.clear();
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// Geometry of the searchable select's query-input row in window
+    /// coordinates, used as the IME candidate-window anchor.
+    pub fn select_ime_cursor_geometry(&self) -> Option<(f32, f32, f32, f32)> {
+        if !self.searchable_select_open() {
+            return None;
+        }
+        let identity = self.open_select.as_ref()?;
+        let bounds = self
+            .select_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)?;
+        Some((
+            bounds.x + 14.0,
+            bounds.menu_y + 5.0,
+            (bounds.width - 28.0).max(1.0),
+            26.0,
+        ))
     }
 
     /// Commits the highlighted row of an open select menu (Enter). Works

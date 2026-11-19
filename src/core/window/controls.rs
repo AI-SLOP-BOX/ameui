@@ -190,34 +190,81 @@ impl<A: App> AmeApplication<A> {
         self.app.canvas_ime_cursor_area(canvas_id).is_some()
     }
 
+    /// Syncs IME allowed/purpose/cursor-area with the current focus. Reads
+    /// the focus of all IME-capable widgets (TextField, TextArea, Canvas,
+    /// CommandPalette, SearchableSelect) and only calls the OS when the
+    /// allowed state or the geometry actually changed (REQ-393).
     pub(crate) fn sync_ime_cursor_area(&mut self, window: &Window) {
         let text_focused = self.widgets.focused_text_editable();
         let canvas_focused = !text_focused && self.canvas_ime_active();
-        let focused = text_focused || canvas_focused;
-        window.set_ime_allowed(focused);
+        let palette_focused = !text_focused && !canvas_focused && self.widgets.palette_focused();
+        let select_focused = !text_focused
+            && !canvas_focused
+            && !palette_focused
+            && self.widgets.searchable_select_open();
+        let focused = text_focused || canvas_focused || palette_focused || select_focused;
+        if self.last_ime_allowed != Some(focused) {
+            window.set_ime_allowed(focused);
+            self.last_ime_allowed = Some(focused);
+            // A focus change may invalidate the cursor area; force a re-push.
+            self.last_ime_cursor_area = None;
+        }
         if !focused {
+            self.last_ime_cursor_area = None;
             return;
         }
         window.set_ime_purpose(winit::window::ImePurpose::Normal);
         let scale = valid_scale_factor(window.scale_factor());
-        if text_focused {
-            if let Some((x, y)) = self.widgets.ime_cursor_location() {
+        let area: Option<(f64, f64, f64, f64)> = if text_focused {
+            self.widgets
+                .ime_cursor_location()
+                .map(|(x, y)| (x * scale, y * scale, scale.max(1.0), 24.0 * scale))
+        } else if canvas_focused {
+            self.canvas_pointer_focus.as_ref().and_then(|canvas_id| {
+                self.widgets.canvas_bounds(canvas_id).and_then(|bounds| {
+                    self.app
+                        .canvas_ime_cursor_area(canvas_id)
+                        .map(|(lx, ly, lw, lh)| {
+                            (
+                                (f64::from(bounds.x) + lx) * scale,
+                                (f64::from(bounds.y) + ly) * scale,
+                                (lw * scale).max(1.0),
+                                (lh * scale).max(1.0),
+                            )
+                        })
+                })
+            })
+        } else if palette_focused {
+            self.widgets
+                .palette_ime_cursor_geometry()
+                .map(|(x, y, w, h)| {
+                    (
+                        f64::from(x) * scale,
+                        f64::from(y) * scale,
+                        f64::from(w) * scale,
+                        f64::from(h) * scale,
+                    )
+                })
+        } else {
+            self.widgets
+                .select_ime_cursor_geometry()
+                .map(|(x, y, w, h)| {
+                    (
+                        f64::from(x) * scale,
+                        f64::from(y) * scale,
+                        f64::from(w) * scale,
+                        f64::from(h) * scale,
+                    )
+                })
+        };
+        if let Some((x, y, width, height)) = area {
+            if self.last_ime_cursor_area != Some((x, y, width, height)) {
                 window.set_ime_cursor_area(
-                    PhysicalPosition::new(x * scale, y * scale),
-                    PhysicalSize::new(scale.max(1.0), 24.0 * scale),
+                    PhysicalPosition::new(x, y),
+                    PhysicalSize::new(width, height),
                 );
+                self.last_ime_cursor_area = Some((x, y, width, height));
             }
-        } else if canvas_focused
-            && let Some(canvas_id) = &self.canvas_pointer_focus
-            && let Some(bounds) = self.widgets.canvas_bounds(canvas_id)
-            && let Some((lx, ly, lw, lh)) = self.app.canvas_ime_cursor_area(canvas_id)
-        {
-            let window_x = (f64::from(bounds.x) + lx) * scale;
-            let window_y = (f64::from(bounds.y) + ly) * scale;
-            window.set_ime_cursor_area(
-                PhysicalPosition::new(window_x, window_y),
-                PhysicalSize::new((lw * scale).max(1.0), (lh * scale).max(1.0)),
-            );
         }
     }
 }

@@ -290,6 +290,9 @@ impl<A: App> AmeApplication<A> {
                     self.app.accessibility_adaptation().high_contrast
                         || crate::platform::detect_os_high_contrast(),
                 );
+                if let Some(window) = self.window.clone() {
+                    self.sync_ime_cursor_area(&window);
+                }
                 if let (Some(surface), Some(engine)) = (&mut self.surface, &mut self.engine) {
                     if let Some(size) = self.pending_surface_size.take()
                         && size.width > 0
@@ -545,40 +548,6 @@ impl<A: App> AmeApplication<A> {
                             asset_id: key.id,
                             revision: key.revision,
                         });
-                    }
-                    if let Some(window) = &self.window {
-                        let text_focused = self.widgets.focused_text_editable();
-                        let canvas_focused = !text_focused
-                            && self.canvas_pointer_focus.as_ref().is_some_and(|canvas_id| {
-                                self.widgets.canvas_bounds(canvas_id).is_some()
-                                    && self.app.canvas_ime_cursor_area(canvas_id).is_some()
-                            });
-                        let focused = text_focused || canvas_focused;
-                        window.set_ime_allowed(focused);
-                        if focused {
-                            window.set_ime_purpose(winit::window::ImePurpose::Normal);
-                            let scale = valid_scale_factor(window.scale_factor());
-                            if text_focused {
-                                if let Some((x, y)) = self.widgets.ime_cursor_location() {
-                                    window.set_ime_cursor_area(
-                                        PhysicalPosition::new(x * scale, y * scale),
-                                        PhysicalSize::new(scale.max(1.0), 24.0 * scale),
-                                    );
-                                }
-                            } else if canvas_focused
-                                && let Some(canvas_id) = &self.canvas_pointer_focus
-                                && let Some(bounds) = self.widgets.canvas_bounds(canvas_id)
-                                && let Some((lx, ly, lw, lh)) =
-                                    self.app.canvas_ime_cursor_area(canvas_id)
-                            {
-                                let window_x = (f64::from(bounds.x) + lx) * scale;
-                                let window_y = (f64::from(bounds.y) + ly) * scale;
-                                window.set_ime_cursor_area(
-                                    PhysicalPosition::new(window_x, window_y),
-                                    PhysicalSize::new((lw * scale).max(1.0), (lh * scale).max(1.0)),
-                                );
-                            }
-                        }
                     }
                     self.app.draw_with_state(
                         &mut logical_scene,

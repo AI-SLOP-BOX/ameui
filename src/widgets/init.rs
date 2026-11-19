@@ -78,6 +78,7 @@ impl Default for WidgetRenderer {
             active_curve_drag: None,
             font_picker_cache: None,
             select_search_query: String::new(),
+            select_search_preedit: String::new(),
             select_menu_cursor: 0,
             active_palette: None,
             palette_preedit: String::new(),
