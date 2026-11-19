@@ -308,6 +308,18 @@ impl WidgetRenderer {
                     continue;
                 }
             };
+            // Force the exiled root to the exact retained bounds so its
+            // children lay out in the same relative geometry they had when
+            // the tree was still live — otherwise `size: auto` collapses to
+            // fit-content and the ghost hops inward (REQ-383).
+            if let Err(error) =
+                shadow_layout.set_definite_size(shadow_root, record.bounds[2], record.bounds[3])
+            {
+                eprintln!("presence subtree size pin failed: {error}");
+                self.layout_nodes = saved_layout_nodes;
+                self.layout_tree = saved_layout_tree;
+                continue;
+            }
             if let Err(error) =
                 shadow_layout.compute(shadow_root, record.bounds[2], record.bounds[3])
             {

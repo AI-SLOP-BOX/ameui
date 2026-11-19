@@ -162,6 +162,29 @@ impl LayoutTree {
         self.tree.set_style(node, style).map_err(Into::into)
     }
 
+    /// Pins a root node to an exact width/height so its internals lay out
+    /// identically to the frame it was retained from — used for exit-presence
+    /// ghosts, whose own `size: auto` would otherwise resolve against
+    /// fit-content instead of the recorded bounds.
+    pub fn set_definite_size(
+        &mut self,
+        node: NodeId,
+        width: f32,
+        height: f32,
+    ) -> Result<(), LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        style.size.width = taffy::style::Dimension::length(width.max(0.0));
+        style.size.height = taffy::style::Dimension::length(height.max(0.0));
+        style.min_size = LayoutSize {
+            width: length(0.0),
+            height: length(0.0),
+        };
+        if style.flex_grow > 0.0 {
+            style.flex_grow = 0.0;
+        }
+        self.tree.set_style(node, style).map_err(Into::into)
+    }
+
     /// Caps an overlay's content against its full-viewport centering parent.
     /// Percentage constraints let the same retained tree adapt after resize.
     pub fn constrain_to_parent_fraction(

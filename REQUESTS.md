@@ -2724,3 +2724,10 @@ Linux CI 確認予定（push 後ログ）。
   - APNG 判定は `is_apng` のような substring scan（`acTL` ID の部分検索）で、偽陽性があるとアニメデコードを試みて Ok(None) で static fallback するだけなので実害無し。
   - gif の `LoopCount`（無限待ったい）はimage crate の default をそのまま採用（現状 GIF byte emission 側で loop は `_loop_count` default だが、本要件の範囲外で将来 expanding）。
   - ホスト protocol fixture の `asset_response` に gif を追加したため、他 host（Hirari/Kagari）は更新が必要（当期 Hirari には触らない指示）。
+
+## 2026-11-19 追加：REQ-383 — exit_retention ゴーストが閉じた負間に移動していたのを修正
+
+- ✅ **退出ゴーストが直前フレームと同一座標でその場フェードアウトするように修正**: `paint_presence_residues` が shadow layout を作る際、subtree root（`Center` / `AnimatedVisibility` など）が自身の `size: auto` で fit-content 解像し、内部配置が以前フレームとズレていた（例: Card が x=81→25 へ飛ぶ）。`LayoutTree::set_definite_size(shadow_root, bounds[2], bounds[3])` で exiled root を保持 bounds に pin するよう修正。これにより内部レイアウトが直前フレームと同一になり、ゴーストが正しい位置でフェードするようになった。
+- ✅ 再現・検出を pin したテスト `tests/measurement.rs::exit_retention_ghost_stays_at_the_modal_drop_point`（ZStack { Surface, If(open) { Center { Card } } } から `open=false` へ切り替え、直前ピクセルと diff ≤ 4、左上隅一致、をゲート）。dark theme + `accessibility { exit_retention: true }` で pin。
+- `LayoutTree::set_definite_size`（`src/layout.rs`）を新設（`min_size` リセット `flex_grow` を 0 に pin）。`presence.rs` で shadow root に適用。
+- Linux 検証: open/closed 両フレームのオレンジ bbox が `(81, 29, 158, 77)` で一致（以前は closed で `(25, 29, 103, 77)` に左ずれ）。

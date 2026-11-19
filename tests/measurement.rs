@@ -607,6 +607,113 @@ fn animated_frame_keeps_measurement_and_hit_bounds_in_sync() {
 }
 
 #[test]
+fn exit_retention_ghost_stays_at_the_modal_drop_point() {
+    use ame_ui::{
+        app::{App, Viewport},
+        lang::AccessibilityAdaptation,
+        view::{Text, View},
+    };
+    use std::{cell::Cell, rc::Rc};
+
+    struct ModalApp {
+        open: Rc<Cell<bool>>,
+    }
+
+    impl App for ModalApp {
+        fn theme(&self) -> ame_ui::theme::Theme {
+            ame_ui::theme::Theme::dark()
+        }
+
+        fn view(&mut self) -> View {
+            let open = self.open.get();
+            View::ZStack(vec![
+                View::surface_styled(
+                    vec![Text("Background")],
+                    Some("#182834".to_owned()),
+                    None,
+                    None,
+                    None,
+                ),
+                View::If {
+                    condition: open,
+                    then_view: Box::new(View::Center(vec![View::surface_styled(
+                        vec![Text("Modal")],
+                        Some("#ff8800".to_owned()),
+                        None,
+                        Some(8.0),
+                        None,
+                    )])),
+                    else_view: None,
+                },
+            ])
+        }
+
+        fn accessibility_adaptation(&self) -> ame_ui::lang::AccessibilityAdaptation {
+            AccessibilityAdaptation {
+                exit_retention: true,
+                ..Default::default()
+            }
+        }
+    }
+
+    let state = Rc::new(Cell::new(true));
+    let mut harness = UiTestHarness::new(
+        ModalApp {
+            open: Rc::clone(&state),
+        },
+        Viewport {
+            width: 480,
+            height: 320,
+        },
+    )
+    .unwrap();
+    let card_id = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::CardStyled { background_color: Some(color), .. } if color == "#ff8800")
+    })
+    .expect("modal card node should exist");
+    let bounds = harness
+        .layout_metrics(card_id)
+        .expect("card reports layout bounds")
+        .bounds;
+    // Sample off the centered text glyphs, inside the card's painted area.
+    let cx = (bounds[0] + 6.0) as u32;
+    let cy = (bounds[1] + bounds[3] * 0.5) as u32;
+
+    let open_snapshot = harness.capture_snapshot();
+    let Ok(open_image) = open_snapshot else {
+        return; // no GPU adapter available
+    };
+    let open_card = open_image.get_pixel(cx, cy).0;
+    assert!(
+        open_card[0] > 180 && open_card[1] > 60 && open_card[2] < 60,
+        "open modal paints an orange card at the center: {open_card:?}"
+    );
+    let open_corner = open_image.get_pixel(2, 2).0;
+
+    state.set(false);
+    harness.refresh().unwrap();
+    let ghost_snapshot = harness.capture_snapshot();
+    let Ok(ghost_image) = ghost_snapshot else {
+        return;
+    };
+    let ghost_card = ghost_image.get_pixel(cx, cy).0;
+    for channel in 0..4 {
+        assert!(
+            ghost_card[channel].abs_diff(open_card[channel]) <= 4,
+            "exit ghost must paint identically to the previous frame at its drop point: channel {channel} {ghost_card:?} vs {open_card:?}"
+        );
+    }
+    let corner = ghost_image.get_pixel(2, 2).0;
+    assert!(
+        corner
+            .iter()
+            .zip(open_corner.iter())
+            .all(|(a, b)| a.abs_diff(*b) <= 2),
+        "exit ghost did not fly to (0, 0): corner {corner:?} vs open {open_corner:?}"
+    );
+}
+
+#[test]
 fn adaptive_grid_resolves_columns_from_the_container_width() {
     use ame_ui::{lang::compile, view::AdaptiveGridSpec};
 
