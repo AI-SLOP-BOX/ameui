@@ -463,6 +463,20 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 
+## 2026-11-19 — REQ-273 完了: Backdrop Blur（GPU 背後サンプリングぼかし合成パス）
+
+**対象**: REQ-273（Backdrop Blur、P1）。静的な半透明塗り/影だけでは背後画像はぼけない、という指摘に対し、scene capture → crop → downsample → separable box blur → 丸角 clip/composite の実 GPU パスを実装。
+
+**着地したもの**
+- `.ame` / View API: `View::backdrop_blur(radius, child)`（v79 view tree、`ViewKind::BackdropBlur { radius }`）。examples/backdrop_blur.ame。Python host は `TREE_VERSION = 79`（`schemas/ame-view-tree-v79.schema.json` + fixture）。
+- 実オフスクリーン capture: `widgets::render_scene_offscreen`（Physical RGBA8 image へ ink readback）→ panel 領域を skip-pass で事前記録 → `backdrop_blur::blur_panel_regions` が crop/ダウンサンプル/3-pass separable box blur → `set_backdrop_blur_images` → 合成 pass が丸角 clip で `image` paint。window runtime（event_dispatch.rs）と capture_snapshot_with_assets（harness）両経路に配線。scene-cache 早期リターンで blur bounds を記録しない問題は capture/合成両 pass の `invalidate_paint_cache()` で回避。
+- pin: `tests/measurement.rs::backdrop_blur_panel_softens_the_scene_behind_it`（1x）/`..._at_2x_scale`（2x）/`backdrop_blur_panel_overlap_and_resize_softens_behind_each_panel`（2枚重なり＋リサイズ後再合成）。実 GPU（Linux i915）で `cargo test --test measurement` 53 passed を確認。
+- 効果無効時: `tree_contains_backdrop_blur() == false` で capture pass を丸ごとスキップ（追加 GPU pass 発生なし、コード enforced）。
+
+**検証**: Linux CI green（push 497f2e2 / 5b6cf79 / fbb7498）で `CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK`。`lib` 679 green / `measurement` 53 green。`amec check` / `amec measure examples/backdrop_blur.ame` も green。
+**残件（正直記載）**: HDR/広色域経路は RGBA8 オフスクリーンのため未着地。dirty-region 差分絞り込みは未実装（capture は毎フレーム全シーン）。フレーム時間・VRAM 計測は public wgpu query が SDR オフスクリーンでは得られず REQ-386 のワークで扱う。
+
+
 ## 2026-11-15 追加：A-10 residual pass + REQ-269 shortcut preferences + NotificationCenter row pill keyboard access
 
 - ✅ REQ-269 (`ユーザー設定可能なショートカットの残件` residual): the missing round-trip test now
