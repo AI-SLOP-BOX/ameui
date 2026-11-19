@@ -477,6 +477,17 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 **残件（正直記載）**: HDR/広色域経路は RGBA8 オフスクリーンのため未着地。dirty-region 差分絞り込みは未実装（capture は毎フレーム全シーン）。フレーム時間・VRAM 計測は public wgpu query が SDR オフスクリーンでは得られず REQ-386 のワークで扱う。
 
 
+## 2026-11-19 — REQ-368 完了（AmeUI 単体受け入れ）
+
+**対象**: REQ-368（P0）120fps 操作レスポンス・クリック即時反映。原因 = action dispatch 全経路で `request_redraw()` 未発火（binding は更新されるのに present が出ない）。
+
+**修正**: actions.rs / controls.rs / event_pointer.rs の全 dispatch 経路 + `event_handler.rs` へ `request_redraw()` を配線（winit coalescing 依存）。
+
+**検証**: `amec measure examples/click_latency_repro.ame --click "Open Editor" --click "Back Home" --max-click-dispatch-ms 8.3` → budget pass（Linux i915、headless_frame_max_ms 2.64）。`harness_open_editor_button_flips_conditional_branch` が pin。Linux CI green。
+
+**残件**: Kagari 実機の 120fps present 計測は Kagari 側検証（kagari_studio.ame は現 HEAD で OpenFX bridge コンパイル破損のため本環境では検証不能）。
+
+
 ## 2026-11-15 追加：A-10 residual pass + REQ-269 shortcut preferences + NotificationCenter row pill keyboard access
 
 - ✅ REQ-269 (`ユーザー設定可能なショートカットの残件` residual): the missing round-trip test now
