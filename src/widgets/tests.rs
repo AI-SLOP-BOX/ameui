@@ -2057,6 +2057,117 @@ fn shortcut_parsing_and_matching() {
 }
 
 #[test]
+fn modal_overlay_traps_tab_and_shift_tab_focus() {
+    use crate::app::Viewport;
+    use crate::view::View;
+
+    let viewport = Viewport {
+        width: 480,
+        height: 320,
+    };
+    let build_tree = || {
+        View::overlay_with_dismissal(
+            View::VStack(vec![
+                View::Button(crate::view::ButtonView::new("Outside One").action_id("outside_one")),
+                View::Button(crate::view::ButtonView::new("Outside Two").action_id("outside_two")),
+            ]),
+            View::VStack(vec![
+                View::Button(crate::view::ButtonView::new("Inside One").action_id("inside_one")),
+                View::Button(crate::view::ButtonView::new("Inside Two").action_id("inside_two")),
+            ]),
+            "close-modal",
+        )
+        .build()
+        .expect("overlay tree builds")
+        .tree
+    };
+
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let mut scene = Scene::new();
+    renderer
+        .draw(
+            &mut scene,
+            &build_tree(),
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("overlay draws");
+
+    fn identity_for(renderer: &WidgetRenderer, action_id: &str) -> crate::view::NodePath {
+        renderer
+            .button_bounds
+            .iter()
+            .find(|bounds| bounds.action_id.as_deref() == Some(action_id))
+            .unwrap_or_else(|| panic!("button {action_id} not painted"))
+            .identity
+            .clone()
+    }
+
+    let inside_one = identity_for(&renderer, "inside_one");
+    let inside_two = identity_for(&renderer, "inside_two");
+
+    // The overlay painter drops background focus targets at paint time,
+    // leaving only the modal's targets; Tab must cycle strictly within them.
+    assert_eq!(
+        renderer.focus_order.len(),
+        2,
+        "the overlay painter clears the background focus ring"
+    );
+
+    renderer.move_focus(false);
+    assert_eq!(renderer.focused_button.as_ref(), Some(&inside_one));
+    renderer.move_focus(false);
+    assert_eq!(renderer.focused_button.as_ref(), Some(&inside_two));
+    // Third Tab wraps inside the modal — the background buttons are unreachable.
+    renderer.move_focus(false);
+    assert_eq!(renderer.focused_button.as_ref(), Some(&inside_one));
+    // Shift+Tab wraps back inside the modal.
+    renderer.move_focus(true);
+    assert_eq!(renderer.focused_button.as_ref(), Some(&inside_two));
+    renderer.move_focus(true);
+    assert_eq!(renderer.focused_button.as_ref(), Some(&inside_one));
+
+    // With the modal gone, Tab reaches every button again.
+    let outside_tree = View::VStack(vec![
+        View::Button(crate::view::ButtonView::new("Outside One").action_id("outside_one")),
+        View::Button(crate::view::ButtonView::new("Outside Two").action_id("outside_two")),
+        View::Button(crate::view::ButtonView::new("Inside One").action_id("inside_one")),
+        View::Button(crate::view::ButtonView::new("Inside Two").action_id("inside_two")),
+    ])
+    .build()
+    .expect("outside tree builds")
+    .tree;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &outside_tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("plain tree draws");
+    renderer.focused_button = None;
+    renderer.move_focus(false);
+    assert_eq!(
+        renderer
+            .focused_button
+            .as_ref()
+            .and_then(|identity| renderer
+                .button_bounds
+                .iter()
+                .find(|bounds| &bounds.identity == identity)
+                .map(|bounds| bounds.action_id.clone())),
+        Some(Some("outside_one".to_owned())),
+        "without a modal, Tab starts from the first button in order"
+    );
+}
+
+#[test]
 fn overlay_modal_foreground_centers_inside_viewport_and_clears_title_bar() {
     let tree = View::overlay_with_dismissal(
         View::Text("Base content".to_owned()),

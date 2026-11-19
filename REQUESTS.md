@@ -2674,3 +2674,13 @@ Linux CI 確認予定（push 後ログ）。
   - 実ウィンドウでの日本語入力の実機確認は本環境ではできない（macOS 実機なし）。harness の「preedit → commit」ルーティング固定と OS allowed 発行契約までを pin。
   - CommandPalette の preedit 表示は既存実装どおり inline append のみ（位置カーソルモデルは入っていない）。SearchableSelect も同モデル。
   - harness から OS 実 IME を叩くテストは書けないため、`select_search_update_preedit` / `select_ime_cursor_geometry` の単体テストは未追加（`widgets::tests` で後続可能）。
+
+## 2026-11-19 追加：REQ-396 — モーダル/Palette/Select/ContextMenu のフォーカストラップ
+
+- ✅ **`focus_trap_scope` を `src/widgets/focus.rs` に新設**: CommandPalette（`active_palette`）、open な Select menu（`open_select`）、context menu（`open_context_menu`）、`Overlay`（`overlay_dismiss_bounds.last()` — 最前面モーダル）の identity を **trap scope** として返し、`move_focus`（Tab/Shift+Tab）と `move_focus_direction`（矢印）のフォーカス候補を **scope.identity の segments prefix に一致するエントリだけ**に限定。モーダル表示中に背景のボタン/入力欄へ Tab で抜けられないようにした。scope が取れない／scope 内にフォーカス可能な対象が無いモーダルは、現状フォーカスを維持したまま true（背景へフォーカスを漏らさない）を返す。
+- ✅ モーダルでトラップできないモーダル相当（`Overlay` の backdrop）は従来どおり caret を。Trap 対象が無い場合はフォーカス移動をしない（犯さず＝背景へ落ちない）。
+- ✅ **overlay の paint 経路が背景フォーカスリングを落とす既存挙動をテストで固定**: `widgets::tests::modal_overlay_traps_tab_and_shift_tab_focus` — `If`/`ZStack` 上のモーダルで `focus_order` が内部の 2 ボタンだけになること、Tab 循環が `inside_one → inside_two → inside_one` のみ（Shift+Tab も inside 内 wrap）であること、モーダル無しなら 4 ボタン Tree で先頭ボタンから循環することを pin。
+- lib 664 green on Linux remote (fresh test, 1 passed)。
+- 正直なスコープ:
+  - Escape でモーダルを閉じた後の背景へのフォーカス復元は `interactions/focus.rs` の `restore_overlay_focus`/`modal_interaction_scope` 側（未配線の dormant code）に委ねられている話で、本件の trap はフォーカス循環の遮断まで。背景復元そのものは別手段（`move_focus` ではなく `restore_overlay_focus` の配線が必要）であり、`interactions/` 配下のモジュールは現在本ツリーでは使われていない未成熟な基盤であることに注意。
+  - CommandPalette/Select の trap 実動作の実ウィンドウ確認は本環境ではできない（ヘッドレス測定は CI/Linux の headless 描画で検証）。Unit-level pin は overlay モード。

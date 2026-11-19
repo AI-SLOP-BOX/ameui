@@ -5,6 +5,39 @@ use super::*;
 pub(crate) type SelectionKeyboardTarget = (ViewId, crate::view::NodePath, String, String);
 
 impl WidgetRenderer {
+    /// REQ-396: the focus-trap scope for a modal (modal overlay, command
+    /// palette, select menu, context menu) that currently owns the screen.
+    /// When a modal is open, Tab/Shift+Tab cycles only through the focusable
+    /// targets inside it; Escape is the sanctioned way to leave it.
+    pub(crate) fn focus_trap_scope(&self) -> Option<crate::view::NodePath> {
+        if let Some(identity) = self.active_palette.as_ref() {
+            return Some(identity.clone());
+        }
+        if let Some(identity) = self.open_select.as_ref() {
+            return Some(identity.clone());
+        }
+        if let Some(open) = self.open_context_menu.as_ref() {
+            return Some(open.identity.clone());
+        }
+        self.overlay_dismiss_bounds
+            .last()
+            .map(|bounds| bounds.identity.clone())
+    }
+
+    /// Focus-order indices visible under `scope`: every target whose identity
+    /// starts with the scope's segments. Falls back to the unfiltered ring
+    /// when no modal is open.
+    fn focus_trap_indices(&self, scope: Option<&crate::view::NodePath>) -> Vec<usize> {
+        self.focus_order
+            .iter()
+            .enumerate()
+            .filter(|(_, target)| {
+                scope.is_none_or(|s| target.identity.segments.starts_with(&s.segments))
+            })
+            .map(|(index, _)| index)
+            .collect()
+    }
+
     pub fn set_focus_at(&mut self, x: f64, y: f64) -> bool {
         self.keyboard_drag = None;
         let field_indices: Vec<usize> = if self
@@ -209,8 +242,12 @@ impl WidgetRenderer {
 
     /// Moves focus through the visible buttons and text fields in tree order.
     pub fn move_focus(&mut self, reverse: bool) -> bool {
-        if self.focus_order.is_empty() {
-            return false;
+        // REQ-396: when a modal is open, cycle only within it. A modal with
+        // no focusable children keeps focus where it is.
+        let scope = self.focus_trap_scope();
+        let order = self.focus_trap_indices(scope.as_ref());
+        if order.is_empty() {
+            return scope.is_some();
         }
         let current = self
             .focused_text_field
@@ -221,18 +258,18 @@ impl WidgetRenderer {
             .or(self.focused_split_pane.as_ref())
             .or(self.focused_drag_source.as_ref());
         let index = current.and_then(|identity| {
-            self.focus_order
+            order
                 .iter()
-                .position(|item| &item.identity == identity)
+                .position(|item| &self.focus_order[*item].identity == identity)
         });
-        let next = match (index, reverse) {
-            (Some(0), true) => self.focus_order.len() - 1,
+        let next_order_index = match (index, reverse) {
+            (Some(0), true) => order.len() - 1,
             (Some(index), true) => index - 1,
-            (Some(index), false) => (index + 1) % self.focus_order.len(),
-            (None, true) => self.focus_order.len() - 1,
+            (Some(index), false) => (index + 1) % order.len(),
+            (None, true) => order.len() - 1,
             (None, false) => 0,
         };
-        let target = self.focus_order[next].clone();
+        let target = self.focus_order[order[next_order_index]].clone();
         self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
         self.focused_button = (!target.is_text_field
             && !target.is_slider
@@ -339,8 +376,14 @@ impl WidgetRenderer {
         };
         let origin = (x + width * 0.5, y + height * 0.5);
         let mut best: Option<(f32, FocusTarget)> = None;
+        let scope = self.focus_trap_scope();
         for target in &self.focus_order {
             if target.identity == current {
+                continue;
+            }
+            if let Some(scope) = scope.as_ref()
+                && !target.identity.segments.starts_with(&scope.segments)
+            {
                 continue;
             }
             let Some([tx, ty, tw, th]) = self.focus_bounds_for(&target.identity) else {
