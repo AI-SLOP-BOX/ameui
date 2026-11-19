@@ -2657,3 +2657,7 @@ Linux CI 確認予定（push 後ログ）。
   - invisible conditional の paint は従来どおりスキップ。hit-test も children.is_empty() 以外の item のみ登録。
   - REQ-395 の対象は `ArrowLeft/Right/Up/Down/Home/End` のみ; Backspace は既存経路（value changed 時のみ redraw）。`Cmd+A` など全選択時は text 変更なしなので redraw 対象外（Select all したあとにハイライト表示は必要だったかも — 別途検証）。
 - Linux CI 確認予定（push 後ログ）。
+
+## 2026-11-19 追加：REQ-395 + REQ-398 CI green
+
+- ✅ Linux CI green: push `f515385`（15:03–15:07 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（`if_false_with_no_else_does_not_consume_stack_spacing` remote green、lib 664）。
