@@ -1158,6 +1158,12 @@ What is NOT implemented yet:
   topmost target invokes its action with `{payload, position}`; `position` is
   `before`, `inside`, or `after`, selected from the target's top, middle, or
   bottom quarter. The action's target path identifies the destination row.
+  A pure-`.ame` drop zone can bind the dropped file's path without any Rust
+  host handler: `DropTarget(bind: last_dropped_path, accepts: [file]) { ... }`
+  writes the path into the declared String binding when the OS drop lands on
+  the target, and does not invoke a host action (`bind` and `action` are
+  mutually exclusive). See `examples/file_drop_binding.ame` and
+  `tests/file_drop_binding.rs`.
   Hosts own reorder/move policy and update the source binding. Dragging shows a
   matching insertion line or inside outline, plus a compact floating ghost labeled
   with the payload while a pointer drag is active. The ghost is a lightweight

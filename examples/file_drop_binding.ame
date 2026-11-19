@@ -1,0 +1,32 @@
+app FileDropBindingExample {
+  window {
+    title: "Ame — File Drop Binding"
+    size: 720, 480
+    min_size: 460, 320
+  }
+  theme dark;
+
+  bind last_dropped_path: String = "Drop a file here";
+
+  view {
+    Padding(24) {
+      VStack(spacing: 16) {
+        Title("Import media")
+        Caption("Drop a file from Finder or Explorer — the path binds directly, no host code.")
+        Grow(1) {
+          DropTarget(bind: last_dropped_path, accepts: [file]) {
+            Card {
+              Padding(24) {
+                VStack(spacing: 10) {
+                  Icon("folder_open", 24)
+                  Text("Drop files to import")
+                  Caption("{last_dropped_path}")
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

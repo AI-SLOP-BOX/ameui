@@ -372,6 +372,10 @@ pub(crate) fn action_value_to_binding(
             _ => Some(Value::String(value.clone())),
         },
         ActionValue::Checked(value) => Some(Value::Bool(*value)),
+        ActionValue::Drop { payload, .. } => match expected_type {
+            Some(AmeType::String) | None => Some(Value::String(payload.clone())),
+            _ => None,
+        },
         ActionValue::Number(value) if value.is_finite() => match expected_type {
             Some(AmeType::Int)
                 if value.fract() == 0.0

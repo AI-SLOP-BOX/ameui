@@ -632,6 +632,8 @@ pub(crate) enum Widget {
         accepts: Vec<String>,
         #[allow(dead_code)]
         preview: Option<String>,
+        #[allow(dead_code)]
+        bind: Option<String>,
         child: Box<Widget>,
     },
     ContextMenu {

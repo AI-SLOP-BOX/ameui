@@ -26,6 +26,7 @@ pub(super) fn lower_modifiers(
             action,
             accepts,
             preview,
+            bind,
             child,
         } => {
             let mut accepted = Vec::new();
@@ -62,8 +63,14 @@ pub(super) fn lower_modifiers(
                     ));
                 }
             };
+            let action = match bind {
+                Some(binding) => {
+                    format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}")
+                }
+                None => action.clone(),
+            };
             View::drop_target_for(
-                action.clone(),
+                action,
                 accepted,
                 preview_style,
                 lower_widget(child, states, components, component_stack)?,

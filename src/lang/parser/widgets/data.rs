@@ -573,11 +573,23 @@ impl Parser {
                 let mut action = None;
                 let mut accepts = Vec::new();
                 let mut preview = None;
+                let mut bind = None;
 
                 while !self.at_symbol(')') {
-                    let key = self.take_ident("drop target option (action, accepts, preview)")?;
+                    let key =
+                        self.take_ident("drop target option (action, accepts, preview, bind)")?;
                     self.expect_symbol(':')?;
                     match key.as_str() {
+                        "bind" => {
+                            if bind
+                                .replace(self.take_ident("drop payload binding")?)
+                                .is_some()
+                            {
+                                return Err(
+                                    self.error_here("DropTarget property `bind` is repeated")
+                                );
+                            }
+                        }
                         "action" => {
                             action = Some(self.take_ident("drop action")?);
                         }
@@ -604,7 +616,7 @@ impl Parser {
                         }
                         other => {
                             return Err(self.error_here(
-                                format!("unknown drop target option `{other}`; expected `action`, `accepts`, or `preview`"),
+                                format!("unknown drop target option `{other}`; expected `action`, `accepts`, `preview`, or `bind`"),
                             ));
                         }
                     }
@@ -615,13 +627,21 @@ impl Parser {
                     }
                 }
                 self.expect_symbol(')')?;
-                let action = action
-                    .ok_or_else(|| self.error_here("DropTarget requires `action: <name>`"))?;
+                if action.is_none() && bind.is_none() {
+                    return Err(self
+                        .error_here("DropTarget requires `action: <name>` or `bind: <binding>`"));
+                }
+                if action.is_some() && bind.is_some() {
+                    return Err(self.error_here(
+                        "DropTarget `action` and `bind` are mutually exclusive (use `bind` to write the path into a binding directly, or `action` to invoke a declared host action)",
+                    ));
+                }
                 let child = self.parse_widget_block()?;
                 Ok(Widget::DropTarget {
-                    action,
+                    action: action.unwrap_or_default(),
                     accepts,
                     preview,
+                    bind,
                     child: Box::new(child),
                 })
             }

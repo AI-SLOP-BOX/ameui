@@ -2752,3 +2752,13 @@ Linux CI 確認予定（push 後ログ）。
   - `letter_spacing`, `font_family`, `font_scale_per_mille`, `role` は HTML 出力に載せない（HTML subset 対象外）。
   - Medium/Semibold は `<b>` に落ちる（HTML には Medium 区別が無いためラウンドトリップで Strong に分類される）。
   - Split Diff 表示 / Mermaid 風 diagram primitive は別件（REQ-389 は前半の HTML hadler のみ）。
+
+## 2026-11-19 追加：REQ-397 — `.ame` DropTarget `bind: path`（純粋 .ame のファイルドロップ）
+
+- ✅ `DropTarget(bind: <String binding>)` を追加: OS の `FileDropped` が DropTarget 領域へ落ちたとき、ドロップされたパスを **そのまま宣言 binding へ書く**。ホスト Rust の `App::on_event` 経路は不要。`bind:` と `action:` は排他（同時指定は診断エラー）。
+- ✅ lowering が暗黙バインディングアクション (`__ame_binding_update_<binding>`) を生成し、window 層の `ActionInvoked` ルートが `set_binding` する。`action_value_to_binding` を拡張して `ActionValue::Drop { payload }` → `Value::String(payload)` を翻訳（`String` binding のみ受容、他型は無視）。
+- ✅ validation: `bind:` の場合 `TextField` と同じ String 型契約を強制し、ホスト action 登録は免除。`action:` の場合は従来通りホスト action 必須。
+- ✅ 回帰テスト `tests/file_drop_binding.rs::os_file_drop_over_drop_target_binds_the_dropped_path`（harness `drop_file` → binding がパスへ更新）。例 `examples/file_drop_binding.ame` 追加。
+- 正直なスコープ:
+  - `FileDragEntered/Exited` の領域ヒント描画（hover glow 等）は未対応（現状 `.ame` DSL に exit-gallery レイヤーはない）。
+  - **ピンチ/パンの `.ame` 宣言構文は未実装**（REQ-397 の残件）。Canvas に直接ポインタ/ジェスチャー処理を書く Rust 経路のみ。
