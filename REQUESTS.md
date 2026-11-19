@@ -534,6 +534,17 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 **残件**: なし（辺/サイズ変化は snap 契約を明示維持）。
 
 
+## 2026-11-20 — REQ-19 phase-1: prewarm_text_shaping（初回シェーピング warm-up pin）
+
+**対象**: REQ-019 residual のうち「初回シェーピング／レイアウトの warm-up（非同期移行の前段）」。
+
+**着地**: `UiTestHarness::prewarm_text_shaping()`（現在ツリーを走査し Text/Title/Caption 等の計測を先行実行）、`renderer_snapshot_text_measurement_count()`、`WidgetRenderer::text_measurement_cache_len()`。pin `prewarm_text_shaping_warms_measurement_cache_for_current_tree`（delta-based、rebuild 既往の cache 済み分を許容）。
+
+**検証**: Linux CI green 27a65ae（lib 680 / measurement 54 green）。
+
+**残件**: 実ウィンドウの非同期シェーピングワーカー・古い結果の破棄は未着手。prewarm は同期 warm-up のみ。
+
+
 ## 2026-11-15 追加：A-10 residual pass + REQ-269 shortcut preferences + NotificationCenter row pill keyboard access
 
 - ✅ REQ-269 (`ユーザー設定可能なショートカットの残件` residual): the missing round-trip test now
