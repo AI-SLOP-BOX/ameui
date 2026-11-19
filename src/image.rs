@@ -572,6 +572,32 @@ mod tests {
         )
     }
 
+    fn gif_uri_two_frames() -> String {
+        let red = image::Frame::from_parts(
+            image::RgbaImage::from_pixel(1, 1, image::Rgba([255, 0, 0, 255])),
+            0,
+            0,
+            image::Delay::from_numer_denom_ms(100, 1),
+        );
+        let green = image::Frame::from_parts(
+            image::RgbaImage::from_pixel(1, 1, image::Rgba([0, 255, 0, 255])),
+            0,
+            0,
+            image::Delay::from_numer_denom_ms(100, 1),
+        );
+        let mut bytes = Cursor::new(Vec::new());
+        {
+            let mut encoder = image::codecs::gif::GifEncoder::new_with_speed(&mut bytes, 10);
+            encoder
+                .encode_frames([red, green])
+                .expect("gif encoder writes two frames");
+        }
+        format!(
+            "data:image/gif;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes.into_inner())
+        )
+    }
+
     fn apng_uri_two_frames() -> String {
         let mut bytes = Vec::new();
         {
@@ -594,6 +620,31 @@ mod tests {
             "data:image/png;base64,{}",
             base64::engine::general_purpose::STANDARD.encode(bytes)
         )
+    }
+
+    #[test]
+    fn animated_gif_decodes_bounded_frames() {
+        let source = gif_uri_two_frames();
+        let frame = ImageDecoder::default()
+            .decode_animated_frame(&source, 1, 1, ImageFit::Fill)
+            .expect("decode_animated_frame succeeds")
+            .expect("gif yields at least one frame");
+        let pixels = frame.data.as_ref();
+        let is_red = pixels == [255, 0, 0, 255];
+        let is_green = pixels == [0, 255, 0, 255];
+        assert!(
+            is_red || is_green,
+            "frame is one of the two fixture colors, got {pixels:?}"
+        );
+    }
+
+    #[test]
+    fn asset_mime_gif_round_trips_through_parse_and_as_str() {
+        assert_eq!(crate::asset::AssetMime::Gif.as_str(), "image/gif");
+        assert_eq!(
+            crate::asset::AssetMime::parse("image/gif"),
+            Ok(crate::asset::AssetMime::Gif)
+        );
     }
 
     #[test]

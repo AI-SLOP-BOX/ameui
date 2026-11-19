@@ -30,6 +30,7 @@ pub enum AssetMime {
     Png,
     Jpeg,
     Webp,
+    Gif,
     Svg,
 }
 
@@ -39,6 +40,7 @@ impl AssetMime {
             Self::Png => "image/png",
             Self::Jpeg => "image/jpeg",
             Self::Webp => "image/webp",
+            Self::Gif => "image/gif",
             Self::Svg => "image/svg+xml",
         }
     }
@@ -48,6 +50,7 @@ impl AssetMime {
             "image/png" => Ok(Self::Png),
             "image/jpeg" => Ok(Self::Jpeg),
             "image/webp" => Ok(Self::Webp),
+            "image/gif" => Ok(Self::Gif),
             "image/svg+xml" => Ok(Self::Svg),
             _ => Err(AssetError::UnsupportedMime(value.to_owned())),
         }

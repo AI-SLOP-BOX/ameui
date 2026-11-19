@@ -81,6 +81,48 @@ impl WidgetRenderer {
                             height: pixel_height,
                             fit: *fit,
                         };
+                        // Animated formats (GIF/APNG/animated WebP) decode
+                        // inline and animate; mirror the data-URI Image path.
+                        let is_animated_format = matches!(
+                            asset.mime,
+                            crate::asset::AssetMime::Gif | crate::asset::AssetMime::Webp
+                        ) || (asset.mime == crate::asset::AssetMime::Png
+                            && is_apng(asset.bytes.as_ref()));
+                        if is_animated_format {
+                            use base64::Engine as _;
+                            let encoded = base64::engine::general_purpose::STANDARD
+                                .encode(asset.bytes.as_ref());
+                            let uri = format!("data:{};base64,{encoded}", asset.mime.as_str());
+                            match self.image_decoder.decode_animated_frame(
+                                &uri,
+                                pixel_width,
+                                pixel_height,
+                                *fit,
+                            ) {
+                                Ok(Some(image)) => {
+                                    self.active_animated_images = true;
+                                    let transform = Affine::translate((f64::from(x), f64::from(y)))
+                                        * Affine::scale(1.0 / f64::from(self.scale_factor));
+                                    scene.draw_image(&ImageBrush::new(image), transform);
+                                    return Ok(());
+                                }
+                                Ok(None) => {
+                                    // Static frame — fall through to the
+                                    // static decode path below.
+                                }
+                                Err(_) => {
+                                    paint_asset_error(
+                                        scene,
+                                        x,
+                                        y,
+                                        *width as f32,
+                                        *height as f32,
+                                        theme,
+                                    );
+                                    return Ok(());
+                                }
+                            }
+                        }
                         if let Some(image) = self.asset_images.get(&render_key) {
                             self.asset_image_order
                                 .retain(|existing| existing != &render_key);
@@ -151,4 +193,12 @@ impl WidgetRenderer {
         }
         Ok(())
     }
+}
+
+/// Whether a PNG payload carries an APNG `acTL` (animation control) chunk.
+/// A false positive only steers the animated decode path; the decode
+/// returns `Ok(None)` for static PNGs, which falls back to the static
+/// path, so a substring scan is acceptable here.
+fn is_apng(bytes: &[u8]) -> bool {
+    bytes.windows(4).any(|window| window == b"acTL")
 }

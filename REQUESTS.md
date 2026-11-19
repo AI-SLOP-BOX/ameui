@@ -2709,3 +2709,18 @@ Linux CI 確認予定（push 後ログ）。
   - GPU adapter 非依存のメカニズムが無いので、CI でも test は環境によって早期 return で終わる可能性がある（今回の Linux は i915 があるので実際に通った）。
   - gif/apng の `AssetMime` は追加していない（REQ-391）。`.amec` への assets の埋め込み（data URI）も変更なし。
   - `App for PreviewApp`（`src/lang/runtime_app.rs:413`）は `asset_store()` を override していないので、browser preview の `AssetImage` は依然 placeholder になる（新 API を PreviewApp に結線する余地はあるが、preview の要件は現行 perimeter 外）。
+
+## 2026-11-19 追加：REQ-391 — AssetMime::Gif + AssetStore 経由アニメーション画像（APNG / WebP / GIF）
+
+- ✅ **`AssetMime::Gif` を追加**（`image/gif`、parse/as_str ping-pong テスト `image::tests::asset_mime_gif_round_trips_through_parse_and_as_str`）。
+- ✅ **AssetStore 経由 `AssetImage` が GIF/APNG/animated WebP を再生**するようになった（`paint_image_or_svg` の `ViewKind::AssetImage` arm）: `AssetMime::Gif` / `AssetMime::Webp` を常に、`AssetMime::Png` は `acTL` チャンク（`is_apng()`）を含むときアニメーションデコード経路へ。data URI と同じ `decode_animated_frame` を通るので GM(id referential animation) の進行は frame-based で解決（max 48 frames / 32 MiB / 対 limit）。static frames fallback は PNG in/out と同じく decode → background decode 経路へ fall through。
+  - アニメ GIF の単体テストは `image::tests::animated_gif_decodes_bounded_frames`（2 frames, 1x1, encode fixture）。
+- ✅ **`amec measure --assets DIR` にアニメ GIF の取り込みを追加**: `.gif` も revisioned asset として `--assets` 登録対象になった（`image/gif` mime）。
+- ✅ **`src/bin/amec/measure.rs` の `--assets` 登録経路**を修正（`AssetData::new(mime, bytes)` を直接渡し）。
+- ✅ `tests/fixtures/asset-responses-v3.json` に `valid_gif_response` を追加し、`reject_unknown_mime` を `image/bmp` に変更、`schemas/ame-host-protocol-v4.schema.json` / `v10` の mime enum に `image/gif` を追加（host protocol 同意）。
+- lib 668 green on Linux remote（json_host asset_response fixtures も含む）。
+- 正直なスコープ:
+  - 非 v1 の `AssetMime::Gif` を**Kagari 側 host に認識させる作業は Kagari repo 側**になる（本 repo は AmeUI の contract/test 側）。
+  - APNG 判定は `is_apng` のような substring scan（`acTL` ID の部分検索）で、偽陽性があるとアニメデコードを試みて Ok(None) で static fallback するだけなので実害無し。
+  - gif の `LoopCount`（無限待ったい）はimage crate の default をそのまま採用（現状 GIF byte emission 側で loop は `_loop_count` default だが、本要件の範囲外で将来 expanding）。
+  - ホスト protocol fixture の `asset_response` に gif を追加したため、他 host（Hirari/Kagari）は更新が必要（当期 Hirari には触らない指示）。

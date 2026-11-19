@@ -1911,6 +1911,7 @@ fn register_assets_dir(
             "png" => ame_ui::asset::AssetMime::Png,
             "jpg" | "jpeg" => ame_ui::asset::AssetMime::Jpeg,
             "webp" => ame_ui::asset::AssetMime::Webp,
+            "gif" => ame_ui::asset::AssetMime::Gif,
             "svg" => ame_ui::asset::AssetMime::Svg,
             _ => continue,
         };
