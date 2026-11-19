@@ -1087,7 +1087,7 @@ def theme_update(theme: str) -> str:
 def asset_response(asset_id: str, revision: int, mime: str, data: bytes) -> dict[str, Any]:
     """Build a bounded v3 JSON host response for immutable image bytes."""
     _validate_asset_identity(asset_id, revision)
-    if mime not in ("image/png", "image/jpeg", "image/webp", "image/svg+xml"):
+    if mime not in ("image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"):
         raise ValueError("unsupported asset MIME type")
     if not isinstance(data, bytes) or not 1 <= len(data) <= 4 * 1024 * 1024:
         raise ValueError("asset data must contain 1–4 MiB of bytes")
@@ -1133,7 +1133,7 @@ def validate_asset_response(record: dict[str, Any]) -> None:
     if set(record) != {"type", "asset_id", "revision", "mime", "data"}:
         raise HostProtocolError("asset data response has unexpected fields")
     mime, encoded = record["mime"], record["data"]
-    if mime not in ("image/png", "image/jpeg", "image/webp", "image/svg+xml"):
+    if mime not in ("image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"):
         raise HostProtocolError("unsupported asset MIME type")
     if not isinstance(encoded, str) or len(encoded) > 5_592_408:
         raise HostProtocolError("asset base64 payload exceeds the protocol limit")
