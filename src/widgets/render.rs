@@ -55,6 +55,7 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         | ViewKind::DragSource { .. }
         | ViewKind::DropTarget { .. }
         | ViewKind::GestureSurface { .. }
+        | ViewKind::BackdropBlur { .. }
         | ViewKind::ContextMenu { .. }
         | ViewKind::SelectionItem { .. }
         | ViewKind::ForEach
@@ -739,7 +740,8 @@ impl WidgetRenderer {
             ViewKind::Ledger { .. }
             | ViewKind::SplitPane { .. }
             | ViewKind::Material { .. }
-            | ViewKind::PointerLighting { .. } => {
+            | ViewKind::PointerLighting { .. }
+            | ViewKind::BackdropBlur { .. } => {
                 self.paint_viewport_container(
                     scene,
                     layout,

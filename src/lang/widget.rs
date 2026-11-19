@@ -60,6 +60,10 @@ pub(crate) enum Widget {
     Liquid {
         child: Box<Widget>,
     },
+    BackdropBlur {
+        radius: u32,
+        child: Box<Widget>,
+    },
     Pendulum {
         frequency_hz: f64,
         amplitude_rad: f64,

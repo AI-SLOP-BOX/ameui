@@ -222,6 +222,7 @@ impl WidgetRenderer {
             | ViewKind::Reveal { .. }
             | ViewKind::Material { .. }
             | ViewKind::PointerLighting { .. }
+            | ViewKind::BackdropBlur { .. }
             | ViewKind::HoverAction { .. }
             | ViewKind::AccessibleHitArea { .. } => {
                 let children = node

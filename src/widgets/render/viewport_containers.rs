@@ -451,6 +451,45 @@ impl WidgetRenderer {
                 );
                 Ok(true)
             }
+            ViewKind::BackdropBlur { radius: _ } => {
+                // Frosted glass placeholder (stage 1): a translucent panel
+                // paints behind the children. The actual two-pass blurred
+                // backdrop composition (REQ-273 stage 2) samples the scene
+                // painted so far, blurs it on a downsampled grid, and swaps
+                // this fill for the blurred image clipped to the same bounds.
+                let corner = theme.panel_radius.min(18.0);
+                let backdrop = vello::peniko::Color::from_rgba8(255, 255, 255, 116);
+                let rect = RoundedRect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + bounds.size.width),
+                    f64::from(y + bounds.size.height),
+                    corner,
+                );
+                scene.fill(Fill::NonZero, Affine::IDENTITY, backdrop, None, &rect);
+                scene.stroke(
+                    &vello::kurbo::Stroke::new(1.0),
+                    Affine::IDENTITY,
+                    theme.surface_border,
+                    None,
+                    &rect,
+                );
+                for child in &node.children {
+                    self.paint_node(
+                        scene,
+                        layout,
+                        child,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
+                }
+                Ok(true)
+            }
             ViewKind::Material { spec } => {
                 let child = node
                     .children

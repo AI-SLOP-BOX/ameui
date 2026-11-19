@@ -142,7 +142,8 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::GridSpan { child: body, .. }
         | Widget::DragSource { child: body, .. }
         | Widget::DropTarget { child: body, .. }
-        | Widget::ContextMenu { child: body, .. } => vec![body],
+        | Widget::ContextMenu { child: body, .. }
+        | Widget::BackdropBlur { child: body, .. } => vec![body],
         Widget::Positioned { child: body, .. } => vec![body],
         Widget::SplitPane { first, second, .. } => vec![first, second],
         Widget::Opacity { child, .. }

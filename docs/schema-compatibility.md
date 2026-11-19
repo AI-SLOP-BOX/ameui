@@ -7,7 +7,7 @@ version.
 
 ## Current pre-1.0 policy
 
-- View tree **v78 is the only version accepted by the current runtime**. v78 is additive over v77: the v77 surface is carried unchanged and v78 adds the `gesture_surface` container kind (a REQ-357 per-node exit-presence marker: the renderer ghosts a vanishing subtree for one exit cycle even with the whole-app presence gate off). v76 is additive over v74: the v74 surface is carried unchanged. v74 added the optional `reading_order` integer on accessibility properties (explicit reading order for assistive-technology traversal). v76 adds `debounce_ms?: integer` to the TextField value object so hosts can coalesce rapid keystrokes into a single action dispatch, and the `keep_alive` container kind that mounts every child while displaying the `selected` slot only — hidden children stay in the tree so the view-state store keeps their state across tab switches (REQ-234).
+- View tree **v79 is the only version accepted by the current runtime**. v79 is additive over v78: the v78 surface is carried unchanged and v79 adds the `backdrop_blur` container kind (a REQ-273 frosted-panel marker: a unit kind-with-`value` whose `radius` integer names the blur radius; the renderer captures the scene behind the panel, blurs it on a downsampled grid, and composites it under the panel's content). v78 is additive over v77: the v77 surface is carried unchanged and v78 adds the `gesture_surface` container kind (a REQ-357 per-node exit-presence marker: the renderer ghosts a vanishing subtree for one exit cycle even with the whole-app presence gate off). v76 is additive over v74: the v74 surface is carried unchanged. v74 added the optional `reading_order` integer on accessibility properties (explicit reading order for assistive-technology traversal). v76 adds `debounce_ms?: integer` to the TextField value object so hosts can coalesce rapid keystrokes into a single action dispatch, and the `keep_alive` container kind that mounts every child while displaying the `selected` slot only — hidden children stay in the tree so the view-state store keeps their state across tab switches (REQ-234).
 - v72 remains in-tree for reference; it is not accepted by the current runtime.
 - The v1-v72 schema files are historical records of development and live in `schemas/ame-view-tree-v72.schema.json` or
   `docs/history/schemas/`. They are not supported input formats, and no automatic migration from them is provided.
@@ -20,6 +20,10 @@ version.
 ## View tree v76 to v77
 
 v77 adds the `animated_visibility` container kind (a unit kind with exactly one child): a per-node marker that opts a vanished branch into the REQ-357 exit-presence ghost path without enabling the whole-app presence gate. No required fields added or removed; no structural moves. `view-tree-v77.json` is the fixture; pre-1.0 consumers must reject unknown kinds.
+
+## View tree v78 to v79
+
+v79 adds the `backdrop_blur` unit kind (a frosted panel marker: exactly one child, `radius` integer in the range 1–128): over the frosted panel, the renderer renders the scene to an offscreen target, downsamples and blurs it with a box filter over a downsampled grid, and draws the blurred image under the panel before its children paint. No required fields added or removed; no structural moves. `view-tree-v79.json` is the fixture; pre-1.0 consumers must reject unknown kinds.
 
 ## View tree v77 to v78
 

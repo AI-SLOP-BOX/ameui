@@ -238,6 +238,10 @@ pub(super) fn lower_containers(
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
+        Widget::BackdropBlur { radius, child } => crate::view::View::backdrop_blur(
+            *radius,
+            lower_widget(child, states, components, component_stack)?,
+        ),
         Widget::Glow { child } => View::Glow {
             child: Box::new(lower_widget(child, states, components, component_stack)?),
         },

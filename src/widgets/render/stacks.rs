@@ -71,6 +71,7 @@ impl WidgetRenderer {
             | ViewKind::HoverAction { .. }
             | ViewKind::SyncScroll { .. }
             | ViewKind::AdaptiveGrid { .. }
+            | ViewKind::BackdropBlur { .. }
             | ViewKind::DragSource { .. }
             | ViewKind::DropTarget { .. }
             | ViewKind::GestureSurface { .. }

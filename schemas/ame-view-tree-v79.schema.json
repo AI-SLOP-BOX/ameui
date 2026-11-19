@@ -1,0 +1,4820 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ame-ui:schema:view-tree:v79",
+  "title": "Ame ViewTree v79",
+  "description": "Language-neutral UI structure. Buttons may contain one presentational child view. Cards may declare optional inner padding and vertical spacing.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "root"
+  ],
+  "properties": {
+    "version": {
+      "const": 79
+    },
+    "root": {
+      "$ref": "#/$defs/node"
+    }
+  },
+  "$defs": {
+    "viewId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "Ephemeral preorder event-routing ID; valid only for this tree instance."
+    },
+    "stableKey": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "integer"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "unsigned"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        }
+      ]
+    },
+    "pathSegment": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "slot"
+            },
+            "value": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "key"
+            },
+            "value": {
+              "$ref": "#/$defs/stableKey"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "branch"
+            },
+            "value": {
+              "enum": [
+                "then",
+                "else"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "easing": {
+      "description": "Timing easing for an explicit animation. Either a built-in curve name or an object carrying spring parameters.",
+      "oneOf": [
+        {
+          "enum": [
+            "linear",
+            "ease_in",
+            "ease_out",
+            "ease_in_out",
+            "ease_in_out_cubic",
+            "ease_out_cubic",
+            "ease_out_back"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "spring"
+          ],
+          "properties": {
+            "spring": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "damping_ratio_milli"
+              ],
+              "properties": {
+                "damping_ratio_milli": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000000
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "spring_physics"
+          ],
+          "properties": {
+            "spring_physics": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "stiffness",
+                "damping",
+                "mass_milli"
+              ],
+              "properties": {
+                "stiffness": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "damping": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "mass_milli": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "nodePath": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "segments"
+      ],
+      "properties": {
+        "segments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/pathSegment"
+          }
+        }
+      }
+    },
+    "viewKind": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "canvas_id"
+          ],
+          "properties": {
+            "type": {
+              "const": "canvas"
+            },
+            "canvas_id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "description": "A layout-backed custom canvas slot; renderer resources and callbacks are owned by the host."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "v_stack"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "h_stack"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "center"
+            }
+          },
+          "description": "Centers children on both axes and expands to the available parent space."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "card"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "card_styled"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "padding": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 256
+                },
+                "spacing": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 256
+                },
+                "hover_color": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$",
+                  "description": "Optional card hover fill color."
+                },
+                "hover_border_color": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$",
+                  "description": "Optional card hover outline color."
+                },
+                "hover_duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000,
+                  "description": "Optional hover transition duration in milliseconds."
+                },
+                "hover_easing": {
+                  "type": "string",
+                  "enum": [
+                    "linear",
+                    "ease_in",
+                    "ease_out",
+                    "ease_in_out",
+                    "ease_in_out_cubic",
+                    "ease_out_cubic",
+                    "ease_out_back"
+                  ],
+                  "description": "Optional hover transition easing."
+                },
+                "hover_elevation": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 64,
+                  "description": "Optional hover shadow elevation in logical pixels; zero disables the shadow."
+                },
+                "hover_strength": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1,
+                  "description": "Optional multiplier for card hover feedback."
+                },
+                "hover_scale": {
+                  "type": "number",
+                  "minimum": 0.8,
+                  "maximum": 1.2,
+                  "description": "Optional whole-card scale at full hover progress."
+                },
+                "background_color": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$",
+                  "description": "Optional card surface fill color."
+                },
+                "border_color": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$",
+                  "description": "Optional card outline color."
+                },
+                "radius": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 256,
+                  "description": "Optional card corner radius in logical pixels."
+                },
+                "border": {
+                  "type": "boolean",
+                  "description": "Whether the card outline is painted."
+                }
+              }
+            }
+          },
+          "description": "A card with optional inner padding and vertical child spacing in logical pixels."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "scroll_view"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "height",
+                "follow_bottom",
+                "scroll_to"
+              ],
+              "properties": {
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4294967295
+                },
+                "follow_bottom": {
+                  "type": "boolean",
+                  "description": "When true, keep following new content while the user's previous position was at the bottom."
+                },
+                "scroll_to": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": -1,
+                  "maximum": 9007199254740991,
+                  "description": "Optional one-shot command. A changed value of -1 scrolls to the current bottom; non-negative values request a logical-pixel offset."
+                },
+                "auto_height": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "When true, size intrinsically up to the parent maximum height and allow vertical scrolling."
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "horizontal_scroll_view"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "width"
+              ],
+              "properties": {
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32768
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "description": "Optional identity used by a SyncScroll group."
+                }
+              }
+            }
+          },
+          "description": "Horizontal scrolling viewport with clipped content and a shared scalar scroll state."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "sync_scroll"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "views",
+                "proportional"
+              ],
+              "properties": {
+                "views": {
+                  "type": "array",
+                  "minItems": 2,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128
+                  }
+                },
+                "proportional": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "description": "Synchronizes the offsets of the named scroll viewports below this node."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "for_each"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "conditional"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "branch"
+              ],
+              "properties": {
+                "branch": {
+                  "enum": [
+                    "then",
+                    "else"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "text"
+            },
+            "value": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "selectable_text"
+            },
+            "value": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "title"
+            },
+            "value": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "caption"
+            },
+            "value": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "progress_bar"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value"
+              ],
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 100
+                }
+              }
+            }
+          },
+          "description": "Non-interactive progress indicator; value is an integer percentage from 0 to 100."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "slider"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "min",
+                "max",
+                "disabled"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                },
+                "disabled": {
+                  "type": "boolean"
+                },
+                "action_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "Controlled floating-point slider with optional action dispatch."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "color_picker"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "color"
+              ],
+              "properties": {
+                "color": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "A hue/saturation/value picker bound to a #RRGGBB String state; drags deliver typed color-change actions."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "date_picker"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "date"
+              ],
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+                },
+                "action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "A month calendar bound to an ISO YYYY-MM-DD String state; day clicks deliver typed date-change actions."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "stepper"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "step",
+                "min",
+                "max",
+                "disabled"
+              ],
+              "properties": {
+                "value": {
+                  "type": "number"
+                },
+                "step": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "min": {
+                  "type": "number"
+                },
+                "max": {
+                  "type": "number"
+                },
+                "disabled": {
+                  "type": "boolean"
+                },
+                "action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "An adjustable numeric field bound to a Float state; +/- buttons deliver clamped stepper-change actions."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "accordion"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "header"
+              ],
+              "properties": {
+                "header": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "expanded": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "description": "A collapsible section; the single body child shows only while the node-scoped expanded state is open."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "pagination"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "page",
+                "total_pages"
+              ],
+              "properties": {
+                "page": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "total_pages": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "A 1-based pager bound to Int page and total states; arrow buttons deliver typed pagination-change actions."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "badge"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "tone": {
+                  "type": "string",
+                  "enum": [
+                    "neutral",
+                    "primary",
+                    "destructive"
+                  ]
+                }
+              }
+            }
+          },
+          "description": "A compact status pill with neutral, primary, or destructive tone."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "timeline"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "playhead",
+                "duration",
+                "height"
+              ],
+              "properties": {
+                "playhead": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "duration": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 32,
+                  "maximum": 4096
+                },
+                "ruler_height": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 16,
+                  "maximum": 96
+                },
+                "header_indent": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2048
+                },
+                "axis": {
+                  "type": "object",
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "Seconds"
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "bpm",
+                        "numerator",
+                        "denominator"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "Beats"
+                        },
+                        "bpm": {
+                          "type": "number",
+                          "minimum": 1
+                        },
+                        "numerator": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 64
+                        },
+                        "denominator": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 64
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type",
+                        "numerator",
+                        "denominator"
+                      ],
+                      "properties": {
+                        "type": {
+                          "const": "BeatsDomain"
+                        },
+                        "numerator": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 64
+                        },
+                        "denominator": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 64
+                        }
+                      }
+                    }
+                  ]
+                },
+                "zoom": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0.1,
+                  "maximum": 20000
+                },
+                "offset": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "markers": {
+                  "type": "array",
+                  "maxItems": 1024,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "time",
+                      "label"
+                    ],
+                    "properties": {
+                      "time": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    }
+                  }
+                },
+                "loop_region": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "selection": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "disabled": {
+                  "type": "boolean"
+                },
+                "action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "A time axis with ruler ticks, a scrubbable playhead, pan/zoom, markers, and optional loop/selection regions."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "select"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "selected",
+                "options",
+                "disabled"
+              ],
+              "properties": {
+                "selected": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "options": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 256,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "label"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1024
+                      }
+                    }
+                  }
+                },
+                "disabled": {
+                  "type": "boolean"
+                },
+                "action_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "Controlled single-selection menu. Option IDs are stable values; labels are presentation text."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "command_palette"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "commands"
+              ],
+              "properties": {
+                "commands": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 1024,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "label"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1024
+                      },
+                      "hint": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      }
+                    }
+                  }
+                },
+                "action_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "placeholder": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                }
+              }
+            }
+          },
+          "description": "Keyboard-first command search: query row over a filtered, ranked command list; choosing a command reports its stable id."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "diff"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "rows"
+              ],
+              "properties": {
+                "rows": {
+                  "type": "array",
+                  "maxItems": 20000,
+                  "items": {
+                    "type": "object",
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "old_number",
+                          "new_number",
+                          "text"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "equal"
+                          },
+                          "old_number": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "new_number": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "new_number",
+                          "line"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "insert"
+                          },
+                          "new_number": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "line": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "text"
+                            ],
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              },
+                              "highlights": {
+                                "type": "array",
+                                "items": {
+                                  "type": "array",
+                                  "prefixItems": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  ],
+                                  "minItems": 2,
+                                  "maxItems": 2
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type",
+                          "old_number",
+                          "line"
+                        ],
+                        "properties": {
+                          "type": {
+                            "const": "delete"
+                          },
+                          "old_number": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "line": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "text"
+                            ],
+                            "properties": {
+                              "text": {
+                                "type": "string"
+                              },
+                              "highlights": {
+                                "type": "array",
+                                "items": {
+                                  "type": "array",
+                                  "prefixItems": [
+                                    {
+                                      "type": "integer",
+                                      "minimum": 0
+                                    },
+                                    {
+                                      "type": "integer",
+                                      "minimum": 1
+                                    }
+                                  ],
+                                  "minItems": 2,
+                                  "maxItems": 2
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "mode": {
+                  "enum": [
+                    "split",
+                    "unified"
+                  ]
+                }
+              }
+            }
+          },
+          "description": "Read-only text diff with resolved rows (equal/insert/delete) and word-level highlight spans; rendered side-by-side or unified."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "font_picker"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "selected"
+              ],
+              "properties": {
+                "selected": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "action_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "Font family picker listing runtime-available families with per-family previews; the family list is runtime-owned and not part of the wire tree."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "gradient_picker"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "angle",
+                "stops"
+              ],
+              "properties": {
+                "angle": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 359
+                },
+                "stops": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 32,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "position",
+                      "color"
+                    ],
+                    "properties": {
+                      "position": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "color": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+                      }
+                    }
+                  }
+                },
+                "action_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "Linear-gradient editor with draggable color stops; edits emit the canonical CSS linear-gradient string."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "curve_editor"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "points"
+              ],
+              "properties": {
+                "points": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 128,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "x",
+                      "y"
+                    ],
+                    "properties": {
+                      "x": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      "y": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  }
+                },
+                "action_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "Curve editor with draggable control points over a smooth spline in a normalized 0..=1 domain; edits emit canonical [[x, y], ...] JSON."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "button"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "label",
+                "tone",
+                "size",
+                "disabled"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "tone": {
+                  "enum": [
+                    "primary",
+                    "secondary",
+                    "destructive"
+                  ]
+                },
+                "action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "description": "Host action name, resolved by the frontend runtime."
+                },
+                "action_value": {
+                  "type": "string",
+                  "description": "Optional string payload emitted with the named button action."
+                },
+                "size": {
+                  "enum": [
+                    "small",
+                    "regular",
+                    "large"
+                  ]
+                },
+                "disabled": {
+                  "type": "boolean"
+                },
+                "selection_group": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "description": "Optional stable identity of a multi-selection group."
+                },
+                "selection_key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024,
+                  "description": "Optional stable key for this selectable button."
+                },
+                "selected": {
+                  "type": "boolean",
+                  "default": false
+                },
+                "tooltip": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512,
+                  "description": "Optional delayed hover tooltip for the button."
+                },
+                "loading": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "When true, show the button spinner and suppress activation while the owner reports an in-flight operation."
+                },
+                "sort_field_binding": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Binding updated when a table header sort button is activated."
+                },
+                "sort_descending_binding": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Optional boolean binding toggled when the same table column is activated again."
+                },
+                "swatch_color": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-Fa-f]{6}$",
+                  "description": "Optional color value for a circular palette swatch button."
+                }
+              }
+            }
+          },
+          "description": "Styled button with an accessible name and optional presentational content child."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "text_field"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "placeholder",
+                "invalid"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "placeholder": {
+                  "type": "string"
+                },
+                "change_action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                },
+                "submit_action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                },
+                "debounce_ms": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 5000
+                },
+                "invalid": {
+                  "type": "boolean",
+                  "default": false,
+                  "description": "Host- or language-controlled validation state; renders the field border with the theme error color."
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "text_area"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "placeholder",
+                "height"
+              ],
+              "properties": {
+                "value": {
+                  "type": "string"
+                },
+                "placeholder": {
+                  "type": "string"
+                },
+                "change_action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                },
+                "submit_action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 48,
+                  "maximum": 4096,
+                  "description": "Preferred visible height in logical pixels."
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "frame"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "width",
+                "height"
+              ],
+              "properties": {
+                "width": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "height": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 4294967295
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "relative_frame"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "height",
+                "min_height",
+                "max_height"
+              ],
+              "properties": {
+                "height": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 4,
+                  "description": "Fraction of the parent content height."
+                },
+                "min_height": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 32768
+                },
+                "max_height": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 32768
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "horizontal_virtual_list"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "width",
+                "height",
+                "item_width",
+                "overscan",
+                "total_count",
+                "start_index",
+                "source_id"
+              ],
+              "properties": {
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32768
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32768
+                },
+                "item_width": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 32768,
+                  "description": "Fixed item width, or null when variable_width is true."
+                },
+                "overscan": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 64
+                },
+                "variable_width": {
+                  "type": "boolean",
+                  "description": "When true, item_width must be null and each row's natural width is measured at mount time."
+                },
+                "total_count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "start_index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "source_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 128
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "width",
+            "min_width",
+            "max_width"
+          ],
+          "properties": {
+            "type": {
+              "const": "relative_width"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "width",
+                "min_width",
+                "max_width"
+              ],
+              "properties": {
+                "width": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 4,
+                  "description": "Fraction of the parent content width."
+                },
+                "min_width": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 32768
+                },
+                "max_width": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 32768
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "padding"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "insets"
+              ],
+              "properties": {
+                "insets": {
+                  "$ref": "#/$defs/edgeInsets"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "svg"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "width",
+                "height",
+                "fit"
+              ],
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "maxLength": 4194304
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096
+                },
+                "fit": {
+                  "type": "string",
+                  "enum": [
+                    "contain",
+                    "cover",
+                    "fill"
+                  ],
+                  "description": "Aspect-ratio behavior inside the fixed logical frame."
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "image"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "source",
+                "width",
+                "height",
+                "fit"
+              ],
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "maxLength": 4194304,
+                  "description": "Base64 data URI using image/png, image/jpeg, or image/webp."
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096
+                },
+                "fit": {
+                  "type": "string",
+                  "enum": [
+                    "contain",
+                    "cover",
+                    "fill"
+                  ],
+                  "description": "Aspect-ratio behavior inside the fixed logical frame."
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "spacer"
+            }
+          },
+          "description": "Expands along the parent stack's main axis to separate neighboring content."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "max_width"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "width"
+              ],
+              "properties": {
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4294967295
+                }
+              }
+            }
+          },
+          "description": "Fills the available width up to a maximum logical-pixel width."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "grow"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "weight"
+              ],
+              "properties": {
+                "weight": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 64
+                }
+              }
+            }
+          },
+          "description": "Weighted flex item. Remaining space is divided in proportion to weight."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "stack"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "axis",
+                "spacing"
+              ],
+              "properties": {
+                "axis": {
+                  "enum": [
+                    "vertical",
+                    "horizontal"
+                  ]
+                },
+                "spacing": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                }
+              }
+            }
+          },
+          "description": "A stack with an explicitly configured gap between children."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "aligned_stack"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "axis",
+                "spacing",
+                "align_items"
+              ],
+              "properties": {
+                "axis": {
+                  "enum": [
+                    "vertical",
+                    "horizontal"
+                  ]
+                },
+                "spacing": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "align_items": {
+                  "enum": [
+                    "start",
+                    "center",
+                    "end",
+                    "stretch",
+                    "baseline"
+                  ]
+                }
+              }
+            }
+          },
+          "description": "A stack with an explicit cross-axis alignment for its children."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "wrap"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "item_spacing",
+                "line_spacing"
+              ],
+              "properties": {
+                "item_spacing": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "line_spacing": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                }
+              }
+            }
+          },
+          "description": "Responsive horizontal flow layout that wraps children into additional rows when the available width is exhausted."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "split_pane"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "axis",
+                "ratio"
+              ],
+              "properties": {
+                "axis": {
+                  "enum": [
+                    "vertical",
+                    "horizontal"
+                  ]
+                },
+                "ratio": {
+                  "type": "number",
+                  "minimum": 0.05,
+                  "maximum": 0.95
+                },
+                "animation": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "duration_ms",
+                    "easing"
+                  ],
+                  "properties": {
+                    "duration_ms": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10000
+                    },
+                    "easing": {
+                      "$ref": "#/$defs/easing"
+                    }
+                  }
+                },
+                "action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "Two-child resizable split pane. Ratio is the first pane fraction; numeric action dispatch reports accepted drag values."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "adaptive_grid"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "min_item_width",
+                "max_columns",
+                "spacing"
+              ],
+              "properties": {
+                "min_item_width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8192
+                },
+                "max_item_width": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 8192
+                },
+                "max_columns": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32
+                },
+                "spacing": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 256
+                }
+              }
+            }
+          },
+          "description": "A grid whose column count adapts to the measured container width while honoring the declared item bounds."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "grid"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "columns",
+                "spacing"
+              ],
+              "properties": {
+                "columns": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16
+                },
+                "spacing": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 256
+                }
+              }
+            }
+          },
+          "description": "Places children in equal fractional columns and automatically sized rows."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "responsive"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "breakpoint"
+              ],
+              "properties": {
+                "breakpoint": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32768
+                },
+                "regular_breakpoint": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 32768
+                },
+                "has_compact": {
+                  "type": "boolean"
+                },
+                "has_regular": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "description": "Selects one retained child branch using the container measured width."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "grid_span"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "column",
+                "row",
+                "columns",
+                "rows"
+              ],
+              "properties": {
+                "column": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 16
+                },
+                "row": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 256
+                },
+                "columns": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16
+                },
+                "rows": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 256
+                }
+              }
+            }
+          },
+          "description": "A single child spanning the requested number of columns and rows, optionally placed at 1-based explicit grid lines."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "virtual_list"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "height",
+                "row_height",
+                "overscan",
+                "total_count",
+                "start_index"
+              ],
+              "properties": {
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 16384
+                },
+                "row_height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096
+                },
+                "overscan": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 64
+                },
+                "total_count": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "start_index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "source_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "variable_height": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Rows measure natural heights; row_height estimates unmeasured rows."
+                }
+              }
+            }
+          },
+          "description": "A fixed-height viewport for stable-keyed rows; only visible rows and the configured overscan are laid out and painted."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "text_sized"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text",
+                "size",
+                "role"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "maxLength": 1048576
+                },
+                "size": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 512
+                },
+                "line_height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 512
+                },
+                "role": {
+                  "enum": [
+                    "body",
+                    "title",
+                    "caption",
+                    "accent"
+                  ]
+                }
+              }
+            }
+          },
+          "description": "Text with a caller-selected logical-pixel font size."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "layout_limits"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "min_width",
+                "max_width",
+                "min_height",
+                "max_height"
+              ],
+              "properties": {
+                "min_width": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "max_width": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "min_height": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "max_height": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 4294967295
+                }
+              }
+            }
+          },
+          "description": "Optional minimum and maximum dimensions in logical pixels."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "checkbox"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "label",
+                "checked",
+                "indeterminate",
+                "disabled"
+              ],
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "checked": {
+                  "type": "boolean"
+                },
+                "indeterminate": {
+                  "type": "boolean"
+                },
+                "action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                },
+                "disabled": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "description": "Controlled checkbox with an optional named change action."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "aligned"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "alignment"
+              ],
+              "properties": {
+                "alignment": {
+                  "enum": [
+                    "start",
+                    "center",
+                    "end",
+                    "stretch"
+                  ]
+                }
+              }
+            }
+          },
+          "description": "Aligns one view on the cross axis of its parent stack."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "asset_image"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "asset_id",
+                "revision",
+                "width",
+                "height",
+                "fit"
+              ],
+              "properties": {
+                "asset_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4096
+                },
+                "fit": {
+                  "type": "string",
+                  "enum": [
+                    "contain",
+                    "cover",
+                    "fill"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "overlay"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "dismiss_action_id"
+              ],
+              "properties": {
+                "dismiss_action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "description": "Two children: the full-size base followed by the centered foreground. Only the foreground receives input. An optional named action runs on backdrop click and Escape."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "drag_source"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "action_id",
+                "payload"
+              ],
+              "properties": {
+                "action_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "payload": {
+                  "type": "string",
+                  "maxLength": 4096
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "drop_target"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "action_id"
+              ],
+              "properties": {
+                "action_id": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "context_menu"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "items"
+              ],
+              "properties": {
+                "items": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 64,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "action_id",
+                      "label",
+                      "disabled"
+                    ],
+                    "properties": {
+                      "action_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "disabled": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "description": "Single-child wrapper that opens a pointer-positioned action menu on secondary click. Menu actions dispatch ActionInvoked with the wrapper node as target."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "selection_item"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "group",
+                "key",
+                "action_id",
+                "selected"
+              ],
+              "properties": {
+                "group": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "action_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "selected": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "markdown"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "spans"
+              ],
+              "properties": {
+                "spans": {
+                  "type": "array",
+                  "maxItems": 2048,
+                  "items": {
+                    "$ref": "#/$defs/textSpan"
+                  }
+                }
+              }
+            }
+          },
+          "description": "Inline Markdown spans with plain, strong, emphasis, code, and link styling."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "z_stack"
+            }
+          },
+          "description": "Layers children in paint order; the first child defines the stack size and later children overlay it."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "positioned"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "top",
+                "right",
+                "bottom",
+                "left"
+              ],
+              "properties": {
+                "top": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 32768
+                },
+                "right": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 32768
+                },
+                "bottom": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 32768
+                },
+                "left": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 32768
+                }
+              },
+              "anyOf": [
+                {
+                  "required": [
+                    "top"
+                  ],
+                  "properties": {
+                    "top": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "right"
+                  ],
+                  "properties": {
+                    "right": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "bottom"
+                  ],
+                  "properties": {
+                    "bottom": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "left"
+                  ],
+                  "properties": {
+                    "left": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "description": "Positions a child against its nearest ZStack using logical-pixel edge offsets."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "cursor"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "pattern": "^[a-zA-Z0-9_-]+$"
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "keep_alive"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "selected"
+              ],
+              "properties": {
+                "selected": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "animated_visibility"
+            }
+          }
+        },
+{
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "backdrop_blur"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "radius"
+              ],
+              "properties": {
+                "radius": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 128
+                }
+              }
+            }
+          }
+        },
+{
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "gesture_surface"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "pinch": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "pan_x": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                },
+                "pan_y": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                }
+              },
+              "description": "Range-based gesture surface; OS gesture deltas feed declared `.ame` Float bindings via accumulators (see `.ame` `GestureSurface`, REQ-397)."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "opacity"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "opacity"
+              ],
+              "properties": {
+                "opacity": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "animation": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "duration_ms",
+                    "easing"
+                  ],
+                  "properties": {
+                    "duration_ms": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10000
+                    },
+                    "easing": {
+                      "$ref": "#/$defs/easing"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "description": "Applies opacity to a child subtree. Optional timing animates target opacity changes."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
+              "const": "scale"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "factor"
+              ],
+              "properties": {
+                "animation": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "duration_ms",
+                    "easing"
+                  ],
+                  "properties": {
+                    "duration_ms": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10000
+                    },
+                    "easing": {
+                      "$ref": "#/$defs/easing"
+                    }
+                  }
+                },
+                "factor": {
+                  "type": "number",
+                  "minimum": 0.01,
+                  "maximum": 100
+                }
+              }
+            }
+          },
+          "description": "Scales a child subtree around its layout center while retaining its layout slot and hit area."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "offset"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "x",
+                "y"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "x": {
+                  "type": "integer"
+                },
+                "y": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "description": "Paint and hit bounds are shifted by (x, y) logical pixels without reflowing siblings."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "material"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "spec"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "spec": {
+                  "type": "object",
+                  "required": [
+                    "kind"
+                  ],
+                  "additionalProperties": true,
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Canonical values: liquid_glass, neumorphic, bloom, mesh_gradient, iridescent, liquid_shape, grain, gradient_border, custom."
+                    },
+                    "blur": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 128.0
+                    },
+                    "refraction": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    },
+                    "tint": {
+                      "type": [
+                        "array",
+                        "null"
+                      ],
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 4,
+                      "maxItems": 4
+                    },
+                    "specular_border": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 100.0
+                    },
+                    "iridescence": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    },
+                    "intensity": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    },
+                    "radius": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1024.0
+                    },
+                    "elevation": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 64.0
+                    },
+                    "light_angle": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 360.0
+                    },
+                    "roughness": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    },
+                    "grain_density": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    },
+                    "border_width": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 128.0
+                    },
+                    "drift": {
+                      "type": "number",
+                      "minimum": 0.0,
+                      "maximum": 1.0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "description": "A panel-like material: liquid glass, neumorphic, bloom, mesh gradient, iridescent, liquid shape, grain or gradient-border treatment."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "pointer_lighting"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "enabled"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Whether the highlight follows the pointer."
+                }
+              }
+            }
+          },
+          "description": "Paints a soft radial highlight under the pointer while hovered."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "shimmer"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "A diagonal highlight band sweeping across the subtree; loading placeholder."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "liquid"
+            },
+            "value": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {}
+            }
+          },
+          "description": "Animated gooey surface: blobs drift and fuse against the panel."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "pendulum"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "frequency_hz",
+                "amplitude_rad",
+                "damping_seconds"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "frequency_hz": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 8.0,
+                  "description": "Drive frequency in hertz."
+                },
+                "amplitude_rad": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 1.5,
+                  "description": "Initial angular amplitude in radians."
+                },
+                "damping_seconds": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 10.0,
+                  "description": "Damping time-constant in seconds."
+                }
+              }
+            }
+          },
+          "description": "Hanging ornament: the subtree swings around its top edge like a pendulum."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "border_tracer"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "speed"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "speed": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 16.0,
+                  "description": "Cycles per second."
+                }
+              }
+            }
+          },
+          "description": "A bright band chases the rounded border clockwise."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "reveal"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "Left-to-right wipe reveal on mount."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "haze"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "amplitude_rad",
+                "frequency_hz"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "amplitude_rad": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 0.5
+                },
+                "frequency_hz": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 8.0
+                }
+              }
+            }
+          },
+          "description": "Heat-haze displacement; sinusoidal skew of the subtree."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "glow"
+            },
+            "value": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {}
+            }
+          },
+          "description": "A pulsing halo around the subtree."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "float"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "amplitude"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "amplitude": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 0.5,
+                  "description": "Depth multiplier of the shadow oscillation."
+                }
+              }
+            }
+          },
+          "description": "Floating hover card with a breathing drop shadow."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "tilt"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "amplitude_rad"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "amplitude_rad": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 0.5
+                }
+              }
+            }
+          },
+          "description": "Card that leans toward the pointer."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "orbit"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "revolutions_per_second"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "revolutions_per_second": {
+                  "type": "number",
+                  "minimum": 0.01,
+                  "maximum": 4.0
+                }
+              }
+            }
+          },
+          "description": "Children revolve around the wrapper center."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "radiate"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "Children deploy outward from the wrapper center on mount."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "typewriter"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "chars_per_second"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "chars_per_second": {
+                  "type": "number",
+                  "minimum": 1.0,
+                  "maximum": 100.0
+                }
+              }
+            }
+          },
+          "description": "Char-by-char reveal with a blinking caret."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "motion_blur"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "spread"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "spread": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 64.0
+                }
+              }
+            }
+          },
+          "description": "Directional ghost: paints the subtree with an offset-trail effect."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "page_curl"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "peel_deg"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "peel_deg": {
+                  "type": "number",
+                  "minimum": 0.0,
+                  "maximum": 80.0,
+                  "description": "Degrees peeled back at rest."
+                }
+              }
+            }
+          },
+          "description": "Paper curl at the top-left corner."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "chain"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "frequency_hz"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "frequency_hz": {
+                  "type": "number",
+                  "minimum": 0.1,
+                  "maximum": 8.0,
+                  "description": "Drive frequency in hertz."
+                }
+              }
+            }
+          },
+          "description": "Children sway in phase like a chain."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "collision"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "frequency_hz"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "frequency_hz": {
+                  "type": "number",
+                  "minimum": 0.05,
+                  "maximum": 8.0,
+                  "description": "Impact frequency in hertz."
+                }
+              }
+            }
+          },
+          "description": "Bounce and squash on impact."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "flocking"
+            },
+            "value": {
+              "type": "object",
+              "required": [],
+              "additionalProperties": false,
+              "properties": {}
+            }
+          },
+          "description": "A flock of small markers orbits a wandering target."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "height_reveal"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "Clip grows the subtree in top-to-bottom."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "minimize"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "Shrinks the subtree into a low dock slot on mount."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "rolling_number"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "value",
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "minimum": -9223372036854775808,
+                  "maximum": 9223372036854775807
+                },
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "Odometer-style rolling integer readout."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "chart_line"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "A line chart that draws itself left to right."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "progress_morph"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "duration_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                }
+              }
+            }
+          },
+          "description": "Auto-progress morphs into a checkmark at 100%."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "hover_action"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "exit_delay_ms"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "enter_action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "description": "Action id fired on pointer enter."
+                },
+                "exit_action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "description": "Action id fired on pointer exit."
+                },
+                "exit_delay_ms": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 10000,
+                  "description": "Delay before the exit action fires."
+                },
+                "hover_group_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "description": "Hovering any member keeps this group entered."
+                }
+              }
+            }
+          },
+          "description": "Fires hover enter/exit actions with an optional group."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "const": "accessible_hit_area"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "action_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "maxLength": 128
+                }
+              }
+            }
+          },
+          "description": "Invisible hit target: contributes no visual material, pure hit and accessibility surface."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "magnify"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "max_scale",
+                "radius"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "max_scale": {
+                  "type": "number",
+                  "minimum": 1.0,
+                  "maximum": 8.0,
+                  "description": "Peak scale at the pointer."
+                },
+                "radius": {
+                  "type": "number",
+                  "minimum": 1.0,
+                  "maximum": 512.0,
+                  "description": "Proximity radius in logical pixels."
+                }
+              }
+            }
+          },
+          "description": "Dock-style magnification: the subtree grows as the pointer approaches its center."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "table_column_track"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "index",
+                "header"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "header": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "description": "Internal: one Table column's width and head/body split."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "text_weighted"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "text",
+                "size",
+                "role",
+                "weight"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "text": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 256
+                },
+                "line_height": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 512
+                },
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "body",
+                    "title",
+                    "caption",
+                    "low",
+                    "accent"
+                  ]
+                },
+                "weight": {
+                  "type": "string",
+                  "enum": [
+                    "regular",
+                    "medium",
+                    "semibold",
+                    "bold"
+                  ]
+                }
+              }
+            }
+          },
+          "description": "Standalone text with independent role and weight control."
+        },
+        {
+          "type": "object",
+          "required": [
+            "type",
+            "value"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "const": "switch"
+            },
+            "value": {
+              "type": "object",
+              "required": [
+                "label",
+                "checked"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "checked": {
+                  "type": "boolean"
+                },
+                "disabled": {
+                  "type": "boolean",
+                  "description": "Render as a disabled toggle."
+                },
+                "action_id": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "description": "Controlled on/off toggle with a pill-shaped track."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "kind",
+            "title"
+          ],
+          "properties": {
+            "type": {
+              "const": "ledger"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "backup",
+                "saved_search"
+              ]
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "description": "A dedicated ledger pane for backup history or saved searches. Painted as a header band with kind-specific caption and title; rows are ordinary composed children laid out below the 34px header."
+        }
+      ],
+      "description": "Enumerator of every Ame ViewTree node kind. v69 covers the complete runtime set, including the 2026-11-14 motion wrappers (Shimmer, Liquid, Haze, Glow, Float, Tilt, Orbit, Radiate, Typewriter), the 2026-11-13 effect wrappers (Pendulum, BorderTracer, Reveal), and the 2026-11-14 motion-blur/page-curl/chain/collision/flocking and animated roll/morph family (RollingNumber, ChartLine, ProgressMorph)."
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "identity",
+        "kind",
+        "children"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/viewId"
+        },
+        "identity": {
+          "$ref": "#/$defs/nodePath"
+        },
+        "kind": {
+          "$ref": "#/$defs/viewKind"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "accessibility": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "role": {
+              "enum": [
+                "group",
+                "heading",
+                "button",
+                "checkbox",
+                "text_field",
+                "text_area",
+                "slider",
+                "image",
+                "status",
+                "select"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            },
+            "live": {
+              "enum": [
+                "off",
+                "polite",
+                "assertive"
+              ]
+            },
+            "reading_order": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "role"
+              ]
+            },
+            {
+              "required": [
+                "name"
+              ]
+            },
+            {
+              "required": [
+                "description"
+              ]
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "properties": {
+                  "type": {
+                    "const": "overlay"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "children": {
+                "minItems": 2,
+                "maxItems": 2
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "properties": {
+                  "type": {
+                    "const": "drag_source"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "children": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "properties": {
+                  "type": {
+                    "const": "drop_target"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "children": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "properties": {
+                  "type": {
+                    "const": "grid_span"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "children": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "properties": {
+                  "type": {
+                    "const": "selection_item"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "children": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "properties": {
+                  "type": {
+                    "const": "z_stack"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "children": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "properties": {
+                  "type": {
+                    "const": "positioned"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "children": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "properties": {
+                  "type": {
+                    "const": "keep_alive"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "children": {
+                "minItems": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "properties": {
+                  "type": {
+                    "const": "animated_visibility"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "children": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        },
+{
+          "if": {
+            "properties": {
+              "kind": {
+                "properties": {
+                  "type": {
+                    "const": "gesture_surface"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "children": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        },
+{
+          "if": {
+            "properties": {
+              "kind": {
+                "properties": {
+                  "type": {
+                    "const": "backdrop_blur"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "children": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "edgeInsets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "top",
+        "right",
+        "bottom",
+        "left"
+      ],
+      "properties": {
+        "top": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "right": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "bottom": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "left": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      }
+    },
+    "textSpan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "style"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 32768
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "plain",
+            "strong",
+            "emphasis",
+            "code",
+            "link"
+          ]
+        },
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2048
+        }
+      }
+    }
+  }
+}

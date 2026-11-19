@@ -111,6 +111,7 @@ exercised by `cargo test --examples`.
 
 ## History & backups
 
+- `backdrop_blur.ame` — BackdropBlurExample
 - `backup_diff_preview.ame` — BackupDiffPreview
 - `backup_history.ame` — BackupHistoryExample
 - `backup_history_runtime.ame` — BackupHistoryRuntime

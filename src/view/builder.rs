@@ -190,6 +190,18 @@ pub(crate) fn build_node(
                 )?],
             )
         }
+        View::BackdropBlur { radius, child } => {
+            let radius = radius.clamp(1, 128);
+            (
+                ViewKind::BackdropBlur { radius },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
         View::GestureSurface {
             pinch,
             pan_x,

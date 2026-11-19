@@ -25,6 +25,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::DragSource { .. } => "DragSource",
         ViewKind::DropTarget { .. } => "DropTarget",
         ViewKind::GestureSurface { .. } => "GestureSurface",
+        ViewKind::BackdropBlur { .. } => "BackdropBlur",
         ViewKind::ContextMenu { .. } => "ContextMenu",
         ViewKind::VStack => "VStack",
         ViewKind::HStack => "HStack",

@@ -60,8 +60,8 @@ for _ in range(4):
         self.assertEqual(
             events,
             [
-                {"type": "ready", "protocol_version": 9, "tree_version": 78},
-                {"type": "tree_seen", "version": 78},
+                {"type": "ready", "protocol_version": 9, "tree_version": 79},
+                {"type": "tree_seen", "version": 79},
                 {"type": "theme_seen", "theme": "dark"},
                 {"type": "binding_seen", "name": "query", "value": "東京"},
                 {"type": "binding_seen", "name": "subtitle", "value": None},

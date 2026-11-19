@@ -244,6 +244,17 @@ impl View {
         Self::gesture_surface(Some(zoom.into()), None, None, child)
     }
 
+    /// Frosted panel marker: the renderer blurs the scene painted behind
+    /// this panel (radius in logical pixels at 1x, `1..=128`) and paints
+    /// the blurred content clipped to this subtree's bounds before children.
+    /// `radius` values outside `1..=128` are clamped at lower time.
+    pub fn backdrop_blur(radius: u32, child: View) -> Self {
+        Self::BackdropBlur {
+            radius,
+            child: Box::new(child),
+        }
+    }
+
     /// Makes a drop target that only accepts the listed payload categories and
     /// shows `preview` while a compatible drag hovers over it. An empty
     /// `accepts` list accepts everything.

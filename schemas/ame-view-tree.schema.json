@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:ame-ui:schema:view-tree:v78",
-  "title": "Ame ViewTree v78",
+  "$id": "urn:ame-ui:schema:view-tree:v79",
+  "title": "Ame ViewTree v79",
   "description": "Language-neutral UI structure. Buttons may contain one presentational child view. Cards may declare optional inner padding and vertical spacing.",
   "type": "object",
   "additionalProperties": false,
@@ -11,7 +11,7 @@
   ],
   "properties": {
     "version": {
-      "const": 78
+      "const": 79
     },
     "root": {
       "$ref": "#/$defs/node"
@@ -3185,6 +3185,33 @@
           ],
           "properties": {
             "type": {
+              "const": "backdrop_blur"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "radius"
+              ],
+              "properties": {
+                "radius": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 128
+                }
+              }
+            }
+          }
+        },
+{
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "value"
+          ],
+          "properties": {
+            "type": {
               "const": "gesture_surface"
             },
             "value": {
@@ -4683,6 +4710,30 @@
                 "properties": {
                   "type": {
                     "const": "gesture_surface"
+                  }
+                },
+                "required": [
+                  "type"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "children": {
+                "minItems": 1,
+                "maxItems": 1
+              }
+            }
+          }
+        },
+{
+          "if": {
+            "properties": {
+              "kind": {
+                "properties": {
+                  "type": {
+                    "const": "backdrop_blur"
                   }
                 },
                 "required": [

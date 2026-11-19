@@ -413,6 +413,44 @@ impl Parser {
                 };
                 continue;
             }
+            if modifier == "backdrop_blur" {
+                // Frosted panel surface for the wrapped subtree. The radius
+                // bounds 1..=128 logical pixels; `.backdrop_blur()` defaults
+                // to 12 (a typical macOS-style frosted panel). Accepts a
+                // bare pixel value (`.backdrop_blur(8)`), an option bag
+                // (`.backdrop_blur(radius: 24)`), or nothing.
+                self.expect_symbol('(')?;
+                let radius = if self.at_symbol(')') {
+                    self.advance();
+                    12
+                } else if matches!(&self.current().kind, TokenKind::Ident(name) if name == "radius")
+                {
+                    let _ = self.take_ident("backdrop blur option")?;
+                    self.expect_symbol(':')?;
+                    let value = self.take_u32("backdrop blur radius")?;
+                    if value == 0 || value > 128 {
+                        return Err(
+                            self.error_here("backdrop blur radius must be in 1..=128 pixels")
+                        );
+                    }
+                    self.expect_symbol(')')?;
+                    value
+                } else {
+                    let value = self.take_u32("backdrop blur radius")?;
+                    if value == 0 || value > 128 {
+                        return Err(
+                            self.error_here("backdrop blur radius must be in 1..=128 pixels")
+                        );
+                    }
+                    self.expect_symbol(')')?;
+                    value
+                };
+                widget = Widget::BackdropBlur {
+                    radius,
+                    child: Box::new(widget),
+                };
+                continue;
+            }
             if modifier == "glow" {
                 self.expect_symbol('(')?;
                 self.expect_symbol(')')?;

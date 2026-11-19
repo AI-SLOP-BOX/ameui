@@ -17,7 +17,7 @@ import math
 import re
 
 
-TREE_VERSION = 78
+TREE_VERSION = 79
 HOST_PROTOCOL_VERSION = 9
 
 
@@ -552,8 +552,8 @@ def validate_tree(tree: Any) -> None:
 
     ids: set[int] = set()
     paths: set[tuple[Any, ...]] = set()
-    containers = {"v_stack", "h_stack", "center", "overlay", "card", "scroll_view", "for_each", "keep_alive", "animated_visibility", "grid", "virtual_list", "z_stack", "gesture_surface"}
-    single_child = {"frame", "aligned", "max_width", "layout_limits", "padding", "grid_span", "context_menu", "positioned", "accordion", "animated_visibility", "gesture_surface"}
+    containers = {"v_stack", "h_stack", "center", "overlay", "card", "scroll_view", "for_each", "keep_alive", "animated_visibility", "grid", "virtual_list", "z_stack", "gesture_surface", "backdrop_blur"}
+    single_child = {"frame", "aligned", "max_width", "layout_limits", "padding", "grid_span", "context_menu", "positioned", "accordion", "animated_visibility", "gesture_surface", "backdrop_blur"}
     leaves = {
         "spacer", "text", "title", "caption", "text_sized", "progress_bar", "slider",
         "svg", "image", "asset_image", "button", "checkbox", "text_field", "text_area",
@@ -581,7 +581,12 @@ def validate_tree(tree: Any) -> None:
 
     def validate_kind_value(kind: str, value: Any, has_value: bool) -> None:
         no_value = {"v_stack", "h_stack", "center", "card", "spacer", "for_each", "z_stack", "animated_visibility", "gesture_surface"}
-        if kind == "gesture_surface":
+        if kind == "backdrop_blur":
+            value = optional_fields(value, {"radius"}, set(), "backdrop_blur value")
+            radius = value["radius"]
+            if type(radius) is not int or radius < 1 or radius > 128:
+                raise ValueError("backdrop_blur radius must be an integer in 1..=128")
+        elif kind == "gesture_surface":
             value = optional_fields(value, set(), {"pinch", "pan_x", "pan_y"}, "gesture_surface value")
             if not any(value.get(edge) is not None for edge in ("pinch", "pan_x", "pan_y")):
                 raise ValueError("gesture_surface requires at least one of pinch, pan_x, pan_y")
@@ -1031,6 +1036,8 @@ def validate_tree(tree: Any) -> None:
             raise ValueError("animated_visibility requires exactly one child")
         if kind == "gesture_surface" and len(children) != 1:
             raise ValueError("gesture_surface requires exactly one child")
+        if kind == "backdrop_blur" and len(children) != 1:
+            raise ValueError("backdrop_blur requires exactly one child")
         if kind == "overlay" and len(children) != 2:
             raise ValueError("overlay requires exactly a base and foreground child")
         if kind == "z_stack" and not children:

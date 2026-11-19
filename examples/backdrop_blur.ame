@@ -1,0 +1,24 @@
+app BackdropBlurExample {
+  window { title: "Ame — Backdrop Blur" size: 680, 420 min_size: 480, 320 }
+  theme dark;
+
+  view {
+    Padding(24) {
+      VStack(spacing: 16) {
+        Title("Backdrop blur")
+        Caption("The frosted panel samples and blurs everything behind it.")
+        HStack(spacing: 12) {
+          Card { Text("Alpha") }
+          Card { Text("Bravo") }
+          Card { Text("Charlie") }
+        }
+        VStack(spacing: 10) {
+          Text("Frosted panel")
+          Caption("backdrop_blur(radius: 12)")
+        }
+        .padding(24)
+        .backdrop_blur(radius: 12)
+      }
+    }
+  }
+}

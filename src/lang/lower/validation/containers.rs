@@ -742,6 +742,23 @@ pub(super) fn validate_containers(
                 collection_types,
             )?;
         }
+        Widget::BackdropBlur { radius, child } => {
+            if !(1..=128).contains(radius) {
+                return Err("BackdropBlur radius must be in 1..=128 pixels".to_owned());
+            }
+            validate_widget(
+                child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
         Widget::Glow { child }
         | Widget::Float { child, .. }
         | Widget::Tilt { child, .. }

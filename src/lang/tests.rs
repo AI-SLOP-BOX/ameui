@@ -7868,3 +7868,73 @@ app LocalText {
         Some(&Value::String("edited".to_owned())),
     );
 }
+
+#[test]
+fn backdrop_blur_modifier_lowers_to_backdrop_blur_view() {
+    // REQ-273: `.backdrop_blur(radius: 12)` attaches a frosted panel marker
+    // to the wrapped subtree; the renderer uses it to downsample and blur
+    // the scene painted behind the subtree before painting the children.
+    let source = r#"
+app BackdropBlurProbe {
+  window { title: "Backdrop probe" size: 320, 240 min_size: 280, 200 }
+  theme dark;
+  action noop {}
+  view {
+    VStack(spacing: 8) {
+      VStack(spacing: 4) {
+        Text("Frosted")
+      }
+      .padding(12)
+      .backdrop_blur(radius: 16)
+    }
+  }
+}
+"#;
+    let runtime = compile("backdrop_blur.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("tree builds");
+    fn find_blur(node: &crate::view::ViewNode) -> Option<crate::view::ViewKind> {
+        if matches!(&node.kind, crate::view::ViewKind::BackdropBlur { .. }) {
+            return Some(node.kind.clone());
+        }
+        node.children.iter().find_map(find_blur)
+    }
+    let kind = find_blur(&tree.root).expect("backdrop blur present");
+    let crate::view::ViewKind::BackdropBlur { radius } = kind else {
+        unreachable!("pattern checked above");
+    };
+    assert_eq!(radius, 16);
+
+    // Default radius when the modifier is called with no arguments.
+    let source_default = r#"
+app BackdropDefaultProbe {
+  window { title: "Backdrop default" size: 320, 240 min_size: 280, 200 }
+  theme dark;
+  action noop {}
+  view {
+    Text("Frosted").backdrop_blur()
+  }
+}
+"#;
+    let runtime_default = compile("backdrop_default.ame", source_default).expect("compiles");
+    let tree_default = runtime_default.view_tree().expect("tree builds");
+    fn find_default_blur(node: &crate::view::ViewNode) -> Option<u32> {
+        if let crate::view::ViewKind::BackdropBlur { radius } = &node.kind {
+            return Some(*radius);
+        }
+        node.children.iter().find_map(find_default_blur)
+    }
+    assert_eq!(find_default_blur(&tree_default.root), Some(12));
+
+    // Out-of-range radius is rejected at lower time.
+    let source_tight = r#"
+app BackdropBoundsProbe {
+  window { title: "Backdrop bounds" size: 320, 240 min_size: 280, 200 }
+  theme dark;
+  action noop {}
+  view {
+    Text("Frosted").backdrop_blur(radius: 200)
+  }
+}
+"#;
+    assert!(compile("backdrop_bounds.ame", source_tight).is_err());
+}

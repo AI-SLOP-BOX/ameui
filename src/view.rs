@@ -98,6 +98,12 @@ pub enum View {
         pan_y: Option<String>,
         child: Box<View>,
     },
+    /// Frosted panel: blurs the scene behind the panel and paints it under
+    /// the children as a clipped image, followed by children unchanged.
+    BackdropBlur {
+        radius: u32,
+        child: Box<View>,
+    },
     ContextMenu {
         items: Vec<ContextMenuItem>,
         child: Box<View>,

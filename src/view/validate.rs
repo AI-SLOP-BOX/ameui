@@ -211,6 +211,7 @@ impl ViewTree {
                 ViewKind::DragSource { .. }
                 | ViewKind::DropTarget { .. }
                 | ViewKind::GestureSurface { .. }
+                | ViewKind::BackdropBlur { .. }
                 | ViewKind::ContextMenu { .. }
                 | ViewKind::SelectionItem { .. } => (true, Some(1)),
                 ViewKind::ForEach | ViewKind::AdaptiveGrid { .. } | ViewKind::KeepAlive { .. } => {
@@ -274,6 +275,7 @@ impl ViewTree {
                     | ViewKind::DragSource { .. }
                     | ViewKind::DropTarget { .. }
                     | ViewKind::GestureSurface { .. }
+                    | ViewKind::BackdropBlur { .. }
                     | ViewKind::ContextMenu { .. }
                     | ViewKind::SelectionItem { .. }
                     | ViewKind::Shimmer { .. }

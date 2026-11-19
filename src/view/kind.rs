@@ -99,6 +99,12 @@ pub enum ViewKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pan_y: Option<String>,
     },
+    /// Frosted panel marker (REQ-273). The renderer captures the scene
+    /// behind the panel to an offscreen target, downsamples and blurs it,
+    /// and draws the blurred image under the panel's children.
+    BackdropBlur {
+        radius: u32,
+    },
     ContextMenu {
         items: Vec<ContextMenuItem>,
     },

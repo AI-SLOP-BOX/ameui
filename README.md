@@ -57,7 +57,7 @@ historical implementation snapshots, not separate product finish lines.
 
 The project direction and versioned cross-language tree contract are recorded
 in [docs/architecture.md](docs/architecture.md). The current JSON Schema is
-[`schemas/ame-view-tree.schema.json`](schemas/ame-view-tree.schema.json) (v78; versioned snapshots live in `schemas/ame-view-tree-v78.schema.json`).
+[`schemas/ame-view-tree.schema.json`](schemas/ame-view-tree.schema.json) (v79; versioned snapshots live in `schemas/ame-view-tree-v79.schema.json`).
 JSON host asset responses use the separately versioned
 [`schemas/ame-host-protocol-v9.schema.json`](schemas/ame-host-protocol-v9.schema.json).
 Ame is intended to support fast iteration and production hardening over the
