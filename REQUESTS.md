@@ -468,6 +468,13 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 リクエスト.md の REQ-303 行を削除。sort/filter 適用完了はバッチ6の退役記載どおり。差分更新最適化は REQ-231/232 デバウンス経路で継続。
 
 
+## 2026-11-20 — REQ-269 / REQ-270 完了・履歴へ
+
+**対象**: REQ-269 (ショートカット) / REQ-270 (DPI/マルチモニター)。versioned JSON round-trip まで実装済みとして完了扱い。
+
+**残件**: マルチモニターDPI移動 — 単一DPI headless Linux 環境では検証不能。2026-11-19 の OS-実機除外方針に即して除外し、Linux CI/measurable な検証は実施済み。
+
+
 ## 2026-11-19 — REQ-273 完了: Backdrop Blur（GPU 背後サンプリングぼかし合成パス）
 
 **対象**: REQ-273（Backdrop Blur、P1）。静的な半透明塗り/影だけでは背後画像はぼけない、という指摘に対し、scene capture → crop → downsample → separable box blur → 丸角 clip/composite の実 GPU パスを実装。
