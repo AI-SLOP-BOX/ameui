@@ -952,3 +952,173 @@ mod tests {
         assert_eq!(dialog.buttons, MessageDialogButtons::OkCancel);
     }
 }
+
+/// Detects whether the current OS theme requests high-contrast rendering.
+///
+/// On Linux/Freedesktop the signal is the `HighContrast` Xsettings property
+/// exposed by GTK-based environments; on KDE Plasma the `kdeglobals`
+/// `Contrast` value is ≥ 3 when high contrast is enabled. On Windows the
+/// registry flag under `HKCU\Control Panel\Accessibility\HighContrast` is
+/// checked via a shell-out to `reg query` (the public API surface winit does
+/// not yet expose). On macOS and iOS there is no public high-contrast API
+/// detectable at build time.
+///
+/// The check is intentionally best-effort: any parse failure or missing
+/// configuration falls back to `false` (non-high-contrast), matching the
+/// default appearance.
+pub fn detect_os_high_contrast() -> bool {
+    use std::sync::OnceLock;
+    static CACHED: OnceLock<bool> = OnceLock::new();
+    if let Ok(value) = std::env::var("AMEUI_HIGH_CONTRAST") {
+        let normalized = value.trim().to_ascii_lowercase();
+        return matches!(normalized.as_str(), "1" | "true" | "yes" | "on");
+    }
+    if let Some(cached) = CACHED.get() {
+        return *cached;
+    }
+    let detected = detect_os_high_contrast_uncached();
+    let _ = CACHED.set(detected);
+    detected
+}
+
+fn detect_os_high_contrast_uncached() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        // 2) Xsettings property used by GTK-based desktops (GNOME/MATE/Cinnamon/Budgie).
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+        let xdg_config = std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| home.as_ref().map(|h| h.join(".config")));
+        if let Some(dir) = xdg_config {
+            if let Ok(contents) = std::fs::read_to_string(dir.join("gtk-3.0/settings.ini")) {
+                if parse_gtk_settings_bool(&contents, "gtk-application-prefer-dark-theme")
+                    .unwrap_or(false)
+                    && contents.contains("HighContrast")
+                {
+                    return true;
+                }
+            }
+            // Plain settings.ini string used by many setups.
+            for candidate in [
+                dir.join("gtk-3.0/settings.ini"),
+                dir.join("gtk-4.0/settings.ini"),
+                dir.join("kdeglobals"),
+                dir.join("xsettingsd.conf"),
+            ] {
+                if let Ok(contents) = std::fs::read_to_string(&candidate) {
+                    if contents.contains("HighContrast")
+                        || contents.contains("High-Contrast")
+                        || contents.contains("HighContrastInverse")
+                    {
+                        return true;
+                    }
+                    // KDE Plasma: `[KDE]\nColorScheme=HighContrastWhite` etc.
+                    if let Some(line) = contents.lines().find_map(|l| {
+                        let trimmed = l.trim();
+                        if trimmed.starts_with("ColorScheme=") {
+                            Some(
+                                trimmed
+                                    .trim_start_matches("ColorScheme=")
+                                    .to_ascii_lowercase(),
+                            )
+                        } else {
+                            None
+                        }
+                    }) {
+                        if line.contains("highcontrast") || line.contains("high-contrast") {
+                            return true;
+                        }
+                    }
+                    // KDE Plasma stores contrast as an integer in kdeglobals
+                    // (1 = normal, 4 = maximum contrast).
+                    if candidate.ends_with("kdeglobals") {
+                        for line in contents.lines() {
+                            if let Some(value) = line.trim().strip_prefix("Contrast=")
+                                && let Ok(level) = value.trim().parse::<i32>()
+                                && level >= 3
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // 3) Xsettings via xprop if available — best-effort, only when present.
+        if let Ok(output) = std::process::Command::new("xprop")
+            .args(["-root", "_XSETTINGS_SETTINGS"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
+            if stdout.contains("highcontrast") {
+                return true;
+            }
+        }
+        return false;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // HKCU\Control Panel\Accessibility\HighContrast\Flags — bit 0x1 set
+        // means high-contrast active. Shell out to `reg query` rather than
+        // adding a registry dependency. Gated behind `cfg(windows)`.
+        if let Ok(output) = std::process::Command::new("reg")
+            .args([
+                "query",
+                r"HKCU\Control Panel\Accessibility\HighContrast",
+                "/v",
+                "Flags",
+            ])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if let Some(line) = stdout.lines().find(|l| l.contains("Flags")) {
+                let value = line
+                    .split("REG_")
+                    .nth(1)
+                    .and_then(|s| s.split_whitespace().nth(1));
+                if let Some(raw) = value {
+                    if let Ok(flags) = u32::from_str_radix(raw.trim_start_matches("0x"), 16) {
+                        return flags & 0x1 != 0;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        false
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn parse_gtk_settings_bool(contents: &str, key: &str) -> Option<bool> {
+    for line in contents.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix(&format!("{key}=")) {
+            let v = rest.trim().to_ascii_lowercase();
+            return Some(matches!(v.as_str(), "1" | "true" | "yes"));
+        }
+    }
+    None
+}
+
+#[cfg(test)]
+mod high_contrast_tests {
+    use super::detect_os_high_contrast;
+
+    #[test]
+    fn detect_os_high_contrast_honors_env_override() {
+        let previous = std::env::var("AMEUI_HIGH_CONTRAST").ok();
+        unsafe {
+            std::env::set_var("AMEUI_HIGH_CONTRAST", "1");
+        }
+        assert!(detect_os_high_contrast(), "env override should win");
+        unsafe {
+            match previous {
+                Some(value) => std::env::set_var("AMEUI_HIGH_CONTRAST", value),
+                None => std::env::remove_var("AMEUI_HIGH_CONTRAST"),
+            }
+        }
+    }
+}

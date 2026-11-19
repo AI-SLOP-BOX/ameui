@@ -271,9 +271,13 @@ impl WidgetRenderer {
     /// Accessibility-driven reduced motion: when set, every explicit `.ame`
     /// animation collapses to its end state immediately and
     /// `has_active_animations` reports false, so hosts can skip redraw-loops.
-    /// Accessibility: High Contrast Mode (Windows/macOS) adaptation. The
+    /// Accessibility: High Contrast Mode adaptation. The
     /// renderer paints a heavier focus ring and thicker borders when set;
-    /// `accessibility { high_contrast: true }` in `.ame` opts in app-wide.
+    /// `accessibility { high_contrast: true }` in `.ame` opts in app-wide,
+    /// and `crate::platform::detect_os_high_contrast()` additionally ORs
+    /// the OS-level high-contrast preference detected via Xsettings
+    /// (Linux/Freedesktop/GTK), `kdeglobals Contrast=` (Plasma) or the
+    /// Windows Accessibility registry flag.
     pub fn set_high_contrast(&mut self, enabled: bool) {
         if self.high_contrast != enabled {
             self.high_contrast = enabled;

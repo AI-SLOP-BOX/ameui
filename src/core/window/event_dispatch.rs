@@ -286,8 +286,10 @@ impl<A: App> AmeApplication<A> {
                     .set_reduced_motion(self.app.accessibility_adaptation().reduced_motion);
                 self.widgets
                     .set_layout_motion_interpolation(self.app.layout_motion_interpolation());
-                self.widgets
-                    .set_high_contrast(self.app.accessibility_adaptation().high_contrast);
+                self.widgets.set_high_contrast(
+                    self.app.accessibility_adaptation().high_contrast
+                        || crate::platform::detect_os_high_contrast(),
+                );
                 if let (Some(surface), Some(engine)) = (&mut self.surface, &mut self.engine) {
                     if let Some(size) = self.pending_surface_size.take()
                         && size.width > 0

@@ -2628,3 +2628,16 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：REQ-055/BiDi click-to-cursor CI green
 
 - ✅ Linux CI green: push `8383b5a`（13:05–13:17 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 663、`rtl_text_field_click_maps_to_expected_logical_bytes` green）。
+
+## 2026-11-19 追加：REQ-274 — OS high-contrast 動的検出 (best-effort, Linux/Windows)
+
+- ✅ **`detect_os_high_contrast()` を `src/platform.rs` に追加**: Xsettings（Linux/Freedesktop/GNOME/GTK）、`kdeglobals` の `Contrast=` ≥ 3（Plasma）、`xprop -root _XSETTINGS_SETTINGS` の fallback、`AMEUI_HIGH_CONTRAST` env override（テスト用）、Windows の `HKCU\Control Panel\Accessibility\HighContrast` フラグ by `reg query`（no new deps, `#[cfg(target_os = "windows")]`）。結果は `OnceLock<bool>` でキャッシュ。macOS/iOS は public API がないため対象外（正直に false を返す）。
+- ✅ **wiring**: `event_dispatch.rs` の `.set_high_contrast(...)` を `adaptation || detect_os_high_contrast()` に変更。`.ame` 側の `accessibility { high_contrast: true }` 宣言を引き続き優先し、OS 検出を OR で合成。
+- ✅ **テスト** `platform::high_contrast_tests::detect_os_high_contrast_honors_env_override`.
+- lib 664 green on Linux remote。
+- 正直なスコープ:
+  - 動的検出は Linux + Windows のみ（macOS は non-public API、検証不可）。
+  - Linux: GNOME/GTK/Plasma 系のみ高コントラスト検出可能。X11 レス Wayland は public シグナルなし（ここも、とりあえず plan）。
+  - Static 検出のみ。runtime の ChangeNotification は負荷なので startup-at-first-frame のみ。
+  - 実機での目視確認は未実施（REQ-105 同様、人の目が必要）。
+- Linux CI 確認予定（push 後ログ）。
