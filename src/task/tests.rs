@@ -418,8 +418,11 @@ fn noncooperative_timeout_is_published_without_waiting_for_the_worker() {
     started_rx.recv_timeout(Duration::from_secs(2)).unwrap();
     assert!(manager.next_deadline().is_some());
 
-    thread::sleep(Duration::from_millis(40));
-    assert!(manager.expire_due(Instant::now()));
+    // Force the expiry deterministically: pass an instant past the deadline
+    // instead of sleeping past a 30ms wall-clock timeout that CI load can
+    // delay past (and the executor discards queued tasks it has marked
+    // TimedOut before the worker ever runs them, dropping started_tx).
+    assert!(manager.expire_due(Instant::now() + Duration::from_secs(3600)));
     assert_eq!(handle.snapshot().status, TaskStatus::TimedOut);
     assert_eq!(handle.take_result(), Some(Err(TaskError::TimedOut)));
     assert_eq!(manager.next_deadline(), None);
@@ -448,8 +451,9 @@ fn timeout_still_finishes_a_task_after_cancellation_was_requested() {
     handle.cancel();
     assert_eq!(handle.snapshot().status, TaskStatus::CancelRequested);
 
-    thread::sleep(Duration::from_millis(40));
-    assert!(manager.expire_due(Instant::now()));
+    // Deterministic forced expiry (see the noncooperative test above): an
+    // instant past the deadline expires it regardless of scheduler delay.
+    assert!(manager.expire_due(Instant::now() + Duration::from_secs(3600)));
     assert_eq!(handle.snapshot().status, TaskStatus::TimedOut);
     assert_eq!(handle.take_result(), Some(Err(TaskError::TimedOut)));
     assert_eq!(manager.next_deadline(), None);
