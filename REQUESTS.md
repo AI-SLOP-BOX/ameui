@@ -2582,3 +2582,19 @@ Linux CI 確認予定（push 後ログ）。
 - ✅ **Tabs validator parity** (`src/lang/lower/validation/pickers.rs`): `host_actions.contains(action)` → `!host_actions.contains && !actions.contains_key` — Select/FontPicker/etc と同じ shape に揃えた。`local_state_drives_tabs_via_a_declared_local_action` pin 有効（前 push `3b903ae`）。
 - ✅ **`visible_text_scroll` を `#[cfg(test)]` 限定化**（`src/widgets/text_helpers.rs`）: BiDi 導入後 `visible_text_scroll_dir` が production 経路で、古い LTR-only helper はテスト用 assert 地点としてのみ残す。`cargo check --tests` green（dead-code warning 消滅）。
 - ✅ Linux CI green: push `9994fba`（09:01–09:05 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK。
+
+## 2026-11-19 追加：REQ-055/CJK — word-wise movement respects script seams; one grapheme per step for Han/Hiragana/Katakana/Hangul
+
+- ✅ **`WordClass` 制御**: `is_word_grapheme` を3クラス（`Separator` / `Cjk` / `Alphabetic`）に置換。`Han|Hiragana|Katakana|Hangul` は `Cjk`、alphanumeric または `_` は `Alphabetic`、それ以外は `Separator`（外部指示そのまま）。
+- ✅ **`previous_word_boundary` / `next_word_boundary` を制御クラス化**:
+  - Separator を1つずつスキップ（phase 1）
+  - 左/右の grapheme が `Cjk` なら **1 grapheme だけ** 動く（phase 2）
+  - `Alphabetic` なら run を消尽（終端 / Cjk 先頭 / Separator まで）
+  - ASCII run の端から CJK への切り上げ・折返しも同じ logic。
+- ✅ テスト2本（Live pin）: `word_wise_movement_stops_at_script_seams_and_steps_one_cjk_grapheme`（`"abc漢字abc"` が `abc` → `漢` → `abc漢字abc` を境界とすること）、`word_wise_movement_keeps_hangul_as_single_graphemes`（`가나다abc` の boundaries 3,6,9,12）。
+- lib 662 green on Linux remote。
+- 正直なスコープ:
+  - CJK を1字ずつに制限したわけではない — スクリプト seams で止める挙動に変えただけで、(Han)+(Hiragana) が混ざる "漢字かな" は **Cjk クラス同一扱い**（Hangul syllable も同じ）。字母単位制限は残している。
+  - `bidi.rs::visual_word_move` も `is_word_grapheme` を経由 — この改善は RTL テキストの word motion にも自動的に反映される。
+  - unicode-segmentation の `unicode_words()` との整合は取っていない（現行文字クラスは正規 UAX#29 ではなく AmeUI 独自ポリシー）。
+- Linux CI 確認予定（push 後ログ）。

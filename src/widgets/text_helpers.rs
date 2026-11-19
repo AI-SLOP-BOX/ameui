@@ -1,4 +1,5 @@
 use super::*;
+use unicode_script::{Script, UnicodeScript};
 use unicode_segmentation::UnicodeSegmentation;
 
 pub(super) fn line_end_boundary(value: &str, index: usize) -> usize {
@@ -85,20 +86,77 @@ pub(super) fn next_boundary(value: &str, index: usize) -> usize {
         .map_or(value.len(), |grapheme| index + grapheme.len())
 }
 
+/// Word-movement class for one grapheme:
+/// - `Separator` — anything that delimits a word (whitespace, punctuation, control codes);
+/// - `Cjk` — every Han/Hiragana/Katakana/Hangul codepoint (each is its own word unit;
+///   these scripts do not use whitespace for separation, so pinning one grapheme per
+///   step is the correct Japanese/Chinese/Korean editing behavior);
+/// - `Alphabetic` — letters, digits and `_` (these form maximal runs).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WordClass {
+    Separator,
+    Cjk,
+    Alphabetic,
+}
+
+fn classify_grapheme(grapheme: &str) -> WordClass {
+    if grapheme.is_empty() {
+        return WordClass::Separator;
+    }
+    let mut all_cjk = true;
+    let mut all_letterish = true;
+    for character in grapheme.chars() {
+        if matches!(
+            character.script(),
+            Script::Han | Script::Hiragana | Script::Katakana | Script::Hangul
+        ) {
+            all_letterish = false;
+        } else if character.is_alphanumeric() || character == '_' {
+            all_cjk = false;
+        } else {
+            return WordClass::Separator;
+        }
+    }
+    if all_cjk {
+        WordClass::Cjk
+    } else if all_letterish {
+        WordClass::Alphabetic
+    } else {
+        WordClass::Separator
+    }
+}
+
+pub(super) fn is_word_grapheme(grapheme: &str) -> bool {
+    matches!(
+        classify_grapheme(grapheme),
+        WordClass::Cjk | WordClass::Alphabetic
+    )
+}
+
 pub(super) fn previous_word_boundary(value: &str, index: usize) -> usize {
     let mut cursor = clamp_boundary(value, index);
+    // Phase 1: skip separators backwards.
     while cursor > 0 {
         let previous = previous_boundary(value, cursor);
-        let grapheme = &value[previous..cursor];
-        if grapheme.chars().all(char::is_whitespace) || !is_word_grapheme(grapheme) {
+        if classify_grapheme(&value[previous..cursor]) == WordClass::Separator {
             cursor = previous;
         } else {
             break;
         }
     }
+    if cursor == 0 {
+        return 0;
+    }
+    let previous = previous_boundary(value, cursor);
+    // Phase 2: if the grapheme to the left is CJK, move one unit only;
+    // otherwise consume the whole alphabetic run. Termination at the start
+    // of an Alphabetic run is caught by the `cursor == 0` case above.
+    if classify_grapheme(&value[previous..cursor]) == WordClass::Cjk {
+        return previous;
+    }
     while cursor > 0 {
         let previous = previous_boundary(value, cursor);
-        if is_word_grapheme(&value[previous..cursor]) {
+        if classify_grapheme(&value[previous..cursor]) == WordClass::Alphabetic {
             cursor = previous;
         } else {
             break;
@@ -109,29 +167,33 @@ pub(super) fn previous_word_boundary(value: &str, index: usize) -> usize {
 
 pub(super) fn next_word_boundary(value: &str, index: usize) -> usize {
     let mut cursor = clamp_boundary(value, index);
+    // Phase 1: skip separators forwards.
     while cursor < value.len() {
         let next = next_boundary(value, cursor);
-        if is_word_grapheme(&value[cursor..next]) {
+        if classify_grapheme(&value[cursor..next]) == WordClass::Separator {
             cursor = next;
         } else {
             break;
         }
     }
+    if cursor >= value.len() {
+        return value.len();
+    }
+    let next = next_boundary(value, cursor);
+    // Phase 2: CJK atoms are single graphemes; alphabetic runs consume
+    // until a non-alphabetic boundary (script seam or separator).
+    if classify_grapheme(&value[cursor..next]) == WordClass::Cjk {
+        return next;
+    }
     while cursor < value.len() {
         let next = next_boundary(value, cursor);
-        if !is_word_grapheme(&value[cursor..next]) {
+        if classify_grapheme(&value[cursor..next]) == WordClass::Alphabetic {
             cursor = next;
         } else {
             break;
         }
     }
     cursor
-}
-
-pub(super) fn is_word_grapheme(grapheme: &str) -> bool {
-    grapheme
-        .chars()
-        .any(|character| character.is_alphanumeric() || character == '_')
 }
 
 pub(super) fn compose_preedit(value: &str, editor: &TextEditorState) -> (String, usize) {

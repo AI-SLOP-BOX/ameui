@@ -7042,3 +7042,68 @@ fn mixed_bidi_multiline_word_wise_movement_crosses_wrap_boundary() {
         "word-wise visual movement must never revisit a boundary: {visited:?}"
     );
 }
+
+#[test]
+fn word_wise_movement_stops_at_script_seams_and_steps_one_cjk_grapheme() {
+    // REQ-055/CJK: word movement honours script-family seams. The previous
+    // behavior treated the entire Han/Kana/alphanumeric run as one word,
+    // stepping across both O'Isg and code points. Correct behaviour:
+    //   - ASCII runs step as one word;
+    //   - Han/Hiragana/Katakana/Hangul step one grapheme at a time;
+    //   - seams between any two of {Latin, CJK, separators} are boundaries.
+    let value = "abc漢字abc";
+    assert_eq!(
+        super::text_helpers::next_word_boundary(value, 0),
+        "abc".len()
+    );
+    assert_eq!(
+        super::text_helpers::next_word_boundary(value, "abc".len()),
+        "abc漢".len(),
+        "from end of ASCII run, next stop is the first Han grapheme",
+    );
+    assert_eq!(
+        super::text_helpers::next_word_boundary(value, "abc漢".len()),
+        "abc漢字".len(),
+    );
+    assert_eq!(
+        super::text_helpers::next_word_boundary(value, "abc漢字".len()),
+        value.len(),
+        "after the Han run the trailing ASCII run is one word"
+    );
+    // Backwards walks mirror forwards.
+    assert_eq!(
+        super::text_helpers::previous_word_boundary(value, value.len()),
+        "abc漢字".len()
+    );
+    assert_eq!(
+        super::text_helpers::previous_word_boundary(value, "abc漢字".len()),
+        "abc漢".len(),
+    );
+    assert_eq!(
+        super::text_helpers::previous_word_boundary(value, "abc漢".len()),
+        "abc".len(),
+    );
+    assert_eq!(
+        super::text_helpers::previous_word_boundary(value, "abc".len()),
+        0
+    );
+}
+
+#[test]
+fn word_wise_movement_keeps_hangul_as_single_graphemes() {
+    // Hangul syllables are background-class; word movement should step
+    // one syllable rather than jump over a run (each syllable is productive).
+    let value = "가나다abc";
+    let mut cursor = 0usize;
+    let mut steps = Vec::new();
+    for _ in 0..4 {
+        cursor = super::text_helpers::next_word_boundary(value, cursor);
+        steps.push(cursor);
+    }
+    assert_eq!(steps.len(), 4);
+    assert_eq!(steps.last().copied(), Some(value.len()));
+    // 가(3) + 나(3) + 다(3) → boundaries at 3, 6, 9, then +3 more (a, b, c are one ASCII run) → 9 + 3 = 12
+    assert_eq!(steps[0], "가".len());
+    assert_eq!(steps[1], "가나".len());
+    assert_eq!(steps[2], "가나다".len());
+}
