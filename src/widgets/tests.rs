@@ -6011,6 +6011,33 @@ fn overlay_tall_modal_bounds_stay_inside_viewport() {
     );
 }
 #[test]
+fn selection_rows_announce_as_list_items_with_selected_state() {
+    let tree = View::VStack(vec![View::selection_item(
+        View::Text("row content".to_owned()),
+        "layers",
+        "row-1",
+        "select_layer",
+        true,
+    )])
+    .build()
+    .expect("rows build")
+    .tree;
+    let renderer = WidgetRenderer::new();
+    let update = renderer.accessibility_tree_update(&tree, "Rows", &Default::default());
+    let node = update
+        .nodes
+        .iter()
+        .find(|(_, node)| node.role() == accesskit::Role::ListItem)
+        .map(|(_, node)| node.clone())
+        .expect("selection row maps to ListItem role");
+    assert_eq!(node.label(), Some("row-1"));
+    assert!(
+        node.is_selected().unwrap_or(false),
+        "selected row reports selected in the accessibility tree"
+    );
+}
+
+#[test]
 fn declared_reading_order_reorders_accessibility_siblings() {
     let unordered_a = crate::view::View::Caption("Charlie".to_owned());
     let alpha = crate::view::View::accessible(

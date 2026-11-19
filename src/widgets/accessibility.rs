@@ -210,6 +210,7 @@ pub(super) fn append_accessibility_nodes(
             ViewKind::Slider { .. } | ViewKind::Stepper { .. } => Role::Slider,
             ViewKind::ColorPicker { .. } => Role::Slider,
             ViewKind::Select { .. } => Role::ComboBox,
+            ViewKind::SelectionItem { .. } => Role::ListItem,
             ViewKind::ProgressBar { .. } => Role::ProgressIndicator,
             ViewKind::Svg { .. } | ViewKind::Image { .. } | ViewKind::AssetImage { .. } => {
                 Role::Image
