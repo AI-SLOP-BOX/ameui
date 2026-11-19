@@ -40,6 +40,24 @@ impl LayoutMotionTween {
     }
 }
 
+/// Local copy of the layout bounds tuple so we can take either the frame-previous
+/// bounds or the vanished stash (both are different sources with the same shape).
+#[derive(Clone, Copy)]
+struct CopyBounds([f32; 4]);
+impl CopyBounds {
+    fn new(v: [f32; 4]) -> Self {
+        Self(v)
+    }
+    fn into_inner(self) -> [f32; 4] {
+        self.0
+    }
+}
+impl From<[f32; 4]> for CopyBounds {
+    fn from(v: [f32; 4]) -> Self {
+        Self(v)
+    }
+}
+
 impl WidgetRenderer {
     pub(super) fn collect_layout_bounds(
         &mut self,
@@ -102,9 +120,24 @@ impl WidgetRenderer {
         let now = self.animation_now();
         if !self.reduced_motion && self.layout_motion_enabled {
             for (identity, rect) in &current {
-                let Some(previous) = self.previous_layout_bounds.get(identity) else {
+                // A row remounting after virtual-list windowing (or any other
+                // vanish/reinsert cycle) has no entry in `previous_layout_bounds`,
+                // but the vanished stash holds the bounds it had when it left.
+                // Treat those as the comparison base so the row gets a motion
+                // tween instead of snapping to its laid-out position.
+                let previous = if let Some(bounds) = self.previous_layout_bounds.get(identity) {
+                    CopyBounds::new(*bounds)
+                } else if let Some((vanished_bounds, _, _)) =
+                    self.vanished_motion_tweens.get(identity)
+                {
+                    CopyBounds::new(*vanished_bounds)
+                } else {
                     continue;
                 };
+                // Consume the vanished stash entry so it doesn't double-count
+                // on subsequent reinserts.
+                self.vanished_motion_tweens.remove(&identity);
+                let previous = previous.into_inner();
                 let dx = previous[0] - rect[0];
                 let dy = previous[1] - rect[1];
                 if dx.abs() > MIN_DELTA_PX || dy.abs() > MIN_DELTA_PX {
@@ -137,8 +170,36 @@ impl WidgetRenderer {
                 }
             }
         }
-        self.layout_motion_tweens
-            .retain(|identity, _| current.contains_key(identity));
+        // Stash transient tweens instead of dropping them so virtual-list
+        // row that exit and re-enter the window keep their velocity. Entries
+        // older than the grace horizon are evicted; re-insertion re-arms a
+        // resumed tween from the vanished position with residual decay.
+        if !self.layout_motion_tweens.is_empty() {
+            let mut kept = Vec::with_capacity(self.layout_motion_tweens.len());
+            let mut vanished = Vec::new();
+            for (identity, tween) in std::mem::take(&mut self.layout_motion_tweens) {
+                if current.contains_key(&identity) {
+                    kept.push((identity, tween));
+                } else {
+                    vanished.push((identity, tween));
+                }
+            }
+            self.layout_motion_tweens.extend(kept);
+            for (identity, tween) in vanished {
+                let vanished_bounds = self
+                    .previous_layout_bounds
+                    .get(&identity)
+                    .copied()
+                    .unwrap_or([0.0; 4]);
+                let recency_key = std::time::Instant::now();
+                self.vanished_motion_tweens
+                    .insert(identity.clone(), (vanished_bounds, tween, recency_key));
+            }
+            self.vanished_motion_tweens
+                .retain(|_, (_, _, vanished_at)| {
+                    vanished_at.elapsed() < std::time::Duration::from_millis(1_600)
+                });
+        }
         self.previous_layout_bounds = current;
         Ok(())
     }

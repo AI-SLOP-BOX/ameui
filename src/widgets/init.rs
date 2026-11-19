@@ -121,6 +121,7 @@ impl Default for WidgetRenderer {
             notification_tone_filter: 0b1111,
             notification_ack_all_bounds: None,
             layout_motion_tweens: HashMap::new(),
+            vanished_motion_tweens: HashMap::new(),
             previous_layout_bounds: HashMap::new(),
             layout_motion_enabled: false,
             drag_source_bounds: Vec::new(),

@@ -871,6 +871,18 @@ pub struct WidgetRenderer {
     scale_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
     frame_tweens: HashMap<crate::view::NodePath, FrameTween>,
     layout_motion_tweens: HashMap<crate::view::NodePath, layout_motion::LayoutMotionTween>,
+    /// Layout tweens for nodes that left the current tree mid-animation,
+    /// retained with a grace horizon so a windowed virtual list can re-insert
+    /// the same stable row and keep its velocity instead of restarting from
+    /// rest (REQ-358 residual, depends on REQ-356 spring motion).
+    vanished_motion_tweens: HashMap<
+        crate::view::NodePath,
+        (
+            [f32; 4],
+            layout_motion::LayoutMotionTween,
+            std::time::Instant,
+        ),
+    >,
     previous_layout_bounds: HashMap<crate::view::NodePath, [f32; 4]>,
     layout_motion_enabled: bool,
     drag_source_bounds: Vec<DragSourceBounds>,

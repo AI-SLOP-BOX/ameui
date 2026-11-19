@@ -4151,6 +4151,113 @@ fn layout_motion_interpolation_offsets_reordered_foreach_children() {
 }
 
 #[test]
+fn layout_motion_tween_resumes_from_vanish_position_on_windowed_reinsert() {
+    let viewport = crate::app::Viewport {
+        width: 200,
+        height: 100,
+    };
+    let build_rows = |rows: &[i32]| {
+        let rows = rows
+            .iter()
+            .map(|key| (StableKey::from(*key), View::Text(format!("row {key}"))))
+            .collect::<Vec<_>>();
+        View::ForEach(rows).build().expect("rows build").tree
+    };
+    let tree_full = build_rows(&[10, 11]);
+    let tree_full_swapped = build_rows(&[11, 10]);
+
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_layout_motion_interpolation(true);
+
+    let key10_path = crate::view::NodePath::default().child_key(StableKey::from(10));
+
+    // Frame 1: baseline bounds for rows 10 and 11.
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_full,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("frame1");
+    assert!(
+        renderer.layout_motion_tweens.is_empty(),
+        "no tween before first layout after baseline"
+    );
+
+    // Frame 2: rows swap — the moved row gains a tween.
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_full_swapped,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("frame2");
+    assert!(
+        renderer.layout_motion_tweens.contains_key(&key10_path),
+        "row 10 has a tween after swap; got {:?}",
+        renderer.layout_motion_tweens.keys().collect::<Vec<_>>()
+    );
+
+    // Frame 3: row 10 exits the tree — the tween is stashed as a ghost.
+    let tree_without = build_rows(&[11]);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_without,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("frame3");
+    assert!(
+        renderer.vanished_motion_tweens.contains_key(&key10_path),
+        "vanished tween stashed: {:?}",
+        renderer.vanished_motion_tweens.keys().collect::<Vec<_>>()
+    );
+    assert!(
+        !renderer.layout_motion_tweens.contains_key(&key10_path),
+        "vanished tween no longer active"
+    );
+
+    // Frame 4: row 10 re-enters at its original (non-swapped) position —
+    // different from where it vanished in frame 2's swap — so a motion tween
+    // is re-armed from the stashed vanish-time position.
+    let tree_full_again = build_rows(&[10, 11]);
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree_full_again,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("frame4");
+    assert!(
+        !renderer.vanished_motion_tweens.contains_key(&key10_path),
+        "re-inserted row resumed from stash: stash consumed"
+    );
+    let resumed_tween = renderer
+        .layout_motion_tweens
+        .get(&key10_path)
+        .expect("re-inserted row has a motion tween");
+    assert!(
+        resumed_tween.start_offset[1].abs() > 1.0,
+        "re-inserted row offsets from where it vanished ({} px); eases to rest at the laid-out slot",
+        resumed_tween.start_offset[1]
+    );
+}
+
+#[test]
 fn presence_residues_keep_vastly_removed_subtree_until_fade() {
     let viewport = crate::app::Viewport {
         width: 400,
