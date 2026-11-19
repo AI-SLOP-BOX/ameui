@@ -939,11 +939,10 @@ pub struct WidgetRenderer {
     focused_drag_source: Option<crate::view::NodePath>,
     /// Identity of the focused Pagination row (←/→ steps the page), if any.
     focused_pagination: Option<crate::view::NodePath>,
-    pressed_button: Option<crate::view::NodePath>,
+    press: crate::press_machine::PressState,
     active_slider: Option<crate::view::NodePath>,
     slider_drag_origin: Option<(crate::view::NodePath, f32)>,
     active_color_picker: Option<(crate::view::NodePath, ColorPickerRegion)>,
-    keyboard_pressed_button: Option<crate::view::NodePath>,
     layout_nodes: HashMap<ViewId, taffy::NodeId>,
     retained_layout_nodes: HashMap<crate::view::NodePath, (taffy::NodeId, u64)>,
     /// Bumped once per full create walk so stale retained nodes can be

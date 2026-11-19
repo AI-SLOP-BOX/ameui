@@ -263,7 +263,7 @@ impl WidgetRenderer {
                 changed = true;
             }
         }
-        if let Some(path) = self.pressed_button.as_ref()
+        if let Some(path) = self.press.pointer_target()
             && let Some(index) = self.button_hit_index.by_identity.get(path)
             && let Some(bounds) = self.button_bounds.get(*index)
         {

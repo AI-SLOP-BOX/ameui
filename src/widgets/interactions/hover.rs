@@ -259,7 +259,7 @@ impl WidgetRenderer {
         for (identity, hovered) in button_hover_changes {
             self.retarget_button_hover(&identity, if hovered { 1.0 } else { 0.0 });
         }
-        if let Some(path) = self.pressed_button.as_ref() {
+        if let Some(path) = self.press.pointer_target() {
             for bounds in &self.button_bounds {
                 if &bounds.identity == path {
                     let pressed = !bounds.disabled && contains(bounds, x, y);
@@ -448,7 +448,10 @@ impl WidgetRenderer {
             .rev()
             .find(|bounds| !bounds.disabled && contains(bounds, x, y))?;
         bounds.pressed.set(true);
-        self.pressed_button = Some(bounds.identity.clone());
+        let _ = crate::press_machine::step(
+            &mut self.press,
+            crate::press_machine::PressEvent::PointerDown(bounds.identity.clone()),
+        );
         Some(bounds.id)
     }
 
@@ -492,20 +495,25 @@ impl WidgetRenderer {
 
     /// Ends the current pointer press; only returns a button if released inside it.
     pub fn end_button_press(&mut self, x: f64, y: f64) -> Option<ViewId> {
-        let path = self.pressed_button.take()?;
+        let path = self.press.pointer_target().cloned()?;
         let bounds = self
             .button_bounds
             .iter()
             .find(|bounds| bounds.identity == path)?;
-        let activate = !bounds.disabled && contains(bounds, x, y);
+        let inside = !bounds.disabled && contains(bounds, x, y);
+        let _ = crate::press_machine::step(
+            &mut self.press,
+            crate::press_machine::PressEvent::PointerUp(inside.then_some(path.clone())),
+        );
         bounds.pressed.set(false);
-        activate.then_some(bounds.id)
+        inside.then_some(bounds.id)
     }
 
     pub fn cancel_button_press(&mut self) -> bool {
-        let Some(path) = self.pressed_button.take() else {
+        let Some(path) = self.press.pointer_target().cloned() else {
             return false;
         };
+        let _ = crate::press_machine::step(&mut self.press, crate::press_machine::PressEvent::PointerCancel);
         if let Some(bounds) = self
             .button_bounds
             .iter()
@@ -529,15 +537,19 @@ impl WidgetRenderer {
             return false;
         };
         bounds.pressed.set(true);
-        self.keyboard_pressed_button = Some(path.clone());
+        let _ = crate::press_machine::step(
+            &mut self.press,
+            crate::press_machine::PressEvent::KeyboardDown(bounds.identity.clone()),
+        );
         true
     }
 
     /// Clears the pressed appearance when the activating key is released.
     pub fn release_focused_button(&mut self) -> bool {
-        let Some(path) = self.keyboard_pressed_button.take() else {
+        let Some(path) = self.press.keyboard_target().cloned() else {
             return false;
         };
+        let _ = crate::press_machine::step(&mut self.press, crate::press_machine::PressEvent::KeyboardUp);
         if let Some(bounds) = self
             .button_bounds
             .iter()
