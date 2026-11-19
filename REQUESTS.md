@@ -497,6 +497,15 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 **検証**: Linux CI green（spring ユニット 14 / split_pane flick pin / reduced motion / `amec check`/`measure` 共に OK）。受け入れ条件のうち headless 節は完遂。一般 View（SplitPane 以外）の declarative drag-follow → settle 統合は未実装（残件メモあり）。
 
 
+## 2026-11-19 — AI-SLOP-Family 2026-10-25 AmeUI 指摘（A-1..A-12）完了
+
+**対象**: 2026-11-04 にAmeUI ルートへ再移行した A-1..A-12 全件。
+
+**検証**: Linux CI green、`cargo test --test measurement` green、`cargo check --all-targets` warning 0。文書: `docs/roadmap-status.md` / `docs/layout.md` / `scripts/check_examples.sh`。
+
+**残件**: なし（横断事項「Partial は ✅ と書かない」は運用として継続）。
+
+
 ## 2026-11-15 追加：A-10 residual pass + REQ-269 shortcut preferences + NotificationCenter row pill keyboard access
 
 - ✅ REQ-269 (`ユーザー設定可能なショートカットの残件` residual): the missing round-trip test now

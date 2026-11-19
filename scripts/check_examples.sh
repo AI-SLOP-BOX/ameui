@@ -78,6 +78,25 @@ if [ "$measure_failed" -ne 0 ]; then
 fi
 echo "All stand-alone examples pass amec measure"
 
+# A-12: guard against doc references to schema files that no longer exist.
+# Docs that pin a `vNN.schema.json` version name must keep pointing at the real
+# file; CI fails if a doc drifts from the implementation.
+echo "Checking doc references to versioned schema files"
+doc_bad=0
+for doc in docs/*.md README.md kotlin/README.md; do
+    [ -f "$doc" ] || continue
+    for ref in $(grep -oE 'ame-view-tree-v[0-9]+\.schema\.json' "$doc" | sort -u); do
+        if [ ! -f "schemas/$ref" ] && [ ! -f "docs/history/schemas/$ref" ]; then
+            echo "  stale schema reference in $doc: $ref" >&2
+            doc_bad=$((doc_bad + 1))
+        fi
+    done
+done
+if [ "$doc_bad" -ne 0 ]; then
+    echo "$doc_bad doc schema reference(s) point at missing files" >&2
+    exit 1
+fi
+
 # Rust examples are not referenced by lib tests, so they can silently break
 # unless this script builds them too.
 cargo check --locked --examples >/dev/null 2>&1 || { echo "cargo check --examples failed"; exit 1; }

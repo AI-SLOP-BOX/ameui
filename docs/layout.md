@@ -81,3 +81,21 @@ HStack(spacing: 0) {
 Use `View::navigation_item` or `View::navigation_item_compact`:
 - Full-width clickable hit area without unwanted button fills or outlines.
 - Selected state paints a subtle surface hover fill and a 3px accent rail at the leading edge.
+
+---
+
+## 10. Implementation Order (internal note)
+
+`src/layout.rs` is intentionally small: it is the Taffy-backed boundary, not the
+behavior catalog. The frontend (`src/lang.rs` + `src/lang/`) owns surface syntax
+semantics; the renderer (`src/widgets/`) owns paint and hit targets; `src/layout.rs`
+owns only the layout tree construction and result read-out from Taffy.
+
+Order of remaining layout work, in priority:
+
+1. **text wrap/size correctness** (TextArea intrinsic height completeness — see
+   REQ-019), 2. **incremental layout / dirty tracking** (shared with REQ-231's
+   incremental re-lowering), 3. **variable-height virtual lists** (excluding
+   from 1.0 scope; tracked in roadmap-status), 4. **RTL BiDi mirroring**
+   (tracked separately). This ordering is authoritative for layout feature work;
+   anything outside it is post-1.0.
