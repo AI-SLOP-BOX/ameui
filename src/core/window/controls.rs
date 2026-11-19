@@ -283,7 +283,7 @@ impl<A: App> AmeApplication<A> {
             }
         } else {
             self.resize_redraw_due = Some(next_frame);
-            event_loop.set_control_flow(ControlFlow::WaitUntil(next_frame));
+            set_wait_until(event_loop, next_frame);
         }
     }
 }

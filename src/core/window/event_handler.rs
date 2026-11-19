@@ -131,7 +131,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     window.request_redraw();
                 }
             } else {
-                event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
+                set_wait_until(event_loop, deadline);
             }
         } else {
             event_loop.set_control_flow(ControlFlow::Wait);
@@ -202,6 +202,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         self.app.on_event(&AmeEvent::AppSuspended);
     }
 
+    #[cfg_attr(target_arch = "wasm32", allow(unused))]
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: RuntimeEvent) {
         self.canvas_only_redraw = false;
         match event {

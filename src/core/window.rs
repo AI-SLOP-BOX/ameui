@@ -31,6 +31,22 @@ use crate::state::{StateContext, ViewStateStore};
 use crate::view::{ActionRegistry, PressEvent};
 use crate::widgets::WidgetRenderer;
 
+/// Sets the event loop to wait until `deadline` (a native `std::time::Instant`).
+/// On wasm, winit's `ControlFlow::WaitUntil` expects a `web_time::Instant`,
+/// which shares the monotonic clock with `std::time::Instant` only via a
+/// remaining-duration conversion.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn set_wait_until(event_loop: &ActiveEventLoop, deadline: Instant) {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    event_loop.set_control_flow(ControlFlow::WaitUntil(web_time::Instant::now() + remaining));
+}
+
+/// Native counterpart of [`set_wait_until`].
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn set_wait_until(event_loop: &ActiveEventLoop, deadline: Instant) {
+    event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
+}
+
 pub(crate) fn find_tree_disclosure(
     node: &crate::view::ViewNode,
     key: &str,

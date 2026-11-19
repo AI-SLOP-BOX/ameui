@@ -1,2 +1,7 @@
 [env]
 RUST_MIN_STACK = "8388608"
+
+# getrandom 0.3.x cannot auto-detect a backend on wasm32-unknown-unknown and
+# requires an explicit wasm_bindgen backend selected via cfg.
+[target.wasm32-unknown-unknown]
+rustflags = ["--cfg", 'getrandom_backend="wasm_js"']
