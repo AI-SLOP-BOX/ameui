@@ -41,6 +41,7 @@ exercised by `cargo test --examples`.
 - `action_const.ame` — REQ-174 local `const` bindings in action bodies
 - `local_state_two_way.ame` — REQ-181: Checkbox/Slider/Rating/TextField driven by local `state` + local `action`
 - `local_state_pickers.ame` — REQ-181: FontPicker/CurveEditor/GradientPicker/DragValue/Stepper/Switch driven by local `state` + local `action`
+- `local_state_two_way_controls.ame` — REQ-181: Checkbox/Switch/Rating/TextField/Slider/Tabs/Select driven by local `state` + local `action`
 - `ame_direct_bindings.ame` — DirectBindings
 - `ame_enum_records.ame` — EnumRecords
 - `ame_expression_sugar.ame` — ExpressionSugar

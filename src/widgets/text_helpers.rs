@@ -147,6 +147,9 @@ pub(super) fn compose_preedit(value: &str, editor: &TextEditorState) -> (String,
     (display, start + cursor_offset)
 }
 
+/// Test-only shim retaining the pre-BiDi assertion points in unit tests.
+/// Production callers use `visible_text_scroll_dir` directly.
+#[cfg(test)]
 pub(super) fn visible_text_scroll(
     current: f32,
     caret_x: f32,
@@ -164,12 +167,12 @@ pub(super) fn visible_text_scroll(
     )
 }
 
-/// Same as `visible_text_scroll`, but for RTL paragraphs: the overflow
-/// extends to the left, so the scrollable range is `[-maximum, 0.0]` and the
-/// paint origin shifts rightwards when the caret leaves the right-aligned
-/// window. Callers flip the sign of `horizontal_scroll` only at the paint
-/// site; the `visible_text_scroll` semantics stay LTR for mixed-direction
-/// lines whose paragraph direction is LTR.
+/// RTL-aware variant of the LTR scroll window used by single-line fields.
+/// For LTR/mixed-LTR paragraphs the behaviour is byte-identical to the
+/// pre-BiDi implementation; pure RTL paragraphs scroll into negative offsets
+/// (the scrollable range is `[-maximum, 0.0]`) and the paint origin shifts
+/// right when the caret leaves the right-aligned window. One uniform
+/// `- horizontal_scroll` paint convention serves both cases.
 pub(super) fn visible_text_scroll_dir(
     current: f32,
     caret_x: f32,

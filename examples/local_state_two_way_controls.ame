@@ -1,0 +1,53 @@
+// REQ-181: single-file example covering the broad two-way family driven only by
+// local `state` + local `action`. No host binding is required anywhere in this
+// file — same contract as local_state_pickers.ame, applied to Select/Tabs.
+app LocalStateTwoWayControls {
+  window { title: "Local two-way controls" size: 640, 480 min_size: 480, 360 }
+  theme dark;
+  state section: String = "one";
+  state enabled: Bool = true;
+  state mode: String = "a";
+  state ratio: Float = 0.5;
+  state tier: Int = 2;
+  state note: String = "init";
+  action section_change {
+    section = "two";
+  }
+  action toggle_enabled {
+    enabled = !enabled;
+  }
+  action pick_a {
+    mode = "a";
+  }
+  action bump_tier {
+    tier = tier + 1;
+  }
+  action bump_ratio {
+    ratio = ratio + 0.1;
+  }
+  action edit_note {
+    note = "done";
+  }
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Two-way controls driven by local state")
+        HStack(spacing: 16) {
+          Checkbox("Enabled", enabled, action: toggle_enabled)
+          Switch("Enabled", enabled, action: toggle_enabled)
+          Rating(tier, max: 5, action: bump_tier)
+        }
+        TextField(note, "note", action: edit_note)
+        Slider(ratio, min: 0.0, max: 1.0, action: bump_ratio)
+        Tabs(section, action: section_change) {
+          Tab("one", "One") { Text("First pane") }
+          Tab("two", "Two") { Text("Second pane") }
+        }
+        Select(mode, action: pick_a) {
+          Option("a", "A")
+          Option("b", "B")
+        }
+      }
+    }
+  }
+}
