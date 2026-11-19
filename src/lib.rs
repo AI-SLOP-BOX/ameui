@@ -20,7 +20,7 @@ pub mod lazy_list;
 pub mod motion;
 pub mod navigation;
 pub mod notification;
-pub(crate) mod platform;
+pub mod platform;
 pub(crate) mod press_machine;
 pub mod rich_text_html;
 pub mod search;
