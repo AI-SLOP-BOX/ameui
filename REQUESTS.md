@@ -2602,3 +2602,10 @@ Linux CI 確認予定（push 後ログ）。
 ## 2026-11-19 追加：REQ-055/CJK script seams + 1-grapheme word steps CI green
 
 - ✅ Linux CI green: push `ed13c60`（09:19–09:24 確認）— CHECK OK / EXAMPLES OK / PYTHON TEST OK / UNIT TEST OK（lib 662、`word_wise_movement_stops_at_script_seams_and_steps_one_cjk_grapheme` / `word_wise_movement_keeps_hangul_as_single_graphemes` green）。
+
+## 2026-11-19 追加：docs/codebase-map.md — stale orphan-island rows updated; src/widgets/assets.rs deletion
+
+- ✅ **`src/widgets/assets.rs` 削除**（517 行の orphan コピー）— live path `src/widgets/virtual_and_assets.rs` + `utils `widgets.rs` が現行のアセット/invalidate/can_asset_image を持つ。`virtual_and_assets.rs` が参照していたのは `widgets.rs:334` の `AssetRenderKey` であり、orphan 側の解釈違いの重複。
+- ✅ **`docs/codebase-map.md` の stale 記述を現状に合わせて修正**: `configuration.rs`、`text_edit/{cursor,selection,state}.rs`、`inspector/{geometry,metrics,overlay}.rs`、`testing/{measurement,snapshot_tests}.rs` について "削除済み" と記載し、表内参照を `virtual_and_assets.rs` / `text_helpers.rs` / `bidi.rs` / `init.rs` / `cache.rs` に貼り替えた。孤立アイランド節も、以降のレールでは live tests のみあると明示。
+- Linux remote `cargo check --offline --tests` → `Finished`。Mac ローカルビルド一切なし。
+- 正直なスコープ: ドキュメント／orphan 削除のみ。機能差分はなし。

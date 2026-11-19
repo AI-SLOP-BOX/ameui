@@ -37,8 +37,8 @@ flowchart LR
 | `src/view/tree.rs`、`src/view/tree/validation.rs` | `tree.rs`はversion検査、比較・差分、ノード検索、action参照、依存State検索。`tree/validation.rs`はID／identity／選択キー、portal、scroll sync、ノード制限、ViewKindの構造整合性を検証 | 不正なホストツリー、再描画差分、イベント対象の参照を追うとき |
 | `src/view/macros.rs` | `view!` / `clone!` 宣言マクロ | Rustマクロの文法・展開を直すとき |
 | `src/view/` | ViewのBuilder、コントロール、便利関数、修飾子、ツリー検証。`View::keyed_zstack`は画面追加・並べ替え時もStableKeyで子のIDを保つ。可変高VirtualListは`with_virtual_row_heights_revision`で安定フレームの全件比較を省略できる | `view.rs`の機能別実装を追うとき |
-| `src/widgets.rs` | `WidgetRenderer`の共有状態と入力状態の入口。`TEXT_LINE_HEIGHT_FACTOR`を計測・描画・IME位置で共有する。文字計測・テキスト画像・ベースラインの予算管理は`configuration.rs`、描画経路は`render/`と`draw_pipeline.rs`に分けている | Renderer全体の状態やモジュール境界を追うとき |
-| `src/widgets/configuration.rs` | Rendererの公開設定API、フォント・方向変更時のキャッシュ無効化、現在のテーマ・フォント・方向に一致するMarkdownキーだけを残すツリー外キャッシュ整理。ツリー上の通常テキストは借用参照で照合し、計測キャッシュはFIFOとバイト予算で管理 | 設定変更で表示が更新されない、またはキャッシュが増え続けるとき |
+| `src/widgets.rs` | `WidgetRenderer`の共有状態と入力状態の入口。`TEXT_LINE_HEIGHT_FACTOR`を計測・描画・IME位置で共有する。文字計測・テキスト画像・ベースラインの予算管理は`widgets/init.rs`／`cache.rs`／`virtual_and_assets.rs`、描画経路は`render/`と`draw_pipeline.rs`に分けている | Renderer全体の状態やモジュール境界を追うとき |
+| _(削除済)_ | `src/widgets/configuration.rs` は未参照 orphan。公開設定 API は現行 `widgets/init.rs` に集約。2026-11-19 削除。履歴上は `init.rs` / `cache.rs` を参照すること | — |
 | `src/widgets/render/measurement.rs` | 通常／折返しテキストの計測、制約変更後の再計測、実グリフのラスタ bounds 診断、テキストベースライン計算とLRUキャッシュ | 文字幅・折返し・描画時の文字クリップ・ベースライン配置を調べるとき |
 | `src/widgets/interaction_state.rs` | ボタン・入力・分割・ドラッグ等のフレーム内当たり判定状態 | 操作状態の保持形式や座標値を追うとき |
 | `src/widgets/inspector_state.rs` | Inspectorが計測した要素矩形・描画矩形・クリップ情報 | Inspectorの選択要素診断データを追うとき |
@@ -48,16 +48,16 @@ flowchart LR
 | `src/widgets/interactions.rs`と`src/widgets/interactions/` | `focus.rs`はモーダルとアクセシビリティを含むフォーカス管理、動的ツリーからフォーカス対象が消えた場合は次の生存項目へ引き継ぐ。`hover.rs`はポインター／キーボードフォーカスでのツールチップとホバーアニメーション、`drag.rs`はポインター／ファイル／キーボードのドラッグ状態とドロップ解決、`controls.rs`はスライダーと分割ペインの操作、`selection.rs`は選択行のTab・矢印キー移動とホスト向け単一／複数選択値の生成。親ファイルは共通の当たり判定クエリを保持 | Tab循環やクリック、ドラッグ後の挙動を直すとき |
 | `src/widgets/menu.rs` | Select／ContextMenuの開閉、キーボード移動、項目選択 | ポップアップメニューの操作を直すとき |
 | `src/widgets/hit_test.rs` | 入力位置と操作対象の照合 | 見た目とクリック領域がずれるとき |
-| `src/widgets/text_edit.rs`、`src/widgets/text_edit/cursor.rs`、`src/widgets/text_edit/selection.rs`、`src/widgets/text_edit/state.rs` | `text_edit.rs`は編集・IMEイベント、`cursor.rs`は文字境界とカーソル計算、`selection.rs`はポインター選択とコピー用テキスト取得、`state.rs`は編集状態とUndo履歴 | 入力・選択・IME・テキストUndoを追うとき |
-| `src/widgets/text_edit/state.rs` | エディタ状態、外部値との同期、サイズ制限付きUndo/Redo履歴 | 入力欄の状態や履歴寿命を直すとき |
-| `src/widgets/text_edit/cursor.rs` | Grapheme単位のカーソル移動、選択範囲、IME合成位置 | 日本語・絵文字・選択範囲の境界を直すとき |
-| `src/widgets/assets.rs` | ViewTree内アセットの収集、保持シーンのキャッシュ対象選別、共有画像デコードワーカー、保留キューの件数／バイト上限、デコード結果キャッシュ。待機登録と空き枠通知を同期 | 画像やSVGが読み込まれない／更新されないとき |
+| `src/widgets/text_edit.rs`、`src/widgets/text_helpers.rs`、`src/widgets/bidi.rs`、`src/widgets/hit_test.rs` | `text_edit.rs`は編集・IMEイベント、`text_helpers.rs`は境界判定とword移動 (`visible_text_scroll_dir`を含む)、`bidi.rs`はBiDi/RTLのキャレット・selection・word movement、`hit_test.rs`はpointer選択/clip経路の境界判定 | 入力・選択・IME・テキストUndo・BiDiを追うとき |
+| `src/widgets/text_helpers.rs` | 文字境界判定、word移動 (`WordClass`)、選択range、visible-scroll のRTL-対応 helper | 文字単位の境界・word選択・スクロールを直すとき |
+| `src/widgets/bidi.rs` | BiDi/RTL での caret（visual order）、paint、selection spans（`LayoutRun::highlight`-derived）、script-seam aware word movement | RTL/BiDi の移動・表示・選択を直すとき |
+| `src/widgets/virtual_and_assets.rs` | ViewTree内のアセット invalidation、保持シーンのキャッシュ対象選別、画像デコードキャッシュ、pending-decode の budget 制御。横断的なアセット struct は `widgets.rs` 側に一元化 | 画像やSVGが読み込まれない／更新されないとき |
 | `src/widgets/accessibility.rs` | AccessKitのツリーと操作。`Tooltip`説明文の継承、Statusのライブリージョン、Rust/`.ame`のTableと`.ame Tree`の階層レベル・選択・展開状態を通知。`.ame`の名前・説明は状態テンプレートに対応 | スクリーンリーダーやアクセシビリティを直すとき |
 | `src/widgets/bounds.rs`、`src/widgets/inspector_helpers.rs`、`src/widgets/inspector_overlay.rs` | コンパイル対象のInspector実装。診断ノードの余白・中心座標・選択・再描画Flash・診断オーバーレイ描画 | Inspectorの診断表示を直すとき |
-| `src/widgets/inspector.rs`、`src/widgets/inspector/geometry.rs`、`src/widgets/inspector/metrics.rs`、`src/widgets/inspector/overlay.rs`、`src/widgets/inspector_state.rs` | **未コンパイルの孤立アイランド**(`mod`参照なし)。配線は試みたが現行APIとの乖離が大きく戻されている。削除は`リクエスト.md`の「未マージ機能の孤立ファイル群」の扱いに従い、個別に判断すること | 未マージInspector実装の参照時のみ |
+| _(削除済)_ | `src/widgets/inspector.rs`、`inspector/{geometry,metrics,overlay}.rs` は2026-11-19 削除 (orphan)。現行の Inspector は `src/widgets/inspector_overlay.rs`+`src/widgets/inspector_helpers.rs`（コンパイル対象） | — |
 | `src/widgets/render/node_paint/material.rs` | Materialの半透明パネル、Bloom光彩、Neumorphic影、輪郭ハイライトのVello描画 | Materialのプリセット効果や描画命令を直すとき |
 | `src/widgets/tests.rs` | コンパイル対象の回帰テスト群(~290件) | ウィジェットの挙動を修正し、対応する回帰テストを探すとき |
-| `src/widgets/tests/` | 現行APIに移植できた孤立テスト群は復活済み（`tests.rs`から`tests/interactions.rs`経由で`interactions/{selection,interaction_basics}.rs`を配線、528本中の一部を実行）。残りの未移植島（`interaction_basics`以外の`interactions/accessibility.rs`・`animation.rs`・`drag_drop.rs`・`focus.rs`・`overlay_focus.rs`・`scrolling.rs`、`layout/`・`assets.rs`・`inspector.rs`・`rendering_controls.rs`・`text_edit.rs`）はspring easing・FocusPolicy・RichTextBuilder・`ContextMenuPanelBounds`・`TEXT_LINE_HEIGHT_FACTOR`・`View::radio_button`等の未マージ／撤去機能をテストしており、配線試行は73エラー規模で差し戻した。`interactions/selection.rs`のshift-anchor挙動は実装側（`src/widgets/focus.rs`の`seed_selection_anchor_for_shift`）を現行APIに合わせて修正済み | 未マージ機能の回帰テスト参照時のみ。`mod`未接続の島にテストを足しても実行されない点に注意 |
+| `src/widgets/tests/` | 現行 `tests/interactions/{interaction_basics.rs, selection.rs}` と `tests/layout/{containers.rs, text_layout.rs}` が配線済み。旧孤立群 (`assets`/`inspector`/`text_edit`/`rendering_controls`/`layout/{adaptive_grid,scroll,sizing,split_pane,variable_height,virtual_list}`/`interactions/{accessibility,animation,drag_drop,focus,overlay_focus,scrolling}`) は 2026-11-19 削除 | 孤立テスト参照時のみ。`mod`未接続の島は実行されない |
 | `src/core/engine.rs` | GPU・Vello描画基盤 | デバイス、サーフェス、フレーム描画を追うとき |
 | `src/core/window.rs` | 1ウィンドウ分の`AmeApplication`と`WindowRuntimeState`、共通操作（アクセシビリティ操作を含む）の実装入口 | OSイベントの結果がWidgetRenderer・ActionRegistry・Appへどう届くか追うとき |
 | `src/core/window/app_handler.rs` | `winit::ApplicationHandler`実装。イベントループの待機、再描画、ネイティブイベントの受け口 | OSイベントを受けた直後の分岐や再描画予約を追うとき |
@@ -97,7 +97,7 @@ flowchart LR
 | `src/selection.rs`、`src/motion.rs` | `selection.rs`は選択モデル（anchor/extent、mode replace/toggle/extend）、`motion.rs`は`motion::spring`による速度保持リターゲットのバネ物理（`AnimationSpec::SpringPhysics`とは別系統、`View`/DSLレベルではなく直接API） | 選択モデルとモーション基盤を直すとき |
 | `src/task.rs`、`src/task/executor.rs`、`src/undo.rs` | `task.rs`はTaskの状態・キャンセル・Scopeを管理し、完了済みで外部ハンドルのないキー付きリクエスト登録を次回要求時に整理する。`task/executor.rs`は有界キューとワーカースレッドを担当。Undoは`undo.rs`。`examples/task_search.rs`と`.ame`側に検索・進捗・期限・画面用Scopeの実例 | アプリ共通タスクの状態や実行基盤、編集履歴を直すとき |
 | `src/testing.rs`、`src/testing/snapshot.rs` | `testing.rs`はヘッドレス操作ハーネス（リサイズ時も`view_with_state_and_viewport`で現在の論理サイズを渡す）と公開計測型（表示ラベルとアクセシビリティ名は別々に保持）、`testing/snapshot.rs`はPNG保存と画像差分 | ウィンドウを開かず操作・見た目を検証するとき |
-| `src/testing/snapshot_tests.rs`、`src/testing/measurement.rs` | **未コンパイルの孤立アイランド**(`mod`参照なし)。66+12件のビジュアル計測・snapshotテストが現行APIへ未移植(`TypographyTokens`/`AnimatedPositionedSpec`等、未マージ機能のテストを含む)。移植は大規模プロジェクトとして保留 | 未マージsnapshotテストの参照時のみ |
+| _(削除済)_ | `src/testing/snapshot_tests.rs`、`src/testing/measurement.rs` は2026-11-19 削除 (orphan)。snapshot 相当のカバレッジは `src/testing.rs` + `tests/*.rs` + `screenshot` テスト経路が担当 | — |
 | `src/main.rs` | Todoサンプルアプリ | フレームワークAPIの利用例。コア実装場所ではない |
 
 ## 機能を変更するときの追い方
@@ -153,14 +153,14 @@ flowchart LR
 以下は `mod` / `#[path]` から到達できず、**コンパイルに含まれないファイル**。削除すると未マージ機能（spring easing、FocusPolicy、variable-height virtualization、旧Scroll/Inspectorモデル等）の参照実装を失うため、
 チームの移行判断まで保持する。**ここにテストや実装を追加しても実行・反映されません。**
 
-- `src/window.rs` — 分割前の `src/core/window.rs` の旧重複（603行版がコンパイル対象）
-- `src/lang/source.rs` — ソース読み込み/watcherの旧実装（`src/lang/compile.rs` 側に統合済みか未検証）
-- `src/widgets/assets.rs` — 旧アセット管理（`virtual_and_assets.rs` 等がコンパイル対象）
-- `src/widgets/configuration.rs` — 旧WidgetRenderer設定（`init.rs` に統合済みか未検証）
-- `src/widgets/interactions.rs` と `src/widgets/interactions/*.rs` — 旧 interaction 群（spring easing / FocusPolicy 等の未マージ機能を含む可能性）
-- `src/widgets/text_edit/cursor.rs`, `selection.rs`, `state.rs` — text_edit.rs内包の移動前コピー
-- `src/widgets/inspector.rs`, `src/widgets/inspector/metrics.rs`, `overlay.rs` — 未マージInspector実装
-- `src/widgets/tests/` 配下全て（`inspector.rs`, `assets.rs`, `text_edit.rs`, `rendering_controls.rs`, `layout*`, `interactions*`）— 未マージテスト群。`text_edit.rs` 21件・`assets.rs` 6件は `tests.rs` へ移植済みで、残りは未マージ機能依存か現行APIへ未適合
-- `src/testing/snapshot_tests.rs`, `src/testing/measurement.rs` — 未マージsnapshot/計測テスト（現行API未適合を確認済み）
+- ~~`src/window.rs`~~ — 2026-11 削除確認済み。`src/core/window.rs` が唯一の実装
+- _(削除済)_ `src/lang/source.rs` — 2026-11-19 削除 (orphan)
+- _(削除済)_ `src/widgets/assets.rs` — 2026-11-19 削除。live path は `virtual_and_assets.rs` + `widgets.rs`
+- _(削除済)_ `src/widgets/configuration.rs` — 2026-11-19 削除
+- _(削除済)_ `src/widgets/interactions/{accessibility,animation,drag_drop,focus,overlay_focus,scrolling}.rs` — 2026-11-19 削除。配線は `interactions/{interaction_basics.rs, selection.rs}` のみ生き残っている
+- _(削除済)_ `src/widgets/text_edit/{cursor,selection,state}.rs` — 2026-11-19 削除。live path は `text_helpers.rs`+`hit_test.rs`+`text_edit.rs`
+- _(削除済)_ `src/widgets/inspector.rs`、`src/widgets/inspector/{geometry,metrics,overlay}.rs` — 2026-11-19 削除
+- _(削除済)_ `src/widgets/tests/**` — 2026-11-19 孤立テスト群削除（`interactions/{accessibility,animation,drag_drop,focus,overlay_focus,scrolling}.rs`、`layout/{adaptive_grid,scroll,sizing,split_pane,variable_height,virtual_list}.rs`、`assets.rs`、`inspector.rs`、`text_edit.rs`、`rendering_controls.rs` のパターン）。`rendering_controls.rs`＋`layout/text_layout.rs`のみをlive API向けに移植して `tests.rs` が `tests/` を配線し、以前の孤立候補は2026-11-19に撤去。配線対象は現行 `tests/interactions/{interaction_basics.rs,selection.rs}` と `tests/layout/{containers.rs,text_layout.rs}` のみ
+- _(削除済)_ `src/testing/snapshot_tests.rs`、`src/testing/measurement.rs` — 2026-11-19 削除
 - `src/app/metrics.rs` — 2026-11-13に解消（FrameMetrics拡張としてコンパイル対象へ統合）
 - `src/app/window_config.rs` — 2026-11-13に解消（`app/config.rs` へ移植）
