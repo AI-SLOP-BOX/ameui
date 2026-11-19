@@ -62,6 +62,49 @@ fn harness_snapshot_reuses_cached_frame_when_nothing_changed() {
 }
 
 #[test]
+fn prewarm_text_shaping_warms_measurement_cache_for_current_tree() {
+    struct WarmApp;
+
+    impl App for WarmApp {
+        fn view(&mut self) -> ame_ui::view::View {
+            View::VStack(vec![
+                View::Text("prewarm text one".to_owned()),
+                View::Title("prewarm title".to_owned()),
+                View::Caption("prewarm caption".to_owned()),
+                View::Text("prewarm text two".to_owned()),
+            ])
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        WarmApp,
+        Viewport {
+            width: 320,
+            height: 240,
+        },
+    )
+    .unwrap();
+    let before = harness.renderer_snapshot_text_measurement_count();
+    let warmed = harness.prewarm_text_shaping();
+    let after = harness.renderer_snapshot_text_measurement_count();
+    // A rebuild itself measures spans as part of layout, so some entries are
+    // already cached before prewarm runs; only the missing deltas are reported.
+    assert_eq!(
+        warmed,
+        after - before,
+        "prewarm returns the number of freshly inserted cache entries"
+    );
+    assert!(
+        after >= 4,
+        "every Text/Title/Caption span lands in the measurement cache: {after}"
+    );
+    assert!(
+        warmed <= 4,
+        "prewarm never inserts more entries than the tree's text spans"
+    );
+}
+
+#[test]
 fn layout_metrics_report_absolute_center_offset_from_direct_parent() {
     let harness = UiTestHarness::new(
         AlignmentApp,

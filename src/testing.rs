@@ -134,6 +134,45 @@ impl<A: App> UiTestHarness<A> {
         &self.tree
     }
 
+    /// Cached-measurement count for tests that need to pin prewarm behavior.
+    #[doc(hidden)]
+    pub fn renderer_snapshot_text_measurement_count(&self) -> usize {
+        self.renderer.text_measurement_cache_len()
+    }
+
+    /// Walk the current tree and run the renderer's measuring function on every
+    /// Text/Caption/Title/SelectableText/Markdown span, warming the measurement
+    /// cache so future layout passes skip the shaping cost for those spans.
+    /// Returns the number of measurement entries newly inserted.
+    pub fn prewarm_text_shaping(&mut self) -> usize {
+        let before = self.renderer.text_measurement_cache_len();
+        fn walk(renderer: &mut WidgetRenderer, node: &crate::view::ViewNode) {
+            use crate::view::ViewKind as K;
+            match &node.kind {
+                K::Text(text) | K::SelectableText(text) | K::Title(text) | K::Caption(text) => {
+                    let _ = renderer.measure_text(text, 16.0);
+                }
+                K::TextSized { text, size, .. } => {
+                    let _ = renderer.measure_text(text, *size as f32);
+                }
+                K::TextWeighted { text, size, .. } => {
+                    let _ = renderer.measure_text(text, *size as f32);
+                }
+                K::Markdown { spans } => {
+                    for span in spans {
+                        let _ = renderer.measure_text(&span.text, 14.0);
+                    }
+                }
+                _ => {}
+            }
+            for child in &node.children {
+                walk(renderer, child);
+            }
+        }
+        walk(&mut self.renderer, &self.tree.root.clone());
+        self.renderer.text_measurement_cache_len() - before
+    }
+
     /// A node's local logical-pixel rectangle from the most recent layout.
     pub fn layout_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
         self.renderer.layout_bounds(id)

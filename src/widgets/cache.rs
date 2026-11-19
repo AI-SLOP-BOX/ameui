@@ -74,6 +74,13 @@ impl WidgetRenderer {
             .sum();
     }
 
+    /// Total entries in the text measurement LRU — used by the harness to
+    /// pin that a batch of prewarm measurements actually landed in the cache.
+    #[doc(hidden)]
+    pub fn text_measurement_cache_len(&self) -> usize {
+        self.text_measurements.len()
+    }
+
     pub(crate) fn touch_text_buffer(&mut self, key: &(String, u32)) {
         const TEXT_BUFFER_CACHE_CAPACITY: usize = 1024;
         if !self.text_buffers.contains_key(key)
