@@ -13,6 +13,10 @@ impl crate::app::App for AmeRuntime {
         Some(self.window.title.clone())
     }
 
+    fn asset_store(&self) -> crate::asset::AssetStore {
+        self.assets.clone()
+    }
+
     fn state_json(&self, name: &str) -> Option<serde_json::Value> {
         self.state(name).map(super::value_to_json)
     }

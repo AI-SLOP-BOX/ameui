@@ -2849,7 +2849,8 @@ impl<A: App> UiTestHarness<A> {
     /// Render the current view offscreen and return its physical-pixel RGBA
     /// snapshot. Requires a wgpu adapter; used by visual regression suites.
     pub fn capture_snapshot(&mut self) -> Result<image::RgbaImage, UiTestError> {
-        self.capture_snapshot_with_assets(&AssetStore::default())
+        let assets = self.app.asset_store();
+        self.capture_snapshot_with_assets(&assets)
     }
 
     /// Capture a view using a caller-provided asset store (for app fixtures
@@ -2869,20 +2870,49 @@ impl<A: App> UiTestHarness<A> {
             ));
         }
         let theme = self.visible_theme();
+        // GPU canvas textures register in the engine at record time; build
+        // the engine before recording so the App's draw_canvas can upload
+        // into the same engine the snapshot will be rendered with. Mirrors
+        // the native window's RuntimeCanvasDispatch path.
+        let mut context = RenderContext::new();
+        let device_id = pollster::block_on(context.device(None))
+            .ok_or_else(|| UiTestError::Render("no wgpu adapter found".into()))?;
+        let device = &context.devices[device_id].device;
+        let queue = &context.devices[device_id].queue;
+        let mut engine =
+            Engine::new(device).map_err(|error| UiTestError::Render(error.to_string()))?;
         let mut scene = vello::Scene::new();
-        self.renderer
-            .draw_with_assets(
-                &mut scene,
-                &self.tree,
-                self.viewport,
-                &mut self.state,
+        let mut record_ms = 0.0f64;
+        {
+            let mut canvas_context = crate::app::CanvasContext::new(
+                device,
+                queue,
+                &mut engine,
                 &theme,
-                self.scale_factor,
-                false,
-                assets,
-                &self.state_context,
-            )
-            .map_err(UiTestError::Layout)?;
+                &self.app.font_data(),
+            );
+            let mut dispatch = crate::core::window::RuntimeCanvasDispatch {
+                app: &mut self.app,
+                context: &mut canvas_context,
+                viewport: self.viewport,
+                tree: &self.tree,
+                record_ms: &mut record_ms,
+            };
+            self.renderer
+                .draw_with_assets_and_canvas(
+                    &mut scene,
+                    &self.tree,
+                    self.viewport,
+                    &mut self.state,
+                    &theme,
+                    self.scale_factor,
+                    false,
+                    assets,
+                    &self.state_context,
+                    &mut dispatch,
+                )
+                .map_err(UiTestError::Layout)?;
+        }
         // The native window runtime records widgets in logical coordinates,
         // then scales the complete scene to physical pixels before Vello
         // renders it. Keep headless screenshots on the same path so geometry
@@ -2893,13 +2923,6 @@ impl<A: App> UiTestHarness<A> {
             Some(vello::kurbo::Affine::scale(f64::from(self.scale_factor))),
         );
 
-        let mut context = RenderContext::new();
-        let device_id = pollster::block_on(context.device(None))
-            .ok_or_else(|| UiTestError::Render("no wgpu adapter found".into()))?;
-        let device = &context.devices[device_id].device;
-        let queue = &context.devices[device_id].queue;
-        let mut engine =
-            Engine::new(device).map_err(|error| UiTestError::Render(error.to_string()))?;
         let texture = device.create_texture(&vello::wgpu::TextureDescriptor {
             label: Some("Ame UI visual regression snapshot"),
             size: vello::wgpu::Extent3d {

@@ -115,6 +115,11 @@ pub struct AmeRuntime {
     pub(crate) task_status_bindings: HashMap<u64, runtime::tasks::TaskStatusBindings>,
     pub(crate) task_result_bindings: HashMap<u64, runtime::tasks::TaskResultBinding>,
     pub(crate) source: String,
+    /// Host-owned image/asset registry (REQ-390): hosts register image bytes
+    /// here with a stable key + revision; `AmeRuntime`'s `App::asset_store`
+    /// returns a clone of this store so widgets like `AssetImage` can render
+    /// in offscreen captures and native windows alike.
+    pub(crate) assets: crate::asset::AssetStore,
     /// Non-fatal diagnostics recorded while lowering the current/last view
     /// tree (e.g. a Select binding matched no option and fell back to its
     /// previous/first valid id). Drained with `take_lowering_notes`.
@@ -128,6 +133,22 @@ impl AmeRuntime {
     /// Drains non-fatal lowering diagnostics recorded by the last tree build.
     pub fn take_lowering_notes(&self) -> Vec<String> {
         std::mem::take(&mut *self.lowering_notes.borrow_mut())
+    }
+
+    /// Register (or replace) an image asset for `AssetImage` widgets. The
+    /// host supplies the bytes; Ame only stores and serves them. Keys are
+    /// `(id, revision)` pairs, so a new revision shadows the old one.
+    /// SVG payloads must be valid UTF-8.
+    pub fn register_asset(
+        &mut self,
+        id: impl Into<String>,
+        revision: u64,
+        data: crate::asset::AssetData,
+    ) -> Result<(), Diagnostic> {
+        let key = crate::asset::AssetKey::new(id, revision)
+            .map_err(|error| self.diagnostic(1, 1, error.to_string()))?;
+        self.assets.insert(key, Ok(data));
+        Ok(())
     }
 
     /// Return the current key assignments as a versioned JSON document.

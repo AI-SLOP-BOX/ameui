@@ -439,6 +439,94 @@ fn snapshot_capture_matches_background_for_an_empty_view() {
 }
 
 #[test]
+fn snapshot_renders_gpu_canvas_texture() {
+    use vello::wgpu;
+
+    struct CanvasApp {
+        image: Option<ame_ui::CanvasTexture>,
+    }
+
+    impl App for CanvasApp {
+        fn view(&mut self) -> View {
+            View::canvas("gpu-preview")
+        }
+
+        fn draw_canvas(
+            &mut self,
+            canvas_id: &str,
+            scene: &mut vello::Scene,
+            bounds: ame_ui::app::CanvasBounds,
+            context: &mut ame_ui::app::CanvasContext<'_>,
+            _viewport: Viewport,
+            _tree: &ame_ui::view::ViewTree,
+        ) {
+            if canvas_id != "gpu-preview" {
+                return;
+            }
+            if self.image.is_none() {
+                let device = context.device();
+                let size = wgpu::Extent3d {
+                    width: 8,
+                    height: 8,
+                    depth_or_array_layers: 1,
+                };
+                let texture = device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some("canvas snapshot probe"),
+                    size,
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    usage: wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
+                    view_formats: &[],
+                });
+                let pixels = vec![255u8; (size.width * size.height * 4) as usize];
+                context.queue().write_texture(
+                    texture.as_image_copy(),
+                    &pixels,
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(size.width * 4),
+                        rows_per_image: Some(size.height),
+                    },
+                    size,
+                );
+                match context.register_texture(texture) {
+                    Ok(image) => self.image = Some(image),
+                    Err(error) => panic!("register_texture failed: {error}"),
+                }
+            }
+            if let Some(image) = &self.image {
+                context.draw_texture(scene, image, bounds);
+            }
+        }
+    }
+
+    let mut harness = UiTestHarness::new(
+        CanvasApp { image: None },
+        Viewport {
+            width: 64,
+            height: 64,
+        },
+    )
+    .unwrap();
+    let Ok(snapshot) = harness.capture_snapshot() else {
+        return; // no GPU adapter available (headless fallback)
+    };
+    let background = Theme::light().background.to_rgba8().to_u8_array();
+    let corner = snapshot.get_pixel(2, 2).0;
+    assert!(
+        (0..3).all(|channel| corner[channel].abs_diff(background[channel]) <= 2),
+        "outside the canvas texture the background paints, got {corner:?}"
+    );
+    let center = snapshot.get_pixel(32, 32).0;
+    assert!(
+        center[0] >= 200 && center[1] >= 200 && center[2] >= 200,
+        "canvas texture must draw into the offscreen snapshot: {center:?}"
+    );
+}
+
+#[test]
 fn animated_frame_keeps_measurement_and_hit_bounds_in_sync() {
     use ame_ui::{
         app::App,

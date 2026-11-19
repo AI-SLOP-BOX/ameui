@@ -240,6 +240,7 @@ pub(super) fn run(
     let mut explicit_width = false;
     let mut explicit_width_or_height = false;
     let mut snapshot_path: Option<PathBuf> = None;
+    let mut assets_dir: Option<PathBuf> = None;
     let mut full_page = false;
     let mut full_bleed = false;
     let mut scroll_x: Option<f32> = None;
@@ -427,6 +428,7 @@ pub(super) fn run(
                 interactions.push(MeasureInteraction::AssertImePurpose(value.clone()));
             }
             "--snapshot" => snapshot_path = Some(PathBuf::from(value)),
+            "--assets" => assets_dir = Some(PathBuf::from(value)),
             "--full-page" => {
                 if value != "true" {
                     return Err("--full-page expects `true`".into());
@@ -1061,6 +1063,9 @@ pub(super) fn run(
                 compile_ms_total += started.elapsed().as_secs_f64() * 1000.0;
                 runtime
             };
+            if let Some(dir) = assets_dir.as_ref() {
+                register_assets_dir(&mut runtime, dir)?;
+            }
             let started = std::time::Instant::now();
             for (name, raw) in &injection_bindings {
                 let value = parse_binding_value(raw);
@@ -1873,3 +1878,66 @@ use frame::measure_frame;
 #[path = "measure/summary.rs"]
 mod summary;
 pub(super) use summary::summarize_measurement_output;
+/// REQ-390: load every supported image in `dir` (png/jpg/jpeg/webp/gif/svg)
+/// and register it under its file stem with revision 1 so `.ame` apps with
+/// `AssetImage` widgets render real images in offscreen snapshots.
+fn register_assets_dir(
+    runtime: &mut ame_ui::lang::AmeRuntime,
+    dir: &std::path::Path,
+) -> Result<(), String> {
+    let entries = std::fs::read_dir(dir).map_err(|error| {
+        format!(
+            "--assets `{}`: could not read directory: {error}",
+            dir.display()
+        )
+    })?;
+    let mut registered = 0usize;
+    for entry in entries {
+        let entry = entry.map_err(|error| format!("--assets read_dir entry: {error}"))?;
+        let path = entry.path();
+        let Some(stem) = path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+        else {
+            continue;
+        };
+        let Some(extension) = path
+            .extension()
+            .map(|extension| extension.to_string_lossy().into_owned())
+        else {
+            continue;
+        };
+        let mime = match extension.to_ascii_lowercase().as_str() {
+            "png" => ame_ui::asset::AssetMime::Png,
+            "jpg" | "jpeg" => ame_ui::asset::AssetMime::Jpeg,
+            "webp" => ame_ui::asset::AssetMime::Webp,
+            "svg" => ame_ui::asset::AssetMime::Svg,
+            _ => continue,
+        };
+        let bytes = std::fs::read(&path).map_err(|error| {
+            format!(
+                "--assets `{}`: could not read file: {error}",
+                path.display()
+            )
+        })?;
+        if bytes.is_empty() {
+            continue;
+        }
+        runtime
+            .register_asset(
+                stem,
+                1,
+                ame_ui::asset::AssetData::new(mime, bytes)
+                    .map_err(|error| format!("--assets `{}`: {error}", path.display()))?,
+            )
+            .map_err(|error| error.to_string())?;
+        registered += 1;
+    }
+    if registered == 0 {
+        return Err(format!(
+            "--assets `{}`: no supported images (png/jpg/jpeg/webp/svg) found",
+            dir.display()
+        ));
+    }
+    Ok(())
+}

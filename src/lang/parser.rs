@@ -945,6 +945,7 @@ impl Parser {
             None => crate::undo::UndoHistory::new(undoable_initial, undo_limit),
         };
         Ok(AmeRuntime {
+            assets: crate::asset::AssetStore::default(),
             lowering_notes: std::cell::RefCell::new(Vec::new()),
             last_valid_select_ids: std::cell::RefCell::new(HashMap::new()),
             undoable_bindings,

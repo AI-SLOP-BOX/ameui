@@ -2695,3 +2695,17 @@ Linux CI 確認予定（push 後ログ）。
 - 正直なスコープ:
   - OS locale 検出・locale negotiation は未実装（仕様どおり `.ame` の binding で指定）。
   - 非 Latin 系言語での 1.5 など非整数の特殊扱いや書式化（ICU MessageFormat 完全実装）は対象外。
+
+## 2026-11-19 追加：REQ-390 — オフスクリーン snapshot に GPU Canvas テクスchur と AssetStore を通す
+
+- ✅ **`UiTestHarness::capture_snapshot_with_assets` が App の `draw_canvas` 経路を通るようになった**: 従来は呼出毎に新規 `Engine::new(device)` を生成し `ClosureCanvasDispatch`（no-op）で `draw_with_assets` を呼んでいたため、`register_canvas_texture` 相当の GPU テクスチャ登録が snapshot に反映されなかった。今は native window と同型の `RuntimeCanvasDispatch`（`crate::core::window::RuntimeCanvasDispatch`）を `&mut self.app` にバインドした `draw_with_assets_and_canvas` 経路にし、Canvas 登録テクスチャ（`register_texture` / `replace_texture`）が offscreen 描画に反映される。`record_ms` も native と同様に積算。
+- ✅ **`capture_snapshot()`（引数なし）が `self.app.asset_store()` を使う**ようにした（従来は `AssetStore::default()` 固定）。Rust ホストが `asset_store()` を override して登録している限り、オフスクリーン撮影にも画像が写る。`amec measure --snapshot` の固定 default() 問題は下の `--assets` で解決。
+- ✅ **`AmeRuntime::register_asset(id, revision, data) -> Result<(), Diagnostic>`** を公開 API として追加し、`App for AmeRuntime::asset_store()` を override して `runtime.assets` の clone を返す。host（そして `amec measure`）は revisioned キーで `AssetImage` を登録し、native と offscreen で同一の store を見られる。
+- ✅ **`amec measure --assets <DIR>` を追加**: サポート画像拡張子（png/jpg/jpeg/webp/svg）を stem を ID・revision 1 として post-compile 登録し、`--bindings` と同様に渡された画像ディレクトリで `.ame` の `AssetImage` を実描画する。ファイル stem に拡張子以外は付かない。存在しないディレクトリやサポートされていない画像のみの場合は診断付きで失敗。
+  - `register_assets_dir` は `register_asset` を metrics compile 側（`first_runtime.take()` の後ろ）で呼ぶので、multi-viewport measure でも1回だけ登録される。
+- ✅ テスト `tests/measurement.rs::snapshot_renders_gpu_canvas_texture` — 64x64 viewport、白い 8x8 テクスチャ（`register_texture` 登録済）を描いた Canvas が offscreen capture の中央に白いピクセルを残すことを pin。GPU adapter が無い環境では早期 return。
+- lib 664 green on Linux remote + measurement test `snapshot_renders_gpu_canvas_texture ... ok`。
+- 正直なスコープ:
+  - GPU adapter 非依存のメカニズムが無いので、CI でも test は環境によって早期 return で終わる可能性がある（今回の Linux は i915 があるので実際に通った）。
+  - gif/apng の `AssetMime` は追加していない（REQ-391）。`.amec` への assets の埋め込み（data URI）も変更なし。
+  - `App for PreviewApp`（`src/lang/runtime_app.rs:413`）は `asset_store()` を override していないので、browser preview の `AssetImage` は依然 placeholder になる（新 API を PreviewApp に結線する余地はあるが、preview の要件は現行 perimeter 外）。
