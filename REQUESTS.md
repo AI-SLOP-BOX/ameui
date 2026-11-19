@@ -2741,3 +2741,14 @@ Linux CI 確認予定（push 後ログ）。
 - 正直なスコープ:
   - グラデーション、drop shadow/glow（Material/elevation)、clip-path（Card 角丸内部の clip）、blend mode は依然として SVG 出力に出ない。
   - painted_nodes が ViewKind::Button 等の `hover`/`focus ring` 等の state は出ない（従来同経路）。
+
+## 2026-11-19 追加：REQ-389 — RichText HTML の相互変換 (`ame_ui::rich_text_html`)
+
+- ✅ **`src/rich_text_html.rs` を新設**し公開エクスポート (`pub mod rich_text_html` in `lib.rs`):
+  - `spans_to_html(spans: &[TextSpan]) -> String` — 出力: strong/b, em/i, u, em>u (EmphasisUnderline), code, `<a href>`。`&amp;`, `&lt;`, `&gt;` は必ずエスケープ。改行は `<br>`。
+  - `spans_from_html(source: &str) -> Result<Vec<TextSpan>, String>` — 入力: strong/b → Strong, em/i → Emphasis, u → Underline, em×u → EmphasisUnderline (優先度: link > code > em×u > em > u > strong > plain), `<a href>` → Link + target。未知タグはそのまま escaped literal text（`<script>` 等の未知要素が markup として入らない）。entities（&amp; &lt; &gt; &quot; &apos; &nbsp; &#NN; &#xNN;）は1回だけ decode。属性値のエンティティも decode。属性がない/ malformed な `<a>` は診断エラー。
+- ✅ テスト 9本 green（plain round-trip, nested em/u, attribute entity, malformed attribute, literal-passthrough, br newline 等）。lib 677/677 green on Linux remote。
+- 正直なスコープ:
+  - `letter_spacing`, `font_family`, `font_scale_per_mille`, `role` は HTML 出力に載せない（HTML subset 対象外）。
+  - Medium/Semibold は `<b>` に落ちる（HTML には Medium 区別が無いためラウンドトリップで Strong に分類される）。
+  - Split Diff 表示 / Mermaid 風 diagram primitive は別件（REQ-389 は前半の HTML hadler のみ）。

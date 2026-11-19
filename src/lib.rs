@@ -21,6 +21,7 @@ pub mod motion;
 pub mod navigation;
 pub mod notification;
 pub mod platform;
+pub mod rich_text_html;
 pub mod search;
 pub mod selection;
 pub mod state;
