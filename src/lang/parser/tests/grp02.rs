@@ -1,0 +1,251 @@
+use super::*;
+
+#[test]
+fn keyframe_easing_is_reachable_from_ame() {
+    let src = r#"
+app SpringSlice {
+  window { title: "Spring" size: 640, 480 min_size: 400, 300 }
+  bind hot: Bool = true;
+  view {
+    VStack(spacing: 8) {
+      Text("badge").scale(1.0).animate(duration_ms: 240, easing: spring(600))
+    }
+  }
+  action noop;
+}
+"#;
+    let runtime = parse("spring_slice.ame".into(), src).expect("spring easing parses");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_text(node: &crate::view::ViewNode) -> Option<&crate::view::ViewNode> {
+        if matches!(&node.kind, crate::view::ViewKind::Scale { .. }) {
+            return Some(node);
+        }
+        node.children.iter().find_map(find_text)
+    }
+    let scale = find_text(&tree.root).expect("scale node must exist");
+    match &scale.kind {
+        crate::view::ViewKind::Scale { animation, .. } => {
+            assert!(matches!(
+                animation,
+                Some(crate::view::AnimationSpec {
+                    easing: crate::view::Easing::Spring {
+                        damping_ratio_milli: 600
+                    },
+                    ..
+                })
+            ));
+        }
+        _ => panic!("expected scale node"),
+    }
+}
+
+#[test]
+fn dock_magnification_parses_and_lowers() {
+    let src = r#"
+app DockDemo {
+  window { title: "Dock" size: 640, 360 min_size: 480, 240 }
+  bind zoom: Float = 1.8;
+  view {
+    VStack(spacing: 8) {
+      HStack(spacing: 8) {
+        IconButton("play", action: noop_action)
+          .dock(max_scale: zoom, radius: 120.0)
+      }
+    }
+  }
+  action noop_action;
+}
+"#;
+    let runtime = parse("dock.ame".into(), src).expect("dock modifier should parse");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_magnify(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, crate::view::ViewKind::Magnify { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_magnify)
+    }
+    let id = find_magnify(&tree.root).expect("magnify node must exist");
+    let node = tree.node(id).expect("magnify node exists");
+    match &node.kind {
+        crate::view::ViewKind::Magnify { max_scale, radius } => {
+            assert!((max_scale - 1.8).abs() < 1e-6);
+            assert!((radius - 120.0).abs() < 1e-6);
+        }
+        other => panic!("expected magnify node, got {other:?}"),
+    }
+}
+
+#[test]
+fn dock_rejects_invalid_arguments() {
+    let bad = r#"
+app DockBad {
+  window { title: "Dock" size: 640, 360 min_size: 480, 240 }
+  view {
+    VStack(spacing: 8) {
+      IconButton("play", action: noop_action)
+        .dock(max_scale: 0.5, radius: 120.0)
+    }
+  }
+  action noop_action;
+}
+"#;
+    let err = parse("dock_bad.ame".into(), bad).unwrap_err();
+    assert!(
+        err.message.contains("max_scale"),
+        "expected max_scale diagnostic, got: {}",
+        err.message
+    );
+}
+
+#[test]
+fn shimmer_modifier_parses() {
+    let src = r#"
+app ShimDemo {
+  window { title: "Shim" size: 640, 480 min_size: 400, 300 }
+  action noop;
+  view {
+    VStack(spacing: 8) {
+      Card { Text("placeholder") }.shimmer()
+      Card { Text("other") }.shimmer(duration_ms: 2400)
+    }
+  }
+}
+"#;
+    let runtime = parse("shim.ame".into(), src).expect("shimmer should parse");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn count_shimmer(node: &crate::view::ViewNode) -> usize {
+        let here = usize::from(matches!(node.kind, crate::view::ViewKind::Shimmer { .. }));
+        here + node.children.iter().map(count_shimmer).sum::<usize>()
+    }
+    assert_eq!(count_shimmer(&tree.root), 2);
+}
+
+#[test]
+fn liquid_modifier_parses_and_lowers() {
+    let src = r#"
+app LiquidDemo {
+  window { title: "Liquid" size: 640, 360 min_size: 480, 240 }
+  action noop_action;
+  view {
+    Card { Text("content") }.liquid()
+  }
+}
+"#;
+    let runtime = parse("liquid.ame".into(), src).expect("liquid modifier parses");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_liquid(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, crate::view::ViewKind::Liquid { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_liquid)
+    }
+    assert!(find_liquid(&tree.root).is_some());
+}
+
+#[test]
+fn pendulum_modifier_parses_and_lowers() {
+    let src = r#"
+app PendDemo {
+  window { title: "Pend" size: 640, 360 min_size: 480, 240 }
+  action noop_action;
+  view {
+    Card { Text("ornament") }.pendulum(frequency_hz: 1.5, amplitude_rad: 0.35, damping_seconds: 3.0)
+  }
+}
+"#;
+    let runtime = parse("pend.ame".into(), src).expect("pendulum modifier parses");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_pendulum(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, crate::view::ViewKind::Pendulum { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_pendulum)
+    }
+    assert!(find_pendulum(&tree.root).is_some());
+}
+
+#[test]
+fn border_tracer_modifier_parses_and_lowers() {
+    let src = r#"
+app BtDemo {
+  window { title: "Bt" size: 640, 360 min_size: 480, 240 }
+  action noop_action;
+  view {
+    Card { Text("tracer") }.border_tracer()
+  }
+}
+"#;
+    let runtime = parse("bt.ame".into(), src).expect("border_tracer modifier parses");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_tracer(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, crate::view::ViewKind::BorderTracer { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_tracer)
+    }
+    assert!(find_tracer(&tree.root).is_some());
+}
+
+#[test]
+fn reveal_modifier_parses_and_lowers() {
+    let src = r#"
+app RevDemo {
+  window { title: "Rev" size: 640, 360 min_size: 480, 240 }
+  action noop_action;
+  view {
+    Text("hello").reveal()
+  }
+}
+"#;
+    let runtime = parse("rev.ame".into(), src).expect("reveal modifier parses");
+    let tree = runtime.view_tree().expect("tree lowers");
+    fn find_reveal(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, crate::view::ViewKind::Reveal { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_reveal)
+    }
+    assert!(find_reveal(&tree.root).is_some());
+}
+
+#[test]
+fn parse_offset_modifier_lower_to_view_tree() {
+    let src = r#"
+app OffsetDemo {
+  window { title: "Offset" size: 640, 480 min_size: 400, 300 }
+  bind shift_x: Int = 20;
+  view {
+    VStack(spacing: 8) {
+      Button("Static", action: noop)
+      Button("Moved", action: noop).offset(shift_x, 12)
+    }
+  }
+  action noop;
+}
+"#;
+    let mut runtime = parse("offset.ame".into(), src).expect("offset modifier should parse");
+    fn find_button(node: &crate::view::ViewNode, label: &str) -> Option<crate::view::ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Button { label: value, .. } if value == label)
+        {
+            return Some(node.id);
+        }
+        node.children
+            .iter()
+            .find_map(|child| find_button(child, label))
+    }
+    fn find_offset(node: &crate::view::ViewNode) -> Option<(i32, i32)> {
+        if let crate::view::ViewKind::Offset { x, y } = &node.kind {
+            return Some((*x, *y));
+        }
+        node.children.iter().find_map(find_offset)
+    }
+    let tree = runtime.view_tree().unwrap();
+    assert_eq!(find_offset(&tree.root), Some((20, 12)));
+
+    runtime.set_binding("shift_x", Value::Int(64)).unwrap();
+    let tree = runtime.view_tree().unwrap();
+    assert_eq!(find_offset(&tree.root), Some((64, 12)));
+    let moved = find_button(&tree.root, "Moved").unwrap();
+    assert!(find_button(&tree.root, "Static").is_some());
+    let _ = moved;
+}

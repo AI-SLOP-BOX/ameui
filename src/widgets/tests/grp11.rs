@@ -1,0 +1,294 @@
+use super::*;
+
+#[test]
+fn mixed_bidi_multiline_arrow_right_crosses_line_boundaries_in_visual_order() {
+    // REQ-055 line-crossing pin: RTL logical lines joined by newlines are single
+    // visual rows; ArrowRight must stay on the current row through every glyph
+    // and then advance to the next row. Wrapper rows (a line that wraps across
+    // two visual rows) can claim the boundary index into the previous row —
+    // cosmic-text's claim order — so monotonic-y is pinned only for one-visual-
+    // row-per-logical-line paragraphs.
+    let value = "אבג דהו זחי\nטכי למנ סתע\nפקם צקר";
+    let tree = View::TextArea(crate::view::TextAreaView::new(value, ""))
+        .build()
+        .expect("text area builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 220,
+                height: 160,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("text area renders");
+    let field = renderer.text_field_bounds[0].clone();
+    renderer.focused_text_field = Some(field.identity.clone());
+    field.editor.update(|editor| {
+        editor.cursor = 0;
+        editor.anchor = 0;
+        editor.cursor_affinity = cosmic_text::Affinity::Before;
+        editor.anchor_affinity = cosmic_text::Affinity::Before;
+    });
+    let font_size = Theme::light().body_font_size;
+    let mut last_y = 0.0f32;
+    let mut row_ys: Vec<f32> = Vec::new();
+    for _ in 0..600 {
+        let editor = renderer.focused_field().unwrap().editor.get();
+        if let Some((_, y, _)) = renderer.text_area_cursor_position(
+            value,
+            field.width - 24.0,
+            editor.cursor,
+            font_size,
+            editor.cursor_affinity,
+        ) {
+            assert!(
+                y >= last_y - 0.01,
+                "visual rows must not ascend while walking right: {last_y} -> {y}"
+            );
+            last_y = y;
+            row_ys.push(y);
+        }
+        if renderer.focused_field().unwrap().editor.get().cursor == value.len() {
+            break;
+        }
+        renderer.edit_key("Named(ArrowRight)", KeyModifiers::default());
+    }
+    assert_eq!(
+        renderer.focused_field().unwrap().editor.get().cursor,
+        value.len()
+    );
+    let distinct_rows: std::collections::BTreeSet<i32> =
+        row_ys.iter().map(|y| (y * 10.0).round() as i32).collect();
+    assert!(
+        distinct_rows.len() >= 3,
+        "walking right must visit all three visual rows: rows={distinct_rows:?}"
+    );
+}
+
+#[test]
+fn text_area_selection_spans_split_across_wrapped_rows_for_rtl() {
+    // REQ-055/RTL: a wrapped RTL paragraph highlights one span per visual row;
+    // selecting the whole text must paint across every wrapped row, not only
+    // the first one. The paint path already routes these spans to the scene.
+    let value = "אבגדהוזחיטכילמנסתעפקםצקר".repeat(2);
+    let mut renderer = WidgetRenderer::new();
+    let font_size = Theme::light().body_font_size;
+    let spans = renderer.text_area_selection_spans(value.as_str(), 96.0, 0, value.len(), font_size);
+    eprintln!("spans={spans:?}");
+    assert!(
+        !spans.is_empty(),
+        "selection of a multi-row RTL paragraph must produce spans"
+    );
+    assert!(
+        spans.iter().all(|(_, _, width, _)| *width > 0.0),
+        "every span must have positive width: {spans:?}"
+    );
+    let distinct_rows: std::collections::BTreeSet<i32> = spans
+        .iter()
+        .map(|(_, y, _, _)| (y * 10.0).round() as i32)
+        .collect();
+    assert!(
+        distinct_rows.len() >= 2,
+        "a wrapped RTL paragraph must highlight more than one row: rows={distinct_rows:?} spans={spans:?}"
+    );
+}
+
+#[test]
+fn text_area_selection_spans_cover_ltr_prefix_without_rtl_tail() {
+    // REQ-055: mixed line; selecting only the LTR prefix produces one span
+    // anchored at the left edge; the trailing RTL run stays unhighlighted.
+    let value = "abc def אבג דהו זחי";
+    let mut renderer = WidgetRenderer::new();
+    let font_size = Theme::light().body_font_size;
+    let spans = renderer.text_area_selection_spans(value, 480.0, 0, 7, font_size);
+    assert!(
+        !spans.is_empty(),
+        "LTR prefix selection must produce spans: {spans:?}"
+    );
+    let left_min = spans
+        .iter()
+        .map(|(x, _, _, _)| *x)
+        .fold(f32::INFINITY, f32::min);
+    assert!(
+        left_min < 1.0,
+        "LTR prefix selection starts at the left edge: left_min={left_min} spans={spans:?}"
+    );
+}
+
+#[test]
+fn mixed_bidi_multiline_word_wise_movement_crosses_wrap_boundary() {
+    // REQ-055: word-wise movement in a narrow mixed-direction TextArea walks
+    // the visual boundary list across wrapped rows and reaches the logical
+    // end without revisiting boundaries. Exact positions are font-dependent,
+    // so the pin covers termination + distinct-visit coverage, not pixel x.
+    let value = "aaa אבג דהו bbb ccc";
+    let (mut renderer, _) = focused_area(value, 0, 0);
+    renderer.text_field_bounds[0].width = 120.0;
+    let modifier = match crate::platform::DesktopPlatform::current() {
+        crate::platform::DesktopPlatform::MacOs | crate::platform::DesktopPlatform::Ios => {
+            KeyModifiers {
+                alt: true,
+                ..Default::default()
+            }
+        }
+        _ => KeyModifiers {
+            control: true,
+            ..Default::default()
+        },
+    };
+    let mut visited = Vec::new();
+    for _ in 0..40 {
+        let before = renderer.focused_field().unwrap().editor.get().cursor;
+        renderer.edit_key("Named(ArrowRight)", modifier);
+        let after = renderer.focused_field().unwrap().editor.get().cursor;
+        if after == before || after == value.len() {
+            break;
+        }
+        visited.push(after);
+    }
+    let final_cursor = renderer.focused_field().unwrap().editor.get().cursor;
+    assert_eq!(
+        final_cursor,
+        value.len(),
+        "word-wise visual movement must reach the logical end of the wrapped mixed-direction line"
+    );
+    let unique: std::collections::BTreeSet<usize> = visited.iter().copied().collect();
+    assert_eq!(
+        unique.len(),
+        visited.len(),
+        "word-wise visual movement must never revisit a boundary: {visited:?}"
+    );
+}
+
+#[test]
+fn word_wise_movement_stops_at_script_seams_and_steps_one_cjk_grapheme() {
+    // REQ-055/CJK: word movement honours script-family seams. The previous
+    // behavior treated the entire Han/Kana/alphanumeric run as one word,
+    // stepping across both O'Isg and code points. Correct behaviour:
+    //   - ASCII runs step as one word;
+    //   - Han/Hiragana/Katakana/Hangul step one grapheme at a time;
+    //   - seams between any two of {Latin, CJK, separators} are boundaries.
+    let value = "abc漢字abc";
+    assert_eq!(
+        super::text_helpers::next_word_boundary(value, 0),
+        "abc".len()
+    );
+    assert_eq!(
+        super::text_helpers::next_word_boundary(value, "abc".len()),
+        "abc漢".len(),
+        "from end of ASCII run, next stop is the first Han grapheme",
+    );
+    assert_eq!(
+        super::text_helpers::next_word_boundary(value, "abc漢".len()),
+        "abc漢字".len(),
+    );
+    assert_eq!(
+        super::text_helpers::next_word_boundary(value, "abc漢字".len()),
+        value.len(),
+        "after the Han run the trailing ASCII run is one word"
+    );
+    // Backwards walks mirror forwards.
+    assert_eq!(
+        super::text_helpers::previous_word_boundary(value, value.len()),
+        "abc漢字".len()
+    );
+    assert_eq!(
+        super::text_helpers::previous_word_boundary(value, "abc漢字".len()),
+        "abc漢".len(),
+    );
+    assert_eq!(
+        super::text_helpers::previous_word_boundary(value, "abc漢".len()),
+        "abc".len(),
+    );
+    assert_eq!(
+        super::text_helpers::previous_word_boundary(value, "abc".len()),
+        0
+    );
+}
+
+#[test]
+fn word_wise_movement_keeps_hangul_as_single_graphemes() {
+    // Hangul syllables are background-class; word movement should step
+    // one syllable rather than jump over a run (each syllable is productive).
+    let value = "가나다abc";
+    let mut cursor = 0usize;
+    let mut steps = Vec::new();
+    for _ in 0..4 {
+        cursor = super::text_helpers::next_word_boundary(value, cursor);
+        steps.push(cursor);
+    }
+    assert_eq!(steps.len(), 4);
+    assert_eq!(steps.last().copied(), Some(value.len()));
+    // 가(3) + 나(3) + 다(3) → boundaries at 3, 6, 9, then +3 more (a, b, c are one ASCII run) → 9 + 3 = 12
+    assert_eq!(steps[0], "가".len());
+    assert_eq!(steps[1], "가나".len());
+    assert_eq!(steps[2], "가나다".len());
+}
+
+#[test]
+fn rtl_text_field_click_maps_to_expected_logical_bytes() {
+    // REQ-055/BiDi: click positions in an RTL single-line field map to
+    // the logical byte indices cosmic-text assigns through its own layout,
+    // sharing paint/selection layout shape.
+    let value = "אבגדהוזחי"; // 9 Hebrew letters × 2 bytes = 18 bytes
+    let mut renderer = WidgetRenderer::new();
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let tree = View::TextField(TextFieldView::new(value, ""))
+        .build()
+        .expect("rtl field builds")
+        .tree;
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 480,
+                height: 100,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("rtl field renders");
+    let field = renderer.text_field_bounds[0].clone();
+    renderer.focused_text_field = Some(field.identity.clone());
+    // PurRTL line is right-anchored. Clicking past the right edge must
+    // land on the logical start (index 0); clicking past the left edge
+    // must land on the logical end (index == value.len()).
+    let far_right_x = f64::from(field.x + field.width - 2.0);
+    let far_left_x = f64::from(field.x + 2.0);
+    let right_hit =
+        renderer.cursor_index_at(&field, far_right_x, f64::from(field.y + field.height / 2.0));
+    assert_eq!(
+        right_hit, 0,
+        "click at the right edge of an RTL line must land on logical byte 0; got {right_hit}",
+    );
+    let left_hit =
+        renderer.cursor_index_at(&field, far_left_x, f64::from(field.y + field.height / 2.0));
+    assert_eq!(
+        left_hit,
+        value.len(),
+        "click at the left edge of an RTL line must land at logical end; got {left_hit}",
+    );
+    // A middle click must land on a byte boundary inside the Hebrew run.
+    // The RTL line is right-anchored; click inside the visible glyph run,
+    // not in the blank tail that lies to its left.
+    let mid_hit = renderer.cursor_index_at(
+        &field,
+        f64::from(field.x + field.width - 40.0),
+        f64::from(field.y + field.height / 2.0),
+    );
+    assert!(
+        mid_hit > 0 && mid_hit < value.len() && value.is_char_boundary(mid_hit),
+        "mid-field click must land on a byte boundary inside the RTL run; got {mid_hit}",
+    );
+}
