@@ -17,6 +17,7 @@ pub(crate) mod hover_machine;
 pub mod icons;
 pub mod image;
 pub(crate) mod ime_composition_machine;
+pub(crate) mod interaction_fsm;
 pub mod lang;
 pub mod layout;
 pub mod lazy_list;
