@@ -132,6 +132,26 @@ impl<A: App> AmeApplication<A> {
                 modifiers,
                 ..
             } if !self.ime_composing
+                && self.widgets.has_text_focus()
+                && !self.widgets.focused_text_area()
+                && matches!(key.as_str(), "Named(ArrowUp)" | "Named(ArrowDown)") =>
+            {
+                // Search-box arrows (REQ-235): Up/Down navigate the selection
+                // list while the single-line search TextField is focused.
+                if let Some((target, value)) = self.widgets.move_search_selection_focus(
+                    if key == "Named(ArrowDown)" { 1 } else { -1 },
+                    *modifiers,
+                    crate::platform::DesktopPlatform::current(),
+                ) {
+                    self.notify_selection_action(target, value);
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } if !self.ime_composing
                 && !self.widgets.has_text_focus()
                 && matches!(
                     key.as_str(),
