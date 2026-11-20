@@ -190,7 +190,14 @@ impl WidgetRenderer {
                         width: length(0.0),
                         height: length(0.0),
                     },
+                    // REQ-405: never let a tall scroll/frame descendant
+                    // inflate the split past the parent's constraints.
+                    max_size: LayoutSize {
+                        width: taffy::style::LengthPercentageAuto::percent(1.0),
+                        height: taffy::style::LengthPercentageAuto::percent(1.0),
+                    },
                     flex_grow: 1.0,
+                    flex_shrink: 1.0,
                     ..Default::default()
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)

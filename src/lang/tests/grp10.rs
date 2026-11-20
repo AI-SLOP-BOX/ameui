@@ -697,3 +697,60 @@ app ConstDuplicate {
         "unexpected diagnostic: {error}"
     );
 }
+
+#[test]
+fn split_pane_clamps_scroll_view_child_to_viewport_height() {
+    let source = r#"
+app SplitClamp {
+  window { title: "Clamp" size: 400, 240 min_size: 300, 200 }
+  bind ratio: Float = 0.5;
+  action resized;
+  view {
+    SplitPane(Vertical, ratio, action: resized) {
+      Card { Text("tall content") }.frame(height: 1200)
+      Text("side")
+    }
+  }
+}
+"#;
+    let runtime = compile("split_clamp.ame", source).expect("compiles");
+    let harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 240,
+        },
+    )
+    .expect("harness");
+    let root = harness.tree().root.id;
+    let metrics = harness.layout_metrics(root).expect("root metrics");
+    assert!(
+        metrics.bounds[3] <= 240.0 + 1.0,
+        "SplitPane must not inflate root past viewport height"
+    );
+
+    // The SplitPane node itself must stay inside the bounds its parent gave
+    // it, even though its first child requests 1200px (REQ-405).
+    fn find_split(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, crate::view::ViewKind::SplitPane { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_split)
+    }
+    let split = find_split(&harness.tree().root).expect("split pane node");
+    let metrics = harness.layout_metrics(split).expect("split metrics");
+    let parent_height = metrics
+        .parent_bounds
+        .map(|bounds| bounds[3])
+        .unwrap_or(240.0);
+    eprintln!(
+        "split height={} parent_height={}",
+        metrics.bounds[3], parent_height
+    );
+    assert!(
+        metrics.bounds[3] <= parent_height + 1.0,
+        "split height {} must not exceed parent {}",
+        metrics.bounds[3],
+        parent_height
+    );
+}
