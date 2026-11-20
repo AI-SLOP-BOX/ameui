@@ -424,6 +424,7 @@ pub(crate) enum Widget {
         selection_start: Option<String>,
         selection_end: Option<String>,
         action: Option<String>,
+        keyframe_action: Option<String>,
     },
     DatePicker {
         binding: String,

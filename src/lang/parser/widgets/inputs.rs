@@ -175,6 +175,7 @@ impl Parser {
                 let mut selection_start: Option<String> = None;
                 let mut selection_end: Option<String> = None;
                 let mut action: Option<String> = None;
+                let mut keyframe_action: Option<String> = None;
                 let mut seen: HashSet<&'static str> = HashSet::new();
                 while self.at_symbol(',') {
                     self.advance();
@@ -197,6 +198,7 @@ impl Parser {
                         "selection_start" => "selection_start",
                         "selection_end" => "selection_end",
                         "action" => "action",
+                        "on_keyframe_move" => "on_keyframe_move",
                         other => {
                             return Err(self.error_at(
                                 line,
@@ -274,6 +276,9 @@ impl Parser {
                             selection_end =
                                 Some(self.take_control_binding("timeline selection end binding")?)
                         }
+                        "on_keyframe_move" => {
+                            keyframe_action = Some(self.take_ident("keyframe move action")?)
+                        }
                         _ => action = Some(self.take_ident("timeline scrub action")?),
                     }
                 }
@@ -303,6 +308,7 @@ impl Parser {
                     selection_start,
                     selection_end,
                     action,
+                    keyframe_action,
                 })
             }
             "ColorPicker" => {

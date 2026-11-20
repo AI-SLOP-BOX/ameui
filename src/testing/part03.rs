@@ -72,6 +72,14 @@ impl<A: App> UiTestHarness<A> {
             if let Some((index, time)) = update.marker_move {
                 self.actions
                     .invoke_timeline_marker_move(update.id, index, time);
+                if let Some(action) = crate::event::action_invoked(
+                    &self.tree,
+                    update.id,
+                    crate::event::ActionKind::TimelineMarkerMove,
+                    Some(crate::event::ActionValue::Number(time)),
+                ) {
+                    self.app.on_event(&action);
+                }
             }
             if let Some((start, end)) = update.loop_change {
                 self.actions

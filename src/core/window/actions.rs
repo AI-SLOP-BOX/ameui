@@ -494,6 +494,16 @@ impl<A: App> AmeApplication<A> {
         time: f64,
     ) {
         self.actions.invoke_timeline_marker_move(id, index, time);
+        if let Some(action) = self.last_view_tree.as_ref().and_then(|tree| {
+            event::action_invoked(
+                tree,
+                id,
+                event::ActionKind::TimelineMarkerMove,
+                Some(event::ActionValue::Number(time)),
+            )
+        }) {
+            self.app.on_event(&action);
+        }
     }
 
     /// Delivers a ruler double-click add request to the host's `on_marker_add`.
