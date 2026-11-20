@@ -473,6 +473,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 **残件**: 矩形複数選択・スナップガイドは未実装。
 
+## 2026-11-21 — REQ-384 完了 — イベント／インタラクション状態機械の全段階
+
+**着地**: press / hover / drag / selection / IME composition / exit-retention の各明示 state machine と、それらを束ねる `InteractionEvent` → `step(state,event) -> Effects` を `WidgetRenderer::dispatch_event` から利用。HitArea 経路も同じ press dispatcher を共有。
+
+**pin**: 各 machine の unit pin に加え `renderer_dispatch_event_routes_through_unified_step`、`renderer_ime_timeline_syncs_composition_machine`、`exit_retention_machine_tracks_detected_presence_ghost`、`hit_area_route_shares_unified_press_machine`。
+
+**検証**: Linux `cargo test --lib` 722 green / `--test measurement` 54 green / `cargo check --all-targets` 0 warnings、CI green（ad2cd07、06:52:32 done）。
+
 ## 2026-11-21 — REQ-404 完了 — CommandPalette 検索を measure --type / IME ターゲット化
 
 **着地**: `UiTestHarness::type_text_in_field()` が CommandPalette の placeholder を再帰探索し、パレットをフォーカスして既存の palette query 入力経路へ接続。`amec measure --type "FIELD=TEXT"` が同じ経路を使うため日本語テキストを受理。IME preedit/commit もフォーカス済みパレットへ反映。
