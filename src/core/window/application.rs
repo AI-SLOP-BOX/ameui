@@ -113,6 +113,7 @@ impl<A: App> AmeApplication<A> {
             text_drag_origin: None,
             block_text_selection: false,
             last_text_click: None,
+            last_slider_click: None,
             space_pan_active: false,
             suppress_scroll_stop_click: false,
             native_pointer_confined: false,

@@ -146,9 +146,17 @@ impl<A: App> AmeApplication<A> {
                     self.widgets.set_slider_fine_scrub(self.modifiers.shift);
                     let slider_drag_started =
                         if let Some((id, value)) = self.widgets.begin_slider_drag(*x, *y) {
+                            // REQ-400: a double-click on a DragValue slider
+                            // opens its numeric text input for direct entry.
+                            if self.track_slider_click(id, *x, *y) >= 2
+                                && self.widgets.focus_drag_value_input(*x, *y)
+                            {
+                                self.widgets.cancel_slider_drag();
+                            }
                             self.notify_slider_change(id, value);
                             true
                         } else {
+                            self.last_slider_click = None;
                             false
                         };
                     let split_drag_started = if !slider_drag_started

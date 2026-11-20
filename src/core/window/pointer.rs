@@ -451,6 +451,30 @@ impl<A: App> AmeApplication<A> {
         count
     }
 
+    /// Counts consecutive pointer presses on one slider (REQ-400).
+    pub(crate) fn track_slider_click(
+        &mut self,
+        slider_id: crate::view::ViewId,
+        x: f64,
+        y: f64,
+    ) -> u8 {
+        let now = std::time::Instant::now();
+        let count = self.last_slider_click.map_or(1, |previous| {
+            let (id, at, px, py, count) = previous;
+            let within_time =
+                now.saturating_duration_since(at) <= std::time::Duration::from_millis(500);
+            let dx = x - px;
+            let dy = y - py;
+            if id == slider_id && within_time && dx * dx + dy * dy <= 16.0 && count < 3 {
+                count + 1
+            } else {
+                1
+            }
+        });
+        self.last_slider_click = Some((slider_id, now, x, y, count));
+        count
+    }
+
     /// Counts consecutive pointer presses on one canvas for double/triple
     /// click delivery, mirroring the text-field click cadence (500ms and
     /// 2 logical px between presses).

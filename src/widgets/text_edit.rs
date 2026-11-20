@@ -289,6 +289,58 @@ impl WidgetRenderer {
         true
     }
 
+    /// Double-clicking a DragValue's slider switches the composite to direct
+    /// numeric entry: focus the adjacent TextField and select its whole
+    /// value so the next keystroke replaces it (REQ-400).
+    pub(crate) fn focus_drag_value_input(&mut self, x: f64, y: f64) -> bool {
+        let slider = self.slider_bounds.iter().find(|bounds| {
+            x >= f64::from(bounds.x)
+                && x <= f64::from(bounds.x + bounds.width)
+                && y >= f64::from(bounds.y)
+                && y <= f64::from(bounds.y + bounds.height)
+        });
+        let Some(slider) = slider else {
+            return false;
+        };
+        // The DragValue composite is an HStack(TextField, Slider): the input
+        // sits immediately to the left of the slider on the same row.
+        let field = self
+            .text_field_bounds
+            .iter()
+            .filter(|field| {
+                let top = f64::from(field.y);
+                let bottom = f64::from(field.y + field.height);
+                y >= top && y <= bottom
+            })
+            .filter(|field| f64::from(field.x + field.width) <= f64::from(slider.x) + 4.0)
+            .max_by(|a, b| {
+                f64::from(a.x + a.width)
+                    .partial_cmp(&f64::from(b.x + b.width))
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            });
+        let Some(field) = field.cloned() else {
+            return false;
+        };
+        let center = (
+            f64::from(field.x) + f64::from(field.width) / 2.0,
+            f64::from(field.y) + f64::from(field.height) / 2.0,
+        );
+        if !self.set_focus_at(center.0, center.1) {
+            return false;
+        }
+        let Some(field) = self.focused_field().cloned() else {
+            return false;
+        };
+        let end = field.value.len();
+        field.editor.update(|editor| {
+            editor.anchor = 0;
+            editor.cursor = end;
+            editor.preferred_x = None;
+        });
+        self.invalidate_paint_cache();
+        true
+    }
+
     /// Finalizes the selection machine on pointer release (REQ-384 ph2d).
     /// The rendered block selection ranges stay intact — only the discrete
     /// drag timeline is reset to Idle. Returns whether it was active.

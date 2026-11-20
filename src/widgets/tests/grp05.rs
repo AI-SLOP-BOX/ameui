@@ -756,3 +756,51 @@ fn shift_slider_scrub_uses_tenth_of_coarse_travel() {
     );
     let _ = coarse_start;
 }
+
+#[test]
+fn double_click_drag_value_slider_focuses_numeric_input() {
+    let tree = View::HStack(vec![
+        View::TextField(TextFieldView::new("12.5", "")).frame(Some(96), None),
+        View::Slider(crate::view::SliderView::new(12.5, 0.0, 100.0)).frame(Some(144), None),
+    ])
+    .build()
+    .expect("composite builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 400,
+                height: 160,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("composite draws");
+    let slider = renderer
+        .slider_bounds
+        .first()
+        .cloned()
+        .expect("slider bounds");
+    let x = f64::from(slider.x + slider.width / 2.0);
+    let y = f64::from(slider.y + slider.height / 2.0);
+
+    assert!(
+        renderer.focus_drag_value_input(x, y),
+        "double click focuses the numeric field"
+    );
+    assert!(
+        renderer.focused_text_field_id().is_some(),
+        "numeric field owns focus"
+    );
+    assert_eq!(
+        renderer.focused_selection_range(),
+        Some((0, 4)),
+        "whole value is selected for direct overwrite"
+    );
+}

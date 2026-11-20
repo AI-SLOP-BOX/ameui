@@ -183,6 +183,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) text_drag_origin: Option<(f64, f64)>,
     pub(crate) block_text_selection: bool,
     pub(crate) last_text_click: Option<TextClickState>,
+    pub(crate) last_slider_click: Option<(crate::view::ViewId, std::time::Instant, f64, f64, u8)>,
     pub(crate) space_pan_active: bool,
     pub(crate) suppress_scroll_stop_click: bool,
     pub(crate) native_pointer_confined: bool,
