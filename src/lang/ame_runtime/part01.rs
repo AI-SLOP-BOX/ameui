@@ -1,0 +1,366 @@
+use super::*;
+
+impl AmeRuntime {
+    /// Drains non-fatal lowering diagnostics recorded by the last tree build.
+    pub fn take_lowering_notes(&self) -> Vec<String> {
+        std::mem::take(&mut *self.lowering_notes.borrow_mut())
+    }
+
+    /// Register (or replace) an image asset for `AssetImage` widgets. The
+    /// host supplies the bytes; Ame only stores and serves them. Keys are
+    /// `(id, revision)` pairs, so a new revision shadows the old one.
+    /// SVG payloads must be valid UTF-8.
+    pub fn register_asset(
+        &mut self,
+        id: impl Into<String>,
+        revision: u64,
+        data: crate::asset::AssetData,
+    ) -> Result<(), Diagnostic> {
+        let key = crate::asset::AssetKey::new(id, revision)
+            .map_err(|error| self.diagnostic(1, 1, error.to_string()))?;
+        self.assets.insert(key, Ok(data));
+        Ok(())
+    }
+
+    /// Return the current key assignments as a versioned JSON document.
+    /// The object is keyed by `.ame` binding name so hosts can persist it as-is.
+    pub fn export_shortcut_bindings(&self) -> Result<String, Diagnostic> {
+        let mut bindings = std::collections::BTreeMap::new();
+        for name in &self.shortcut_bindings {
+            let Some(Value::String(value)) = self.states.get(name) else {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!("shortcut binding `{name}` is not a String"),
+                ));
+            };
+            bindings.insert(name.clone(), value.clone());
+        }
+        serde_json::to_string(&ShortcutBindingsFile {
+            version: 1,
+            bindings,
+        })
+        .map_err(|error| self.diagnostic(1, 1, format!("could not serialize shortcuts: {error}")))
+    }
+
+    /// Import a versioned JSON document produced by `export_shortcut_bindings`.
+    /// The update is validated in full before any live binding is changed.
+    /// Serialize a host-owned `List<Record>` binding as versioned JSON suitable
+    /// for app-settings persistence (Table `column_widths`, Table `selection`).
+    /// Each record becomes one flat JSON object of Int/Float/Bool/String/null
+    /// fields; enum and non-scalar fields are rejected.
+    pub fn export_list_binding(&self, binding: &str) -> Result<String, Diagnostic> {
+        if !self.bindings.contains(binding) {
+            let (line, column) = self.binding_location(binding);
+            return Err(self.diagnostic(line, column, format!("unknown binding `{binding}`")));
+        }
+        let Some(Value::List(items)) = self.states.get(binding) else {
+            let (line, column) = self.binding_location(binding);
+            return Err(self.diagnostic(
+                line,
+                column,
+                format!("binding `{binding}` is not a List"),
+            ));
+        };
+        let mut entries = Vec::with_capacity(items.len());
+        for item in items {
+            let Value::Record(fields) = item else {
+                let (line, column) = self.binding_location(binding);
+                return Err(self.diagnostic(
+                    line,
+                    column,
+                    format!("binding `{binding}` contains a non-record item"),
+                ));
+            };
+            let mut entry = std::collections::BTreeMap::new();
+            for (field, value) in fields {
+                let json = match value {
+                    Value::Int(value) => serde_json::Value::from(*value),
+                    Value::Float(value) => serde_json::Value::from(*value),
+                    Value::Bool(value) => serde_json::Value::from(*value),
+                    Value::String(value) => serde_json::Value::from(value.as_str()),
+                    Value::Optional(Some(value)) => match value.as_ref() {
+                        Value::Int(value) => serde_json::Value::from(*value),
+                        Value::Float(value) => serde_json::Value::from(*value),
+                        Value::Bool(value) => serde_json::Value::from(*value),
+                        Value::String(value) => serde_json::Value::from(value.as_str()),
+                        _ => {
+                            return Err(self.diagnostic(
+                                1,
+                                1,
+                                format!(
+                                    "binding `{binding}` field `{field}` is not a scalar; nested values cannot be persisted"
+                                ),
+                            ));
+                        }
+                    },
+                    Value::Optional(None) => serde_json::Value::Null,
+                    _ => {
+                        return Err(self.diagnostic(
+                            1,
+                            1,
+                            format!(
+                                "binding `{binding}` field `{field}` is not a scalar; nested values cannot be persisted"
+                            ),
+                        ));
+                    }
+                };
+                entry.insert(field.clone(), json);
+            }
+            entries.push(entry);
+        }
+        serde_json::to_string(&crate::lang::BoundListFile {
+            version: 1,
+            binding: binding.to_owned(),
+            entries,
+        })
+        .map_err(|error| {
+            self.diagnostic(
+                1,
+                1,
+                format!("could not serialize binding `{binding}`: {error}"),
+            )
+        })
+    }
+
+    /// Restore a `List<Record>` binding from JSON produced by
+    /// `export_list_binding`. Validation happens in full before any live
+    /// binding changes; on error the binding retains its previous value.
+    pub fn import_list_binding(&mut self, binding: &str, json: &str) -> Result<(), Diagnostic> {
+        let file: crate::lang::BoundListFile = serde_json::from_str(json).map_err(|error| {
+            self.diagnostic(1, 1, format!("invalid binding settings JSON: {error}"))
+        })?;
+        if file.version != 1 {
+            return Err(self.diagnostic(
+                1,
+                1,
+                format!("unsupported binding settings version {}", file.version),
+            ));
+        }
+        if file.binding != binding {
+            return Err(self.diagnostic(
+                1,
+                1,
+                format!(
+                    "settings JSON is for binding `{}`, not the requested `{binding}`",
+                    file.binding
+                ),
+            ));
+        }
+        let mut items = Vec::with_capacity(file.entries.len());
+        for entry in file.entries {
+            let mut fields = std::collections::BTreeMap::new();
+            for (field, value) in entry {
+                let record_value = match value {
+                    serde_json::Value::Number(number) => {
+                        if let Some(integer) = number.as_i64() {
+                            Value::Int(integer)
+                        } else if let Some(float) = number.as_f64() {
+                            Value::Float(float)
+                        } else {
+                            return Err(self.diagnostic(
+                                1,
+                                1,
+                                format!("field `{field}` contains an out-of-range number"),
+                            ));
+                        }
+                    }
+                    serde_json::Value::Bool(value) => Value::Bool(value),
+                    serde_json::Value::String(value) => Value::String(value),
+                    serde_json::Value::Null => Value::Optional(None),
+                    _ => {
+                        return Err(self.diagnostic(
+                            1,
+                            1,
+                            format!(
+                                "field `{field}` is not a scalar; nested values are not supported"
+                            ),
+                        ));
+                    }
+                };
+                fields.insert(field, record_value);
+            }
+            items.push(Value::Record(fields));
+        }
+        // `set_binding` performs the full type/record/key validation; on a
+        // bad entry it rejects the whole write, leaving the binding intact.
+        self.set_binding(binding, Value::List(items))?;
+        Ok(())
+    }
+
+    pub fn import_shortcut_bindings(&mut self, json: &str) -> Result<(), Diagnostic> {
+        let file: ShortcutBindingsFile = serde_json::from_str(json).map_err(|error| {
+            self.diagnostic(1, 1, format!("invalid shortcut settings JSON: {error}"))
+        })?;
+        if file.version != 1 {
+            return Err(self.diagnostic(
+                1,
+                1,
+                format!("unsupported shortcut settings version {}", file.version),
+            ));
+        }
+        for (name, shortcut) in &file.bindings {
+            if !self.shortcut_bindings.contains(name) {
+                return Err(self.diagnostic(1, 1, format!("unknown shortcut binding `{name}`")));
+            }
+            if !shortcut.is_empty() && crate::event::Shortcut::parse(shortcut).is_err() {
+                return Err(self.diagnostic(
+                    1,
+                    1,
+                    format!("invalid shortcut `{shortcut}` for binding `{name}`"),
+                ));
+            }
+        }
+        for (name, shortcut) in file.bindings {
+            self.set_binding(&name, Value::String(shortcut))?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn reset_shortcut_bindings(&mut self) {
+        // Reset to the values declared in `.ame`, not empty strings: these are
+        // the author's intended defaults and are captured before host edits.
+        let defaults = self
+            .shortcut_bindings
+            .iter()
+            .filter_map(|name| {
+                self.default_bindings
+                    .get(name)
+                    .cloned()
+                    .map(|value| (name.clone(), value))
+            })
+            .collect::<Vec<_>>();
+        for (name, value) in defaults {
+            let _ = self.set_binding(&name, value);
+        }
+    }
+
+    /// Language edition selected by the project's `ame.toml` manifest.
+    pub fn language_edition(&self) -> AmeEdition {
+        self.edition
+    }
+
+    /// Returns selection model configured for a given target name.
+    pub fn selection_model(&self, target: &str) -> Option<&SelectionModel> {
+        self.selection_models.get(target)
+    }
+
+    /// Returns all registered selection models.
+    pub fn selection_models(&self) -> &HashMap<String, SelectionModel> {
+        &self.selection_models
+    }
+
+    pub fn accessibility_adaptation(&self) -> AccessibilityAdaptation {
+        self.accessibility_adaptation
+    }
+
+    pub fn material(&self, name: &str) -> Option<&MaterialSpec> {
+        self.materials.get(name)
+    }
+
+    pub fn materials(&self) -> &HashMap<String, MaterialSpec> {
+        &self.materials
+    }
+
+    pub fn setting(&self, key: &str) -> Option<&SettingSpec> {
+        self.settings.get(key)
+    }
+
+    pub fn settings(&self) -> &HashMap<String, SettingSpec> {
+        &self.settings
+    }
+
+    pub fn window_snap(&self) -> &WindowSnapRules {
+        &self.window_snap
+    }
+
+    pub fn workspace_restore(&self) -> &WorkspaceRestoreSpec {
+        &self.workspace_restore
+    }
+
+    pub fn shortcut_conflict(&self) -> &ShortcutConflictSpec {
+        &self.shortcut_conflict
+    }
+
+    /// Record a command into undo history.
+    pub fn record_history(&mut self, command_name: &str) {
+        if let Some(meta) = self.action_metadata.get(command_name) {
+            let entry = HistoryEntry {
+                command_name: command_name.to_string(),
+                undo_action: meta.undo_action.clone(),
+                redo_action: meta.redo_action.clone(),
+            };
+            self.command_history.record(entry);
+        }
+    }
+
+    /// Perform automated undo, returning the action to invoke if available.
+    pub fn undo(&mut self) -> Option<String> {
+        let entry = self.command_history.pop_undo()?;
+        entry.undo_action
+    }
+
+    /// Perform automated redo, returning the action to invoke if available.
+    pub fn redo(&mut self) -> Option<String> {
+        let entry = self.command_history.pop_redo()?;
+        entry.redo_action
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.command_history.can_undo()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        self.command_history.can_redo()
+    }
+
+    /// Returns action metadata for a given action name.
+    pub fn action_metadata(&self, name: &str) -> Option<&ActionMetadata> {
+        self.action_metadata.get(name)
+    }
+
+    /// Returns all registered action metadata.
+    pub fn actions_metadata(&self) -> &HashMap<String, ActionMetadata> {
+        &self.action_metadata
+    }
+
+    /// Returns list of actions configured for command palette discovery.
+    /// Returns whether this runtime has any registered global shortcuts.
+    pub fn has_shortcuts(&self) -> bool {
+        !self.shortcuts.is_empty()
+    }
+
+    pub fn palette_actions(&self) -> Vec<(&str, &ActionMetadata)> {
+        self.action_metadata
+            .iter()
+            .filter(|(_, meta)| meta.palette)
+            .map(|(name, meta)| (name.as_str(), meta))
+            .collect()
+    }
+
+    pub fn state(&self, name: &str) -> Option<&Value> {
+        self.states.get(name)
+    }
+
+    /// Returns the per-binding mutation generation counters. Purely a
+    /// diagnostics/monitoring surface; hosts normally never read this.
+    pub fn binding_generations(&self) -> &HashMap<String, u64> {
+        &self.binding_generations
+    }
+
+    /// Enable periodic frame timing output for an interactive development preview.
+    pub fn set_frame_metrics_output(&mut self, enabled: bool) {
+        self.frame_metrics_output = enabled;
+    }
+
+    /// Enable layout-bound overlays in an interactive development preview.
+    pub fn set_layout_inspector_output(&mut self, enabled: bool) {
+        self.layout_inspector_output = enabled;
+    }
+
+    /// Exposes declared state values to an embedding host without requiring it
+    /// to inspect the serialized view tree.
+    pub fn states(&self) -> &HashMap<String, Value> {
+        &self.states
+    }
+}
