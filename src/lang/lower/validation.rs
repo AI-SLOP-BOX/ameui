@@ -11,6 +11,8 @@ mod collections;
 mod components_for;
 #[path = "validation/containers.rs"]
 mod containers;
+#[path = "validation/containers_effects.rs"]
+mod containers_effects;
 #[path = "validation/dynamic.rs"]
 mod dynamic;
 #[path = "validation/inputs.rs"]
