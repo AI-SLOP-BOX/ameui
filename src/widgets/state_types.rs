@@ -1,0 +1,463 @@
+use super::*;
+
+#[derive(Clone, Default, PartialEq)]
+pub(crate) struct TextEditorState {
+    pub(crate) observed_value: String,
+    pub(crate) cursor: usize,
+    pub(crate) anchor: usize,
+    pub(crate) cursor_affinity: Affinity,
+    pub(crate) anchor_affinity: Affinity,
+    pub(crate) preedit: String,
+    pub(crate) preedit_cursor: Option<(usize, usize)>,
+    pub(crate) horizontal_scroll: f32,
+    pub(crate) vertical_scroll: f32,
+    pub(crate) preferred_x: Option<f32>,
+    pub(crate) undo: Vec<TextEditSnapshot>,
+    pub(crate) redo: Vec<TextEditSnapshot>,
+    pub(crate) last_insert: Option<Instant>,
+    pub(crate) last_insert_cursor: Option<usize>,
+    pub(crate) password_revealed: bool,
+    pub(crate) block_selection: Option<Vec<std::ops::Range<usize>>>,
+    pub(crate) block_selection_anchor: Option<(f64, f64)>,
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) struct TextEditSnapshot {
+    pub(crate) value: String,
+    pub(crate) cursor: usize,
+    pub(crate) anchor: usize,
+    pub(crate) cursor_affinity: Affinity,
+    pub(crate) anchor_affinity: Affinity,
+}
+
+pub(crate) const TEXT_EDIT_HISTORY_LIMIT: usize = 100;
+pub(crate) const TEXT_EDIT_HISTORY_BYTE_LIMIT: usize = 1024 * 1024;
+pub(crate) const TEXT_EDIT_GROUP_INTERVAL: std::time::Duration =
+    std::time::Duration::from_millis(750);
+
+impl TextEditorState {
+    pub(crate) fn synchronize_controlled_value(&mut self, value: &str) {
+        if self.observed_value == value {
+            return;
+        }
+
+        // A controlled value changed outside this editor (for example, when a
+        // document is selected or a form is reset). Old undo entries and IME
+        // composition belong to the previous value and must not leak across.
+        self.observed_value = value.to_owned();
+        self.cursor = value.len();
+        self.anchor = self.cursor;
+        self.cursor_affinity = Affinity::Before;
+        self.anchor_affinity = Affinity::Before;
+        self.preedit.clear();
+        self.preedit_cursor = None;
+        self.horizontal_scroll = 0.0;
+        self.vertical_scroll = 0.0;
+        self.preferred_x = None;
+        self.undo.clear();
+        self.redo.clear();
+        self.last_insert = None;
+        self.last_insert_cursor = None;
+        self.password_revealed = false;
+        self.block_selection = None;
+        self.block_selection_anchor = None;
+    }
+}
+
+pub(crate) fn push_text_history(history: &mut Vec<TextEditSnapshot>, snapshot: TextEditSnapshot) {
+    if snapshot.value.len() > TEXT_EDIT_HISTORY_BYTE_LIMIT {
+        return;
+    }
+    history.push(snapshot);
+    while history.len() > TEXT_EDIT_HISTORY_LIMIT
+        || history.iter().map(|entry| entry.value.len()).sum::<usize>()
+            > TEXT_EDIT_HISTORY_BYTE_LIMIT
+    {
+        history.remove(0);
+    }
+}
+
+#[derive(Clone)]
+pub(crate) struct TextFieldBounds {
+    pub(crate) id: ViewId,
+    pub(crate) identity: crate::view::NodePath,
+    pub(crate) value: String,
+    pub(crate) multiline: bool,
+    pub(crate) editable: bool,
+    pub(crate) password: bool,
+    pub(crate) allow_reveal: bool,
+    pub(crate) font_size: f32,
+    pub(crate) editor: State<TextEditorState>,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) clips: Vec<ClipBounds>,
+    pub(crate) paint_transform: vello::kurbo::Affine,
+}
+
+#[derive(Clone)]
+pub(crate) struct ScrollBounds {
+    pub(crate) identity: crate::view::NodePath,
+    pub(crate) motion: State<ScrollMotion>,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) max_offset: f32,
+    pub(crate) horizontal: bool,
+    pub(crate) clips: Vec<ClipBounds>,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct ScrollAxisLock {
+    pub(crate) horizontal: bool,
+    pub(crate) last_event: Instant,
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) struct ScrollMotion {
+    pub(crate) offset: f32,
+    pub(crate) velocity: f32,
+    /// Elastic visual displacement beyond the logical scroll range.
+    pub(crate) overscroll: f32,
+    pub(crate) spring_velocity: f32,
+    pub(crate) overscroll_held: bool,
+    pub(crate) last_max_offset: f32,
+    pub(crate) last_command: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct AssetRenderKey {
+    pub(crate) asset: AssetKey,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) fit: crate::view::ImageFit,
+}
+
+pub(crate) type AssetDecodeJob = Box<dyn FnOnce() + Send + 'static>;
+
+pub(crate) struct AssetDecodePool {
+    pub(crate) sender: Sender<AssetDecodeJob>,
+}
+
+impl AssetDecodePool {
+    pub(crate) fn new(worker_count: usize) -> Self {
+        let (sender, receiver) = mpsc::channel::<AssetDecodeJob>();
+        let receiver = Arc::new(Mutex::new(receiver));
+        for _ in 0..worker_count.max(1) {
+            let receiver = Arc::clone(&receiver);
+            std::thread::spawn(move || {
+                loop {
+                    let job = match receiver.lock() {
+                        Ok(receiver) => receiver.recv(),
+                        Err(_) => return,
+                    };
+                    match job {
+                        Ok(job) => job(),
+                        Err(_) => return,
+                    }
+                }
+            });
+        }
+        Self { sender }
+    }
+
+    pub(crate) fn submit(&self, job: AssetDecodeJob) -> Result<(), ()> {
+        self.sender.send(job).map_err(|_| ())
+    }
+}
+
+pub(crate) struct NodeSceneCacheEntry {
+    pub(crate) node: ViewNode,
+    pub(crate) parent_origin: (u32, u32),
+    pub(crate) layout_location: (u32, u32),
+    pub(crate) size: (u32, u32),
+    pub(crate) theme: Theme,
+    pub(crate) scale_bits: u32,
+    pub(crate) scene: Scene,
+}
+
+pub(crate) struct SplitPaneTween {
+    pub(crate) target: f32,
+    pub(crate) from: f32,
+    pub(crate) started: Instant,
+    pub(crate) duration: std::time::Duration,
+    pub(crate) animation: crate::view::AnimationSpec,
+    /// REQ-356 velocity-carrying spring state. Present when the easing is
+    /// `Easing::SpringPhysics`; the driver owns continuous `x`/`v` and is
+    /// integrated per frame instead of a time-normalized curve.
+    pub(crate) spring: Option<crate::motion::spring::SpringDriver>,
+    pub(crate) spring_clock: Instant,
+    pub(crate) spring_settled: bool,
+}
+
+pub(crate) type OpacityTween = SplitPaneTween;
+
+impl SplitPaneTween {
+    pub(crate) fn new_scalar(
+        target: f32,
+        from: f32,
+        started: Instant,
+        duration: std::time::Duration,
+        animation: crate::view::AnimationSpec,
+    ) -> Self {
+        let spring = spring_driver_from_spec(&animation, from, target);
+        Self {
+            target,
+            from,
+            started,
+            duration,
+            animation,
+            spring_clock: started,
+            spring_settled: spring.is_none(),
+            spring,
+        }
+    }
+
+    /// Advances the driver if present; returns the position. Non-spring
+    /// tweens fall back to the time-normalized easing curve.
+    pub(crate) fn sample(&mut self, now: Instant) -> f32 {
+        // Delay: hold the starting value until the delay elapses, matching
+        // the time-based path.
+        let delay = std::time::Duration::from_millis(u64::from(self.animation.delay_ms));
+        let raw_elapsed = now.saturating_duration_since(self.started);
+        if raw_elapsed < delay {
+            return self.from;
+        }
+        if let Some(driver) = self.spring.as_mut() {
+            let dt = now.saturating_duration_since(self.spring_clock);
+            self.spring_clock = now;
+            // SpringDriver integrates exactly for large dt too, so no substepping needed.
+            driver.advance(dt);
+            if driver.config.is_settled(driver.state, self.target) {
+                self.spring_settled = true;
+            }
+            if self.spring_settled {
+                return self.target;
+            }
+            return driver.state.position;
+        }
+        let progress = (raw_elapsed.saturating_sub(delay).as_secs_f32()
+            / self.duration.as_secs_f32())
+        .clamp(0.0, 1.0);
+        let eased = self
+            .animation
+            .sample_keyframes(progress)
+            .unwrap_or_else(|| crate::view::apply_easing(self.animation.easing, progress));
+        self.from + (self.target - self.from) * eased
+    }
+
+    /// Read-only position for sampler seams. Same math as `sample(now)` but
+    /// never mutates and never advances the driver.
+    pub(crate) fn position_at(&self, now: Instant) -> f32 {
+        if let Some(driver) = &self.spring {
+            if self.spring_settled {
+                return self.target;
+            }
+            return driver.state.position;
+        }
+        let delay = std::time::Duration::from_millis(u64::from(self.animation.delay_ms));
+        let elapsed = now
+            .saturating_duration_since(self.started)
+            .saturating_sub(delay);
+        let progress = (elapsed.as_secs_f32() / self.duration.as_secs_f32()).clamp(0.0, 1.0);
+        let eased = self
+            .animation
+            .sample_keyframes(progress)
+            .unwrap_or_else(|| crate::view::apply_easing(self.animation.easing, progress));
+        self.from + (self.target - self.from) * eased
+    }
+
+    /// Velocity of the spring driver; zero for time-based tweens.
+    pub(crate) fn spring_velocity(&self) -> f32 {
+        self.spring
+            .as_ref()
+            .map_or(0.0, |driver| driver.state.velocity)
+    }
+
+    /// Read-only position suitable for inspector/progress reporting. Uses the
+    /// last integrated spring position; time-based tweens compute it from
+    /// elapsed time instead of mutating sampler state.
+    pub(crate) fn inspect_position(&self, now: Instant) -> f32 {
+        self.position_at(now)
+    }
+
+    /// Force-settle deadline: springs never animate longer than `duration_ms`.
+    pub(crate) fn is_finished(&self, now: Instant) -> bool {
+        // Springs settle when all axes reach rest; time-based easings finish
+        // when their deadline passes. `spring_settled` is only meaningful for
+        // spring tweens — non-spring tweens always need the deadline check.
+        if self.spring.is_some() && self.spring_settled {
+            return true;
+        }
+        let delay = std::time::Duration::from_millis(u64::from(self.animation.delay_ms));
+        now.saturating_duration_since(self.started)
+            .saturating_sub(delay)
+            >= self.duration
+    }
+}
+
+/// Builds a spring driver for `easing == SpringPhysics`, else None.
+pub(crate) fn spring_driver_from_spec(
+    animation: &crate::view::AnimationSpec,
+    from: f32,
+    target: f32,
+) -> Option<crate::motion::spring::SpringDriver> {
+    let crate::view::Easing::SpringPhysics {
+        stiffness,
+        damping,
+        mass_milli,
+    } = animation.easing
+    else {
+        return None;
+    };
+    let config = crate::motion::spring::Spring {
+        stiffness: stiffness.max(1) as f32,
+        damping: damping as f32,
+        mass: (mass_milli as f32 / 1000.0).max(1e-3),
+        rest_position: 0.01,
+        rest_speed: 0.01,
+    };
+    Some(crate::motion::spring::SpringDriver::new(
+        config, from, target,
+    ))
+}
+
+/// Wall-clock cost of the last frame's pipeline stages.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FrameStages {
+    pub nodes_ms: f64,
+    pub layout_ms: f64,
+    pub paint_ms: f64,
+}
+
+/// Animated width/height targets for `Frame` views; `None` keeps that axis
+/// content-sized.
+pub(crate) struct FrameTween {
+    pub(crate) target: [Option<f32>; 2],
+    pub(crate) from: [Option<f32>; 2],
+    pub(crate) started: Instant,
+    pub(crate) duration: std::time::Duration,
+    pub(crate) animation: crate::view::AnimationSpec,
+    /// REQ-356 spring physics per axis; both axes carry their own driver.
+    pub(crate) spring: Option<[Option<crate::motion::spring::SpringDriver>; 2]>,
+    pub(crate) spring_clock: Instant,
+    pub(crate) spring_settled: [bool; 2],
+}
+
+impl FrameTween {
+    pub(crate) fn new_frame(
+        target: [Option<f32>; 2],
+        from: [Option<f32>; 2],
+        started: Instant,
+        duration: std::time::Duration,
+        animation: crate::view::AnimationSpec,
+    ) -> Self {
+        let spring = match animation.easing {
+            crate::view::Easing::SpringPhysics {
+                stiffness,
+                damping,
+                mass_milli,
+            } => Some(std::array::from_fn(|axis| {
+                match (from[axis], target[axis]) {
+                    (Some(from), Some(target)) => Some(crate::motion::spring::SpringDriver::new(
+                        crate::motion::spring::Spring {
+                            stiffness: stiffness.max(1) as f32,
+                            damping: damping as f32,
+                            mass: (mass_milli as f32 / 1000.0).max(1e-3),
+                            rest_position: 0.01,
+                            rest_speed: 0.01,
+                        },
+                        from,
+                        target,
+                    )),
+                    _ => None,
+                }
+            })),
+            _ => None,
+        };
+        Self {
+            target,
+            from,
+            started,
+            duration,
+            spring_settled: spring
+                .as_ref()
+                .map(|drivers| [drivers[0].is_none(), drivers[1].is_none()])
+                .unwrap_or([true, true]),
+            spring_clock: started,
+            spring,
+            animation,
+        }
+    }
+
+    pub(crate) fn spring_velocity_at(&self, axis: usize) -> f32 {
+        self.spring.as_ref().map_or(0.0, |drivers| {
+            drivers[axis]
+                .as_ref()
+                .map_or(0.0, |driver| driver.state.velocity)
+        })
+    }
+
+    pub(crate) fn is_finished(&self, now: Instant) -> bool {
+        let delay = std::time::Duration::from_millis(u64::from(self.animation.delay_ms));
+        if now
+            .saturating_duration_since(self.started)
+            .saturating_sub(delay)
+            >= self.duration
+        {
+            return true;
+        }
+        self.spring.as_ref().is_some_and(|drivers| {
+            drivers
+                .iter()
+                .zip(self.spring_settled)
+                .all(|(driver, settled)| settled || driver.is_none())
+        })
+    }
+
+    pub(crate) fn sample(&mut self, now: Instant) -> [Option<f32>; 2] {
+        let delay = std::time::Duration::from_millis(u64::from(self.animation.delay_ms));
+        let raw_elapsed = now.saturating_duration_since(self.started);
+        if raw_elapsed < delay {
+            return self.from;
+        }
+        if let Some(drivers) = self.spring.as_mut() {
+            let dt = now.saturating_duration_since(self.spring_clock);
+            self.spring_clock = now;
+            for (axis, driver) in drivers.iter_mut().enumerate() {
+                if let Some(driver) = driver.as_mut() {
+                    driver.advance(dt);
+                    if driver
+                        .config
+                        .is_settled(driver.state, self.target[axis].unwrap_or(0.0))
+                    {
+                        self.spring_settled[axis] = true;
+                    }
+                }
+            }
+            return std::array::from_fn(|axis| match (self.from[axis], self.target[axis]) {
+                (Some(_), Some(target)) => Some(if self.spring_settled[axis] {
+                    target
+                } else {
+                    drivers[axis]
+                        .as_ref()
+                        .map_or(target, |driver| driver.state.position)
+                }),
+                (_, target) => target,
+            });
+        }
+        let progress = (raw_elapsed.saturating_sub(delay).as_secs_f32()
+            / self.duration.as_secs_f32())
+        .clamp(0.0, 1.0);
+        let eased = self
+            .animation
+            .sample_keyframes(progress)
+            .unwrap_or_else(|| crate::view::apply_easing(self.animation.easing, progress));
+        std::array::from_fn(|index| match (self.from[index], self.target[index]) {
+            (Some(from), Some(target)) => Some(from + (target - from) * eased),
+            (_, target) => target,
+        })
+    }
+}
