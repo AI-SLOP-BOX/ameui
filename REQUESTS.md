@@ -463,6 +463,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 
+## 2026-11-21 — REQ-404 完了 — CommandPalette 検索を measure --type / IME ターゲット化
+
+**着地**: `UiTestHarness::type_text_in_field()` が CommandPalette の placeholder を再帰探索し、パレットをフォーカスして既存の palette query 入力経路へ接続。`amec measure --type "FIELD=TEXT"` が同じ経路を使うため日本語テキストを受理。IME preedit/commit もフォーカス済みパレットへ反映。
+
+**pin**: `testing::palette_search_accepts_type_and_ime_as_measure_target`。
+
+**検証**: Linux `cargo test --lib` 706 green / `--test measurement` 54 green / `cargo check --all-targets` 0 warnings、CI green（66ac8ce、01:39:14 done）。
+
 ## 2026-11-20 — REQ-400 完了 — DragValue step/unit・Shift 微調整・ダブルクリック直接入力
 
 **着地**: （1）DSL `step` / `unit` を `Widget::DragValue` → `DragValueView` へ伝播し、step 量子化と unit テキスト描画。（2）`slider_fine_scrub`（window の Shift から供給）でスクラブ移動を 0.1x に。（3）スライダーのダブルクリックで左隣 TextField へフォーカス＋値全体を選択（`focus_drag_value_input` + `track_slider_click`）。
