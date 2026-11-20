@@ -649,3 +649,84 @@ app FilterTree {
     );
     assert!(!json.contains("Gamma"), "non-matching root dropped: {json}");
 }
+
+#[test]
+fn component_dependencies_propagate_through_child_component_calls() {
+    let source = r#"
+app Demo {
+  window { title: "Repro" size: 400, 200 min_size: 300, 150 }
+  bind flag: Bool = false;
+  component Child() {
+    If(flag) { Text("ON") } else { Text("OFF") }
+  }
+  view { Child() }
+}
+"#;
+    let runtime = compile("component_dep_repro.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 200,
+        },
+    )
+    .expect("harness builds");
+    assert!(
+        harness
+            .painted_nodes()
+            .expect("initial paint")
+            .iter()
+            .any(|node| node.label.contains("OFF")),
+        "initial OFF is painted"
+    );
+    harness
+        .app_mut()
+        .set_binding("flag", Value::Bool(true))
+        .expect("flag binds");
+    harness.rebuild().expect("rebuild after flag flip");
+    assert!(
+        harness
+            .painted_nodes()
+            .expect("paint after flip")
+            .iter()
+            .any(|node| node.label.contains("ON")),
+        "child re-evaluates to ON after set_binding"
+    );
+}
+
+#[test]
+fn component_dependencies_propagate_through_nested_component_calls() {
+    let source = r#"
+app NestedDemo {
+  window { title: "Nested" size: 400, 200 min_size: 300, 150 }
+  bind flag: Bool = false;
+  component GrandChild() {
+    If(flag) { Text("ON") } else { Text("OFF") }
+  }
+  component Child() { GrandChild() }
+  view { Child() }
+}
+"#;
+    let runtime = compile("component_dep_nested.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 200,
+        },
+    )
+    .expect("harness builds");
+    harness
+        .app_mut()
+        .set_binding("flag", Value::Bool(true))
+        .expect("flag binds");
+    harness.rebuild().expect("rebuild after flag flip");
+    assert!(
+        harness
+            .painted_nodes()
+            .expect("paint after flip")
+            .iter()
+            .any(|node| node.label.contains("ON")),
+        "grandchild re-evaluates to ON through nested component calls"
+    );
+}

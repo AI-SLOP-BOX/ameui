@@ -188,6 +188,35 @@ pub(crate) struct RuntimeLookup<'a> {
 }
 
 impl<'a> RuntimeLookup<'a> {
+    /// Collect every binding read by `name` and, recursively, by any
+    /// component it calls (REQ-399). `visiting` breaks component call cycles.
+    fn collect_component_reads(
+        &self,
+        name: &str,
+        reads: &mut BTreeSet<String>,
+        visiting: &mut BTreeSet<String>,
+    ) {
+        if !visiting.insert(name.to_owned()) {
+            return;
+        }
+        if let Some(component_def) = self.components.get(name) {
+            collect_binding_reads(&component_def.body, reads);
+            // Walk the body for nested ComponentCall nodes; their arguments'
+            // bindings were already captured by collect_binding_reads' Debug
+            // scan, but their bodies are separate component definitions.
+            let mut stack = vec![&component_def.body];
+            while let Some(widget) = stack.pop() {
+                if let super::Widget::ComponentCall { name: child, .. } = widget {
+                    self.collect_component_reads(child, reads, visiting);
+                }
+                for child in parser::validation_children(widget) {
+                    stack.push(child);
+                }
+            }
+        }
+        visiting.remove(name);
+    }
+
     fn locale_tag(&self) -> Option<String> {
         let locale_binding = self.translation_locale_binding?;
         self.reads.borrow_mut().insert(locale_binding.to_owned());
@@ -274,9 +303,8 @@ impl StateLookup for RuntimeLookup<'_> {
             return Arc::clone(cached);
         }
         let mut reads = BTreeSet::new();
-        if let Some(component_def) = self.components.get(component) {
-            collect_binding_reads(&component_def.body, &mut reads);
-        }
+        let mut visiting = BTreeSet::new();
+        self.collect_component_reads(component, &mut reads, &mut visiting);
         let reads = Arc::new(reads);
         let mut cache = self.component_dependency_scans.borrow_mut();
         if cache.len() >= 256 {
