@@ -1,0 +1,111 @@
+use super::*;
+
+#[test]
+fn shift_slider_scrub_uses_tenth_of_coarse_travel() {
+    let tree = View::Slider(crate::view::SliderView::new(0.0, 0.0, 100.0))
+        .frame(Some(200), Some(24))
+        .build()
+        .expect("slider builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let viewport = Viewport {
+        width: 300,
+        height: 120,
+    };
+    let theme = Theme::light();
+    renderer
+        .draw(&mut Scene::new(), &tree, viewport, &mut states, &theme, 1.0)
+        .expect("slider draws");
+    let bounds = renderer
+        .slider_bounds
+        .first()
+        .cloned()
+        .expect("slider bounds");
+    let start_x = f64::from(bounds.x + bounds.width * 0.5);
+    let end_x = f64::from(bounds.x + bounds.width - 8.0);
+    let center_y = f64::from(bounds.y + bounds.height * 0.5);
+
+    // Coarse drag to the far end.
+    let (_, coarse_start) = renderer
+        .begin_slider_drag(start_x, center_y)
+        .expect("coarse drag begins");
+    let coarse = renderer
+        .update_slider_drag(end_x, center_y)
+        .map(|(_, value)| value)
+        .expect("coarse value");
+    renderer.end_slider_drag();
+
+    // Reset bounds from a fresh draw, then fine (Shift) drag to the same end.
+    let mut states = context.view_state_store();
+    renderer
+        .draw(&mut Scene::new(), &tree, viewport, &mut states, &theme, 1.0)
+        .expect("redraw resets slider bounds");
+    let (_, fine_start) = renderer
+        .begin_slider_drag(start_x, center_y)
+        .expect("fine drag begins");
+    renderer.set_slider_fine_scrub(true);
+    let fine = renderer
+        .update_slider_drag(end_x, center_y)
+        .map(|(_, value)| value)
+        .expect("fine value");
+    renderer.end_slider_drag();
+    renderer.set_slider_fine_scrub(false);
+
+    assert!(coarse > 50.0, "coarse reaches far end: {coarse}");
+    let expected = fine_start + (coarse - fine_start) * 0.1;
+    assert!(
+        (fine - expected).abs() < 1.0,
+        "fine scrub is 0.1x travel: {fine} vs expected {expected} (coarse {coarse}, start {coarse_start})"
+    );
+    let _ = coarse_start;
+}
+
+#[test]
+fn double_click_drag_value_slider_focuses_numeric_input() {
+    let tree = View::HStack(vec![
+        View::TextField(TextFieldView::new("12.5", "")).frame(Some(96), None),
+        View::Slider(crate::view::SliderView::new(12.5, 0.0, 100.0)).frame(Some(144), None),
+    ])
+    .build()
+    .expect("composite builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 400,
+                height: 160,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("composite draws");
+    let slider = renderer
+        .slider_bounds
+        .first()
+        .cloned()
+        .expect("slider bounds");
+    let x = f64::from(slider.x + slider.width / 2.0);
+    let y = f64::from(slider.y + slider.height / 2.0);
+
+    assert!(
+        renderer.focus_drag_value_input(x, y),
+        "double click focuses the numeric field"
+    );
+    assert!(
+        renderer.focused_text_field_id().is_some(),
+        "numeric field owns focus"
+    );
+    assert_eq!(
+        renderer.focused_selection_range(),
+        Some((0, 4)),
+        "whole value is selected for direct overwrite"
+    );
+}

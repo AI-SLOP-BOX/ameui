@@ -332,3 +332,5 @@ mod grp09;
 mod grp10;
 #[path = "tests/grp11.rs"]
 mod grp11;
+#[path = "tests/grp12.rs"]
+mod grp12;
