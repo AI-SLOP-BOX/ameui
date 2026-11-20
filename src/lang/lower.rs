@@ -142,6 +142,8 @@ fn parse_markdown_spans(source: &str) -> Result<Vec<TextSpan>, String> {
 mod collections;
 #[path = "lower/widgets/containers.rs"]
 mod containers;
+#[path = "lower/widgets/containers_effects.rs"]
+mod containers_effects;
 #[path = "lower/widgets/dynamic.rs"]
 mod dynamic;
 #[path = "lower/widgets/inputs.rs"]
