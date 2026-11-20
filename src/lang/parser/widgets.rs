@@ -6,10 +6,14 @@ use super::*;
 mod control_flow;
 #[path = "widgets/data.rs"]
 mod data;
+#[path = "widgets/data_tail.rs"]
+mod data_tail;
 #[path = "widgets/display.rs"]
 mod display;
 #[path = "widgets/inputs.rs"]
 mod inputs;
+#[path = "widgets/inputs_tail.rs"]
+mod inputs_tail;
 #[path = "widgets/layout.rs"]
 mod layout;
 #[path = "widgets/layout_tail.rs"]
