@@ -18,6 +18,10 @@ impl Parser {
         column: usize,
         __symbol_token: &Token,
     ) -> Result<Option<Widget>, Diagnostic> {
+        if let Some(widget) = self.parse_layout_widget_tail(kind, line, column, __symbol_token)? {
+            return Ok(Some(widget));
+        }
+
         let widget = match kind {
             "Canvas" => {
                 self.expect_symbol('(')?;
