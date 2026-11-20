@@ -1,0 +1,239 @@
+use super::*;
+
+impl WidgetRenderer {
+    /// Moves keyboard focus between visible items in the same selection group.
+    /// This gives Tree rows and selectable Table rows predictable Up/Down
+    /// behavior while leaving text editing and dropdown navigation untouched.
+    pub fn move_focused_selection(
+        &mut self,
+        direction: i32,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> Option<(ViewId, crate::event::ActionValue)> {
+        if direction == 0 {
+            return None;
+        }
+        let (targets, index) = self.selection_targets_in_current_group()?;
+        self.seed_selection_anchor_for_shift(modifiers, &targets, index);
+        let next_index = if direction < 0 {
+            index.checked_sub(1)?
+        } else {
+            index.checked_add(1).filter(|next| *next < targets.len())?
+        };
+        let target = targets.get(next_index)?.clone();
+        self.apply_selection_focus_target(target, modifiers, platform)
+    }
+
+    /// Moves keyboard focus by multiple rows in the same selection group
+    /// (PageUp/PageDown). Stops at the first/last row instead of wrapping.
+    pub fn move_focused_selection_by(
+        &mut self,
+        direction: i32,
+        count: usize,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> Option<(ViewId, crate::event::ActionValue)> {
+        if direction == 0 || count == 0 {
+            return None;
+        }
+        let (targets, index) = self.selection_targets_in_current_group()?;
+        self.seed_selection_anchor_for_shift(modifiers, &targets, index);
+        let next_index = if direction < 0 {
+            index.saturating_sub(count)
+        } else {
+            index
+                .saturating_add(count)
+                .min(targets.len().saturating_sub(1))
+        };
+        if next_index == index {
+            return None;
+        }
+        let target = targets.get(next_index)?.clone();
+        self.apply_selection_focus_target(target, modifiers, platform)
+    }
+
+    /// Jumps keyboard focus to the first or last item in the current
+    /// selection group (Home/End) and returns the host-owned selection request.
+    pub fn move_focused_selection_to_edge(
+        &mut self,
+        reverse: bool,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> Option<(ViewId, crate::event::ActionValue)> {
+        let (targets, index) = self.selection_targets_in_current_group()?;
+        self.seed_selection_anchor_for_shift(modifiers, &targets, index);
+        let next_index = if reverse {
+            0
+        } else {
+            targets.len().saturating_sub(1)
+        };
+        if next_index == index {
+            return None;
+        }
+        let target = targets.get(next_index)?.clone();
+        self.apply_selection_focus_target(target, modifiers, platform)
+    }
+
+    /// Scrolls the next virtualized selection row into the mounted range when
+    /// the current keyboard move reaches the edge of the rows currently built.
+    /// Once the redraw materializes that row, the pending move is replayed
+    /// through normal focus and host-selection paths.
+    pub(crate) fn scroll_focused_virtual_neighbor(
+        &mut self,
+        direction: i32,
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> bool {
+        if direction == 0 {
+            return false;
+        }
+        let Some(identity) = self
+            .focused_text_field
+            .as_ref()
+            .or(self.focused_button.as_ref())
+            .or(self.focused_slider.as_ref())
+            .or(self.focused_timeline.as_ref())
+            .or(self.focused_split_pane.as_ref())
+            .or(self.focused_drag_source.as_ref())
+            .cloned()
+        else {
+            return false;
+        };
+        let Some(tree) = self.last_painted_tree.as_ref() else {
+            return false;
+        };
+
+        fn find_virtual_list(
+            node: &ViewNode,
+            target: &crate::view::NodePath,
+        ) -> Option<(String, crate::view::NodePath, usize, usize, u32, u32)> {
+            if let ViewKind::VirtualList {
+                height,
+                row_height,
+                start_index,
+                total_count,
+                source_id: Some(source_id),
+                ..
+            } = &node.kind
+            {
+                for (local_index, child) in node.children.iter().enumerate() {
+                    if contains_identity(child, target) {
+                        return Some((
+                            source_id.clone(),
+                            node.identity.clone(),
+                            start_index + local_index,
+                            *total_count,
+                            *row_height,
+                            *height,
+                        ));
+                    }
+                }
+            }
+            node.children
+                .iter()
+                .find_map(|child| find_virtual_list(child, target))
+        }
+
+        fn contains_identity(node: &ViewNode, target: &crate::view::NodePath) -> bool {
+            &node.identity == target
+                || node
+                    .children
+                    .iter()
+                    .any(|child| contains_identity(child, target))
+        }
+
+        let Some((_source_id, list_identity, current_index, total_count, row_height, _height)) =
+            find_virtual_list(&tree.root, &identity)
+        else {
+            return false;
+        };
+        let Some(target_index) = (if direction < 0 {
+            current_index.checked_sub(1)
+        } else {
+            current_index
+                .checked_add(1)
+                .filter(|index| *index < total_count)
+        }) else {
+            return false;
+        };
+        let Some(bounds) = self
+            .scroll_bounds
+            .iter()
+            .rev()
+            .find(|bounds| bounds.identity == list_identity && !bounds.horizontal)
+        else {
+            return false;
+        };
+        let target_start = target_index as f32 * row_height as f32;
+        let visible_end = bounds.motion.get().offset + bounds.height;
+        let next_offset = if target_start < bounds.motion.get().offset {
+            target_start
+        } else if target_start + row_height as f32 > visible_end {
+            target_start + row_height as f32 - bounds.height
+        } else {
+            return false;
+        }
+        .clamp(0.0, bounds.max_offset.max(0.0));
+        let motion = bounds.motion.get();
+        if motion.offset == next_offset {
+            return false;
+        }
+        bounds.motion.set(ScrollMotion {
+            offset: next_offset,
+            velocity: 0.0,
+            overscroll: 0.0,
+            spring_velocity: 0.0,
+            overscroll_held: false,
+            ..motion
+        });
+        self.pending_virtual_navigation = Some((direction.signum(), modifiers, platform));
+        true
+    }
+
+    pub(crate) fn take_pending_virtual_navigation(
+        &mut self,
+    ) -> Option<(i32, KeyModifiers, crate::platform::DesktopPlatform)> {
+        self.pending_virtual_navigation.take()
+    }
+
+    pub(crate) fn focus_accessibility_node(&mut self, id: ViewId) -> bool {
+        let Some(target) = self
+            .focus_order
+            .iter()
+            .find(|target| target.id == id)
+            .cloned()
+        else {
+            return false;
+        };
+        self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
+        self.focused_button = (!target.is_text_field
+            && !target.is_slider
+            && !target.is_timeline
+            && !target.is_split_pane
+            && !target.is_drag_source
+            && !target.is_pagination)
+            .then(|| target.identity.clone());
+        self.focused_slider = target.is_slider.then(|| target.identity.clone());
+        self.focused_timeline = target.is_timeline.then(|| target.identity.clone());
+        self.focused_split_pane = target.is_split_pane.then(|| target.identity.clone());
+        self.focused_drag_source = target.is_drag_source.then(|| target.identity.clone());
+        self.focused_pagination = target.is_pagination.then(|| target.identity.clone());
+        if target.is_text_field
+            && let Some(field) = self
+                .text_field_bounds
+                .iter()
+                .find(|field| field.identity == target.identity)
+        {
+            let end = field.value.len();
+            field.editor.update(|editor| {
+                editor.cursor = end;
+                editor.anchor = end;
+                editor.preedit.clear();
+                editor.last_insert = None;
+                editor.last_insert_cursor = None;
+            });
+        }
+        self.ensure_focus_visible(&target.identity);
+        true
+    }
+}
