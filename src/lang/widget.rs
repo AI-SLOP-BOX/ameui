@@ -445,6 +445,23 @@ pub(crate) enum Widget {
         step: Option<f64>,
         unit: Option<String>,
     },
+    /// REQ-402: a two-axis XY pad bound to two Float bindings.
+    Vec2Pad {
+        x_binding: String,
+        y_binding: String,
+        min: f64,
+        max: f64,
+        action: String,
+    },
+    /// REQ-402: a hue/saturation wheel with a text label.
+    ColorWheel {
+        x_binding: String,
+        y_binding: String,
+        label: String,
+        action: String,
+        min: f64,
+        max: f64,
+    },
     Select {
         binding: String,
         action: String,

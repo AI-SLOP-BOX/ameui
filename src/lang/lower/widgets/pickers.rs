@@ -133,6 +133,41 @@ pub(super) fn lower_pickers(
             }
             view.into()
         }
+        Widget::Vec2Pad {
+            x_binding,
+            y_binding,
+            min,
+            max,
+            action,
+        }
+        | Widget::ColorWheel {
+            x_binding,
+            y_binding,
+            action,
+            min,
+            max,
+            ..
+        } => {
+            let (lo, hi) = (*min, *max);
+            let Some(Value::Float(x)) = states.get(x_binding) else {
+                return Err(format!("2D widget x binding `{x_binding}` must be Float"));
+            };
+            let Some(Value::Float(y)) = states.get(y_binding) else {
+                return Err(format!("2D widget y binding `{y_binding}` must be Float"));
+            };
+            if !x.is_finite() || !y.is_finite() {
+                return Err("2D widget bindings must be finite".to_owned());
+            }
+            let label = match widget {
+                Widget::ColorWheel { label, .. } => View::Text(label.clone()),
+                _ => View::Text("XY".to_owned()),
+            };
+            let x_slider = crate::view::SliderView::new(*x as f32, lo as f32, hi as f32)
+                .action_id(action.clone());
+            let y_slider = crate::view::SliderView::new(*y as f32, lo as f32, hi as f32)
+                .action_id(action.clone());
+            View::VStack(vec![label, View::Slider(x_slider), View::Slider(y_slider)])
+        }
         Widget::UnitPicker {
             value_binding,
             unit_binding,

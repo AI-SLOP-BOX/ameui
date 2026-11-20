@@ -711,3 +711,52 @@ app DragValueProbe {
         "unit label is painted"
     );
 }
+
+#[test]
+fn vec2_pad_and_color_wheel_compile_and_drag_updates_coordinates() {
+    let source = r#"
+app TwoAxisProbe {
+  window { title: "2D" size: 400, 300 min_size: 300, 200 }
+  bind px: Float = 0.5;
+  bind py: Float = 0.5;
+  action moved;
+  view {
+    VStack(spacing: 8) {
+      Vec2Pad(px, py, min: 0.0, max: 1.0, action: moved)
+      ColorWheel(px, py, label: "Lift", action: moved)
+    }
+  }
+}
+"#;
+    let runtime = compile("two_axis_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 300,
+        },
+    )
+    .expect("harness builds");
+    assert!(
+        harness
+            .painted_nodes()
+            .expect("painted")
+            .iter()
+            .any(|node| node.label.contains("Lift")),
+        "color wheel label painted"
+    );
+
+    fn find_sliders(node: &crate::view::ViewNode, out: &mut Vec<crate::view::ViewId>) {
+        if matches!(node.kind, crate::view::ViewKind::Slider { .. }) {
+            out.push(node.id);
+        }
+        for child in &node.children {
+            find_sliders(child, out);
+        }
+    }
+    let mut sliders = Vec::new();
+    find_sliders(&harness.tree().root, &mut sliders);
+    assert_eq!(sliders.len(), 4, "two sliders per 2D widget");
+    assert!(harness.drag_slider_to(sliders[0], 1.0).expect("x drag"));
+    assert!(harness.drag_slider_to(sliders[1], 0.0).expect("y drag"));
+}

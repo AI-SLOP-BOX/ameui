@@ -73,6 +73,56 @@ impl Parser {
                     unit,
                 })
             }
+            "Vec2Pad" | "ColorWheel" => {
+                let is_wheel = kind == "ColorWheel";
+                self.expect_symbol('(')?;
+                let x_binding = self.take_path("Float x binding")?;
+                self.expect_symbol(',')?;
+                let y_binding = self.take_path("Float y binding")?;
+                self.expect_symbol(',')?;
+                let (min, max, label) = if is_wheel {
+                    self.expect_keyword("label")?;
+                    self.expect_symbol(':')?;
+                    let label = self.take_string("color wheel label")?;
+                    (0.0, 1.0, label)
+                } else {
+                    self.expect_keyword("min")?;
+                    self.expect_symbol(':')?;
+                    let min = self.take_f64("minimum")?;
+                    self.expect_symbol(',')?;
+                    self.expect_keyword("max")?;
+                    self.expect_symbol(':')?;
+                    let max = self.take_f64("maximum")?;
+                    (min, max, String::new())
+                };
+                self.expect_symbol(',')?;
+                self.expect_keyword("action")?;
+                self.expect_symbol(':')?;
+                let action = self.take_ident("2D widget change action")?;
+                self.expect_symbol(')')?;
+                if !min.is_finite() || !max.is_finite() || min >= max {
+                    return Err(self.error_here("2D widget requires finite min < max"));
+                }
+                self.drag_value_actions.insert(action.clone());
+                if is_wheel {
+                    Ok(Widget::ColorWheel {
+                        x_binding,
+                        y_binding,
+                        label,
+                        action,
+                        min,
+                        max,
+                    })
+                } else {
+                    Ok(Widget::Vec2Pad {
+                        x_binding,
+                        y_binding,
+                        min,
+                        max,
+                        action,
+                    })
+                }
+            }
             "UnitPicker" => {
                 self.expect_symbol('(')?;
                 let value_binding = self.take_control_binding("Float value binding")?;

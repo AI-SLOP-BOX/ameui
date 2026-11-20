@@ -149,6 +149,37 @@ pub(super) fn validate_pickers(
             }
             register_host_action_type(action, AmeType::Float, "DragValue", host_action_types)?;
         }
+        Widget::Vec2Pad {
+            x_binding,
+            y_binding,
+            action,
+            ..
+        }
+        | Widget::ColorWheel {
+            x_binding,
+            y_binding,
+            action,
+            ..
+        } => {
+            validate_control_value_path(
+                x_binding,
+                AmeType::Float,
+                "Vec2Pad",
+                state_types,
+                bindings,
+            )?;
+            validate_control_value_path(
+                y_binding,
+                AmeType::Float,
+                "Vec2Pad",
+                state_types,
+                bindings,
+            )?;
+            if !host_actions.contains(action) && !actions.contains_key(action) {
+                return Err(format!("2D widget requires a declared action `{action}`"));
+            }
+            register_host_action_type(action, AmeType::Float, "Vec2Pad", host_action_types)?;
+        }
         Widget::UnitPicker {
             value_binding,
             unit_binding,
