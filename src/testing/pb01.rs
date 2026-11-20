@@ -104,13 +104,46 @@ impl<A: App> UiTestHarness<A> {
         placeholder: &str,
         text: &str,
     ) -> Result<bool, UiTestError> {
-        let Some(id) = self.find_text_field(placeholder) else {
+        if let Some(id) = self.find_text_field(placeholder) {
+            let Some([x, y, width, height]) = self.renderer.text_field_bounds(id) else {
+                return Ok(false);
+            };
+            self.click(f64::from(x + width * 0.5), f64::from(y + height * 0.5))?;
+            return self.type_text(text);
+        }
+        // REQ-404: a CommandPalette's search row is its own view state, not a
+        // TextField node. Expose it as a `--type` target by matching the
+        // palette placeholder, focusing the palette, then routing through
+        // the normal type path (which already handles palette queries).
+        fn find_palette(
+            node: &crate::view::ViewNode,
+            placeholder: &str,
+        ) -> Option<crate::view::ViewId> {
+            if let crate::view::ViewKind::CommandPalette {
+                placeholder: Some(value),
+                ..
+            } = &node.kind
+            {
+                if value == placeholder {
+                    return Some(node.id);
+                }
+            }
+            node.children
+                .iter()
+                .find_map(|child| find_palette(child, placeholder))
+        }
+        let palette = find_palette(&self.tree.root, placeholder);
+        let Some(id) = palette else {
             return Ok(false);
         };
-        let Some([x, y, width, height]) = self.renderer.text_field_bounds(id) else {
+        let Some([x, y, width, height]) = self.renderer.layout_bounds(id) else {
             return Ok(false);
         };
-        self.click(f64::from(x + width * 0.5), f64::from(y + height * 0.5))?;
+        let _ = self.renderer.palette_pointer_down(
+            &mut self.state,
+            f64::from(x + width * 0.5),
+            f64::from(y + height * 0.5),
+        );
         self.type_text(text)
     }
 
