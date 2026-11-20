@@ -339,6 +339,7 @@ pub struct WidgetRenderer {
     /// Shift-held slider scrub uses 0.1x sensitivity (REQ-400).
     slider_fine_scrub: bool,
     selection_machine: crate::selection_machine::SelectionMachine,
+    ime_machine: crate::ime_composition_machine::ImeCompositionMachine,
     overlay_dismiss_bounds: Vec<OverlayDismissBounds>,
     gesture_surface_bounds: Vec<GestureSurfaceBounds>,
     backdrop_blur_bounds: Vec<BackdropBlurBounds>,

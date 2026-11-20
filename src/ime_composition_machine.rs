@@ -6,7 +6,6 @@
 //! headlessly before wiring into the renderer's text editing paths.
 
 /// One IME composition timeline.
-#[allow(dead_code)] // wired into the renderer in a later REQ-384 increment
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) enum ImeCompositionMachine {
     #[default]
@@ -20,7 +19,6 @@ pub(crate) enum ImeCompositionMachine {
     },
 }
 
-#[allow(dead_code)] // wired into the renderer in a later REQ-384 increment
 impl ImeCompositionMachine {
     /// Begin or replace an in-progress preedit. Returns true when state changed.
     pub(crate) fn update_preedit(&mut self, text: String, cursor: usize) -> bool {
@@ -73,10 +71,12 @@ impl ImeCompositionMachine {
         *self = ImeCompositionMachine::Idle;
     }
 
+    #[cfg(test)]
     pub(crate) fn is_composing(&self) -> bool {
         matches!(self, ImeCompositionMachine::Preedit { .. })
     }
 
+    #[cfg(test)]
     pub(crate) fn preedit_text(&self) -> Option<&str> {
         match self {
             ImeCompositionMachine::Preedit { text, .. } => Some(text),

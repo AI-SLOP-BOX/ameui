@@ -109,3 +109,49 @@ fn double_click_drag_value_slider_focuses_numeric_input() {
         "whole value is selected for direct overwrite"
     );
 }
+
+#[test]
+fn renderer_ime_timeline_syncs_composition_machine() {
+    let tree = View::TextField(TextFieldView::new("", ""))
+        .build()
+        .expect("field builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 300,
+                height: 120,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("field draws");
+    let id = renderer.text_field_bounds[0].id;
+    let bounds = renderer.text_field_bounds[0].clone();
+    renderer.set_focus_at(
+        f64::from(bounds.x + bounds.width / 2.0),
+        f64::from(bounds.y + bounds.height / 2.0),
+    );
+    assert_eq!(renderer.focused_text_field_id(), Some(id));
+
+    assert!(renderer.update_preedit("予定".to_owned(), Some((0, 2))));
+    assert_eq!(renderer.ime_machine.preedit_text(), Some("予定"));
+    assert!(renderer.update_preedit("予定の確認".to_owned(), Some((0, 5))));
+    assert_eq!(renderer.ime_machine.preedit_text(), Some("予定の確認"));
+
+    // A committed insertion finalizes the machine timeline.
+    assert!(renderer.insert_text("予定の確認").is_some());
+    assert!(!renderer.ime_machine.is_composing());
+
+    // A fresh preedit followed by cancel returns the machine to Idle.
+    assert!(renderer.update_preedit("途中".to_owned(), Some((0, 2))));
+    assert!(renderer.ime_machine.is_composing());
+    assert!(renderer.cancel_preedit());
+    assert!(!renderer.ime_machine.is_composing());
+}

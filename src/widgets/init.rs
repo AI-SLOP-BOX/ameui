@@ -54,6 +54,7 @@ impl Default for WidgetRenderer {
             hover_machine: crate::hover_machine::HoverMachine::default(),
             slider_fine_scrub: false,
             selection_machine: crate::selection_machine::SelectionMachine::default(),
+            ime_machine: crate::ime_composition_machine::ImeCompositionMachine::default(),
             overlay_dismiss_bounds: Vec::new(),
             pending_overlay_dismiss: None,
             modal_focus_returns: Vec::new(),
