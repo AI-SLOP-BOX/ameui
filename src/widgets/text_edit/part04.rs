@@ -1,0 +1,218 @@
+use super::*;
+
+impl WidgetRenderer {
+    pub fn insert_text(&mut self, text: &str) -> Option<(ViewId, String)> {
+        let field = self.focused_field()?.clone();
+        if !field.editable {
+            return None;
+        }
+        let path = field.identity.clone();
+        let mut next_value = field.value.clone();
+        if let Some(ranges) = field.editor.get().block_selection {
+            let text = text.replace("\r\n", "\n").replace('\r', "\n");
+            let ranges = ranges
+                .into_iter()
+                .filter(|range| range.start <= range.end && range.end <= next_value.len())
+                .collect::<Vec<_>>();
+            if !ranges.is_empty() {
+                let cursor = ranges[0].start + text.len();
+                field.editor.update(|editor| {
+                    push_text_history(
+                        &mut editor.undo,
+                        TextEditSnapshot {
+                            value: next_value.clone(),
+                            cursor: editor.cursor,
+                            anchor: editor.anchor,
+                            cursor_affinity: editor.cursor_affinity,
+                            anchor_affinity: editor.anchor_affinity,
+                        },
+                    );
+                    for range in ranges.iter().rev() {
+                        next_value.replace_range(range.clone(), &text);
+                    }
+                    editor.cursor = cursor.min(next_value.len());
+                    editor.anchor = editor.cursor;
+                    editor.block_selection = None;
+                    editor.block_selection_anchor = None;
+                    editor.preedit.clear();
+                    editor.preedit_cursor = None;
+                    editor.preferred_x = None;
+                    editor.redo.clear();
+                    editor.last_insert = None;
+                    editor.last_insert_cursor = None;
+                });
+                self.update_cached_value(&path, &next_value);
+                return Some((field.id, next_value));
+            }
+        }
+        let normalized = if field.multiline {
+            text.replace("\r\n", "\n").replace('\r', "\n")
+        } else {
+            text.to_owned()
+        };
+        let text: String = normalized
+            .chars()
+            .filter(|character| {
+                if field.multiline {
+                    !character.is_control() || matches!(character, '\n' | '\t')
+                } else {
+                    !character.is_control()
+                }
+            })
+            .collect();
+        if text.is_empty() {
+            return None;
+        }
+        field.editor.update(|editor| {
+            let previous = TextEditSnapshot {
+                value: next_value.clone(),
+                cursor: editor.cursor,
+                anchor: editor.anchor,
+                cursor_affinity: editor.cursor_affinity,
+                anchor_affinity: editor.anchor_affinity,
+            };
+            let (start, end) = selection_range(editor, &next_value);
+            let grouped = start == end
+                && start == previous.cursor
+                && editor.last_insert_cursor == Some(start)
+                && editor
+                    .last_insert
+                    .is_some_and(|last| last.elapsed() <= TEXT_EDIT_GROUP_INTERVAL);
+            next_value.replace_range(start..end, &text);
+            if next_value != previous.value {
+                if !grouped {
+                    push_text_history(&mut editor.undo, previous);
+                }
+                editor.redo.clear();
+            }
+            editor.cursor = start + text.len();
+            editor.anchor = editor.cursor;
+            editor.block_selection = None;
+            editor.block_selection_anchor = None;
+            editor.preferred_x = None;
+            editor.preedit.clear();
+            editor.preedit_cursor = None;
+            editor.last_insert = Some(Instant::now());
+            editor.last_insert_cursor = Some(editor.cursor);
+        });
+        self.update_cached_value(&path, &next_value);
+        Some((field.id, next_value))
+    }
+
+    /// Reads selected text from the focused editor without rescanning fields.
+    pub fn selected_text(&mut self) -> Option<String> {
+        let field = self.focused_field()?;
+        if let Some(ranges) = field.editor.get().block_selection {
+            let rows = ranges
+                .iter()
+                .filter(|range| range.start < range.end)
+                .map(|range| field.value[range.clone()].to_owned())
+                .collect::<Vec<_>>();
+            return (!rows.is_empty()).then(|| rows.join("\n"));
+        }
+        let (start, end) = selection_range(&field.editor.get(), &field.value);
+        (start != end).then(|| field.value[start..end].to_owned())
+    }
+
+    pub fn delete_selection(&mut self) -> Option<(ViewId, String)> {
+        let field = self.focused_field()?.clone();
+        if !field.editable {
+            return None;
+        }
+        let path = field.identity.clone();
+        let mut next_value = field.value.clone();
+        let mut deleted = false;
+        field.editor.update(|editor| {
+            if let Some(ranges) = editor.block_selection.take() {
+                editor.block_selection_anchor = None;
+                let ranges = ranges
+                    .into_iter()
+                    .filter(|range| range.start < range.end)
+                    .collect::<Vec<_>>();
+                if ranges.is_empty() {
+                    return;
+                }
+                push_text_history(
+                    &mut editor.undo,
+                    TextEditSnapshot {
+                        value: next_value.clone(),
+                        cursor: editor.cursor,
+                        anchor: editor.anchor,
+                        cursor_affinity: editor.cursor_affinity,
+                        anchor_affinity: editor.anchor_affinity,
+                    },
+                );
+                for range in ranges.iter().rev() {
+                    next_value.replace_range(range.clone(), "");
+                }
+                let cursor = ranges[0].start;
+                editor.cursor = cursor;
+                editor.anchor = cursor;
+                editor.block_selection_anchor = None;
+                editor.redo.clear();
+                editor.last_insert = None;
+                editor.last_insert_cursor = None;
+                deleted = true;
+                return;
+            }
+            let (start, end) = selection_range(editor, &next_value);
+            if start == end {
+                return;
+            }
+            push_text_history(
+                &mut editor.undo,
+                TextEditSnapshot {
+                    value: next_value.clone(),
+                    cursor: editor.cursor,
+                    anchor: editor.anchor,
+                    cursor_affinity: editor.cursor_affinity,
+                    anchor_affinity: editor.anchor_affinity,
+                },
+            );
+            next_value.replace_range(start..end, "");
+            editor.cursor = start;
+            editor.anchor = start;
+            editor.preedit.clear();
+            editor.preedit_cursor = None;
+            editor.last_insert = None;
+            editor.last_insert_cursor = None;
+            editor.redo.clear();
+            deleted = true;
+        });
+        if !deleted {
+            return None;
+        }
+        self.update_cached_value(&path, &next_value);
+        Some((field.id, next_value))
+    }
+
+    pub fn update_preedit(&mut self, text: String, cursor_range: Option<(usize, usize)>) -> bool {
+        let Some(field) = self.focused_field().cloned() else {
+            return false;
+        };
+        if !field.editable {
+            return false;
+        }
+        field.editor.update(|editor| {
+            editor.preedit = text;
+            editor.preedit_cursor = cursor_range;
+            editor.last_insert = None;
+            editor.last_insert_cursor = None;
+        });
+        true
+    }
+
+    /// Cancels transient IME composition without changing committed text or selection.
+    pub fn cancel_preedit(&mut self) -> bool {
+        let Some(field) = self.focused_field().cloned() else {
+            return false;
+        };
+        let mut changed = false;
+        field.editor.update(|editor| {
+            changed = !editor.preedit.is_empty() || editor.preedit_cursor.is_some();
+            editor.preedit.clear();
+            editor.preedit_cursor = None;
+        });
+        changed
+    }
+}

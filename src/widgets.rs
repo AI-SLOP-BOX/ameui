@@ -281,7 +281,7 @@ fn push_text_history(history: &mut Vec<TextEditSnapshot>, snapshot: TextEditSnap
 }
 
 #[derive(Clone)]
-struct TextFieldBounds {
+pub(crate) struct TextFieldBounds {
     id: ViewId,
     identity: crate::view::NodePath,
     value: String,

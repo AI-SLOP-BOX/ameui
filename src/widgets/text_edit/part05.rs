@@ -1,0 +1,352 @@
+use super::*;
+
+impl WidgetRenderer {
+    pub fn edit_key(&mut self, key: &str, modifiers: KeyModifiers) -> Option<(ViewId, String)> {
+        let field = self.focused_field()?.clone();
+        if !field.editable
+            && !matches!(
+                key,
+                "Named(ArrowLeft)"
+                    | "Named(ArrowRight)"
+                    | "Named(ArrowUp)"
+                    | "Named(ArrowDown)"
+                    | "Named(Home)"
+                    | "Named(End)"
+            )
+            && !(crate::platform::DesktopPlatform::current().is_primary_modifier(modifiers)
+                && key.eq_ignore_ascii_case("a"))
+        {
+            return None;
+        }
+        let path = field.identity.clone();
+        let mut next_value = field.value.clone();
+        let mut changed = false;
+        let vertical_target =
+            if field.multiline && matches!(key, "Named(ArrowUp)" | "Named(ArrowDown)") {
+                let editor = field.editor.get();
+                self.text_area_vertical_target(
+                    &next_value,
+                    field.width - 24.0,
+                    editor.cursor,
+                    editor.preferred_x,
+                    key == "Named(ArrowUp)",
+                )
+            } else {
+                None
+            };
+        let visual_line_edge = if field.multiline
+            && matches!(key, "Named(Home)" | "Named(End)")
+            && !modifiers.control
+            && !modifiers.super_key
+        {
+            let cursor = field.editor.get().cursor;
+            self.text_area_visual_line_edge(
+                &next_value,
+                field.width - 24.0,
+                cursor,
+                key == "Named(End)",
+            )
+        } else {
+            None
+        };
+        field.editor.update(|editor| {
+            editor.last_insert = None;
+            editor.last_insert_cursor = None;
+            let previous = TextEditSnapshot {
+                value: next_value.clone(),
+                cursor: editor.cursor,
+                anchor: editor.anchor,
+                cursor_affinity: editor.cursor_affinity,
+                anchor_affinity: editor.anchor_affinity,
+            };
+            if (key == "z" || key == "Z") && (modifiers.control || modifiers.super_key) {
+                let snapshot = if modifiers.shift {
+                    editor.redo.pop().inspect(|_| {
+                        push_text_history(&mut editor.undo, previous);
+                    })
+                } else {
+                    editor.undo.pop().inspect(|_| {
+                        push_text_history(&mut editor.redo, previous);
+                    })
+                };
+                if let Some(snapshot) = snapshot {
+                    next_value = snapshot.value;
+                    editor.cursor = clamp_boundary(&next_value, snapshot.cursor);
+                    editor.anchor = clamp_boundary(&next_value, snapshot.anchor);
+                    editor.cursor_affinity = snapshot.cursor_affinity;
+                    editor.anchor_affinity = snapshot.anchor_affinity;
+                    editor.preedit.clear();
+                    editor.preedit_cursor = None;
+                    changed = next_value != field.value;
+                }
+                return;
+            }
+            if (key == "y" || key == "Y") && (modifiers.control || modifiers.super_key) {
+                if let Some(snapshot) = editor.redo.pop() {
+                    push_text_history(&mut editor.undo, previous);
+                    next_value = snapshot.value;
+                    editor.cursor = clamp_boundary(&next_value, snapshot.cursor);
+                    editor.anchor = clamp_boundary(&next_value, snapshot.anchor);
+                    editor.cursor_affinity = snapshot.cursor_affinity;
+                    editor.anchor_affinity = snapshot.anchor_affinity;
+                    editor.preedit.clear();
+                    editor.preedit_cursor = None;
+                    changed = next_value != field.value;
+                }
+                return;
+            }
+            if !matches!(key, "Named(ArrowUp)" | "Named(ArrowDown)") {
+                editor.preferred_x = None;
+            }
+            let (start, end) = selection_range(editor, &next_value);
+            let word_modifier =
+                crate::platform::DesktopPlatform::current().is_word_modifier(modifiers);
+            match key {
+                "a" | "A" if modifiers.control || modifiers.super_key => {
+                    editor.anchor = 0;
+                    editor.cursor = next_value.len();
+                }
+                "Named(Backspace)" | "Named(Delete)" if start != end => {
+                    next_value.replace_range(start..end, "");
+                    editor.cursor = start;
+                    editor.anchor = start;
+                    changed = true;
+                }
+                "Named(Backspace)" if start > 0 => {
+                    let previous = if word_modifier {
+                        previous_word_boundary(&next_value, start)
+                    } else {
+                        previous_boundary(&next_value, start)
+                    };
+                    next_value.replace_range(previous..start, "");
+                    editor.cursor = previous;
+                    editor.anchor = previous;
+                    changed = true;
+                }
+                "Named(Delete)" if end < next_value.len() => {
+                    let next = if word_modifier {
+                        next_word_boundary(&next_value, end)
+                    } else {
+                        next_boundary(&next_value, end)
+                    };
+                    next_value.replace_range(end..next, "");
+                    editor.cursor = end;
+                    editor.anchor = end;
+                    changed = true;
+                }
+                "Named(ArrowLeft)" => {
+                    let cursor = if !modifiers.shift && start != end {
+                        start
+                    } else if modifiers.super_key {
+                        if field.multiline {
+                            line_at_byte(&next_value, editor.cursor).1
+                        } else {
+                            0
+                        }
+                    } else if word_modifier && !field.password && Self::has_rtl_text(&next_value) {
+                        self.visual_word_move(
+                            &next_value,
+                            field.font_size,
+                            if field.multiline {
+                                field.width - 24.0
+                            } else {
+                                field.width
+                            },
+                            editor.cursor,
+                            editor.cursor_affinity,
+                            true,
+                            field.multiline,
+                        )
+                        .map(|(index, affinity)| {
+                            editor.cursor_affinity = affinity;
+                            index
+                        })
+                        .unwrap_or_else(|| previous_word_boundary(&next_value, editor.cursor))
+                    } else if word_modifier {
+                        previous_word_boundary(&next_value, editor.cursor)
+                    } else if !field.password && Self::has_rtl_text(&next_value) {
+                        self.visual_caret_move(
+                            &next_value,
+                            field.font_size,
+                            if field.multiline {
+                                field.width - 24.0
+                            } else {
+                                field.width
+                            },
+                            editor.cursor,
+                            editor.cursor_affinity,
+                            true,
+                            field.multiline,
+                        )
+                        .map(|(index, affinity)| {
+                            editor.cursor_affinity = affinity;
+                            index
+                        })
+                        .unwrap_or_else(|| previous_boundary(&next_value, editor.cursor))
+                    } else {
+                        previous_boundary(&next_value, editor.cursor)
+                    };
+                    editor.cursor = cursor;
+                    if !modifiers.shift {
+                        editor.anchor = cursor;
+                        editor.anchor_affinity = editor.cursor_affinity;
+                    }
+                }
+                "Named(ArrowRight)" => {
+                    let cursor = if !modifiers.shift && start != end {
+                        end
+                    } else if modifiers.super_key {
+                        if field.multiline {
+                            line_end_boundary(&next_value, editor.cursor)
+                        } else {
+                            next_value.len()
+                        }
+                    } else if word_modifier && !field.password && Self::has_rtl_text(&next_value) {
+                        self.visual_word_move(
+                            &next_value,
+                            field.font_size,
+                            if field.multiline {
+                                field.width - 24.0
+                            } else {
+                                field.width
+                            },
+                            editor.cursor,
+                            editor.cursor_affinity,
+                            false,
+                            field.multiline,
+                        )
+                        .map(|(index, affinity)| {
+                            editor.cursor_affinity = affinity;
+                            index
+                        })
+                        .unwrap_or_else(|| next_word_boundary(&next_value, editor.cursor))
+                    } else if word_modifier {
+                        next_word_boundary(&next_value, editor.cursor)
+                    } else if !field.password && Self::has_rtl_text(&next_value) {
+                        self.visual_caret_move(
+                            &next_value,
+                            field.font_size,
+                            if field.multiline {
+                                field.width - 24.0
+                            } else {
+                                field.width
+                            },
+                            editor.cursor,
+                            editor.cursor_affinity,
+                            false,
+                            field.multiline,
+                        )
+                        .map(|(index, affinity)| {
+                            editor.cursor_affinity = affinity;
+                            index
+                        })
+                        .unwrap_or_else(|| next_boundary(&next_value, editor.cursor))
+                    } else {
+                        next_boundary(&next_value, editor.cursor)
+                    };
+                    editor.cursor = cursor;
+                    if !modifiers.shift {
+                        editor.anchor = cursor;
+                        editor.anchor_affinity = editor.cursor_affinity;
+                    }
+                }
+                "Named(ArrowUp)" if field.multiline => {
+                    let (cursor, preferred_x) = vertical_target.unwrap_or_else(|| {
+                        (
+                            vertical_line_target(&next_value, editor.cursor, false),
+                            editor.preferred_x.unwrap_or_default(),
+                        )
+                    });
+                    editor.cursor = cursor;
+                    editor.preferred_x = Some(preferred_x);
+                    if !modifiers.shift {
+                        editor.anchor = cursor;
+                        editor.anchor_affinity = editor.cursor_affinity;
+                    }
+                }
+                "Named(ArrowDown)" if field.multiline => {
+                    let (cursor, preferred_x) = vertical_target.unwrap_or_else(|| {
+                        (
+                            vertical_line_target(&next_value, editor.cursor, true),
+                            editor.preferred_x.unwrap_or_default(),
+                        )
+                    });
+                    editor.cursor = cursor;
+                    editor.preferred_x = Some(preferred_x);
+                    if !modifiers.shift {
+                        editor.anchor = cursor;
+                        editor.anchor_affinity = editor.cursor_affinity;
+                    }
+                }
+                "Named(Home)" => {
+                    editor.cursor = if modifiers.control || modifiers.super_key || !field.multiline
+                    {
+                        0
+                    } else {
+                        visual_line_edge
+                            .unwrap_or_else(|| line_at_byte(&next_value, editor.cursor).1)
+                    };
+                    if !modifiers.shift {
+                        editor.anchor = editor.cursor;
+                        editor.anchor_affinity = editor.cursor_affinity;
+                    }
+                }
+                "Named(End)" => {
+                    editor.cursor = if modifiers.control || modifiers.super_key || !field.multiline
+                    {
+                        next_value.len()
+                    } else {
+                        visual_line_edge.unwrap_or_else(|| {
+                            let start = line_at_byte(&next_value, editor.cursor).1;
+                            start
+                                + next_value[start..]
+                                    .find('\n')
+                                    .unwrap_or(next_value.len() - start)
+                        })
+                    };
+                    if !modifiers.shift {
+                        editor.anchor = editor.cursor;
+                        editor.anchor_affinity = editor.cursor_affinity;
+                    }
+                }
+                _ => {}
+            }
+            if changed && next_value != previous.value {
+                push_text_history(&mut editor.undo, previous);
+                editor.redo.clear();
+            }
+        });
+        if changed {
+            self.update_cached_value(&path, &next_value);
+            Some((field.id, next_value))
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn update_cached_value(&mut self, path: &crate::view::NodePath, value: &str) {
+        let index = self.text_field_identity_index.index_of(
+            self.text_field_bounds.len(),
+            |index| self.text_field_bounds[index].identity.clone(),
+            path,
+        );
+        if let Some(field) = index.and_then(|index| self.text_field_bounds.get_mut(index)) {
+            field.value = value.to_owned();
+            field
+                .editor
+                .update(|editor| editor.observed_value = value.to_owned());
+        }
+    }
+
+    pub(crate) fn focused_field(&mut self) -> Option<&TextFieldBounds> {
+        // This lookup is used for each key/text/IME event; build the map once
+        // per bounds frame instead of scanning all text fields per event.
+        let path = self.focused_text_field.as_ref()?.clone();
+        let index = self.text_field_identity_index.index_of(
+            self.text_field_bounds.len(),
+            |index| self.text_field_bounds[index].identity.clone(),
+            &path,
+        )?;
+        self.text_field_bounds.get(index)
+    }
+}
