@@ -463,6 +463,16 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 
+## 2026-11-21 — REQ-403 完了 — TimelineView キーフレーム移動アクション
+
+**着地**: `ActionKind::TimelineMarkerMove` 追加＋`event::action_invoked` 接続、window/harness の marker move を `ActionValue::Number(time)` 付きで `app.on_event` へディスパッチ。DSL `on_keyframe_move` → `Widget::Timeline.keyframe_action` → `TimelineView.action_id`。
+
+**pin**: `lang::tests::grp11::timeline_keyframe_move_fires_ame_action`（修正前は FAILED を確認）。
+
+**検証**: Linux `cargo test --lib` 708 green / `--test measurement` 54 green / `cargo check --all-targets` 0 warnings、CI green（1cd533d、03:43:05 done）。
+
+**残件**: 矩形複数選択・スナップガイドは未実装。
+
 ## 2026-11-21 — REQ-404 完了 — CommandPalette 検索を measure --type / IME ターゲット化
 
 **着地**: `UiTestHarness::type_text_in_field()` が CommandPalette の placeholder を再帰探索し、パレットをフォーカスして既存の palette query 入力経路へ接続。`amec measure --type "FIELD=TEXT"` が同じ経路を使うため日本語テキストを受理。IME preedit/commit もフォーカス済みパレットへ反映。
