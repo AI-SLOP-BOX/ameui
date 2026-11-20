@@ -1,0 +1,102 @@
+use super::*;
+
+#[test]
+fn vec2_pad_and_color_wheel_compile_and_drag_updates_coordinates() {
+    let source = r#"
+app TwoAxisProbe {
+  window { title: "2D" size: 400, 300 min_size: 300, 200 }
+  bind px: Float = 0.5;
+  bind py: Float = 0.5;
+  action moved;
+  view {
+    VStack(spacing: 8) {
+      Vec2Pad(px, py, min: 0.0, max: 1.0, action: moved)
+      ColorWheel(px, py, label: "Lift", action: moved)
+    }
+  }
+}
+"#;
+    let runtime = compile("two_axis_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 300,
+        },
+    )
+    .expect("harness builds");
+    assert!(
+        harness
+            .painted_nodes()
+            .expect("painted")
+            .iter()
+            .any(|node| node.label.contains("Lift")),
+        "color wheel label painted"
+    );
+
+    fn find_sliders(node: &crate::view::ViewNode, out: &mut Vec<crate::view::ViewId>) {
+        if matches!(node.kind, crate::view::ViewKind::Slider { .. }) {
+            out.push(node.id);
+        }
+        for child in &node.children {
+            find_sliders(child, out);
+        }
+    }
+    let mut sliders = Vec::new();
+    find_sliders(&harness.tree().root, &mut sliders);
+    assert_eq!(sliders.len(), 4, "two sliders per 2D widget");
+    assert!(harness.drag_slider_to(sliders[0], 1.0).expect("x drag"));
+    assert!(harness.drag_slider_to(sliders[1], 0.0).expect("y drag"));
+}
+
+#[test]
+fn timeline_keyframe_move_fires_ame_action() {
+    let source = r#"
+app TimelineKfDemo {
+  window { title: "T" size: 640, 200 min_size: 400, 160 }
+  record Key { time: Float; label: String; }
+  bind playhead: Float = 0.0;
+  bind markers: List<Key> = [
+    { time: 2.0, label: "A" },
+    { time: 5.0, label: "B" }
+  ];
+  action kf_moved;
+  view {
+    Timeline(playhead, duration: 10.0, markers: markers, on_keyframe_move: kf_moved)
+  }
+}
+"#;
+    let runtime = compile("timeline_kf_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 200,
+        },
+    )
+    .expect("harness builds");
+    fn find_timeline(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, crate::view::ViewKind::Timeline { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_timeline)
+    }
+    let tl = find_timeline(&harness.tree().root).expect("timeline node");
+    let painted = harness.painted_nodes().expect("painted");
+    let node = painted
+        .iter()
+        .find(|node| node.id == tl)
+        .expect("painted timeline");
+    let [tx, ty, tw, _] = node.bounds;
+    let from = (f64::from(tx) + f64::from(tw) * 0.20, f64::from(ty) + 8.0);
+    let to = (f64::from(tx) + f64::from(tw) * 0.40, f64::from(ty) + 8.0);
+    // Drain startup actions, then drag the marker flag toward a later time.
+    while harness.app_mut().take_pending_action().is_some() {}
+    let moved = harness.drag_timeline(from, to).expect("drag dispatches");
+    assert!(moved, "marker drag engaged");
+    let fired = harness
+        .app_mut()
+        .take_pending_event()
+        .expect("keyframe move action fired");
+    assert_eq!(fired.name, "kf_moved");
+}
