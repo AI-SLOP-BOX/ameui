@@ -556,6 +556,17 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 **残件**: REQ-235 residual の「検索ボックス→矢印キーで list 選択移動」は未着手（TextField focus 経路との衝突を避ける設計が必要）。REQ-233（in-place GPU 行更新）も未着手。
 
 
+## 2026-11-20 — REQ-384 段階2a — ホバーツールチップ状態機械（HoverMachine）
+
+**対象**: REQ-384 残件のうち「ホバー遅延」。
+
+**着地**: `tooltip_hover_since` + `visible_tooltip` を `HoverMachine { Idle, Hovering{target, since}, Shown{target} }` に置き換え。`step()`（mouse-move：entry/exit/restart/same）、`activate_if_due()`（500ms 経過→Shown, Shown は ticking 時毎 true なのは旧 `tooltip_appeared` semantics を保存）、`tooltip_deadline()`（Hovering→since+500, それ以外→None）、`shown_target()`（`button.rs` paint パス参照）、`clear()`（leave/exit）。`update_hover`(`hover.rs`) と `clear_hover`/`clear_hover_immediately` から旧フィールド参照を削除。
+
+**検証**: `hover_machine::tests::{idle_enters_hovering_on_first_target, tooltip_shows_after_500ms_then_clears_on_leave, changing_target_restarts_timer, shown_tooltip_goes_idle_on_target_change_or_leave, clear_resets_and_reports_change}`（5 pin green）。`cargo test --lib` 686 green / `--test measurement` 54 green。Linux CI green（f1cbe5a3、UNIT TEST OK 16:35:33）。
+
+**残件（正直記載）**: 段階2b: 汎用 ポインタDragMachine候補（`drag_drop.rs` の `pending_pointer_drag.active`（>5px）へ machine 化）・内容選択 machine・IME composition machine・スクロール machine・exit_retention 合成 machine・`step(state,event)->Effects` 形式への統一・window/harness 配線完全共有化・HitArea 経路漏れプリントテスト。
+
+
 ## 2026-11-15 追加：A-10 residual pass + REQ-269 shortcut preferences + NotificationCenter row pill keyboard access
 
 - ✅ REQ-269 (`ユーザー設定可能なショートカットの残件` residual): the missing round-trip test now
