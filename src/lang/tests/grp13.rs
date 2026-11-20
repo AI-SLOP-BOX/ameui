@@ -45,8 +45,19 @@ app TwoAxisProbe {
     let mut sliders = Vec::new();
     find_sliders(&harness.tree().root, &mut sliders);
     assert_eq!(sliders.len(), 4, "two sliders per 2D widget");
+    while harness.app_mut().take_pending_event().is_some() {}
     assert!(harness.drag_slider_to(sliders[0], 1.0).expect("x drag"));
+    let x_event = harness
+        .app_mut()
+        .take_pending_event()
+        .expect("x drag fires the moved action");
+    assert_eq!(x_event.name, "moved");
     assert!(harness.drag_slider_to(sliders[1], 0.0).expect("y drag"));
+    let y_event = harness
+        .app_mut()
+        .take_pending_event()
+        .expect("y drag fires the moved action");
+    assert_eq!(y_event.name, "moved");
 }
 
 #[test]
