@@ -463,6 +463,25 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 
+## 2026-11-20 — REQ-384 段階2c — DragMachine（Option<PendingPointerDrag> → DragMachine）
+
+**対象**: REQ-384 残件の「ドラッグ開始」(Mouse drag machinery) — PendingPointerDrag を DragMachine に置き換え。
+
+**着地**: `src/drag_machine.rs` — `DragMachine{Idle, Pending{source_id,action_id,payload,source_width,source_height,start_x,start_y,current_x,current_y}, Active{source_id,action_id,payload,source_width,source_height,current_x,current_y}}`。
+- `begin(source_id,action_id,payload,w,h,x,y)` → `Pending`。
+- `update(x,y)` → old `update_pointer_drag` semantics（5.0px threshold = `ACTIVATION_THRESHOLD` 旧 `distance < 5.0` から移植）。`Pending` から 5px 遷移 → `Active` と `Some((source_id, action_id, payload))`。`Active` での `update` は `current_x/y` を更新し None。
+- `is_active()` → old `pending_pointer_drag.active`；`has_pending()` → old `is_some()`；`active_ref()` → old `.filter(|d| d.active)`；`cancel()` → old `cancel_pointer_drag` 戻り；`end()` → old `end_pointer_drag_inner` 戻り `(was_active, Some((source_id,action_id,payload)))`（False, None） When Idle。
+- アクセサ: `current_x()/current_y()/payload()/source_width()/source_height()`。
+
+**再配線**:
+- `drag_drop.rs`: `begin_pointer_drag` → `self.drag_machine.begin(...)`; `update_pointer_drag` → `self.drag_machine.update(x, y)`（None → `self.last_drag_autoscroll_tick` 相当へ戻たは戻さない挙動保持）; `end_pointer_drag_inner` → `self.drag_machine.end()` + 既存 drop-target logic; `cancel_pointer_drag` → `self.drag_machine.cancel()`; `pointer_drag_active` → `self.drag_machine.is_active()`。
+- Readers: `text_edit.rs:1136` (`has_drag_autoscroll_candidate`), `:1162+` (`advance_drag_autoscroll`) — `drag.active` → `drag_machine.is_active()`, `drag.current_x` → `drag.current_x()`；`responsive.rs:193` (`draw_pointer_drag_ghost`) — `drag.active` → `active_ref()`, `drag.source_width` → `source_width()` etc；`stacks.rs:534` (drop-preview) — `drag.active` → `active_ref()`, `drag.payload` → `payload()`, `drag.current_x/y` → `current_x()/current_y()`；`event_handler.rs:634` → `self.widgets.pointer_drag_active()` method 連付済み（body 置き換え）。
+- `bounds.rs:600` `PendingPointerDrag` **削除**。
+
+**pin**: `drag_machine::tests::{drags_below_threshold_stay_pending, drag_activates_at_5px_threshold, end_reports_was_active_and_payload_for_both_states, end_while_pending_returns_payload_without_active, cancel_returns_whether_anything_was_dropped, accessors_read_from_either_state}`（6 green）。
+
+**検証**: rsync→`cargo check --lib`（0 warnings）、`cargo test --lib` 693 green、`cargo test --lib drag` 既存 drag tests（table_column_drag / drag_release_carries_flick_velocity 等 green）、`cargo check --all-targets` 0 warnings。Linux CI green（284f438、CHECK/EXAMPLES/PYTHON/UNIT 全 OK、done 18:53:28）。
+
 ## 2026-11-20 — REQ-235 検索ボックス矢印キー（search-box arrows）完了
 
 **対象**: REQ-235 残件のうち「検索ボックスからの矢印キーによるリスト選択移動」。audit 指摘: `has_text_focus()` ゲートが経路を覆い、検索ボックスで arrows 入力時にテーブル選択へ移動しない。
