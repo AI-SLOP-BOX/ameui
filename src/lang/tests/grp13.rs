@@ -197,3 +197,53 @@ app SplitScroll {
         metrics.bounds[3]
     );
 }
+
+#[test]
+fn virtual_list_source_ordinal_stays_zero_across_hot_rebuilds() {
+    let source = r#"
+app StableOrdinal {
+  window { title: "Stable" size: 400, 300 min_size: 300, 200 }
+  record Row { id: Int; }
+  bind rows: List<Row> = [];
+  bind extra: Float = 0.0;
+  view {
+    VStack(spacing: 4) {
+      VirtualList(rows, row, key: id, height: 120, row_height: 20, overscan: 1) { Text("{row.id}") }
+      Text("{extra}")
+    }
+  }
+}
+"#;
+    let mut runtime = compile("stable_ordinal.ame", source).expect("compiles");
+    let rows: Vec<Value> = (0..8)
+        .map(|id| {
+            Value::Record(std::collections::BTreeMap::from([(
+                "id".to_owned(),
+                Value::Int(id),
+            )]))
+        })
+        .collect();
+    runtime.set_binding("rows", Value::List(rows)).unwrap();
+
+    let first = runtime.view_tree().expect("first tree");
+    let find_source_id = |tree: &crate::view::ViewTree| -> Option<String> {
+        fn walk(node: &crate::view::ViewNode, out: &mut Option<String>) {
+            if let crate::view::ViewKind::VirtualList { source_id, .. } = &node.kind {
+                *out = source_id.clone();
+            }
+            for child in &node.children {
+                walk(child, out);
+            }
+        }
+        let mut out = None;
+        walk(&tree.root, &mut out);
+        out
+    };
+    let first_id = find_source_id(&first).expect("source id");
+    assert_eq!(first_id, "ame-vl-0-0");
+
+    // An unrelated binding change rebuilds the tree; the ordinal must not drift.
+    runtime.set_binding("extra", Value::Float(1.0)).unwrap();
+    let second = runtime.view_tree().expect("second tree");
+    assert_eq!(find_source_id(&second), Some(first_id));
+}

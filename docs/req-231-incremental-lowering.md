@@ -39,8 +39,12 @@ new unrelated id_. For the optimization to hold up on live data, the ids in
 means the **anchor must be reset each rebuild to the first ordinal**, or the
 consumer must participate in the wire protocol (`set_virtual_list_ranges`).
 
-Current state: unanswered — implementation would pick to reset on rebuild, or pin
-the anchor ordinal in a dependent host hook, and that is a cross-layer decision.
+**Decision (made 2026-11-21): reset on rebuild.** Ordinal cursors live in the
+per-lowering `RuntimeLookup`, so each fresh tree build starts every source at
+ordinal 0. This is already the implemented behavior and is pinned by
+`lang::tests::grp13::virtual_list_source_ordinal_stays_zero_across_hot_rebuilds`
+(`ame-vl-0-0` stays stable across an unrelated binding change and rebuild).
+No host wire-protocol participation is required for ordinal stability.
 
 ## What this session landed
 
