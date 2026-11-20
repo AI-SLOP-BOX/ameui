@@ -159,6 +159,7 @@ impl WidgetRenderer {
                     duration: PRESENCE_DURATION,
                     easing: crate::view::Easing::EaseOutCubic,
                 });
+                self.machines.exit_retention.begin(root.identity.clone());
             }
             return;
         }
@@ -196,6 +197,7 @@ impl WidgetRenderer {
                 duration: PRESENCE_DURATION,
                 easing: crate::view::Easing::EaseOutCubic,
             });
+            self.machines.exit_retention.begin(root.identity.clone());
         }
     }
 

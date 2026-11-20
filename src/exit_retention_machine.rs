@@ -10,10 +10,9 @@ use std::time::Duration;
 use crate::view::NodePath;
 
 /// Total lifetime of a retained exit ghost.
-#[allow(dead_code)] // wired incrementally in REQ-384 ph3
+#[allow(dead_code)] // fade helpers used by the presence renderer on a later pass
 pub(crate) const RETENTION_DURATION: Duration = Duration::from_millis(240);
 
-#[allow(dead_code)] // wired incrementally in REQ-384 ph3
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ExitRetentionMachine {
     Idle,
@@ -26,7 +25,6 @@ impl Default for ExitRetentionMachine {
     }
 }
 
-#[allow(dead_code)] // wired incrementally in REQ-384 ph3
 impl ExitRetentionMachine {
     /// Begin retaining `path` as a fading ghost.
     pub(crate) fn begin(&mut self, path: NodePath) {
@@ -38,6 +36,7 @@ impl ExitRetentionMachine {
 
     /// Advance by `dt`; returns true when the ghost has fully faded and the
     /// machine returned to `Idle` on this step.
+    #[allow(dead_code)]
     pub(crate) fn step(&mut self, dt: Duration) -> bool {
         let Self::Retaining { elapsed, .. } = self else {
             return false;
@@ -52,6 +51,7 @@ impl ExitRetentionMachine {
     }
 
     /// Current opacity 1.0 → 0.0 over the retention window.
+    #[allow(dead_code)]
     pub(crate) fn alpha(&self) -> f32 {
         match self {
             Self::Idle => 0.0,
@@ -61,6 +61,7 @@ impl ExitRetentionMachine {
         }
     }
 
+    #[allow(dead_code)]
     pub(crate) fn retained_path(&self) -> Option<&NodePath> {
         match self {
             Self::Retaining { path, .. } => Some(path),
@@ -69,6 +70,7 @@ impl ExitRetentionMachine {
     }
 
     /// Drop the ghost immediately without finishing the fade.
+    #[allow(dead_code)]
     pub(crate) fn cancel(&mut self) -> bool {
         if matches!(self, Self::Idle) {
             false

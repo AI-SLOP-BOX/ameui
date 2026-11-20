@@ -6,6 +6,7 @@
 //! testable headlessly.
 
 use crate::drag_machine::DragMachine;
+use crate::exit_retention_machine::ExitRetentionMachine;
 use crate::hover_machine::HoverMachine;
 use crate::ime_composition_machine::ImeCompositionMachine;
 use crate::press_machine::{PressEvent, PressState};
@@ -67,6 +68,7 @@ pub(crate) struct InteractionMachines {
     pub(crate) drag: DragMachine,
     pub(crate) selection: SelectionMachine,
     pub(crate) ime: ImeCompositionMachine,
+    pub(crate) exit_retention: ExitRetentionMachine,
 }
 
 impl Default for InteractionMachines {
@@ -77,6 +79,7 @@ impl Default for InteractionMachines {
             drag: DragMachine::Idle,
             selection: SelectionMachine::default(),
             ime: ImeCompositionMachine::default(),
+            exit_retention: ExitRetentionMachine::default(),
         }
     }
 }

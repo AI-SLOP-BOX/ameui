@@ -669,3 +669,52 @@ fn presence_residues_keep_vastly_removed_subtree_until_fade() {
         .expect("final frame draws");
     assert_eq!(renderer.presence_records.len(), 0);
 }
+
+#[test]
+fn exit_retention_machine_tracks_detected_presence_ghost() {
+    fn build(show: bool) -> crate::view::ViewTree {
+        View::If {
+            condition: show,
+            then_view: Box::new(View::Text("ghost".to_owned()).frame(Some(80), Some(24))),
+            else_view: None,
+        }
+        .build()
+        .expect("tree builds")
+        .tree
+    }
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_presence_enabled(true);
+    let viewport = Viewport {
+        width: 240,
+        height: 120,
+    };
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &build(true),
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("first frame draws");
+    assert!(renderer.machines.exit_retention.retained_path().is_none());
+
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &build(false),
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("second frame draws");
+    assert_eq!(renderer.presence_records.len(), 1);
+    assert_eq!(
+        renderer.machines.exit_retention.retained_path(),
+        Some(&crate::view::NodePath::default().branch(crate::view::ConditionalBranch::Then))
+    );
+}

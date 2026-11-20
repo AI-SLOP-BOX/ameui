@@ -195,3 +195,53 @@ fn renderer_dispatch_event_routes_through_unified_step() {
     );
     let _ = id;
 }
+
+#[test]
+fn hit_area_route_shares_unified_press_machine() {
+    let tree = View::accessible_hit_area(
+        View::Text("Save".to_owned()).frame(Some(160), Some(48)),
+        crate::view::AccessibilityRole::Button,
+        "Save",
+        "activate",
+    )
+    .build()
+    .expect("hit area builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 300,
+                height: 120,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("hit area draws");
+    let bounds = renderer
+        .button_bounds
+        .first()
+        .cloned()
+        .expect("hit area registers pressable bounds");
+    let identity = bounds.identity.clone();
+
+    // The same identity flows through the unified dispatcher.
+    let effects = renderer.dispatch_event(crate::interaction_fsm::InteractionEvent::PointerDown(
+        identity.clone(),
+    ));
+    assert!(effects.redraw);
+    assert!(renderer.machines.press.pointer_target() == Some(&identity));
+    let effects = renderer.dispatch_event(crate::interaction_fsm::InteractionEvent::PointerUp(
+        Some(identity.clone()),
+    ));
+    assert!(effects.redraw);
+    assert_eq!(
+        renderer.machines.press,
+        crate::press_machine::PressState::Idle
+    );
+}
