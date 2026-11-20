@@ -8,6 +8,7 @@ pub mod clipboard;
 pub mod command;
 pub mod core;
 pub mod docking;
+pub(crate) mod drag_machine;
 pub mod event;
 pub mod font;
 pub mod form;

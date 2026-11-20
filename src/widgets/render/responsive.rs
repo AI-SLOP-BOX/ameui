@@ -189,17 +189,14 @@ impl WidgetRenderer {
     }
 
     pub(crate) fn draw_pointer_drag_ghost(&mut self, scene: &mut Scene, viewport: Viewport) {
-        let Some((source_width, source_height, current_x, current_y, payload)) = self
-            .pending_pointer_drag
-            .as_ref()
-            .filter(|drag| drag.active)
-            .map(|drag| {
+        let Some((source_width, source_height, current_x, current_y, payload)) =
+            self.drag_machine.active_ref().map(|drag| {
                 (
-                    drag.source_width,
-                    drag.source_height,
-                    drag.current_x,
-                    drag.current_y,
-                    drag.payload.clone(),
+                    drag.source_width(),
+                    drag.source_height(),
+                    drag.current_x(),
+                    drag.current_y(),
+                    drag.payload().cloned().unwrap_or_default(),
                 )
             })
         else {

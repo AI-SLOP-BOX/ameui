@@ -71,20 +71,19 @@ impl WidgetRenderer {
                 .is_some_and(|bounds| contains_drag_source(bounds, x, y))
         });
         let source = source_index.and_then(|index| self.drag_source_bounds.get(index));
-        self.pending_pointer_drag = source.map(|source| PendingPointerDrag {
-            source_id: source.id,
-            action_id: source.action_id.clone(),
-            payload: source.payload.clone(),
-            source_width: source.width,
-            source_height: source.height,
-            start_x: x,
-            start_y: y,
-            current_x: x,
-            current_y: y,
-            active: false,
-        });
+        if let Some(source) = source {
+            self.drag_machine.begin(
+                source.id,
+                source.action_id.clone(),
+                source.payload.clone(),
+                source.width,
+                source.height,
+                x,
+                y,
+            );
+        }
         self.last_drag_autoscroll_tick = None;
-        self.pending_pointer_drag.is_some()
+        self.drag_machine.has_pending()
     }
 
     pub fn update_external_file_drag(&mut self, path: String, x: f64, y: f64) {
@@ -139,23 +138,11 @@ impl WidgetRenderer {
 
     /// Returns the source action once the pointer crosses a small drag threshold.
     pub fn update_pointer_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, String, String)> {
-        let pending = self.pending_pointer_drag.as_mut()?;
-        pending.current_x = x;
-        pending.current_y = y;
-        if pending.active {
-            return None;
+        let activated = self.drag_machine.update(x, y);
+        if activated.is_some() {
+            self.last_drag_autoscroll_tick = Some(Instant::now());
         }
-        let distance = (x - pending.start_x).hypot(y - pending.start_y);
-        if !distance.is_finite() || distance < 5.0 {
-            return None;
-        }
-        pending.active = true;
-        self.last_drag_autoscroll_tick = Some(Instant::now());
-        Some((
-            pending.source_id,
-            pending.action_id.clone(),
-            pending.payload.clone(),
-        ))
+        activated
     }
 
     /// Ends a drag and returns the hovered target's action and source payload.
@@ -165,12 +152,13 @@ impl WidgetRenderer {
     }
 
     fn end_pointer_drag_inner(&mut self, x: f64, y: f64) -> DragRelease {
-        let Some(pending) = self.pending_pointer_drag.take() else {
+        let (was_active, drag_data) = self.drag_machine.end();
+        self.last_drag_autoscroll_tick = None;
+        let Some((_source_id, _action_id, payload)) = drag_data else {
             return (false, None, None);
         };
-        self.last_drag_autoscroll_tick = None;
-        if !pending.active {
-            return (false, None, Some(pending.payload));
+        if !was_active {
+            return (false, None, Some(payload));
         }
         let target_index = self
             .drop_target_indices_for(x, y)
@@ -184,9 +172,8 @@ impl WidgetRenderer {
         let target = target_index.and_then(|index| {
             self.drop_target_bounds
                 .get(index)
-                .filter(|target| drop_target_accepts_internal(&target.accepts, &pending.payload))
+                .filter(|target| drop_target_accepts_internal(&target.accepts, &payload))
         });
-        let payload = pending.payload;
         (
             true,
             target.map(|target| {
@@ -207,15 +194,13 @@ impl WidgetRenderer {
     }
 
     pub fn cancel_pointer_drag(&mut self) -> bool {
-        let cancelled = self.pending_pointer_drag.take().is_some();
+        let cancelled = self.drag_machine.cancel();
         self.last_drag_autoscroll_tick = None;
         cancelled
     }
 
     pub fn pointer_drag_active(&self) -> bool {
-        self.pending_pointer_drag
-            .as_ref()
-            .is_some_and(|pending| pending.active)
+        self.drag_machine.is_active()
     }
 
     /// Resolve the focused drag source through the lazy frame identity index.

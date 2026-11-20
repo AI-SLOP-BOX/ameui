@@ -597,19 +597,6 @@ pub(crate) struct GestureSurfaceBounds {
     pub(crate) paint_transform: vello::kurbo::Affine,
 }
 
-pub(crate) struct PendingPointerDrag {
-    pub(crate) source_id: ViewId,
-    pub(crate) action_id: String,
-    pub(crate) payload: String,
-    pub(crate) source_width: f32,
-    pub(crate) source_height: f32,
-    pub(crate) start_x: f64,
-    pub(crate) start_y: f64,
-    pub(crate) current_x: f64,
-    pub(crate) current_y: f64,
-    pub(crate) active: bool,
-}
-
 pub(crate) struct ExternalFileDrag {
     pub(crate) path: String,
     pub(crate) x: f64,

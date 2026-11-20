@@ -531,23 +531,23 @@ impl WidgetRenderer {
                     };
                     let preview_rect = [x, y, bounds.size.width, bounds.size.height];
                     let pointer_position = self
-                        .pending_pointer_drag
-                        .as_ref()
+                        .drag_machine
+                        .active_ref()
                         .filter(|drag| {
-                            drag.active
-                                && drop_target_accepts_internal(accepts, &drag.payload)
-                                && contains_drop_target(
-                                    &target_bounds,
-                                    drag.current_x,
-                                    drag.current_y,
-                                )
+                            drag.payload().is_some_and(|payload| {
+                                drop_target_accepts_internal(accepts, payload)
+                            }) && contains_drop_target(
+                                &target_bounds,
+                                drag.current_x(),
+                                drag.current_y(),
+                            )
                         })
                         .map(|drag| {
                             super::drop_position_for_rect(
                                 *preview,
                                 preview_rect,
-                                drag.current_x,
-                                drag.current_y,
+                                drag.current_x(),
+                                drag.current_y(),
                             )
                         });
                     let file_position = self

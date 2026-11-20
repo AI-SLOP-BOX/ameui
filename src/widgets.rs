@@ -886,7 +886,7 @@ pub struct WidgetRenderer {
     layout_motion_enabled: bool,
     drag_source_bounds: Vec<DragSourceBounds>,
     drop_target_bounds: Vec<DropTargetBounds>,
-    pending_pointer_drag: Option<PendingPointerDrag>,
+    drag_machine: crate::drag_machine::DragMachine,
     external_file_drag: Option<ExternalFileDrag>,
     keyboard_drag: Option<KeyboardDrag>,
     open_select: Option<crate::view::NodePath>,

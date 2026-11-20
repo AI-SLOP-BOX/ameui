@@ -129,7 +129,7 @@ impl Default for WidgetRenderer {
             backdrop_blur_bounds: Vec::new(),
             backdrop_blur_images: std::collections::HashMap::new(),
             backdrop_skip_pass: false,
-            pending_pointer_drag: None,
+            drag_machine: crate::drag_machine::DragMachine::Idle,
             external_file_drag: None,
             keyboard_drag: None,
             open_select: None,
