@@ -1,0 +1,278 @@
+use super::*;
+
+impl WidgetRenderer {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn paint_node_uncached(
+        &mut self,
+        scene: &mut Scene,
+        layout: &LayoutTree,
+        node: &ViewNode,
+        states: &mut ViewStateStore,
+        theme: &Theme,
+        assets: &AssetStore,
+        state_context: &StateContext,
+        parent_x: f32,
+        parent_y: f32,
+        canvas: &mut dyn crate::app::CanvasSlotDispatch,
+    ) -> Result<(), String> {
+        let layout_node = *self
+            .layout_nodes
+            .get(&node.id)
+            .ok_or_else(|| format!("missing computed layout node for {:?}", node.id))?;
+        let bounds = layout.layout(layout_node)?;
+        // Taffy reports each node's location relative to its parent. Convert
+        // once here so paint coordinates and pointer hit regions share the
+        // same viewport-space origin.
+        let x = parent_x + bounds.location.x;
+        let y = parent_y + bounds.location.y;
+        // Nodes with zero layout size paint nothing and register no hit/focus
+        // targets (hidden KeepAlive / Responsive branches are mounted but hidden).
+        if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
+            return Ok(());
+        }
+        self.record_inspector_node(node, &bounds, x, y);
+        match &node.kind {
+            ViewKind::Canvas { .. } | ViewKind::Overlay { .. } => {
+                self.paint_viewport_container(
+                    scene,
+                    layout,
+                    node,
+                    &bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                )?;
+            }
+            ViewKind::HorizontalScrollView { .. }
+            | ViewKind::ScrollView { .. }
+            | ViewKind::VirtualList { .. }
+            | ViewKind::HorizontalVirtualList { .. } => {
+                self.paint_scroll_or_virtual_list(
+                    scene,
+                    layout,
+                    node,
+                    &bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                )?;
+            }
+            ViewKind::Ledger { .. }
+            | ViewKind::SplitPane { .. }
+            | ViewKind::Material { .. }
+            | ViewKind::PointerLighting { .. }
+            | ViewKind::BackdropBlur { .. } => {
+                self.paint_viewport_container(
+                    scene,
+                    layout,
+                    node,
+                    &bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                )?;
+            }
+            ViewKind::VStack
+            | ViewKind::HStack
+            | ViewKind::Stack { .. }
+            | ViewKind::AlignedStack { .. }
+            | ViewKind::Wrap { .. }
+            | ViewKind::ZStack
+            | ViewKind::Positioned { .. }
+            | ViewKind::Grid { .. }
+            | ViewKind::GridSpan { .. }
+            | ViewKind::Responsive { .. }
+            | ViewKind::Center
+            | ViewKind::Card
+            | ViewKind::CardStyled { .. }
+            | ViewKind::Spacer
+            | ViewKind::Frame { .. }
+            | ViewKind::RelativeFrame { .. }
+            | ViewKind::RelativeWidth { .. }
+            | ViewKind::Grow { .. }
+            | ViewKind::Aligned { .. }
+            | ViewKind::MaxWidth { .. }
+            | ViewKind::LayoutLimits { .. }
+            | ViewKind::Padding { .. }
+            | ViewKind::Opacity { .. }
+            | ViewKind::Cursor { .. }
+            | ViewKind::KeepAlive { .. }
+            | ViewKind::AnimatedVisibility
+            | ViewKind::Offset { .. }
+            | ViewKind::Scale { .. }
+            | ViewKind::Magnify { .. }
+            | ViewKind::Shimmer { .. }
+            | ViewKind::Liquid { .. }
+            | ViewKind::Pendulum { .. }
+            | ViewKind::BorderTracer { .. }
+            | ViewKind::MotionBlur { .. }
+            | ViewKind::PageCurl { .. }
+            | ViewKind::Chain { .. }
+            | ViewKind::Collision { .. }
+            | ViewKind::Flocking { .. }
+            | ViewKind::HeightReveal { .. }
+            | ViewKind::Minimize { .. }
+            | ViewKind::RollingNumber { .. }
+            | ViewKind::ChartLine { .. }
+            | ViewKind::ProgressMorph { .. }
+            | ViewKind::Haze { .. }
+            | ViewKind::Glow { .. }
+            | ViewKind::Float { .. }
+            | ViewKind::Tilt { .. }
+            | ViewKind::Orbit { .. }
+            | ViewKind::Radiate { .. }
+            | ViewKind::Typewriter { .. }
+            | ViewKind::Reveal { .. }
+            | ViewKind::HoverAction { .. }
+            | ViewKind::SyncScroll { .. }
+            | ViewKind::AdaptiveGrid { .. }
+            | ViewKind::DragSource { .. }
+            | ViewKind::DropTarget { .. }
+            | ViewKind::GestureSurface { .. }
+            | ViewKind::ContextMenu { .. }
+            | ViewKind::SelectionItem { .. }
+            | ViewKind::ForEach
+            | ViewKind::AccessibleHitArea { .. }
+            | ViewKind::Conditional { .. } => {
+                self.paint_stack_or_flow(
+                    scene,
+                    layout,
+                    node,
+                    &bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                )?;
+            }
+            ViewKind::Markdown { .. }
+            | ViewKind::Text(_)
+            | ViewKind::SelectableText(_)
+            | ViewKind::Title(_)
+            | ViewKind::Caption(_)
+            | ViewKind::TextSized { .. }
+            | ViewKind::TextWeighted { .. }
+            | ViewKind::ProgressBar { .. } => {
+                self.paint_text_or_progress(scene, node, &bounds, x, y, states, theme)?;
+            }
+            ViewKind::DatePicker { .. }
+            | ViewKind::Badge { .. }
+            | ViewKind::Stepper { .. }
+            | ViewKind::Pagination { .. }
+            | ViewKind::Accordion { .. }
+            | ViewKind::ColorPicker { .. } => {
+                self.paint_interactive_indicators(
+                    scene,
+                    layout,
+                    node,
+                    &bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                )?;
+            }
+            ViewKind::Slider { .. }
+            | ViewKind::GradientPicker { .. }
+            | ViewKind::CurveEditor { .. }
+            | ViewKind::FontPicker { .. } => {
+                self.paint_pickers_and_sliders(scene, node, &bounds, x, y, theme)?;
+            }
+            ViewKind::Diff { rows, mode } => {
+                self.paint_diff_node(scene, &bounds, x, y, theme, rows, mode);
+            }
+            ViewKind::Timeline { .. } => {
+                self.paint_timeline_node(scene, node, bounds, x, y, states, theme);
+            }
+            ViewKind::Select { .. } | ViewKind::CommandPalette { .. } => {
+                self.paint_select_or_palette(scene, node, &bounds, x, y, states, theme)?;
+            }
+            ViewKind::Svg { .. } | ViewKind::Image { .. } | ViewKind::AssetImage { .. } => {
+                self.paint_image_or_svg(scene, node, x, y, &bounds, assets, state_context, theme)?;
+            }
+            ViewKind::Button { .. } => {
+                self.paint_button(
+                    scene,
+                    layout,
+                    node,
+                    &bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                )?;
+            }
+            ViewKind::Checkbox { .. }
+            | ViewKind::Switch { .. }
+            | ViewKind::TextField { .. }
+            | ViewKind::TextArea { .. } => {
+                self.paint_input_controls(scene, node, &bounds, x, y, states, theme)?;
+            }
+            ViewKind::TableColumnTrack {
+                width,
+                index,
+                header,
+            } => {
+                if *header
+                    && !self.preserve_interaction_metadata
+                    && let Some(layout_node) = self.layout_nodes.get(&node.id)
+                    && let Ok(track) = layout.layout(*layout_node)
+                {
+                    // Only the fixed header slot registers a resize bound: the
+                    // right edge of the track is the column's divider. Body
+                    // rows keep ordinary selection-drag semantics.
+                    let width = width
+                        .map(|value| value as f32)
+                        .filter(|value| value.is_finite() && *value > 0.0)
+                        .unwrap_or_else(|| track.size.width.clamp(1.0, 32_768.0));
+                    self.table_column_resize_bounds
+                        .push(TableColumnResizeBounds {
+                            id: node.id,
+                            column: *index,
+                            x,
+                            y,
+                            width,
+                            height: track.size.height,
+                            clips: self.active_clips.clone(),
+                            paint_transform: self.paint_transform,
+                        });
+                }
+                self.paint_stack_or_flow(
+                    scene,
+                    layout,
+                    node,
+                    &bounds,
+                    x,
+                    y,
+                    states,
+                    theme,
+                    assets,
+                    state_context,
+                    canvas,
+                )?;
+            }
+        }
+        Ok(())
+    }
+}
