@@ -463,6 +463,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 
+## 2026-11-20 — REQ-400 完了 — DragValue step/unit・Shift 微調整・ダブルクリック直接入力
+
+**着地**: （1）DSL `step` / `unit` を `Widget::DragValue` → `DragValueView` へ伝播し、step 量子化と unit テキスト描画。（2）`slider_fine_scrub`（window の Shift から供給）でスクラブ移動を 0.1x に。（3）スライダーのダブルクリックで左隣 TextField へフォーカス＋値全体を選択（`focus_drag_value_input` + `track_slider_click`）。
+
+**pin**: `lang::tests::grp11::drag_value_step_and_unit_are_accepted_and_painted`、`widgets::tests::grp05::shift_slider_scrub_uses_tenth_of_coarse_travel`、`widgets::tests::grp05::double_click_drag_value_slider_focuses_numeric_input`。
+
+**検証**: Linux `cargo test --lib` 705 green / `--test measurement` 54 green / `cargo check --all-targets` 0 warnings、CI green（fa8cdc5 / 982f8be、22:55:15 done）。
+
 ## 2026-11-20 — REQ-399 完了 — 子 ComponentCall の依存を再帰伝播
 
 **着地**: `RuntimeLookup::collect_component_reads()` を新設し、コンポーネント本体のバインディング読み取りに加えて、本体内の `Widget::ComponentCall` が呼び出す子コンポーネントの本体を再帰走査（`visiting` で循環を防止）。`component_dependencies()` がこれを使用するよう変更。
