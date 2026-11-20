@@ -1,0 +1,466 @@
+pub use super::*;
+
+impl NativeMessageDialog {
+    pub fn new(message: impl Into<String>) -> Self {
+        Self {
+            title: None,
+            message: message.into(),
+            level: MessageDialogLevel::Info,
+            buttons: MessageDialogButtons::Ok,
+        }
+    }
+
+    pub fn set_title(mut self, title: impl Into<String>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    pub fn set_level(mut self, level: MessageDialogLevel) -> Self {
+        self.level = level;
+        self
+    }
+
+    pub fn set_buttons(mut self, buttons: MessageDialogButtons) -> Self {
+        self.buttons = buttons;
+        self
+    }
+
+    /// Spawns the dialog asynchronously on a background thread and invokes `on_complete` with true if confirmed (Ok/Yes) or false (Cancel/No/Dismissed).
+    pub fn show_async<F>(self, on_complete: F)
+    where
+        F: FnOnce(bool) + Send + 'static,
+    {
+        std::thread::spawn(move || {
+            let result = self.show();
+            on_complete(result);
+        });
+    }
+
+    /// Synchronously prompts the user with the message box. Returns true if confirmed (Ok/Yes), false otherwise.
+    pub fn show(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        {
+            let title = self.title.as_deref().unwrap_or("Alert");
+            let icon_str = match self.level {
+                MessageDialogLevel::Info => "note",
+                MessageDialogLevel::Warning => "caution",
+                MessageDialogLevel::Error => "stop",
+            };
+            let buttons_str = match self.buttons {
+                MessageDialogButtons::Ok => "buttons {\"OK\"} default button \"OK\"",
+                MessageDialogButtons::OkCancel => {
+                    "buttons {\"Cancel\", \"OK\"} default button \"OK\" cancel button \"Cancel\""
+                }
+                MessageDialogButtons::YesNo => {
+                    "buttons {\"No\", \"Yes\"} default button \"Yes\" cancel button \"No\""
+                }
+            };
+            let script = format!(
+                "display dialog \"{}\" with title \"{}\" with icon {} {}",
+                self.message.replace('\"', "\\\""),
+                title.replace('\"', "\\\""),
+                icon_str,
+                buttons_str,
+            );
+            let output = std::process::Command::new("osascript")
+                .arg("-e")
+                .arg(&script)
+                .output()
+                .ok();
+            if let Some(output) = output
+                && output.status.success()
+            {
+                let out = String::from_utf8_lossy(&output.stdout);
+                return out.contains("OK") || out.contains("Yes");
+            }
+            false
+        }
+        #[cfg(target_os = "windows")]
+        {
+            let title = self.title.as_deref().unwrap_or("Alert");
+            let icon = match self.level {
+                MessageDialogLevel::Info => "[System.Windows.Forms.MessageBoxIcon]::Information",
+                MessageDialogLevel::Warning => "[System.Windows.Forms.MessageBoxIcon]::Warning",
+                MessageDialogLevel::Error => "[System.Windows.Forms.MessageBoxIcon]::Error",
+            };
+            let buttons = match self.buttons {
+                MessageDialogButtons::Ok => "[System.Windows.Forms.MessageBoxButtons]::OK",
+                MessageDialogButtons::OkCancel => {
+                    "[System.Windows.Forms.MessageBoxButtons]::OKCancel"
+                }
+                MessageDialogButtons::YesNo => "[System.Windows.Forms.MessageBoxButtons]::YesNo",
+            };
+            let script = format!(
+                "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.MessageBox]::Show('{}', '{}', {}, {})",
+                self.message.replace('\'', "''"),
+                title.replace('\'', "''"),
+                buttons,
+                icon
+            );
+            let output = std::process::Command::new("powershell")
+                .args(["-NoProfile", "-Command", &script])
+                .output()
+                .ok();
+            if let Some(output) = output {
+                if output.status.success() {
+                    let out = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    return out == "OK" || out == "Yes";
+                }
+            }
+            false
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let mut cmd = std::process::Command::new("zenity");
+            match self.level {
+                MessageDialogLevel::Info => cmd.arg("--info"),
+                MessageDialogLevel::Warning => cmd.arg("--warning"),
+                MessageDialogLevel::Error => cmd.arg("--error"),
+            };
+            cmd.arg(format!("--text={}", self.message));
+            if let Some(title) = &self.title {
+                cmd.arg(format!("--title={title}"));
+            }
+            if self.buttons == MessageDialogButtons::OkCancel
+                || self.buttons == MessageDialogButtons::YesNo
+            {
+                cmd = std::process::Command::new("zenity");
+                cmd.arg("--question")
+                    .arg(format!("--text={}", self.message));
+                if let Some(title) = &self.title {
+                    cmd.arg(format!("--title={title}"));
+                }
+                if self.buttons == MessageDialogButtons::OkCancel {
+                    cmd.arg("--ok-label=OK").arg("--cancel-label=Cancel");
+                } else {
+                    cmd.arg("--ok-label=Yes").arg("--cancel-label=No");
+                }
+            }
+            let output = cmd.output().ok();
+            if let Some(output) = output {
+                return output.status.success();
+            }
+            false
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+        {
+            false
+        }
+    }
+}
+
+/// OS-level safe area insets in logical pixels: the notch/Dynamic Island and
+/// home indicator bands on iOS, zero on every other platform. Ame adds these
+/// to the host's [`crate::app::App::viewport_insets`] automatically, so hosts
+/// must not include the safe area in their own insets.
+pub fn safe_area_insets() -> crate::view::EdgeInsets {
+    #[cfg(target_os = "ios")]
+    {
+        crate::platform::ios::key_window_safe_area_insets().unwrap_or_default()
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        crate::view::EdgeInsets::default()
+    }
+}
+
+#[cfg(target_os = "ios")]
+pub(crate) mod ios {
+    //! UIKit bridge helpers. The types come from the same objc2 crates winit
+    //! uses, so no second Objective-C runtime is introduced.
+
+    use crate::view::EdgeInsets;
+
+    /// Reads the key window's safe area insets in logical pixels. Returns
+    /// `None` before UIKit has a key window (for example during launch).
+    pub(crate) fn key_window_safe_area_insets() -> Option<EdgeInsets> {
+        use objc2_ui_kit::UIApplication;
+
+        use objc2_foundation::MainThreadMarker;
+
+        let Some(marker) = MainThreadMarker::new() else {
+            // Safe-area queries must run on the main thread; the event loop
+            // guarantees this for every redraw.
+            return None;
+        };
+        let application = UIApplication::sharedApplication(marker);
+        #[allow(deprecated)] // keyWindow is the practical pre-scene API here.
+        let key_window = unsafe { application.keyWindow() }?;
+        let insets = key_window.safeAreaInsets();
+        let scale = key_window.screen().scale();
+        let scale = if scale.is_finite() && scale > 0.0 {
+            scale
+        } else {
+            1.0
+        };
+        Some(EdgeInsets {
+            top: (insets.top / scale).ceil().max(0.0) as u32,
+            right: (insets.right / scale).ceil().max(0.0) as u32,
+            bottom: (insets.bottom / scale).ceil().max(0.0) as u32,
+            left: (insets.left / scale).ceil().max(0.0) as u32,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    pub fn desktop_platforms_map_primary_and_word_modifiers() {
+        let command = KeyModifiers {
+            super_key: true,
+            ..Default::default()
+        };
+        let control = KeyModifiers {
+            control: true,
+            ..Default::default()
+        };
+        let option = KeyModifiers {
+            alt: true,
+            ..Default::default()
+        };
+
+        assert!(DesktopPlatform::MacOs.is_primary_modifier(command));
+        assert!(!DesktopPlatform::MacOs.is_primary_modifier(control));
+        assert!(DesktopPlatform::MacOs.is_word_modifier(option));
+        for platform in [DesktopPlatform::Windows, DesktopPlatform::Linux] {
+            assert!(platform.is_primary_modifier(control));
+            assert!(!platform.is_primary_modifier(command));
+            assert!(platform.is_word_modifier(control));
+            assert!(!platform.is_word_modifier(option));
+        }
+    }
+
+    #[test]
+    pub fn desktop_scroll_profiles_have_os_specific_glide_decay() {
+        let mac = ScrollPhysics::for_platform(DesktopPlatform::MacOs);
+        let windows = ScrollPhysics::for_platform(DesktopPlatform::Windows);
+        let linux = ScrollPhysics::for_platform(DesktopPlatform::Linux);
+        assert!(mac.decay_seconds > linux.decay_seconds);
+        assert!(linux.decay_seconds > windows.decay_seconds);
+        assert!(mac.stop_velocity <= linux.stop_velocity);
+        assert!(linux.stop_velocity <= windows.stop_velocity);
+    }
+
+    #[test]
+    pub fn custom_scroll_physics_are_kept_inside_safe_ranges() {
+        let physics = ScrollPhysics {
+            delta_scale: f32::NAN,
+            velocity_blend: 4.0,
+            decay_seconds: -1.0,
+            stop_velocity: 0.0,
+            max_velocity: f32::INFINITY,
+        }
+        .normalized();
+        assert_eq!(physics.delta_scale, 1.0);
+        assert_eq!(physics.velocity_blend, 1.0);
+        assert_eq!(physics.decay_seconds, 0.05);
+        assert_eq!(physics.stop_velocity, 1.0);
+        assert_eq!(physics.max_velocity, 4500.0);
+    }
+
+    #[test]
+    pub fn file_dialog_builder_stores_properties() {
+        let dialog = NativeFileDialog::new()
+            .set_title("Open Project")
+            .set_directory(std::path::PathBuf::from("/tmp"))
+            .set_file_name("config.json")
+            .add_filter("JSON Files", &["json"]);
+        assert_eq!(dialog.title.as_deref(), Some("Open Project"));
+        assert_eq!(
+            dialog.directory.as_deref(),
+            Some(std::path::Path::new("/tmp"))
+        );
+        assert_eq!(dialog.file_name.as_deref(), Some("config.json"));
+        assert_eq!(dialog.filters.len(), 1);
+        assert_eq!(dialog.filters[0].name, "JSON Files");
+        assert_eq!(dialog.filters[0].extensions, vec!["json".to_string()]);
+    }
+
+    #[test]
+    pub fn test_hooks_inject_scripted_file_results() {
+        use std::path::PathBuf;
+        test_hooks::clear();
+        test_hooks::set_next_file_dialog(PathBuf::from("/tmp/scripted-open.ame"));
+        assert_eq!(
+            NativeFileDialog::new().pick_file(),
+            Some(PathBuf::from("/tmp/scripted-open.ame"))
+        );
+        // One-shot: the override is consumed.
+        assert_eq!(test_hooks::take_file(), None);
+        test_hooks::set_next_save_dialog(PathBuf::from("/tmp/scripted-save.ameproj"));
+        assert_eq!(
+            NativeFileDialog::new().save_file(),
+            Some(PathBuf::from("/tmp/scripted-save.ameproj"))
+        );
+        test_hooks::set_next_folder_dialog(PathBuf::from("/tmp/scripted-folder"));
+        assert_eq!(
+            NativeFileDialog::new().pick_folder(),
+            Some(PathBuf::from("/tmp/scripted-folder"))
+        );
+        test_hooks::clear();
+    }
+
+    #[test]
+    pub fn message_dialog_builder_stores_properties() {
+        let dialog = NativeMessageDialog::new("Are you sure?")
+            .set_title("Confirm Exit")
+            .set_level(MessageDialogLevel::Warning)
+            .set_buttons(MessageDialogButtons::OkCancel);
+        assert_eq!(dialog.message, "Are you sure?");
+        assert_eq!(dialog.title.as_deref(), Some("Confirm Exit"));
+        assert_eq!(dialog.level, MessageDialogLevel::Warning);
+        assert_eq!(dialog.buttons, MessageDialogButtons::OkCancel);
+    }
+}
+
+/// Detects whether the current OS theme requests high-contrast rendering.
+///
+/// On Linux/Freedesktop the signal is the `HighContrast` Xsettings property
+/// exposed by GTK-based environments; on KDE Plasma the `kdeglobals`
+/// `Contrast` value is ≥ 3 when high contrast is enabled. On Windows the
+/// registry flag under `HKCU\Control Panel\Accessibility\HighContrast` is
+/// checked via a shell-out to `reg query` (the public API surface winit does
+/// not yet expose). On macOS and iOS there is no public high-contrast API
+/// detectable at build time.
+///
+/// The check is intentionally best-effort: any parse failure or missing
+/// configuration falls back to `false` (non-high-contrast), matching the
+/// default appearance.
+pub fn detect_os_high_contrast() -> bool {
+    use std::sync::OnceLock;
+    static CACHED: OnceLock<bool> = OnceLock::new();
+    if let Ok(value) = std::env::var("AMEUI_HIGH_CONTRAST") {
+        let normalized = value.trim().to_ascii_lowercase();
+        return matches!(normalized.as_str(), "1" | "true" | "yes" | "on");
+    }
+    if let Some(cached) = CACHED.get() {
+        return *cached;
+    }
+    let detected = detect_os_high_contrast_uncached();
+    let _ = CACHED.set(detected);
+    detected
+}
+
+pub fn detect_os_high_contrast_uncached() -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        // 2) Xsettings property used by GTK-based desktops (GNOME/MATE/Cinnamon/Budgie).
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+        let xdg_config = std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| home.as_ref().map(|h| h.join(".config")));
+        if let Some(dir) = xdg_config {
+            if let Ok(contents) = std::fs::read_to_string(dir.join("gtk-3.0/settings.ini")) {
+                if parse_gtk_settings_bool(&contents, "gtk-application-prefer-dark-theme")
+                    .unwrap_or(false)
+                    && contents.contains("HighContrast")
+                {
+                    return true;
+                }
+            }
+            // Plain settings.ini string used by many setups.
+            for candidate in [
+                dir.join("gtk-3.0/settings.ini"),
+                dir.join("gtk-4.0/settings.ini"),
+                dir.join("kdeglobals"),
+                dir.join("xsettingsd.conf"),
+            ] {
+                if let Ok(contents) = std::fs::read_to_string(&candidate) {
+                    if contents.contains("HighContrast")
+                        || contents.contains("High-Contrast")
+                        || contents.contains("HighContrastInverse")
+                    {
+                        return true;
+                    }
+                    // KDE Plasma: `[KDE]\nColorScheme=HighContrastWhite` etc.
+                    if let Some(line) = contents.lines().find_map(|l| {
+                        let trimmed = l.trim();
+                        if trimmed.starts_with("ColorScheme=") {
+                            Some(
+                                trimmed
+                                    .trim_start_matches("ColorScheme=")
+                                    .to_ascii_lowercase(),
+                            )
+                        } else {
+                            None
+                        }
+                    }) {
+                        if line.contains("highcontrast") || line.contains("high-contrast") {
+                            return true;
+                        }
+                    }
+                    // KDE Plasma stores contrast as an integer in kdeglobals
+                    // (1 = normal, 4 = maximum contrast).
+                    if candidate.ends_with("kdeglobals") {
+                        for line in contents.lines() {
+                            if let Some(value) = line.trim().strip_prefix("Contrast=")
+                                && let Ok(level) = value.trim().parse::<i32>()
+                                && level >= 3
+                            {
+                                return true;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // 3) Xsettings via xprop if available — best-effort, only when present.
+        if let Ok(output) = std::process::Command::new("xprop")
+            .args(["-root", "_XSETTINGS_SETTINGS"])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout).to_ascii_lowercase();
+            if stdout.contains("highcontrast") {
+                return true;
+            }
+        }
+        return false;
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // HKCU\Control Panel\Accessibility\HighContrast\Flags — bit 0x1 set
+        // means high-contrast active. Shell out to `reg query` rather than
+        // adding a registry dependency. Gated behind `cfg(windows)`.
+        if let Ok(output) = std::process::Command::new("reg")
+            .args([
+                "query",
+                r"HKCU\Control Panel\Accessibility\HighContrast",
+                "/v",
+                "Flags",
+            ])
+            .output()
+        {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if let Some(line) = stdout.lines().find(|l| l.contains("Flags")) {
+                let value = line
+                    .split("REG_")
+                    .nth(1)
+                    .and_then(|s| s.split_whitespace().nth(1));
+                if let Some(raw) = value {
+                    if let Ok(flags) = u32::from_str_radix(raw.trim_start_matches("0x"), 16) {
+                        return flags & 0x1 != 0;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows")))]
+    {
+        false
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn parse_gtk_settings_bool(contents: &str, key: &str) -> Option<bool> {
+    for line in contents.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix(&format!("{key}=")) {
+            let v = rest.trim().to_ascii_lowercase();
+            return Some(matches!(v.as_str(), "1" | "true" | "yes"));
+        }
+    }
+    None
+}
