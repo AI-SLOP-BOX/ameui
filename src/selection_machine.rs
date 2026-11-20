@@ -26,14 +26,11 @@
 //! this keeps the discrete selection timeline testable headlessly.
 
 /// Small movement that must happen before a press becomes an Active select.
-#[allow(dead_code)] // wired into selection paths in the next phase
 pub(crate) const SELECTION_THRESHOLD: f64 = 4.0;
 
 /// Selection direction while Active: -1 = backwards, +1 = forwards.
-#[allow(dead_code)] // wired into selection paths in the next phase
 pub(crate) type Direction = i8;
 
-#[allow(dead_code)] // wired into selection paths in the next phase
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) enum SelectionMachine {
     #[default]
@@ -48,7 +45,6 @@ pub(crate) enum SelectionMachine {
     },
 }
 
-#[allow(dead_code)] // wired into selection paths in the next phase
 impl SelectionMachine {
     /// Press started at `origin` (pointer down). Returns true when state
     /// changed.
@@ -128,6 +124,17 @@ impl SelectionMachine {
         None
     }
 
+    /// The fixed origin of the selection, in both Pending and Active states.
+    /// This is the anchor pointer the renderer uses for block selection.
+    pub(crate) fn origin(&self) -> Option<[f64; 2]> {
+        match self {
+            SelectionMachine::Pending { origin } | SelectionMachine::Active { origin, .. } => {
+                Some(*origin)
+            }
+            SelectionMachine::Idle => None,
+        }
+    }
+
     /// Abort the selection without committing.
     pub(crate) fn abort(&mut self) -> bool {
         if matches!(self, SelectionMachine::Idle) {
@@ -159,7 +166,6 @@ impl SelectionMachine {
     }
 }
 
-#[allow(dead_code)] // wired into selection paths in the next phase
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct ActiveSelection {
     pub(crate) origin: [f64; 2],

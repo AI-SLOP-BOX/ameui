@@ -293,6 +293,7 @@ impl<A: App> AmeApplication<A> {
                     * 1000.0;
                 self.release_pointer_after_drag();
                 self.widgets.end_rating_drag();
+                let _ = self.widgets.end_block_selection(*x, *y);
                 self.text_drag_origin = None;
                 self.block_text_selection = false;
                 let (context_menu_consumed, context_action) =

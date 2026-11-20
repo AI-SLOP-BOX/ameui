@@ -52,6 +52,7 @@ impl Default for WidgetRenderer {
             rating_drag_group: None,
             rating_drag_value: None,
             hover_machine: crate::hover_machine::HoverMachine::default(),
+            selection_machine: crate::selection_machine::SelectionMachine::default(),
             overlay_dismiss_bounds: Vec::new(),
             pending_overlay_dismiss: None,
             modal_focus_returns: Vec::new(),
