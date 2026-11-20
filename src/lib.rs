@@ -10,6 +10,7 @@ pub mod core;
 pub mod docking;
 pub(crate) mod drag_machine;
 pub mod event;
+pub(crate) mod exit_retention_machine;
 pub mod font;
 pub mod form;
 pub mod haptics;
