@@ -354,7 +354,7 @@ impl WidgetRenderer {
                     }
                 }
                 if tooltip.is_some()
-                    && self.hover_machine.shown_target() == Some(&node.identity)
+                    && self.machines.hover.shown_target() == Some(&node.identity)
                     && let Some(tooltip_text) = tooltip
                 {
                     let font_size = theme.caption_font_size;

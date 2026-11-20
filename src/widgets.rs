@@ -335,11 +335,9 @@ pub struct WidgetRenderer {
     hovered_rating_values: HashMap<crate::view::NodePath, u8>,
     rating_drag_group: Option<crate::view::NodePath>,
     rating_drag_value: Option<u8>,
-    hover_machine: crate::hover_machine::HoverMachine,
     /// Shift-held slider scrub uses 0.1x sensitivity (REQ-400).
     slider_fine_scrub: bool,
-    selection_machine: crate::selection_machine::SelectionMachine,
-    ime_machine: crate::ime_composition_machine::ImeCompositionMachine,
+    machines: crate::interaction_fsm::InteractionMachines,
     overlay_dismiss_bounds: Vec<OverlayDismissBounds>,
     gesture_surface_bounds: Vec<GestureSurfaceBounds>,
     backdrop_blur_bounds: Vec<BackdropBlurBounds>,
@@ -431,7 +429,6 @@ pub struct WidgetRenderer {
     layout_motion_enabled: bool,
     drag_source_bounds: Vec<DragSourceBounds>,
     drop_target_bounds: Vec<DropTargetBounds>,
-    drag_machine: crate::drag_machine::DragMachine,
     external_file_drag: Option<ExternalFileDrag>,
     keyboard_drag: Option<KeyboardDrag>,
     open_select: Option<crate::view::NodePath>,
@@ -483,7 +480,6 @@ pub struct WidgetRenderer {
     focused_drag_source: Option<crate::view::NodePath>,
     /// Identity of the focused Pagination row (←/→ steps the page), if any.
     focused_pagination: Option<crate::view::NodePath>,
-    press: crate::press_machine::PressState,
     active_slider: Option<crate::view::NodePath>,
     slider_drag_origin: Option<(crate::view::NodePath, f32)>,
     active_color_picker: Option<(crate::view::NodePath, ColorPickerRegion)>,

@@ -696,34 +696,34 @@ fn selection_machine_tracks_block_selection_drag_timeline() {
     renderer.text_field_bounds[0].width = 300.0;
     renderer.text_field_bounds[0].height = 200.0;
 
-    assert!(renderer.selection_machine.origin().is_none());
+    assert!(renderer.machines.selection.origin().is_none());
 
     // Pointer-down starts Pending with the anchor at the press point.
     assert!(renderer.begin_block_selection(15.0, 15.0));
-    assert_eq!(renderer.selection_machine.origin(), Some([15.0, 15.0]));
-    assert!(!renderer.selection_machine.is_active());
+    assert_eq!(renderer.machines.selection.origin(), Some([15.0, 15.0]));
+    assert!(!renderer.machines.selection.is_active());
 
     // A sub-threshold move keeps the machine Pending.
     renderer.update_block_selection(16.0, 16.0);
-    assert!(!renderer.selection_machine.is_active());
+    assert!(!renderer.machines.selection.is_active());
 
     // Crossing the threshold activates and fixes the origin.
     renderer.update_block_selection(80.0, 60.0);
-    assert!(renderer.selection_machine.is_active());
-    let active = renderer.selection_machine.active_selection().unwrap();
+    assert!(renderer.machines.selection.is_active());
+    let active = renderer.machines.selection.active_selection().unwrap();
     assert_eq!(active.origin, [15.0, 15.0]);
     assert_eq!(active.direction, 1);
 
     // Subsequent moves extend the anchor while keeping the origin fixed.
     renderer.update_block_selection(90.0, 70.0);
-    let active = renderer.selection_machine.active_selection().unwrap();
+    let active = renderer.machines.selection.active_selection().unwrap();
     assert_eq!(active.origin, [15.0, 15.0]);
     assert_eq!(active.anchor, [90.0, 70.0]);
 
     // Pointer release returns the machine to Idle; the rendered block
     // selection ranges survive the release (no visual behaviour change).
     assert!(renderer.end_block_selection(90.0, 70.0));
-    assert!(renderer.selection_machine.origin().is_none());
+    assert!(renderer.machines.selection.origin().is_none());
     assert!(
         renderer.text_field_bounds[0]
             .editor

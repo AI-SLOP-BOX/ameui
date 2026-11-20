@@ -31,6 +31,16 @@ pub(crate) struct ReentryRecord {
 }
 
 impl WidgetRenderer {
+    #[allow(dead_code)] // dispatcher available for gradual adoption
+    /// Route one interaction event through the explicit machines and return
+    /// the effects the caller must perform (REQ-384 ph3).
+    pub(crate) fn dispatch_event(
+        &mut self,
+        event: crate::interaction_fsm::InteractionEvent,
+    ) -> crate::interaction_fsm::Effects {
+        crate::interaction_fsm::step(&mut self.machines, event)
+    }
+
     /// Opt in to exit retention. Defaults to off; hosts call this to enable
     /// the exit/presence behavior.
     pub fn set_presence_enabled(&mut self, enabled: bool) {

@@ -141,17 +141,57 @@ fn renderer_ime_timeline_syncs_composition_machine() {
     assert_eq!(renderer.focused_text_field_id(), Some(id));
 
     assert!(renderer.update_preedit("予定".to_owned(), Some((0, 2))));
-    assert_eq!(renderer.ime_machine.preedit_text(), Some("予定"));
+    assert_eq!(renderer.machines.ime.preedit_text(), Some("予定"));
     assert!(renderer.update_preedit("予定の確認".to_owned(), Some((0, 5))));
-    assert_eq!(renderer.ime_machine.preedit_text(), Some("予定の確認"));
+    assert_eq!(renderer.machines.ime.preedit_text(), Some("予定の確認"));
 
     // A committed insertion finalizes the machine timeline.
     assert!(renderer.insert_text("予定の確認").is_some());
-    assert!(!renderer.ime_machine.is_composing());
+    assert!(!renderer.machines.ime.is_composing());
 
     // A fresh preedit followed by cancel returns the machine to Idle.
     assert!(renderer.update_preedit("途中".to_owned(), Some((0, 2))));
-    assert!(renderer.ime_machine.is_composing());
+    assert!(renderer.machines.ime.is_composing());
     assert!(renderer.cancel_preedit());
-    assert!(!renderer.ime_machine.is_composing());
+    assert!(!renderer.machines.ime.is_composing());
+}
+
+#[test]
+fn renderer_dispatch_event_routes_through_unified_step() {
+    let tree = View::Button(crate::view::ButtonView::new("Dispatch"))
+        .build()
+        .expect("button builds")
+        .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 300,
+                height: 120,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("button draws");
+    let id = renderer.button_bounds[0].id;
+    let identity = renderer.button_bounds[0].identity.clone();
+    let effects = renderer.dispatch_event(crate::interaction_fsm::InteractionEvent::PointerDown(
+        identity.clone(),
+    ));
+    assert!(effects.redraw);
+    assert!(renderer.machines.press.pointer_target() == Some(&identity));
+    let effects = renderer.dispatch_event(crate::interaction_fsm::InteractionEvent::PointerUp(
+        Some(identity),
+    ));
+    assert!(effects.redraw);
+    assert_eq!(
+        renderer.machines.press,
+        crate::press_machine::PressState::Idle
+    );
+    let _ = id;
 }

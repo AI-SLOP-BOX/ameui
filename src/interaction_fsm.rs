@@ -1,4 +1,3 @@
-#![allow(dead_code)] // REQ-384 ph3: unified dispatcher, wired incrementally
 //! Unified interaction event dispatch (REQ-384 phase 3).
 //!
 //! `step` routes one event to the relevant explicit state machine and returns
@@ -14,22 +13,43 @@ use crate::selection_machine::SelectionMachine;
 use crate::view::{NodePath, ViewId};
 
 /// One interaction event routed to the machines.
+#[allow(dead_code)] // dispatch_event is available for gradual adoption
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum InteractionEvent {
     PointerDown(NodePath),
     PointerUp(Option<NodePath>),
     PointerCancel,
-    PointerMove { x: f64, y: f64 },
+    PointerMove {
+        x: f64,
+        y: f64,
+    },
+    #[allow(dead_code)]
     KeyboardDown(NodePath),
+    #[allow(dead_code)]
     KeyboardUp,
-    ImePreedit { text: String, cursor: usize },
-    ImeCommit { text: String },
-    SelectionBegin { x: f64, y: f64 },
-    SelectionMove { x: f64, y: f64 },
-    SelectionRelease { x: f64, y: f64 },
+    ImePreedit {
+        text: String,
+        cursor: usize,
+    },
+    ImeCommit {
+        text: String,
+    },
+    SelectionBegin {
+        x: f64,
+        y: f64,
+    },
+    SelectionMove {
+        x: f64,
+        y: f64,
+    },
+    SelectionRelease {
+        x: f64,
+        y: f64,
+    },
 }
 
 /// Work requested by the machines after one event.
+#[allow(dead_code)] // dispatch_event is available for gradual adoption
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Effects {
     /// The view tree must be repainted.
@@ -62,6 +82,7 @@ impl Default for InteractionMachines {
 }
 
 /// Route `event` to the relevant machine and collect its effects.
+#[allow(dead_code)]
 fn press_changed(state: &mut PressState, event: PressEvent) -> bool {
     !matches!(
         crate::press_machine::step(state, event),
@@ -69,6 +90,7 @@ fn press_changed(state: &mut PressState, event: PressEvent) -> bool {
     )
 }
 
+#[allow(dead_code)]
 pub(crate) fn step(machines: &mut InteractionMachines, event: InteractionEvent) -> Effects {
     let mut effects = Effects::default();
     match event {

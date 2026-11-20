@@ -227,7 +227,7 @@ impl WidgetRenderer {
     /// Reports whether a held pointer drag is close enough to a scroll edge to
     /// keep the native event loop ticking while the pointer stays still.
     pub fn has_drag_autoscroll_candidate(&mut self) -> bool {
-        let Some(drag) = self.drag_machine.active_ref() else {
+        let Some(drag) = self.machines.drag.active_ref() else {
             return false;
         };
         let candidates = self.scroll_hit_index.candidates(
@@ -249,7 +249,7 @@ impl WidgetRenderer {
     /// Advances edge scrolling for an active pointer drag. The rate scales
     /// with proximity to the edge and is independent of display refresh rate.
     pub fn advance_drag_autoscroll(&mut self, now: Instant) -> bool {
-        let Some(drag) = self.drag_machine.active_ref() else {
+        let Some(drag) = self.machines.drag.active_ref() else {
             self.last_drag_autoscroll_tick = None;
             return false;
         };

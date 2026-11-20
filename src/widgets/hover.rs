@@ -70,7 +70,7 @@ impl WidgetRenderer {
         }
         self.hovered_card = None;
         self.hovered_rating_values.clear();
-        self.hover_machine.clear();
+        self.machines.hover.clear();
         self.pointer_position = None;
     }
 
@@ -233,7 +233,8 @@ impl WidgetRenderer {
                 .map(|bounds| bounds.identity.clone())
         });
         changed |= self
-            .hover_machine
+            .machines
+            .hover
             .step(tooltip_target, self.animation_now());
         let next_hovered = hovered_indices
             .iter()
@@ -260,7 +261,7 @@ impl WidgetRenderer {
                 changed = true;
             }
         }
-        if let Some(path) = self.press.pointer_target()
+        if let Some(path) = self.machines.press.pointer_target()
             && let Some(index) = self.button_hit_index.by_identity.get(path)
             && let Some(bounds) = self.button_bounds.get(*index)
         {

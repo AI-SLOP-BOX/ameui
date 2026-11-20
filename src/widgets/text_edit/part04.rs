@@ -7,8 +7,8 @@ impl WidgetRenderer {
             return None;
         }
         // A text insertion finalizes any in-progress IME composition (REQ-384 ph3).
-        self.ime_machine.commit(text);
-        self.ime_machine.finish();
+        self.machines.ime.commit(text);
+        self.machines.ime.finish();
         let path = field.identity.clone();
         let mut next_value = field.value.clone();
         if let Some(ranges) = field.editor.get().block_selection {
@@ -197,7 +197,7 @@ impl WidgetRenderer {
             return false;
         }
         // Drive the discrete IME timeline (REQ-384 ph3).
-        self.ime_machine.update_preedit(
+        self.machines.ime.update_preedit(
             text.clone(),
             cursor_range.map(|(start, _)| start).unwrap_or(0),
         );
@@ -215,7 +215,7 @@ impl WidgetRenderer {
         let Some(field) = self.focused_field().cloned() else {
             return false;
         };
-        let mut changed = self.ime_machine.cancel();
+        let mut changed = self.machines.ime.cancel();
         field.editor.update(|editor| {
             changed |= !editor.preedit.is_empty() || editor.preedit_cursor.is_some();
             editor.preedit.clear();

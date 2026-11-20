@@ -174,7 +174,7 @@ impl WidgetRenderer {
             editor.last_insert = None;
             editor.last_insert_cursor = None;
         });
-        self.selection_machine.abort();
+        self.machines.selection.abort();
         let changed = before.cursor != field.editor.get().cursor;
         if changed {
             // The next frame must repaint to show the new selection.
@@ -225,7 +225,7 @@ impl WidgetRenderer {
             editor.block_selection_anchor = Some((x, y));
             editor.block_selection = Some(std::iter::once(cursor..cursor).collect());
         });
-        self.selection_machine.begin_at([x, y]);
+        self.machines.selection.begin_at([x, y]);
         self.invalidate_paint_cache();
         true
     }
@@ -238,18 +238,19 @@ impl WidgetRenderer {
         let Some((anchor_x, anchor_y)) = editor.block_selection_anchor else {
             // The editor dropped the selection elsewhere: keep the machine's
             // state timeline in sync (REQ-384 ph2d).
-            self.selection_machine.abort();
+            self.machines.selection.abort();
             return false;
         };
         // Drive the discrete selection timeline; the machine's origin is the
         // anchor pointer (parity with block_selection_anchor).
-        if self.selection_machine.is_active() {
-            self.selection_machine.extend([x, y]);
+        if self.machines.selection.is_active() {
+            self.machines.selection.extend([x, y]);
         } else {
-            self.selection_machine.move_to([x, y]);
+            self.machines.selection.move_to([x, y]);
         }
         let [anchor_x, anchor_y] = self
-            .selection_machine
+            .machines
+            .selection
             .origin()
             .unwrap_or([anchor_x, anchor_y]);
         let cursor = self.cursor_index_at(&field, x, y);
@@ -339,8 +340,8 @@ impl WidgetRenderer {
     /// The rendered block selection ranges stay intact — only the discrete
     /// drag timeline is reset to Idle. Returns whether it was active.
     pub(crate) fn end_block_selection(&mut self, x: f64, y: f64) -> bool {
-        let was_active = self.selection_machine.is_active();
-        let summary = self.selection_machine.release([x, y]);
+        let was_active = self.machines.selection.is_active();
+        let summary = self.machines.selection.release([x, y]);
         was_active && summary.is_some()
     }
 

@@ -190,7 +190,7 @@ impl WidgetRenderer {
 
     pub(crate) fn draw_pointer_drag_ghost(&mut self, scene: &mut Scene, viewport: Viewport) {
         let Some((source_width, source_height, current_x, current_y, payload)) =
-            self.drag_machine.active_ref().map(|drag| {
+            self.machines.drag.active_ref().map(|drag| {
                 (
                     drag.source_width(),
                     drag.source_height(),

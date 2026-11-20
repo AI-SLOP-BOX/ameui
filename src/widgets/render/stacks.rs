@@ -531,7 +531,8 @@ impl WidgetRenderer {
                     };
                     let preview_rect = [x, y, bounds.size.width, bounds.size.height];
                     let pointer_position = self
-                        .drag_machine
+                        .machines
+                        .drag
                         .active_ref()
                         .filter(|drag| {
                             drag.payload().is_some_and(|payload| {
