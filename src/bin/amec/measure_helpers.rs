@@ -1,3 +1,4 @@
+use super::summary::summarize_measurement_output;
 use ame_ui::lang::Value;
 
 pub(super) enum MeasureInteraction {
@@ -220,4 +221,265 @@ pub(super) fn json_to_value(json: &serde_json::Value) -> Value {
             Value::Record(map)
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn build_measurement_output(
+    _viewports: &Vec<ame_ui::app::Viewport>,
+    max_click_dispatch_ms: Option<f64>,
+    max_headless_frame_ms: Option<f64>,
+    output_format: &str,
+    text_assertion_failed: bool,
+    focus_assertion_failed: bool,
+    state_assertion_failed: bool,
+    size_range_failed: bool,
+    tracked_labels: &Vec<String>,
+    pointer_timings: &Vec<serde_json::Value>,
+    gesture_timings: &Vec<serde_json::Value>,
+    focus_timings: &Vec<serde_json::Value>,
+    sample_times_ms: &Vec<u64>,
+    _scrolls: &Vec<[f64; 4]>,
+    minimum_window_size: &[f64; 2],
+    compile_ms_total: f64,
+    build_layout_ms: f64,
+    headless_frame_max_ms: f64,
+    action_timings: &Vec<serde_json::Value>,
+    click_timings: &Vec<serde_json::Value>,
+    type_timings: &Vec<serde_json::Value>,
+    key_press_timings: &Vec<serde_json::Value>,
+    scale_change_timings: &Vec<serde_json::Value>,
+    system_theme_timings: &Vec<serde_json::Value>,
+    window_focus_timings: &Vec<serde_json::Value>,
+    cursor_assertions: &Vec<serde_json::Value>,
+    ime_cursor_area_assertions: &Vec<serde_json::Value>,
+    file_drop_timings: &Vec<serde_json::Value>,
+    ime_input_assertions: &Vec<serde_json::Value>,
+    window_title_assertions: &Vec<serde_json::Value>,
+    scroll_timings: &Vec<serde_json::Value>,
+    reports: &mut Vec<serde_json::Value>,
+    regression_failed: bool,
+    centering_failed: bool,
+    bounds_failed: bool,
+    alignment_failed: bool,
+    overlap_failed: bool,
+    gap_failed: bool,
+    stationary_failed: bool,
+    motion_failed: bool,
+    settled_failed: bool,
+    click_budget_failed: bool,
+    cursor_assertion_failed: bool,
+    ime_cursor_area_failed: bool,
+    ime_input_assertion_failed: bool,
+    window_title_assertion_failed: bool,
+    overflow_budget_failed: bool,
+    overflow_assertion_failed: bool,
+    paint_clip_assertion_failed: bool,
+    text_clip_budget_failed: bool,
+    visual_center_failed: bool,
+    headless_frame_budget_passed: bool,
+) -> Result<(), String> {
+    let output = if reports.len() == 1 && sample_times_ms.is_empty() {
+        let report = reports.remove(0);
+        serde_json::json!({
+            "compile_ms": compile_ms_total,
+            "window_constraints": { "min_size": minimum_window_size },
+            "viewport_within_minimum_window_size": report["within_minimum_window_size"],
+            "visual_center_assertions_passed": !visual_center_failed,
+            "bounds_assertions_passed": !bounds_failed,
+            "text_assertions_passed": !text_assertion_failed,
+            "focus_assertions_passed": !focus_assertion_failed,
+            "state_assertions_passed": !state_assertion_failed,
+            "size_range_assertions_passed": !size_range_failed,
+            "actions": action_timings,
+            "clicks": click_timings,
+            "typing": type_timings,
+            "key_presses": key_press_timings,
+            "scale_changes": scale_change_timings,
+            "system_theme_changes": system_theme_timings,
+            "window_focus_changes": window_focus_timings,
+            "cursor_assertions": cursor_assertions,
+            "cursor_assertions_passed": !cursor_assertion_failed,
+            "ime_cursor_area_assertions": ime_cursor_area_assertions,
+            "ime_cursor_area_assertions_passed": !ime_cursor_area_failed,
+            "file_drops": file_drop_timings,
+            "ime_input_assertions": ime_input_assertions,
+            "ime_input_assertions_passed": !ime_input_assertion_failed,
+            "window_title_assertions": window_title_assertions,
+            "window_title_assertions_passed": !window_title_assertion_failed,
+            "focus_moves": focus_timings,
+            "click_dispatch_budget_ms": max_click_dispatch_ms,
+            "click_dispatch_budget_passed": !click_budget_failed,
+            "headless_frame_budget_ms": max_headless_frame_ms,
+            "headless_frame_budget_passed": headless_frame_budget_passed,
+            "headless_frame_max_ms": headless_frame_max_ms,
+            "initial_build_layout_record_ms": report["initial_build_layout_record_ms"],
+            "motion_assertions_passed": !motion_failed,
+            "settled_assertions_passed": !settled_failed,
+            "overlap_assertions_passed": !overlap_failed,
+            "gap_assertions_passed": !gap_failed,
+            "overflow_budget_passed": !overflow_budget_failed,
+            "overflow_assertions_passed": !overflow_assertion_failed,
+            "paint_clip_assertions_passed": !paint_clip_assertion_failed,
+            "text_clip_budget_passed": !text_clip_budget_failed,
+            "pointer_moves": pointer_timings,
+            "gestures": gesture_timings,
+            "scrolls": scroll_timings,
+            "headless_build_layout_and_record_ms": build_layout_ms,
+            "diagnostics_ms": report["diagnostics_ms"],
+            "window_title": report["window_title"],
+            "timing_scope": "CPU wall time; excludes GPU execution, native event loop and presentation",
+            "report": report["report"],
+            "visual_regression": report["visual_regression"],
+            "center_assertions": report["center_assertions"],
+            "bounds_assertions": report["bounds_assertions"],
+            "text_assertions": report["text_assertions"],
+            "focus_assertions": report["focus_assertions"],
+            "state_assertions": report["state_assertions"],
+            "size_range_assertions": report["size_range_assertions"],
+            "alignment_assertions": report["alignment_assertions"],
+            "overlap_assertions": report["overlap_assertions"],
+            "gap_assertions": report["gap_assertions"],
+            "visual_alignment_assertions": report["visual_alignment_assertions"],
+            "ink_center_assertions": report["ink_center_assertions"],
+            "ink_layout_center_assertions": report["ink_layout_center_assertions"],
+            "visual_center_assertions": report["visual_center_assertions"],
+            "layout_assertions": report["layout_assertions"],
+            "overflow_assertions": report["overflow_assertions"],
+            "paint_clip_assertions": report["paint_clip_assertions"],
+            "text_clip_assertions": report["text_clip_assertions"],
+            "tracked_labels": tracked_labels,
+        })
+    } else {
+        serde_json::json!({
+            "compile_ms": compile_ms_total,
+            "window_constraints": { "min_size": minimum_window_size },
+            "visual_center_assertions_passed": !visual_center_failed,
+            "bounds_assertions_passed": !bounds_failed,
+            "text_assertions_passed": !text_assertion_failed,
+            "focus_assertions_passed": !focus_assertion_failed,
+            "state_assertions_passed": !state_assertion_failed,
+            "size_range_assertions_passed": !size_range_failed,
+            "actions": action_timings,
+            "clicks": click_timings,
+            "typing": type_timings,
+            "key_presses": key_press_timings,
+            "scale_changes": scale_change_timings,
+            "system_theme_changes": system_theme_timings,
+            "window_focus_changes": window_focus_timings,
+            "cursor_assertions": cursor_assertions,
+            "cursor_assertions_passed": !cursor_assertion_failed,
+            "ime_cursor_area_assertions": ime_cursor_area_assertions,
+            "ime_cursor_area_assertions_passed": !ime_cursor_area_failed,
+            "file_drops": file_drop_timings,
+            "ime_input_assertions": ime_input_assertions,
+            "ime_input_assertions_passed": !ime_input_assertion_failed,
+            "window_title_assertions": window_title_assertions,
+            "window_title_assertions_passed": !window_title_assertion_failed,
+            "focus_moves": focus_timings,
+            "click_dispatch_budget_ms": max_click_dispatch_ms,
+            "click_dispatch_budget_passed": !click_budget_failed,
+            "headless_frame_budget_ms": max_headless_frame_ms,
+            "headless_frame_budget_passed": headless_frame_budget_passed,
+            "headless_frame_max_ms": headless_frame_max_ms,
+            "motion_assertions_passed": !motion_failed,
+            "settled_assertions_passed": !settled_failed,
+            "overlap_assertions_passed": !overlap_failed,
+            "gap_assertions_passed": !gap_failed,
+            "overflow_budget_passed": !overflow_budget_failed,
+            "overflow_assertions_passed": !overflow_assertion_failed,
+            "paint_clip_assertions_passed": !paint_clip_assertion_failed,
+            "text_clip_budget_passed": !text_clip_budget_failed,
+            "pointer_moves": pointer_timings,
+            "gestures": gesture_timings,
+            "scrolls": scroll_timings,
+            "headless_build_layout_and_record_ms": build_layout_ms,
+            "timing_scope": "CPU wall time; excludes GPU execution, native event loop and presentation",
+            "reports": reports,
+            "tracked_labels": tracked_labels,
+        })
+    };
+    let output = if output_format == "summary" {
+        summarize_measurement_output(&output)
+    } else {
+        output
+    };
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&output).map_err(|error| error.to_string())?
+    );
+    if regression_failed {
+        return Err(
+            "visual regression exceeded --max-changed-ratio for at least one viewport".into(),
+        );
+    }
+    if centering_failed {
+        return Err("one or more requested centering assertions failed".into());
+    }
+    if bounds_failed {
+        return Err("one or more requested absolute-bounds assertions failed".into());
+    }
+    if text_assertion_failed {
+        return Err("one or more requested visible-text assertions failed".into());
+    }
+    if focus_assertion_failed {
+        return Err("one or more requested keyboard-focus assertions failed".into());
+    }
+    if state_assertion_failed {
+        return Err("one or more requested state-value assertions failed".into());
+    }
+    if size_range_failed {
+        return Err("one or more requested size-range assertions failed".into());
+    }
+    if alignment_failed {
+        return Err("one or more requested sibling-alignment assertions failed".into());
+    }
+    if overlap_failed {
+        return Err("one or more requested no-overlap assertions failed".into());
+    }
+    if gap_failed {
+        return Err("one or more requested spacing assertions failed".into());
+    }
+    if stationary_failed {
+        return Err("one or more requested stationary-layout assertions failed".into());
+    }
+    if motion_failed {
+        return Err("one or more requested motion assertions failed".into());
+    }
+    if settled_failed {
+        return Err("one or more requested settled-layout assertions failed".into());
+    }
+    if click_budget_failed {
+        return Err("one or more click dispatches exceeded --max-click-dispatch-ms".into());
+    }
+    if !headless_frame_budget_passed {
+        return Err("one or more headless frames exceeded --max-headless-frame-ms".into());
+    }
+    if cursor_assertion_failed {
+        return Err("one or more --assert-cursor checks failed".into());
+    }
+    if ime_cursor_area_failed {
+        return Err("one or more --assert-ime-cursor-area checks failed".into());
+    }
+    if ime_input_assertion_failed {
+        return Err("one or more IME allowed/purpose assertions failed".into());
+    }
+    if window_title_assertion_failed {
+        return Err("one or more --assert-window-title checks failed".into());
+    }
+    if overflow_budget_failed {
+        return Err("one or more viewports exceeded --max-overflows".into());
+    }
+    if overflow_assertion_failed {
+        return Err("one or more --assert-no-overflow checks failed".into());
+    }
+    if paint_clip_assertion_failed {
+        return Err("one or more --assert-no-clip checks failed".into());
+    }
+    if text_clip_budget_failed {
+        return Err("one or more viewports exceeded --max-clipped-text-pixels".into());
+    }
+    if visual_center_failed {
+        return Err("one or more visual-center assertions failed".into());
+    }
+    Ok(())
 }
