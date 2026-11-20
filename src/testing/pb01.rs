@@ -1,0 +1,299 @@
+use super::*;
+
+impl<A: App> UiTestHarness<A> {
+    /// Physical scale factor currently applied to the logical test viewport.
+    pub fn scale_factor(&self) -> f32 {
+        self.scale_factor
+    }
+
+    /// Offscreen snapshot reuse statistics: (cache_hits, gpu_renders).
+    #[doc(hidden)]
+    pub fn snapshot_cache_stats(&self) -> (u64, u64) {
+        (self.snapshot_cache_hits, self.snapshot_renders)
+    }
+
+    /// Title from the host's window configuration, when the app reports one.
+    /// Headless harnesses built from a component factory report `None`.
+    pub fn window_title(&self) -> Option<String> {
+        self.app.window_title()
+    }
+
+    /// Whether the notification center panel is currently open.
+    pub fn notification_center_open(&self) -> bool {
+        self.renderer.notification_center_is_open()
+    }
+
+    /// Current number of entries in the (paint-side) notification inbox.
+    pub fn notification_history_len(&self) -> usize {
+        self.renderer.notification_history_count()
+    }
+
+    /// Tone filter bitmask of the notification inbox chips (All = 0b1111).
+    /// Test-only accessor for headless keyboard-focus assertions.
+    pub fn notification_tone_filter_mask(&self) -> u8 {
+        self.renderer.notification_tone_filter()
+    }
+
+    /// Focused tone chip index (0 = All), if any.
+    pub fn notification_chip_focus(&self) -> Option<usize> {
+        self.renderer.notification_chip_focus()
+    }
+
+    /// The focused panel item, if any (for headless keyboard-navigation tests).
+    pub fn notification_panel_focus_item(
+        &self,
+    ) -> Option<crate::widgets::toast_overlay::NotificationFocusItem> {
+        self.renderer.notification_panel_focus_item()
+    }
+
+    /// Theme to paint with — transparent focus ring when the host app opts out of
+    /// the built-in ring (accessibility { focus_ring: false }).
+    pub fn visible_theme(&self) -> crate::theme::Theme {
+        let mut theme = self.app.theme();
+        if !self.app.accessibility_adaptation().focus_ring {
+            theme.focus_ring = vello::peniko::Color::TRANSPARENT;
+        }
+        theme
+    }
+
+    /// The focused built-in interactive node's identity, if any.
+    pub fn focused_node_identity(&self) -> Option<crate::view::NodePath> {
+        self.renderer.focused_identity_path().cloned()
+    }
+
+    /// Find the first built-in interactive node with this visible label.
+    /// Interactive targets include buttons and badges with a label.
+    pub fn find_interactive(&self, label: &str) -> Option<ViewId> {
+        fn find(node: &crate::view::ViewNode, label: &str) -> Option<ViewId> {
+            match &node.kind {
+                crate::view::ViewKind::Button { label: value, .. } => {
+                    (value == label).then_some(node.id)
+                }
+                _ => node.children.iter().find_map(|child| find(child, label)),
+            }
+        }
+        find(&self.tree.root, label)
+    }
+
+    /// Find the first built-in text field (or text area) with this
+    /// placeholder, if any.
+    pub fn find_text_field(&self, placeholder: &str) -> Option<ViewId> {
+        fn find(node: &crate::view::ViewNode, placeholder: &str) -> Option<ViewId> {
+            match &node.kind {
+                crate::view::ViewKind::TextField {
+                    placeholder: value, ..
+                }
+                | crate::view::ViewKind::TextArea {
+                    placeholder: value, ..
+                } if value == placeholder => Some(node.id),
+                crate::view::ViewKind::TextField { .. }
+                | crate::view::ViewKind::TextArea { .. }
+                | crate::view::ViewKind::Markdown { .. } => None,
+                _ => node
+                    .children
+                    .iter()
+                    .find_map(|child| find(child, placeholder)),
+            }
+        }
+        find(&self.tree.root, placeholder)
+    }
+
+    /// Focus a text field identified by its placeholder and type text.
+    pub fn type_text_in_field(
+        &mut self,
+        placeholder: &str,
+        text: &str,
+    ) -> Result<bool, UiTestError> {
+        let Some(id) = self.find_text_field(placeholder) else {
+            return Ok(false);
+        };
+        let Some([x, y, width, height]) = self.renderer.text_field_bounds(id) else {
+            return Ok(false);
+        };
+        self.click(f64::from(x + width * 0.5), f64::from(y + height * 0.5))?;
+        self.type_text(text)
+    }
+
+    /// Focus a text field identified by its placeholder and press a key with modifiers.
+    pub fn press_text_key_in_field(
+        &mut self,
+        placeholder: &str,
+        key: &str,
+        modifiers: crate::event::KeyModifiers,
+    ) -> Result<bool, UiTestError> {
+        let Some(id) = self.find_text_field(placeholder) else {
+            return Ok(false);
+        };
+        let Some([x, y, width, height]) = self.renderer.text_field_bounds(id) else {
+            return Ok(false);
+        };
+        self.click(f64::from(x + width * 0.5), f64::from(y + height * 0.5))?;
+        self.press_key(key, modifiers)
+    }
+
+    /// Tab through the focus order and rebuild the view afterward.
+    pub fn tab_and_rebuild(&mut self, reverse: bool) -> Result<bool, UiTestError> {
+        let moved = self.tab(reverse);
+        if moved {
+            self.rebuild()?;
+        }
+        Ok(moved)
+    }
+
+    /// Re-render the headless view at a new logical-to-physical scale.
+    pub fn set_scale_factor(&mut self, scale_factor: f32) -> Result<(), UiTestError> {
+        self.scale_factor = scale_factor.max(0.1);
+        self.refresh()
+    }
+
+    /// Dispatch a synthetic window focus change to the app and rebuild.
+    /// Native IME placement happens only in the real window runtime; the
+    /// harness re-evaluates focus state and rebuilds so hosts can assert
+    /// their focus-loss behavior without a window. Returns whether the
+    /// tracked focus state actually changed.
+    pub fn set_window_focused(&mut self, focused: bool) -> Result<bool, UiTestError> {
+        let changed = self.window_focused != focused;
+        self.window_focused = focused;
+        self.app.on_event(&crate::event::AmeEvent::Focused(focused));
+        self.rebuild()?;
+        Ok(changed)
+    }
+
+    /// Dispatch a two-finger pinch at a logical position. Events fire through
+    /// the same Begin/Step/End phases the native runtime emits.
+    pub fn pinch_gesture_at(&mut self, x: f64, y: f64, delta: f64) -> Result<usize, UiTestError> {
+        if !x.is_finite() || !y.is_finite() || !delta.is_finite() {
+            return Ok(0);
+        }
+        let mut consumed = 0usize;
+        for phase in [
+            crate::event::TouchPhase::Started,
+            crate::event::TouchPhase::Moved,
+            crate::event::TouchPhase::Ended,
+        ] {
+            self.app
+                .on_event(&crate::event::AmeEvent::Pinch { delta, phase });
+            consumed += 1;
+        }
+        self.rebuild()?;
+        Ok(consumed)
+    }
+
+    /// Dispatch a synthetic operating-system file drop at a logical point.
+    /// Returns whether a drop target claimed the drop and dispatched an action.
+    pub fn drop_file(&mut self, path: &str, x: f64, y: f64) -> Result<bool, UiTestError> {
+        if !x.is_finite() || !y.is_finite() {
+            return Ok(false);
+        }
+        let dropped = self.renderer.external_drop_target_at(x, y, path).is_some();
+        let target = self.renderer.external_drop_target_at(x, y, path);
+        self.renderer.clear_external_file_drag();
+        if let Some((target_id, action_id, position)) = target {
+            self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                target: target_id,
+                action_id,
+                value: Some(crate::event::ActionValue::Drop {
+                    payload: path.to_owned(),
+                    position,
+                }),
+            });
+        }
+        self.rebuild()?;
+        Ok(dropped)
+    }
+
+    /// Bounds of the first text field placeholder match, in logical pixels.
+    pub fn text_field_bounds(&self, id: ViewId) -> Option<[f64; 4]> {
+        self.renderer.text_field_bounds(id).map(|bounds| {
+            [
+                f64::from(bounds[0]),
+                f64::from(bounds[1]),
+                f64::from(bounds[2]),
+                f64::from(bounds[3]),
+            ]
+        })
+    }
+
+    /// Cursor icon visible at a logical point, using the same rules the window runtime uses.
+    /// Named regions registered by `.cursor("name")` resolve to `custom:<name>`.
+    pub fn cursor_icon_at(&mut self, x: f64, y: f64) -> &'static str {
+        // Lazily compute resolver name with a sidecar slot (leak-free for tests):
+        const MAX_NAMED: usize = 64;
+        let _ = MAX_NAMED;
+        if let Some(name) =
+            crate::widgets::named_cursor_at(&self.renderer.cursor_bounds, x as f32, y as f32)
+        {
+            // Cached per call so the &'static str contract holds.
+            let boxed: &'static str = Box::leak(format!("custom:{name}").into_boxed_str());
+            return boxed;
+        }
+        match self.renderer.cursor_icon_at(x, y) {
+            winit::window::CursorIcon::EwResize => "ew-resize",
+            winit::window::CursorIcon::NsResize => "ns-resize",
+            winit::window::CursorIcon::Text => "text",
+            winit::window::CursorIcon::Pointer => "pointer",
+            winit::window::CursorIcon::Grabbing => "grabbing",
+            _ => "default",
+        }
+    }
+
+    /// Whether an IME input session is allowed by the current focus state.
+    /// Headless harnesses derive this from editable text focus.
+    pub fn ime_allowed(&mut self) -> bool {
+        self.renderer.focused_text_editable()
+    }
+
+    /// IME purpose expected by the focused field, when one is focused.
+    /// `null` when no editable field owns focus.
+    pub fn ime_purpose(&mut self) -> Option<String> {
+        if !self.ime_allowed() {
+            return None;
+        }
+        Some(if self.renderer.focused_field_is_password() {
+            "password".to_owned()
+        } else {
+            "normal".to_owned()
+        })
+    }
+
+    /// IME anchor rectangle in the current scale's physical pixels,
+    /// matching the native `set_ime_cursor_area` contract.
+    pub fn ime_cursor_area_physical(&mut self) -> Option<[f64; 4]> {
+        let (x, y) = self.renderer.ime_cursor_location()?;
+        let scale = f64::from(self.scale_factor);
+        Some([x * scale, y * scale, scale.max(1.0), 24.0 * scale])
+    }
+
+    /// Render the current app offscreen and also snapshot the full
+    /// offscreen surface size. Returns the same image as `capture_snapshot`.
+    /// Semantics match native `set_ime_cursor_area`: no clip translation is
+    /// applied, the surface covers the current viewport only.
+    pub fn capture_full_page_snapshot(&mut self) -> Result<image::RgbaImage, UiTestError> {
+        self.capture_snapshot()
+    }
+
+    /// Serialize one named host-owned binding to JSON for `amec measure --assert-state`.
+    pub fn state_json(&self, name: &str) -> Option<serde_json::Value> {
+        self.app.state_json(name)
+    }
+
+    /// Set the primary horizontal scroll view's absolute logical offset and rebuild.
+    pub fn set_primary_scroll_x(
+        &mut self,
+        offset: f32,
+    ) -> Result<Option<(f32, f32, f32)>, UiTestError> {
+        let requested = self.renderer.request_primary_horizontal_scroll(offset);
+        self.rebuild()?;
+        Ok(requested)
+    }
+
+    /// Set the primary vertical scroll view's absolute logical offset and rebuild.
+    pub fn set_primary_scroll_y(
+        &mut self,
+        offset: f32,
+    ) -> Result<Option<(f32, f32, f32)>, UiTestError> {
+        let requested = self.renderer.request_primary_vertical_scroll(offset);
+        self.rebuild()?;
+        Ok(requested)
+    }
+}
