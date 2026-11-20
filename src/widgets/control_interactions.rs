@@ -50,24 +50,11 @@ impl WidgetRenderer {
     }
 
     pub(crate) fn tooltip_deadline(&self) -> Option<Instant> {
-        if self.visible_tooltip.is_some() {
-            None
-        } else {
-            self.tooltip_hover_since
-                .as_ref()
-                .map(|(_, since)| *since + std::time::Duration::from_millis(500))
-        }
+        self.hover_machine.tooltip_deadline()
     }
 
     pub(crate) fn activate_tooltip_if_due(&mut self, now: Instant) -> bool {
-        let Some((path, since)) = self.tooltip_hover_since.as_ref() else {
-            return false;
-        };
-        if now.duration_since(*since) < std::time::Duration::from_millis(500) {
-            return false;
-        }
-        self.visible_tooltip = Some(path.clone());
-        true
+        self.hover_machine.activate_if_due(now).is_some()
     }
 
     /// Begins a pointer press and returns its button target, if any.
@@ -246,8 +233,7 @@ impl WidgetRenderer {
         }
         changed |= !self.hovered_rating_values.is_empty();
         self.hovered_rating_values.clear();
-        changed |= self.tooltip_hover_since.take().is_some();
-        changed |= self.visible_tooltip.take().is_some();
+        changed |= self.hover_machine.clear();
         self.button_hit_index.ensure(&self.button_bounds);
         for identity in std::mem::take(&mut self.hovered_button_identities) {
             if let Some(index) = self.button_hit_index.by_identity.get(&identity)

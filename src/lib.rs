@@ -12,6 +12,7 @@ pub mod event;
 pub mod font;
 pub mod form;
 pub mod haptics;
+pub(crate) mod hover_machine;
 pub mod icons;
 pub mod image;
 pub mod lang;

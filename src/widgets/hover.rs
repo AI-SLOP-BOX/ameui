@@ -70,7 +70,7 @@ impl WidgetRenderer {
         }
         self.hovered_card = None;
         self.hovered_rating_values.clear();
-        self.visible_tooltip = None;
+        self.hover_machine.clear();
         self.pointer_position = None;
     }
 
@@ -232,12 +232,9 @@ impl WidgetRenderer {
                 .filter(|bounds| bounds.tooltip.is_some())
                 .map(|bounds| bounds.identity.clone())
         });
-        if tooltip_target.as_ref() != self.tooltip_hover_since.as_ref().map(|(path, _)| path) {
-            let now = self.animation_now();
-            self.tooltip_hover_since = tooltip_target.map(|path| (path, now));
-            self.visible_tooltip = None;
-            changed = true;
-        }
+        changed |= self
+            .hover_machine
+            .step(tooltip_target, self.animation_now());
         let next_hovered = hovered_indices
             .iter()
             .filter_map(|index| self.button_bounds.get(*index))
