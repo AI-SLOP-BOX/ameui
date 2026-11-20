@@ -442,6 +442,8 @@ pub(crate) enum Widget {
         min: f64,
         max: f64,
         action: String,
+        step: Option<f64>,
+        unit: Option<String>,
     },
     Select {
         binding: String,

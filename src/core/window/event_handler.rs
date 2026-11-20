@@ -668,6 +668,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     if let Some((id, json)) = self.widgets.update_curve_drag(*x, *y) {
                         self.notify_curve_change(id, json);
                     }
+                    self.widgets.set_slider_fine_scrub(self.modifiers.shift);
                     if let Some((id, value)) = self.widgets.update_slider_drag(*x, *y) {
                         self.notify_slider_change(id, value);
                     }

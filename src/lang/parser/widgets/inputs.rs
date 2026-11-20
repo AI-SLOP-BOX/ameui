@@ -404,6 +404,27 @@ impl Parser {
                 self.expect_keyword("action")?;
                 self.expect_symbol(':')?;
                 let action = self.take_ident("drag value change action")?;
+                let mut step = None;
+                let mut unit = None;
+                while self.at_symbol(',') {
+                    self.advance();
+                    let option = self.take_ident("DragValue option (step or unit)")?;
+                    match option.as_str() {
+                        "step" => {
+                            self.expect_symbol(':')?;
+                            step = Some(self.take_f64("drag value step")?);
+                        }
+                        "unit" => {
+                            self.expect_symbol(':')?;
+                            unit = Some(self.take_string("drag value unit")?);
+                        }
+                        _ => {
+                            return Err(
+                                self.error_here("DragValue option must be `step` or `unit`")
+                            );
+                        }
+                    }
+                }
                 self.expect_symbol(')')?;
                 if min >= max
                     || (max - min) > f32::MAX as f64
@@ -415,11 +436,19 @@ impl Parser {
                     ));
                 }
                 self.drag_value_actions.insert(action.clone());
+                if step.is_some_and(|value| !value.is_finite() || value <= 0.0 || value > max - min)
+                {
+                    return Err(self.error_here(
+                        "DragValue step must be finite, positive, and no larger than max - min",
+                    ));
+                }
                 Ok(Widget::DragValue {
                     binding,
                     min,
                     max,
                     action,
+                    step,
+                    unit,
                 })
             }
             "UnitPicker" => {

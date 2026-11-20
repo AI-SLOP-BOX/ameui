@@ -143,6 +143,7 @@ impl<A: App> AmeApplication<A> {
                         }
                         None => {}
                     }
+                    self.widgets.set_slider_fine_scrub(self.modifiers.shift);
                     let slider_drag_started =
                         if let Some((id, value)) = self.widgets.begin_slider_drag(*x, *y) {
                             self.notify_slider_change(id, value);

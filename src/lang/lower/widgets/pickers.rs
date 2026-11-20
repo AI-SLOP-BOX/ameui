@@ -112,6 +112,8 @@ pub(super) fn lower_pickers(
             min,
             max,
             action,
+            step,
+            unit,
         } => {
             let Some(Value::Float(value)) = states.get(binding) else {
                 return Err(format!("DragValue binding `{binding}` must be Float"));
@@ -121,9 +123,15 @@ pub(super) fn lower_pickers(
                     "DragValue binding `{binding}` must be finite and within [{min}, {max}]"
                 ));
             }
-            DragValueView::new(*value as f32, *min as f32, *max as f32)
-                .action_id(action)
-                .into()
+            let mut view =
+                DragValueView::new(*value as f32, *min as f32, *max as f32).action_id(action);
+            if let Some(step) = step {
+                view = view.step(*step as f32);
+            }
+            if let Some(unit) = unit {
+                view = view.unit(unit.clone());
+            }
+            view.into()
         }
         Widget::UnitPicker {
             value_binding,

@@ -299,6 +299,8 @@ pub struct DragValueView {
     pub(crate) value: f32,
     pub(crate) min: f32,
     pub(crate) max: f32,
+    pub(crate) step: Option<f32>,
+    pub(crate) unit: Option<String>,
     pub(crate) action_id: Option<String>,
     pub(crate) on_change: Option<Box<dyn FnMut(f32)>>,
 }
@@ -623,9 +625,23 @@ impl DragValueView {
             value,
             min,
             max,
+            step: None,
+            unit: None,
             action_id: None,
             on_change: None,
         }
+    }
+
+    /// Quantization step for pointer scrubbing and text commits (REQ-400).
+    pub fn step(mut self, step: f32) -> Self {
+        self.step = Some(step);
+        self
+    }
+
+    /// Suffix shown next to the numeric value (REQ-400).
+    pub fn unit(mut self, unit: impl Into<String>) -> Self {
+        self.unit = Some(unit.into());
+        self
     }
 
     pub fn action_id(mut self, id: impl Into<String>) -> Self {
@@ -648,6 +664,19 @@ impl From<DragValueView> for View {
         let slider_callback = Rc::clone(&callback);
         let min = field.min;
         let max = field.max;
+        let step = field.step.filter(|value| value.is_finite() && *value > 0.0);
+        let quantize: Rc<dyn Fn(f32) -> f32> = Rc::new(move |value| {
+            let clamped = value.clamp(min, max);
+            match step {
+                Some(step) => {
+                    let snapped = min + ((clamped - min) / step).round() * step;
+                    snapped.clamp(min, max)
+                }
+                None => clamped,
+            }
+        });
+        let text_quantize = Rc::clone(&quantize);
+        let slider_quantize = Rc::clone(&quantize);
         let mut text = TextFieldView::new(field.value.to_string(), "").on_change(move |text| {
             let Ok(value) = text.trim().parse::<f32>() else {
                 return;
@@ -655,23 +684,27 @@ impl From<DragValueView> for View {
             if value.is_finite()
                 && let Some(callback) = text_callback.borrow_mut().as_mut()
             {
-                callback(value.clamp(min, max));
+                callback(text_quantize(value));
             }
         });
         let mut slider =
             SliderView::new(field.value, field.min, field.max).on_change(move |value| {
                 if let Some(callback) = slider_callback.borrow_mut().as_mut() {
-                    callback(value);
+                    callback(slider_quantize(value));
                 }
             });
         if let Some(action_id) = field.action_id {
             text = text.change_action_id(action_id.clone());
             slider = slider.action_id(action_id);
         }
-        View::HStack(vec![
+        let mut children = vec![
             View::TextField(text).frame(Some(96), None),
             View::Slider(slider).frame(Some(144), None),
-        ])
+        ];
+        if let Some(unit) = field.unit {
+            children.push(View::Text(unit));
+        }
+        View::HStack(children)
     }
 }
 

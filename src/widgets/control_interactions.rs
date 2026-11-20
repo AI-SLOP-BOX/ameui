@@ -651,6 +651,11 @@ impl WidgetRenderer {
         Some((bounds.id, crate::view::rgb_to_hex(rgb)))
     }
 
+    /// Hold Shift for fine (0.1x) slider scrubbing (REQ-400).
+    pub fn set_slider_fine_scrub(&mut self, fine: bool) {
+        self.slider_fine_scrub = fine;
+    }
+
     pub fn update_slider_drag(&mut self, x: f64, _y: f64) -> Option<(ViewId, f32)> {
         let identity = self.active_slider.as_ref()?;
         let index = self.slider_identity_index.index_of(
@@ -670,7 +675,14 @@ impl WidgetRenderer {
         };
         let usable_width = (bounds.width - 16.0).max(1.0);
         let fraction = ((local_x as f32 - bounds.x - 8.0) / usable_width).clamp(0.0, 1.0);
-        let value = bounds.min + (bounds.max - bounds.min) * fraction;
+        let target = bounds.min + (bounds.max - bounds.min) * fraction;
+        // REQ-400: Shift scales pointer scrub sensitivity to 0.1x, moving
+        // one tenth of the way from the current value toward the target.
+        let value = if self.slider_fine_scrub {
+            bounds.value + (target - bounds.value) * 0.1
+        } else {
+            target
+        };
         if (value - bounds.value).abs() <= f32::EPSILON * bounds.max.abs().max(1.0) {
             return None;
         }

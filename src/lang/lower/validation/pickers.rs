@@ -127,6 +127,7 @@ pub(super) fn validate_pickers(
             min,
             max,
             action,
+            ..
         } => {
             validate_control_value_path(
                 binding,

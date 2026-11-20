@@ -795,6 +795,8 @@ pub struct WidgetRenderer {
     rating_drag_group: Option<crate::view::NodePath>,
     rating_drag_value: Option<u8>,
     hover_machine: crate::hover_machine::HoverMachine,
+    /// Shift-held slider scrub uses 0.1x sensitivity (REQ-400).
+    slider_fine_scrub: bool,
     selection_machine: crate::selection_machine::SelectionMachine,
     overlay_dismiss_bounds: Vec<OverlayDismissBounds>,
     gesture_surface_bounds: Vec<GestureSurfaceBounds>,

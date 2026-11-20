@@ -1362,6 +1362,14 @@ impl<A: App> UiTestHarness<A> {
         Ok(self.click(f64::from(x + width * 0.5), f64::from(y + height * 0.5))? == Some(id))
     }
 
+    /// Drag a slider with Shift-style fine (0.1x) sensitivity (REQ-400).
+    pub fn drag_slider_to_fine(&mut self, id: ViewId, fraction: f32) -> Result<bool, UiTestError> {
+        self.renderer.set_slider_fine_scrub(true);
+        let result = self.drag_slider_to(id, fraction);
+        self.renderer.set_slider_fine_scrub(false);
+        result
+    }
+
     /// Drag a slider from its center to a normalized horizontal position.
     /// Every value change is routed through the app callback and host event
     /// path, then the tree is rebuilt when the drag ends.

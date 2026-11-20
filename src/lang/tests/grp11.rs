@@ -679,3 +679,35 @@ app LocalTwoWay {
     runtime.invoke_action("set_drag").expect("set_drag runs");
     assert_eq!(runtime.state("drag_value"), Some(&Value::Float(30.0)));
 }
+
+#[test]
+fn drag_value_step_and_unit_are_accepted_and_painted() {
+    let source = r#"
+app DragValueProbe {
+  window { title: "Probe" size: 400, 300 min_size: 300, 200 }
+  bind amount: Float = 0.0;
+  action changed;
+  view {
+    DragValue(amount, min: 0.0, max: 100.0, action: changed, step: 0.5, unit: "dB")
+  }
+}
+"#;
+    let runtime = compile("drag_value_probe.ame", source).expect("compiles with step and unit");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 300,
+        },
+    )
+    .expect("harness builds");
+
+    assert!(
+        harness
+            .painted_nodes()
+            .expect("painted")
+            .iter()
+            .any(|node| node.label.contains("dB")),
+        "unit label is painted"
+    );
+}
