@@ -151,3 +151,38 @@ app NodeDemo {
         .expect("wire connect action fired");
     assert_eq!(fired.name, "wire_connected");
 }
+
+#[test]
+fn split_pane_inside_scroll_view_does_not_inflate_root() {
+    let source = r#"
+app SplitScroll {
+  window { title: "S" size: 400, 300 min_size: 300, 200 }
+  bind ratio: Float = 0.5;
+  action resized;
+  view {
+    ScrollView(300) {
+      SplitPane(Vertical, ratio, action: resized) {
+        Text("tall content").frame(height: 1200)
+        Text("side")
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("split_scroll_probe.ame", source).expect("compiles");
+    let harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 400,
+            height: 300,
+        },
+    )
+    .expect("harness");
+    let root = harness.tree().root.id;
+    let metrics = harness.layout_metrics(root).expect("root metrics");
+    assert!(
+        metrics.bounds[3] <= 301.0,
+        "root height must stay within viewport, got {}",
+        metrics.bounds[3]
+    );
+}
