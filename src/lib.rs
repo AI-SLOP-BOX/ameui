@@ -27,6 +27,7 @@ pub(crate) mod press_machine;
 pub mod rich_text_html;
 pub mod search;
 pub mod selection;
+pub(crate) mod selection_machine;
 pub mod state;
 pub mod svg;
 pub mod task;
