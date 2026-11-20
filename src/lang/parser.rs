@@ -191,6 +191,10 @@ mod app_config;
 mod declarations;
 #[path = "parser/expressions.rs"]
 mod expressions;
+#[path = "parser/modifier_tail.rs"]
+mod modifier_tail;
+#[path = "parser/modifier_tail2.rs"]
+mod modifier_tail2;
 #[path = "parser/modifiers.rs"]
 mod modifiers;
 #[path = "parser/reader.rs"]

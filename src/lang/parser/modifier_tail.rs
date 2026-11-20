@@ -1,0 +1,440 @@
+use super::modifiers::{supports_text_decoration, text_role_for_decoration};
+use super::*;
+
+impl Parser {
+    /// Tail of `parse_widget_inner`: the large modifier dispatch table.
+    /// Split out to keep the parser under the 800-line file budget.
+    pub(super) fn parse_modifier_tail(
+        &mut self,
+        mut widget: Widget,
+        modifier: &str,
+        line: usize,
+        column: usize,
+    ) -> Result<Widget, Diagnostic> {
+        if matches!(
+            modifier,
+            "accent"
+                | "aspect_ratio"
+                | "bold"
+                | "cancel"
+                | "cancel_action"
+                | "contrast"
+                | "critical"
+                | "enter"
+                | "exit"
+                | "exit_delay_ms"
+                | "focus_scope"
+                | "font_size"
+                | "group"
+                | "handles"
+                | "high"
+                | "line_height"
+                | "low"
+                | "material"
+                | "medium"
+                | "normal"
+                | "notification"
+                | "offset"
+                | "on_failure"
+                | "on_hover"
+                | "on_success"
+                | "pointer_lighting"
+                | "preserve_aspect"
+                | "priority"
+                | "regular"
+                | "retry"
+                | "retry_action"
+                | "secondary"
+                | "semibold"
+                | "shared_element"
+                | "snap"
+                | "snap_grid"
+                | "toast"
+                | "transformable"
+                | "trap"
+                | "weight"
+        ) {
+            return self.parse_modifier_tail2(widget, modifier, line, column);
+        }
+
+        match modifier {
+            "italic" | "underline" => {
+                self.expect_symbol(')')?;
+                let style = if modifier == "italic" {
+                    crate::view::TextSpanStyle::Emphasis
+                } else {
+                    crate::view::TextSpanStyle::Underline
+                };
+                if let Widget::TextDecoration { style: current, .. } = &mut widget {
+                    // Keep italics and underlining independently composable so modifier order
+                    // does not discard one of the requested text treatments.
+                    *current = Some(match (*current, style) {
+                        (None, style) => style,
+                        (
+                            Some(crate::view::TextSpanStyle::Emphasis),
+                            crate::view::TextSpanStyle::Underline,
+                        )
+                        | (
+                            Some(crate::view::TextSpanStyle::Underline),
+                            crate::view::TextSpanStyle::Emphasis,
+                        ) => crate::view::TextSpanStyle::EmphasisUnderline,
+                        _ => {
+                            return Err(self.error_at(
+                                line,
+                                column,
+                                "italic or underline is already specified",
+                            ));
+                        }
+                    });
+                } else if supports_text_decoration(&widget) {
+                    widget = Widget::TextDecoration {
+                        style: Some(style),
+                        letter_spacing: None,
+                        font_family: None,
+                        role: text_role_for_decoration(&widget),
+                        child: Box::new(widget),
+                    };
+                } else {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        format!("`.{modifier}()` can only modify plain Text"),
+                    ));
+                }
+            }
+            "letter_spacing" => {
+                let spacing = self.take_i32("letter spacing")?;
+                self.expect_symbol(')')?;
+                if !(-10..=100).contains(&spacing) {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "letter spacing must be between -10 and 100 logical pixels",
+                    ));
+                }
+                if let Widget::TextDecoration { letter_spacing, .. } = &mut widget {
+                    if letter_spacing.is_some() {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "letter spacing is already specified",
+                        ));
+                    }
+                    *letter_spacing = Some(spacing as i16);
+                } else if supports_text_decoration(&widget) {
+                    widget = Widget::TextDecoration {
+                        style: None,
+                        letter_spacing: Some(spacing as i16),
+                        font_family: None,
+                        role: text_role_for_decoration(&widget),
+                        child: Box::new(widget),
+                    };
+                } else {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "`.letter_spacing()` can only modify plain Text",
+                    ));
+                }
+            }
+            "font_family" => {
+                let family = self.take_string("font family")?;
+                self.expect_symbol(')')?;
+                if family.trim().is_empty()
+                    || family.len() > 128
+                    || family.chars().any(char::is_control)
+                {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "font family must be a non-empty name of at most 128 bytes",
+                    ));
+                }
+                if let Widget::TextDecoration { font_family, .. } = &mut widget {
+                    if font_family.is_some() {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "font family is already specified",
+                        ));
+                    }
+                    *font_family = Some(family);
+                } else if supports_text_decoration(&widget) {
+                    widget = Widget::TextDecoration {
+                        style: None,
+                        letter_spacing: None,
+                        font_family: Some(family),
+                        role: text_role_for_decoration(&widget),
+                        child: Box::new(widget),
+                    };
+                } else {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "`.font_family()` can only modify plain Text",
+                    ));
+                }
+            }
+            "card" => {
+                self.expect_symbol(')')?;
+                widget = Widget::Card(vec![widget]);
+            }
+            "padding" => {
+                let (horizontal, vertical) = self.parse_padding_values()?;
+                self.expect_symbol(')')?;
+                widget = Widget::PaddingXY {
+                    horizontal,
+                    vertical,
+                    child: Box::new(widget),
+                };
+            }
+            "max_width" => {
+                let width = self.take_u32("maximum width")?;
+                self.expect_symbol(')')?;
+                widget = Widget::MaxWidth {
+                    width,
+                    child: Box::new(widget),
+                };
+            }
+            "frame" => {
+                let mut width = None;
+                let mut height = None;
+                while !self.at_symbol(')') {
+                    let (field_line, field_column) = self.location();
+                    let field = self.take_ident("frame dimension (width or height)")?;
+                    self.expect_symbol(':')?;
+                    let dimension = self.take_u32("frame dimension")?;
+                    let slot = match field.as_str() {
+                        "width" => &mut width,
+                        "height" => &mut height,
+                        _ => {
+                            return Err(self.error_at(
+                                field_line,
+                                field_column,
+                                "frame only accepts `width` and `height`",
+                            ));
+                        }
+                    };
+                    if slot.replace(dimension).is_some() {
+                        return Err(self.error_at(
+                            field_line,
+                            field_column,
+                            format!("duplicate frame dimension `{field}`"),
+                        ));
+                    }
+                    if !self.at_symbol(')') {
+                        self.expect_symbol(',')?;
+                    }
+                }
+                if width.is_none() && height.is_none() {
+                    return Err(self.error_at(line, column, "frame requires width or height"));
+                }
+                self.expect_symbol(')')?;
+                widget = Widget::Frame {
+                    width,
+                    height,
+                    animation: None,
+                    child: Box::new(widget),
+                };
+            }
+            "relative_width" => {
+                let mut width = None;
+                let mut min_width = None;
+                let mut max_width = None;
+                while !self.at_symbol(')') {
+                    let (field_line, field_column) = self.location();
+                    let field = self.take_ident("relative width dimension or width bound")?;
+                    self.expect_symbol(':')?;
+                    match field.as_str() {
+                        "width" => {
+                            if width.replace(self.parse_expression()?).is_some() {
+                                return Err(self.error_at(
+                                    field_line,
+                                    field_column,
+                                    "duplicate relative width dimension `width`",
+                                ));
+                            }
+                        }
+                        "min_width" | "max_width" => {
+                            let value = self.take_u32("relative width bound")?;
+                            let slot = if field == "min_width" {
+                                &mut min_width
+                            } else {
+                                &mut max_width
+                            };
+                            if slot.replace(value).is_some() {
+                                return Err(self.error_at(
+                                    field_line,
+                                    field_column,
+                                    format!("duplicate relative width `{field}`"),
+                                ));
+                            }
+                        }
+                        _ => {
+                            return Err(self.error_at(
+                                    field_line,
+                                    field_column,
+                                    "relative_width currently accepts `width`, `min_width`, and `max_width`",
+                                ));
+                        }
+                    }
+                    if !self.at_symbol(')') {
+                        self.expect_symbol(',')?;
+                    }
+                }
+                let Some(width) = width else {
+                    return Err(self.error_at(line, column, "relative_width requires `width`"));
+                };
+                if min_width.is_some_and(|value| value == 0 || value > 32_768)
+                    || max_width.is_some_and(|value| value == 0 || value > 32_768)
+                    || matches!((min_width, max_width), (Some(min), Some(max)) if min > max)
+                {
+                    return Err(self.error_at(
+                            line,
+                            column,
+                            "relative_width bounds must be 1..=32768 and min_width must not exceed max_width",
+                        ));
+                }
+                self.expect_symbol(')')?;
+                widget = Widget::RelativeWidth {
+                    width,
+                    min_width,
+                    max_width,
+                    child: Box::new(widget),
+                };
+            }
+            "relative_frame" => {
+                let mut height = None;
+                let mut min_height = None;
+                let mut max_height = None;
+                while !self.at_symbol(')') {
+                    let (field_line, field_column) = self.location();
+                    let field = self.take_ident("relative frame dimension or height bound")?;
+                    self.expect_symbol(':')?;
+                    match field.as_str() {
+                        "height" => {
+                            if height.replace(self.parse_expression()?).is_some() {
+                                return Err(self.error_at(
+                                    field_line,
+                                    field_column,
+                                    "duplicate relative frame dimension `height`",
+                                ));
+                            }
+                        }
+                        "min_height" | "max_height" => {
+                            let value = self.take_u32("relative frame height bound")?;
+                            let slot = if field == "min_height" {
+                                &mut min_height
+                            } else {
+                                &mut max_height
+                            };
+                            if slot.replace(value).is_some() {
+                                return Err(self.error_at(
+                                    field_line,
+                                    field_column,
+                                    format!("duplicate relative frame `{field}`"),
+                                ));
+                            }
+                        }
+                        _ => {
+                            return Err(self.error_at(
+                                    field_line,
+                                    field_column,
+                                    "relative_frame currently accepts `height`, `min_height`, and `max_height`",
+                                ));
+                        }
+                    }
+                    if !self.at_symbol(')') {
+                        self.expect_symbol(',')?;
+                    }
+                }
+                let Some(height) = height else {
+                    return Err(self.error_at(line, column, "relative_frame requires `height`"));
+                };
+                if min_height.is_some_and(|value| value == 0 || value > 32_768)
+                    || max_height.is_some_and(|value| value == 0 || value > 32_768)
+                    || matches!((min_height, max_height), (Some(min), Some(max)) if min > max)
+                {
+                    return Err(self.error_at(
+                            line,
+                            column,
+                            "relative_frame height bounds must be 1..=32768 and min_height must not exceed max_height",
+                        ));
+                }
+                self.expect_symbol(')')?;
+                widget = Widget::RelativeFrame {
+                    height,
+                    min_height,
+                    max_height,
+                    child: Box::new(widget),
+                };
+            }
+            "opacity" => {
+                let binding = self.take_ident("opacity Float binding")?;
+                self.expect_symbol(')')?;
+                widget = Widget::Opacity {
+                    binding,
+                    animation: None,
+                    child: Box::new(widget),
+                };
+            }
+            "cursor" => {
+                let name = self.take_string("cursor name")?;
+                self.expect_symbol(')')?;
+                if name.is_empty()
+                    || name.chars().count() > 64
+                    || !name
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                {
+                    return Err(self.error_here(format!(
+                        "cursor name `{name}` must be 1-64 chars of [a-zA-Z0-9_-]"
+                    )));
+                }
+                widget = Widget::Cursor {
+                    name,
+                    child: Box::new(widget),
+                };
+            }
+            "min_width" => {
+                let width = self.take_u32("minimum width")?;
+                self.expect_symbol(')')?;
+                widget = Widget::MinWidth {
+                    width,
+                    child: Box::new(widget),
+                };
+            }
+            "grow" => {
+                let weight = self.take_u32("grow weight")?;
+                self.expect_symbol(')')?;
+                widget = Widget::Grow {
+                    weight,
+                    child: Box::new(widget),
+                };
+            }
+            "align" => {
+                let alignment = match self.take_ident("alignment")?.as_str() {
+                    "start" => CrossAlignment::Start,
+                    "center" => CrossAlignment::Center,
+                    "end" => CrossAlignment::End,
+                    "stretch" => CrossAlignment::Stretch,
+                    "baseline" => CrossAlignment::Baseline,
+                    other => {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            format!("unknown alignment `{other}`"),
+                        ));
+                    }
+                };
+                self.expect_symbol(')')?;
+                widget = Widget::Align {
+                    alignment,
+                    child: Box::new(widget),
+                };
+            }
+            _ => unreachable!("modifier handled by tail2"),
+        }
+        Ok(widget)
+    }
+}
