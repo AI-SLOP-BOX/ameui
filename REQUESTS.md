@@ -463,6 +463,16 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 
+## 2026-11-20 — REQ-384 段階2d 配線 — SelectionMachine をブロック選択へ接続
+
+**着地**: `SelectionMachine{Idle,Pending,Active}` を `WidgetRenderer` に保持。`begin_block_selection` → `begin_at`、`update_block_selection` → `move_to`(4px)/`extend`、`end_block_selection` → `release`（event_pointer.rs の PointerUp から呼出）。`origin()` アクセサを追加し、アンカーを機械由来に統一。エディタ側クリア時は `abort()` で同期。
+
+**非変更**: release 時に描画用 `block_selection` ranges は維持（从來の視覚挙動を維持）。
+
+**検証**: pin `widgets::tests::grp03::selection_machine_tracks_block_selection_drag_timeline`（Idle→Pending→Active→extend→Idle、origin 固定、ranges 生存）。Linux `cargo test --lib` 699 green / `--test measurement` 54 green / `cargo check --all-targets` 0 warnings、CI green（eef05fa、21:42:38 done）。
+
+**残件**: 通常テキスト選択のエディタ直接操作は未統一。IME composition machine・exit_retention 合成・`step(state,event)->Effects` 統一は未着手。
+
 ## 2026-11-20 — REQ-384 段階2c — DragMachine（Option<PendingPointerDrag> → DragMachine）
 
 **対象**: REQ-384 残件の「ドラッグ開始」(Mouse drag machinery) — PendingPointerDrag を DragMachine に置き換え。
