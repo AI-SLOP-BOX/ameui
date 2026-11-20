@@ -463,6 +463,16 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 
+## 2026-11-20 — REQ-399 完了 — 子 ComponentCall の依存を再帰伝播
+
+**着地**: `RuntimeLookup::collect_component_reads()` を新設し、コンポーネント本体のバインディング読み取りに加えて、本体内の `Widget::ComponentCall` が呼び出す子コンポーネントの本体を再帰走査（`visiting` で循環を防止）。`component_dependencies()` がこれを使用するよう変更。
+
+**ピン**: `lang::tests::grp05::component_dependencies_propagate_through_child_component_calls` / `..._through_nested_component_calls`（`.ame` compile → `UiTestHarness` → `set_binding("flag", Bool(true))` → rebuild → `"ON"` 描画を確認）。
+
+**バグ再現の証明**: 修正前の `list_binding.rs` に戻すとネスト版ピンが FAILED。修正後は両方 green。
+
+**検証**: Linux `cargo test --lib` 701 green / `--test measurement` 54 green / `cargo check --all-targets` 0 warnings、CI green（22d8609、21:59:36 done）。
+
 ## 2026-11-20 — REQ-384 段階2d 配線 — SelectionMachine をブロック選択へ接続
 
 **着地**: `SelectionMachine{Idle,Pending,Active}` を `WidgetRenderer` に保持。`begin_block_selection` → `begin_at`、`update_block_selection` → `move_to`(4px)/`extend`、`end_block_selection` → `release`（event_pointer.rs の PointerUp から呼出）。`origin()` アクセサを追加し、アンカーを機械由来に統一。エディタ側クリア時は `abort()` で同期。
