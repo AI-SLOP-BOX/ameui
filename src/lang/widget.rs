@@ -446,6 +446,12 @@ pub(crate) enum Widget {
         step: Option<f64>,
         unit: Option<String>,
     },
+    /// REQ-401: a declarative node graph container.
+    NodeGraph {
+        nodes: String,
+        on_move: String,
+        on_connect: String,
+    },
     /// REQ-402: a two-axis XY pad bound to two Float bindings.
     Vec2Pad {
         x_binding: String,

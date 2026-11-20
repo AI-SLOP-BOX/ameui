@@ -149,6 +149,24 @@ pub(super) fn validate_pickers(
             }
             register_host_action_type(action, AmeType::Float, "DragValue", host_action_types)?;
         }
+        Widget::NodeGraph {
+            nodes,
+            on_move,
+            on_connect,
+        } => {
+            validate_control_value_path(
+                nodes,
+                AmeType::ListRecord,
+                "NodeGraph",
+                state_types,
+                bindings,
+            )?;
+            for action in [on_move, on_connect] {
+                if !host_actions.contains(action) && !actions.contains_key(action) {
+                    return Err(format!("NodeGraph requires a declared action `{action}`"));
+                }
+            }
+        }
         Widget::Vec2Pad {
             x_binding,
             y_binding,

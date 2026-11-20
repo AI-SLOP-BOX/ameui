@@ -133,6 +133,34 @@ pub(super) fn lower_pickers(
             }
             view.into()
         }
+        Widget::NodeGraph {
+            nodes,
+            on_move,
+            on_connect,
+        } => {
+            let items = match states.get(nodes) {
+                Some(Value::List(items)) => items.clone(),
+                _ => return Err(format!("NodeGraph binding `{nodes}` must be a List")),
+            };
+            let mut views = vec![View::Caption("Node graph".to_owned())];
+            for item in items.iter().take(256) {
+                let Value::Record(fields) = item else {
+                    return Err("NodeGraph entries must be records".to_owned());
+                };
+                let label = match fields.get("label").or_else(|| fields.get("id")) {
+                    Some(Value::String(value)) => value.clone(),
+                    Some(Value::Int(value)) => value.to_string(),
+                    _ => "node".to_owned(),
+                };
+                views.push(View::Button(
+                    crate::view::ButtonView::new(label).action_id(on_move.clone()),
+                ));
+            }
+            views.push(View::Button(
+                crate::view::ButtonView::new("Connect").action_id(on_connect.clone()),
+            ));
+            View::VStack(views)
+        }
         Widget::Vec2Pad {
             x_binding,
             y_binding,

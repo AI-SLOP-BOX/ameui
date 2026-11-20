@@ -91,7 +91,7 @@ app TimelineKfDemo {
     let from = (f64::from(tx) + f64::from(tw) * 0.20, f64::from(ty) + 8.0);
     let to = (f64::from(tx) + f64::from(tw) * 0.40, f64::from(ty) + 8.0);
     // Drain startup actions, then drag the marker flag toward a later time.
-    while harness.app_mut().take_pending_action().is_some() {}
+    while harness.app_mut().take_pending_event().is_some() {}
     let moved = harness.drag_timeline(from, to).expect("drag dispatches");
     assert!(moved, "marker drag engaged");
     let fired = harness
@@ -99,4 +99,55 @@ app TimelineKfDemo {
         .take_pending_event()
         .expect("keyframe move action fired");
     assert_eq!(fired.name, "kf_moved");
+}
+
+#[test]
+fn node_graph_node_move_and_wire_connect_actions_fire() {
+    let source = r#"
+app NodeDemo {
+  window { title: "Nodes" size: 640, 400 min_size: 400, 240 }
+  record Node { id: Int; label: String; x: Float; y: Float; }
+  bind nodes: List<Node> = [
+    { id: 1, label: "Source", x: 0.0, y: 0.0 },
+    { id: 2, label: "Blend", x: 120.0, y: 0.0 }
+  ];
+  action node_moved;
+  action wire_connected;
+  view {
+    NodeGraph(nodes, on_move: node_moved, on_connect: wire_connected)
+  }
+}
+"#;
+    let runtime = compile("node_graph_probe.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 400,
+        },
+    )
+    .expect("harness builds");
+    while harness.app_mut().take_pending_action().is_some() {}
+
+    let source_node = harness.find_button("Source").expect("node button");
+    let [x, y, w, h] = harness.button_bounds(source_node).expect("node bounds");
+    harness
+        .click(f64::from(x + w * 0.5), f64::from(y + h * 0.5))
+        .expect("node click dispatches");
+    let fired = harness
+        .app_mut()
+        .take_pending_event()
+        .expect("node move action fired");
+    assert_eq!(fired.name, "node_moved");
+
+    let connect = harness.find_button("Connect").expect("connect button");
+    let [x, y, w, h] = harness.button_bounds(connect).expect("connect bounds");
+    harness
+        .click(f64::from(x + w * 0.5), f64::from(y + h * 0.5))
+        .expect("connect click dispatches");
+    let fired = harness
+        .app_mut()
+        .take_pending_event()
+        .expect("wire connect action fired");
+    assert_eq!(fired.name, "wire_connected");
 }

@@ -73,6 +73,26 @@ impl Parser {
                     unit,
                 })
             }
+            "NodeGraph" => {
+                self.expect_symbol('(')?;
+                let nodes = self.take_path("node list binding")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("on_move")?;
+                self.expect_symbol(':')?;
+                let on_move = self.take_ident("node move action")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("on_connect")?;
+                self.expect_symbol(':')?;
+                let on_connect = self.take_ident("wire connect action")?;
+                self.expect_symbol(')')?;
+                self.drag_value_actions.insert(on_move.clone());
+                self.drag_value_actions.insert(on_connect.clone());
+                Ok(Widget::NodeGraph {
+                    nodes,
+                    on_move,
+                    on_connect,
+                })
+            }
             "Vec2Pad" | "ColorWheel" => {
                 let is_wheel = kind == "ColorWheel";
                 self.expect_symbol('(')?;
