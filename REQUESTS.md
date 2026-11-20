@@ -463,6 +463,20 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 - Linux CI: ✓ CHECK/EXAMPLES/PYTHON/UNIT TEST OK (2026-11-16, landed at (`ef7b268`) Linux re-verification of the 22-commit battery; HEAD == linux/main == `ef7b268`).
 
 
+## 2026-11-20 — REQ-235 検索ボックス矢印キー（search-box arrows）完了
+
+**対象**: REQ-235 残件のうち「検索ボックスからの矢印キーによるリスト選択移動」。audit 指摘: `has_text_focus()` ゲートが経路を覆い、検索ボックスで arrows 入力時にテーブル選択へ移動しない。
+
+**着地**:
+- `focus.rs`: `move_search_selection_focus(direction, modifiers, platform)` を追加。flattened selection targets（全グループ、focus_order 順）を探索。`focused_button` から位置→移動（wrap。TextField 自体はflattenedに含まれない（selection_groupを持たない）ので、search の focus identity が targets の一致するものに無い場合、direction>0 なら最初、<=0 なら最後）。`apply_selection_focus_target` 経由で移動（host selection action）。`apply_selection_focus_target` 内部で `focused_text_field = None` なので、戻して検索フィールドに focus 維持。
+- `event_keys.rs`（window runtime）: シングルライン `TextField` にフォーカス中、`ArrowUp/ArrowDown` を `move_search_selection_focus` へルーティング。
+- `testing.rs`: `press_key` に mirror（`ActionInvoked` ディスパッチ + rebuild）。
+- pin: `testing::tests::search_box_arrows_drive_list_selection_with_search_focus_kept`（`VStack(TextField(Search), selection_item(Alpha), selection_item(Beta))` → focus → ArrowDown → Alpha → ArrowDown → Beta → ArrowUp → Alpha。search focus 常時維持）。
+
+**検証**: `lib 687 green / measurement 54 green`。Linux CI green（push 8a5ea99、CHECK/EXAMPLES/PYTHON/UNIT 全 OK、done 17:16:26）。
+
+**残件（正直記載）**: 任意 TextField 経路の fall-through（move_search_selection_focus → None のときに window/harness の旧挙動へ移るか検証 → VStack 単体で選択何もなければ arrows 何も未実装面では fall-through が微妙）。
+
 ## 2026-11-20 — REQ-303 stale row cleanup（docs）
 
 リクエスト.md の REQ-303 行を削除。sort/filter 適用完了はバッチ6の退役記載どおり。差分更新最適化は REQ-231/232 デバウンス経路で継続。
