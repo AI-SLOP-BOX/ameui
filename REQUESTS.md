@@ -481,6 +481,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 **検証**: Linux `cargo test --lib` 722 green / `--test measurement` 54 green / `cargo check --all-targets` 0 warnings、CI green（ad2cd07、06:52:32 done）。
 
+## 2026-11-21 — REQ-405 完了 — SplitPane が親制約高を超えないクランプ
+
+**着地**: SplitPane レイアウトスタイルの `max_size: percent(1.0)` を `LayoutTree::style_of` テストアクセサと pin で検証。クランプ除去で pin が FAILED（判別力あり）。
+
+**検証**: Linux `cargo test --lib` 724 green / `--test measurement` 54 green / `cargo check --all-targets` 0 warnings、CI green（8062284、13:28:18 done）。
+
 ## 2026-11-21 — REQ-404 完了 — CommandPalette 検索を measure --type / IME ターゲット化
 
 **着地**: `UiTestHarness::type_text_in_field()` が CommandPalette の placeholder を再帰探索し、パレットをフォーカスして既存の palette query 入力経路へ接続。`amec measure --type "FIELD=TEXT"` が同じ経路を使うため日本語テキストを受理。IME preedit/commit もフォーカス済みパレットへ反映。
