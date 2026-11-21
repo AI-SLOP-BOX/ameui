@@ -603,3 +603,68 @@ app BtnBadgeClip {
         harness.layout_overflows()
     );
 }
+
+#[test]
+fn req420_tabs_labels_do_not_overlap_under_max_width() {
+    let source = r#"
+app TabsOverlap {
+  window { title: "TabsOverlap" size: 480, 240 min_size: 320, 160 }
+  bind tab_key: String = "t1"; action on_tab;
+  view {
+    Padding(20) { MaxWidth(260) { Tabs(tab_key, action: on_tab) {
+      Tab("t1", "一般設定 (General)") { Text("1") }
+      Tab("t2", "カラーグレーディング (Color)") { Text("2") }
+      Tab("t3", "タイムラインとエフェクト") { Text("3") }
+    } } }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("tabsoverlap.ame", source).expect("compiles");
+    let harness = crate::testing::UiTestHarness::new(
+        runtime,
+        Viewport {
+            width: 480,
+            height: 240,
+        },
+    )
+    .expect("harness builds");
+    fn buttons(node: &crate::view::ViewNode, out: &mut Vec<crate::view::ViewId>) {
+        if matches!(node.kind, crate::view::ViewKind::Button { .. }) {
+            out.push(node.id);
+        }
+        for c in &node.children {
+            buttons(c, out);
+        }
+    }
+    let mut ids = Vec::new();
+    buttons(&harness.tree().root, &mut ids);
+    assert_eq!(ids.len(), 3, "three tab buttons");
+    let mut rects: Vec<[f32; 4]> = ids
+        .iter()
+        .map(|id| harness.layout_bounds(*id).expect("button bounds"))
+        .collect();
+    rects.sort_by(|a, b| a[0].partial_cmp(&b[0]).unwrap());
+    for pair in rects.windows(2) {
+        let right_a = pair[0][0] + pair[0][2];
+        assert!(
+            right_a <= pair[1][0] + 0.5,
+            "tab buttons must not overlap: {:?} vs {:?} (REQ-420)",
+            pair[0],
+            pair[1]
+        );
+    }
+    assert!(harness.layout_overflows().is_empty());
+    // Long labels must be ellipsized to their button widths, otherwise their
+    // glyphs visually overlap the neighboring tab (REQ-420).
+    for (needle, id) in [("カラーグレ", ids[1]), ("タイムラ", ids[2])] {
+        let [_, _, bw, _] = harness.layout_bounds(id).expect("button bounds");
+        let raster = harness
+            .renderer()
+            .text_raster_width_containing(needle)
+            .expect("label raster cached");
+        assert!(
+            raster as f32 <= bw + 4.0,
+            "tab label `{needle}` raster {raster} exceeds button width {bw} (REQ-420)"
+        );
+    }
+}

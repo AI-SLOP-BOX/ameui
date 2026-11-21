@@ -58,6 +58,12 @@ impl<A: App> UiTestHarness<A> {
         &self.tree
     }
 
+    /// Read-only access to the renderer, for tests inspecting cached text rasters.
+    #[doc(hidden)]
+    pub fn renderer(&self) -> &crate::widgets::WidgetRenderer {
+        &self.renderer
+    }
+
     /// Cached-measurement count for tests that need to pin prewarm behavior.
     #[doc(hidden)]
     pub fn renderer_snapshot_text_measurement_count(&self) -> usize {

@@ -50,6 +50,16 @@ pub(crate) fn snap_text_viewport_to_lines(height: f32, line_height: f32) -> f32 
 }
 
 impl WidgetRenderer {
+    /// Test accessor: raster width of the cached text image whose text
+    /// contains `needle`, to verify labels are ellipsized to control width.
+    #[cfg(test)]
+    pub(crate) fn text_raster_width_containing(&self, needle: &str) -> Option<u32> {
+        self.text_images
+            .keys()
+            .find(|key| key.text.contains(needle))
+            .map(|key| key.width)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw_text(
         &mut self,
