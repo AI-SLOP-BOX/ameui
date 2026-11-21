@@ -553,6 +553,112 @@ impl WidgetRenderer {
         self.keyboard_drag.take().is_some()
     }
 
+    /// The selectable rectangles this renderer actually tests against, in
+    /// stable tree order as `(group, key, [x, y, width, height])`. These are the
+    /// post-chrome post-transform interaction bounds, so callers driving a drag
+    /// can derive corners without guessing the window inset.
+    #[doc(hidden)]
+    pub fn marquee_target_bounds(&self) -> Vec<(String, String, [f32; 4])> {
+        self.marquee_targets()
+            .into_iter()
+            .map(|(_, group, key, rect)| (group, key, rect))
+            .collect()
+    }
+
+    fn marquee_targets(&self) -> Vec<(ViewId, String, String, [f32; 4])> {
+        let mut targets =
+            Vec::with_capacity(self.selection_bounds.len() + self.button_bounds.len());
+        for bounds in &self.selection_bounds {
+            targets.push((
+                bounds.id,
+                bounds.group.clone(),
+                bounds.key.clone(),
+                [bounds.x, bounds.y, bounds.width, bounds.height],
+            ));
+        }
+        for bounds in &self.button_bounds {
+            if bounds.disabled {
+                continue;
+            }
+            let (Some(group), Some(key)) = (&bounds.selection_group, &bounds.selection_key) else {
+                continue;
+            };
+            targets.push((
+                bounds.id,
+                group.clone(),
+                key.clone(),
+                [bounds.x, bounds.y, bounds.width, bounds.height],
+            ));
+        }
+        targets
+    }
+
+    /// REQ-464: resolve a rubber-band drag into host-owned selection requests.
+    ///
+    /// `start_*` is the pointer-down corner and `end_*` the release corner; the
+    /// two may be in any diagonal order. The existing selection pointer-drag
+    /// FSM ([`crate::selection_machine::SelectionMachine`]) supplies the
+    /// committed origin/anchor, so a click or a sub-threshold nudge produces no
+    /// selection (a degenerate rectangle would not intersect anything anyway).
+    /// The geometry itself is the pure [`super::marquee`] slice: corners are
+    /// canonicalized with `normalize_rect` and tested against every selectable
+    /// item materialized this frame (`SelectionItem` and selectable buttons)
+    /// with `marquee_select`.
+    ///
+    /// The first intersecting item emits `Replace` (clearing any prior
+    /// selection), the rest emit `Toggle` (adding), so applying the returned
+    /// intents in order leaves exactly the intersecting item ids in the host's
+    /// selection set. Items are emitted in stable tree order and deduplicated
+    /// by `(group, key)`, never by hash order.
+    pub fn marquee_selection_actions(
+        &self,
+        start_x: f64,
+        start_y: f64,
+        end_x: f64,
+        end_y: f64,
+    ) -> Vec<(ViewId, crate::event::ActionValue)> {
+        let mut machine = crate::selection_machine::SelectionMachine::default();
+        machine.begin_at([start_x, start_y]);
+        let _activated = machine.move_to([end_x, end_y]);
+        machine.extend([end_x, end_y]);
+        let Some(active) = machine.release([end_x, end_y]) else {
+            return Vec::new();
+        };
+        let rect = super::marquee::normalize_rect(
+            active.origin[0] as f32,
+            active.origin[1] as f32,
+            active.anchor[0] as f32,
+            active.anchor[1] as f32,
+        );
+
+        let targets = self.marquee_targets();
+        let rects: Vec<[f32; 4]> = targets.iter().map(|target| target.3).collect();
+
+        let mut seen: HashSet<(String, String)> = HashSet::new();
+        let mut actions = Vec::new();
+        for index in super::marquee::marquee_select(rect, &rects) {
+            let (id, group, key, _) = &targets[index];
+            if !seen.insert((group.clone(), key.clone())) {
+                continue;
+            }
+            let mode = if actions.is_empty() {
+                crate::event::SelectionMode::Replace
+            } else {
+                crate::event::SelectionMode::Toggle
+            };
+            actions.push((
+                *id,
+                crate::event::ActionValue::Selection {
+                    group: group.clone(),
+                    key: key.clone(),
+                    mode,
+                    anchor_key: None,
+                },
+            ));
+        }
+        actions
+    }
+
     pub(super) fn keyboard_drop_position(
         &self,
         identity: &crate::view::NodePath,
