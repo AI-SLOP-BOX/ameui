@@ -307,9 +307,14 @@ impl Parser {
                 let mut height = None;
                 let mut min_height = None;
                 let mut max_height = None;
+                // REQ-408: width dimensions/bounds are accepted alongside the
+                // existing height ones and lower to a nested RelativeWidth.
+                let mut width = None;
+                let mut min_width = None;
+                let mut max_width = None;
                 while !self.at_symbol(')') {
                     let (field_line, field_column) = self.location();
-                    let field = self.take_ident("relative frame dimension or height bound")?;
+                    let field = self.take_ident("relative frame dimension or bound")?;
                     self.expect_symbol(':')?;
                     match field.as_str() {
                         "height" => {
@@ -321,12 +326,22 @@ impl Parser {
                                 ));
                             }
                         }
-                        "min_height" | "max_height" => {
-                            let value = self.take_u32("relative frame height bound")?;
-                            let slot = if field == "min_height" {
-                                &mut min_height
-                            } else {
-                                &mut max_height
+                        "width" => {
+                            if width.replace(self.parse_expression()?).is_some() {
+                                return Err(self.error_at(
+                                    field_line,
+                                    field_column,
+                                    "duplicate relative frame dimension `width`",
+                                ));
+                            }
+                        }
+                        "min_height" | "max_height" | "min_width" | "max_width" => {
+                            let value = self.take_u32("relative frame bound")?;
+                            let slot = match field.as_str() {
+                                "min_height" => &mut min_height,
+                                "max_height" => &mut max_height,
+                                "min_width" => &mut min_width,
+                                _ => &mut max_width,
                             };
                             if slot.replace(value).is_some() {
                                 return Err(self.error_at(
@@ -340,7 +355,7 @@ impl Parser {
                             return Err(self.error_at(
                                     field_line,
                                     field_column,
-                                    "relative_frame currently accepts `height`, `min_height`, and `max_height`",
+                                    "relative_frame accepts `width`, `height`, `min_width`, `max_width`, `min_height`, and `max_height`",
                                 ));
                         }
                     }
@@ -351,22 +366,41 @@ impl Parser {
                 let Some(height) = height else {
                     return Err(self.error_at(line, column, "relative_frame requires `height`"));
                 };
-                if min_height.is_some_and(|value| value == 0 || value > 32_768)
-                    || max_height.is_some_and(|value| value == 0 || value > 32_768)
-                    || matches!((min_height, max_height), (Some(min), Some(max)) if min > max)
-                {
+                let bounds_ok = |min: Option<u32>, max: Option<u32>| {
+                    !min.is_some_and(|value| value == 0 || value > 32_768)
+                        && !max.is_some_and(|value| value == 0 || value > 32_768)
+                        && !matches!((min, max), (Some(min), Some(max)) if min > max)
+                };
+                if !bounds_ok(min_height, max_height) {
                     return Err(self.error_at(
                             line,
                             column,
                             "relative_frame height bounds must be 1..=32768 and min_height must not exceed max_height",
                         ));
                 }
+                if !bounds_ok(min_width, max_width) {
+                    return Err(self.error_at(
+                            line,
+                            column,
+                            "relative_frame width bounds must be 1..=32768 and min_width must not exceed max_width",
+                        ));
+                }
                 self.expect_symbol(')')?;
-                widget = Widget::RelativeFrame {
+                let frame = Widget::RelativeFrame {
                     height,
                     min_height,
                     max_height,
                     child: Box::new(widget),
+                };
+                widget = if let Some(width) = width {
+                    Widget::RelativeWidth {
+                        width,
+                        min_width,
+                        max_width,
+                        child: Box::new(frame),
+                    }
+                } else {
+                    frame
                 };
             }
             "opacity" => {

@@ -441,3 +441,58 @@ ZStack {
         harness.layout_overflows()
     );
 }
+
+#[test]
+fn req408_relative_frame_accepts_width_bounds() {
+    let source = r#"
+app Req408 {
+  window { title: "Req408" size: 800, 600 min_size: 400, 300 }
+  view {
+Card { Text("Sized") }
+.relative_frame(width: 0.78, height: 0.82, min_width: 320, max_width: 960, min_height: 240, max_height: 700)
+  }
+}
+"#;
+    // `amec check` equivalent: compile + validate the source.
+    let runtime =
+        crate::lang::compile("req408.ame", source).expect("relative_frame width compiles");
+    fn find(
+        node: &crate::view::ViewNode,
+        pred: impl Fn(&crate::view::ViewKind) -> bool + Copy,
+    ) -> Option<crate::view::ViewId> {
+        if pred(&node.kind) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(|c| find(c, pred))
+    }
+    let tree = runtime.view_tree().expect("tree builds");
+    let rw = find(&tree.root, |k| {
+        matches!(k, crate::view::ViewKind::RelativeWidth { .. })
+    })
+    .expect("width dimension lowered to RelativeWidth");
+    let rf = find(&tree.root, |k| {
+        matches!(k, crate::view::ViewKind::RelativeFrame { .. })
+    })
+    .expect("height dimension lowered to RelativeFrame");
+    let _ = (rw, rf);
+
+    // `amec measure` equivalent: render and verify the clamped fractions.
+    let harness = crate::testing::UiTestHarness::new(
+        runtime,
+        Viewport {
+            width: 800,
+            height: 600,
+        },
+    )
+    .expect("harness builds");
+    let [_, _, w, _] = harness.layout_bounds(rw).expect("RelativeWidth bounds");
+    let [_, _, _, h] = harness.layout_bounds(rf).expect("RelativeFrame bounds");
+    assert!(
+        (w - 586.0).abs() < 12.0,
+        "width must be 0.78*752 clamped to [320,960], got {w} (REQ-408)"
+    );
+    assert!(
+        (h - 469.0).abs() < 12.0,
+        "height must be 0.82*572 clamped to [240,700], got {h} (REQ-408)"
+    );
+}

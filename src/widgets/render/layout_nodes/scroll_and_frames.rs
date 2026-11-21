@@ -334,6 +334,49 @@ impl WidgetRenderer {
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
             }
+            ViewKind::RelativeWidth {
+                width,
+                min_width,
+                max_width,
+            } => {
+                let children = node
+                    .children
+                    .iter()
+                    .map(|child| self.create_layout_node_in_parent(layout, child, true))
+                    .collect::<Result<Vec<_>, _>>()?;
+                if let Some(child) = children.first() {
+                    layout.fill_frame_child(*child, true, false)?;
+                }
+                // The fraction resolves against a definite parent width;
+                // min/max then clamp the computed logical-pixel width.
+                let style = FlexStyle {
+                    flex_direction: taffy::FlexDirection::Column,
+                    size: LayoutSize {
+                        width: taffy::style::Dimension::percent(*width),
+                        // Fill the parent height so a nested RelativeFrame's
+                        // percentage resolves against a definite height.
+                        height: taffy::style::Dimension::percent(1.0),
+                    },
+                    min_size: LayoutSize {
+                        width: min_width
+                            .map_or_else(taffy::style::LengthPercentageAuto::auto, |value| {
+                                taffy::style::LengthPercentageAuto::length(value as f32)
+                            }),
+                        height: length(0.0),
+                    },
+                    max_size: LayoutSize {
+                        width: max_width
+                            .map_or_else(taffy::style::LengthPercentageAuto::auto, |value| {
+                                taffy::style::LengthPercentageAuto::length(value as f32)
+                            }),
+                        height: taffy::style::LengthPercentageAuto::auto(),
+                    },
+                    align_items: taffy::AlignItems::STRETCH,
+                    flex_shrink: 0.0,
+                    ..Default::default()
+                };
+                self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
+            }
             ViewKind::Grow { weight } => {
                 let children = node
                     .children
