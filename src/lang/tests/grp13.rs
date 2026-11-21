@@ -247,3 +247,56 @@ app StableOrdinal {
     let second = runtime.view_tree().expect("second tree");
     assert_eq!(find_source_id(&second), Some(first_id));
 }
+
+#[test]
+fn horizontal_virtual_list_explicit_id_is_stable_in_view_tree() {
+    let source = r#"
+app Req409 {
+  window { title: "Req409" size: 600, 200 min_size: 320, 120 }
+  record Item { id: String; label: String; }
+  bind items: List<Item> = [];
+  action pick;
+  view {
+    HorizontalVirtualList(items, item, key: id, width: 400, height: 32, item_width: auto, overscan: 4, id: "item_list") {
+      Button("{item.label}", action: pick)
+    }
+  }
+}
+"#;
+    let mut runtime = compile("req409.ame", source).expect("compiles");
+    let items: Vec<Value> = (0..4)
+        .map(|id| {
+            Value::Record(std::collections::BTreeMap::from([
+                ("id".to_owned(), Value::String(format!("r{id}"))),
+                ("label".to_owned(), Value::String(format!("Row {id}"))),
+            ]))
+        })
+        .collect();
+    runtime.set_binding("items", Value::List(items)).unwrap();
+
+    fn find_source_id(tree: &crate::view::ViewTree) -> Option<String> {
+        fn walk(node: &crate::view::ViewNode, out: &mut Option<String>) {
+            if let crate::view::ViewKind::HorizontalVirtualList { source_id, .. } = &node.kind {
+                *out = source_id.clone();
+            }
+            for child in &node.children {
+                walk(child, out);
+            }
+        }
+        let mut out = None;
+        walk(&tree.root, &mut out);
+        out
+    }
+
+    let first = runtime.view_tree().expect("tree builds");
+    assert_eq!(
+        find_source_id(&first),
+        Some("item_list".to_owned()),
+        "HorizontalVirtualList must carry its explicit id (REQ-409)"
+    );
+    // The identifier stays stable across a rebuild triggered by an unrelated
+    // binding change.
+    runtime.set_binding("extra", Value::Float(1.0)).ok();
+    let second = runtime.view_tree().expect("tree rebuilds");
+    assert_eq!(find_source_id(&second), Some("item_list".to_owned()));
+}

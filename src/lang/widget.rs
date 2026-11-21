@@ -778,6 +778,10 @@ pub(crate) enum Widget {
         sort_descending: bool,
         lazy: bool,
         source_id: String,
+        /// Explicit stable identifier (REQ-409). When set, the lowered
+        /// `ViewKind::HorizontalVirtualList.source_id` carries this name
+        /// instead of the auto-allocated `ame-vl-*` id.
+        id: Option<String>,
         body: Box<Widget>,
     },
     DockSpace {

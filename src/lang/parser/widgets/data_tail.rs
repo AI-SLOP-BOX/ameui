@@ -202,15 +202,21 @@ impl Parser {
                 let mut filter: Option<Expr> = None;
                 let mut sort_by: Option<String> = None;
                 let mut sort_descending = false;
+                // REQ-409: an optional explicit stable identifier for the
+                // lowered ViewKind::HorizontalVirtualList source_id.
+                let mut explicit_id: Option<String> = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option_line = self.current().line;
                     let option_column = self.current().column;
                     let option = self.take_ident(
-                        "horizontal virtual list option (lazy, where, sort_by, sort_order)",
+                        "horizontal virtual list option (id, lazy, where, sort_by, sort_order)",
                     )?;
                     self.expect_symbol(':')?;
                     match option.as_str() {
+                        "id" if explicit_id.is_none() => {
+                            explicit_id = Some(self.take_string("horizontal virtual list id")?);
+                        }
                         "lazy" => {
                             lazy = self.take_bool("lazy VirtualList window flag")?;
                         }
@@ -258,6 +264,7 @@ impl Parser {
                     sort_descending,
                     lazy,
                     source_id,
+                    id: explicit_id,
                     body: Box::new(body),
                 })
             }
