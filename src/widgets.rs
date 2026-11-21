@@ -285,6 +285,8 @@ pub(crate) mod magnetic_snap;
 pub(crate) mod marquee;
 #[path = "widgets/micro_interaction.rs"]
 pub(crate) mod micro_interaction;
+#[path = "widgets/pane_ops.rs"]
+pub(crate) mod pane_ops;
 #[path = "widgets/pie_menu.rs"]
 pub(crate) mod pie_menu;
 #[path = "widgets/presence.rs"]
