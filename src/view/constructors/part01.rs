@@ -146,6 +146,15 @@ impl View {
         }
     }
 
+    /// REQ-386: opts this subtree into retained-scene reuse. The marker lowers
+    /// to a real `ViewKind::Static` wrapper so the opt-in survives into the
+    /// built tree rather than being a lowering no-op.
+    pub fn static_subtree(child: View) -> Self {
+        Self::Static {
+            child: Box::new(child),
+        }
+    }
+
     /// Creates a surface with explicit colors and corner radius. Colors use `#RRGGBB`.
     /// Does not opt into hover treatment; combine with `card_styled` if you need hover.
     pub fn surface_styled(

@@ -162,6 +162,13 @@ pub enum ViewKind {
     /// when the whole-app presence gate (`accessibility { exit_retention: true }`)
     /// stays off. Wire-additive since v77.
     AnimatedVisibility,
+    /// REQ-386: explicit `static { ... }` / `.static()` opt-in marker. The
+    /// renderer retains and replays the painted scene of this subtree while it
+    /// stays structurally unchanged, including kinds the cacheability heuristic
+    /// otherwise excludes (Card/CardStyled interactive chrome). The node is a
+    /// real single-child wrapper that survives into the view tree so the opt-in
+    /// is observable, not a lowering no-op. Wire-additive.
+    Static,
     Material {
         spec: MaterialSpec,
     },

@@ -690,6 +690,15 @@ pub(crate) fn build_node_tail(
                 &identity.child_slot(0),
             )?],
         ),
+        View::Static { child } => (
+            ViewKind::Static,
+            vec![build_node(
+                *child,
+                next_id,
+                actions,
+                &identity.child_slot(0),
+            )?],
+        ),
         View::RelativeWidth {
             width,
             min_width,

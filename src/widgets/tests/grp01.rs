@@ -691,3 +691,64 @@ fn pointer_focus_and_tab_order_match_rendered_controls() {
         Some(button.id)
     );
 }
+
+#[test]
+fn static_modifier_opts_a_card_subtree_into_scene_reuse() {
+    // REQ-386: an explicit `static { ... }` marker opts a Card (normally
+    // excluded as interactive chrome) into retained-scene reuse. The whole
+    // marked subtree replays from one cached scene on the next frame.
+    let make_tree = |status: &str| {
+        View::VStack(vec![
+            View::static_subtree(View::Card(vec![View::VStack(vec![
+                View::Title("Stable panel".to_owned()),
+                View::Text("Retained through the static opt-in.".to_owned()),
+            ])])),
+            View::Text(status.to_owned()),
+        ])
+        .build()
+        .expect("tree builds")
+        .tree
+    };
+    let first = make_tree("ready");
+    let static_wrapper = first.root.children[0].identity.clone();
+    let second = make_tree("updated");
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let mut scene = Scene::new();
+    let viewport = crate::app::Viewport {
+        width: 480,
+        height: 240,
+    };
+
+    renderer
+        .draw(
+            &mut scene,
+            &first,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("initial frame draws");
+    assert!(
+        renderer.node_scene_cache.contains_key(&static_wrapper),
+        "explicitly static subtree must be retained (REQ-386)"
+    );
+    let hits_before = renderer.retained_scene_hits;
+    scene = Scene::new();
+    renderer
+        .draw(
+            &mut scene,
+            &second,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("updated frame draws");
+    assert!(
+        renderer.retained_scene_hits > hits_before,
+        "static subtree scene must be replayed on the next frame"
+    );
+}

@@ -324,6 +324,8 @@ mod grp05;
 mod grp06;
 #[path = "tests/grp07.rs"]
 mod grp07;
+#[path = "tests/grp07b.rs"]
+mod grp07b;
 #[path = "tests/grp08.rs"]
 mod grp08;
 #[path = "tests/grp09.rs"]

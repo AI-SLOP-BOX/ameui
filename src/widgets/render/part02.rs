@@ -110,6 +110,7 @@ impl WidgetRenderer {
             | ViewKind::Cursor { .. }
             | ViewKind::KeepAlive { .. }
             | ViewKind::AnimatedVisibility
+            | ViewKind::Static
             | ViewKind::Offset { .. }
             | ViewKind::Scale { .. }
             | ViewKind::Magnify { .. }

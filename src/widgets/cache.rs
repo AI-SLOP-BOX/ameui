@@ -153,6 +153,7 @@ pub(crate) fn collect_cacheable_scene_paths(
         node: &ViewNode,
         virtual_ranges: &HashMap<crate::view::NodePath, std::ops::Range<usize>>,
         paths: &mut HashSet<crate::view::NodePath>,
+        forced_static: bool,
     ) -> Option<usize> {
         if matches!(&node.kind, ViewKind::Image { source, .. } if source.starts_with("data:image/gif;base64,"))
         {
@@ -160,20 +161,25 @@ pub(crate) fn collect_cacheable_scene_paths(
             // retained scene; keep the whole containing branch live instead.
             return None;
         }
+        // REQ-386: an explicit `static { ... }` subtree opts in to retained
+        // scene reuse even for kinds the heuristic otherwise excludes (e.g.
+        // Card/CardStyled interactive chrome). GIF/active-motion stays live.
+        let forced_static = forced_static || matches!(node.kind, ViewKind::Static);
         if node.children.is_empty() {
-            let is_cacheable = matches!(
-                node.kind,
-                ViewKind::Text(_)
-                    | ViewKind::SelectableText(_)
-                    | ViewKind::TextSized { .. }
-                    | ViewKind::TextWeighted { .. }
-                    | ViewKind::Title(_)
-                    | ViewKind::Caption(_)
-                    | ViewKind::ProgressBar { .. }
-                    | ViewKind::Svg { .. }
-                    | ViewKind::Image { .. }
-                    | ViewKind::AssetImage { .. }
-            );
+            let is_cacheable = forced_static
+                || matches!(
+                    node.kind,
+                    ViewKind::Text(_)
+                        | ViewKind::SelectableText(_)
+                        | ViewKind::TextSized { .. }
+                        | ViewKind::TextWeighted { .. }
+                        | ViewKind::Title(_)
+                        | ViewKind::Caption(_)
+                        | ViewKind::ProgressBar { .. }
+                        | ViewKind::Svg { .. }
+                        | ViewKind::Image { .. }
+                        | ViewKind::AssetImage { .. }
+                );
             if is_cacheable {
                 paths.insert(node.identity.clone());
                 return Some(1);
@@ -181,9 +187,10 @@ pub(crate) fn collect_cacheable_scene_paths(
             return None;
         }
 
-        let is_static_container = matches!(
-            node.kind,
-            ViewKind::VStack
+        let is_static_container = forced_static
+            || matches!(
+                node.kind,
+                ViewKind::VStack
                 | ViewKind::HStack
                 | ViewKind::Stack { .. }
                 | ViewKind::AlignedStack { .. }
@@ -204,7 +211,7 @@ pub(crate) fn collect_cacheable_scene_paths(
                 | ViewKind::KeepAlive { .. }
                 | ViewKind::AnimatedVisibility
                 | ViewKind::Conditional { .. }
-        );
+            );
         let children = if matches!(
             node.kind,
             ViewKind::VirtualList { .. } | ViewKind::HorizontalVirtualList { .. }
@@ -220,7 +227,7 @@ pub(crate) fn collect_cacheable_scene_paths(
         let mut subtree_size = 1usize;
         let mut cacheable = is_static_container;
         for child in children {
-            match walk(child, virtual_ranges, paths) {
+            match walk(child, virtual_ranges, paths, forced_static) {
                 Some(child_size) => {
                     subtree_size = subtree_size.saturating_add(child_size);
                     cacheable &= subtree_size <= MAX_RETAINED_BRANCH_NODES;
@@ -237,6 +244,6 @@ pub(crate) fn collect_cacheable_scene_paths(
     }
 
     let mut paths = HashSet::new();
-    let _ = walk(node, virtual_ranges, &mut paths);
+    let _ = walk(node, virtual_ranges, &mut paths, false);
     paths
 }

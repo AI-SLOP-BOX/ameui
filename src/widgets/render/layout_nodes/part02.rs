@@ -359,7 +359,8 @@ impl WidgetRenderer {
             | ViewKind::SelectionItem { .. }
             | ViewKind::ForEach
             | ViewKind::Conditional { .. }
-            | ViewKind::AnimatedVisibility => {
+            | ViewKind::AnimatedVisibility
+            | ViewKind::Static => {
                 let is_wrap = matches!(node.kind, ViewKind::Wrap { .. });
                 let horizontal = matches!(&node.kind, ViewKind::HStack | ViewKind::Wrap { .. })
                     || matches!(

@@ -81,6 +81,7 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         | ViewKind::PointerLighting { .. }
         | ViewKind::HoverAction { .. }
         | ViewKind::AccessibleHitArea { .. }
+        | ViewKind::Static
         | ViewKind::Frame { height: None, .. } => {
             node.children.first().map_or(0.0, vertical_flex_grow_weight)
         }

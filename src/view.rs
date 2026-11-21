@@ -451,6 +451,12 @@ pub enum View {
     AnimatedVisibility {
         child: Box<View>,
     },
+    /// REQ-386: explicit opt-in marker. Lowers to a real `ViewKind::Static`
+    /// wrapper so the renderer retains and replays this subtree's scene even
+    /// when a descendant kind (e.g. Card) is otherwise excluded from caching.
+    Static {
+        child: Box<View>,
+    },
     Grow {
         weight: u32,
         child: Box<View>,
