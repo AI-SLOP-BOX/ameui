@@ -269,3 +269,47 @@ app DiffViewSideBySide {
         "diff node is painted with its rows"
     );
 }
+
+/// REQ-491 pin: a semicolon-separated `x,y;x,y;...` CurveEditor initializer
+/// must be rejected at check/compile time with a diagnostic that names the
+/// canonical `[[x, y], ...]` JSON format. The canonical form must still
+/// compile and lower to a `ViewKind::CurveEditor` node.
+#[test]
+fn req491_curve_editor_rejects_semicolon_points_at_check() {
+    const BAD_POINTS: &str = "0,0;0.3,0.9;0.7,0.1;1,1";
+    const GOOD_POINTS: &str = "[[0,0],[0.3,0.9],[0.7,0.1],[1,1]]";
+    let source = format!(
+        r#"
+app CurveFormatBase {{
+  window {{ title: "CurveFormatBase" size: 480, 200 min_size: 320, 160 }}
+  bind pts: String = "{BAD_POINTS}";
+  action curve_changed;
+  view {{
+    CurveEditor(pts, action: curve_changed)
+  }}
+}}
+"#
+    );
+
+    let diagnostic = compile("curve_semicolon.ame", &source)
+        .expect_err("semicolon-separated curve points must fail check/compile");
+    assert!(
+        diagnostic.message.contains("[[x, y], ...]") && diagnostic.message.contains("JSON"),
+        "diagnostic must name the expected curve JSON format, got: {}",
+        diagnostic.message
+    );
+
+    // The canonical JSON form still compiles and lowers to a curve editor.
+    let valid_source = source.replace(BAD_POINTS, GOOD_POINTS);
+    let runtime =
+        compile("curve_canonical.ame", &valid_source).expect("canonical curve JSON compiles");
+    let tree = runtime.view_tree().expect("canonical curve JSON lowers");
+    fn has_curve_editor(node: &crate::view::ViewNode) -> bool {
+        matches!(node.kind, ViewKind::CurveEditor { .. })
+            || node.children.iter().any(has_curve_editor)
+    }
+    assert!(
+        has_curve_editor(&tree.root),
+        "canonical form must produce a CurveEditor"
+    );
+}

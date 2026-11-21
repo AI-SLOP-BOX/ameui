@@ -642,3 +642,52 @@ pub(crate) fn validate_gradient_picker_literals(
     }
     Ok(())
 }
+
+/// REQ-491: recognize the tempting but wrong semicolon-separated shorthand
+/// `x,y;x,y;...` for curve points. The canonical binding is a JSON array of
+/// pairs; semicolon pairs parse as neither JSON nor a number and would
+/// otherwise only be rejected when the view tree is first lowered.
+fn is_semicolon_curve_literal(text: &str) -> bool {
+    let mut segments = text.trim().split(';');
+    let Some(first) = segments.next() else {
+        return false;
+    };
+    let mut count = 0usize;
+    let mut all_pairs = true;
+    for segment in std::iter::once(first).chain(segments) {
+        count += 1;
+        let Some((x, y)) = segment.trim().split_once(',') else {
+            all_pairs = false;
+            break;
+        };
+        if x.trim().parse::<f64>().is_err() || y.trim().parse::<f64>().is_err() {
+            all_pairs = false;
+            break;
+        }
+    }
+    count >= 2 && all_pairs
+}
+
+/// REQ-491: a static `state`/`bind` initializer handed to a `CurveEditor` must
+/// be diagnosed at check time when it uses the semicolon-separated
+/// `x,y;x,y;...` shorthand, instead of failing later when the view tree is
+/// lowered. Canonical `[[x, y], ...]` JSON (and non-curve strings) are left
+/// untouched.
+pub(crate) fn validate_curve_editor_literals(
+    widget: &Widget,
+    states: &HashMap<String, Value>,
+) -> Result<(), String> {
+    if let Widget::CurveEditor { binding, .. } = widget
+        && let Some(Value::String(points)) = states.get(binding)
+        && crate::view::parse_curve_json(points).is_none()
+        && is_semicolon_curve_literal(points)
+    {
+        return Err(format!(
+            "CurveEditor binding `{binding}` uses semicolon-separated `x,y;x,y;...` points in `{points}`; expected canonical [[x, y], ...] JSON, e.g. [[0,0],[0.3,0.9],[0.7,0.1],[1,1]]"
+        ));
+    }
+    for child in crate::lang::parser::validation_children(widget) {
+        validate_curve_editor_literals(child, states)?;
+    }
+    Ok(())
+}

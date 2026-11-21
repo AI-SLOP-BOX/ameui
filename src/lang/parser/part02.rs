@@ -455,6 +455,10 @@ impl Parser {
         // time instead of letting headless layout fail during `amec measure`.
         super::lower::validate_gradient_picker_literals(&view, &states)
             .map_err(|message| self.validation_error(message))?;
+        // REQ-491: diagnose semicolon-separated CurveEditor points at check
+        // time instead of failing later when the view tree is lowered.
+        super::lower::validate_curve_editor_literals(&view, &states)
+            .map_err(|message| self.validation_error(message))?;
         self.validate_view_and_components(
             &view,
             &components,
