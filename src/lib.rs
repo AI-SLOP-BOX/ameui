@@ -40,6 +40,10 @@ pub mod rich_text_html;
 pub mod search;
 pub mod selection;
 pub(crate) mod selection_machine;
+// REQ-461 two-stroke shortcut sequence matcher; registered here so only lib.rs
+// needs touching for module wiring (key-dispatch / event_dispatch wiring and
+// focus-scope gating pending; tests consume the pure matcher today).
+pub(crate) mod shortcut_sequence;
 pub mod state;
 pub mod svg;
 pub mod task;
