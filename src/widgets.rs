@@ -273,6 +273,8 @@ pub(crate) mod inspector_helpers;
 pub(crate) mod layout_motion;
 #[path = "widgets/presence.rs"]
 pub(crate) mod presence;
+#[path = "widgets/quality.rs"]
+pub(crate) mod quality;
 #[path = "widgets/toast_overlay.rs"]
 pub(crate) mod toast_overlay;
 pub(crate) use inspector_helpers::*;

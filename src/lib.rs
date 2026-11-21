@@ -9,6 +9,9 @@ pub mod clipboard;
 // only lib.rs needs touching for module wiring (GPU call sites come later).
 #[path = "core/color.rs"]
 pub(crate) mod color;
+// REQ-447 algorithm slice lives under src/core/oklch.rs (OKLCH harmonization);
+// registered here so only lib.rs needs touching for module wiring (theme call
+// sites come later).
 pub mod command;
 pub mod core;
 pub mod docking;
@@ -29,6 +32,8 @@ pub mod lazy_list;
 pub mod motion;
 pub mod navigation;
 pub mod notification;
+#[path = "core/oklch.rs"]
+pub(crate) mod oklch;
 pub mod platform;
 pub(crate) mod press_machine;
 pub mod rich_text_html;

@@ -159,8 +159,17 @@ pub(crate) mod diagnostics;
 #[path = "render/sdf.rs"]
 pub(crate) mod sdf;
 
+#[path = "render/concentric.rs"]
+pub(crate) mod concentric;
+
+#[path = "render/squircle.rs"]
+pub(crate) mod squircle;
+
 #[path = "render/refraction.rs"]
 pub(crate) mod refraction;
+
+#[path = "render/dither.rs"]
+pub(crate) mod dither;
 
 #[path = "render/button.rs"]
 pub(super) mod button;
