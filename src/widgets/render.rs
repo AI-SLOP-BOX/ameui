@@ -176,6 +176,11 @@ pub(crate) mod dither;
 #[path = "render/noise.rs"]
 pub(crate) mod noise;
 
+// Pure CPU inner-shadow parameter math for REQ-449. The Vello paint path is
+// pending, so only tests consume this today.
+#[path = "render/inner_shadow.rs"]
+pub(crate) mod inner_shadow;
+
 #[path = "render/button.rs"]
 pub(super) mod button;
 #[path = "render/controls_palette.rs"]
