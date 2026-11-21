@@ -331,11 +331,22 @@ impl WidgetRenderer {
                     crate::widgets::interaction_helpers::CURVE_EDITOR_PRESET_ROW_HEIGHT;
                 let pill_y = preset_row_y + 3.0;
                 let pill_h = (preset_row_height - 6.0).max(10.0);
-                let gap = 4.0_f32;
-                let pill_count = crate::view::CurvePreset::ALL.len() as f32;
-                let pill_w = ((plot_w - gap * (pill_count - 1.0)) / pill_count).max(28.0);
+                let gap = 8.0_f32;
+                let presets = crate::view::CurvePreset::ALL;
+                // REQ-422: size pills to the widest label so no text is cut.
+                let widest_label_w = presets
+                    .iter()
+                    .map(|p| self.measure_text(p.label(), 8.5).0)
+                    .fold(0.0_f32, f32::max);
+                let pill_w = crate::widgets::curve_preset_pill_width(
+                    plot_w,
+                    presets.len(),
+                    widest_label_w,
+                    gap,
+                    8.0,
+                );
                 let mut pill_x = plot_x;
-                for preset in crate::view::CurvePreset::ALL {
+                for preset in presets {
                     let pill = RoundedRect::new(
                         f64::from(pill_x),
                         f64::from(pill_y),

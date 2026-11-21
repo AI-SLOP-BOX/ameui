@@ -136,6 +136,21 @@ pub(crate) const GRADIENT_PICKER_HEIGHT: f32 = 56.0;
 /// Curve editor default and minimum canvas heights in logical pixels.
 pub(crate) const CURVE_EDITOR_DEFAULT_HEIGHT: f32 = 160.0;
 pub(crate) const CURVE_EDITOR_MIN_HEIGHT: f32 = 96.0;
+/// Computes a preset-pill width that never clips the widest label. The equal
+/// share of the plot width is used when it fits; otherwise the pill grows to
+/// `widest_label + padding` so text stays intact (REQ-422).
+pub(crate) fn curve_preset_pill_width(
+    plot_w: f32,
+    pill_count: usize,
+    widest_label_w: f32,
+    gap: f32,
+    padding: f32,
+) -> f32 {
+    let count = pill_count.max(1) as f32;
+    let share = (plot_w - gap * (count - 1.0)) / count;
+    share.max(widest_label_w + padding).max(28.0)
+}
+
 pub(crate) const CURVE_EDITOR_PRESET_ROW_HEIGHT: f32 = 20.0;
 pub(crate) const CURVE_EDITOR_INSET: f32 = 8.0;
 

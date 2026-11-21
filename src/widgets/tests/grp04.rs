@@ -761,3 +761,24 @@ fn japanese_kinsoku_glues_prohibited_line_starts() {
     let plain = "日本語の折り返しテスト";
     assert!(matches!(kinsoku_bind(plain), Cow::Borrowed(_)));
 }
+
+#[test]
+fn curve_preset_pills_fit_widest_label() {
+    use crate::widgets::curve_preset_pill_width;
+    // 5 pills in a 320px plot with 8px gaps; widest label "Ease In-Out" ~48px.
+    let w = curve_preset_pill_width(320.0, 5, 48.0, 8.0, 8.0);
+    assert!(
+        w >= 56.0,
+        "pill must fit widest label + padding: {w} (REQ-422)"
+    );
+    assert!(
+        5.0 * w + 4.0 * 8.0 <= 320.0 + 0.5,
+        "pills must fit the plot: {w}"
+    );
+    // A very narrow plot still grows the pill enough to avoid clipping.
+    let w = curve_preset_pill_width(180.0, 5, 48.0, 8.0, 8.0);
+    assert!(
+        w >= 56.0,
+        "pill never clips the label even when crowded: {w}"
+    );
+}
