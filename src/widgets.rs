@@ -265,6 +265,8 @@ pub(crate) use init::*;
 #[path = "widgets/timeline_interaction.rs"]
 pub(crate) mod timeline_interaction;
 pub(crate) use cache::*;
+#[path = "widgets/animated_number.rs"]
+pub(crate) mod animated_number;
 #[path = "widgets/animation_sampling.rs"]
 pub(crate) mod animation_sampling;
 #[path = "widgets/audio_meter.rs"]
