@@ -552,7 +552,13 @@ impl WidgetRenderer {
                             width: length(text_width + 42.0),
                             height: length(compact_control_height(font_size)),
                         },
-                        flex_shrink: 0.0,
+                        // REQ-415: a long label must not push the checkbox past
+                        // a parent MaxWidth constraint (e.g. MaxWidth(220)).
+                        max_size: LayoutSize {
+                            width: taffy::style::LengthPercentageAuto::percent(1.0),
+                            height: taffy::style::LengthPercentageAuto::auto(),
+                        },
+                        flex_shrink: 1.0,
                         ..Default::default()
                     },
                     &[],

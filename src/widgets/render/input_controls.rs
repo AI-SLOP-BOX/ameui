@@ -152,10 +152,20 @@ impl WidgetRenderer {
                     });
                 }
                 let font_size = theme.body_font_size;
-                let (text_width, text_height) = self.measure_text(label, font_size);
+                // REQ-415: keep the label inside the checkbox's (possibly
+                // parent-clamped) bounds instead of painting its full
+                // unwrapped width over an adjacent widget.
+                let label_width = (bounds.size.width - 30.0).max(1.0);
+                let fitted = self.fit_text_with_overflow(
+                    label,
+                    label_width,
+                    font_size,
+                    crate::view::TextOverflow::Ellipsis,
+                );
+                let (text_width, text_height) = self.measure_text(&fitted, font_size);
                 self.draw_text(
                     scene,
-                    label,
+                    &fitted,
                     x + 30.0,
                     y + (bounds.size.height - text_height) / 2.0,
                     text_width + 2.0,

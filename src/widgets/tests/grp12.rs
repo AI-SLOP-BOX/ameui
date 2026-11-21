@@ -496,3 +496,52 @@ Card { Text("Sized") }
         "height must be 0.82*572 clamped to [240,700], got {h} (REQ-408)"
     );
 }
+
+#[test]
+fn req415_checkbox_respects_max_width_without_overlap() {
+    let source = r#"
+app ChkWrap {
+  window { title: "ChkWrap" size: 600, 200 min_size: 320, 160 }
+  bind chk: Bool = true; bind sld: Float = 0.5;
+  action a1; action a2;
+  view {
+    Padding(20) { HStack(spacing: 16) {
+      MaxWidth(220) { Checkbox("長い日本語のチェックボックスラベルが折り返された時に右隣のウィジェットへ突き抜けないか確認", chk, action: a1) }
+      MaxWidth(180) { Slider(sld, min: 0.0, max: 1.0, action: a2) }
+    } }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("chkwrap.ame", source).expect("compiles");
+    let harness = crate::testing::UiTestHarness::new(
+        runtime,
+        Viewport {
+            width: 600,
+            height: 200,
+        },
+    )
+    .expect("harness builds");
+    fn find(
+        node: &crate::view::ViewNode,
+        pred: impl Fn(&crate::view::ViewKind) -> bool + Copy,
+    ) -> Option<crate::view::ViewId> {
+        if pred(&node.kind) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(|c| find(c, pred))
+    }
+    let checkbox = find(&harness.tree().root, |k| {
+        matches!(k, crate::view::ViewKind::Checkbox { .. })
+    })
+    .expect("checkbox exists");
+    let [_, _, w, _] = harness.layout_bounds(checkbox).expect("checkbox bounds");
+    assert!(
+        w <= 220.0,
+        "Checkbox must respect MaxWidth(220), got {w} (REQ-415)"
+    );
+    assert!(
+        harness.layout_overflows().is_empty(),
+        "no overlap with adjacent nodes: {:?}",
+        harness.layout_overflows()
+    );
+}
