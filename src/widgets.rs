@@ -307,6 +307,11 @@ pub(crate) mod quality;
 pub(crate) mod scroll_progress;
 #[path = "widgets/spring_interrupt.rs"]
 pub(crate) mod spring_interrupt;
+// REQ-429 pure multi-phase appearance / Stagger timeline math; registered here
+// so view / paint wiring is the only future touch point (all pending). Tests
+// consume the pure helpers today.
+#[path = "widgets/stagger.rs"]
+pub(crate) mod stagger;
 #[path = "widgets/toast_overlay.rs"]
 pub(crate) mod toast_overlay;
 #[path = "widgets/zoom_lod.rs"]
