@@ -39,6 +39,7 @@ pub mod state;
 pub mod svg;
 pub mod task;
 pub mod testing;
+pub(crate) mod text_measure_gate;
 pub mod theme;
 // Crate-private atomic file replacement shared by state persistence.
 pub(crate) mod atomic_file;
