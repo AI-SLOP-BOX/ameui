@@ -4,7 +4,7 @@ use super::usage;
 #[allow(unused_imports)]
 use ame_ui::app::App;
 #[allow(unused_imports)]
-use ame_ui::lang::{AmeRuntime, compile};
+use ame_ui::lang::{AmeRuntime, compile_file};
 use frame::measure_frame;
 use measure_helpers::*;
 #[allow(unused_imports)]
@@ -16,7 +16,7 @@ use measure_args::{MeasureArgs, parse_measure_args};
 
 pub(super) fn run(
     path: String,
-    source: String,
+    _source: String,
     runtime: AmeRuntime,
     compile_ms: f64,
     arguments: Vec<String>,
@@ -131,7 +131,11 @@ pub(super) fn run(
                 runtime
             } else {
                 let started = std::time::Instant::now();
-                let runtime = compile(&path, &source).map_err(|error| error.to_string())?;
+                // REQ-410: re-compiling for each additional viewport/sweep
+                // must expand `import` declarations just like the initial
+                // `amec measure` compile does; `compile(&path, &source)` sees
+                // only the root file and fails on `import "..."`.
+                let runtime = compile_file(&path).map_err(|error| error.to_string())?;
                 compile_ms_total += started.elapsed().as_secs_f64() * 1000.0;
                 runtime
             };

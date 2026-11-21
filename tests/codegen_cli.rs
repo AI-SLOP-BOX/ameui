@@ -68,3 +68,49 @@ fn amec_export_assets_extracts_svg_files() {
 
     let _ = std::fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn amec_measure_sweep_width_resolves_imports() {
+    // REQ-410: --sweep-width lowers multiple viewports, forcing measure to
+    // re-compile the source per viewport. That path must use compile_file
+    // (which expands `import`) just like the initial compile, otherwise the
+    // re-compile fails with `unknown app declaration import`.
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let directory =
+        std::env::temp_dir().join(format!("amec-sweep-import-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let module = directory.join("sweep_sub.ame");
+    let root = directory.join("sweep_main.ame");
+    std::fs::write(&module, "component SweepLabel() { Text(\"Sweep\") }\n").unwrap();
+    std::fs::write(
+        &root,
+        "import \"sweep_sub.ame\";\napp Req410 {\n  window { title: \"Req410\" size: 600, 600 min_size: 320, 120 }\n  view { SweepLabel() }\n}\n",
+    )
+    .unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(&directory)
+        .args([
+            "measure",
+            "sweep_main.ame",
+            "--sweep-width",
+            "400:800:200",
+            "--height",
+            "600",
+        ])
+        .output()
+        .expect("amec measure runs");
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    assert!(
+        output.status.success(),
+        "amec measure --sweep-width with import must succeed: {stderr}"
+    );
+    assert!(
+        !stderr.contains("unknown app declaration import"),
+        "no unresolved import error: {stderr}"
+    );
+    std::fs::remove_dir_all(directory).unwrap();
+}
