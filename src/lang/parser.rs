@@ -103,6 +103,7 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "TextArea",
     "TextField",
     "Timeline",
+    "TimelineView",
     "Title",
     "Tree",
     "UnitPicker",

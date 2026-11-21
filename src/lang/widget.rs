@@ -388,6 +388,8 @@ pub(crate) enum Widget {
         total_pages: String,
         action: Option<String>,
     },
+    /// REQ-482: the `.ame` `TimelineView` keyword is an alias that reuses this
+    /// variant; both spellings lower to `View::Timeline`.
     Timeline {
         binding: String,
         duration: f64,

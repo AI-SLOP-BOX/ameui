@@ -157,7 +157,9 @@ impl Parser {
                     action,
                 })
             }
-            "Timeline" => {
+            // REQ-482: `TimelineView` is the guide-facing name for the same
+            // builtin; both keywords lower through `Widget::Timeline`.
+            "Timeline" | "TimelineView" => {
                 self.expect_symbol('(')?;
                 let binding = self.take_control_binding("timeline playhead binding")?;
                 let mut duration: Option<f64> = None;
