@@ -171,6 +171,11 @@ pub(crate) mod refraction;
 #[path = "render/dither.rs"]
 pub(crate) mod dither;
 
+// Pure CPU reference noise math for REQ-453 (shaders/materials). The WGSL
+// port is pending, so only tests consume this today.
+#[path = "render/noise.rs"]
+pub(crate) mod noise;
+
 #[path = "render/button.rs"]
 pub(super) mod button;
 #[path = "render/controls_palette.rs"]
