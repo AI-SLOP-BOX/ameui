@@ -37,13 +37,24 @@ pub(super) fn lower_pickers(
             let Some(Value::String(color)) = states.get(binding) else {
                 return Err(format!("ColorPicker binding `{binding}` must be String"));
             };
-            if !crate::view::is_valid_hex_color(color) {
-                return Err(format!("ColorPicker binding `{binding}` must use #RRGGBB"));
-            }
+            // REQ-487: a host-owned binding can carry an arbitrary string
+            // (e.g. "not-a-color"). Rejecting it here aborted the whole view
+            // build and crashed headless layout (`amec measure`). Sanitize only
+            // the value handed to the view tree; the binding itself stays
+            // exactly as the host wrote it.
+            let lowered_color = match crate::view::hex_to_rgb(color) {
+                Some(_) => color.clone(),
+                None => {
+                    states.note(&format!(
+                        "ColorPicker binding `{binding}` value `{color}` is not #RRGGBB; fell back to `#808080`"
+                    ));
+                    "#808080".to_owned()
+                }
+            };
             let action = action
                 .clone()
                 .unwrap_or_else(|| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"));
-            View::ColorPicker(crate::view::ColorPickerView::new(color.clone()).action_id(action))
+            View::ColorPicker(crate::view::ColorPickerView::new(lowered_color).action_id(action))
         }
         Widget::Slider {
             binding,

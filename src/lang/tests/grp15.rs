@@ -187,6 +187,65 @@ app SliderClampProbe {{
     );
 }
 
+/// REQ-487 pin: a host-owned `String` binding handed to a ColorPicker can hold
+/// an arbitrary string ("not-a-color"). Lowering must sanitize the color given
+/// to the view tree instead of failing the whole tree build (the headless
+/// `amec measure` layout failure), while leaving the binding itself untouched.
+#[test]
+fn color_picker_invalid_color_string_falls_back_at_lowering() {
+    fn picker_color(tree: &ViewTree) -> String {
+        fn find(node: &crate::view::ViewNode) -> Option<String> {
+            if let ViewKind::ColorPicker { color, .. } = &node.kind {
+                return Some(color.clone());
+            }
+            node.children.iter().find_map(find)
+        }
+        find(&tree.root).expect("lowered tree contains a ColorPicker")
+    }
+
+    fn source(color: &str) -> String {
+        format!(
+            r#"
+app ColorPickerBadProbe {{
+  window {{ title: "P" size: 400, 200 min_size: 240, 140 }}
+  bind col: String = "{color}";
+  view {{
+    ColorPicker(col)
+  }}
+}}
+"#
+        )
+    }
+
+    // Invalid literal: check passes, and lowering must still build a tree whose
+    // picker color is a valid #RRGGBB (the binding itself remains unchanged).
+    let runtime = compile("color_picker_bad.ame", &source("not-a-color"))
+        .expect("invalid color literal still compiles");
+    let tree = runtime
+        .view_tree()
+        .expect("invalid color must not fail the tree build");
+    let fallback = picker_color(&tree);
+    assert!(
+        crate::view::is_valid_hex_color(&fallback),
+        "invalid ColorPicker string must fall back to a valid #RRGGBB color, got {fallback}"
+    );
+    assert_eq!(
+        runtime.state("col"),
+        Some(&Value::String("not-a-color".to_owned())),
+        "the binding itself must stay unchanged"
+    );
+
+    // A valid color must pass through byte-for-byte unchanged.
+    let runtime = compile("color_picker_valid.ame", &source("#3355FF"))
+        .expect("valid color literal compiles");
+    let tree = runtime.view_tree().expect("valid color tree builds");
+    assert_eq!(
+        picker_color(&tree),
+        "#3355FF",
+        "a valid #RRGGBB color must pass through unchanged"
+    );
+}
+
 /// REQ-469 pin: the `.ame` MenuBar DSL must lower through the existing
 /// `crate::view::MenuBar` Rust API into real view-tree menu nodes (a labelled
 /// menu header button plus one context-menu item per declared action).
