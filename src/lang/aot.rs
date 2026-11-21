@@ -3,7 +3,8 @@
 //! This module walks a compiled view tree and emits a `static_view()` Rust
 //! function matching it at the *static* level: literal text, layouts, cards,
 //! spacers, frames, grow, padding and badge content carry over byte-for-byte;
-//! anything that depends on runtime state — bindings, `If`, `ForEach`,
+//! `If` is emitted as a `View::If` using the snapshot's literal branch
+//! condition. Anything still dependent on runtime state — bindings, `ForEach`,
 //! events, actions, slots, templates with expressions — is rejected with a
 //! diagnostic instead of being silently dropped.
 //!
@@ -231,6 +232,39 @@ impl StaticViewEmitter {
                 ));
                 self.emit_unique_child(node)?;
                 self.output.push_str(") }}");
+            }
+            // REQ-490: a state-dependent `If` lowers to a `Conditional` node
+            // that records only the branch the snapshot took — the condition
+            // expression is folded into `branch` and the inactive view is
+            // dropped. Emit a `View::If` with that literal bool and the active
+            // child in its slot, using the lowering's zero-cost empty-text
+            // placeholder for the missing side.
+            crate::view::ViewKind::Conditional { branch } => {
+                let condition = matches!(branch, crate::view::ConditionalBranch::Then);
+                let active_child = node.children.first();
+                self.output.push_str(&format!(
+                    "ame_ui::view::View::If {{ condition: {condition}, then_view: Box::new("
+                ));
+                if condition {
+                    match active_child {
+                        Some(child) => self.emit_node(child)?,
+                        None => self
+                            .output
+                            .push_str("ame_ui::view::View::Text(String::new())"),
+                    }
+                } else {
+                    self.output
+                        .push_str("ame_ui::view::View::Text(String::new())");
+                }
+                self.output.push_str("), else_view: ");
+                if let (false, Some(child)) = (condition, active_child) {
+                    self.output.push_str("Some(Box::new(");
+                    self.emit_node(child)?;
+                    self.output.push_str("))");
+                } else {
+                    self.output.push_str("None");
+                }
+                self.output.push_str(" }");
             }
             other => {
                 return Err(Diagnostic {

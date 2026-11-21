@@ -442,3 +442,70 @@ app AotControls {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn amec_build_rust_emits_conditional_if_branches() {
+    // REQ-490: `amec build --target rust` must emit a `View::If` for a
+    // state-dependent `If`, with only the active branch carried into the
+    // static snapshot. Literal `If(true)` / `If(false)` are folded at lowering
+    // and produce no `Conditional` node, so the snapshot conditions below read
+    // a bind that is true / false at compile time — that is what reaches the
+    // emitter as `ViewKind::Conditional`.
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("amec-aot-if-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let app = dir.join("cond.ame");
+    let source = r##"
+app AotConditional {
+  window { title: "Cond" size: 400, 200 min_size: 240, 160 }
+  bind condition_true: Bool = true
+  bind condition_false: Bool = false
+  view {
+    VStack(spacing: 8) {
+      If(condition_true) {
+        Title("TRUE_BRANCH")
+      } else {
+        Title("FALSE_ALT_BRANCH")
+      }
+      If(condition_false) {
+        Title("FALSE_THEN_BRANCH")
+      } else {
+        Title("ELSE_BRANCH")
+      }
+    }
+  }
+}
+"##;
+    std::fs::write(&app, source).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(&dir)
+        .args(["build", "--target", "rust", "cond.ame"])
+        .output()
+        .expect("amec build runs");
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    assert!(
+        output.status.success(),
+        "build --target rust with If must succeed: {stderr}"
+    );
+    let code = String::from_utf8(output.stdout).expect("UTF-8 output");
+    assert!(
+        code.contains("View::If"),
+        "emitted code must contain View::If: {code}"
+    );
+    assert!(
+        code.contains("condition: true") && code.contains("condition: false"),
+        "emitted If conditions must be literal snapshot bools: {code}"
+    );
+    assert!(
+        code.contains("TRUE_BRANCH") && code.contains("ELSE_BRANCH"),
+        "both active branches must be emitted: {code}"
+    );
+    assert!(
+        !code.contains("FALSE_ALT_BRANCH") && !code.contains("FALSE_THEN_BRANCH"),
+        "inactive branches must not be emitted: {code}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

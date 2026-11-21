@@ -622,7 +622,7 @@ app AotStatic {
 }
 
 #[test]
-fn aot_static_view_rust_rejects_dynamic_widgets() {
+fn aot_static_view_rust_emits_conditional_snapshot() {
     let source = r#"
 app AotDynamic {
   window { title: "AOT" size: 280, 220 min_size: 200, 120 }
@@ -635,11 +635,17 @@ app AotDynamic {
 }
 "#;
     let runtime = compile("aot_dynamic.ame", source).expect("compiles");
-    let error = super::emit_static_view_rust(&runtime)
-        .expect_err("dynamic If must be rejected from static emission");
+    // REQ-490: Conditional is now emittable as a static snapshot of the
+    // startup branch (dynamic reactivity remains a separate concern).
+    let code =
+        super::emit_static_view_rust(&runtime).expect("Conditional must be statically emittable");
     assert!(
-        error.message.contains("Conditional"),
-        "diagnostic must name the unsupported widget kind: {error}"
+        code.contains("View::If"),
+        "emitted code must contain View::If: {code}"
+    );
+    assert!(
+        code.contains("one"),
+        "active branch content must be retained: {code}"
     );
 }
 
