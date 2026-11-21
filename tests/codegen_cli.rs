@@ -234,3 +234,42 @@ fn amec_build_target_bytecode_writes_amec_blob() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn amec_check_accepts_new_dsl_slices() {
+    // REQ-408/409/412: CLI check must accept the newly added DSL forms.
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("amec-dsl-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let sources = [
+        (
+            "req408.ame",
+            "app R408 { window { title: \"R408\" size: 400, 200 min_size: 240, 160 } bind s: Float = 0.5; view { Text(\"x\").relative_frame(width: 0.78, height: 0.82, min_width: 320, max_width: 960, min_height: 240, max_height: 700) } }",
+        ),
+        (
+            "req409.ame",
+            "app R409 { window { title: \"R409\" size: 400, 200 min_size: 240, 160 } record Item { id: String; label: String; } bind items: List<Item> = []; action pick; view { HorizontalVirtualList(items, item, key: id, width: 300, height: 32, item_width: auto, overscan: 4, id: \"item_list\") { Button(\"{item.label}\", action: pick) } } }",
+        ),
+        (
+            "req412.ame",
+            "app R412 { window { title: \"R412\" size: 400, 200 min_size: 240, 160 } action run; view { CommandPalette(action: run, placeholder: \"Find a command…\") { Command(\"c\", \"Cmd\") } } }",
+        ),
+    ];
+    for (name, source) in sources {
+        std::fs::write(dir.join(name), source).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+            .current_dir(&dir)
+            .args(["check", name])
+            .output()
+            .expect("amec check runs");
+        assert!(
+            output.status.success(),
+            "amec check {name}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
