@@ -114,3 +114,51 @@ fn amec_measure_sweep_width_resolves_imports() {
     );
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn amec_measure_system_theme_changes_snapshot() {
+    // REQ-421: --system-theme dark must produce a different palette than light
+    // even for an app with no explicit theme declaration.
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("amec-theme-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let app = dir.join("theme.ame");
+    std::fs::write(
+        &app,
+        "app ThemeFollow { window { title: \"TF\" size: 400, 200 min_size: 240, 160 } view { Padding(20) { Card { Padding(12) { Text(\"System Theme Test\") } } } } }\n",
+    )
+    .unwrap();
+
+    let snap = |name: &str, theme: &str| {
+        let path = dir.join(name);
+        let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+            .current_dir(&dir)
+            .args([
+                "measure",
+                "theme.ame",
+                "--system-theme",
+                theme,
+                "--snapshot",
+                name,
+            ])
+            .output()
+            .expect("amec measure runs");
+        assert!(
+            output.status.success(),
+            "measure {theme}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        std::fs::read(&path).expect("snapshot written")
+    };
+
+    let light = snap("light.png", "light");
+    let dark = snap("dark.png", "dark");
+    assert_ne!(
+        light, dark,
+        "--system-theme dark and light must paint different snapshots (REQ-421)"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
