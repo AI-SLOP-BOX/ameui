@@ -234,7 +234,6 @@ pub(crate) enum Widget {
     AnimatedVisibility {
         child: Box<Widget>,
     },
-    /// REQ-386: opts the child subtree into retained-scene reuse.
     Static {
         child: Box<Widget>,
     },
@@ -293,7 +292,6 @@ pub(crate) enum Widget {
         alignment: CrossAlignment,
         child: Box<Widget>,
     },
-    /// A `Breadcrumb(...)` entry: label and optional `target`.
     Dialog {
         open: Expr,
         action: String,
@@ -346,12 +344,10 @@ pub(crate) enum Widget {
         weight: TextWeight,
         child: Box<Widget>,
     },
-    /// Explicit line-height override; cascades transparently onto text views.
     LineHeight {
         height: u32,
         child: Box<Widget>,
     },
-    /// Inline italic/underline treatment for plain Text and Text expressions.
     TextDecoration {
         style: Option<crate::view::TextSpanStyle>,
         letter_spacing: Option<i16>,
@@ -500,7 +496,6 @@ pub(crate) enum Widget {
         icon_name: Option<String>,
         content: Option<Box<Widget>>,
     },
-    /// REQ-476: exclusive-selection group lowered to primary/secondary buttons.
     RadioGroup {
         binding: String,
         action: String,
