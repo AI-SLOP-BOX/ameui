@@ -269,7 +269,7 @@ impl Parser {
                 // Keep modal rendering, focus restoration, and dismissal on the
                 // established ManagedOverlay path; this syntax only packages
                 // its common always-modal settings and explicit close action.
-                Ok(Widget::ManagedOverlay {
+                Ok(Widget::Misc(Box::new(WidgetMisc::ManagedOverlay {
                     id,
                     modal: true,
                     escape_dismiss: true,
@@ -277,7 +277,7 @@ impl Parser {
                     dismiss_action: Some(dismiss_action),
                     base: Box::new(base),
                     overlay: Box::new(overlay),
-                })
+                })))
             }
             "ManagedOverlay" => {
                 self.expect_symbol('(')?;
@@ -335,7 +335,7 @@ impl Parser {
                 let overlay = overlay.ok_or_else(|| {
                     self.error_here("ManagedOverlay requires `overlay: <Widget>`")
                 })?;
-                Ok(Widget::ManagedOverlay {
+                Ok(Widget::Misc(Box::new(WidgetMisc::ManagedOverlay {
                     id,
                     modal,
                     escape_dismiss,
@@ -343,7 +343,7 @@ impl Parser {
                     dismiss_action,
                     base: Box::new(base),
                     overlay: Box::new(overlay),
-                })
+                })))
             }
             "CompositeInput" => {
                 self.expect_symbol('(')?;

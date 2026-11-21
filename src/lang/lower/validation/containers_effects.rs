@@ -1,3 +1,4 @@
+use super::widget_misc::WidgetMisc;
 use super::*;
 
 pub(super) fn validate_containers_effects(
@@ -505,25 +506,6 @@ pub(super) fn validate_containers_effects(
                 )?;
             }
         }
-        Widget::SettingsSection { title, children } => {
-            if title.trim().is_empty() || title.chars().count() > 256 {
-                return Err("SettingsSection title must contain 1–256 characters".to_owned());
-            }
-            for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
-            }
-        }
         Widget::AttachedButton {
             label,
             action,
@@ -549,25 +531,6 @@ pub(super) fn validate_containers_effects(
                 records,
                 collection_types,
             )?;
-        }
-        Widget::SettingsCard { title, children } => {
-            if title.trim().is_empty() || title.chars().count() > 256 {
-                return Err("SettingsCard title must contain 1–256 characters".to_owned());
-            }
-            for child in children {
-                validate_widget(
-                    child,
-                    state_types,
-                    actions,
-                    host_actions,
-                    host_action_types,
-                    bindings,
-                    components,
-                    component_stack,
-                    records,
-                    collection_types,
-                )?;
-            }
         }
         Widget::AdaptiveGrid {
             min_item_width,
@@ -651,6 +614,47 @@ pub(super) fn validate_containers_effects(
             )?;
         }
 
+        Widget::Misc(misc) => match misc.as_ref() {
+            WidgetMisc::SettingsSection { title, children } => {
+                if title.trim().is_empty() || title.chars().count() > 256 {
+                    return Err("SettingsSection title must contain 1–256 characters".to_owned());
+                }
+                for child in children {
+                    validate_widget(
+                        child,
+                        state_types,
+                        actions,
+                        host_actions,
+                        host_action_types,
+                        bindings,
+                        components,
+                        component_stack,
+                        records,
+                        collection_types,
+                    )?;
+                }
+            }
+            WidgetMisc::SettingsCard { title, children } => {
+                if title.trim().is_empty() || title.chars().count() > 256 {
+                    return Err("SettingsCard title must contain 1–256 characters".to_owned());
+                }
+                for child in children {
+                    validate_widget(
+                        child,
+                        state_types,
+                        actions,
+                        host_actions,
+                        host_action_types,
+                        bindings,
+                        components,
+                        component_stack,
+                        records,
+                        collection_types,
+                    )?;
+                }
+            }
+            _ => {}
+        },
         _ => return Ok(false),
     }
     Ok(true)

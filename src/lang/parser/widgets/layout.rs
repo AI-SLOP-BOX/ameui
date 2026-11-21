@@ -355,7 +355,10 @@ impl Parser {
                 let title = self.take_string("settings section title")?;
                 self.expect_symbol(')')?;
                 let children = self.parse_widget_block_children()?;
-                Ok(Widget::SettingsSection { title, children })
+                Ok(Widget::Misc(Box::new(WidgetMisc::SettingsSection {
+                    title,
+                    children,
+                })))
             }
             "NavigationItem" => {
                 self.expect_symbol('(')?;
@@ -482,14 +485,20 @@ impl Parser {
                         ));
                     }
                 }
-                Ok(Widget::Breadcrumb { action, items })
+                Ok(Widget::Misc(Box::new(WidgetMisc::Breadcrumb {
+                    action,
+                    items,
+                })))
             }
             "SettingsCard" => {
                 self.expect_symbol('(')?;
                 let title = self.take_string("settings card title")?;
                 self.expect_symbol(')')?;
                 let children = self.parse_widget_block_children()?;
-                Ok(Widget::SettingsCard { title, children })
+                Ok(Widget::Misc(Box::new(WidgetMisc::SettingsCard {
+                    title,
+                    children,
+                })))
             }
             "SettingsRow" => {
                 self.expect_symbol('(')?;

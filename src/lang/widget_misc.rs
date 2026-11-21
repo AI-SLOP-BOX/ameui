@@ -1,0 +1,39 @@
+use super::*;
+
+#[derive(Debug, Clone)]
+pub(crate) enum WidgetMisc {
+    Breadcrumb {
+        action: String,
+        items: Vec<BreadcrumbEntry>,
+    },
+    Divider {
+        thickness: u32,
+    },
+    AccessibleHitArea {
+        role: crate::view::AccessibilityRole,
+        name: String,
+        action_id: String,
+        child: Box<Widget>,
+    },
+    SettingsSection {
+        title: String,
+        children: Vec<Widget>,
+    },
+    SettingsCard {
+        title: String,
+        children: Vec<Widget>,
+    },
+    ManagedOverlay {
+        #[allow(dead_code)]
+        id: String,
+        #[allow(dead_code)]
+        modal: bool,
+        #[allow(dead_code)]
+        escape_dismiss: bool,
+        #[allow(dead_code)]
+        focus_return: bool,
+        dismiss_action: Option<String>,
+        base: Box<Widget>,
+        overlay: Box<Widget>,
+    },
+}

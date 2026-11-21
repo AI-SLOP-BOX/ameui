@@ -393,12 +393,12 @@ impl Parser {
                 }
                 self.expect_symbol(')')?;
                 let child = self.parse_widget_block()?;
-                Ok(Widget::AccessibleHitArea {
+                Ok(Widget::Misc(Box::new(WidgetMisc::AccessibleHitArea {
                     role,
                     name,
                     action_id,
                     child: Box::new(child),
-                })
+                })))
             }
             "Padding" => {
                 self.expect_symbol('(')?;

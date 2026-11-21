@@ -1,3 +1,4 @@
+use super::widget_misc::WidgetMisc;
 use super::*;
 
 pub(super) fn lower_modifiers(
@@ -221,36 +222,6 @@ pub(super) fn lower_modifiers(
             // the widget tree lowers transparently to the interactive child.
             lower_widget(child, states, components, component_stack)?
         }
-        Widget::ManagedOverlay {
-            id,
-            modal,
-            dismiss_action,
-            base,
-            overlay,
-            ..
-        } => {
-            let is_active = match states.get(id) {
-                Some(Value::Bool(b)) => *b,
-                _ => match states.get(&format!("show_{id}")) {
-                    Some(Value::Bool(b)) => *b,
-                    _ => false,
-                },
-            };
-            let base_view = lower_widget(base, states, components, component_stack)?;
-            if is_active {
-                let content = lower_widget(overlay, states, components, component_stack)?;
-                let action_id = dismiss_action
-                    .clone()
-                    .unwrap_or_else(|| format!("__ame_managed_overlay_dismiss__{id}"));
-                if *modal {
-                    View::overlay_with_dismissal(base_view, content, action_id)
-                } else {
-                    View::overlay(base_view, content)
-                }
-            } else {
-                base_view
-            }
-        }
         Widget::CompositeInput { label, children } => {
             let mut views = Vec::with_capacity(children.len() + 1);
             if !label.is_empty() {
@@ -323,6 +294,39 @@ pub(super) fn lower_modifiers(
             }
         }
 
+        Widget::Misc(misc) => match misc.as_ref() {
+            WidgetMisc::ManagedOverlay {
+                id,
+                modal,
+                dismiss_action,
+                base,
+                overlay,
+                ..
+            } => {
+                let is_active = match states.get(id) {
+                    Some(Value::Bool(b)) => *b,
+                    _ => match states.get(&format!("show_{id}")) {
+                        Some(Value::Bool(b)) => *b,
+                        _ => false,
+                    },
+                };
+                let base_view = lower_widget(base, states, components, component_stack)?;
+                if is_active {
+                    let content = lower_widget(overlay, states, components, component_stack)?;
+                    let action_id = dismiss_action
+                        .clone()
+                        .unwrap_or_else(|| format!("__ame_managed_overlay_dismiss__{id}"));
+                    if *modal {
+                        View::overlay_with_dismissal(base_view, content, action_id)
+                    } else {
+                        View::overlay(base_view, content)
+                    }
+                } else {
+                    base_view
+                }
+            }
+            _ => return Ok(None),
+        },
         _ => return Ok(None),
     };
     Ok(Some(view))

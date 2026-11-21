@@ -1,6 +1,7 @@
 // Keep the shared validation context explicit at this module boundary.
 #![allow(clippy::too_many_arguments)]
 
+use super::widget_misc::WidgetMisc;
 use super::*;
 
 pub(super) fn validate_modifiers(
@@ -292,60 +293,6 @@ pub(super) fn validate_modifiers(
                 )?;
             }
         }
-        Widget::ManagedOverlay {
-            id,
-            dismiss_action,
-            base,
-            overlay,
-            ..
-        } => {
-            let show_id = format!("show_{id}");
-            let is_bool_state = state_types.get(id) == Some(&AmeType::Bool)
-                || state_types.get(&show_id) == Some(&AmeType::Bool);
-            // A declared non-Bool state is always a mistake. An entirely
-            // unknown overlay id stays valid: the overlay lowers to its base
-            // until the host controls the Bool value at runtime.
-            if !is_bool_state
-                && (state_types.contains_key(id)
-                    || state_types.contains_key(&show_id)
-                    || bindings.contains(id)
-                    || bindings.contains(&show_id))
-            {
-                return Err(format!(
-                    "ManagedOverlay `{id}` requires a Bool state or binding"
-                ));
-            }
-            if let Some(action) = dismiss_action
-                && !actions.contains_key(action)
-                && !host_actions.contains(action)
-            {
-                return Err(format!("unknown ManagedOverlay dismiss action `{action}`"));
-            }
-            validate_widget(
-                base,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
-            validate_widget(
-                overlay,
-                state_types,
-                actions,
-                host_actions,
-                host_action_types,
-                bindings,
-                components,
-                component_stack,
-                records,
-                collection_types,
-            )?;
-        }
         Widget::EmptyState {
             collection,
             on_empty,
@@ -477,6 +424,63 @@ pub(super) fn validate_modifiers(
             )?;
         }
 
+        Widget::Misc(misc) => match misc.as_ref() {
+            WidgetMisc::ManagedOverlay {
+                id,
+                dismiss_action,
+                base,
+                overlay,
+                ..
+            } => {
+                let show_id = format!("show_{id}");
+                let is_bool_state = state_types.get(id) == Some(&AmeType::Bool)
+                    || state_types.get(&show_id) == Some(&AmeType::Bool);
+                // A declared non-Bool state is always a mistake. An entirely
+                // unknown overlay id stays valid: the overlay lowers to its base
+                // until the host controls the Bool value at runtime.
+                if !is_bool_state
+                    && (state_types.contains_key(id)
+                        || state_types.contains_key(&show_id)
+                        || bindings.contains(id)
+                        || bindings.contains(&show_id))
+                {
+                    return Err(format!(
+                        "ManagedOverlay `{id}` requires a Bool state or binding"
+                    ));
+                }
+                if let Some(action) = dismiss_action
+                    && !actions.contains_key(action)
+                    && !host_actions.contains(action)
+                {
+                    return Err(format!("unknown ManagedOverlay dismiss action `{action}`"));
+                }
+                validate_widget(
+                    base,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+                validate_widget(
+                    overlay,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+            _ => {}
+        },
         _ => return Ok(false),
     }
     Ok(true)

@@ -172,18 +172,10 @@ pub(crate) enum Widget {
         label_width: u32,
         children: Vec<Widget>,
     },
-    SettingsSection {
-        title: String,
-        children: Vec<Widget>,
-    },
     AttachedButton {
         label: String,
         action: String,
         child: Box<Widget>,
-    },
-    SettingsCard {
-        title: String,
-        children: Vec<Widget>,
     },
     UnitPicker {
         value_binding: String,
@@ -301,10 +293,6 @@ pub(crate) enum Widget {
     /// One entry in a `Breadcrumb(...)` block: a label and an optional
     /// `target`. Every item except the last must carry a target; the last
     /// is the current page and renders as plain text.
-    Breadcrumb {
-        action: String,
-        items: Vec<BreadcrumbEntry>,
-    },
     Dialog {
         open: Expr,
         action: String,
@@ -332,9 +320,6 @@ pub(crate) enum Widget {
         child: Box<Widget>,
     },
     Spacer,
-    Divider {
-        thickness: u32,
-    },
     Text(String),
     Markdown(String),
     SelectableText(String),
@@ -645,12 +630,6 @@ pub(crate) enum Widget {
         expanded_field: Option<String>,
         fold_action: Option<String>,
     },
-    AccessibleHitArea {
-        role: crate::view::AccessibilityRole,
-        name: String,
-        action_id: String,
-        child: Box<Widget>,
-    },
     DragSource {
         payload: Expr,
         action: String,
@@ -730,19 +709,6 @@ pub(crate) enum Widget {
         #[allow(dead_code)]
         proportional: bool,
         child: Box<Widget>,
-    },
-    ManagedOverlay {
-        #[allow(dead_code)]
-        id: String,
-        #[allow(dead_code)]
-        modal: bool,
-        #[allow(dead_code)]
-        escape_dismiss: bool,
-        #[allow(dead_code)]
-        focus_return: bool,
-        dismiss_action: Option<String>,
-        base: Box<Widget>,
-        overlay: Box<Widget>,
     },
     EmptyState {
         collection: String,
@@ -830,4 +796,5 @@ pub(crate) enum Widget {
         #[allow(dead_code)]
         child: Box<Widget>,
     },
+    Misc(Box<crate::lang::WidgetMisc>),
 }

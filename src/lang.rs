@@ -105,6 +105,9 @@ mod list_binding;
 mod runtime_app;
 mod specs;
 mod value;
+#[path = "lang/widget_misc.rs"]
+mod widget_misc;
+pub(crate) use widget_misc::*;
 mod widget;
 
 pub fn compile_with_sources(

@@ -1,3 +1,4 @@
+use super::widget_misc::WidgetMisc;
 use super::*;
 
 /// Effect/layout widget arms of `lower_containers`, split out to keep the
@@ -332,22 +333,6 @@ pub(crate) fn lower_containers_effects(
                 View::HStack(controls).grow(1),
             ])
         }
-        Widget::SettingsSection { title, children } => {
-            let mut section = vec![View::Caption(title.clone())];
-            for child in children {
-                section.push(
-                    lower_widget(child, states, components, component_stack)?.padding_insets(
-                        crate::view::EdgeInsets {
-                            top: 0,
-                            right: 0,
-                            bottom: 0,
-                            left: 12,
-                        },
-                    ),
-                );
-            }
-            View::VStack(section)
-        }
         Widget::AttachedButton {
             label,
             action,
@@ -395,33 +380,6 @@ pub(crate) fn lower_containers_effects(
             let _ = _compact;
             let icon = lower_widget(child, states, components, component_stack)?;
             View::navigation_item(label, icon, *width, selected, group, key, action)
-        }
-        Widget::SettingsCard { title, children } => {
-            let mut content = Vec::with_capacity(children.len() + 1);
-            content.push(View::Caption(title.clone()));
-            for child in children {
-                content.push(lower_widget(child, states, components, component_stack)?);
-            }
-            View::CardStyled {
-                children: vec![View::Stack {
-                    axis: StackAxis::Vertical,
-                    spacing: 12,
-                    children: content,
-                }],
-                padding: Some(16),
-                spacing: Some(12),
-                hover_color: None,
-                hover_border_color: None,
-                hover_duration_ms: None,
-                hover_easing: None,
-                hover_elevation: None,
-                hover_strength: None,
-                hover_scale: None,
-                background_color: None,
-                border_color: None,
-                radius: None,
-                border: None,
-            }
         }
         Widget::GridSpan {
             column,
@@ -508,29 +466,6 @@ pub(crate) fn lower_containers_effects(
                 .map(|child| lower_widget(child, states, components, component_stack))
                 .collect::<Result<Vec<_>, _>>()?,
         },
-        Widget::AccessibleHitArea {
-            role,
-            name,
-            action_id,
-            child,
-        } => View::accessible_hit_area(
-            lower_widget(child, states, components, component_stack)?,
-            *role,
-            name.clone(),
-            action_id.clone(),
-        ),
-        Widget::Breadcrumb { action, items } => {
-            let entries = items
-                .iter()
-                .map(|item| {
-                    crate::view::BreadcrumbItem::new(
-                        item.label.clone(),
-                        item.target.clone().unwrap_or_default(),
-                    )
-                })
-                .collect::<Vec<_>>();
-            crate::view::Breadcrumb(entries, action.clone())
-        }
         Widget::AnimatedVisibility { child } => {
             View::animated_visibility(lower_widget(child, states, components, component_stack)?)
         }
@@ -679,8 +614,77 @@ pub(crate) fn lower_containers_effects(
                 .collect::<Result<_, _>>()?,
         },
         Widget::Spacer => View::Spacer,
-        Widget::Divider { thickness } => crate::view::DividerWithThickness(*thickness),
+        Widget::Misc(misc) => match misc.as_ref() {
+            WidgetMisc::Breadcrumb { action, items } => {
+                let entries = items
+                    .iter()
+                    .map(|item| {
+                        crate::view::BreadcrumbItem::new(
+                            item.label.clone(),
+                            item.target.clone().unwrap_or_default(),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                crate::view::Breadcrumb(entries, action.clone())
+            }
+            WidgetMisc::Divider { thickness } => crate::view::DividerWithThickness(*thickness),
 
+            WidgetMisc::AccessibleHitArea {
+                role,
+                name,
+                action_id,
+                child,
+            } => View::accessible_hit_area(
+                lower_widget(child, states, components, component_stack)?,
+                *role,
+                name.clone(),
+                action_id.clone(),
+            ),
+            WidgetMisc::SettingsSection { title, children } => {
+                let mut section = vec![View::Caption(title.clone())];
+                for child in children {
+                    section.push(
+                        lower_widget(child, states, components, component_stack)?.padding_insets(
+                            crate::view::EdgeInsets {
+                                top: 0,
+                                right: 0,
+                                bottom: 0,
+                                left: 12,
+                            },
+                        ),
+                    );
+                }
+                View::VStack(section)
+            }
+            WidgetMisc::SettingsCard { title, children } => {
+                let mut content = Vec::with_capacity(children.len() + 1);
+                content.push(View::Caption(title.clone()));
+                for child in children {
+                    content.push(lower_widget(child, states, components, component_stack)?);
+                }
+                View::CardStyled {
+                    children: vec![View::Stack {
+                        axis: StackAxis::Vertical,
+                        spacing: 12,
+                        children: content,
+                    }],
+                    padding: Some(16),
+                    spacing: Some(12),
+                    hover_color: None,
+                    hover_border_color: None,
+                    hover_duration_ms: None,
+                    hover_easing: None,
+                    hover_elevation: None,
+                    hover_strength: None,
+                    hover_scale: None,
+                    background_color: None,
+                    border_color: None,
+                    radius: None,
+                    border: None,
+                }
+            }
+            _ => return Ok(None),
+        },
         _ => return Ok(None),
     };
     Ok(Some(view))

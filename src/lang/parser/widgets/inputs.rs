@@ -50,7 +50,7 @@ impl Parser {
                     }
                     self.expect_symbol(')')?;
                 }
-                Ok(Widget::Divider { thickness })
+                Ok(Widget::Misc(Box::new(WidgetMisc::Divider { thickness })))
             }
             "ProgressBar" => {
                 self.expect_symbol('(')?;

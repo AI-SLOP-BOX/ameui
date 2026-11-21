@@ -3,6 +3,7 @@
 // Keep parser validation inputs explicit across the extracted validator module.
 #![allow(clippy::too_many_arguments)]
 
+use super::widget_misc::WidgetMisc;
 use super::*;
 
 impl Parser {
@@ -205,11 +206,16 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::SyncScroll { child, .. }
         | Widget::Transformable { child, .. }
         | Widget::NotificationToast { child, .. } => vec![child.as_ref()],
+        Widget::Misc(misc) => match misc.as_ref() {
+            WidgetMisc::SettingsSection { children, .. }
+            | WidgetMisc::SettingsCard { children, .. } => children.iter().collect(),
+            WidgetMisc::ManagedOverlay { base, overlay, .. } => {
+                vec![base.as_ref(), overlay.as_ref()]
+            }
+            _ => vec![],
+        },
         Widget::CompositeInput { children, .. } => children.iter().collect(),
-        Widget::SettingsSection { children, .. } => children.iter().collect(),
-        Widget::SettingsCard { children, .. } => children.iter().collect(),
         Widget::AttachedButton { child, .. } => vec![child.as_ref()],
-        Widget::ManagedOverlay { base, overlay, .. } => vec![base.as_ref(), overlay.as_ref()],
         Widget::EmptyState {
             on_empty, content, ..
         } => vec![on_empty.as_ref(), content.as_ref()],
