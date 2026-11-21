@@ -206,8 +206,13 @@ pub(super) fn lower_modifiers(
         Widget::FocusScope { .. } => {
             return Err("FocusScope is not implemented by the Ame runtime yet".to_owned());
         }
-        Widget::SharedElement { .. } => {
-            return Err("SharedElement is not implemented by the Ame runtime yet".to_owned());
+        // REQ-363: until the flight-layer/rect interpolation path exists, a
+        // shared-element marker lowers transparently to its child so a
+        // `.shared_element("key")` app is buildable/paintable headlessly. The
+        // key is intentionally inert here — matched-element animation is the
+        // remaining work.
+        Widget::SharedElement { child, .. } => {
+            lower_widget(child, states, components, component_stack)?
         }
         Widget::PointerLighting { enabled, child } => View::PointerLighting {
             enabled: *enabled,
