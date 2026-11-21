@@ -735,3 +735,30 @@ app MemoWindow {
     );
     assert!(format!("{:?}", list.children[0].identity).contains("400"));
 }
+
+#[test]
+fn ame_static_block_lowers_into_retained_scene_marker() {
+    // REQ-386: the `static { ... }` DSL block lowers to a real Static node.
+    let source = r#"
+app StaticDsl {
+  window { title: "StaticDsl" size: 400, 240 min_size: 240, 160 }
+  view {
+    VStack(spacing: 8) {
+      static {
+        Card { Text("retained") }
+      }
+      Text("live")
+    }
+  }
+}
+"#;
+    let runtime = compile("static_dsl.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("tree builds");
+    fn has_static(node: &crate::view::ViewNode) -> bool {
+        matches!(node.kind, crate::view::ViewKind::Static) || node.children.iter().any(has_static)
+    }
+    assert!(
+        has_static(&tree.root),
+        "static block must lower to a Static node (REQ-386)"
+    );
+}

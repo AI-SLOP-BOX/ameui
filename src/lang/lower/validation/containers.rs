@@ -156,7 +156,7 @@ pub(super) fn validate_containers(
                 collection_types,
             )?;
         }
-        Widget::AnimatedVisibility { child } => {
+        Widget::Static { child } | Widget::AnimatedVisibility { child } => {
             validate_widget(
                 child,
                 state_types,

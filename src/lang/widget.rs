@@ -1,5 +1,4 @@
 use super::*;
-
 /// One `Item(...)` entry inside an `.ame` `Breadcrumb` block.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct BreadcrumbEntry {
@@ -235,6 +234,10 @@ pub(crate) enum Widget {
     AnimatedVisibility {
         child: Box<Widget>,
     },
+    /// REQ-386: opts the child subtree into retained-scene reuse.
+    Static {
+        child: Box<Widget>,
+    },
     PaddingXY {
         horizontal: u32,
         vertical: u32,
@@ -290,8 +293,7 @@ pub(crate) enum Widget {
         alignment: CrossAlignment,
         child: Box<Widget>,
     },
-    /// A `Breadcrumb(...)` entry: label and optional `target`. All but the
-    /// last item carry a target; the last is the current page.
+    /// A `Breadcrumb(...)` entry: label and optional `target`.
     Dialog {
         open: Expr,
         action: String,
@@ -760,8 +762,6 @@ pub(crate) enum Widget {
         source_id: String,
         body: Box<Widget>,
     },
-    /// Horizontally windowed list; host pushes the visible slice via
-    /// `set_virtual_list_ranges`.
     HorizontalVirtualList {
         collection: String,
         item_name: String,

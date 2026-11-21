@@ -427,6 +427,13 @@ impl Parser {
                     child: Box::new(child),
                 })
             }
+            "static" => {
+                // REQ-386: `static { ... }` opts a subtree into retained-scene reuse.
+                let child = self.parse_widget_block()?;
+                Ok(Widget::Static {
+                    child: Box::new(child),
+                })
+            }
             "MaxWidth" => {
                 self.expect_symbol('(')?;
                 let width = self.take_u32("maximum width")?;

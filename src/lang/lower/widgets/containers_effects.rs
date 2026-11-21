@@ -469,6 +469,9 @@ pub(crate) fn lower_containers_effects(
         Widget::AnimatedVisibility { child } => {
             View::animated_visibility(lower_widget(child, states, components, component_stack)?)
         }
+        Widget::Static { child } => {
+            View::static_subtree(lower_widget(child, states, components, component_stack)?)
+        }
         Widget::PaddingXY {
             horizontal,
             vertical,
