@@ -181,8 +181,12 @@ pub(super) fn register_host_action_type(
         action_types.insert(action.to_owned(), (value_type, context))
         && previous != value_type
     {
+        // Parser::validation_error resolves the first backtick-delimited
+        // identifier to a real source token. Lead with the widget whose payload
+        // triggered the conflict so the diagnostic points at that widget's
+        // declaration instead of, e.g., the shared action declaration.
         return Err(format!(
-            "host action `{action}` is used with incompatible value types {} (via {previous_context}) and {} (via {context}); separate the action per control kind, or collapse payloads to one type",
+            "`{context}` uses host action `{action}` with incompatible value types {} (via {previous_context}) and {} (via {context}); separate the action per control kind, or collapse payloads to one type",
             previous.name(),
             value_type.name()
         ));

@@ -589,6 +589,50 @@ app NotifyTwice {
 }
 
 #[test]
+fn host_action_payload_conflict_points_at_conflicting_widget() {
+    // Leading lines push the widget declarations away from 1:1 so a
+    // hardcoded/fallback location is easy to spot.
+    let source = r#"
+// leading line 1
+// leading line 2
+// leading line 3
+app NotifyTwice {
+  window { title: "Notify" size: 400, 320 min_size: 240, 200 }
+  bind enabled: Bool = true;
+  bind email: String = "";
+  action notify;
+  view {
+    VStack(spacing: 8) {
+      TextField(email, "notify@example.com", action: notify)
+      Checkbox("Enabled", enabled, action: notify)
+    }
+  }
+}
+"#;
+    let error = compile("notify_twice.ame", source)
+        .expect_err("mixed payload types on one host action must be rejected");
+    // `TextField` (the widget whose payload triggered the conflict) is
+    // declared on line 12, column 7 — not at 1:1, and not at the shared
+    // `action notify;` declaration (line 9).
+    assert!(
+        error.line > 1,
+        "diagnostic must not fall back to line 1: {error}"
+    );
+    assert_eq!(
+        error.line, 12,
+        "diagnostic must point at the conflicting TextField declaration: {error}"
+    );
+    assert_eq!(
+        error.column, 7,
+        "diagnostic must point at the TextField token column: {error}"
+    );
+    assert!(
+        error.message.contains("TextField") && error.message.contains("Checkbox"),
+        "both widgets must still be named: {error}"
+    );
+}
+
+#[test]
 fn action_const_binding_is_local_and_flows_into_app_state() {
     let source = r#"
 app ConstProbe {
