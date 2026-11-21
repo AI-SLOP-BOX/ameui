@@ -1,9 +1,45 @@
 //! Shared multi-window docking workspace lifecycle and validation.
 
 use super::*;
+use crate::widgets::pane_ops::PaneTree;
 use std::sync::atomic::Ordering;
 
 impl DockWorkspaceGroup {
+    /// Project a workspace's tab-group topology into the `pane_ops` tree model.
+    ///
+    /// Each tab group becomes one [`PaneTree::Leaf`] keyed by its stable group
+    /// ID, and every docking split becomes a [`PaneTree::Split`] carrying the
+    /// same axis and ratio. This is the bridge that lets the pure split/merge
+    /// rewrites in `pane_ops` describe a real docking layout, so a headless
+    /// drag-drop gesture can be pinned against the same tree model those
+    /// helpers rewrite (REQ-466). Consumed by the drag-drop pin; `allow`
+    /// keeps the non-test build warning-free until a renderer consumer lands.
+    #[allow(dead_code)]
+    pub(crate) fn pane_tree(&self, key: &str) -> Option<PaneTree> {
+        fn project(node: &DockNode) -> PaneTree {
+            match node {
+                DockNode::Tabs { id, .. } => PaneTree::Leaf(id.clone()),
+                DockNode::Split {
+                    axis,
+                    ratio,
+                    first,
+                    second,
+                    ..
+                } => PaneTree::Split {
+                    axis: match axis {
+                        StackAxis::Horizontal => 'x',
+                        StackAxis::Vertical => 'y',
+                    },
+                    ratio: *ratio,
+                    first: Box::new(project(first)),
+                    second: Box::new(project(second)),
+                },
+            }
+        }
+        self.layouts
+            .with(|layouts| layouts.get(key).map(|layout| project(layout.root())))
+    }
+
     /// Creates shared, validated layouts keyed by managed-window key. Panel
     /// IDs must be unique across the group so a drop can identify its source.
     pub fn new<I, K>(context: &StateContext, workspaces: I) -> Result<Self, DockError>

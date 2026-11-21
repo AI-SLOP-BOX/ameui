@@ -23,3 +23,5 @@ fn layout() -> DockLayout {
 mod grp01;
 #[path = "tests/grp02.rs"]
 mod grp02;
+#[path = "tests/grp03.rs"]
+mod grp03;
