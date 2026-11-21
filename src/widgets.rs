@@ -281,6 +281,8 @@ pub(crate) mod inspector_helpers;
 pub(crate) mod layout_motion;
 #[path = "widgets/magnetic_snap.rs"]
 pub(crate) mod magnetic_snap;
+#[path = "widgets/micro_interaction.rs"]
+pub(crate) mod micro_interaction;
 #[path = "widgets/pie_menu.rs"]
 pub(crate) mod pie_menu;
 #[path = "widgets/presence.rs"]
