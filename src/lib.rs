@@ -61,6 +61,11 @@ pub mod undo;
 // lib.rs needs touching for module wiring (undo-runtime/Slider wiring pending).
 pub(crate) mod undo_coalesce;
 pub mod view;
+// REQ-427 check-time diagnostic slice: pure WGSL source validation for `.ame`
+// shader declarations. Registered here so only lib.rs needs touching for module
+// wiring (DSL declaration / `amec check` diagnostic wiring pending; the pure
+// validator is consumed by the tests today).
+pub mod wgsl_check;
 pub mod widgets;
 
 pub use app::{
