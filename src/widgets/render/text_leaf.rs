@@ -184,6 +184,29 @@ impl WidgetRenderer {
                         ))),
                         text_line_height,
                     );
+                } else if table_cell {
+                    // REQ-478: a Table cell is a fixed-height row carved out of
+                    // the panel width. Ellipsize the label into that clamped
+                    // width instead of wrapping into (and clipping against)
+                    // the row's height.
+                    let fitted = self.fit_text_with_overflow(
+                        text,
+                        (bounds.size.width - 2.0).max(1.0),
+                        font_size,
+                        crate::view::TextOverflow::Ellipsis,
+                    );
+                    self.draw_text_with_line_height(
+                        scene,
+                        &fitted,
+                        x + 1.0,
+                        y,
+                        bounds.size.width,
+                        bounds.size.height,
+                        font_size,
+                        color,
+                        text_line_height,
+                        Wrap::None,
+                    );
                 } else {
                     self.draw_text_with_line_height(
                         scene,

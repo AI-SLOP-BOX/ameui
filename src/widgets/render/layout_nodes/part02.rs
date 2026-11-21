@@ -597,18 +597,28 @@ impl WidgetRenderer {
                     ViewKind::TextWeighted { size, .. } => *size as f32,
                     _ => self.theme.body_font_size,
                 };
-                let (width, height) = if matches!(node.kind, ViewKind::SelectableText(_)) {
-                    self.measure_text(text, font_size)
+                // REQ-478: a Table cell is a grid item whose track is sized by
+                // the available panel width. Measure it as a single line (the
+                // paint path ellipsizes to the track), instead of the wrapped
+                // height that would push the row past its fixed height.
+                let table_cell = self.table_cell_paths.contains(&node.identity);
+                let (width, height) =
+                    if table_cell || matches!(node.kind, ViewKind::SelectableText(_)) {
+                        self.measure_text(text, font_size)
+                    } else {
+                        self.measure_text_wrapped_weighted(
+                            text,
+                            font_size,
+                            self.text_wrap_width,
+                            text_weight(&node.kind),
+                        )
+                    };
+                let flex_shrink = if table_cell || !parent_is_horizontal {
+                    1.0
                 } else {
-                    self.measure_text_wrapped_weighted(
-                        text,
-                        font_size,
-                        self.text_wrap_width,
-                        text_weight(&node.kind),
-                    )
+                    0.0
                 };
-                let flex_shrink = if parent_is_horizontal { 0.0 } else { 1.0 };
-                let min_width = if parent_is_horizontal {
+                let min_width = if parent_is_horizontal && !table_cell {
                     length(width)
                 } else {
                     length(0.0)
@@ -618,7 +628,13 @@ impl WidgetRenderer {
                     node,
                     FlexStyle {
                         size: LayoutSize {
-                            width: length(width),
+                            // Table cells stretch to their grid track instead
+                            // of carrying the intrinsic text width.
+                            width: if table_cell {
+                                taffy::style::Dimension::auto()
+                            } else {
+                                length(width)
+                            },
                             height: length(height),
                         },
                         min_size: LayoutSize {

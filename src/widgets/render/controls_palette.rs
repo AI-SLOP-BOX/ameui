@@ -128,7 +128,10 @@ impl WidgetRenderer {
                 placeholder,
                 ..
             } => {
-                let width = bounds.size.width.max(320.0);
+                // REQ-481: paint from the clamped layout bounds. The old
+                // 320px floor made the panel (and its rows) spill past a
+                // narrow parent even after layout was capped to 100%.
+                let width = bounds.size.width.max(1.0);
                 let height = bounds.size.height;
                 let state = states
                     .state_for(&node.identity, crate::view::CommandPaletteState::default())
@@ -200,6 +203,13 @@ impl WidgetRenderer {
                     placeholder.as_deref(),
                 );
                 let font_size = theme.body_font_size;
+                let query_width = (width - 36.0).max(1.0);
+                let query_text = self.fit_text_with_overflow(
+                    &query_text,
+                    query_width,
+                    font_size,
+                    crate::view::TextOverflow::Ellipsis,
+                );
                 let (_, query_text_height) = self.measure_text(&query_text, font_size);
                 self.draw_text(
                     scene,
@@ -208,7 +218,7 @@ impl WidgetRenderer {
                     y + 4.0
                         + (crate::widgets::PALETTE_QUERY_ROW_HEIGHT - 8.0 - query_text_height)
                             / 2.0,
-                    width - 36.0,
+                    query_width,
                     query_text_height + 2.0,
                     font_size,
                     if empty_query {
@@ -220,12 +230,19 @@ impl WidgetRenderer {
                 );
 
                 if filtered.is_empty() && !empty_query {
+                    let empty_width = (width - 24.0).max(1.0);
+                    let message = self.fit_text_with_overflow(
+                        "No matching commands",
+                        empty_width,
+                        font_size,
+                        crate::view::TextOverflow::Ellipsis,
+                    );
                     self.draw_text(
                         scene,
-                        "No matching commands",
+                        &message,
                         x + 12.0,
                         y + crate::widgets::PALETTE_QUERY_ROW_HEIGHT + 6.0,
-                        width - 24.0,
+                        empty_width,
                         crate::widgets::PALETTE_ROW_HEIGHT,
                         font_size,
                         theme.secondary_text,
@@ -248,12 +265,19 @@ impl WidgetRenderer {
                             5.0,
                         ),
                     );
+                    let preview_width = (width - 32.0).max(1.0);
+                    let preview = self.fit_text_with_overflow(
+                        preview,
+                        preview_width,
+                        theme.caption_font_size,
+                        crate::view::TextOverflow::Ellipsis,
+                    );
                     self.draw_text(
                         scene,
-                        preview,
+                        &preview,
                         x + 16.0,
                         preview_y + 2.0,
-                        width - 32.0,
+                        preview_width,
                         crate::widgets::PALETTE_PREVIEW_ROW_HEIGHT - 6.0,
                         theme.caption_font_size,
                         theme.secondary_text,
@@ -284,20 +308,43 @@ impl WidgetRenderer {
                             &highlight,
                         );
                     }
-                    let (_, label_height) = self.measure_text(&command.label, font_size);
+                    // REQ-481: reserve at most 30% for the hint, then fit the
+                    // command label into the space that remains. Both are
+                    // ellipsized so neither paints outside the clamped panel.
+                    let hint_budget = width * 0.3;
+                    let hint_text = command.hint.as_deref().map(|hint| {
+                        self.fit_text_with_overflow(
+                            hint,
+                            hint_budget,
+                            font_size,
+                            crate::view::TextOverflow::Ellipsis,
+                        )
+                    });
+                    let hint_width = hint_text
+                        .as_deref()
+                        .map(|hint| self.measure_text(hint, font_size).0)
+                        .unwrap_or(0.0);
+                    let label_width = (width - hint_width - 24.0).max(1.0);
+                    let label = self.fit_text_with_overflow(
+                        &command.label,
+                        label_width,
+                        font_size,
+                        crate::view::TextOverflow::Ellipsis,
+                    );
+                    let (_, label_height) = self.measure_text(&label, font_size);
                     self.draw_text(
                         scene,
-                        &command.label,
+                        &label,
                         x + 12.0,
                         row_y + (crate::widgets::PALETTE_ROW_HEIGHT - label_height) / 2.0,
-                        (width * 0.7).max(1.0),
+                        label_width,
                         label_height + 2.0,
                         font_size,
                         theme.text,
                         Wrap::None,
                     );
-                    if let Some(hint) = &command.hint {
-                        let (hint_width, hint_height) = self.measure_text(hint, font_size);
+                    if let Some(hint) = &hint_text {
+                        let (_, hint_height) = self.measure_text(hint, font_size);
                         self.draw_text(
                             scene,
                             hint,

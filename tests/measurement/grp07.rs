@@ -85,6 +85,106 @@ app StepperNarrowProbe {
 }
 
 #[test]
+fn req478_table_narrow_cells_respect_panel() {
+    let source = r#"
+app TableNarrowProbe {
+  window { title: "TableNarrowProbe" size: 280, 260 min_size: 280, 260 }
+  theme dark;
+  record Row { id: Int; name: String; kind: String; }
+  bind rows: List<Row> = [];
+  view {
+    Table(rows, key: id, height: 240, row_height: 40) {
+      Column(name, "Name")
+      Column(kind, "Kind")
+    }
+  }
+}
+"#;
+    let runtime = compile("table_narrow_probe.ame", source).expect("compiles");
+    let mut harness = UiTestHarness::new(
+        Preview(runtime),
+        Viewport {
+            width: 280,
+            height: 260,
+        },
+    )
+    .expect("harness builds");
+    let rows: Vec<ame_ui::lang::Value> = [
+        (
+            1,
+            "Particle System Emitter Configuration Preset",
+            "Scripted Animation Modifier",
+        ),
+        (
+            2,
+            "Long Name That Cannot Possibly Fit In A Narrow Column",
+            "Procedural Visual Effect Kind",
+        ),
+    ]
+    .into_iter()
+    .map(|(id, name, kind)| {
+        ame_ui::lang::Value::Record(std::collections::BTreeMap::from([
+            ("id".to_owned(), ame_ui::lang::Value::Int(id)),
+            (
+                "name".to_owned(),
+                ame_ui::lang::Value::String(name.to_owned()),
+            ),
+            (
+                "kind".to_owned(),
+                ame_ui::lang::Value::String(kind.to_owned()),
+            ),
+        ]))
+    })
+    .collect();
+    harness
+        .app_mut()
+        .0
+        .set_binding("rows", ame_ui::lang::Value::List(rows))
+        .expect("rows bind");
+    harness.refresh().expect("rebuilt with rows");
+    let table = harness
+        .tree()
+        .root
+        .accessibility
+        .as_ref()
+        .and_then(|a| a.name.as_deref())
+        .filter(|name| *name == "Table")
+        .map(|_| harness.tree().root.id)
+        .expect("Table lowers to an accessible group");
+    assert_fits_panel(&harness, table, 280.0, "REQ-478");
+}
+
+#[test]
+fn req481_command_palette_narrow_commands_respect_panel() {
+    let source = r#"
+app CmdPaletteNarrowProbe {
+  window { title: "CmdPaletteNarrowProbe" size: 260, 300 min_size: 260, 300 }
+  action run;
+  view {
+    CommandPalette(action: run, placeholder: "Search commands…") {
+      Command("a", "An extraordinarily long command label for a narrow palette", hint: "⌘1")
+      Command("b", "Save Project With An Overly Verbose Command Name")
+    }
+  }
+}
+"#;
+    let runtime = compile("cmd_palette_narrow_probe.ame", source).expect("compiles");
+    let harness = UiTestHarness::new(
+        Preview(runtime),
+        Viewport {
+            width: 260,
+            height: 300,
+        },
+    )
+    .expect("harness builds");
+    let palette = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::CommandPalette { .. })
+    })
+    .expect("palette exists");
+    assert_fits_panel(&harness, palette, 260.0, "REQ-481");
+}
+
+#[test]
 fn req489_radio_group_long_labels_respect_narrow_panel() {
     let source = r#"
 app RadioLongProbe {

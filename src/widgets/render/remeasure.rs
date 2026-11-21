@@ -157,7 +157,11 @@ impl WidgetRenderer {
             let available_width = layout.layout(layout_node)?.size.width.max(1.0);
             let weight = text_weight(&node.kind);
             let intrinsic_width = self.measure_text_weighted(text, font_size, weight).0;
-            if !matches!(node.kind, ViewKind::SelectableText(_))
+            // REQ-478: Table cells keep a single line and ellipsize to the
+            // clamped grid track. Re-shaping them into a taller wrapped block
+            // would push the text past the fixed row height.
+            if !self.table_cell_paths.contains(&node.identity)
+                && !matches!(node.kind, ViewKind::SelectableText(_))
                 && available_width + 0.5 < intrinsic_width
             {
                 let (width, height) =

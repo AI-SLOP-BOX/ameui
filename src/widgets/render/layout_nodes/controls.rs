@@ -385,25 +385,35 @@ impl WidgetRenderer {
                 &[],
                 parent_is_horizontal,
             ),
-            ViewKind::CommandPalette { .. } => self.upsert_layout_node(
-                layout,
-                node,
-                FlexStyle {
-                    size: LayoutSize {
-                        width: taffy::style::Dimension::auto(),
-                        height: length(crate::widgets::palette_default_height()),
+            ViewKind::CommandPalette { .. } => {
+                // REQ-481: keep the 320px intrinsic size for wide panels, but
+                // let a narrow modal clamp the palette to its parent width.
+                // The old 320px min-width made the palette itself overflow by
+                // 124px in a 260px panel.
+                self.upsert_layout_node(
+                    layout,
+                    node,
+                    FlexStyle {
+                        size: LayoutSize {
+                            width: taffy::style::Dimension::auto(),
+                            height: length(crate::widgets::palette_default_height()),
+                        },
+                        min_size: LayoutSize {
+                            width: length(0.0),
+                            height: length(crate::widgets::palette_min_height()),
+                        },
+                        max_size: LayoutSize {
+                            width: taffy::style::LengthPercentageAuto::percent(1.0),
+                            height: taffy::style::LengthPercentageAuto::auto(),
+                        },
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        ..Default::default()
                     },
-                    min_size: LayoutSize {
-                        width: length(320.0),
-                        height: length(crate::widgets::palette_min_height()),
-                    },
-                    flex_grow: 1.0,
-                    flex_shrink: 1.0,
-                    ..Default::default()
-                },
-                &[],
-                parent_is_horizontal,
-            ),
+                    &[],
+                    parent_is_horizontal,
+                )
+            }
             ViewKind::Spacer => self.upsert_layout_node(
                 layout,
                 node,
