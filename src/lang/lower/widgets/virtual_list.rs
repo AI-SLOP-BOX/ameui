@@ -141,6 +141,7 @@ pub(super) fn lower_virtual_list(
             lazy,
             source_id,
             body,
+            empty,
         } => {
             if *lazy
                 && states.virtual_list_total(collection).is_none()
@@ -155,6 +156,20 @@ pub(super) fn lower_virtual_list(
                     "VirtualList source `{collection}` is not a List<Record>"
                 ));
             };
+            // REQ-473: when the source collection is empty, lower the optional
+            // `empty:` child in place of the virtualized list itself. This
+            // mirrors Widget::EmptyState's compile-time branch so the tree
+            // contains the empty-state content without a new ViewKind.
+            if items.is_empty() {
+                if let Some(empty) = empty {
+                    return Ok(Some(lower_widget(
+                        empty,
+                        states,
+                        components,
+                        component_stack,
+                    )?));
+                }
+            }
             // Route through the same selection helper as ForEach so
             // filtering, ordering and duplicate-key detection happen in one
             // place (and produce the same cached indices across builds).

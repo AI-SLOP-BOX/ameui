@@ -136,8 +136,16 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::ScrollView { children, .. }
         | Widget::HorizontalScrollView { children, .. }
         | Widget::Overlay { children, .. } => children.iter().collect(),
+        // REQ-473: the empty-slot child has its own bindings/actions and must
+        // be validated just like the row body.
+        Widget::VirtualList { body, empty, .. } => {
+            let mut children = vec![body.as_ref()];
+            if let Some(empty) = empty {
+                children.push(empty.as_ref());
+            }
+            children
+        }
         Widget::ForEach { body, .. }
-        | Widget::VirtualList { body, .. }
         | Widget::HorizontalVirtualList { body, .. }
         | Widget::FormField { child: body, .. }
         | Widget::GridSpan { child: body, .. }

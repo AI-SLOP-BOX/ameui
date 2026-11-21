@@ -295,12 +295,13 @@ impl Parser {
                 let mut filter: Option<Expr> = None;
                 let mut sort_by: Option<String> = None;
                 let mut sort_descending = false;
+                let mut empty: Option<Box<Widget>> = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option_line = self.current().line;
                     let option_column = self.current().column;
                     let option = self.take_ident(
-                        "virtual list option (min_item_width, max_columns, max_item_width, spacing, variable_height, where, sort_by, sort_order)",
+                        "virtual list option (empty, min_item_width, max_columns, max_item_width, spacing, variable_height, where, sort_by, sort_order)",
                     )?;
                     self.expect_symbol(':')?;
                     match option.as_str() {
@@ -325,6 +326,13 @@ impl Parser {
                         }
                         "variable_height" => {
                             variable_height = Some(self.parse_expression()?);
+                            continue;
+                        }
+                        "empty" => {
+                            // REQ-473: an optional child widget rendered when the
+                            // collection is empty. Parsed as a full widget so it
+                            // may carry its own block and modifiers.
+                            empty = Some(Box::new(self.parse_widget()?));
                             continue;
                         }
                         "lazy" => {
@@ -377,7 +385,7 @@ impl Parser {
                         }
                         other => {
                             return Err(self.error_here(format!(
-                                "unknown virtual list option `{other}`; expected min_item_width, max_columns, max_item_width, spacing, or variable_height"
+                                "unknown virtual list option `{other}`; expected empty, min_item_width, max_columns, max_item_width, spacing, or variable_height"
                             )));
                         }
                     }
@@ -401,6 +409,7 @@ impl Parser {
                     lazy,
                     source_id,
                     body: Box::new(body),
+                    empty,
                 })
             }
             _ => return Ok(None),

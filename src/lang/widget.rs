@@ -764,6 +764,7 @@ pub(crate) enum Widget {
         lazy: bool,
         source_id: String,
         body: Box<Widget>,
+        empty: Option<Box<Widget>>,
     },
     HorizontalVirtualList {
         collection: String,
