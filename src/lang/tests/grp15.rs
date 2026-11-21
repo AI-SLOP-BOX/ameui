@@ -327,3 +327,50 @@ app MenuBarDsl {
         diagnostic.message
     );
 }
+
+#[test]
+fn req471_gradient_picker_rejects_css_color_first_form_at_check() {
+    // REQ-471: the CSS-like "color position%" stop order is ambiguous with the
+    // DSL's canonical "<pos>% #RRGGBB" form. A static initializer using it must
+    // be rejected at check time with a diagnostic that names the expected form.
+    const BAD_GRADIENT: &str = "linear-gradient(90deg, #ff0000 0%, #0000ff 100%)";
+    const GOOD_GRADIENT: &str = "linear-gradient(90deg, 0% #ff0000, 100% #0000ff)";
+    let source = format!(
+        r#"
+app GradientFormatBase {{
+  window {{ title: "GradientFormatBase" size: 480, 200 min_size: 320, 160 }}
+  bind grad: String = "{BAD_GRADIENT}";
+  action gradient_changed;
+  view {{
+    GradientPicker(grad, action: gradient_changed)
+  }}
+}}
+"#
+    );
+
+    let diagnostic = compile("gradient_ambiguous.ame", &source)
+        .expect_err("ambiguous CSS-like gradient must fail check/compile");
+    assert!(
+        diagnostic.message.contains("linear-gradient"),
+        "diagnostic must name the gradient format: {}",
+        diagnostic.message
+    );
+    assert!(
+        diagnostic.message.contains("<angle>deg") && diagnostic.message.contains("% #RRGGBB"),
+        "diagnostic must spell out the expected compact format, got: {}",
+        diagnostic.message
+    );
+
+    // The canonical compact form still compiles and lowers to a picker.
+    let valid_source = source.replace(BAD_GRADIENT, GOOD_GRADIENT);
+    let runtime =
+        compile("gradient_canonical.ame", &valid_source).expect("canonical form compiles");
+    let tree = runtime.view_tree().expect("canonical form lowers");
+    fn has_picker(node: &crate::view::ViewNode) -> bool {
+        matches!(node.kind, ViewKind::GradientPicker { .. }) || node.children.iter().any(has_picker)
+    }
+    assert!(
+        has_picker(&tree.root),
+        "canonical form must still produce a GradientPicker"
+    );
+}

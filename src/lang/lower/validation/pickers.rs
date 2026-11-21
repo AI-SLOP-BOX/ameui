@@ -583,3 +583,62 @@ pub(super) fn validate_pickers(
     }
     Ok(true)
 }
+
+/// Returns true when `css` uses CSS's `#RRGGBB <pos>%` stop order instead of
+/// the DSL's canonical `<pos>% #RRGGBB` order.
+fn is_ambiguous_gradient_css(css: &str) -> bool {
+    // A string the canonical parser accepts needs no diagnosis.
+    if crate::view::parse_gradient_css(css).is_some() {
+        return false;
+    }
+    let Some(inner) = css
+        .trim()
+        .strip_prefix("linear-gradient(")
+        .and_then(|text| text.strip_suffix(')'))
+    else {
+        return false;
+    };
+    let Some((angle, stops_text)) = inner.split_once(',') else {
+        return false;
+    };
+    if !angle.trim().ends_with("deg") {
+        return false;
+    }
+    stops_text.split(',').any(|stop| {
+        let mut fields = stop.trim().split_whitespace();
+        let (Some(color), Some(position), None) = (fields.next(), fields.next(), fields.next())
+        else {
+            return false;
+        };
+        let color_is_hex = color.starts_with('#')
+            && (color.len() == 7 || color.len() == 9)
+            && color.bytes().skip(1).all(|byte| byte.is_ascii_hexdigit());
+        let position_is_percent = position
+            .strip_suffix('%')
+            .is_some_and(|value| value.trim().parse::<f32>().is_ok());
+        color_is_hex && position_is_percent
+    })
+}
+
+/// REQ-471: a static `state`/`bind` initializer handed to a `GradientPicker`
+/// must be diagnosed at check time when it uses the ambiguous CSS-like
+/// `#RRGGBB <pos>%` stop order, instead of failing later during headless
+/// layout. Canonical `linear-gradient(<angle>deg, <pos>% #RRGGBB, ...)` values
+/// (and non-gradient strings) are left untouched.
+pub(crate) fn validate_gradient_picker_literals(
+    widget: &Widget,
+    states: &HashMap<String, Value>,
+) -> Result<(), String> {
+    if let Widget::GradientPicker { binding, .. } = widget
+        && let Some(Value::String(css)) = states.get(binding)
+        && is_ambiguous_gradient_css(css)
+    {
+        return Err(format!(
+            "GradientPicker binding `{binding}` uses ambiguous CSS-style stop order in `{css}`; expected `linear-gradient(<angle>deg, <pos>% #RRGGBB, ...)`, e.g. `linear-gradient(90deg, 0% #ff0000, 100% #0000ff)`"
+        ));
+    }
+    for child in crate::lang::parser::validation_children(widget) {
+        validate_gradient_picker_literals(child, states)?;
+    }
+    Ok(())
+}

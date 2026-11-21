@@ -451,6 +451,10 @@ impl Parser {
         action_lines.extend(std::mem::take(&mut self.inline_action_lines));
 
         self.validate_actions_and_assignments(&actions, &action_lines, &state_types)?;
+        // REQ-471: diagnose ambiguous static gradient initializers at check
+        // time instead of letting headless layout fail during `amec measure`.
+        super::lower::validate_gradient_picker_literals(&view, &states)
+            .map_err(|message| self.validation_error(message))?;
         self.validate_view_and_components(
             &view,
             &components,
