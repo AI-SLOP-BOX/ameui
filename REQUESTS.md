@@ -481,6 +481,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 **検証**: Linux `cargo test --lib` 722 green / `--test measurement` 54 green / `cargo check --all-targets` 0 warnings、CI green（ad2cd07、06:52:32 done）。
 
+## 2026-11-21 — REQ-406/407/411/412 完了 — レイアウト／CommandPalette 判別 pin
+
+**着地**: MaxWidth 上限拡張＋Grow 非ゼロ幅（REQ-406）、ZStack 直下条件付きモーダルの非ゼロ矩形＋描画（REQ-407）、palette の IME 許可と click ターゲット（REQ-411）、宣言 placeholder の描画反映（REQ-412）。各 pin は症状再現（MaxWidth 縮小 / open=false / focus 除去 / placeholder 無視）で FAILED を確認。
+
+**検証**: Linux `cargo test --lib` 728 green / `--test measurement` 54 green / `cargo check --all-targets` 0 warnings、CI green（2fce79d 他、全 push CHECK/EXAMPLES/PYTHON/UNIT OK）。
+
 ## 2026-11-21 — REQ-405 完了 — SplitPane が親制約高を超えないクランプ
 
 **着地**: SplitPane レイアウトスタイルの `max_size: percent(1.0)` を `LayoutTree::style_of` テストアクセサと pin で検証。クランプ除去で pin が FAILED（判別力あり）。
