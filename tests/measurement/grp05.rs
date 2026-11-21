@@ -558,3 +558,62 @@ fn command_palette_ime_preedit_composes_then_commit_reaches_query() {
     let received = queries.lock().unwrap().clone();
     assert_eq!(received.last().map(String::as_str), Some("日本"));
 }
+
+#[test]
+fn card_background_matches_declared_width_and_contains_children() {
+    // REQ-201: the "straw" bug collapsed a Card's painted background to a
+    // ~20px slit while its children flowed outside. Verify background and
+    // child bounds agree with the declared 250px frame width.
+    let source = r#"
+app CardGeom {
+  window { title: "CardGeom" size: 400, 200 min_size: 240, 160 }
+  action act;
+  view {
+    Card { VStack(spacing: 8) { Text("Child label") Button("OK", action: act) } }.frame(width: 250, height: 120)
+  }
+}
+"#;
+    let runtime = ame_ui::lang::compile("card_geom.ame", source).expect("compiles");
+    let harness = UiTestHarness::new(
+        runtime,
+        Viewport {
+            width: 400,
+            height: 200,
+        },
+    )
+    .expect("harness builds");
+    fn is_card(n: &ViewNode) -> bool {
+        matches!(n.kind, ViewKind::Card { .. })
+    }
+    fn is_child(n: &ViewNode) -> bool {
+        matches!(n.kind, ViewKind::Text(_) | ViewKind::Button { .. })
+    }
+    fn collect(node: &ViewNode, pred: fn(&ViewNode) -> bool, out: &mut Vec<ame_ui::view::ViewId>) {
+        if pred(node) {
+            out.push(node.id);
+        }
+        for c in &node.children {
+            collect(c, pred, out);
+        }
+    }
+    let mut cards = Vec::new();
+    collect(&harness.tree().root, is_card, &mut cards);
+    let [cx, cy, cw, ch] = harness.layout_bounds(cards[0]).expect("card bounds");
+    assert!(
+        (cw - 250.0).abs() < 1.0 && (ch - 120.0).abs() < 1.0,
+        "Card background must honor the declared 250x120 frame, got {cw}x{ch} (REQ-201)"
+    );
+    let mut children = Vec::new();
+    collect(&harness.tree().root, is_child, &mut children);
+    assert!(children.len() >= 2, "card has text and button children");
+    for id in children {
+        let [nx, ny, nw, nh] = harness.layout_bounds(id).expect("child bounds");
+        assert!(
+            nx >= cx - 0.5
+                && ny >= cy - 0.5
+                && nx + nw <= cx + cw + 0.5
+                && ny + nh <= cy + ch + 0.5,
+            "child must stay inside the Card background (REQ-201)"
+        );
+    }
+}
