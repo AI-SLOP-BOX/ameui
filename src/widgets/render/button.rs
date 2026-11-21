@@ -229,6 +229,15 @@ impl WidgetRenderer {
                 let has_visible_label = !label.is_empty()
                     && icon_name.as_deref() != Some(label.as_str())
                     && !rating_preview;
+                // REQ-419: ellipsize the label to the button's (possibly
+                // parent-clamped) width so it never paints over a neighbor.
+                let fitted_label = self.fit_text_with_overflow(
+                    preview_label,
+                    (bounds.size.width - 16.0).max(1.0),
+                    font_size,
+                    crate::view::TextOverflow::Ellipsis,
+                );
+                let preview_label = fitted_label.as_str();
                 let (text_width, text_height) = self.measure_text(preview_label, font_size);
                 let label_color = if *loading {
                     theme.disabled_text

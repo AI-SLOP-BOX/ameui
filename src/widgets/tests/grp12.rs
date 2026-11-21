@@ -545,3 +545,61 @@ app ChkWrap {
         harness.layout_overflows()
     );
 }
+
+#[test]
+fn req419_button_badge_respect_max_width() {
+    let source = r#"
+app BtnBadgeClip {
+  window { title: "BtnBadgeClip" size: 600, 200 min_size: 320, 160 }
+  bind txt: String = "abc"; action act;
+  view {
+    Padding(20) { HStack(spacing: 12) {
+      MaxWidth(130) { Button("とても長い日本語ボタンがはみ出るかテスト", action: act, tone: primary) }
+      MaxWidth(110) { Badge("長すぎる日本語バッジテスト") }
+      MaxWidth(160) { TextField(txt, "Input", action: act) }
+    } }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("btnbadge.ame", source).expect("compiles");
+    let harness = crate::testing::UiTestHarness::new(
+        runtime,
+        Viewport {
+            width: 600,
+            height: 200,
+        },
+    )
+    .expect("harness builds");
+    fn find(
+        node: &crate::view::ViewNode,
+        pred: impl Fn(&crate::view::ViewKind) -> bool + Copy,
+    ) -> Option<crate::view::ViewId> {
+        if pred(&node.kind) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(|c| find(c, pred))
+    }
+    let button = find(&harness.tree().root, |k| {
+        matches!(k, crate::view::ViewKind::Button { .. })
+    })
+    .expect("button exists");
+    let badge = find(&harness.tree().root, |k| {
+        matches!(k, crate::view::ViewKind::Badge { .. })
+    })
+    .expect("badge exists");
+    let [_, _, bw, _] = harness.layout_bounds(button).expect("button bounds");
+    let [_, _, dw, _] = harness.layout_bounds(badge).expect("badge bounds");
+    assert!(
+        bw <= 130.0,
+        "Button must respect MaxWidth(130), got {bw} (REQ-419)"
+    );
+    assert!(
+        dw <= 110.0,
+        "Badge must respect MaxWidth(110), got {dw} (REQ-419)"
+    );
+    assert!(
+        harness.layout_overflows().is_empty(),
+        "no overlap: {:?}",
+        harness.layout_overflows()
+    );
+}

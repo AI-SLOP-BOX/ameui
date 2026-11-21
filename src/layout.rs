@@ -191,6 +191,26 @@ impl LayoutTree {
         self.tree.set_style(node, style).map_err(Into::into)
     }
 
+    /// Caps a subtree's width at an absolute value (used by MaxWidth). Unlike
+    /// a percentage cap, an absolute length is safe even when an ancestor has
+    /// an indefinite cross-axis size (e.g. ScrollView content).
+    pub(crate) fn constrain_subtree_max_width(
+        &mut self,
+        node: NodeId,
+        width: f32,
+    ) -> Result<(), LayoutError> {
+        let mut stack = vec![node];
+        while let Some(current) = stack.pop() {
+            let mut style = self.tree.style(current).map_err(LayoutError::from)?.clone();
+            style.max_size.width = taffy::style::LengthPercentageAuto::length(width);
+            self.tree
+                .set_style(current, style)
+                .map_err(LayoutError::from)?;
+            stack.extend(self.tree.children(current).map_err(LayoutError::from)?);
+        }
+        Ok(())
+    }
+
     /// Caps an overlay's content against its full-viewport centering parent.
     /// Percentage constraints let the same retained tree adapt after resize.
     pub fn constrain_to_parent_fraction(

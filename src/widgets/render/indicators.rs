@@ -202,6 +202,14 @@ impl WidgetRenderer {
             }
             ViewKind::Badge { text, tone } => {
                 let font_size = self.theme.caption_font_size;
+                // REQ-419: ellipsize to the badge's (parent-clamped) width.
+                let fitted = self.fit_text_with_overflow(
+                    text,
+                    (bounds.size.width - 16.0).max(1.0),
+                    font_size,
+                    crate::view::TextOverflow::Ellipsis,
+                );
+                let text = fitted.as_str();
                 let (text_width, text_height) = self.measure_text(text, font_size);
                 let pill = RoundedRect::new(
                     f64::from(x),

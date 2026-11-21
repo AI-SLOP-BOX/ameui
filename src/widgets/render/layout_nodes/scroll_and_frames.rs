@@ -438,6 +438,13 @@ impl WidgetRenderer {
                     .iter()
                     .map(|child| self.create_layout_node_in_parent(layout, child, false))
                     .collect::<Result<Vec<_>, _>>()?;
+                // REQ-415/419/420: cap descendants too — fixed-width leaf
+                // controls (Checkbox/Button/Badge/Tabs) otherwise overflow the
+                // MaxWidth box. Absolute cap is safe in indefinite-width
+                // ancestors such as ScrollView content.
+                for child in &children {
+                    layout.constrain_subtree_max_width(*child, *width as f32)?;
+                }
                 let style = FlexStyle {
                     size: LayoutSize {
                         width: taffy::style::Dimension::percent(1.0),
