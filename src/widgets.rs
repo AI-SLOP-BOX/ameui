@@ -290,6 +290,11 @@ pub(crate) mod magnetic_snap;
 pub(crate) mod marquee;
 #[path = "widgets/micro_interaction.rs"]
 pub(crate) mod micro_interaction;
+// REQ-451 pure overscroll rubber-band / snap-point math; registered here so
+// ScrollView / pointer / snap_to_children wiring is the only future touch point
+// (all pending). Tests consume the pure helpers today.
+#[path = "widgets/overscroll.rs"]
+pub(crate) mod overscroll;
 #[path = "widgets/pane_ops.rs"]
 pub(crate) mod pane_ops;
 #[path = "widgets/pie_menu.rs"]
