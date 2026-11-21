@@ -326,11 +326,20 @@ impl WidgetRenderer {
                 } else {
                     format!("{value:.2}")
                 };
+                // REQ-486: when the row is clamped to a narrow panel the
+                // value segment shrinks; ellipsize the number to that segment
+                // so it never paints over the −/+ glyphs.
+                let fitted = self.fit_text_with_overflow(
+                    &formatted,
+                    value_width,
+                    theme.body_font_size * 0.9,
+                    crate::view::TextOverflow::Ellipsis,
+                );
                 let (text_width, text_height) =
-                    self.measure_text(&formatted, theme.body_font_size * 0.9);
+                    self.measure_text(&fitted, theme.body_font_size * 0.9);
                 self.draw_text(
                     scene,
-                    &formatted,
+                    &fitted,
                     value_x + (value_width - text_width) * 0.5,
                     y + (bounds.size.height - text_height) * 0.5,
                     text_width + 2.0,

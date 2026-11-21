@@ -305,6 +305,8 @@ impl WidgetRenderer {
             }
             ViewKind::Stepper { .. } => {
                 // [-] [value] [+] on one 28px row; the value segment flexes.
+                // REQ-486: in a narrow panel keep the whole row inside the
+                // parent's content width; the value segment shrinks instead.
                 self.upsert_layout_node(
                     layout,
                     node,
@@ -314,7 +316,11 @@ impl WidgetRenderer {
                             width: length(168.0),
                             height: length(28.0),
                         },
-                        flex_shrink: 0.0,
+                        max_size: LayoutSize {
+                            width: taffy::style::LengthPercentageAuto::percent(1.0),
+                            height: taffy::style::LengthPercentageAuto::auto(),
+                        },
+                        flex_shrink: 1.0,
                         ..Default::default()
                     },
                     &[],
@@ -508,6 +514,7 @@ impl WidgetRenderer {
                 label,
                 size,
                 icon_name,
+                action_value,
                 ..
             } => {
                 // These size ratios preserve the built-in scale at the default
@@ -548,7 +555,21 @@ impl WidgetRenderer {
                             width: length(width),
                             height: length(height),
                         },
-                        flex_shrink: 0.0,
+                        // REQ-489: RadioGroup lowers to tone-switched Buttons
+                        // carrying the radio id as `action_value`. Cap those
+                        // fixed-width option rows to the panel so a long label
+                        // cannot overflow; REQ-419 already ellipsizes the label
+                        // to the clamped bounds. Plain action buttons keep the
+                        // old overflow/clip behavior.
+                        max_size: LayoutSize {
+                            width: if action_value.is_some() {
+                                taffy::style::LengthPercentageAuto::percent(1.0)
+                            } else {
+                                taffy::style::LengthPercentageAuto::auto()
+                            },
+                            height: taffy::style::LengthPercentageAuto::auto(),
+                        },
+                        flex_shrink: if action_value.is_some() { 1.0 } else { 0.0 },
                         ..Default::default()
                     },
                     &[],
@@ -590,7 +611,13 @@ impl WidgetRenderer {
                             width: length(text_width + 58.0),
                             height: length(compact_control_height(font_size)),
                         },
-                        flex_shrink: 0.0,
+                        // REQ-485: match Checkbox (REQ-415) — a long label must
+                        // not push the switch past a narrow parent's bounds.
+                        max_size: LayoutSize {
+                            width: taffy::style::LengthPercentageAuto::percent(1.0),
+                            height: taffy::style::LengthPercentageAuto::auto(),
+                        },
+                        flex_shrink: 1.0,
                         ..Default::default()
                     },
                     &[],
