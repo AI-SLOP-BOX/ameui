@@ -26,6 +26,76 @@ pub struct CanvasPointerSample {
     pub tilt: Option<[f32; 2]>,
 }
 
+/// Extrapolate one predicted stylus sample from the last two coalesced samples.
+///
+/// The delta between the last two samples is treated as one sample interval,
+/// so the prediction is `last + (last - previous)`. Pressure and tilt are
+/// carried over from the last real sample: prediction never invents new sensor
+/// values. Returns `None` when fewer than two samples exist or when either
+/// source coordinate is not finite. A non-finite extrapolation is clamped to
+/// the last finite coordinate, so the overlay can never draw at infinity.
+pub fn predict_next_stylus_point(samples: &[CanvasPointerSample]) -> Option<CanvasPointerSample> {
+    if samples.len() < 2 {
+        return None;
+    }
+    let previous = samples[samples.len() - 2];
+    let last = samples[samples.len() - 1];
+    if !previous.x.is_finite()
+        || !previous.y.is_finite()
+        || !last.x.is_finite()
+        || !last.y.is_finite()
+    {
+        return None;
+    }
+    let mut predicted = last;
+    let x = last.x + (last.x - previous.x);
+    let y = last.y + (last.y - previous.y);
+    if x.is_finite() {
+        predicted.x = x;
+    }
+    if y.is_finite() {
+        predicted.y = y;
+    }
+    Some(predicted)
+}
+
+/// Tracks how many coalesced samples have already been committed to the
+/// canonical Canvas scene, so a wet-ink overlay can suppress points that the
+/// committed scene now draws. The cursor only moves forward; callers start a
+/// new stroke with `reset` so a fresh sample sequence is not mistaken for a
+/// prefix of the previous one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StylusHandoffCursor {
+    committed_samples: usize,
+}
+
+impl StylusHandoffCursor {
+    /// Number of coalesced samples already handed off to the committed scene.
+    pub fn committed_samples(&self) -> usize {
+        self.committed_samples
+    }
+
+    /// Return the suffix of `samples` not yet committed, advancing the cursor.
+    /// A repeated or shortened prefix yields an empty slice, so a point is
+    /// never committed twice during handoff.
+    pub fn take_uncommitted<'a>(
+        &mut self,
+        samples: &'a [CanvasPointerSample],
+    ) -> &'a [CanvasPointerSample] {
+        if samples.len() <= self.committed_samples {
+            return &[];
+        }
+        let start = self.committed_samples;
+        self.committed_samples = samples.len();
+        &samples[start..]
+    }
+
+    /// Begin a new stroke, clearing the committed count.
+    pub fn reset(&mut self) {
+        self.committed_samples = 0;
+    }
+}
+
 /// Pointer input delivered in logical coordinates relative to a Canvas slot.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CanvasPointerEvent {
@@ -354,5 +424,69 @@ impl CacheMetrics {
         self.text_bytes
             .saturating_add(self.image_bytes)
             .saturating_add(self.asset_bytes)
+    }
+}
+
+#[cfg(test)]
+mod stylus_wet_ink_tests {
+    use super::{CanvasPointerSample, StylusHandoffCursor, predict_next_stylus_point};
+
+    fn sample(x: f64, y: f64) -> CanvasPointerSample {
+        CanvasPointerSample {
+            x,
+            y,
+            pressure: Some(0.5),
+            tilt: None,
+        }
+    }
+
+    #[test]
+    fn predicted_stylus_samples_extend_past_last_coalesced_sample() {
+        let samples = [sample(10.0, 20.0), sample(14.0, 26.0), sample(18.0, 32.0)];
+        let predicted = predict_next_stylus_point(&samples).expect("three samples predict a point");
+
+        // Movement direction is (+4, +6) per sample; the prediction advances
+        // one more interval past the last real sample along that direction.
+        assert!(predicted.x > 18.0, "x must extend past the last sample");
+        assert!(predicted.y > 32.0, "y must extend past the last sample");
+        assert_eq!(predicted.x, 22.0);
+        assert_eq!(predicted.y, 38.0);
+        assert!(predicted.x.is_finite() && predicted.y.is_finite());
+        assert_eq!(predicted.pressure, samples[2].pressure);
+
+        // A non-finite extrapolation is clamped back to the last real point.
+        let huge = [sample(0.0, 0.0), sample(f64::MAX, f64::MAX)];
+        let clamped = predict_next_stylus_point(&huge).expect("finite sources predict");
+        assert_eq!(clamped.x, f64::MAX);
+        assert_eq!(clamped.y, f64::MAX);
+
+        // Fewer than two samples cannot establish an interval.
+        assert_eq!(predict_next_stylus_point(&samples[..1]), None);
+    }
+
+    #[test]
+    fn stylus_handoff_cursor_suppresses_duplicate_commits() {
+        let mut cursor = StylusHandoffCursor::default();
+        let first = [sample(0.0, 0.0), sample(1.0, 1.0)];
+
+        let uncommitted = cursor.take_uncommitted(&first);
+        assert_eq!(uncommitted.len(), 2);
+        assert_eq!(cursor.committed_samples(), 2);
+
+        // Replaying the same prefix commits nothing a second time.
+        assert!(cursor.take_uncommitted(&first).is_empty());
+
+        // Only the genuinely new sample is handed off on the next batch.
+        let second = [sample(0.0, 0.0), sample(1.0, 1.0), sample(2.0, 2.0)];
+        let uncommitted = cursor.take_uncommitted(&second);
+        assert_eq!(uncommitted.len(), 1);
+        assert_eq!(uncommitted[0].x, 2.0);
+        assert_eq!(cursor.committed_samples(), 3);
+
+        // A shortened replay also yields nothing; a new stroke resets.
+        assert!(cursor.take_uncommitted(&first).is_empty());
+        cursor.reset();
+        assert_eq!(cursor.committed_samples(), 0);
+        assert_eq!(cursor.take_uncommitted(&first).len(), 2);
     }
 }
