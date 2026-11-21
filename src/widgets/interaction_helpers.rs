@@ -279,6 +279,27 @@ pub(crate) fn palette_preview_text(
         .map(|hint| hint.trim().to_owned())
         .filter(|hint| !hint.is_empty() && !palette_hint_is_key_badge(hint))
 }
+/// Clamps a color-picker SV cursor center so its circular handle (radius
+/// `radius`) stays fully inside the saturation/value field. Without this a
+/// fully saturated/bright color (e.g. `#ff8a2a`) places the handle exactly on
+/// the top/right edge, letting half of it spill outside (REQ-417).
+pub(crate) fn clamp_picker_cursor_position(
+    raw_x: f32,
+    raw_y: f32,
+    area_x: f32,
+    area_y: f32,
+    area_width: f32,
+    area_height: f32,
+    radius: f32,
+) -> (f32, f32) {
+    let half_w = radius.min(area_width * 0.5);
+    let half_h = radius.min(area_height * 0.5);
+    (
+        raw_x.clamp(area_x + half_w, area_x + area_width - half_w),
+        raw_y.clamp(area_y + half_h, area_y + area_height - half_h),
+    )
+}
+
 /// The number of recently activated command ids a palette remembers.
 pub(crate) const PALETTE_RECENT_LIMIT: usize = 32;
 

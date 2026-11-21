@@ -699,3 +699,23 @@ fn command_palette_key_badge_hint_is_not_duplicated_in_footer() {
         "descriptive hints still use the footer preview"
     );
 }
+
+#[test]
+fn color_picker_sv_handle_stays_inside_field() {
+    use crate::widgets::clamp_picker_cursor_position;
+    // Field at (10, 20), 100x60, handle radius 5.
+    let (x, y) = clamp_picker_cursor_position(10.0, 20.0, 10.0, 20.0, 100.0, 60.0, 5.0);
+    assert!(
+        x >= 15.0 && y >= 25.0,
+        "handle center must inset by its radius at the top-left edge: ({x},{y}) (REQ-417)"
+    );
+    // Fully saturated / bright color sits on the top-right corner (#ff8a2a).
+    let (x, y) = clamp_picker_cursor_position(110.0, 20.0, 10.0, 20.0, 100.0, 60.0, 5.0);
+    assert!(
+        x <= 105.0 && y >= 25.0,
+        "top-right handle must stay inside the field: ({x},{y}) (REQ-417)"
+    );
+    // A mid-field color is unchanged.
+    let (x, y) = clamp_picker_cursor_position(60.0, 50.0, 10.0, 20.0, 100.0, 60.0, 5.0);
+    assert_eq!((x, y), (60.0, 50.0));
+}

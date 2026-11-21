@@ -593,11 +593,23 @@ impl WidgetRenderer {
                     None,
                     &field,
                 );
-                // SV cursor.
-                let cursor_x = area_x + saturation * area_width;
-                let cursor_y = area_y + (1.0 - value_channel) * area_height;
-                let cursor =
-                    vello::kurbo::Circle::new((f64::from(cursor_x), f64::from(cursor_y)), 5.0);
+                // SV cursor. Clamp the center by its radius so the white
+                // handle never spills past the field's top/right edges for
+                // highly saturated/bright colors (REQ-417).
+                let cursor_radius = 5.0_f32;
+                let (cursor_x, cursor_y) = crate::widgets::clamp_picker_cursor_position(
+                    area_x + saturation * area_width,
+                    area_y + (1.0 - value_channel) * area_height,
+                    area_x,
+                    area_y,
+                    area_width,
+                    area_height,
+                    cursor_radius,
+                );
+                let cursor = vello::kurbo::Circle::new(
+                    (f64::from(cursor_x), f64::from(cursor_y)),
+                    f64::from(cursor_radius),
+                );
                 scene.stroke(
                     &vello::kurbo::Stroke::new(if self.high_contrast { 3.5 } else { 2.0 }),
                     Affine::IDENTITY,
