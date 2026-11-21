@@ -388,3 +388,64 @@ app Req475Probe {
         "secure: true must enable the built-in show/hide control"
     );
 }
+
+#[test]
+fn req476_radio_group_lowers_to_tone_switched_buttons() {
+    let source = r#"
+app RadioProbe {
+  window { title: "R" size: 400, 300 min_size: 300, 200 }
+  bind choice: String = "b";
+  action picked;
+  view {
+    RadioGroup(choice, action: picked) {
+      Radio("a", "Alpha")
+      Radio("b", "Beta")
+      Radio("c", "Gamma")
+    }
+  }
+}
+"#;
+    let runtime = compile("radio_probe.ame", source).expect("compiles");
+    let tree = runtime.view_tree().expect("lowers to view tree");
+
+    #[derive(Debug)]
+    struct RadioButton {
+        label: String,
+        action_value: Option<String>,
+        primary: bool,
+    }
+    fn collect_radio_buttons(node: &crate::view::ViewNode, out: &mut Vec<RadioButton>) {
+        if let ViewKind::Button {
+            label,
+            tone,
+            action_value,
+            ..
+        } = &node.kind
+        {
+            out.push(RadioButton {
+                label: label.clone(),
+                action_value: action_value.clone(),
+                primary: *tone == crate::view::ButtonTone::Primary,
+            });
+        }
+        for child in &node.children {
+            collect_radio_buttons(child, out);
+        }
+    }
+    let mut buttons = Vec::new();
+    collect_radio_buttons(&tree.root, &mut buttons);
+
+    assert_eq!(buttons.len(), 3, "one button per Radio");
+    assert_eq!(buttons[0].label, "Alpha");
+    assert_eq!(buttons[1].label, "Beta");
+    assert_eq!(buttons[2].label, "Gamma");
+    assert_eq!(buttons[0].action_value.as_deref(), Some("a"));
+    assert_eq!(buttons[1].action_value.as_deref(), Some("b"));
+    assert_eq!(buttons[2].action_value.as_deref(), Some("c"));
+    assert_eq!(
+        buttons.iter().filter(|button| button.primary).count(),
+        1,
+        "exactly one primary tone marks the selected radio"
+    );
+    assert!(buttons[1].primary, "the bound radio id is the selected one");
+}

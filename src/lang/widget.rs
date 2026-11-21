@@ -500,6 +500,12 @@ pub(crate) enum Widget {
         icon_name: Option<String>,
         content: Option<Box<Widget>>,
     },
+    /// REQ-476: exclusive-selection group lowered to primary/secondary buttons.
+    RadioGroup {
+        binding: String,
+        action: String,
+        options: Vec<(String, String)>,
+    },
     TextField {
         binding: String,
         placeholder: String,

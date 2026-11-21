@@ -256,6 +256,31 @@ pub(super) fn lower_inputs(
             };
             View::Switch(SwitchView::new(render_template(label, states)?, *value).action_id(action))
         }
+        Widget::RadioGroup {
+            binding,
+            action,
+            options,
+        } => {
+            let selected = states
+                .get(binding)
+                .ok_or_else(|| format!("unknown binding `{binding}`"))?;
+            let Value::String(selected) = selected else {
+                return Err(format!("RadioGroup binding `{binding}` must be String"));
+            };
+            let mut buttons = Vec::with_capacity(options.len());
+            for (id, label) in options {
+                let is_selected = id == selected;
+                let button = ButtonView::new(render_template(label, states)?)
+                    .action_id(action)
+                    .action_value(id);
+                buttons.push(View::Button(if is_selected {
+                    button.primary()
+                } else {
+                    button.secondary()
+                }));
+            }
+            View::VStack(buttons)
+        }
         Widget::Rating {
             binding,
             max,

@@ -202,6 +202,39 @@ pub(super) fn validate_inputs(
                 register_host_action_type(action, AmeType::Bool, "Switch", host_action_types)?;
             }
         }
+        Widget::RadioGroup {
+            binding,
+            action,
+            options,
+        } => {
+            validate_control_value_path(
+                binding,
+                AmeType::String,
+                "RadioGroup",
+                state_types,
+                bindings,
+            )?;
+            if options.is_empty() {
+                return Err("RadioGroup requires at least one Radio".to_owned());
+            }
+            let mut seen = HashSet::new();
+            for (id, label) in options {
+                if id.is_empty() || !seen.insert(id.as_str()) {
+                    return Err(format!(
+                        "RadioGroup has an empty or repeated radio id `{id}`"
+                    ));
+                }
+                validate_template(label, state_types)?;
+            }
+            if !is_implicit_binding_action(action)
+                && !host_actions.contains(action)
+                && !actions.contains_key(action)
+            {
+                return Err(format!(
+                    "RadioGroup requires a declared host action `{action}`"
+                ));
+            }
+        }
         Widget::Rating {
             binding,
             max,

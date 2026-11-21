@@ -742,6 +742,47 @@ impl Parser {
                     action,
                 })
             }
+            "RadioGroup" => {
+                // REQ-476: exclusive selection driven by a String binding holding
+                // the selected radio id. `Radio("id", "Label")` children are
+                // lowered to primary/secondary buttons carrying the group action.
+                self.expect_symbol('(')?;
+                let binding = self.take_control_binding("String selection binding")?;
+                let action = self.take_control_action(&binding, "radio group change action")?;
+                self.expect_symbol(')')?;
+                self.expect_symbol('{')?;
+                let mut options: Vec<(String, String)> = Vec::new();
+                while !self.at_symbol('}') {
+                    self.expect_keyword("Radio")?;
+                    self.expect_symbol('(')?;
+                    let id = self.take_string("radio id")?;
+                    self.expect_symbol(',')?;
+                    let label = self.take_string("radio label")?;
+                    self.expect_symbol(')')?;
+                    if id.is_empty() {
+                        return Err(self.error_here("Radio id must not be empty"));
+                    }
+                    if options.iter().any(|(existing, _)| existing == &id) {
+                        return Err(self.error_here(format!("Radio id `{id}` is repeated")));
+                    }
+                    options.push((id, label));
+                    if self.at_symbol(';') {
+                        self.advance();
+                    }
+                }
+                self.expect_symbol('}')?;
+                if options.is_empty() {
+                    return Err(self.error_here("RadioGroup requires at least one Radio"));
+                }
+                if options.len() > 256 {
+                    return Err(self.error_here("RadioGroup supports at most 256 radios"));
+                }
+                Ok(Widget::RadioGroup {
+                    binding,
+                    action,
+                    options,
+                })
+            }
             "Rating" => {
                 self.expect_symbol('(')?;
                 let binding = self.take_control_binding("Int rating binding")?;
