@@ -289,3 +289,70 @@ fn split_pane_layout_clamps_to_parent_size() {
         "SplitPane height must clamp to parent (REQ-405)"
     );
 }
+
+#[test]
+fn req407_zstack_conditional_modal_layouts_and_draws() {
+    let source = r##"
+app Req407 {
+  window { title: "Req407" size: 800, 600 min_size: 400, 300 }
+  bind open: Bool = true;
+  view {
+ZStack {
+  Text("Background")
+  If(open) {
+    ZStack {
+      Surface(background: "#06090f") { Spacer }
+      Center { Card { Text("Modal") } }
+    }
+  }
+}
+  }
+}
+"##;
+    let runtime = crate::lang::compile("req407.ame", source).expect("compiles");
+    let harness = crate::testing::UiTestHarness::new(
+        runtime,
+        Viewport {
+            width: 800,
+            height: 600,
+        },
+    )
+    .expect("harness builds");
+    fn find_text(node: &crate::view::ViewNode, text: &str) -> Option<crate::view::ViewId> {
+        if let crate::view::ViewKind::Text(value) = &node.kind {
+            if value == text {
+                return Some(node.id);
+            }
+        }
+        node.children.iter().find_map(|c| find_text(c, text))
+    }
+    fn find_scrim(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if let crate::view::ViewKind::CardStyled {
+            background_color: Some(color),
+            ..
+        } = &node.kind
+        {
+            if color == "#06090f" {
+                return Some(node.id);
+            }
+        }
+        node.children.iter().find_map(find_scrim)
+    }
+    let scrim = find_scrim(&harness.tree().root).expect("scrim node exists");
+    let modal = find_text(&harness.tree().root, "Modal").expect("modal node exists");
+    for (name, id) in [("scrim", scrim), ("modal", modal)] {
+        let [x, y, w, h] = harness.layout_bounds(id).unwrap_or_default();
+        assert!(
+            w > 0.0 && h > 0.0,
+            "{name} must have non-zero layout bounds: {x},{y},{w},{h} (REQ-407)"
+        );
+    }
+    // The modal text must actually be painted (not merely laid out).
+    let mut harness = harness;
+    let image = harness.capture_snapshot().expect("snapshot captures");
+    let painted = image.pixels().filter(|p| p.0[3] > 0).count();
+    assert!(
+        painted > 1000,
+        "modal+scrim must paint pixels, got {painted} (REQ-407)"
+    );
+}
