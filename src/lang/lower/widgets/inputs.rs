@@ -289,17 +289,18 @@ pub(super) fn lower_inputs(
             let Value::String(selected) = selected else {
                 return Err(format!("RadioGroup binding `{binding}` must be String"));
             };
+            let group = format!("radio:{}", binding);
             let mut buttons = Vec::with_capacity(options.len());
             for (id, label) in options {
                 let is_selected = id == selected;
                 let button = ButtonView::new(render_template(label, states)?)
                     .action_id(action)
-                    .action_value(id);
-                buttons.push(View::Button(if is_selected {
-                    button.primary()
-                } else {
-                    button.secondary()
-                }));
+                    .action_value(id)
+                    // REQ-476: make each radio a keyboard-navigable, exclusive
+                    // selection target; arrow keys move within the group and
+                    // the action carries the newly selected id.
+                    .selectable(group.clone(), id, is_selected);
+                buttons.push(View::Button(button));
             }
             View::VStack(buttons)
         }

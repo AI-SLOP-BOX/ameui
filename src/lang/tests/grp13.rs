@@ -412,20 +412,23 @@ app RadioProbe {
     struct RadioButton {
         label: String,
         action_value: Option<String>,
-        primary: bool,
+        selected: bool,
+        group: Option<String>,
     }
     fn collect_radio_buttons(node: &crate::view::ViewNode, out: &mut Vec<RadioButton>) {
         if let ViewKind::Button {
             label,
-            tone,
             action_value,
+            selection_group,
+            selected,
             ..
         } = &node.kind
         {
             out.push(RadioButton {
                 label: label.clone(),
                 action_value: action_value.clone(),
-                primary: *tone == crate::view::ButtonTone::Primary,
+                selected: *selected,
+                group: selection_group.clone(),
             });
         }
         for child in &node.children {
@@ -443,11 +446,20 @@ app RadioProbe {
     assert_eq!(buttons[1].action_value.as_deref(), Some("b"));
     assert_eq!(buttons[2].action_value.as_deref(), Some("c"));
     assert_eq!(
-        buttons.iter().filter(|button| button.primary).count(),
+        buttons.iter().filter(|button| button.selected).count(),
         1,
-        "exactly one primary tone marks the selected radio"
+        "exactly one radio is selected (REQ-476)"
     );
-    assert!(buttons[1].primary, "the bound radio id is the selected one");
+    assert!(
+        buttons[1].selected,
+        "the bound radio id is the selected one"
+    );
+    assert!(
+        buttons
+            .iter()
+            .all(|b| b.group.as_deref() == Some("radio:choice")),
+        "all radios share one selection group for exclusive/arrow-key navigation"
+    );
 }
 
 /// REQ-488 pin: `read_only: true` on TextField/TextArea must compile, reach the
