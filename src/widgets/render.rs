@@ -133,6 +133,11 @@ pub(super) mod remeasure;
 #[path = "render/text.rs"]
 pub(crate) mod text;
 
+// Pure (token, ordinal) matcher for REQ-360 reflow; paint interpolation is
+// not wired up yet, so the module currently serves the algorithm + its pins.
+#[path = "text_reflow.rs"]
+pub(crate) mod text_reflow;
+
 #[path = "render/table.rs"]
 pub(crate) mod table;
 pub(crate) use table::{collect_table_focus_paths, paint_table_cell_focus_ring};
