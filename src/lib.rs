@@ -49,6 +49,9 @@ pub mod theme;
 // Crate-private atomic file replacement shared by state persistence.
 pub(crate) mod atomic_file;
 pub mod undo;
+// REQ-462 drag/scrub undo coalescing policy slice; registered here so only
+// lib.rs needs touching for module wiring (undo-runtime/Slider wiring pending).
+pub(crate) mod undo_coalesce;
 pub mod view;
 pub mod widgets;
 
