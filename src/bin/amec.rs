@@ -2,6 +2,8 @@
 
 use std::{env, fs, path::PathBuf, process::ExitCode};
 
+#[path = "amec/bundle.rs"]
+mod bundle;
 #[path = "amec/measure.rs"]
 mod measure;
 #[path = "amec/svg.rs"]
@@ -59,6 +61,31 @@ fn run() -> Result<(), String> {
             HOST_PROTOCOL_VERSION,
         );
         return Ok(());
+    }
+    if command == "bundle" {
+        // `amec bundle <app.ame> --out <dir>`: minimal distribution slice
+        // (REQ-223). Place next to `build`: both validate via compile_file and
+        // write artifacts to disk.
+        let mut source_path: Option<String> = None;
+        let mut out_dir: Option<String> = None;
+        let remaining: Vec<String> = args.collect();
+        let mut iter = remaining.into_iter();
+        while let Some(item) = iter.next() {
+            match item.as_str() {
+                "--out" => out_dir = iter.next(),
+                other if other.ends_with(".ame") && source_path.is_none() => {
+                    source_path = Some(other.to_owned())
+                }
+                other => return Err(format!("unexpected bundle argument `{other}`")),
+            }
+        }
+        let Some(source_path) = source_path else {
+            return Err(usage());
+        };
+        let Some(out_dir) = out_dir else {
+            return Err("bundle requires --out DIR".to_owned());
+        };
+        return bundle::run(&source_path, &out_dir);
     }
     if command == "build" {
         // `amec build --target rust`: static-only AOT slice (REQ-204).
@@ -496,7 +523,7 @@ fn valid_project_name(name: &str) -> bool {
 fn usage() -> String {
     "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame\n  amec tree FILE.ame [--action NAME ...]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python
   amec build FILE.ame --target rust [-o OUT.rs] [--emit-app DIR]  (static view tree transpile; unsupported widgets error out; --emit-app DIR writes a full Cargo.toml + src/main.rs scaffold)
-  amec build FILE.ame --target bytecode -o OUT.amec  (static view tree + window/theme blob; format version 1; see docs/req-204-aot.md)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
+  amec build FILE.ame --target bytecode -o OUT.amec  (static view tree + window/theme blob; format version 1; see docs/req-204-aot.md)\n  amec bundle FILE.ame --out DIR  (minimal deterministic distribution bundle: app.ame + manifest.json + README.txt)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
         .to_owned()
 }
 

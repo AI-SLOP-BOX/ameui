@@ -273,3 +273,69 @@ fn amec_check_accepts_new_dsl_slices() {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn amec_bundle_writes_manifest_and_source() {
+    // REQ-223: `amec bundle` validates the source and emits a deterministic
+    // distribution directory: the source (app.ame), a manifest naming the app
+    // and its imported modules, and a one-line README.
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("amec-bundle-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("bundle_sub.ame"),
+        "component BundleLabel() { Text(\"Sub\") }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("bundle_main.ame"),
+        "import \"bundle_sub.ame\";\napp Req223 {\n  window { title: \"Bundled App\" size: 400, 200 min_size: 240, 160 }\n  view { BundleLabel() }\n}\n",
+    )
+    .unwrap();
+
+    let out = dir.join("out");
+    let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(&dir)
+        .args(["bundle", "bundle_main.ame", "--out", "out"])
+        .output()
+        .expect("amec bundle runs");
+    assert!(
+        output.status.success(),
+        "amec bundle: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let app = std::fs::read_to_string(out.join("app.ame")).expect("app.ame written");
+    assert!(app.contains("app Req223"), "source copied verbatim: {app}");
+    assert!(
+        app.contains("import \"bundle_sub.ame\""),
+        "import preserved: {app}"
+    );
+
+    let manifest = std::fs::read_to_string(out.join("manifest.json")).expect("manifest written");
+    assert!(
+        manifest.contains("Req223"),
+        "manifest names app: {manifest}"
+    );
+    assert!(
+        manifest.contains("bundle_sub.ame"),
+        "manifest names imported module: {manifest}"
+    );
+    for field in ["app_name", "window_title", "target_platform", "imports"] {
+        assert!(
+            manifest.contains(field),
+            "manifest has `{field}`: {manifest}"
+        );
+    }
+
+    let readme = std::fs::read_to_string(out.join("README.txt")).expect("README written");
+    assert!(
+        readme.contains("amec run app.ame"),
+        "README run line: {readme}"
+    );
+
+    std::fs::remove_dir_all(dir).unwrap();
+}
