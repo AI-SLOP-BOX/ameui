@@ -508,6 +508,7 @@ pub(crate) enum Widget {
         invalid: Option<Expr>,
         password: Option<Expr>,
         allow_reveal: Option<Expr>,
+        secure: Option<bool>,
         debounce_ms: Option<u32>,
     },
     FormField {
@@ -646,9 +647,7 @@ pub(crate) enum Widget {
         bind: Option<String>,
         child: Box<Widget>,
     },
-    /// A container that claims pinch/pan gestures over its bounds and feeds
-    /// their deltas directly into declared `.ame` Float bindings — no host
-    /// Rust needed for canvas-free zoom/pan surfaces (REQ-397).
+    /// Claims pinch/pan gestures and feeds deltas into `.ame` Float bindings (REQ-397).
     GestureSurface {
         pinch: Option<String>,
         pan_x: Option<String>,

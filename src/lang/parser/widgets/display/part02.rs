@@ -546,6 +546,7 @@ impl Parser {
                     invalid,
                     password,
                     allow_reveal,
+                    secure: None,
                     debounce_ms,
                 })
             }

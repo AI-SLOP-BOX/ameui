@@ -73,6 +73,7 @@ pub(super) fn lower_inputs(
             invalid,
             password,
             allow_reveal,
+            secure,
             debounce_ms,
         } => {
             let value = states
@@ -102,6 +103,11 @@ pub(super) fn lower_inputs(
                 },
                 None => false,
             };
+            // REQ-475: `secure: true` is shorthand for a masked field with the
+            // built-in show/hide control; the bound String stays plaintext.
+            let secure = secure.unwrap_or(false);
+            let password = secure || password;
+            let allow_reveal = secure || allow_reveal;
             if allow_reveal && !password {
                 return Err("TextField allow_reveal requires password: true".to_owned());
             }

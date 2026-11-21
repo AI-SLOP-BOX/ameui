@@ -88,6 +88,7 @@ pub(super) fn validate_inputs(
             placeholder,
             password: _,
             allow_reveal: _,
+            secure: _,
             debounce_ms: _,
         } => {
             validate_template(placeholder, state_types)?;

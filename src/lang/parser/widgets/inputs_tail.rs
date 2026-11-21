@@ -11,6 +11,82 @@ impl Parser {
     ) -> Result<Option<Widget>, Diagnostic> {
         let _ = (line, column, token);
         let widget = match kind {
+            "TextField" => {
+                self.expect_symbol('(')?;
+                let binding = self.take_control_binding("String binding or row field")?;
+                self.expect_symbol(',')?;
+                let placeholder = self.take_string("text field placeholder")?;
+                let mut action = None;
+                let mut submit_action = None;
+                let mut invalid = None;
+                let mut password = None;
+                let mut allow_reveal = None;
+                let mut secure = None;
+                let mut debounce_ms = None;
+                while self.at_symbol(',') {
+                    self.advance();
+                    let option = self.take_ident("TextField option")?;
+                    self.expect_symbol(':')?;
+                    match option.as_str() {
+                        "action" if action.is_none() => {
+                            let name = self.take_ident("text change action")?;
+                            if name.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
+                                return Err(self.error_here("action IDs with the `__ame_binding_update_` prefix are reserved"));
+                            }
+                            action = Some(name);
+                        }
+                        "invalid" if invalid.is_none() => invalid = Some(self.parse_expression()?),
+                        "password" if password.is_none() => {
+                            password = Some(self.parse_expression()?)
+                        }
+                        "allow_reveal" if allow_reveal.is_none() => {
+                            allow_reveal = Some(self.parse_expression()?)
+                        }
+                        "secure" if secure.is_none() => {
+                            secure = Some(self.take_bool("TextField secure")?)
+                        }
+                        "submit_action" if submit_action.is_none() => {
+                            submit_action = Some(self.take_ident("text submit action")?);
+                        }
+                        "debounce_ms" if debounce_ms.is_none() => {
+                            let ms = self.take_u32("debounce ms (0-5000)")?;
+                            if ms > 5000 {
+                                return Err(self.error_here(format!(
+                                    "debounce_ms must be at most 5000, got `{ms}`"
+                                )));
+                            }
+                            debounce_ms = Some(ms);
+                        }
+                        "action" | "invalid" | "submit_action" | "password" | "allow_reveal"
+                        | "secure" | "debounce_ms" => {
+                            return Err(
+                                self.error_here(format!("TextField option `{option}` is repeated"))
+                            );
+                        }
+                        _ => {
+                            return Err(
+                                self.error_here(format!("unknown TextField option `{option}`"))
+                            );
+                        }
+                    }
+                }
+                let action = match action {
+                    Some(action) => action,
+                    None => self.take_control_action(&binding, "text change action")?,
+                };
+                self.expect_symbol(')')?;
+                Ok(Widget::TextField {
+                    binding,
+                    placeholder,
+                    action,
+                    submit_action,
+                    invalid,
+                    password,
+                    allow_reveal,
+                    secure,
+                    debounce_ms,
+                })
+            }
             "DragValue" => {
                 self.expect_symbol('(')?;
                 let binding = self.take_path("Float binding")?;

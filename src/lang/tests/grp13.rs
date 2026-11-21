@@ -348,3 +348,43 @@ app SplitRatioClampProbe {
         assert_eq!(runtime.state("r"), Some(&Value::Float(value)));
     }
 }
+
+#[test]
+fn text_field_secure_option_lowers_to_password_with_reveal() {
+    // REQ-475: `secure: true` is DSL sugar for a masked TextField whose
+    // built-in reveal control is enabled. The binding itself stays plaintext.
+    let source = r#"
+app Req475Probe {
+  window { title: "P" size: 400, 240 min_size: 240, 140 }
+  bind pw: String = "s3cret";
+  view {
+    TextField(pw, "Password", secure: true)
+  }
+}
+"#;
+    let runtime = compile("req475_secure_probe.ame", source).expect("compiles");
+    assert_eq!(
+        runtime.state("pw"),
+        Some(&Value::String("s3cret".to_owned()))
+    );
+    let tree = runtime.view_tree().expect("view tree builds");
+
+    fn find_text_field(node: &crate::view::ViewNode) -> Option<(bool, bool)> {
+        if let ViewKind::TextField {
+            password,
+            allow_reveal,
+            ..
+        } = node.kind
+        {
+            return Some((password, allow_reveal));
+        }
+        node.children.iter().find_map(find_text_field)
+    }
+
+    let (password, allow_reveal) = find_text_field(&tree.root).expect("TextField in view tree");
+    assert!(password, "secure: true must mask rendered text");
+    assert!(
+        allow_reveal,
+        "secure: true must enable the built-in show/hide control"
+    );
+}
