@@ -558,6 +558,7 @@ impl Parser {
             theme,
             font_profile,
             theme_mode,
+            system_dark: None,
             states,
             state_types,
             bindings,

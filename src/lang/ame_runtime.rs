@@ -12,6 +12,9 @@ pub struct AmeRuntime {
     // Retain the selected preset separately because the C ABI reports light/dark
     // mode even when this runtime also carries per-app token overrides.
     pub(crate) theme_mode: ThemeMode,
+    /// System theme override received via `AmeEvent::SystemThemeChanged`.
+    /// `None` until the host reports a system theme (REQ-421).
+    pub(crate) system_dark: Option<bool>,
     pub(crate) states: HashMap<String, Value>,
     pub(crate) state_types: HashMap<String, AmeType>,
     pub(crate) bindings: HashSet<String>,

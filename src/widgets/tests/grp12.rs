@@ -668,3 +668,45 @@ app TabsOverlap {
         );
     }
 }
+
+#[test]
+fn req421_system_theme_event_switches_default_app_palette() {
+    let source = r#"
+app ThemeFollow {
+  window { title: "ThemeFollow" size: 400, 200 min_size: 240, 160 }
+  view { Padding(20) { Card { Padding(12) { Text("System Theme Test") } } } }
+}
+"#;
+    let runtime = crate::lang::compile("themefollow.ame", source).expect("compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        Viewport {
+            width: 400,
+            height: 200,
+        },
+    )
+    .expect("harness builds");
+    let light_bg = harness.visible_theme().background.to_rgba8();
+
+    crate::app::App::on_event(
+        harness.app_mut(),
+        &crate::event::AmeEvent::SystemThemeChanged { dark: true },
+    );
+    harness.refresh().expect("rebuild after theme change");
+    let dark_bg = harness.visible_theme().background.to_rgba8();
+    assert_ne!(
+        light_bg, dark_bg,
+        "--system-theme dark must change the background (REQ-421)"
+    );
+
+    crate::app::App::on_event(
+        harness.app_mut(),
+        &crate::event::AmeEvent::SystemThemeChanged { dark: false },
+    );
+    harness.refresh().expect("rebuild after theme change");
+    let back_to_light = harness.visible_theme().background.to_rgba8();
+    assert_eq!(
+        back_to_light, light_bg,
+        "--system-theme light restores the light palette"
+    );
+}

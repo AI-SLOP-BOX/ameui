@@ -34,6 +34,14 @@ impl crate::app::App for AmeRuntime {
     }
 
     fn theme(&self) -> crate::theme::Theme {
+        // REQ-421: apps without an explicit dark theme follow the host system
+        // theme. Return the dark palette once a SystemThemeChanged(dark) event
+        // has been received.
+        if self.system_dark == Some(true)
+            && matches!(self.theme_mode, crate::lang::ThemeMode::Light)
+        {
+            return crate::theme::Theme::dark();
+        }
         self.theme
     }
 
@@ -165,6 +173,10 @@ impl crate::app::App for AmeRuntime {
     }
 
     fn on_event(&mut self, event: &crate::event::AmeEvent) {
+        if let crate::event::AmeEvent::SystemThemeChanged { dark } = event {
+            self.system_dark = Some(*dark);
+            return;
+        }
         if let crate::event::AmeEvent::NotificationRetry { action_id }
         | crate::event::AmeEvent::NotificationCancel { action_id } = event
         {
