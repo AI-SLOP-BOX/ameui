@@ -757,6 +757,10 @@ fn japanese_kinsoku_glues_prohibited_line_starts() {
             "{c} must be glued to its predecessor (REQ-416)"
         );
     }
+    // An already-glued char is not double-inserted.
+    let glued = "\u{2060}、";
+    let bound = kinsoku_bind(glued);
+    assert_eq!(bound.as_ref().matches('\u{2060}').count(), 1);
     // Text without prohibited chars is left untouched (borrowed, no copy).
     let plain = "日本語の折り返しテスト";
     assert!(matches!(kinsoku_bind(plain), Cow::Borrowed(_)));

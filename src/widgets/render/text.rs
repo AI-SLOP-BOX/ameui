@@ -24,11 +24,13 @@ pub(crate) fn kinsoku_bind(text: &str) -> Cow<'_, str> {
     }
     const WORD_JOINER: char = '\u{2060}';
     let mut out = String::with_capacity(text.len() + 8);
+    let mut previous = None;
     for c in text.chars() {
-        if KINSOKU_NO_LINE_START.contains(c) {
+        if KINSOKU_NO_LINE_START.contains(c) && previous != Some(WORD_JOINER) {
             out.push(WORD_JOINER);
         }
         out.push(c);
+        previous = Some(c);
     }
     Cow::Owned(out)
 }
