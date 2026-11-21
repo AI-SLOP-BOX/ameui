@@ -162,3 +162,41 @@ fn amec_measure_system_theme_changes_snapshot() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn amec_build_target_rust_emits_static_view_slice() {
+    // REQ-204 phase: `amec build --target rust` emits a static-view Rust
+    // slice that contains the app's declared view structure.
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("amec-aot-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let app = dir.join("aot.ame");
+    std::fs::write(
+        &app,
+        "app AotProbe { window { title: \"AOT\" size: 400, 200 min_size: 240, 160 } view { VStack(spacing: 8) { Text(\"hello\") Text(\"world\") } } }\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(&dir)
+        .args(["build", "--target", "rust", "aot.ame"])
+        .output()
+        .expect("amec build runs");
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    assert!(
+        output.status.success(),
+        "amec build --target rust: {stderr}"
+    );
+    let code = String::from_utf8(output.stdout).expect("UTF-8 Rust output");
+    assert!(
+        code.contains("pub fn static_view"),
+        "emitted slice must define static_view: {code}"
+    );
+    assert!(
+        code.contains("VStack") && code.contains("hello"),
+        "emitted slice must contain the declared VStack/Text nodes: {code}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
