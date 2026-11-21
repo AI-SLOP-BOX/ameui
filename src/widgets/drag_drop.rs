@@ -318,6 +318,14 @@ impl WidgetRenderer {
     }
 
     /// Resolve the focused drag source through the lazy frame identity index.
+    /// Test accessor for the first registered drag source's screen rect.
+    #[cfg(test)]
+    pub(crate) fn first_drag_source_bounds(&self) -> Option<[f32; 4]> {
+        self.drag_source_bounds
+            .first()
+            .map(|b| [b.x, b.y, b.width, b.height])
+    }
+
     pub fn focused_drag_source_id(&mut self) -> Option<ViewId> {
         let identity = self.focused_drag_source.as_ref()?;
         let index = self.drag_source_identity_index.index_of(

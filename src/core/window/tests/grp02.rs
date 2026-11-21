@@ -341,3 +341,100 @@ app FoldApp {
     assert_eq!(action_id, "toggle_row");
     assert_eq!(key, "1");
 }
+
+#[test]
+fn internal_drag_released_outside_calls_detach_hook_once_with_physical_coords() {
+    #[derive(Default)]
+    struct DetachApp {
+        calls: Vec<(String, i32, i32)>,
+    }
+    impl App for DetachApp {
+        fn on_internal_drop_released_outside(&mut self, payload: &str, x: i32, y: i32) {
+            self.calls.push((payload.to_owned(), x, y));
+        }
+    }
+
+    let state_context = StateContext::default();
+    let mut app = AmeApplication::new(
+        DetachApp::default(),
+        state_context.clone(),
+        state_context.view_state_store(),
+    );
+
+    // Paint a single DragSource so the window's pointer-down routing can arm
+    // a managed internal drag. There are no drop targets, so releasing must
+    // fall through to the detach hook.
+    let tree = View::Frame {
+        width: Some(120),
+        height: Some(40),
+        animation: None,
+        child: Box::new(View::DragSource {
+            action_id: "tab.detach".to_owned(),
+            payload: "tab-42".to_owned(),
+            child: Box::new(View::Text("Tab".to_owned())),
+        }),
+    }
+    .build()
+    .expect("drag source tree builds")
+    .tree;
+    let mut states = state_context.view_state_store();
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 400,
+                height: 200,
+            },
+            &mut states,
+            &crate::theme::Theme::dark(),
+            1.0,
+        )
+        .expect("drag source draws");
+    let [bx, by, bw, bh] = app
+        .widgets
+        .first_drag_source_bounds()
+        .expect("drag source bounds");
+    let source_x = f64::from(bx + bw * 0.5);
+    let source_y = f64::from(by + bh * 0.5);
+
+    // Simulate a 2x DPI surface: the hook must report physical pixels, not the
+    // logical coordinates the pointer events carry.
+    crate::core::window::event_pointer::detach_scale_override::SCALE
+        .with(|cell| cell.set(Some(2.0)));
+
+    // Press, move past the 5px activation threshold, then release outside all
+    // drop targets. Press/release go through the same window pointer routing
+    // the native loop uses; the move calls the same widget method the native
+    // CursorMoved handler calls.
+    app.dispatch_pointer_event_for_test(&AmeEvent::PointerDown {
+        button: crate::event::PointerButton::Primary,
+        x: source_x,
+        y: source_y,
+    });
+    let release_x = source_x + 40.3;
+    let release_y = source_y + 30.6;
+    assert!(
+        app.widgets
+            .update_pointer_drag(release_x, release_y)
+            .is_some(),
+        "moving past the threshold activates the internal drag"
+    );
+    app.dispatch_pointer_event_for_test(&AmeEvent::PointerUp {
+        button: crate::event::PointerButton::Primary,
+        x: release_x,
+        y: release_y,
+    });
+
+    crate::core::window::event_pointer::detach_scale_override::SCALE.with(|cell| cell.set(None));
+
+    assert_eq!(
+        app.app.calls,
+        vec![(
+            "tab-42".to_owned(),
+            (release_x * 2.0).round() as i32,
+            (release_y * 2.0).round() as i32,
+        )],
+        "exactly one detach call carrying the physical (DPI-scaled) coordinates"
+    );
+}

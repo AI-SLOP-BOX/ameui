@@ -1,9 +1,51 @@
 use super::*;
 
+/// Test-only override for the logical-to-physical scale used by the detach
+/// hook. A native `Window` (and its `scale_factor`) cannot be constructed in a
+/// unit test, so tests inject the scale the OS would have reported. The actual
+/// scaling math stays in the production hook path.
+#[cfg(test)]
+pub(crate) mod detach_scale_override {
+    use std::cell::Cell;
+
+    thread_local! {
+        pub(crate) static SCALE: Cell<Option<f64>> = Cell::new(None);
+    }
+}
+
 impl<A: App> AmeApplication<A> {
+    /// Scale reported by the surface the pointer events came from. In tests a
+    /// synthetic scale can be injected; in production this is the window's
+    /// DPI scale factor (or 1.0 when there is no window yet).
+    fn detach_hook_scale_factor(&self) -> f64 {
+        #[cfg(test)]
+        if let Some(scale) = detach_scale_override::SCALE.with(|cell| cell.get()) {
+            return scale;
+        }
+        self.window
+            .as_ref()
+            .map_or(1.0, |window| window.scale_factor())
+    }
+
     pub(crate) fn dispatch_ame_event_pointer(
         &mut self,
         event_loop: &ActiveEventLoop,
+        event: &AmeEvent,
+    ) {
+        self.dispatch_ame_event_pointer_inner(Some(event_loop), event)
+    }
+
+    /// Drives the exact same pointer routing as the native window loop without
+    /// needing a live `ActiveEventLoop`. Pointer events never take the final
+    /// key fallback, so it is a no-op on this path.
+    #[cfg(test)]
+    pub(crate) fn dispatch_pointer_event_for_test(&mut self, event: &AmeEvent) {
+        self.dispatch_ame_event_pointer_inner(None, event)
+    }
+
+    fn dispatch_ame_event_pointer_inner(
+        &mut self,
+        event_loop: Option<&ActiveEventLoop>,
         event: &AmeEvent,
     ) {
         match event {
@@ -354,10 +396,7 @@ impl<A: App> AmeApplication<A> {
                             // A managed internal drag released outside every
                             // target: apps may detach it into a floating
                             // window or discard it.
-                            let scale = self
-                                .window
-                                .as_ref()
-                                .map_or(1.0, |window| window.scale_factor());
+                            let scale = self.detach_hook_scale_factor();
                             let physical_x = (*x * scale).round() as i32;
                             let physical_y = (*y * scale).round() as i32;
                             self.app.on_internal_drop_released_outside(
@@ -706,7 +745,11 @@ impl<A: App> AmeApplication<A> {
                     }
                 }
             }
-            event => self.dispatch_ame_event_keys(event_loop, event),
+            event => {
+                if let Some(event_loop) = event_loop {
+                    self.dispatch_ame_event_keys(event_loop, event);
+                }
+            }
         }
     }
 }
