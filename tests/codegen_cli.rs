@@ -392,3 +392,53 @@ fn notebook_app_ame_compiles_and_measures() {
 
     let _ = std::fs::remove_file(&snapshot);
 }
+
+#[test]
+fn amec_build_rust_emits_basic_controls() {
+    // REQ-424: Button / TextField / Checkbox must be static-view emittable
+    // instead of failing `unsupported widget kind`.
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir =
+        std::env::temp_dir().join(format!("amec-aot-controls-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let app = dir.join("controls.ame");
+    let source = r##"
+app AotControls {
+  window { title: "Controls" size: 400, 300 min_size: 240, 160 }
+  bind txt: String = "";
+  bind flag: Bool = true;
+  action inc;
+  action text_changed;
+  action toggled;
+  view {
+    VStack(spacing: 8) {
+      Button("+1", action: inc)
+      TextField(txt, "Input", action: text_changed)
+      Checkbox("ok", flag, action: toggled)
+    }
+  }
+}
+"##;
+    std::fs::write(&app, source).unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(&dir)
+        .args(["build", "--target", "rust", "controls.ame"])
+        .output()
+        .expect("amec build runs");
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    assert!(
+        output.status.success(),
+        "build --target rust with controls: {stderr}"
+    );
+    let code = String::from_utf8(output.stdout).expect("UTF-8 output");
+    assert!(
+        code.contains("ButtonView::new")
+            && code.contains("TextFieldView::new")
+            && code.contains("CheckboxView::new"),
+        "emitted code must construct basic controls: {code}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

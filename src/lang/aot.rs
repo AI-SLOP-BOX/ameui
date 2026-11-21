@@ -99,6 +99,83 @@ impl StaticViewEmitter {
                     "ame_ui::view::View::Badge {{ text: {text:?}, tone: ame_ui::view::BadgeTone::{tone:?} }}"
                 ));
             }
+            // REQ-424: basic input controls now emit via their public builder
+            // APIs so a Button/TextField/Checkbox/Select .ame app can be
+            // static-view emitted instead of failing `unsupported widget kind`.
+            crate::view::ViewKind::Button {
+                label, action_id, ..
+            } => {
+                let mut expr = format!("ame_ui::view::ButtonView::new({label:?})");
+                if let Some(id) = action_id {
+                    expr.push_str(&format!(".action_id({id:?})"));
+                }
+                self.output
+                    .push_str(&format!("ame_ui::view::View::Button({expr})"));
+            }
+            crate::view::ViewKind::TextField {
+                value,
+                placeholder,
+                change_action_id,
+                ..
+            } => {
+                let mut expr =
+                    format!("ame_ui::view::TextFieldView::new({value:?}, {placeholder:?})");
+                if let Some(id) = change_action_id {
+                    expr.push_str(&format!(".change_action_id({id:?})"));
+                }
+                self.output
+                    .push_str(&format!("ame_ui::view::View::TextField({expr})"));
+            }
+            crate::view::ViewKind::TextArea {
+                value,
+                placeholder,
+                change_action_id,
+                ..
+            } => {
+                let mut expr =
+                    format!("ame_ui::view::TextAreaView::new({value:?}, {placeholder:?})");
+                if let Some(id) = change_action_id {
+                    expr.push_str(&format!(".change_action_id({id:?})"));
+                }
+                self.output
+                    .push_str(&format!("ame_ui::view::View::TextArea({expr})"));
+            }
+            crate::view::ViewKind::Checkbox {
+                label,
+                checked,
+                action_id,
+                ..
+            } => {
+                let mut expr = format!("ame_ui::view::CheckboxView::new({label:?}, {checked})");
+                if let Some(id) = action_id {
+                    expr.push_str(&format!(".action_id({id:?})"));
+                }
+                self.output
+                    .push_str(&format!("ame_ui::view::View::Checkbox({expr})"));
+            }
+            crate::view::ViewKind::Select {
+                selected,
+                options,
+                action_id,
+                ..
+            } => {
+                let mut expr = format!(
+                    "ame_ui::view::SelectView::new({selected:?}, vec![{}])",
+                    options
+                        .iter()
+                        .map(|o| format!(
+                            "ame_ui::view::SelectOption::new({:?}, {:?})",
+                            o.id, o.label
+                        ))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                if let Some(id) = action_id {
+                    expr.push_str(&format!(".action_id({id:?})"));
+                }
+                self.output
+                    .push_str(&format!("ame_ui::view::View::Select({expr})"));
+            }
             crate::view::ViewKind::ZStack => {
                 self.emit_spaced_container("ZStack", node)?;
             }
