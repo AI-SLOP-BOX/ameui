@@ -417,7 +417,8 @@ impl WidgetRenderer {
                 &[],
                 parent_is_horizontal,
             ),
-            ViewKind::Svg { width, height, .. }
+            ViewKind::Skeleton { width, height, .. }
+            | ViewKind::Svg { width, height, .. }
             | ViewKind::Image { width, height, .. }
             | ViewKind::AssetImage { width, height, .. } => self.upsert_layout_node(
                 layout,

@@ -537,6 +537,12 @@ pub enum ViewKind {
         #[serde(default)]
         tone: BadgeTone,
     },
+    /// REQ-477: skeleton loading placeholder: rounded rect + shimmer sweep.
+    Skeleton {
+        width: u32,
+        height: u32,
+        radius: u32,
+    },
     Timeline {
         playhead: f64,
         duration: f64,

@@ -84,6 +84,7 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "ShortcutCategory",
     "ShortcutEditor",
     "ShortcutGroup",
+    "Skeleton",
     "Slider",
     "Spacer",
     "SplitPane",

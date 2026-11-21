@@ -223,6 +223,28 @@ impl Parser {
                 self.expect_symbol(')')?;
                 Ok(Widget::SelectableText(template))
             }
+            "Skeleton" => {
+                // REQ-477: loading placeholder band. `Skeleton(width, height,
+                // radius: r)`. Width/height are logical pixels; radius defaults
+                // to 4 when omitted.
+                self.expect_symbol('(')?;
+                let width = self.take_u32("skeleton width")?;
+                self.expect_symbol(',')?;
+                let height = self.take_u32("skeleton height")?;
+                let mut radius = 4_u32;
+                if self.at_symbol(',') {
+                    self.advance();
+                    self.expect_keyword("radius")?;
+                    self.expect_symbol(':')?;
+                    radius = self.take_u32("skeleton corner radius")?;
+                }
+                self.expect_symbol(')')?;
+                Ok(Widget::Skeleton {
+                    width,
+                    height,
+                    radius,
+                })
+            }
             "Badge" => {
                 self.expect_symbol('(')?;
                 let template = self.take_string("badge template")?;

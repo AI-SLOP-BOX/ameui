@@ -616,6 +616,18 @@ pub(crate) fn build_node(
                 )?],
             )
         }
+        View::Skeleton {
+            width,
+            height,
+            radius,
+        } => (
+            ViewKind::Skeleton {
+                width,
+                height,
+                radius,
+            },
+            Vec::new(),
+        ),
         view => match build_node_tail(view, id, next_id, actions, identity)? {
             Ok(result) => result,
             Err(view) => build_leaves(view, id, next_id, actions, identity)?,

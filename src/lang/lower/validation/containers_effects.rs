@@ -89,6 +89,20 @@ pub(super) fn validate_containers_effects(
             }
         }
         Widget::Spacer => {}
+        Widget::Skeleton {
+            width,
+            height,
+            radius,
+        } => {
+            if *width == 0 || *height == 0 || *width > 4096 || *height > 4096 {
+                return Err(
+                    "Skeleton dimensions must be between 1 and 4096 logical pixels".to_owned(),
+                );
+            }
+            if *radius > (*width).min(*height) / 2 {
+                return Err("Skeleton radius must not exceed half the smaller dimension".to_owned());
+            }
+        }
         Widget::Svg { width, height, .. } => {
             if *width == 0 || *height == 0 || *width > 16_384 || *height > 16_384 {
                 return Err("Svg dimensions must be between 1 and 16384 logical pixels".to_owned());

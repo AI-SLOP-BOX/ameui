@@ -526,6 +526,12 @@ pub enum View {
     Accordion(AccordionView),
     Pagination(PaginationView),
     Badge(BadgeView),
+    /// REQ-477: a skeleton loading placeholder leaf (rounded shimmer rect).
+    Skeleton {
+        width: u32,
+        height: u32,
+        radius: u32,
+    },
     Timeline(TimelineView),
     Select(SelectView),
     CommandPalette(CommandPaletteView),

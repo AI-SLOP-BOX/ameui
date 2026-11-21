@@ -206,6 +206,21 @@ impl WidgetRenderer {
             ViewKind::Select { .. } | ViewKind::CommandPalette { .. } => {
                 self.paint_select_or_palette(scene, node, &bounds, x, y, states, theme)?;
             }
+            ViewKind::Skeleton { radius, .. } => {
+                // REQ-477: static tinted placeholder slice. The animated
+                // shimmer sweep is deliberately left as a residual.
+                let half = (bounds.size.width.min(bounds.size.height) * 0.5) as f64;
+                let r = f64::from(*radius).min(half);
+                let rect = RoundedRect::new(
+                    f64::from(x),
+                    f64::from(y),
+                    f64::from(x + bounds.size.width),
+                    f64::from(y + bounds.size.height),
+                    r,
+                );
+                let tint = Color::from_rgba8(148, 156, 168, 88);
+                scene.fill(Fill::NonZero, Affine::IDENTITY, tint, None, &rect);
+            }
             ViewKind::Svg { .. } | ViewKind::Image { .. } | ViewKind::AssetImage { .. } => {
                 self.paint_image_or_svg(scene, node, x, y, &bounds, assets, state_context, theme)?;
             }

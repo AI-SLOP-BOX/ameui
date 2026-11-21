@@ -1,5 +1,4 @@
 use super::*;
-/// One `Item(...)` entry inside an `.ame` `Breadcrumb` block.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct BreadcrumbEntry {
     pub(crate) label: String,
@@ -319,6 +318,13 @@ pub(crate) enum Widget {
         child: Box<Widget>,
     },
     Spacer,
+    /// REQ-477: a skeleton loading placeholder: a rounded rect with a
+    /// subtle shimmer. Width/height are logical pixels; radius is corner radius.
+    Skeleton {
+        width: u32,
+        height: u32,
+        radius: u32,
+    },
     Text(String),
     Markdown(String),
     SelectableText(String),
@@ -428,13 +434,11 @@ pub(crate) enum Widget {
         step: Option<f64>,
         unit: Option<String>,
     },
-    /// REQ-401: a declarative node graph container.
     NodeGraph {
         nodes: String,
         on_move: String,
         on_connect: String,
     },
-    /// REQ-402: a two-axis XY pad bound to two Float bindings.
     Vec2Pad {
         x_binding: String,
         y_binding: String,
@@ -442,7 +446,6 @@ pub(crate) enum Widget {
         max: f64,
         action: String,
     },
-    /// REQ-402: a hue/saturation wheel with a text label.
     ColorWheel {
         x_binding: String,
         y_binding: String,
@@ -780,20 +783,16 @@ pub(crate) enum Widget {
         id: Option<String>,
         body: Box<Widget>,
     },
+    #[allow(dead_code)]
     DockSpace {
-        #[allow(dead_code)]
         binding: String,
-        #[allow(dead_code)]
         action: Option<String>,
-        #[allow(dead_code)]
         children: Vec<Widget>,
     },
+    #[allow(dead_code)]
     DockPanel {
-        #[allow(dead_code)]
         id: String,
-        #[allow(dead_code)]
         title: String,
-        #[allow(dead_code)]
         child: Box<Widget>,
     },
     Misc(Box<crate::lang::WidgetMisc>),

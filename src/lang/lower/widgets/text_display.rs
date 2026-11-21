@@ -11,6 +11,15 @@ pub(super) fn lower_text_display(
         Widget::Badge { template, tone } => {
             View::Badge(crate::view::BadgeView::new(render_template(template, states)?).tone(*tone))
         }
+        Widget::Skeleton {
+            width,
+            height,
+            radius,
+        } => View::Skeleton {
+            width: *width,
+            height: *height,
+            radius: *radius,
+        },
         Widget::TextDecoration { .. } => {
             let mut current = widget;
             let mut style = crate::view::TextSpanStyle::Plain;

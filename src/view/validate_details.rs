@@ -458,6 +458,18 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         {
             return Err("curve editor points are invalid".to_owned());
         }
+        ViewKind::Skeleton {
+            width,
+            height,
+            radius,
+        } if *width == 0
+            || *height == 0
+            || *width > 4096
+            || *height > 4096
+            || *radius > (*width).min(*height) / 2 =>
+        {
+            return Err("Skeleton dimensions or radius are outside the supported range".to_owned());
+        }
         ViewKind::Svg {
             width,
             height,
