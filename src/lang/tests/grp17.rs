@@ -313,3 +313,32 @@ app CurveFormatBase {{
         "canonical form must produce a CurveEditor"
     );
 }
+
+#[test]
+fn req427_material_wgsl_is_validated_at_check() {
+    // REQ-427: an invalid WGSL string in a material declaration must be a
+    // check-time diagnostic; a valid shader must compile.
+    let bad = r#"
+app BadShader {
+  window { title: "B" size: 400, 200 min_size: 240, 160 }
+  material Bad { kind: custom wgsl: "not a shader {"; }
+  view { Text("x") }
+}
+"#;
+    let err = compile("bad_wgsl.ame", bad).expect_err("invalid WGSL must fail check");
+    assert!(
+        format!("{err:?}").contains("WGSL"),
+        "diagnostic must name WGSL: {err:?}"
+    );
+
+    let good = r#"
+app GoodShader {
+  window { title: "G" size: 400, 200 min_size: 240, 160 }
+  material Good { kind: custom wgsl: "@fragment fn main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }"; }
+  view { Text("x").material(Good) }
+}
+"#;
+    // Valid WGSL passes check; the Custom material's GPU paint path is a
+    // separate residual (the view tree rejects unimplemented effects).
+    let _runtime = compile("good_wgsl.ame", good).expect("valid WGSL passes check");
+}

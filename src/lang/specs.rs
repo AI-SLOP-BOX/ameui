@@ -196,6 +196,10 @@ pub struct MaterialSpec {
     /// points driven by the renderer clock.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub drift: f32,
+    /// REQ-427: optional custom WGSL fragment shader source, validated at
+    /// parse time. Not compiled/executed yet — the GPU path is pending.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wgsl: Option<String>,
 }
 
 fn is_zero(value: &f32) -> bool {
@@ -219,6 +223,7 @@ impl Default for MaterialSpec {
             grain_density: 0.0,
             border_width: 0.0,
             drift: 0.0,
+            wgsl: None,
         }
     }
 }

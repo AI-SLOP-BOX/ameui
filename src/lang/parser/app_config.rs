@@ -178,6 +178,15 @@ impl Parser {
                         }
                         "border_width" => spec.border_width = self.take_u32("border_width")? as f32,
                         "drift" => spec.drift = self.take_u32("drift")? as f32 / 100.0,
+                        "wgsl" => {
+                            // REQ-427: validate the source at check time; a bad
+                            // shader must be a diagnostic, never a runtime panic.
+                            let source = self.take_string("WGSL shader source")?;
+                            if let Err(message) = crate::wgsl_check::validate_wgsl(&source) {
+                                return Err(self.error_here(format!("invalid WGSL: {message}")));
+                            }
+                            spec.wgsl = Some(source);
+                        }
                         _ => {
                             return Err(
                                 self.error_here(format!("unknown material property `{prop}`"))
