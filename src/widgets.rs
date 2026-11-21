@@ -277,6 +277,8 @@ pub(crate) mod eyedropper;
 pub(crate) mod inspector_helpers;
 #[path = "widgets/layout_motion.rs"]
 pub(crate) mod layout_motion;
+#[path = "widgets/pie_menu.rs"]
+pub(crate) mod pie_menu;
 #[path = "widgets/presence.rs"]
 pub(crate) mod presence;
 #[path = "widgets/quality.rs"]
