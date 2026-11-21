@@ -35,6 +35,9 @@ use crate::widgets::WidgetRenderer;
 /// clamping an already-expired deadline to zero. This is the pure,
 /// platform-independent part of the wasm wait-until conversion; extracting it
 /// makes the headless-testable slice coverable on the host (REQ-385).
+/// The production caller is the wasm-only arm of `set_wait_until`; on native
+/// targets the helper is used by the unit pin only.
+#[allow(dead_code)]
 fn wait_until_remaining(deadline: Instant) -> Duration {
     deadline.saturating_duration_since(Instant::now())
 }

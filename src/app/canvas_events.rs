@@ -34,6 +34,9 @@ pub struct CanvasPointerSample {
 /// values. Returns `None` when fewer than two samples exist or when either
 /// source coordinate is not finite. A non-finite extrapolation is clamped to
 /// the last finite coordinate, so the overlay can never draw at infinity.
+// Wet-ink prediction/handoff contract (REQ-365). Consumed by unit tests until
+// the low-latency overlay paints predicted points and commits them to the scene.
+#[allow(dead_code)]
 pub fn predict_next_stylus_point(samples: &[CanvasPointerSample]) -> Option<CanvasPointerSample> {
     if samples.len() < 2 {
         return None;
@@ -65,10 +68,12 @@ pub fn predict_next_stylus_point(samples: &[CanvasPointerSample]) -> Option<Canv
 /// new stroke with `reset` so a fresh sample sequence is not mistaken for a
 /// prefix of the previous one.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[allow(dead_code)]
 pub struct StylusHandoffCursor {
     committed_samples: usize,
 }
 
+#[allow(dead_code)]
 impl StylusHandoffCursor {
     /// Number of coalesced samples already handed off to the committed scene.
     pub fn committed_samples(&self) -> usize {

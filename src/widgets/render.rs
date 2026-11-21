@@ -150,6 +150,9 @@ pub(super) use drop_preview::paint_drop_preview;
 #[path = "render/diagnostics.rs"]
 pub(crate) mod diagnostics;
 
+#[path = "render/sdf.rs"]
+pub(crate) mod sdf;
+
 #[path = "render/button.rs"]
 pub(super) mod button;
 #[path = "render/controls_palette.rs"]
