@@ -731,3 +731,33 @@ fn text_area_viewport_snaps_to_whole_lines() {
     assert_eq!(snap_text_viewport_to_lines(72.0, 18.0), 72.0);
     assert_eq!(snap_text_viewport_to_lines(10.0, 18.0), 18.0);
 }
+
+#[test]
+fn japanese_kinsoku_glues_prohibited_line_starts() {
+    use crate::widgets::render::text::{KINSOKU_NO_LINE_START, kinsoku_bind};
+    use std::borrow::Cow;
+
+    // The exact characters from REQ-416 are prohibited line starts.
+    for c in ['、', '。', '」', '）', '！', '？'] {
+        assert!(
+            KINSOKU_NO_LINE_START.contains(c),
+            "{c} must be kinsoku-protected"
+        );
+    }
+    // A prohibited char is preceded by a zero-width joiner, so UAX #14 cannot
+    // break before it.
+    let bound = kinsoku_bind("句読点、。」が行頭に来ない");
+    assert!(matches!(bound, Cow::Owned(_)));
+    let bound = bound.as_ref();
+    for c in ['、', '。', '」'] {
+        let idx = bound.find(c).expect("char present");
+        let before = bound[..idx].chars().last().expect("has predecessor");
+        assert_eq!(
+            before, '\u{2060}',
+            "{c} must be glued to its predecessor (REQ-416)"
+        );
+    }
+    // Text without prohibited chars is left untouched (borrowed, no copy).
+    let plain = "日本語の折り返しテスト";
+    assert!(matches!(kinsoku_bind(plain), Cow::Borrowed(_)));
+}

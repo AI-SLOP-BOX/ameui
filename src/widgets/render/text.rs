@@ -3,11 +3,35 @@ use cosmic_text::{
     Attrs, Buffer, Color as TextColor, Ellipsize, EllipsizeHeightLimit, Family, Metrics, Scroll,
     Shaping, Style as TextStyle, UnderlineStyle, Weight, Wrap,
 };
+use std::borrow::Cow;
 use std::sync::Arc;
 use vello::Scene;
 use vello::kurbo::Affine;
 use vello::peniko::ImageAlphaType;
 use vello::peniko::{Blob, Color, ImageBrush, ImageData, ImageFormat};
+
+/// Japanese prohibited line-start characters (kin-soku): closing brackets
+/// and punctuation may not begin a wrapped line (REQ-416).
+pub(crate) const KINSOKU_NO_LINE_START: &str = "、。，．：；？！）］｝〉》」』】〕";
+
+/// Inserts a U+2060 WORD JOINER before each prohibited line-start character
+/// so UAX #14 line breaking (unicode-linebreak, used by cosmic-text) cannot
+/// place it at the start of a wrapped line. The joiner is zero-width and does
+/// not affect rendering.
+pub(crate) fn kinsoku_bind(text: &str) -> Cow<'_, str> {
+    if !text.chars().any(|c| KINSOKU_NO_LINE_START.contains(c)) {
+        return Cow::Borrowed(text);
+    }
+    const WORD_JOINER: char = '\u{2060}';
+    let mut out = String::with_capacity(text.len() + 8);
+    for c in text.chars() {
+        if KINSOKU_NO_LINE_START.contains(c) {
+            out.push(WORD_JOINER);
+        }
+        out.push(c);
+    }
+    Cow::Owned(out)
+}
 
 /// Snaps a multiline text viewport height down to a whole number of line
 /// heights so the editor never paints a partial last line cut mid-glyph at
@@ -346,11 +370,26 @@ impl WidgetRenderer {
                 Metrics::new(scaled_font_size, physical_line_height),
             );
             let default_attrs = ui_font_attrs_with(font_family.as_deref());
-            let rich_spans = spans
+            // REQ-416: for wrapped text, glue prohibited Japanese line-start
+            // characters to their predecessor so UAX #14 cannot break before
+            // them. The joiner is zero-width and invisible.
+            let apply_kinsoku = !matches!(wrap, Wrap::None);
+            let bound: Vec<Cow<'_, str>> = spans
                 .iter()
                 .map(|span| {
+                    if apply_kinsoku {
+                        kinsoku_bind(&span.text)
+                    } else {
+                        Cow::Borrowed(span.text.as_str())
+                    }
+                })
+                .collect();
+            let rich_spans = spans
+                .iter()
+                .zip(bound.iter())
+                .map(|(span, text)| {
                     (
-                        span.text.as_str(),
+                        text.as_ref(),
                         attrs_for_span(
                             span,
                             font_family.as_deref(),
