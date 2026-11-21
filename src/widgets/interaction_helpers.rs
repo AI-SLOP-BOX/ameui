@@ -222,6 +222,20 @@ pub(crate) const PALETTE_MAX_ROWS: usize = 8;
 /// Height reserved at the bottom of the palette when the highlighted row has
 /// a hint describing what activating it does (action result preview).
 pub(crate) const PALETTE_PREVIEW_ROW_HEIGHT: f32 = 26.0;
+/// Text shown in a command-palette query row. When the query and IME preedit
+/// are both empty, the configured placeholder (REQ-412) is shown instead of a
+/// hard-coded string; otherwise the typed text plus preedit is shown.
+pub(crate) fn palette_query_display_text(
+    query: &str,
+    preedit: &str,
+    placeholder: Option<&str>,
+) -> String {
+    if query.is_empty() && preedit.is_empty() {
+        placeholder.unwrap_or("Search commands…").to_owned()
+    } else {
+        format!("{query}{preedit}")
+    }
+}
 /// Pure accessor for the painted-preview text. Shown when the highlighted
 /// row's command declares a hint; empty/`None` hides the row entirely.
 pub(crate) fn palette_preview_text(

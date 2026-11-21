@@ -642,3 +642,28 @@ fn command_palette_typing_narrows_and_rows_commit() {
         "file.save"
     );
 }
+
+#[test]
+fn command_palette_uses_declared_placeholder_not_hardcoded_string() {
+    use crate::widgets::palette_query_display_text;
+    assert_eq!(
+        palette_query_display_text("", "", Some("Find a command…")),
+        "Find a command…",
+        "empty query must show the declared placeholder (REQ-412)"
+    );
+    assert_eq!(
+        palette_query_display_text("", "", None),
+        "Search commands…",
+        "palettes with no declared placeholder keep the default"
+    );
+    assert_eq!(
+        palette_query_display_text("ope", "", Some("Find a command…")),
+        "ope",
+        "typed query must replace the placeholder"
+    );
+    assert_eq!(
+        palette_query_display_text("", "あ", Some("Find a command…")),
+        "あ",
+        "IME preedit must replace the placeholder"
+    );
+}

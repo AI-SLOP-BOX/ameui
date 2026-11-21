@@ -123,7 +123,11 @@ impl WidgetRenderer {
                 let _ = text_width;
                 Ok(true)
             }
-            ViewKind::CommandPalette { commands, .. } => {
+            ViewKind::CommandPalette {
+                commands,
+                placeholder,
+                ..
+            } => {
                 let width = bounds.size.width.max(320.0);
                 let height = bounds.size.height;
                 let state = states
@@ -190,11 +194,11 @@ impl WidgetRenderer {
                     );
                 }
                 let empty_query = query.is_empty() && self.palette_preedit.is_empty();
-                let query_text = if empty_query {
-                    "Search commands…".to_owned()
-                } else {
-                    format!("{}{}", query, self.palette_preedit)
-                };
+                let query_text = crate::widgets::palette_query_display_text(
+                    &query,
+                    &self.palette_preedit,
+                    placeholder.as_deref(),
+                );
                 let font_size = theme.body_font_size;
                 let (_, query_text_height) = self.measure_text(&query_text, font_size);
                 self.draw_text(
