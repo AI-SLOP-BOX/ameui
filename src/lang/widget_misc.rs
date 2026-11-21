@@ -9,6 +9,18 @@ pub(crate) type MenuBarSpec = Vec<(String, Vec<(String, String)>)>;
 
 #[derive(Debug, Clone)]
 pub(crate) enum WidgetMisc {
+    Chip {
+        label: String,
+        selected: Option<Expr>,
+        closable: bool,
+        on_select: Option<String>,
+        on_close: Option<String>,
+    },
+    Avatar {
+        label: String,
+        image: Option<String>,
+        size: u32,
+    },
     Breadcrumb {
         action: String,
         items: Vec<BreadcrumbEntry>,

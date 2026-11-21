@@ -223,7 +223,12 @@ impl Parser {
                     action,
                 })
             }
-            _ => return Ok(None),
+            _ => {
+                if let Some(w) = self.parse_chip_avatar_widget(kind)? {
+                    return Ok(Some(w));
+                }
+                return Ok(None);
+            }
         };
         Ok(Some(widget?))
     }

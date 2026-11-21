@@ -16,3 +16,5 @@ mod part01;
 mod part02;
 #[path = "display/part03.rs"]
 mod part03;
+#[path = "display/part04.rs"]
+mod part04;

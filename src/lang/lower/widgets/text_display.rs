@@ -11,6 +11,78 @@ pub(super) fn lower_text_display(
         Widget::Badge { template, tone } => {
             View::Badge(crate::view::BadgeView::new(render_template(template, states)?).tone(*tone))
         }
+        Widget::Misc(misc) => match misc.as_ref() {
+            WidgetMisc::Chip {
+                label,
+                selected,
+                closable,
+                on_select,
+                on_close,
+            } => {
+                let text = render_template(label, states)?;
+                let is_selected = match selected {
+                    Some(expression) => matches!(evaluate(expression, states)?, Value::Bool(true)),
+                    None => false,
+                };
+                let mut select = crate::view::ButtonView::new(text.clone())
+                    .small()
+                    .secondary();
+                if is_selected {
+                    select = select.primary();
+                }
+                select.selected = is_selected;
+                if selected.is_some() {
+                    // Tree validation requires selection metadata on selected
+                    // buttons; validation guarantees `on_select` in this case.
+                    select.selection_group = Some("chip".to_owned());
+                    select.selection_key = Some(text.clone());
+                }
+                select = select.action_value(text.clone());
+                if let Some(action) = on_select {
+                    select = select.action_id(action.clone());
+                }
+                let mut children = vec![View::Button(select)];
+                if *closable {
+                    let mut close = crate::view::ButtonView::new("\u{00d7}".to_owned())
+                        .small()
+                        .ghost()
+                        .action_value(text.clone());
+                    if let Some(action) = on_close {
+                        close = close.action_id(action.clone());
+                    }
+                    children.push(View::Button(close));
+                }
+                View::accessible(
+                    View::HStack(children),
+                    crate::view::AccessibilityRole::Group,
+                    "Chip",
+                )
+                .with_accessibility_description(if is_selected {
+                    format!("{text}, selected")
+                } else {
+                    text
+                })
+            }
+            WidgetMisc::Avatar { label, image, size } => {
+                let initials = render_template(label, states)?;
+                let leaf = match image {
+                    Some(source) => View::Image {
+                        source: source.clone(),
+                        width: *size,
+                        height: *size,
+                        fit: crate::view::ImageFit::Contain,
+                    },
+                    None => View::Text(initials.clone()),
+                };
+                View::accessible(
+                    View::Center(vec![leaf]),
+                    crate::view::AccessibilityRole::Image,
+                    "Avatar",
+                )
+                .with_accessibility_description(initials)
+            }
+            _ => return Ok(None),
+        },
         Widget::Skeleton {
             width,
             height,
