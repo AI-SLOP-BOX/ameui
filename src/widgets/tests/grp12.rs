@@ -245,3 +245,47 @@ fn hit_area_route_shares_unified_press_machine() {
         crate::press_machine::PressState::Idle
     );
 }
+
+#[test]
+fn split_pane_layout_clamps_to_parent_size() {
+    let tree = crate::view::SplitPane(
+        crate::view::StackAxis::Vertical,
+        0.5,
+        View::Text("first".to_owned()),
+        View::Text("second".to_owned()),
+    )
+    .build()
+    .expect("split pane builds")
+    .tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut Scene::new(),
+            &tree,
+            Viewport {
+                width: 300,
+                height: 200,
+            },
+            &mut states,
+            &Theme::light(),
+            1.0,
+        )
+        .expect("split pane draws");
+    let split_identity = tree.root.identity.clone();
+    let node_id = renderer
+        .retained_layout_nodes
+        .get(&split_identity)
+        .map(|(id, _)| *id)
+        .expect("split node registered");
+    let style = renderer
+        .layout_tree
+        .style_of(node_id)
+        .expect("style readable");
+    assert_eq!(
+        style.max_size.height,
+        taffy::style::LengthPercentageAuto::percent(1.0),
+        "SplitPane height must clamp to parent (REQ-405)"
+    );
+}

@@ -59,6 +59,12 @@ impl LayoutTree {
         Self::default()
     }
 
+    /// Read a node's style (used by layout regression tests).
+    #[cfg(test)]
+    pub(crate) fn style_of(&self, node: taffy::NodeId) -> Option<&taffy::style::Style> {
+        self.tree.style(node).ok()
+    }
+
     pub fn new_leaf(&mut self, style: Style) -> Result<NodeId, LayoutError> {
         self.tree.new_leaf(style).map_err(Into::into)
     }
