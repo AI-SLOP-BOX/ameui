@@ -277,6 +277,8 @@ pub(crate) mod eyedropper;
 pub(crate) mod inspector_helpers;
 #[path = "widgets/layout_motion.rs"]
 pub(crate) mod layout_motion;
+#[path = "widgets/magnetic_snap.rs"]
+pub(crate) mod magnetic_snap;
 #[path = "widgets/pie_menu.rs"]
 pub(crate) mod pie_menu;
 #[path = "widgets/presence.rs"]
@@ -285,6 +287,8 @@ pub(crate) mod presence;
 pub(crate) mod quality;
 #[path = "widgets/scroll_progress.rs"]
 pub(crate) mod scroll_progress;
+#[path = "widgets/spring_interrupt.rs"]
+pub(crate) mod spring_interrupt;
 #[path = "widgets/toast_overlay.rs"]
 pub(crate) mod toast_overlay;
 #[path = "widgets/zoom_lod.rs"]
