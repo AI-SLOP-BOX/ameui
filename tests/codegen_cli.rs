@@ -200,3 +200,37 @@ fn amec_build_target_rust_emits_static_view_slice() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn amec_build_target_bytecode_writes_amec_blob() {
+    // REQ-204 phase: `amec build --target bytecode` writes a binary .amec blob.
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("amec-amec-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let app = dir.join("aot.ame");
+    std::fs::write(
+        &app,
+        "app AotBytes { window { title: \"AOT\" size: 400, 200 min_size: 240, 160 } view { Text(\"hello\") } }\n",
+    )
+    .unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(&dir)
+        .args(["build", "--target", "bytecode", "aot.ame", "-o", "aot.amec"])
+        .output()
+        .expect("amec build runs");
+    assert!(
+        output.status.success(),
+        "build bytecode: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let blob = std::fs::read(dir.join("aot.amec")).expect("blob written");
+    assert!(
+        blob.len() > 8,
+        "bytecode blob should be non-trivial, got {} bytes",
+        blob.len()
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
