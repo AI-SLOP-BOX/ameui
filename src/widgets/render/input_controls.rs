@@ -198,6 +198,19 @@ impl WidgetRenderer {
                 let password = matches!(&node.kind, ViewKind::TextField { password: true, .. });
                 let invalid = matches!(&node.kind, ViewKind::TextField { invalid: true, .. });
                 let disabled = matches!(&node.kind, ViewKind::TextField { disabled: true, .. });
+                // REQ-488: read-only fields still take focus for selection and
+                // copying, but the editor reports them as non-editable so no
+                // key/IME path can mutate the controlled value.
+                let read_only = matches!(
+                    &node.kind,
+                    ViewKind::TextField {
+                        read_only: true,
+                        ..
+                    } | ViewKind::TextArea {
+                        read_only: true,
+                        ..
+                    }
+                );
                 let editor = states
                     .state_for(&node.identity, TextEditorState::default())
                     .map_err(|error| error.to_string())?;
@@ -617,7 +630,7 @@ impl WidgetRenderer {
                         identity: node.identity.clone(),
                         value: value.clone(),
                         multiline,
-                        editable: !disabled,
+                        editable: !disabled && !read_only,
                         password,
                         allow_reveal: password
                             && matches!(

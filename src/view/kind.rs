@@ -709,6 +709,8 @@ pub enum ViewKind {
         submit_action_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         debounce_ms: Option<u32>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        read_only: bool,
     },
     TextArea {
         value: String,
@@ -718,5 +720,7 @@ pub enum ViewKind {
         change_action_id: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         submit_action_id: Option<String>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        read_only: bool,
     },
 }

@@ -91,6 +91,7 @@ pub(super) fn validate_inputs(
             secure: _,
             debounce_ms: _,
             disabled,
+            read_only: _,
         } => {
             validate_template(placeholder, state_types)?;
             validate_control_value_path(
@@ -135,6 +136,7 @@ pub(super) fn validate_inputs(
             submit_action,
             height,
             placeholder,
+            read_only: _,
         } => {
             validate_template(placeholder, state_types)?;
             validate_control_value_path(

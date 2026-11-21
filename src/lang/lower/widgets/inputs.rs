@@ -76,6 +76,7 @@ pub(super) fn lower_inputs(
             secure,
             debounce_ms,
             disabled,
+            read_only,
         } => {
             let value = states
                 .get(binding)
@@ -124,7 +125,8 @@ pub(super) fn lower_inputs(
                 .invalid(invalid)
                 .password(password)
                 .allow_reveal(allow_reveal)
-                .disabled(disabled);
+                .disabled(disabled)
+                .read_only(read_only.unwrap_or(false));
             if let Some(submit_action) = submit_action {
                 field = field.submit_action_id(submit_action.clone());
             }
@@ -166,6 +168,7 @@ pub(super) fn lower_inputs(
             height,
             action,
             submit_action,
+            read_only,
         } => {
             let value = states
                 .get(binding)
@@ -175,7 +178,8 @@ pub(super) fn lower_inputs(
             };
             let mut area = TextAreaView::new(value, render_template(placeholder, states)?)
                 .height(*height)
-                .change_action_id(action);
+                .change_action_id(action)
+                .read_only(read_only.unwrap_or(false));
             if let Some(submit_action) = submit_action {
                 area = area.submit_action_id(submit_action.clone());
             }

@@ -449,3 +449,77 @@ app RadioProbe {
     );
     assert!(buttons[1].primary, "the bound radio id is the selected one");
 }
+
+/// REQ-488 pin: `read_only: true` on TextField/TextArea must compile, reach the
+/// view tree, and keep the bound value intact when the harness types into it.
+/// The DSL used to reject `read_only` as an unknown option, which this pin
+/// catches at the very first `compile` call.
+#[test]
+fn req488_read_only_text_inputs_compile_and_reject_typing() {
+    let source = r#"
+app Req488Probe {
+  window { title: "RO" size: 420, 260 min_size: 240, 160 }
+  bind title: String = "fixed";
+  bind notes: String = "pinned";
+  view {
+    VStack(spacing: 8) {
+      TextField(title, "Read-only title", read_only: true)
+      TextArea(notes, "Read-only notes", 120, read_only: true)
+    }
+  }
+}
+"#;
+    let runtime =
+        compile("req488_read_only_probe.ame", source).expect("read_only DSL option compiles");
+    let tree = runtime.view_tree().expect("view tree builds");
+
+    fn collect_read_only(node: &crate::view::ViewNode, out: &mut Vec<bool>) {
+        match &node.kind {
+            ViewKind::TextField { read_only, .. } | ViewKind::TextArea { read_only, .. } => {
+                out.push(*read_only);
+            }
+            _ => {}
+        }
+        for child in &node.children {
+            collect_read_only(child, out);
+        }
+    }
+    let mut flags = Vec::new();
+    collect_read_only(&tree.root, &mut flags);
+    assert_eq!(
+        flags,
+        vec![true, true],
+        "both text inputs must carry the read_only flag in the view tree"
+    );
+
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 420,
+            height: 260,
+        },
+    )
+    .expect("harness builds");
+    assert!(
+        !harness
+            .type_text_in_field("Read-only title", "X")
+            .expect("typing into read-only TextField is handled"),
+        "read-only TextField must not accept typed text"
+    );
+    assert!(
+        !harness
+            .type_text_in_field("Read-only notes", "Y")
+            .expect("typing into read-only TextArea is handled"),
+        "read-only TextArea must not accept typed text"
+    );
+    assert_eq!(
+        harness.app().state("title"),
+        Some(&Value::String("fixed".to_owned())),
+        "read-only TextField binding is unchanged"
+    );
+    assert_eq!(
+        harness.app().state("notes"),
+        Some(&Value::String("pinned".to_owned())),
+        "read-only TextArea binding is unchanged"
+    );
+}

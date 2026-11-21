@@ -757,6 +757,7 @@ pub(super) fn build_leaves(
                     change_action_id: field.change_action_id,
                     submit_action_id: field.submit_action_id,
                     debounce_ms: field.debounce_ms,
+                    read_only: field.read_only,
                 },
                 Vec::new(),
             )
@@ -775,6 +776,7 @@ pub(super) fn build_leaves(
                     height: area.height,
                     change_action_id: area.change_action_id,
                     submit_action_id: area.submit_action_id,
+                    read_only: area.read_only,
                 },
                 Vec::new(),
             )

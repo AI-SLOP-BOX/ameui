@@ -129,6 +129,7 @@ pub struct TextFieldView {
     pub(crate) on_focus_change: Option<Box<dyn FnMut(bool)>>,
     pub(crate) debounce_ms: Option<u32>,
     pub(crate) disabled: bool,
+    pub(crate) read_only: bool,
 }
 
 impl TextFieldView {
@@ -155,12 +156,21 @@ impl TextFieldView {
             on_focus_change: None,
             debounce_ms: None,
             disabled: false,
+            read_only: false,
         }
     }
 
     /// Prevents pointer and keyboard editing while keeping the field visible.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Keeps the value selectable and copyable but blocks edits. Unlike
+    /// `disabled`, a read-only field can still take focus so its text can be
+    /// selected; typing and other edits are ignored.
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
         self
     }
 
@@ -238,6 +248,7 @@ pub struct TextAreaView {
     pub(crate) submit_action_id: Option<String>,
     pub(crate) on_change: Option<Box<dyn FnMut(String)>>,
     pub(crate) on_submit: Option<Box<dyn FnMut()>>,
+    pub(crate) read_only: bool,
 }
 
 impl TextAreaView {
@@ -250,11 +261,18 @@ impl TextAreaView {
             submit_action_id: None,
             on_change: None,
             on_submit: None,
+            read_only: false,
         }
     }
 
     pub fn height(mut self, height: u32) -> Self {
         self.height = height;
+        self
+    }
+
+    /// Keeps the value selectable and copyable but blocks edits (REQ-488).
+    pub fn read_only(mut self, read_only: bool) -> Self {
+        self.read_only = read_only;
         self
     }
 

@@ -117,12 +117,16 @@ impl StaticViewEmitter {
                 placeholder,
                 change_action_id,
                 disabled,
+                read_only,
                 ..
             } => {
                 let mut expr =
                     format!("ame_ui::view::TextFieldView::new({value:?}, {placeholder:?})");
                 if *disabled {
                     expr.push_str(".disabled(true)");
+                }
+                if *read_only {
+                    expr.push_str(".read_only(true)");
                 }
                 if let Some(id) = change_action_id {
                     expr.push_str(&format!(".change_action_id({id:?})"));
@@ -134,10 +138,14 @@ impl StaticViewEmitter {
                 value,
                 placeholder,
                 change_action_id,
+                read_only,
                 ..
             } => {
                 let mut expr =
                     format!("ame_ui::view::TextAreaView::new({value:?}, {placeholder:?})");
+                if *read_only {
+                    expr.push_str(".read_only(true)");
+                }
                 if let Some(id) = change_action_id {
                     expr.push_str(&format!(".change_action_id({id:?})"));
                 }

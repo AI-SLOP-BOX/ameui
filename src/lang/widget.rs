@@ -509,6 +509,7 @@ pub(crate) enum Widget {
         secure: Option<bool>,
         debounce_ms: Option<u32>,
         disabled: Option<Expr>,
+        read_only: Option<bool>,
     },
     FormField {
         label: String,
@@ -521,6 +522,7 @@ pub(crate) enum Widget {
         height: u32,
         action: String,
         submit_action: Option<String>,
+        read_only: Option<bool>,
     },
     Svg {
         source: String,

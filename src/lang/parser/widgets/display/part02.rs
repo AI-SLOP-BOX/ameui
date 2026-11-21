@@ -512,6 +512,7 @@ impl Parser {
                 let mut allow_reveal = None;
                 let mut debounce_ms = None;
                 let mut disabled = None;
+                let mut read_only = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident("TextField option")?;
@@ -519,6 +520,9 @@ impl Parser {
                     match option.as_str() {
                         "disabled" if disabled.is_none() => {
                             disabled = Some(self.parse_expression()?);
+                        }
+                        "read_only" if read_only.is_none() => {
+                            read_only = Some(self.take_bool("TextField read_only")?);
                         }
                         "action" if action.is_none() => {
                             let name = self.take_ident("text change action")?;
@@ -547,7 +551,7 @@ impl Parser {
                             debounce_ms = Some(ms);
                         }
                         "action" | "invalid" | "submit_action" | "password" | "allow_reveal"
-                        | "debounce_ms" | "disabled" => {
+                        | "debounce_ms" | "disabled" | "read_only" => {
                             return Err(
                                 self.error_here(format!("TextField option `{option}` is repeated"))
                             );
@@ -575,6 +579,7 @@ impl Parser {
                     secure: None,
                     debounce_ms,
                     disabled,
+                    read_only,
                 })
             }
             "TextArea" => {
@@ -586,10 +591,18 @@ impl Parser {
                 let height = self.take_u32("text area height")?;
                 let mut action = None;
                 let mut submit_action = None;
+                let mut read_only = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident("TextArea option")?;
                     self.expect_symbol(':')?;
+                    if option == "read_only" {
+                        if read_only.is_some() {
+                            return Err(self.error_here("TextArea option `read_only` is repeated"));
+                        }
+                        read_only = Some(self.take_bool("TextArea read_only")?);
+                        continue;
+                    }
                     let slot = match option.as_str() {
                         "action" => &mut action,
                         "submit_action" => &mut submit_action,
@@ -617,6 +630,7 @@ impl Parser {
                     height,
                     action,
                     submit_action,
+                    read_only,
                 })
             }
             _ => {
