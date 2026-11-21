@@ -23,6 +23,7 @@ pub(super) struct ParsedArgs {
     pub(super) no_overflow_labels: Vec<String>,
     pub(super) no_clip_labels: Vec<String>,
     pub(super) output_format: &'static str,
+    pub(super) inspect_hud: bool,
     pub(super) injection_bindings: Vec<(String, String)>,
     pub(super) expected_window_title: Option<String>,
     pub(super) centering_requests: Vec<CenteringRequest>,
@@ -99,6 +100,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
     let mut no_overflow_labels = Vec::new();
     let mut no_clip_labels = Vec::new();
     let mut output_format = "json";
+    let mut inspect_hud = false;
     let mut injection_bindings: Vec<(String, String)> = Vec::new();
     let mut expected_window_title: Option<String> = None;
     let mut centering_requests = Vec::new();
@@ -143,7 +145,10 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
     let mut normalized = Vec::with_capacity(remaining.len() + 1);
     let mut index = 0;
     while index < remaining.len() {
-        if matches!(remaining[index].as_str(), "--full-page" | "--full-bleed") {
+        if matches!(
+            remaining[index].as_str(),
+            "--full-page" | "--full-bleed" | "--inspect" | "--inspect-hud"
+        ) {
             normalized.push(remaining[index].clone());
             normalized.push("true".to_owned());
             index += 1;
@@ -282,6 +287,12 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                     return Err("--full-bleed expects `true`".into());
                 }
                 full_bleed = true;
+            }
+            "--inspect" | "--inspect-hud" => {
+                if value != "true" {
+                    return Err("--inspect expects `true`".into());
+                }
+                inspect_hud = true;
             }
             "--bindings" => {
                 // Inject initial binding values before the first frame renders:
@@ -709,6 +720,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
         no_overflow_labels,
         no_clip_labels,
         output_format,
+        inspect_hud,
         injection_bindings,
         expected_window_title,
         centering_requests,

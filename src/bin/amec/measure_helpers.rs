@@ -223,12 +223,116 @@ pub(super) fn json_to_value(json: &serde_json::Value) -> Value {
     }
 }
 
+/// Build a report-only spacing/frame-budget HUD from a single serialized
+/// `HeadlessMeasurementReport`. No new GPU painting is performed: every value
+/// is derived from geometry that the existing measurement report already
+/// contains. Margin/spacing values are the inset between a node's bounds and
+/// its parent bounds, expressed in logical pixels (`[x, y, width, height]`).
+pub(crate) fn build_inspect_hud(
+    report: &serde_json::Value,
+    frame_budget: &serde_json::Value,
+) -> serde_json::Value {
+    let nodes = report.get("nodes").and_then(serde_json::Value::as_array);
+    let total_nodes = nodes.map_or(0, Vec::len);
+    let mut hud_nodes = Vec::new();
+    let mut nodes_with_spacing = 0usize;
+    if let Some(nodes) = nodes {
+        for node in nodes.iter().take(512) {
+            let geometry = node.get("geometry");
+            let bounds = geometry.and_then(|geometry| geometry.get("bounds"));
+            let parent_bounds = geometry.and_then(|geometry| geometry.get("parent_bounds"));
+            let spacing = bounds.zip(parent_bounds).and_then(|(bounds, parent)| {
+                let (bounds, parent) = (bounds.as_array()?, parent.as_array()?);
+                if bounds.len() < 4 || parent.len() < 4 {
+                    return None;
+                }
+                let number = |value: &serde_json::Value| value.as_f64().unwrap_or(0.0);
+                let left = number(&bounds[0]) - number(&parent[0]);
+                let top = number(&bounds[1]) - number(&parent[1]);
+                let right = number(&parent[0]) + number(&parent[2])
+                    - number(&bounds[0])
+                    - number(&bounds[2]);
+                let bottom = number(&parent[1]) + number(&parent[3])
+                    - number(&bounds[1])
+                    - number(&bounds[3]);
+                Some(serde_json::json!({
+                    "left": left,
+                    "top": top,
+                    "right": right,
+                    "bottom": bottom,
+                }))
+            });
+            if spacing.as_ref().is_some_and(|spacing| {
+                ["left", "top", "right", "bottom"].iter().any(|key| {
+                    spacing[key]
+                        .as_f64()
+                        .is_some_and(|value| value.abs() > 0.01)
+                })
+            }) {
+                nodes_with_spacing += 1;
+            }
+            hud_nodes.push(serde_json::json!({
+                "id": node.get("id").cloned().unwrap_or(serde_json::Value::Null),
+                "label": node.get("label").cloned().unwrap_or(serde_json::Value::Null),
+                "kind": node.get("kind").cloned().unwrap_or(serde_json::Value::Null),
+                "bounds": bounds.cloned().unwrap_or(serde_json::Value::Null),
+                "parent_bounds": parent_bounds.cloned().unwrap_or(serde_json::Value::Null),
+                "spacing": spacing.unwrap_or(serde_json::Value::Null),
+            }));
+        }
+    }
+    serde_json::json!({
+        "enabled": true,
+        "source": "existing_measurement_report",
+        "overlay": "report_only",
+        "painted": false,
+        "node_count": total_nodes,
+        "nodes_with_spacing": nodes_with_spacing,
+        "nodes": hud_nodes,
+        "frame_budget": frame_budget,
+        "note": "report-only HUD data derived from the headless measurement report; no visual overlay is painted",
+    })
+}
+
+/// Aggregate the per-viewport HUDs when a measurement spans multiple
+/// viewports, scales, or animation samples.
+pub(crate) fn build_aggregate_inspect_hud(
+    reports: &[serde_json::Value],
+    frame_budget: &serde_json::Value,
+) -> serde_json::Value {
+    let per_report = reports
+        .iter()
+        .map(|report| build_inspect_hud(&report["report"], frame_budget))
+        .collect::<Vec<_>>();
+    let node_count = per_report
+        .iter()
+        .map(|hud| hud["node_count"].as_u64().unwrap_or(0))
+        .sum::<u64>();
+    let nodes_with_spacing = per_report
+        .iter()
+        .map(|hud| hud["nodes_with_spacing"].as_u64().unwrap_or(0))
+        .sum::<u64>();
+    serde_json::json!({
+        "enabled": true,
+        "source": "existing_measurement_report",
+        "overlay": "report_only",
+        "painted": false,
+        "report_count": per_report.len(),
+        "node_count": node_count,
+        "nodes_with_spacing": nodes_with_spacing,
+        "per_report": per_report,
+        "frame_budget": frame_budget,
+        "note": "report-only HUD data derived from the headless measurement report; no visual overlay is painted",
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn build_measurement_output(
     _viewports: &Vec<ame_ui::app::Viewport>,
     max_click_dispatch_ms: Option<f64>,
     max_headless_frame_ms: Option<f64>,
     output_format: &str,
+    inspect_hud: bool,
     text_assertion_failed: bool,
     focus_assertion_failed: bool,
     state_assertion_failed: bool,
@@ -278,8 +382,19 @@ pub(crate) fn build_measurement_output(
     visual_center_failed: bool,
     headless_frame_budget_passed: bool,
 ) -> Result<(), String> {
+    let frame_budget = serde_json::json!({
+        "budget_ms": max_headless_frame_ms,
+        "max_ms": headless_frame_max_ms,
+        "passed": headless_frame_budget_passed,
+        "scope": "CPU wall time from the existing headless measurement report",
+    });
     let output = if reports.len() == 1 && sample_times_ms.is_empty() {
         let report = reports.remove(0);
+        let inspect_hud = if inspect_hud {
+            build_inspect_hud(&report["report"], &frame_budget)
+        } else {
+            serde_json::Value::Null
+        };
         serde_json::json!({
             "compile_ms": compile_ms_total,
             "window_constraints": { "min_size": minimum_window_size },
@@ -328,6 +443,7 @@ pub(crate) fn build_measurement_output(
             "diagnostics_ms": report["diagnostics_ms"],
             "window_title": report["window_title"],
             "timing_scope": "CPU wall time; excludes GPU execution, native event loop and presentation",
+            "inspect_hud": inspect_hud,
             "report": report["report"],
             "visual_regression": report["visual_regression"],
             "center_assertions": report["center_assertions"],
@@ -394,6 +510,11 @@ pub(crate) fn build_measurement_output(
             "scrolls": scroll_timings,
             "headless_build_layout_and_record_ms": build_layout_ms,
             "timing_scope": "CPU wall time; excludes GPU execution, native event loop and presentation",
+            "inspect_hud": if inspect_hud {
+                build_aggregate_inspect_hud(&reports, &frame_budget)
+            } else {
+                serde_json::Value::Null
+            },
             "reports": reports,
             "tracked_labels": tracked_labels,
         })

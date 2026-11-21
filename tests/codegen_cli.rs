@@ -509,3 +509,83 @@ app AotConditional {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn amec_measure_inspect_emits_report_only_spacing_hud() {
+    // REQ-448: `amec measure --inspect` must add an `inspect_hud` object built
+    // from the existing headless measurement report (spacing/margin per node),
+    // with no new GPU painting. Without the flag the field must be absent/null.
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("amec-inspect-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let app = dir.join("inspect.ame");
+    std::fs::write(
+        &app,
+        "app InspectProbe { window { title: \"Inspect\" size: 400, 300 min_size: 240, 160 } view { VStack(spacing: 8) { Padding(12) { Text(\"First row\") } Padding(12) { Text(\"Second row\") } } } }\n",
+    )
+    .unwrap();
+
+    let measure = |extra: &[&str]| {
+        let mut args = vec!["measure", "inspect.ame"];
+        args.extend_from_slice(extra);
+        let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+            .current_dir(&dir)
+            .args(&args)
+            .output()
+            .expect("amec measure runs");
+        let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+        assert!(output.status.success(), "amec measure {extra:?}: {stderr}");
+        serde_json::from_slice::<serde_json::Value>(&output.stdout)
+            .unwrap_or_else(|error| panic!("measure must print JSON: {error}"))
+    };
+
+    let with = measure(&["--inspect"]);
+    let hud = with
+        .get("inspect_hud")
+        .unwrap_or_else(|| panic!("--inspect must emit inspect_hud: {with}"));
+    assert_eq!(hud["enabled"], true, "HUD must be enabled: {hud}");
+    assert_eq!(
+        hud["source"], "existing_measurement_report",
+        "HUD source: {hud}"
+    );
+    assert_eq!(
+        hud["painted"], false,
+        "HUD is report-only, no GPU painting: {hud}"
+    );
+    assert_eq!(hud["overlay"], "report_only", "HUD overlay mode: {hud}");
+    assert!(
+        hud["node_count"].as_u64().unwrap_or(0) > 0,
+        "HUD must count measured nodes: {hud}"
+    );
+    assert!(
+        hud["nodes_with_spacing"].is_number(),
+        "HUD must count nodes with spacing: {hud}"
+    );
+    assert!(
+        hud["nodes"]
+            .as_array()
+            .is_some_and(|nodes| !nodes.is_empty()),
+        "HUD must carry per-node spacing info: {hud}"
+    );
+    assert!(
+        hud["frame_budget"].is_object(),
+        "HUD must include frame budget: {hud}"
+    );
+
+    let without = measure(&[]);
+    assert!(
+        without
+            .get("inspect_hud")
+            .is_none_or(serde_json::Value::is_null),
+        "inspect_hud must be absent/null without --inspect: {without}"
+    );
+
+    // The --inspect-hud alias must behave identically.
+    let alias = measure(&["--inspect-hud"]);
+    assert_eq!(alias["inspect_hud"]["enabled"], true, "alias HUD: {alias}");
+
+    std::fs::remove_dir_all(dir).unwrap();
+}
