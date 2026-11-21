@@ -670,3 +670,68 @@ app CollisionApp {
         error.message
     );
 }
+
+#[test]
+fn virtual_list_inside_memoized_component_reflects_host_window_push() {
+    // REQ-231: a component body that lowers to a windowed VirtualList must not
+    // be memoized — a host range push does not bump binding generations, so a
+    // stale memo hit would replay rows from the old window.
+    let source = r#"
+app MemoWindow {
+  window { title: "MemoWindow" size: 640, 480 min_size: 400, 300 }
+  record Row { id: Int; label: String; }
+  bind rows: List<Row> = [];
+  component RowList() {
+    VirtualList(rows, row, key: id, height: 200, row_height: 20, overscan: 1) { Text(row.label) }
+  }
+  view { RowList() }
+}
+"#;
+    let mut runtime = compile("memo_window.ame", source).expect("compiles");
+    runtime
+        .set_binding(
+            "rows",
+            Value::List(
+                (0..1000)
+                    .map(|id| {
+                        Value::Record(BTreeMap::from([
+                            ("id".to_owned(), Value::Int(id)),
+                            ("label".to_owned(), Value::String(format!("Row {id}"))),
+                        ]))
+                    })
+                    .collect(),
+            ),
+        )
+        .unwrap();
+    fn find_list(node: &crate::view::ViewNode) -> Option<&crate::view::ViewNode> {
+        if matches!(node.kind, ViewKind::VirtualList { .. }) {
+            return Some(node);
+        }
+        node.children.iter().find_map(find_list)
+    }
+    let first = runtime.view_tree().expect("first tree");
+    let first_list = find_list(&first.root).expect("virtual list lowered");
+    assert!(matches!(
+        first_list.kind,
+        ViewKind::VirtualList { start_index: 0, .. }
+    ));
+
+    crate::app::App::set_virtual_list_ranges(
+        &mut runtime,
+        &HashMap::from([("ame-vl-0-0".to_owned(), 400..411)]),
+    );
+    let windowed = runtime.view_tree().expect("tree after window push");
+    let list = find_list(&windowed.root).expect("virtual list still lowered");
+    assert!(
+        matches!(
+            list.kind,
+            ViewKind::VirtualList {
+                start_index: 400,
+                ..
+            }
+        ),
+        "memoized component must reflect the host window push (REQ-231), got {:?}",
+        list.kind
+    );
+    assert!(format!("{:?}", list.children[0].identity).contains("400"));
+}

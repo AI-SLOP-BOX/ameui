@@ -98,11 +98,25 @@ pub(super) fn lower_dynamic(
                 let value = super::optionalize(parameter.ty, evaluate(expression, states)?);
                 evaluated_arguments.push((parameter.name.clone(), value));
             }
+            // REQ-231: a component whose body contains a windowed collection
+            // cannot be safely memoized — a host virtual-list range/window
+            // push invalidates the tree but does not bump any binding
+            // generation, so a memo hit would replay stale rows. Bypass the
+            // memo for those bodies (the ordinal/root id decision is
+            // unaffected). See `collect_virtual_tree_sources` for the set of
+            // windowed widgets.
+            let mut windowed_sources = Vec::new();
+            crate::lang::list_binding::collect_virtual_tree_sources(
+                &component.body,
+                &mut windowed_sources,
+            );
+            let has_windowed = !windowed_sources.is_empty();
+
             // Memoize pure presentational component calls keyed on the
             // arguments and every binding the body may read. Hit path is a
             // shallow Arc clone plus a rebasing walk; miss path builds the
             // candidate node standalone and caches it for the next build.
-            let memo_key = children.is_none().then(|| {
+            let memo_key = (children.is_none() && !has_windowed).then(|| {
                 let mut dependencies = Vec::new();
                 for dependency in states.component_dependencies(name).iter() {
                     dependencies.push((
