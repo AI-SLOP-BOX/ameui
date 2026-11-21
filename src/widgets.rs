@@ -277,6 +277,8 @@ pub(crate) mod presence;
 pub(crate) mod quality;
 #[path = "widgets/toast_overlay.rs"]
 pub(crate) mod toast_overlay;
+#[path = "widgets/zoom_lod.rs"]
+pub(crate) mod zoom_lod;
 pub(crate) use inspector_helpers::*;
 #[path = "widgets/bidi.rs"]
 mod bidi;
