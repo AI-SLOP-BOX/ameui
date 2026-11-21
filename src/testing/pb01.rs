@@ -69,6 +69,10 @@ impl<A: App> UiTestHarness<A> {
                 crate::view::ViewKind::Button { label: value, .. } => {
                     (value == label).then_some(node.id)
                 }
+                crate::view::ViewKind::CommandPalette { placeholder, .. } => {
+                    crate::widgets::palette_label_matches(placeholder.as_deref(), label)
+                        .then_some(node.id)
+                }
                 _ => node.children.iter().find_map(|child| find(child, label)),
             }
         }
@@ -273,7 +277,9 @@ impl<A: App> UiTestHarness<A> {
     /// Whether an IME input session is allowed by the current focus state.
     /// Headless harnesses derive this from editable text focus.
     pub fn ime_allowed(&mut self) -> bool {
-        self.renderer.focused_text_editable()
+        let text = self.renderer.focused_text_editable();
+        let palette = self.renderer.palette_focused();
+        crate::widgets::ime_allowed_for_focus(text, false, palette, false)
     }
 
     /// IME purpose expected by the focused field, when one is focused.

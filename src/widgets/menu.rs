@@ -287,6 +287,15 @@ impl WidgetRenderer {
         Some((id, state.get().query))
     }
 
+    /// Center of a palette's query row, for pointer-target activation.
+    pub fn palette_query_center(&self, id: crate::view::ViewId) -> Option<(f64, f64)> {
+        let bounds = self.palette_bounds.iter().find(|bounds| bounds.id == id)?;
+        Some((
+            f64::from(bounds.x + bounds.width * 0.5),
+            f64::from(bounds.y + PALETTE_QUERY_ROW_HEIGHT * 0.5),
+        ))
+    }
+
     /// Returns the query row rect for IME candidate-window anchoring.
     pub fn palette_ime_cursor_geometry(&self) -> Option<(f32, f32, f32, f32)> {
         let identity = self.active_palette.as_ref()?;

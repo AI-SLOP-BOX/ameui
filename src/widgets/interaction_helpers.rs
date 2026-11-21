@@ -215,6 +215,19 @@ pub(crate) fn font_picker_families(font_system: &FontSystem) -> Vec<String> {
     families
 }
 
+/// Whether IME input is permitted for the current focus owner. Mirrors the
+/// window runtime's focus routing: editable text, canvas, command palette and
+/// searchable select all own an IME session (REQ-411).
+pub(crate) fn ime_allowed_for_focus(text: bool, canvas: bool, palette: bool, select: bool) -> bool {
+    text || canvas || palette || select
+}
+
+/// Whether a command palette's declared placeholder is the label a measure
+/// interaction is targeting.
+pub(crate) fn palette_label_matches(placeholder: Option<&str>, label: &str) -> bool {
+    placeholder.is_some_and(|value| value == label)
+}
+
 /// Layout constants for the command palette panel.
 pub(crate) const PALETTE_QUERY_ROW_HEIGHT: f32 = 44.0;
 pub(crate) const PALETTE_ROW_HEIGHT: f32 = 32.0;

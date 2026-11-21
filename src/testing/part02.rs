@@ -398,6 +398,13 @@ impl<A: App> UiTestHarness<A> {
 
     /// Click the center of any pointer-activatable target in the current tree.
     pub fn click_interactive(&mut self, id: ViewId) -> Result<bool, UiTestError> {
+        if let Some((x, y)) = self.renderer.palette_query_center(id) {
+            return Ok(matches!(
+                self.renderer.palette_pointer_down(&mut self.state, x, y),
+                crate::widgets::PalettePointerOutcome::Focused(_)
+                    | crate::widgets::PalettePointerOutcome::Activated(_, _)
+            ));
+        }
         let Some((x, y)) = self.renderer.interactive_center(id) else {
             return Ok(false);
         };
