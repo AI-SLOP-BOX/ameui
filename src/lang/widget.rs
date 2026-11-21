@@ -290,9 +290,8 @@ pub(crate) enum Widget {
         alignment: CrossAlignment,
         child: Box<Widget>,
     },
-    /// One entry in a `Breadcrumb(...)` block: a label and an optional
-    /// `target`. Every item except the last must carry a target; the last
-    /// is the current page and renders as plain text.
+    /// A `Breadcrumb(...)` entry: label and optional `target`. All but the
+    /// last item carry a target; the last is the current page.
     Dialog {
         open: Expr,
         action: String,
@@ -761,8 +760,7 @@ pub(crate) enum Widget {
         source_id: String,
         body: Box<Widget>,
     },
-    /// Horizontally windowed list. Items are laid out left-to-right; the
-    /// host pushes only the visible slice for ranges it asks for through
+    /// Horizontally windowed list; host pushes the visible slice via
     /// `set_virtual_list_ranges`.
     HorizontalVirtualList {
         collection: String,
@@ -778,9 +776,7 @@ pub(crate) enum Widget {
         sort_descending: bool,
         lazy: bool,
         source_id: String,
-        /// Explicit stable identifier (REQ-409). When set, the lowered
-        /// `ViewKind::HorizontalVirtualList.source_id` carries this name
-        /// instead of the auto-allocated `ame-vl-*` id.
+        /// Explicit stable source id (REQ-409).
         id: Option<String>,
         body: Box<Widget>,
     },
