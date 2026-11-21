@@ -54,12 +54,16 @@ pub(super) fn lower_pickers(
             let Some(Value::Float(value)) = states.get(binding) else {
                 return Err(format!("Slider binding `{binding}` must be Float"));
             };
-            if !value.is_finite() || *value < *min || *value > *max {
-                return Err(format!(
-                    "Slider binding `{binding}` must be finite and within [{min}, {max}]"
-                ));
-            }
-            View::Slider(SliderView::new(*value as f32, *min as f32, *max as f32).action_id(action))
+            // Sanitize the value handed to the view tree; the bound `Float`
+            // itself stays exactly as the host wrote it (REQ-492).
+            View::Slider(
+                SliderView::new(
+                    clamp_slider_value(*value, *min, *max),
+                    *min as f32,
+                    *max as f32,
+                )
+                .action_id(action),
+            )
         }
         Widget::ValueSlider {
             binding,

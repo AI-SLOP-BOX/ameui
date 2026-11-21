@@ -22,6 +22,7 @@ mod inputs;
 mod modifiers;
 #[path = "validation/pickers.rs"]
 mod pickers;
+pub(crate) use pickers::clamp_slider_value;
 #[path = "validation/text_display.rs"]
 mod text_display;
 #[path = "validation/timeline.rs"]

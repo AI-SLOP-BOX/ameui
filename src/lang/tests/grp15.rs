@@ -114,3 +114,75 @@ fn unknown_dot_modifier_is_a_diagnostic_not_a_panic() {
         }
     }
 }
+
+/// REQ-492 pin: a host-owned `Float` binding handed to a Slider can carry a
+/// value outside the declared range (a stale config value, or a value written
+/// mid-animation). Lowering must sanitize the value given to the view tree
+/// instead of failing the whole tree build, while leaving the binding itself
+/// untouched. The bound value is read from `states` at lowering time, so a
+/// bad initial literal or a later host write both flow through the same path.
+#[test]
+fn slider_binding_outside_range_is_clamped_at_lowering() {
+    fn slider_value(tree: &ViewTree) -> f32 {
+        fn find(node: &crate::view::ViewNode) -> Option<f32> {
+            if let ViewKind::Slider { value, .. } = &node.kind {
+                return Some(*value);
+            }
+            node.children.iter().find_map(find)
+        }
+        find(&tree.root).expect("lowered tree contains a Slider")
+    }
+
+    fn source(value: &str) -> String {
+        format!(
+            r#"
+app SliderClampProbe {{
+  window {{ title: "P" size: 400, 200 min_size: 240, 140 }}
+  bind x: Float = {value};
+  view {{
+    Slider(x, min: 0.0, max: 1.0)
+  }}
+}}
+"#
+        )
+    }
+
+    // Above the maximum: the tree still builds and the lowered value lands
+    // inside [0, 1] (the binding itself remains 999.0).
+    let runtime = compile("slider_over.ame", &source("999.0")).expect("over-range compiles");
+    let tree = runtime.view_tree().expect("over-range tree builds");
+    let clamped = slider_value(&tree);
+    assert!(
+        clamped.is_finite() && (0.0..=1.0).contains(&clamped),
+        "over-range Slider value must be clamped into [0, 1], got {clamped}"
+    );
+    assert_eq!(
+        runtime.state("x"),
+        Some(&Value::Float(999.0)),
+        "the binding itself must stay unchanged"
+    );
+
+    // Below the minimum: same clamp-on-lower behaviour.
+    let runtime = compile("slider_under.ame", &source("-5.0")).expect("under-range compiles");
+    let tree = runtime.view_tree().expect("under-range tree builds");
+    let clamped = slider_value(&tree);
+    assert!(
+        clamped.is_finite() && (0.0..=1.0).contains(&clamped),
+        "under-range Slider value must be clamped into [0, 1], got {clamped}"
+    );
+
+    // Non-finite (NaN): the view tree must still build with a finite, in-range
+    // fallback value. Set the state directly because `set_binding` intentionally
+    // rejects non-finite numbers before they can reach lowering.
+    let mut runtime = compile("slider_nan.ame", &source("0.25")).expect("nan source compiles");
+    runtime
+        .states
+        .insert("x".to_owned(), Value::Float(f64::NAN));
+    runtime.invalidate_view_tree();
+    let tree = runtime.view_tree().expect("NaN tree builds");
+    let clamped = slider_value(&tree);
+    assert!(
+        clamped.is_finite() && (0.0..=1.0).contains(&clamped),
+        "NaN Slider value must fall back into [0, 1], got {clamped}"
+    );
+}

@@ -3,6 +3,22 @@
 
 use super::*;
 
+/// Clamp the value fed to a lowered `View::Slider`.
+///
+/// A stale config value or a host write mid-animation can hand a host-owned
+/// `Float` binding a value outside `[min, max]` (or a non-finite value). Lowering
+/// must sanitize that value instead of letting the whole tree fail validation;
+/// the binding itself is intentionally left untouched so the host still sees
+/// the value it wrote. Non-finite values fall back to the range midpoint,
+/// computed in `f64` so wide `f32` bounds cannot overflow.
+pub(crate) fn clamp_slider_value(value: f64, min: f64, max: f64) -> f32 {
+    let value = value as f32;
+    if !value.is_finite() {
+        return ((min + max) * 0.5) as f32;
+    }
+    value.clamp(min as f32, max as f32)
+}
+
 pub(super) fn validate_pickers(
     widget: &Widget,
     state_types: &HashMap<String, AmeType>,
