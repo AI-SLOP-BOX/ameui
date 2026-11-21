@@ -31,13 +31,21 @@ use crate::state::{StateContext, ViewStateStore};
 use crate::view::{ActionRegistry, PressEvent};
 use crate::widgets::WidgetRenderer;
 
+/// Converts a native `Instant` deadline into the remaining `Duration`,
+/// clamping an already-expired deadline to zero. This is the pure,
+/// platform-independent part of the wasm wait-until conversion; extracting it
+/// makes the headless-testable slice coverable on the host (REQ-385).
+fn wait_until_remaining(deadline: Instant) -> Duration {
+    deadline.saturating_duration_since(Instant::now())
+}
+
 /// Sets the event loop to wait until `deadline` (a native `std::time::Instant`).
 /// On wasm, winit's `ControlFlow::WaitUntil` expects a `web_time::Instant`,
 /// which shares the monotonic clock with `std::time::Instant` only via a
 /// remaining-duration conversion.
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn set_wait_until(event_loop: &ActiveEventLoop, deadline: Instant) {
-    let remaining = deadline.saturating_duration_since(Instant::now());
+    let remaining = wait_until_remaining(deadline);
     event_loop.set_control_flow(ControlFlow::WaitUntil(web_time::Instant::now() + remaining));
 }
 
@@ -717,3 +725,34 @@ mod touch;
 #[cfg(test)]
 #[path = "window/tests.rs"]
 mod tests;
+
+/// Headless tests for the platform-independent wait-until deadline conversion.
+/// Kept in this file (separate from the external `tests` module) so the pin
+/// travels with the refactored helper it guards.
+#[cfg(test)]
+mod wait_until_tests {
+    use super::*;
+
+    #[test]
+    fn wait_until_remaining_clamps_expired_deadline_and_preserves_future_duration() {
+        // An already-expired deadline must clamp to zero, never wrap around.
+        let expired = Instant::now() - Duration::from_secs(1);
+        assert_eq!(wait_until_remaining(expired), Duration::ZERO);
+
+        // A future deadline must yield (approximately) the full remaining
+        // duration. A generous tolerance keeps this stable on busy CI while
+        // still failing if the conversion collapses to zero.
+        let known = Duration::from_millis(250);
+        let tolerance = Duration::from_millis(100);
+        let future = Instant::now() + known;
+        let remaining = wait_until_remaining(future);
+        assert!(
+            remaining <= known,
+            "remaining {remaining:?} must not exceed the known duration {known:?}"
+        );
+        assert!(
+            known.saturating_sub(remaining) < tolerance,
+            "remaining {remaining:?} should be approximately {known:?}"
+        );
+    }
+}
