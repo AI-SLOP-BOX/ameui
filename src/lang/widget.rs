@@ -461,6 +461,7 @@ pub(crate) enum Widget {
         action: String,
         placeholder: Option<String>,
     },
+    /// REQ-483: `.ame` spells this `DiffView` (alias of `Diff`), with `mode: unified | side_by_side`.
     Diff {
         old: DiffSource,
         new: DiffSource,

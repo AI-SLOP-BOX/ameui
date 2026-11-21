@@ -30,7 +30,9 @@ impl Parser {
                 self.expect_symbol(')')?;
                 Ok(Widget::FontPicker { binding, action })
             }
-            "Diff" => {
+            // REQ-483: `DiffView` is the documented spelling; `Diff` stays as
+            // the original alias. Both lower to the same `Widget::Diff`.
+            "DiffView" | "Diff" => {
                 let take_source = |parser: &mut Parser,
                                    label: &str|
                  -> Result<DiffSource, crate::lang::Diagnostic> {
@@ -51,11 +53,12 @@ impl Parser {
                     self.expect_symbol(':')?;
                     let name = self.take_ident("diff mode")?;
                     mode = Some(match name.as_str() {
-                        "split" => crate::view::DiffMode::Split,
+                        // `side_by_side` is the DSL spelling of `DiffMode::Split`.
+                        "split" | "side_by_side" => crate::view::DiffMode::Split,
                         "unified" => crate::view::DiffMode::Unified,
                         other => {
                             return Err(self.error_here(format!(
-                                "unknown diff mode `{other}`; expected split or unified"
+                                "unknown diff mode `{other}`; expected unified or side_by_side"
                             )));
                         }
                     });

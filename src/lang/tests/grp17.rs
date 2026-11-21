@@ -135,3 +135,137 @@ app TimelineViewScrub {
         .expect("scrub dispatched a binding action");
     assert_eq!(event.name, "__ame_binding_update_playhead");
 }
+
+/// REQ-483 pin: `DiffView` must be a first-class `.ame` builtin that lowers
+/// to `ViewKind::Diff` with computed rows and a changed-word highlight.
+/// Before the parser alias exists this fails with
+/// `unknown widget or component 'DiffView'`.
+#[test]
+fn diff_view_keyword_lowers_to_diff_kind_unified() {
+    let source = r#"
+app DiffViewPin {
+  window { title: "T" size: 640, 220 min_size: 400, 180 }
+  bind old_s: String = "fn main() {\n    let count = 0;\n}\n";
+  bind new_s: String = "fn main() {\n    let count = 1;\n}\n";
+  view {
+    DiffView(old_s, new_s, mode: unified)
+  }
+}
+"#;
+    let runtime = compile("diff_view_pin.ame", source).expect("DiffView DSL compiles");
+    let tree = runtime.view_tree().expect("lowers to a view tree");
+
+    fn collect_diffs<'a>(
+        node: &'a crate::view::ViewNode,
+        out: &mut Vec<&'a crate::view::ViewNode>,
+    ) {
+        if matches!(node.kind, ViewKind::Diff { .. }) {
+            out.push(node);
+        }
+        for child in &node.children {
+            collect_diffs(child, out);
+        }
+    }
+    let mut diffs = Vec::new();
+    collect_diffs(&tree.root, &mut diffs);
+    let diff = *diffs
+        .first()
+        .expect("DiffView lowered to a diff ViewKind node");
+
+    match &diff.kind {
+        ViewKind::Diff { rows, mode } => {
+            assert_eq!(
+                *mode,
+                crate::view::DiffMode::Unified,
+                "unified mode lowered"
+            );
+            assert_eq!(rows.len(), 4, "line diff rows computed, got {rows:?}");
+            assert!(matches!(
+                &rows[1],
+                crate::view::DiffRow::Delete { old_number: 2, line }
+                    if line.text == "    let count = 0;"
+            ));
+            match &rows[2] {
+                crate::view::DiffRow::Insert {
+                    new_number: 2,
+                    line,
+                } => {
+                    assert_eq!(line.text, "    let count = 1;");
+                    assert!(
+                        !line.highlights.is_empty(),
+                        "changed words are highlighted, got {line:?}"
+                    );
+                }
+                other => panic!("expected an insert row, got {other:?}"),
+            }
+        }
+        other => panic!("expected a diff ViewKind node, got {other:?}"),
+    }
+}
+
+/// REQ-483 completion pin: `mode: side_by_side` selects the split layout and
+/// the diff node is actually painted with its resolved highlighted rows.
+#[test]
+fn diff_view_side_by_side_mode_is_painted() {
+    let source = r#"
+app DiffViewSideBySide {
+  window { title: "T" size: 640, 220 min_size: 400, 180 }
+  bind old_s: String = "alpha\nbeta\ngamma\n";
+  bind new_s: String = "alpha\nBETA\ngamma\n";
+  view {
+    DiffView(old_s, new_s, mode: side_by_side)
+  }
+}
+"#;
+    let runtime = compile("diff_view_side_by_side.ame", source).expect("DiffView DSL compiles");
+    let mut harness = crate::testing::UiTestHarness::new(
+        runtime,
+        crate::app::Viewport {
+            width: 640,
+            height: 220,
+        },
+    )
+    .expect("harness builds");
+
+    fn find_diff(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+        if matches!(node.kind, ViewKind::Diff { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_diff)
+    }
+    let diff_id = find_diff(&harness.tree().root).expect("diff node");
+    let diff_node = {
+        fn find<'a>(
+            node: &'a crate::view::ViewNode,
+            id: crate::view::ViewId,
+        ) -> Option<&'a crate::view::ViewNode> {
+            if node.id == id {
+                return Some(node);
+            }
+            node.children.iter().find_map(|child| find(child, id))
+        }
+        find(&harness.tree().root, diff_id).expect("diff node in tree")
+    };
+    match &diff_node.kind {
+        ViewKind::Diff { rows, mode } => {
+            assert_eq!(
+                *mode,
+                crate::view::DiffMode::Split,
+                "side-by-side lowers to split"
+            );
+            assert!(
+                rows.iter().any(|row| matches!(
+                    row,
+                    crate::view::DiffRow::Insert { line, .. } if !line.highlights.is_empty()
+                )),
+                "changed-line highlights resolved, got {rows:?}"
+            );
+        }
+        other => panic!("expected a diff ViewKind node, got {other:?}"),
+    }
+    let painted = harness.painted_nodes().expect("painted nodes");
+    assert!(
+        painted.iter().any(|node| node.id == diff_id),
+        "diff node is painted with its rows"
+    );
+}

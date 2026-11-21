@@ -35,6 +35,7 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "CurveEditor",
     "DatePicker",
     "Diff",
+    "DiffView",
     "Divider",
     "DragSource",
     "DragValue",
