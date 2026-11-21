@@ -153,6 +153,9 @@ pub(crate) mod diagnostics;
 #[path = "render/sdf.rs"]
 pub(crate) mod sdf;
 
+#[path = "render/refraction.rs"]
+pub(crate) mod refraction;
+
 #[path = "render/button.rs"]
 pub(super) mod button;
 #[path = "render/controls_palette.rs"]
