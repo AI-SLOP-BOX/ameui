@@ -191,10 +191,14 @@ impl WidgetRenderer {
             }
             ViewKind::DatePicker { .. } => {
                 // Header row (nav buttons + label) plus a six-week day grid:
-                // 7 columns of 30px cells with 4px insets.
+                // 7 columns of 30px cells with 4px insets. Keep that 232px
+                // intrinsic size so wide panels render exactly as before, but
+                // cap the cross axis at the parent's content width (REQ-470):
+                // a 240px panel with 8px padding only has 224px to give, and a
+                // fixed-width picker used to spill 8px past its parent.
                 let width = 4.0 + 7.0 * 32.0 + 4.0;
                 let height = 30.0 + 24.0 + 6.0 * 30.0 + 4.0;
-                self.upsert_layout_node(
+                let node_id = self.upsert_layout_node(
                     layout,
                     node,
                     FlexStyle {
@@ -202,12 +206,21 @@ impl WidgetRenderer {
                             width: length(width),
                             height: length(height),
                         },
-                        flex_shrink: 0.0,
+                        max_size: LayoutSize {
+                            width: taffy::style::LengthPercentageAuto::percent(1.0),
+                            height: taffy::style::LengthPercentageAuto::auto(),
+                        },
+                        flex_shrink: 1.0,
                         ..Default::default()
                     },
                     &[],
                     parent_is_horizontal,
-                )
+                )?;
+                // The percentage cap handles column parents (the common case);
+                // the shrink helper keeps row parents from forcing the picker
+                // past the same limit.
+                layout.set_flex_shrink(node_id, 1.0)?;
+                Ok(node_id)
             }
             ViewKind::Badge { text, tone: _ } => {
                 let font_size = self.theme.caption_font_size;

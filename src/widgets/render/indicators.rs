@@ -30,7 +30,13 @@ impl WidgetRenderer {
                 let header_y = y + 4.0;
                 let header_height = 26.0;
                 let grid_y = header_y + header_height + 2.0;
-                let cell = 32.0;
+                // REQ-470: the layout now caps the picker at its parent's
+                // content width. Derive the seven-column pitch from the
+                // measured bounds so the painted grid follows that cap
+                // instead of spilling past it. At the intrinsic 232px width
+                // this is exactly 32px, so normal-width rendering is
+                // unchanged.
+                let cell = ((bounds.size.width - 8.0) / 7.0).min(32.0).max(1.0);
 
                 // Header: ◀ / month label / ▶
                 let nav_color = theme.secondary_text;

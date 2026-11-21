@@ -617,3 +617,45 @@ app CardGeom {
         );
     }
 }
+
+#[test]
+fn date_picker_narrow_panel_does_not_overflow() {
+    // REQ-470: the seven-day grid used to reserve a fixed 232px (4 + 7*32
+    // + 4) regardless of the parent, so the picker spilled out of a 240px
+    // panel with 8px padding on each side (224px of content width).
+    let source = r#"
+app DatePickerNarrowProbe {
+  window { title: "DatePickerNarrowProbe" size: 240, 320 min_size: 200, 200 }
+  theme dark;
+  bind d: String = "2026-11-21";
+  action dc { }
+  view {
+    Padding(8) {
+      DatePicker(d, action: dc)
+    }.frame(width: 240, height: 320)
+  }
+}
+"#;
+    let harness = UiTestHarness::new(
+        Preview(compile("datepicker_narrow.ame", source).unwrap()),
+        Viewport {
+            width: 240,
+            height: 320,
+        },
+    )
+    .unwrap();
+    let overflows = harness.layout_overflows();
+    assert!(
+        overflows.is_empty(),
+        "REQ-470: a 240x320 panel must not let the DatePicker overflow: {overflows:?}"
+    );
+    let picker = find_kind(&harness.tree().root, |kind| {
+        matches!(kind, ViewKind::DatePicker { .. })
+    })
+    .expect("date picker lowers");
+    let bounds = harness.layout_bounds(picker).expect("date picker bounds");
+    assert!(
+        bounds[2] <= 240.0,
+        "REQ-470: DatePicker width must be capped by the 240px panel, got {bounds:?}"
+    );
+}
