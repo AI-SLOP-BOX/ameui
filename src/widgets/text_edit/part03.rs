@@ -97,7 +97,7 @@ impl WidgetRenderer {
                 return true;
             }
         }
-        let now = Instant::now();
+        let now = self.animation_time_override.unwrap_or_else(Instant::now);
         let mut remaining_x = delta_x;
         let mut remaining_y = delta_y;
         let mut consumed = false;
@@ -175,6 +175,8 @@ impl WidgetRenderer {
                 overscroll: next_overscroll,
                 spring_velocity: 0.0,
                 overscroll_held: touch_drag && next_overscroll != 0.0,
+                restore_from: 0.0,
+                restore_elapsed_ms: 0,
                 ..previous
             });
         }
@@ -296,6 +298,65 @@ impl WidgetRenderer {
         false
     }
 
+    /// Inject a raw out-of-bounds drag displacement into the primary vertical
+    /// scroll view. Headless harnesses use this to exercise the same edge
+    /// resistance path that live touch scrolling takes.
+    pub(crate) fn request_primary_vertical_overscroll(&mut self, raw: f32) -> Option<f32> {
+        let bounds = self
+            .scroll_bounds
+            .iter()
+            .filter(|bounds| !bounds.horizontal)
+            .max_by(|left, right| left.max_offset.total_cmp(&right.max_offset))?
+            .clone();
+        let displacement =
+            overscroll::rubber_band_offset(raw, bounds.height, overscroll::RUBBER_BAND_RESISTANCE);
+        let previous = bounds.motion.get();
+        bounds.motion.set(ScrollMotion {
+            offset: previous.offset,
+            velocity: 0.0,
+            overscroll: displacement,
+            spring_velocity: 0.0,
+            overscroll_held: displacement != 0.0,
+            restore_from: 0.0,
+            restore_elapsed_ms: 0,
+            ..previous
+        });
+        self.last_animation_tick = Some(self.animation_time_override.unwrap_or_else(Instant::now));
+        self.invalidate_paint_cache();
+        Some(displacement)
+    }
+
+    /// Configure snapping on the primary vertical scroll view. Returns the
+    /// snap point nearest the current offset when one is within `threshold`.
+    pub(crate) fn configure_primary_scroll_snap(
+        &mut self,
+        points: &[f32],
+        threshold: f32,
+    ) -> Option<f32> {
+        let bounds = self
+            .scroll_bounds
+            .iter()
+            .filter(|bounds| !bounds.horizontal)
+            .max_by(|left, right| left.max_offset.total_cmp(&right.max_offset))?;
+        let previous = bounds.motion.get();
+        let target = overscroll::nearest_snap_point(previous.offset, points, threshold);
+        bounds.motion.set(ScrollMotion {
+            snap_target: target,
+            ..previous
+        });
+        self.invalidate_paint_cache();
+        target
+    }
+
+    /// Current motion of the primary vertical scroll view, for headless pins.
+    pub(crate) fn primary_vertical_scroll_motion(&self) -> Option<ScrollMotion> {
+        self.scroll_bounds
+            .iter()
+            .filter(|bounds| !bounds.horizontal)
+            .max_by(|left, right| left.max_offset.total_cmp(&right.max_offset))
+            .map(|bounds| bounds.motion.get())
+    }
+
     /// Releases rubber-band displacement after the active finger lifts.
     pub fn end_touch_scroll(&mut self) -> bool {
         let mut released = false;
@@ -304,13 +365,16 @@ impl WidgetRenderer {
             if motion.overscroll_held {
                 bounds.motion.set(ScrollMotion {
                     overscroll_held: false,
+                    restore_from: motion.overscroll,
+                    restore_elapsed_ms: 0,
                     ..motion
                 });
                 released = true;
             }
         }
         if released {
-            self.last_animation_tick = Some(Instant::now());
+            self.last_animation_tick =
+                Some(self.animation_time_override.unwrap_or_else(Instant::now));
             self.invalidate_paint_cache();
         }
         released
@@ -322,7 +386,10 @@ impl WidgetRenderer {
         let Some(last) = self.last_animation_tick.replace(now) else {
             return false;
         };
-        let elapsed = now.duration_since(last).as_secs_f32().clamp(0.0, 0.05);
+        let elapsed = now
+            .saturating_duration_since(last)
+            .as_secs_f32()
+            .clamp(0.0, 0.05);
         if elapsed == 0.0 {
             return false;
         }
@@ -348,6 +415,8 @@ impl WidgetRenderer {
                     };
                     motion.overscroll = elastic_overscroll(proposed - clamped, extent);
                     motion.spring_velocity = velocity;
+                    motion.restore_from = 0.0;
+                    motion.restore_elapsed_ms = 0;
                     motion.velocity = 0.0;
                 } else {
                     motion.velocity = velocity * decay;
@@ -359,18 +428,34 @@ impl WidgetRenderer {
             }
 
             if !motion.overscroll_held && motion.overscroll != 0.0 {
-                // Critically damped spring returns to rest without oscillation.
-                const SPRING_OMEGA: f32 = 14.0;
-                const SPRING_DAMPING: f32 = 28.0;
-                let acceleration = -SPRING_OMEGA * SPRING_OMEGA * motion.overscroll
-                    - SPRING_DAMPING * motion.spring_velocity;
-                motion.spring_velocity += acceleration * elapsed;
-                motion.overscroll += motion.spring_velocity * elapsed;
-                if motion.overscroll.abs() < 0.15 && motion.spring_velocity.abs() < 3.0 {
-                    motion.overscroll = 0.0;
+                if motion.restore_from == 0.0 {
+                    motion.restore_from = motion.overscroll;
+                }
+                let frame_ms = (elapsed * 1000.0).round() as u64;
+                motion.restore_elapsed_ms = motion.restore_elapsed_ms.saturating_add(frame_ms);
+                motion.overscroll = overscroll::restore_offset(
+                    motion.restore_from,
+                    motion.restore_elapsed_ms,
+                    0,
+                    overscroll::RESTORE_DURATION_MS,
+                );
+                if motion.overscroll == 0.0 {
+                    motion.restore_from = 0.0;
+                    motion.restore_elapsed_ms = 0;
                     motion.spring_velocity = 0.0;
                 }
                 motion_changed = true;
+            }
+            if !motion.overscroll_held
+                && motion.overscroll == 0.0
+                && motion.velocity == 0.0
+                && let Some(target) = motion.snap_target.take()
+            {
+                let snapped = finite_scroll_offset(target, bounds.max_offset);
+                if snapped != motion.offset {
+                    motion.offset = snapped;
+                    motion_changed = true;
+                }
             }
             if motion_changed {
                 bounds.motion.set(motion);

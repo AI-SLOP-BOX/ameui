@@ -72,11 +72,11 @@ fn finite_scroll_offset(offset: f32, max_offset: f32) -> f32 {
 }
 
 fn elastic_overscroll(displacement: f32, viewport_extent: f32) -> f32 {
-    if !displacement.is_finite() || !viewport_extent.is_finite() || viewport_extent <= 0.0 {
-        return 0.0;
-    }
-    let limit = (viewport_extent * 0.28).clamp(24.0, 120.0);
-    limit * (displacement / limit).tanh()
+    overscroll::rubber_band_offset(
+        displacement,
+        viewport_extent,
+        overscroll::RUBBER_BAND_RESISTANCE,
+    )
 }
 
 fn text_measurement_entry_bytes(key: &(String, u32, u32)) -> usize {

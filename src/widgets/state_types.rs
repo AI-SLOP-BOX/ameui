@@ -123,6 +123,13 @@ pub(crate) struct ScrollMotion {
     pub(crate) overscroll: f32,
     pub(crate) spring_velocity: f32,
     pub(crate) overscroll_held: bool,
+    /// Displacement captured when the current release began, sampled by
+    /// `restore_offset` until the visual displacement lands on zero.
+    pub(crate) restore_from: f32,
+    /// Milliseconds already elapsed in the current release restore.
+    pub(crate) restore_elapsed_ms: u64,
+    /// Settled offset target when child snapping is configured.
+    pub(crate) snap_target: Option<f32>,
     pub(crate) last_max_offset: f32,
     pub(crate) last_command: Option<i64>,
 }

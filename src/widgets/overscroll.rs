@@ -15,11 +15,18 @@
 //!   landing on exactly `0.0` at the deadline.
 //! - [`nearest_snap_point`] picks the nearest snap coordinate within a threshold.
 //!
-//! This is the math-only slice. The `ScrollView` / `HorizontalScrollView`
-//! offset plumbing, the pointer-drag FSM, the `snap_to_children` modifier, and
-//! the paint binding are all pending, so nothing in the renderer consults these
-//! helpers yet — only the unit tests below do.
-#![allow(dead_code)] // ScrollView / pointer / snap wiring pending; tests consume this today
+//! The renderer's scroll physics consults these helpers directly: touch drags
+//! call [`rubber_band_offset`] at the edge, release captures the displacement
+//! for [`restore_offset`], and a configured snap point is chosen with
+//! [`nearest_snap_point`] before the scroll settles. The `.ame`
+//! `snap_to_children` modifier is still pending; snapping is currently
+//! configured through the renderer's headless/tooling entry point.
+
+/// Diminishing-resistance constant used by live scroll edge handling.
+pub(crate) const RUBBER_BAND_RESISTANCE: f32 = 0.55;
+
+/// Deadline (in milliseconds) of the eased return-to-zero after release.
+pub(crate) const RESTORE_DURATION_MS: u64 = 240;
 
 /// Map a raw out-of-bounds scroll displacement to a bounded rubber-band offset.
 ///

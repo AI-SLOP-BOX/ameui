@@ -301,6 +301,21 @@ impl WidgetRenderer {
                         current_motion.spring_velocity
                     },
                     overscroll_held: !reset_motion && current_motion.overscroll_held,
+                    restore_from: if reset_motion {
+                        0.0
+                    } else {
+                        current_motion.restore_from
+                    },
+                    restore_elapsed_ms: if reset_motion {
+                        0
+                    } else {
+                        current_motion.restore_elapsed_ms
+                    },
+                    snap_target: if reset_motion {
+                        None
+                    } else {
+                        current_motion.snap_target
+                    },
                     last_max_offset: max_offset,
                     last_command: scroll_to.or(current_motion.last_command),
                 };

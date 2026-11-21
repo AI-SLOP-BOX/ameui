@@ -256,3 +256,5 @@ mod grp07;
 mod grp08;
 #[path = "measurement/grp09.rs"]
 mod grp09;
+#[path = "measurement/grp10.rs"]
+mod grp10;

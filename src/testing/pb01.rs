@@ -335,4 +335,61 @@ impl<A: App> UiTestHarness<A> {
         self.rebuild()?;
         Ok(requested)
     }
+
+    /// Drag the primary vertical scroll view past its top/bottom boundary by
+    /// `raw` logical pixels. Returns the visual (rubber-banded) displacement.
+    pub fn overscroll_primary_scroll_y(&mut self, raw: f32) -> Result<Option<f32>, UiTestError> {
+        let displacement = self.renderer.request_primary_vertical_overscroll(raw);
+        self.rebuild()?;
+        Ok(displacement)
+    }
+
+    /// Release an active overscroll drag through the production release path.
+    pub fn release_primary_scroll_overscroll(&mut self) -> Result<bool, UiTestError> {
+        let released = self.renderer.end_touch_scroll();
+        self.rebuild()?;
+        Ok(released)
+    }
+
+    /// Configure snapping for the primary vertical scroll view. Returns the
+    /// point nearest the current offset, or `None` when none is in range.
+    pub fn configure_primary_scroll_snap(
+        &mut self,
+        points: &[f32],
+        threshold: f32,
+    ) -> Result<Option<f32>, UiTestError> {
+        let target = self
+            .renderer
+            .configure_primary_scroll_snap(points, threshold);
+        self.rebuild()?;
+        Ok(target)
+    }
+
+    /// Current `(logical offset, visual overscroll)` of the primary vertical
+    /// scroll view.
+    pub fn primary_scroll_y_state(&self) -> Option<(f32, f32)> {
+        self.renderer
+            .primary_vertical_scroll_motion()
+            .map(|motion| (motion.offset, motion.overscroll))
+    }
+
+    /// Advance scroll physics by `elapsed` on the harness animation clock, in
+    /// deterministic 16ms frames like the native window pump.
+    pub fn advance_scroll_physics(&mut self, elapsed: Duration) -> Result<bool, UiTestError> {
+        let mut remaining_ms = elapsed.as_millis();
+        let mut changed = false;
+        while remaining_ms > 0 {
+            let step_ms = remaining_ms.min(16) as u64;
+            remaining_ms -= u128::from(step_ms);
+            let now = self
+                .animation_time
+                .checked_add(Duration::from_millis(step_ms))
+                .ok_or_else(|| UiTestError::Layout("animation clock overflow".into()))?;
+            self.animation_time = now;
+            self.renderer.set_animation_time_override(Some(now));
+            changed |= self.renderer.advance_scroll_animations(now);
+            self.draw_current()?;
+        }
+        Ok(changed)
+    }
 }
