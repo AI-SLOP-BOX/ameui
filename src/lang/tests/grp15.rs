@@ -82,3 +82,35 @@ app EmptySlotProbe {
         "non-empty list must still render its rows: {non_empty_texts:?}"
     );
 }
+
+#[test]
+fn unknown_dot_modifier_is_a_diagnostic_not_a_panic() {
+    // REQ-484: unknown .modifier() names must be a normal diagnostic, never an
+    // internal panic (the parser worker converts panics to a distinct message).
+    for modifier in [
+        "unknown_mod",
+        "max_lines",
+        "clip",
+        "z_index",
+        "accessibility_name",
+    ] {
+        let source = format!(
+            "app UnknownMod {{ window {{ title: \"U\" size: 400, 200 min_size: 240, 160 }} view {{ Text(\"Hello\").{modifier}() }} }}"
+        );
+        let result = compile("unknown_mod.ame", &source);
+        match result {
+            Ok(_) => panic!(".{modifier}() should not compile"),
+            Err(diagnostic) => {
+                let message = format!("{diagnostic:?}");
+                assert!(
+                    !message.contains("panicked"),
+                    ".{modifier}() must not panic: {message}"
+                );
+                assert!(
+                    message.contains("modifier"),
+                    ".{modifier}() must report an unknown modifier: {message}"
+                );
+            }
+        }
+    }
+}

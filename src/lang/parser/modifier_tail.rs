@@ -467,7 +467,12 @@ impl Parser {
                     child: Box::new(widget),
                 };
             }
-            _ => unreachable!("modifier handled by tail2"),
+            // REQ-484: unknown modifiers must be a diagnostic, never a panic.
+            // tail2 handles its own dispatched set and reports unknown names;
+            // anything reaching this fallback is genuinely unsupported.
+            other => {
+                return Err(self.error_at(line, column, format!("unknown modifier `.{other}`")));
+            }
         }
         Ok(widget)
     }
