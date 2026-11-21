@@ -265,12 +265,17 @@ pub(crate) use init::*;
 #[path = "widgets/timeline_interaction.rs"]
 pub(crate) mod timeline_interaction;
 pub(crate) use cache::*;
+// REQ-442 pure baseline-alignment / tabular-width math; registered here so
+// only this module list needs touching for wiring (layout/paint/DSL call sites
+// pending; tests consume the pure helpers today).
 #[path = "widgets/animated_number.rs"]
 pub(crate) mod animated_number;
 #[path = "widgets/animation_sampling.rs"]
 pub(crate) mod animation_sampling;
 #[path = "widgets/audio_meter.rs"]
 pub(crate) mod audio_meter;
+#[path = "widgets/baseline.rs"]
+pub(crate) mod baseline;
 #[path = "widgets/caret_motion.rs"]
 pub(crate) mod caret_motion;
 #[path = "widgets/eyedropper.rs"]
