@@ -1,0 +1,406 @@
+//! Pure, deterministic structured export of a [`ViewTree`]'s accessible nodes
+//! (REQ-468).
+//!
+//! The exporter walks the tree in document (preorder) order and emits one JSON
+//! object per interactive or accessibility-annotated node:
+//!
+//! ```text
+//! { "role": "button", "label": "Export",
+//!   "enabled": true, "bounds": [x, y, width, height] }
+//! ```
+//!
+//! Bounds are logical rectangles from the declared tree (or, with
+//! [`semantic_tree_with_bounds`], a caller-supplied layout snapshot) converted
+//! to physical pixels by the given scale factor. The module has no runtime,
+//! I/O, or global-state dependency: the same tree and scale always produce the
+//! same JSON. CLI / host `semantic_tree()` wiring is intentionally out of scope
+//! for this slice.
+
+use serde_json::{Value, json};
+
+use crate::view::{AccessibilityRole, ViewId, ViewKind, ViewNode, ViewTree};
+
+/// A logical-pixel rectangle `[x, y, width, height]` carried down the tree.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Geometry {
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+}
+
+impl Geometry {
+    const ZERO: Self = Self {
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        height: 0.0,
+    };
+}
+
+/// Sanitize the scale factor: anything non-finite or non-positive degrades to
+/// identity rather than poisoning every exported rectangle.
+fn sanitized_scale(scale_factor: f32) -> f32 {
+    if scale_factor.is_finite() && scale_factor > 0.0 {
+        scale_factor
+    } else {
+        1.0
+    }
+}
+
+fn physical(value: f32, scale: f32) -> f64 {
+    let scaled = f64::from(value) * f64::from(scale);
+    if scaled.is_finite() { scaled } else { 0.0 }
+}
+
+/// Apply the layout wrappers that carry declared geometry to their children.
+fn layout_geometry(node: &ViewNode, inherited: Geometry) -> Geometry {
+    let mut geometry = inherited;
+    match &node.kind {
+        ViewKind::Frame { width, height, .. } => {
+            if let Some(width) = width {
+                geometry.width = *width as f32;
+            }
+            if let Some(height) = height {
+                geometry.height = *height as f32;
+            }
+        }
+        ViewKind::Offset { x, y } => {
+            geometry.x += *x as f32;
+            geometry.y += *y as f32;
+        }
+        ViewKind::Positioned {
+            top,
+            right,
+            bottom,
+            left,
+        } => {
+            if let Some(left) = left {
+                geometry.x = *left as f32;
+            }
+            if let Some(top) = top {
+                geometry.y = *top as f32;
+            }
+            if let (Some(left), Some(right)) = (left, right)
+                && *right >= *left
+            {
+                geometry.width = (*right - *left) as f32;
+            }
+            if let (Some(top), Some(bottom)) = (top, bottom)
+                && *bottom >= *top
+            {
+                geometry.height = (*bottom - *top) as f32;
+            }
+        }
+        ViewKind::Padding { insets } => {
+            geometry.x += insets.left as f32;
+            geometry.y += insets.top as f32;
+            geometry.width = (geometry.width - (insets.left + insets.right) as f32).max(0.0);
+            geometry.height = (geometry.height - (insets.top + insets.bottom) as f32).max(0.0);
+        }
+        _ => {}
+    }
+    geometry
+}
+
+/// Fill in missing width/height from kinds that declare an intrinsic size.
+fn intrinsic_size(node: &ViewNode, mut geometry: Geometry) -> Geometry {
+    match &node.kind {
+        ViewKind::Skeleton { width, height, .. }
+        | ViewKind::Image { width, height, .. }
+        | ViewKind::AssetImage { width, height, .. }
+        | ViewKind::Svg { width, height, .. } => {
+            if geometry.width == 0.0 {
+                geometry.width = *width as f32;
+            }
+            if geometry.height == 0.0 {
+                geometry.height = *height as f32;
+            }
+        }
+        ViewKind::ScrollView { height, .. }
+        | ViewKind::VirtualList { height, .. }
+        | ViewKind::Timeline { height, .. }
+        | ViewKind::TextArea { height, .. } => {
+            if geometry.height == 0.0 {
+                geometry.height = *height as f32;
+            }
+        }
+        ViewKind::HorizontalScrollView { width, .. }
+        | ViewKind::HorizontalVirtualList { width, .. } => {
+            if geometry.width == 0.0 {
+                geometry.width = *width as f32;
+            }
+        }
+        ViewKind::TextSized { size, .. } | ViewKind::TextWeighted { size, .. } => {
+            if geometry.height == 0.0 {
+                geometry.height = *size as f32;
+            }
+        }
+        _ => {}
+    }
+    geometry
+}
+
+fn declared_role(role: AccessibilityRole) -> &'static str {
+    match role {
+        AccessibilityRole::Group => "group",
+        AccessibilityRole::Heading => "heading",
+        AccessibilityRole::Button => "button",
+        AccessibilityRole::Checkbox => "checkbox",
+        AccessibilityRole::TextField => "textfield",
+        AccessibilityRole::TextArea => "textarea",
+        AccessibilityRole::Slider => "slider",
+        AccessibilityRole::Select => "select",
+        AccessibilityRole::Image => "image",
+        AccessibilityRole::Status => "status",
+    }
+}
+
+/// Role inferred from a node's widget kind. `None` means the node is a pure
+/// layout container with no semantic meaning of its own.
+fn inferred_role(kind: &ViewKind) -> Option<&'static str> {
+    Some(match kind {
+        ViewKind::Text(_)
+        | ViewKind::SelectableText(_)
+        | ViewKind::Title(_)
+        | ViewKind::Caption(_)
+        | ViewKind::TextSized { .. }
+        | ViewKind::TextWeighted { .. }
+        | ViewKind::Markdown { .. } => "text",
+        ViewKind::Button { .. } | ViewKind::AccessibleHitArea { .. } => "button",
+        ViewKind::Checkbox { .. } => "checkbox",
+        ViewKind::Switch { .. } => "switch",
+        ViewKind::TextField { .. } => "textfield",
+        ViewKind::TextArea { .. } => "textarea",
+        ViewKind::Select { .. } => "select",
+        ViewKind::Slider { .. } => "slider",
+        ViewKind::Stepper { .. } => "stepper",
+        ViewKind::ColorPicker { .. } => "colorpicker",
+        ViewKind::DatePicker { .. } => "datepicker",
+        ViewKind::Timeline { .. } => "timeline",
+        ViewKind::ProgressBar { .. } => "progressbar",
+        ViewKind::Accordion { .. } => "accordion",
+        ViewKind::Pagination { .. } => "pagination",
+        ViewKind::Badge { .. } => "badge",
+        ViewKind::CommandPalette { .. } => "commandpalette",
+        ViewKind::FontPicker { .. } => "fontpicker",
+        ViewKind::GradientPicker { .. } => "gradientpicker",
+        ViewKind::CurveEditor { .. } => "curveeditor",
+        ViewKind::Skeleton { .. } => "skeleton",
+        ViewKind::Image { .. } | ViewKind::AssetImage { .. } | ViewKind::Svg { .. } => "image",
+        ViewKind::SelectionItem { .. } => "listitem",
+        ViewKind::DragSource { .. } => "dragsource",
+        ViewKind::DropTarget { .. } => "droptarget",
+        ViewKind::GestureSurface { .. } => "gesture",
+        ViewKind::Canvas { .. } => "canvas",
+        ViewKind::Ledger { .. } => "group",
+        _ => return None,
+    })
+}
+
+fn inferred_label(kind: &ViewKind) -> String {
+    match kind {
+        ViewKind::Text(text)
+        | ViewKind::SelectableText(text)
+        | ViewKind::Title(text)
+        | ViewKind::Caption(text)
+        | ViewKind::TextSized { text, .. }
+        | ViewKind::TextWeighted { text, .. } => text.clone(),
+        ViewKind::Markdown { spans } => spans
+            .iter()
+            .map(|span| span.text.as_str())
+            .collect::<Vec<_>>()
+            .join(""),
+        ViewKind::Button { label, .. }
+        | ViewKind::Checkbox { label, .. }
+        | ViewKind::Switch { label, .. } => label.clone(),
+        ViewKind::TextField { placeholder, .. } | ViewKind::TextArea { placeholder, .. } => {
+            placeholder.clone()
+        }
+        ViewKind::Select {
+            selected, options, ..
+        } => options
+            .iter()
+            .find(|option| &option.id == selected)
+            .map_or_else(String::new, |option| option.label.clone()),
+        ViewKind::SelectionItem { key, .. } => key.clone(),
+        ViewKind::Badge { text, .. } => text.clone(),
+        ViewKind::Accordion { header, .. } => header.clone(),
+        ViewKind::Ledger { title, .. } => title.clone(),
+        _ => String::new(),
+    }
+}
+
+fn is_enabled(kind: &ViewKind) -> bool {
+    match kind {
+        ViewKind::Button { disabled, .. }
+        | ViewKind::Checkbox { disabled, .. }
+        | ViewKind::Switch { disabled, .. }
+        | ViewKind::Slider { disabled, .. }
+        | ViewKind::Stepper { disabled, .. }
+        | ViewKind::Select { disabled, .. }
+        | ViewKind::Timeline { disabled, .. } => !disabled,
+        ViewKind::TextField {
+            disabled,
+            read_only,
+            ..
+        } => !disabled && !read_only,
+        ViewKind::TextArea { read_only, .. } => !read_only,
+        _ => true,
+    }
+}
+
+fn describe(node: &ViewNode, geometry: Geometry, scale: f32) -> Option<Value> {
+    let explicit_role = node
+        .accessibility
+        .as_ref()
+        .and_then(|properties| properties.role);
+    let role = explicit_role.map_or_else(
+        || inferred_role(&node.kind),
+        |role| Some(declared_role(role)),
+    )?;
+
+    let explicit_name = node
+        .accessibility
+        .as_ref()
+        .and_then(|properties| properties.name.clone());
+    let label = explicit_name.unwrap_or_else(|| inferred_label(&node.kind));
+
+    Some(json!({
+        "role": role,
+        "label": label,
+        "enabled": is_enabled(&node.kind),
+        "bounds": [
+            physical(geometry.x, scale),
+            physical(geometry.y, scale),
+            physical(geometry.width, scale),
+            physical(geometry.height, scale),
+        ],
+    }))
+}
+
+fn walk(
+    node: &ViewNode,
+    scale: f32,
+    bounds: &dyn Fn(ViewId) -> Option<[f32; 4]>,
+    inherited: Geometry,
+    output: &mut Vec<Value>,
+) {
+    let geometry = intrinsic_size(node, layout_geometry(node, inherited));
+    let effective = bounds(node.id).map_or(geometry, |[x, y, width, height]| Geometry {
+        x,
+        y,
+        width,
+        height,
+    });
+    if let Some(entry) = describe(node, effective, scale) {
+        output.push(entry);
+    }
+    for child in &node.children {
+        walk(child, scale, bounds, geometry, output);
+    }
+}
+
+/// Export the accessible/interactive nodes of `tree` as a deterministic JSON
+/// array in tree order.
+///
+/// With no layout snapshot, rectangles come from declared geometry in the tree
+/// (explicit frames, offsets, padding, and intrinsic widget sizes) converted to
+/// physical pixels by `scale_factor`. Use [`semantic_tree_with_bounds`] to
+/// supply measured logical rectangles from a renderer.
+pub fn semantic_tree(tree: &ViewTree, scale_factor: f32) -> Value {
+    semantic_tree_with_bounds(tree, scale_factor, &|_: ViewId| None)
+}
+
+/// Like [`semantic_tree`], but prefer measured logical rectangles returned by
+/// `bounds` for each node; declared geometry is the fallback for nodes the
+/// provider does not know about.
+pub fn semantic_tree_with_bounds(
+    tree: &ViewTree,
+    scale_factor: f32,
+    bounds: &dyn Fn(ViewId) -> Option<[f32; 4]>,
+) -> Value {
+    let scale = sanitized_scale(scale_factor);
+    let mut output = Vec::new();
+    walk(&tree.root, scale, bounds, Geometry::ZERO, &mut output);
+    Value::Array(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::view::{AccessibilityRole, ButtonView, View};
+
+    fn tree() -> ViewTree {
+        View::VStack(vec![
+            View::Button(ButtonView::new("Export")),
+            View::Button(ButtonView::new("Disabled").disabled(true)),
+            View::Text("note".to_owned()).frame(Some(30), Some(12)),
+        ])
+        .build()
+        .expect("tree builds")
+        .tree
+    }
+
+    #[test]
+    fn roles_labels_and_enabled_follow_tree_order() {
+        let nodes = semantic_tree(&tree(), 1.0);
+        let nodes = nodes.as_array().expect("array");
+        let roles = nodes
+            .iter()
+            .map(|node| node["role"].as_str().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(roles, vec!["button", "button", "text"]);
+        assert_eq!(nodes[0]["label"], "Export");
+        assert_eq!(nodes[0]["enabled"], true);
+        assert_eq!(nodes[1]["enabled"], false);
+        assert_eq!(nodes[2]["label"], "note");
+    }
+
+    #[test]
+    fn declared_frame_geometry_is_scaled_to_physical_pixels() {
+        let built = View::Button(ButtonView::new("Export"))
+            .frame(Some(140), Some(44))
+            .build()
+            .expect("tree builds");
+        let nodes = semantic_tree(&built.tree, 2.0);
+        let nodes = nodes.as_array().expect("array");
+        assert_eq!(nodes[0]["bounds"], json!([0.0, 0.0, 280.0, 88.0]));
+    }
+
+    #[test]
+    fn accessibility_metadata_overrides_kind_role_and_name() {
+        let built = View::accessible(
+            View::Button(ButtonView::new("Raw label")),
+            AccessibilityRole::Status,
+            "Spoken name",
+        )
+        .build()
+        .expect("tree builds");
+        let nodes = semantic_tree(&built.tree, 1.0);
+        let nodes = nodes.as_array().expect("array");
+        assert_eq!(nodes[0]["role"], "status");
+        assert_eq!(nodes[0]["label"], "Spoken name");
+    }
+
+    #[test]
+    fn measured_bounds_win_over_declared_geometry_and_scale_applies() {
+        let built = View::Button(ButtonView::new("Export"))
+            .frame(Some(10), Some(10))
+            .build()
+            .expect("tree builds");
+        let id = built.tree.root.children[0].id;
+        let nodes = semantic_tree_with_bounds(&built.tree, 3.0, &|node| {
+            (node == id).then_some([5.0, 7.0, 20.0, 9.0])
+        });
+        let nodes = nodes.as_array().expect("array");
+        assert_eq!(nodes[0]["bounds"], json!([15.0, 21.0, 60.0, 27.0]));
+    }
+
+    #[test]
+    fn invalid_scale_degrades_to_identity() {
+        let nodes = semantic_tree(&tree(), f32::NAN);
+        let nodes = nodes.as_array().expect("array");
+        assert_eq!(nodes[2]["bounds"], json!([0.0, 0.0, 30.0, 12.0]));
+    }
+}

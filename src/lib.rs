@@ -40,6 +40,10 @@ pub mod rich_text_html;
 pub mod search;
 pub mod selection;
 pub(crate) mod selection_machine;
+// REQ-468 pure structured semantic-tree exporter; registered here so only
+// lib.rs needs touching for module wiring (host `semantic_tree()` API / CLI
+// option wiring is pending; tests consume the pure exporter today).
+pub mod semantic_export;
 // REQ-461 two-stroke shortcut sequence matcher; registered here so only lib.rs
 // needs touching for module wiring (key-dispatch / event_dispatch wiring and
 // focus-scope gating pending; tests consume the pure matcher today).
