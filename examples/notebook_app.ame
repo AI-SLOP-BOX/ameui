@@ -1,0 +1,264 @@
+// REQ-225 — a practical notes app written in pure .ame DSL (no custom Rust).
+//
+// What the language itself provides here:
+//   * file_dialog + file_read / file_write  -> plain-text save / load
+//   * ForEach(where:) + Select(searchable:) -> exact-match list filter and a
+//     built-in case-insensitive substring/fuzzy note picker
+//   * If(...) screens driven by a bound string                  -> navigation
+//   * shortcut declarations                                     -> keyboard UI
+//   * undoable bind + `action undo;` / `action redo;`            -> undo / redo
+//   * TextArea(bind:)                                            -> long-form IME input
+//
+// Honest boundary: the DSL has no `contains`/`lowercase` scalar function, so a
+// substring full-text query over the List<Note> binding is not expressible;
+// the `where:` filter below is exact title/body equality. The searchable Select
+// supplies the built-in ranked substring/fuzzy search over the seed titles.
+// No host code is present: every state transition below is a local .ame action
+// or a runtime intrinsic.
+
+app NotebookApp {
+  window {
+    title: "Ame Notebook — pure .ame"
+    size: 1040, 720
+    min_size: 720, 480
+  }
+  theme dark;
+
+  // Keep the last 64 document-level edits (including New / template inserts).
+  undo { limit: 64; byte_budget: 1048576; }
+
+  record Note {
+    id: Int;
+    title: String;
+    body: String;
+  }
+
+  // Read-only seed library. Action blocks cannot index a List<Note> or write a
+  // record field, so the library is a fixed catalog in this pure-DSL build.
+  bind notes: List<Note> = [
+    { id: 1, title: "Welcome", body: "Plain text notes. Use Open / Save for files." },
+    { id: 2, title: "Shortcuts", body: "Primary+N new, Primary+O open, Primary+S save, Primary+Z undo." },
+    { id: 3, title: "IME", body: "Type Japanese, Chinese, or any long text in the editor." },
+    { id: 4, title: "Search tips", body: "Exact title or body match in the query filter." }
+  ];
+
+  // Current screen: "library", "search", "editor", or "help".
+  bind screen: String = "editor";
+
+  // Search state. `query` is an exact-match filter; `selected_title` is driven
+  // by the built-in searchable Select and is also an option ID.
+  bind query: String = "";
+  bind selected_title: String = "Welcome";
+
+  // File I/O bindings. The runtime does the picker + read/write on a worker.
+  bind note_path: String? = null;
+  bind save_status: Bool? = null;
+
+  // The document. Direct bindings keep IME composition and caret intact across
+  // rebuilds; local actions below mutate them as atomic undoable steps.
+  undoable bind title: String = "Welcome";
+  undoable bind body: String = "Start typing here — multiline IME input is supported by TextArea.";
+
+  // Presentation-only status; not part of undo history.
+  state status_text: String = "Ready";
+
+  // ---- Navigation (local actions set a bound screen id) -----------------
+  action show_library { screen = "library"; status_text = "Library"; }
+  action show_search { screen = "search"; status_text = "Search"; }
+  action show_editor { screen = "editor"; status_text = "Editor"; }
+  action show_help { screen = "help"; status_text = "Help"; }
+
+  // ---- Document actions (undoable because title/body are undoable binds) -
+  action new_note {
+    title = "Untitled";
+    body = "";
+    status_text = "New note — undo restores the previous document";
+  }
+  action insert_template {
+    title = "Meeting notes";
+    body = "Date:\nAttendees:\nAgenda:\nDecisions:\nAction items:";
+    status_text = "Template inserted";
+  }
+  action clear_document {
+    body = "";
+    status_text = "Body cleared — Primary+Z to restore";
+  }
+  action reset_search {
+    query = "";
+    status_text = "Query cleared";
+  }
+
+  // ---- Undo / redo intrinsics -------------------------------------------
+  action undo;
+  action redo;
+
+  // ---- File I/O: metadata-only actions ----------------------------------
+  action open_note {
+    file_dialog: pick_file;
+    bind: note_path;
+    title: "Open a note";
+    filter: "Text notes";
+    extensions: "txt,md";
+    file_read: { path: note_path, into: body };
+  }
+  action save_note {
+    file_dialog: save_file;
+    bind: note_path;
+    title: "Save note body";
+    filter: "Text notes";
+    extensions: "txt,md";
+    file_name: "note.txt";
+    file_write: { path: note_path, from: body, status: save_status };
+  }
+
+  // ---- Shortcuts --------------------------------------------------------
+  // Primary is Cmd on macOS / Ctrl elsewhere. Shortcuts are ignored while a
+  // text editor or IME owns input, so use the buttons while typing.
+  shortcut Primary "N" action new_note;
+  shortcut Primary "O" action open_note;
+  shortcut Primary "S" action save_note;
+  shortcut Primary "F" action show_search;
+  shortcut Primary "1" action show_library;
+  shortcut Primary "2" action show_editor;
+  shortcut Primary "Z" action undo;
+  shortcut Primary Shift "Z" action redo;
+
+  menu "File" {
+    item "New Note" action new_note;
+    item "Open…" action open_note;
+    item "Save…" action save_note;
+  }
+  menu "Edit" {
+    item "Undo" action undo;
+    item "Redo" action redo;
+  }
+
+  view {
+    Padding(16) {
+      VStack(spacing: 12) {
+        HStack(spacing: 10) {
+          VStack(spacing: 2) {
+            Title("Ame Notebook")
+            Caption("Pure .ame — no custom Rust")
+          }
+          Spacer
+          VStack(spacing: 2) {
+            Text(status_text)
+            Caption("Saved")
+            Text(save_status ?? false)
+          }
+        }
+
+        // Tab-like switch: four bound screens, lowered as buttons.
+        HStack(spacing: 8) {
+          Button("Library", action: show_library, tone: secondary, size: small)
+          Button("Search", action: show_search, tone: secondary, size: small)
+          Button("Editor", action: show_editor, tone: secondary, size: small)
+          Button("Help", action: show_help, tone: secondary, size: small)
+        }
+
+        Divider
+
+        If(screen == "library") {
+          HStack(spacing: 14) {
+            VStack(spacing: 8) {
+              Caption("NOTES LIBRARY")
+              ScrollView(420) {
+                ForEach(notes, note, key: id) {
+                  Card {
+                    VStack(spacing: 3) {
+                      Text("{note.title}")
+                      Caption("{note.body}")
+                    }
+                  }
+                }
+              }
+            }.grow(1)
+            VStack(spacing: 8) {
+              Caption("PICK A NOTE")
+              Select(bind: selected_title, searchable: true) {
+                Option("Welcome", "Welcome")
+                Option("Shortcuts", "Shortcuts")
+                Option("IME", "IME")
+                Option("Search tips", "Search tips")
+              }
+              ForEach(notes, note, key: id, where: note.title == selected_title) {
+                Card {
+                  VStack(spacing: 4) {
+                    Text("{note.title}")
+                    Text("{note.body}")
+                    Button("Edit this note", action: show_editor, tone: primary, size: small)
+                  }
+                }
+              }
+            }
+          }
+        } else {
+          If(screen == "search") {
+            VStack(spacing: 10) {
+              Caption("FULL-TEXT SEARCH (exact title or body)")
+              TextField(bind: query, "Type an exact title or body…")
+              HStack(spacing: 8) {
+                Button("Clear", action: reset_search, tone: secondary, size: small)
+                Button("Editor", action: show_editor, tone: secondary, size: small)
+              }
+              If(Length(query) == 0) {
+                Caption("Type a complete note title or body to filter the library.")
+              } else {
+                ForEach(notes, note, key: id, where: note.title == query || note.body == query) {
+                  Card {
+                    VStack(spacing: 3) {
+                      Text("{note.title}")
+                      Caption("Body: {note.body}")
+                    }
+                  }
+                }
+              }
+              Divider
+              Caption("SEARCHABLE NOTE PICKER (built-in substring / fuzzy)")
+              Select(bind: selected_title, searchable: true) {
+                Option("Welcome", "Welcome")
+                Option("Shortcuts", "Shortcuts")
+                Option("IME", "IME")
+                Option("Search tips", "Search tips")
+              }
+              Text("Selected: {selected_title}")
+            }
+          } else {
+            If(screen == "editor") {
+              VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                  Button("New", action: new_note, tone: primary, size: small)
+                  Button("Template", action: insert_template, tone: secondary, size: small)
+                  Button("Open…", action: open_note, tone: secondary, size: small)
+                  Button("Save…", action: save_note, tone: secondary, size: small)
+                  Button("Clear", action: clear_document, tone: secondary, size: small)
+                }
+                TextField(bind: title, "Note title")
+                TextArea(bind: body, "Write a long note — IME composition supported", 300)
+                HStack(spacing: 8) {
+                  Button("Undo", action: undo, tone: secondary, size: small)
+                  Button("Redo", action: redo, tone: secondary, size: small)
+                  Caption("Primary+Z / Primary+Shift+Z")
+                }
+                Caption("File")
+                Text(note_path ?? "none")
+                Caption("Saved")
+                Text(save_status ?? false)
+              }
+            } else {
+              VStack(spacing: 10) {
+                Title("Keyboard help")
+                Caption("Primary+N new · Primary+O open · Primary+S save · Primary+F search")
+                Caption("Primary+1 library · Primary+2 editor · Primary+Z undo · Primary+Shift+Z redo")
+                Caption("Shortcuts pause while a text field owns input; use the on-screen buttons then.")
+                Caption("Save/load writes the body as plain text. The DSL has no JSON/record serializer.")
+                Button("Back to editor", action: show_editor, tone: primary)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

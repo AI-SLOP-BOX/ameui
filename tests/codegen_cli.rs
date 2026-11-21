@@ -339,3 +339,56 @@ fn amec_bundle_writes_manifest_and_source() {
 
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn notebook_app_ame_compiles_and_measures() {
+    // REQ-225: examples/notebook_app.ame is a practical notes app expressed
+    // entirely in the .ame DSL. Keep the stock compiler and measurer green on
+    // it, and prove the measurement actually paints a snapshot. Removing the
+    // source file must make this pin fail at the `check` step.
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let snapshot = std::env::temp_dir().join(format!(
+        "notebook_app_ame_{}_{nonce}.png",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&snapshot);
+
+    let check = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args(["check", "examples/notebook_app.ame"])
+        .output()
+        .expect("amec check runs");
+    assert!(
+        check.status.success(),
+        "amec check examples/notebook_app.ame must succeed: {}",
+        String::from_utf8_lossy(&check.stderr)
+    );
+
+    let measure = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .args([
+            "measure",
+            "examples/notebook_app.ame",
+            "--snapshot",
+            snapshot.to_str().unwrap(),
+        ])
+        .output()
+        .expect("amec measure runs");
+    assert!(
+        measure.status.success(),
+        "amec measure examples/notebook_app.ame must succeed: {}",
+        String::from_utf8_lossy(&measure.stderr)
+    );
+    assert!(
+        std::fs::metadata(&snapshot)
+            .map(|meta| meta.len() > 0)
+            .unwrap_or(false),
+        "measure must write a non-empty snapshot at {}",
+        snapshot.display()
+    );
+
+    let _ = std::fs::remove_file(&snapshot);
+}
