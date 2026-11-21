@@ -481,6 +481,14 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 **検証**: Linux `cargo test --lib` 722 green / `--test measurement` 54 green / `cargo check --all-targets` 0 warnings、CI green（ad2cd07、06:52:32 done）。
 
+## 2026-11-21 — REQ-401/402 完了（完了条件ベース）— NodeGraph / 2D ウィジェット
+
+**着地**: 既存の NodeGraph node-move/wire-connect アクション pin と Vec2Pad/ColorWheel ドラッグ座標 pin が完了条件を満たし、Linux CI green を確認。
+
+**残件**: 実ベジェ描画・pan-zoom・実 2D ジオメトリは未実装（合成ウィジェットのまま）。新規リクエストとして別途扱う。
+
+**検証**: Linux `cargo test --lib` 740 green / `--test measurement` 54 green / `--test codegen_cli` 4 green、CI green。
+
 ## 2026-11-21 — REQ-419/420/421/422 完了 — MaxWidth/テーマ/プリセット判別 pin
 
 **着地**: MaxWidth サブツリー幅キャップ、タブ省略、SystemThemeChanged によるダークパレット切替、CurveEditor ピル幅最適化。各 pin は症状再現で FAILED を確認。
