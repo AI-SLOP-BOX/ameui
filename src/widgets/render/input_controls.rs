@@ -1,5 +1,12 @@
 use super::*;
 use crate::layout::LayoutBox;
+use crate::widgets::caret_motion::CaretMotion;
+use crate::widgets::state_types::CaretPaintMotion;
+
+/// REQ-456: how long the painted caret bar takes to glide to its new x. The
+/// logical caret position and selection always update on the same frame; only
+/// this paint-time interpolation spans multiple frames.
+const CARET_MOTION_DURATION_MS: u64 = 120;
 
 impl WidgetRenderer {
     #[allow(clippy::too_many_arguments)]
@@ -369,6 +376,82 @@ impl WidgetRenderer {
                     editor.update(|state| state.horizontal_scroll = horizontal_scroll);
                     editor_value = editor.get();
                 }
+                // REQ-456: the logical caret (and therefore selection, scroll
+                // and layout) is already at the new position. Only the painted
+                // bar eases from the previously drawn x to that new x.
+                let painted_caret_x = {
+                    let now = self.animation_now();
+                    let duration_ms = if self.reduced_motion {
+                        0
+                    } else {
+                        CARET_MOTION_DURATION_MS
+                    };
+                    let origin_x = x + 12.0 - horizontal_scroll;
+                    let mut sampled = caret_x;
+                    let mut settled_now = true;
+                    editor.update(|state| {
+                        let needs_retarget = match &state.caret_paint_motion {
+                            None => true,
+                            Some(current) => {
+                                current.target_x.to_bits() != caret_x.to_bits()
+                                    || current.duration_ms != duration_ms
+                                    || current.origin_x.to_bits() != origin_x.to_bits()
+                            }
+                        };
+                        if needs_retarget {
+                            // Continue from the x the previous frame painted,
+                            // so two quick caret moves never snap backwards.
+                            let from_x = match state.caret_paint_motion.as_ref() {
+                                Some(current) => {
+                                    let elapsed =
+                                        now.saturating_duration_since(current.started).as_millis()
+                                            as u64;
+                                    current.motion.sample(elapsed)
+                                }
+                                None => caret_x,
+                            };
+                            let mut motion = CaretMotion::new();
+                            motion.retarget(from_x, caret_x, 0, duration_ms);
+                            state.caret_paint_motion = Some(CaretPaintMotion {
+                                motion,
+                                started: now,
+                                target_x: caret_x,
+                                duration_ms,
+                                origin_x,
+                                painted_settled: true,
+                            });
+                        }
+                        let current = state
+                            .caret_paint_motion
+                            .as_ref()
+                            .expect("caret paint motion initialized above");
+                        let elapsed =
+                            now.saturating_duration_since(current.started).as_millis() as u64;
+                        sampled = current.motion.sample(elapsed);
+                        settled_now = current.motion.is_settled(elapsed)
+                            || sampled.to_bits() == caret_x.to_bits();
+                    });
+                    // Persist whether this frame landed on the target so the
+                    // harness/native pump knows when to stop repainting. Avoid
+                    // re-invalidating the app on frames where it did not flip.
+                    let settled_changed = editor.with(|state| {
+                        state
+                            .caret_paint_motion
+                            .as_ref()
+                            .is_some_and(|motion| motion.painted_settled != settled_now)
+                    });
+                    if settled_changed {
+                        editor.update(|state| {
+                            if let Some(motion) = state.caret_paint_motion.as_mut() {
+                                motion.painted_settled = settled_now;
+                            }
+                        });
+                    }
+                    if !settled_now {
+                        self.followup_redraw_requested = true;
+                    }
+                    origin_x + sampled
+                };
                 let shown = if value.is_empty() && editor_value.preedit.is_empty() {
                     placeholder.as_str()
                 } else {
@@ -602,7 +685,7 @@ impl WidgetRenderer {
                     );
                 }
                 if focused && self.caret_visible {
-                    let caret_x = x + 12.0 + caret_x - horizontal_scroll;
+                    let caret_x = painted_caret_x;
                     let caret_y = y + if multiline {
                         12.0 + caret_layout.map_or(caret_line as f32 * editor_line_height, |p| p.1)
                             - vertical_scroll
@@ -667,5 +750,40 @@ impl WidgetRenderer {
             }
             _ => Ok(false),
         }
+    }
+}
+
+impl WidgetRenderer {
+    /// REQ-456: the caret bar x painted by the most recent frame, sampled at
+    /// the renderer's current animation clock.
+    ///
+    /// Exposed for headless pins that need to observe an in-flight caret glide
+    /// without reading pixels; the paint path uses the same sampled value for
+    /// the caret rectangle.
+    #[doc(hidden)]
+    pub fn painted_caret_x(&self, id: ViewId) -> Option<f32> {
+        let field = self
+            .text_field_bounds
+            .iter()
+            .find(|bounds| bounds.id == id)?;
+        let now = self.animation_now();
+        field.editor.with(|state| {
+            let motion = state.caret_paint_motion.as_ref()?;
+            let elapsed = now.saturating_duration_since(motion.started).as_millis() as u64;
+            Some(motion.origin_x + motion.motion.sample(elapsed))
+        })
+    }
+
+    /// Whether a text field still has a painted caret glide to finish. The
+    /// harness uses this to bypass scene caching while the bar is moving.
+    pub(crate) fn caret_motion_is_active(&self) -> bool {
+        self.text_field_bounds.iter().any(|field| {
+            field.editor.with(|state| {
+                state
+                    .caret_paint_motion
+                    .as_ref()
+                    .is_some_and(|motion| !motion.painted_settled)
+            })
+        })
     }
 }

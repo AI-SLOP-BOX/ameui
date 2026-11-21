@@ -251,6 +251,13 @@ impl<A: App> UiTestHarness<A> {
         })
     }
 
+    /// REQ-456: x of the caret bar painted for a text field in the most recent
+    /// frame, sampled at the harness's current animation clock.
+    #[doc(hidden)]
+    pub fn painted_caret_x(&self, id: ViewId) -> Option<f32> {
+        self.renderer.painted_caret_x(id)
+    }
+
     /// Cursor icon visible at a logical point, using the same rules the window runtime uses.
     /// Named regions registered by `.cursor("name")` resolve to `custom:<name>`.
     pub fn cursor_icon_at(&mut self, x: f64, y: f64) -> &'static str {

@@ -148,6 +148,12 @@ impl<A: App> UiTestHarness<A> {
                 toast.cancel_action,
             );
         }
+        // REQ-456: the caret bar eases across frames while the logical caret
+        // is already settled. Scene caching would otherwise replay the frame
+        // before the move, so force a repaint until the glide lands.
+        if self.renderer.caret_motion_is_active() {
+            self.renderer.invalidate_paint_cache();
+        }
         let theme = self.visible_theme();
         let mut scene = vello::Scene::new();
         self.renderer

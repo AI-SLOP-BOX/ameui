@@ -243,7 +243,11 @@ impl WidgetRenderer {
     }
 
     pub(crate) fn has_active_animations(&self) -> bool {
-        self.presence_records_active()
+        // REQ-456: an in-flight caret glide needs continuous repaints in a
+        // native window, otherwise the scene-cache fast path can replay a
+        // stale frame between redraw requests.
+        self.caret_motion_is_active()
+            || self.presence_records_active()
             || self.reentry_records_active()
             || !self.global_toasts.is_empty()
             || (!self.reduced_motion && self.active_animated_images)

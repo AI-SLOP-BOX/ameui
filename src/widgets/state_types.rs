@@ -1,4 +1,28 @@
 use super::*;
+use crate::widgets::caret_motion::CaretMotion;
+
+/// Paint-time glide for the caret bar (REQ-456).
+///
+/// The logical caret (`cursor`) jumps immediately; this only remembers which x
+/// the painted bar is easing toward so a caret move can be sampled at any frame
+/// timestamp. Kept in editor state so it survives across frames and is shared
+/// through the existing `State` handle.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct CaretPaintMotion {
+    pub(crate) motion: CaretMotion,
+    /// Clock instant at which the active segment began.
+    pub(crate) started: Instant,
+    /// Logical local target x of the segment (for change detection).
+    pub(crate) target_x: f32,
+    /// Segment length in ms; zero means "already at target".
+    pub(crate) duration_ms: u64,
+    /// Constant screen-space offset (`field x + inset - horizontal_scroll`)
+    /// captured when the segment began, for the test accessor.
+    pub(crate) origin_x: f32,
+    /// Whether the last paint already landed on `target_x`. Used to keep
+    /// requesting frames through the settling frame, then stop.
+    pub(crate) painted_settled: bool,
+}
 
 #[derive(Clone, Default, PartialEq)]
 pub(crate) struct TextEditorState {
@@ -19,6 +43,8 @@ pub(crate) struct TextEditorState {
     pub(crate) password_revealed: bool,
     pub(crate) block_selection: Option<Vec<std::ops::Range<usize>>>,
     pub(crate) block_selection_anchor: Option<(f64, f64)>,
+    /// REQ-456: paint-only caret easing; `None` until the field is first painted.
+    pub(crate) caret_paint_motion: Option<CaretPaintMotion>,
 }
 
 #[derive(Clone, PartialEq)]

@@ -246,7 +246,9 @@ impl<A: App> UiTestHarness<A> {
             self.rebuild()?;
         } else {
             // Cursor-only keys still change paint state even though the value
-            // callback correctly remains silent.
+            // callback correctly remains silent. REQ-456: the caret glide is
+            // paint-time state, so bypass the scene cache for this frame.
+            self.renderer.invalidate_paint_cache();
             self.draw_current()?;
         }
         Ok(true)
