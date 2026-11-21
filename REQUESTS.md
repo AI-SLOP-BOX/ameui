@@ -481,6 +481,12 @@ Host 侧的 workaround（应该在 AmeUI 里解决，宿主不该继续修补）
 
 **検証**: Linux `cargo test --lib` 722 green / `--test measurement` 54 green / `cargo check --all-targets` 0 warnings、CI green（ad2cd07、06:52:32 done）。
 
+## 2026-11-21 — REQ-419/420/421/422 完了 — MaxWidth/テーマ/プリセット判別 pin
+
+**着地**: MaxWidth サブツリー幅キャップ、タブ省略、SystemThemeChanged によるダークパレット切替、CurveEditor ピル幅最適化。各 pin は症状再現で FAILED を確認。
+
+**検証**: Linux `cargo test --lib` 739 green / `--test measurement` 54 green / `--test codegen_cli` 4 green / `cargo check --all-targets` 0 warnings、CI green。
+
 ## 2026-11-21 — REQ-408/409/410/413/414/415/416 完了 — DSL/レイアウト/描画判別 pin
 
 **着地**: relative_frame 幅対応、HorizontalVirtualList 明示 id、sweep-width の import 解決、ヒント重複除去、TextArea 行スナップ、Checkbox 幅クランプ、日本語禁則 WORD JOINER。各 pin は症状再現で FAILED を確認。
