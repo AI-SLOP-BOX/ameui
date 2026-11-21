@@ -156,6 +156,21 @@ pub(super) fn validate_modifiers(
                 collection_types,
             )?;
         }
+        Widget::MenuBar { menus } => {
+            for (label, items) in menus {
+                if label.trim().is_empty() || label.chars().count() > 256 {
+                    return Err("MenuBar menu labels must contain 1–256 characters".to_owned());
+                }
+                for (item_label, action) in items {
+                    if item_label.trim().is_empty() || item_label.chars().count() > 256 {
+                        return Err("MenuBar item labels must contain 1–256 characters".to_owned());
+                    }
+                    if !actions.contains_key(action) {
+                        return Err(format!("MenuBarItem requires declared action `{action}`"));
+                    }
+                }
+            }
+        }
         Widget::ContextMenu { items, child } => {
             for (label, action) in items {
                 validate_template(label, state_types)?;

@@ -186,3 +186,85 @@ app SliderClampProbe {{
         "NaN Slider value must fall back into [0, 1], got {clamped}"
     );
 }
+
+/// REQ-469 pin: the `.ame` MenuBar DSL must lower through the existing
+/// `crate::view::MenuBar` Rust API into real view-tree menu nodes (a labelled
+/// menu header button plus one context-menu item per declared action).
+#[test]
+fn req469_menubar_dsl_lowers_to_view_tree_menu_nodes() {
+    let source = r#"
+app MenuBarDsl {
+  window { title: "MenuBarDsl" size: 640, 480 min_size: 320, 240 }
+  action new;
+  action open;
+  view {
+    MenuBar {
+      MenuBarMenu("File") {
+        MenuBarItem("New", action: new)
+        MenuBarItem("Open", action: open)
+      }
+    }
+  }
+}
+"#;
+    let runtime = compile("menubar_dsl.ame", source).expect("MenuBar DSL compiles");
+    let tree = runtime.view_tree().expect("view tree builds");
+
+    fn find_menu_bar(node: &crate::view::ViewNode) -> Option<&crate::view::ViewNode> {
+        if node
+            .accessibility
+            .as_ref()
+            .and_then(|properties| properties.name.as_deref())
+            == Some("MenuBar")
+        {
+            return Some(node);
+        }
+        node.children.iter().find_map(find_menu_bar)
+    }
+    fn collect_menu_facts(
+        node: &crate::view::ViewNode,
+        headers: &mut Vec<String>,
+        items: &mut Vec<(String, String)>,
+    ) {
+        if let ViewKind::Button { label, .. } = &node.kind {
+            headers.push(label.clone());
+        }
+        if let ViewKind::ContextMenu { items: menu_items } = &node.kind {
+            items.extend(
+                menu_items
+                    .iter()
+                    .map(|item| (item.label.clone(), item.action_id.clone())),
+            );
+        }
+        for child in &node.children {
+            collect_menu_facts(child, headers, items);
+        }
+    }
+
+    let bar = find_menu_bar(&tree.root).expect("MenuBar node is present in the view tree");
+    assert!(matches!(bar.kind, ViewKind::HStack));
+    let mut headers = Vec::new();
+    let mut items = Vec::new();
+    collect_menu_facts(bar, &mut headers, &mut items);
+    assert_eq!(headers, vec!["File".to_owned()], "menu header label");
+    assert_eq!(
+        items,
+        vec![
+            ("New".to_owned(), "new".to_owned()),
+            ("Open".to_owned(), "open".to_owned()),
+        ],
+        "context-menu item labels and action ids"
+    );
+
+    // Menu item actions are validated just like any other widget action.
+    let invalid = source.replace("  action open;\n", "");
+    let diagnostic = compile("menubar_invalid.ame", &invalid)
+        .expect_err("undeclared MenuBarItem action is rejected");
+    assert!(
+        diagnostic
+            .message
+            .contains("MenuBarItem requires declared action `open`"),
+        "expected a MenuBar action diagnostic, got {}",
+        diagnostic.message
+    );
+}

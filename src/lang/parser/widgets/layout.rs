@@ -436,7 +436,7 @@ impl Parser {
                 }
                 self.expect_symbol(')')?;
                 self.expect_symbol('{')?;
-                let mut items: Vec<crate::lang::widget::BreadcrumbEntry> = Vec::new();
+                let mut items: Vec<crate::lang::BreadcrumbEntry> = Vec::new();
                 while !self.at_symbol('}') {
                     let (item_line, item_column) = self.location();
                     self.expect_keyword("Item")?;
@@ -465,7 +465,7 @@ impl Parser {
                         target = Some(value);
                     }
                     self.expect_symbol(')')?;
-                    items.push(crate::lang::widget::BreadcrumbEntry { label, target });
+                    items.push(crate::lang::BreadcrumbEntry { label, target });
                     if items.len() > 32 {
                         return Err(self.error_at(
                             item_line,

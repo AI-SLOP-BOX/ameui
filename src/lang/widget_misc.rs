@@ -1,5 +1,12 @@
 use super::*;
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct BreadcrumbEntry {
+    pub(crate) label: String,
+    pub(crate) target: Option<String>,
+}
+pub(crate) type MenuBarSpec = Vec<(String, Vec<(String, String)>)>;
+
 #[derive(Debug, Clone)]
 pub(crate) enum WidgetMisc {
     Breadcrumb {

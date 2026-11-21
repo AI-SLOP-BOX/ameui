@@ -18,6 +18,8 @@ mod inputs_tail;
 mod layout;
 #[path = "widgets/layout_tail.rs"]
 mod layout_tail;
+#[path = "widgets/menu.rs"]
+mod menu;
 #[path = "widgets/scroll.rs"]
 mod scroll;
 
@@ -43,6 +45,9 @@ impl Parser {
             return Ok(w);
         }
         if let Some(w) = self.parse_data_widget(&kind, line, column, &symbol_token)? {
+            return Ok(w);
+        }
+        if let Some(w) = self.parse_menu_widget(&kind, line, column, &symbol_token)? {
             return Ok(w);
         }
 

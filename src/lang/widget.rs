@@ -1,9 +1,4 @@
 use super::*;
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct BreadcrumbEntry {
-    pub(crate) label: String,
-    pub(crate) target: Option<String>,
-}
 #[derive(Debug, Clone)]
 pub(crate) enum Widget {
     Canvas(String),
@@ -317,7 +312,6 @@ pub(crate) enum Widget {
         child: Box<Widget>,
     },
     Spacer,
-    /// REQ-477: skeleton placeholder; width/height/radius are logical pixels.
     Skeleton {
         width: u32,
         height: u32,
@@ -653,12 +647,14 @@ pub(crate) enum Widget {
         bind: Option<String>,
         child: Box<Widget>,
     },
-    /// Claims pinch/pan gestures and feeds deltas into `.ame` Float bindings (REQ-397).
     GestureSurface {
         pinch: Option<String>,
         pan_x: Option<String>,
         pan_y: Option<String>,
         child: Box<Widget>,
+    },
+    MenuBar {
+        menus: MenuBarSpec,
     },
     ContextMenu {
         items: Vec<(String, String)>,
@@ -782,7 +778,6 @@ pub(crate) enum Widget {
         sort_descending: bool,
         lazy: bool,
         source_id: String,
-        /// Explicit stable source id (REQ-409).
         id: Option<String>,
         body: Box<Widget>,
     },

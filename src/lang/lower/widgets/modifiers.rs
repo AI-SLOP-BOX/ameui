@@ -132,6 +132,24 @@ pub(super) fn lower_modifiers(
                 lower_widget(child, states, components, component_stack)?,
             )
         }
+        // REQ-469: delegate to the existing Rust MenuBar API so the DSL gets
+        // the same access-key, popup and accessibility behaviour as host code.
+        Widget::MenuBar { menus } => crate::view::MenuBar(
+            menus
+                .iter()
+                .map(|(label, items)| {
+                    crate::view::MenuBarMenu::new(
+                        label.clone(),
+                        items
+                            .iter()
+                            .map(|(item_label, action)| {
+                                crate::view::MenuBarItem::new(item_label.clone(), action.clone())
+                            })
+                            .collect::<Vec<_>>(),
+                    )
+                })
+                .collect::<Vec<_>>(),
+        ),
         Widget::ContextMenu { items, child } => View::context_menu(
             lower_widget(child, states, components, component_stack)?,
             items
