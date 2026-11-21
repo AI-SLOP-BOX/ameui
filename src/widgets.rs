@@ -279,6 +279,8 @@ pub(crate) mod layout_motion;
 pub(crate) mod presence;
 #[path = "widgets/quality.rs"]
 pub(crate) mod quality;
+#[path = "widgets/scroll_progress.rs"]
+pub(crate) mod scroll_progress;
 #[path = "widgets/toast_overlay.rs"]
 pub(crate) mod toast_overlay;
 #[path = "widgets/zoom_lod.rs"]
