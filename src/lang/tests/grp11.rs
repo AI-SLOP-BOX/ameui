@@ -711,3 +711,47 @@ app DragValueProbe {
         "unit label is painted"
     );
 }
+
+#[test]
+fn component_memo_is_invalidated_by_locale_switch_for_translated_text() {
+    // REQ-423: {t.key} is not a binding read, but it depends on the locale
+    // binding; a pure component memo must miss when the locale changes.
+    let source = r#"
+app MemoI18nRepro {
+  window { title: "MemoI18n" size: 400, 240 min_size: 300, 180 }
+  bind ui_locale: String = "ja";
+  translations(locale: ui_locale, fallback: "en") {
+    locale "en" { hello: "Hello"; }
+    locale "ja" { hello: "こんにちは"; }
+  }
+  component Greeting() {
+    Text("{t.hello}")
+  }
+  view { Greeting() }
+}
+"#;
+    let mut runtime = compile("memo_i18n.ame", source).expect("compiles");
+    let first = runtime.view_tree().expect("first tree");
+    fn find_text(node: &crate::view::ViewNode) -> Option<String> {
+        if let crate::view::ViewKind::Text(text) = &node.kind {
+            return Some(text.clone());
+        }
+        node.children.iter().find_map(find_text)
+    }
+    assert_eq!(find_text(&first.root).as_deref(), Some("こんにちは"));
+
+    runtime
+        .set_binding("ui_locale", Value::String("en".to_owned()))
+        .expect("locale accepts String");
+    let second = runtime.view_tree().expect("tree after locale switch");
+    assert_eq!(
+        find_text(&second.root).as_deref(),
+        Some("Hello"),
+        "component memo must not replay stale locale text (REQ-423)"
+    );
+    runtime
+        .set_binding("ui_locale", Value::String("ja".to_owned()))
+        .expect("locale accepts String");
+    let third = runtime.view_tree().expect("tree after locale switch back");
+    assert_eq!(find_text(&third.root).as_deref(), Some("こんにちは"));
+}

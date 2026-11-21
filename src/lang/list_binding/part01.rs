@@ -30,6 +30,37 @@ impl<'a> RuntimeLookup<'a> {
         visiting.remove(name);
     }
 
+    /// Whether `component` (or any nested component it calls) contains a
+    /// `{t.key}` localization placeholder (REQ-423).
+    pub fn component_uses_translations(&self, name: &str) -> bool {
+        fn body_uses(widget: &super::Widget) -> bool {
+            crate::lang::parser::validation::widget_templates(widget)
+                .iter()
+                .any(|template| template.contains("{t."))
+        }
+        let Some(component_def) = self.components.get(name) else {
+            return false;
+        };
+        let mut stack = vec![&component_def.body];
+        let mut visiting = BTreeSet::new();
+        while let Some(widget) = stack.pop() {
+            if body_uses(widget) {
+                return true;
+            }
+            if let super::Widget::ComponentCall { name: child, .. } = widget
+                && visiting.insert(child.as_str())
+            {
+                if let Some(def) = self.components.get(child) {
+                    stack.push(&def.body);
+                }
+            }
+            for child in parser::validation_children(widget) {
+                stack.push(child);
+            }
+        }
+        false
+    }
+
     pub fn locale_tag(&self) -> Option<String> {
         let locale_binding = self.translation_locale_binding?;
         self.reads.borrow_mut().insert(locale_binding.to_owned());
@@ -118,6 +149,15 @@ impl StateLookup for RuntimeLookup<'_> {
         let mut reads = BTreeSet::new();
         let mut visiting = BTreeSet::new();
         self.collect_component_reads(component, &mut reads, &mut visiting);
+        // REQ-423: `{t.key}` placeholders are intentionally not binding reads,
+        // but their resolved text depends on the active locale binding. Without
+        // this dependency a pure component memo survives a locale switch and
+        // keeps replaying stale localized text.
+        if let Some(locale) = self.translation_locale_binding
+            && self.component_uses_translations(component)
+        {
+            reads.insert(locale.to_owned());
+        }
         let reads = Arc::new(reads);
         let mut cache = self.component_dependency_scans.borrow_mut();
         if cache.len() >= 256 {
