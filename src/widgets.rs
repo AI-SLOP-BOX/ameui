@@ -407,6 +407,16 @@ pub struct WidgetRenderer {
     /// Flick velocity (ratio per second) of the most recent SplitPane drag
     /// release; consumed once by the next spring-physics SplitPane tween.
     split_pane_flick_velocity: Option<f32>,
+    /// Trailing pointer positions `(stamp, (x, y))` for the in-flight pointer
+    /// drag, used to estimate the release speed (REQ-259).
+    drag_release_samples: Vec<(Instant, (f64, f64))>,
+    /// Identity of the current pointer-drag source, captured at begin so the
+    /// release stretch can be attached to the right node (REQ-259).
+    drag_release_source: Option<crate::view::NodePath>,
+    /// Bounded pseudo-stretch recorded at the most recent pointer-drag
+    /// release: `(source identity, release stamp, factor)`. The next paint of
+    /// that source samples it and spring-decays it back toward 1.0 (REQ-259).
+    drag_release_stretch: Option<(crate::view::NodePath, Instant, f32)>,
     active_table_column_drag: Option<(ViewId, u32, f64, f32)>,
     split_pane_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
     opacity_tweens: HashMap<crate::view::NodePath, OpacityTween>,

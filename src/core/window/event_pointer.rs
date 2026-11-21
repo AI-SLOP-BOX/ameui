@@ -339,6 +339,13 @@ impl<A: App> AmeApplication<A> {
                     }
                     let (was_drag, drop_action, dragged_payload) =
                         self.widgets.end_pointer_drag(*x, *y);
+                    // REQ-259: a released drag can leave a brief pseudo-stretch
+                    // for the source's next paint; guarantee that paint happens.
+                    if self.widgets.has_pending_drag_release_stretch()
+                        && let Some(window) = &self.window
+                    {
+                        window.request_redraw();
+                    }
                     if was_drag {
                         self.widgets.cancel_button_press();
                         if let Some((id, action, payload, position)) = drop_action {

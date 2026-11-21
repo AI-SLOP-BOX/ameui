@@ -337,6 +337,37 @@ pub(crate) fn palette_min_height() -> f32 {
     PALETTE_QUERY_ROW_HEIGHT + PALETTE_ROW_HEIGHT + 12.0
 }
 
+/// REQ-259: maximum extra scale (15%) a drag source may gain on release, and
+/// the release speed (logical px/s) that maps to that full stretch budget.
+pub(crate) const DRAG_RELEASE_STRETCH_MAX: f32 = 0.15;
+pub(crate) const DRAG_RELEASE_REFERENCE_SPEED: f32 = 1200.0;
+/// Trailing pointer-sample window used to estimate the release speed.
+pub(crate) const DRAG_RELEASE_SAMPLE_WINDOW: std::time::Duration =
+    std::time::Duration::from_millis(150);
+/// Spring decay constants for the recorded stretch: exponential time constant
+/// and the horizon past which the entry is dropped entirely.
+pub(crate) const DRAG_RELEASE_STRETCH_TAU_SECS: f32 = 0.12;
+pub(crate) const DRAG_RELEASE_STRETCH_HORIZON: std::time::Duration =
+    std::time::Duration::from_millis(500);
+
+/// REQ-259: maps an instantaneous drag-release speed (logical px/s, sign
+/// ignored) to a bounded pseudo-stretch factor in `1.0..=1.15`.
+///
+/// The result is the *initial* displacement of a critically damped spring
+/// whose rest length is `1.0`: a stationary release yields exactly `1.0`,
+/// faster releases stretch proportionally until the 15% ceiling saturates,
+/// and every subsequent paint decays the factor back toward `1.0` (see
+/// `WidgetRenderer::sample_drag_release_stretch`). Clamping the magnitude
+/// keeps a bogus host-reported velocity (NaN, infinity, or an absurd value)
+/// from producing a grotesque scale.
+pub(crate) fn drag_release_stretch(velocity: f32) -> f32 {
+    if !velocity.is_finite() {
+        return 1.0;
+    }
+    let fraction = (velocity.abs() / DRAG_RELEASE_REFERENCE_SPEED).min(1.0);
+    1.0 + fraction * DRAG_RELEASE_STRETCH_MAX
+}
+
 pub(crate) fn timeline_major_tick_step(zoom: f32, min_major_px: f64) -> f64 {
     const TICK_STEPS: [f64; 15] = [
         0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 30.0, 60.0, 300.0, 900.0, 1800.0,

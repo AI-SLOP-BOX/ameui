@@ -70,6 +70,43 @@ impl WidgetRenderer {
             self.paint_depth -= 1;
             return result;
         }
+        // REQ-259: a drag source released with velocity gets a brief, bounded
+        // pseudo-stretch on its next paint, spring-decaying back toward 1.0.
+        // Mirror the Scale view: paint the subtree in isolation under a
+        // centered scale so every primitive (including text) stretches, and
+        // keep paint_transform in sync so hit bounds follow the visual.
+        if let Some(factor) = self.sample_drag_release_stretch(&node.identity)
+            && let Some([bx, by, bw, bh]) =
+                self.layout_node_absolute(layout, node, parent_x, parent_y)
+        {
+            let center = (f64::from(bx + bw * 0.5), f64::from(by + bh * 0.5));
+            let transform = Affine::translate(center)
+                * Affine::scale(f64::from(factor))
+                * Affine::translate((-center.0, -center.1));
+            let mut stretched_scene = Scene::new();
+            let previous_transform = self.paint_transform;
+            self.paint_transform = previous_transform * transform;
+            let result = self.paint_node_inner(
+                &mut stretched_scene,
+                layout,
+                node,
+                states,
+                theme,
+                assets,
+                state_context,
+                parent_x,
+                parent_y,
+                canvas,
+            );
+            self.paint_transform = previous_transform;
+            if let Err(error) = &result {
+                self.paint_depth -= 1;
+                return Err(error.clone());
+            }
+            scene.append(&stretched_scene, Some(transform));
+            self.paint_depth -= 1;
+            return result;
+        }
         let result = self.paint_node_inner(
             scene,
             layout,

@@ -45,6 +45,11 @@ impl WidgetRenderer {
 
     pub fn begin_pointer_drag(&mut self, x: f64, y: f64) -> bool {
         self.keyboard_drag = None;
+        // A fresh press supersedes any stretch still decaying from the last
+        // release, and starts a new trailing-window of pointer samples.
+        self.drag_release_stretch = None;
+        self.drag_release_source = None;
+        self.drag_release_samples.clear();
         let source_indices = if self
             .drag_source_bounds
             .iter()
@@ -72,6 +77,8 @@ impl WidgetRenderer {
         });
         let source = source_index.and_then(|index| self.drag_source_bounds.get(index));
         if let Some(source) = source {
+            self.drag_release_source = Some(source.identity.clone());
+            self.drag_release_samples.push((Instant::now(), (x, y)));
             self.machines.drag.begin(
                 source.id,
                 source.action_id.clone(),
@@ -138,6 +145,7 @@ impl WidgetRenderer {
 
     /// Returns the source action once the pointer crosses a small drag threshold.
     pub fn update_pointer_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, String, String)> {
+        self.push_drag_release_sample(x, y);
         let activated = self.machines.drag.update(x, y);
         if activated.is_some() {
             self.last_drag_autoscroll_tick = Some(Instant::now());
@@ -145,9 +153,113 @@ impl WidgetRenderer {
         activated
     }
 
+    /// Append a trailing pointer sample for release-speed estimation. Samples
+    /// older than the window are dropped so a slow final drift cannot dilute
+    /// a quick flick at release (REQ-259).
+    fn push_drag_release_sample(&mut self, x: f64, y: f64) {
+        if self.drag_release_samples.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        self.drag_release_samples.push((now, (x, y)));
+        let cutoff = now.checked_sub(DRAG_RELEASE_SAMPLE_WINDOW);
+        let keep = self
+            .drag_release_samples
+            .iter()
+            .position(|(stamp, _)| cutoff.map_or(true, |cutoff| *stamp >= cutoff));
+        match keep {
+            Some(index) => {
+                self.drag_release_samples.drain(..index);
+            }
+            None => self.drag_release_samples.clear(),
+        }
+    }
+
+    /// Pointer speed (logical px/s) over the trailing drag samples, or 0 when
+    /// there are fewer than two usable samples in the window (REQ-259).
+    fn drag_release_speed(&self) -> f32 {
+        let samples = &self.drag_release_samples;
+        if samples.len() < 2 {
+            return 0.0;
+        }
+        let last = samples.last().expect("samples are non-empty");
+        let first_index = samples
+            .iter()
+            .position(|(stamp, _)| {
+                last.0.saturating_duration_since(*stamp) <= DRAG_RELEASE_SAMPLE_WINDOW
+            })
+            .unwrap_or(samples.len() - 1);
+        if samples.len() - first_index < 2 {
+            return 0.0;
+        }
+        let first = &samples[first_index];
+        let dt = last.0.saturating_duration_since(first.0).as_secs_f32();
+        if dt <= 1e-3 {
+            return 0.0;
+        }
+        let dx = last.1.0 - first.1.0;
+        let dy = last.1.1 - first.1.1;
+        ((dx * dx + dy * dy).sqrt() / f64::from(dt)) as f32
+    }
+
+    /// Current stretch factor for `identity`: the recorded peak spring-decayed
+    /// toward 1.0, or `None` once it has settled. Expired entries are cleared.
+    pub(crate) fn sample_drag_release_stretch(
+        &mut self,
+        identity: &crate::view::NodePath,
+    ) -> Option<f32> {
+        let now = Instant::now();
+        let expired = self
+            .drag_release_stretch
+            .as_ref()
+            .is_some_and(|(_, stamp, _)| {
+                now.saturating_duration_since(*stamp) >= DRAG_RELEASE_STRETCH_HORIZON
+            });
+        if expired {
+            self.drag_release_stretch = None;
+            return None;
+        }
+        let (source, stamp, factor) = self.drag_release_stretch.as_ref()?;
+        if source != identity {
+            return None;
+        }
+        let elapsed = now.saturating_duration_since(*stamp).as_secs_f32();
+        let sampled = 1.0 + (factor - 1.0) * (-elapsed / DRAG_RELEASE_STRETCH_TAU_SECS).exp();
+        (sampled > 1.0 + 1e-4).then_some(sampled)
+    }
+
+    /// Whether a drag release left a stretch still waiting to be painted.
+    /// Hosts use this to request one redraw so the effect is actually shown.
+    pub(crate) fn has_pending_drag_release_stretch(&self) -> bool {
+        self.drag_release_stretch.is_some()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn recorded_drag_release_stretch(&self) -> Option<(crate::view::NodePath, f32)> {
+        self.drag_release_stretch
+            .as_ref()
+            .map(|(identity, _, factor)| (identity.clone(), *factor))
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_drag_release_stretch_stamp(&mut self, stamp: Instant) {
+        if let Some((_, current, _)) = self.drag_release_stretch.as_mut() {
+            *current = stamp;
+        }
+    }
+
     /// Ends a drag and returns the hovered target's action and source payload.
     pub fn end_pointer_drag(&mut self, x: f64, y: f64) -> DragRelease {
         let (was_drag, drop_action, released_payload) = self.end_pointer_drag_inner(x, y);
+        if was_drag {
+            let stretch = drag_release_stretch(self.drag_release_speed());
+            if stretch > 1.0 + 1e-4
+                && let Some(identity) = self.drag_release_source.take()
+            {
+                self.drag_release_stretch = Some((identity, Instant::now(), stretch));
+            }
+            self.drag_release_samples.clear();
+        }
         (was_drag, drop_action, released_payload)
     }
 
@@ -196,6 +308,8 @@ impl WidgetRenderer {
     pub fn cancel_pointer_drag(&mut self) -> bool {
         let cancelled = self.machines.drag.cancel();
         self.last_drag_autoscroll_tick = None;
+        self.drag_release_samples.clear();
+        self.drag_release_source = None;
         cancelled
     }
 
