@@ -698,6 +698,8 @@ pub enum ViewKind {
         placeholder: String,
         invalid: bool,
         #[serde(default, skip_serializing_if = "is_false")]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "is_false")]
         password: bool,
         #[serde(default, skip_serializing_if = "is_false")]
         allow_reveal: bool,

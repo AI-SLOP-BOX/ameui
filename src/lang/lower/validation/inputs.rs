@@ -90,6 +90,7 @@ pub(super) fn validate_inputs(
             allow_reveal: _,
             secure: _,
             debounce_ms: _,
+            disabled,
         } => {
             validate_template(placeholder, state_types)?;
             validate_control_value_path(
@@ -121,6 +122,11 @@ pub(super) fn validate_inputs(
                 && check_expression(invalid, state_types)? != AmeType::Bool
             {
                 return Err("TextField invalid expression must have type Bool".to_owned());
+            }
+            if let Some(disabled) = disabled
+                && check_expression(disabled, state_types)? != AmeType::Bool
+            {
+                return Err("TextField disabled expression must have type Bool".to_owned());
             }
         }
         Widget::TextArea {
@@ -165,6 +171,7 @@ pub(super) fn validate_inputs(
             binding,
             mixed,
             action,
+            disabled,
         } => {
             validate_control_value_path(binding, AmeType::Bool, "Checkbox", state_types, bindings)?;
             validate_template(label, state_types)?;
@@ -172,6 +179,11 @@ pub(super) fn validate_inputs(
                 && check_expression(expression, state_types)? != AmeType::Bool
             {
                 return Err("Checkbox `mixed` expression must be Bool".to_owned());
+            }
+            if let Some(disabled) = disabled
+                && check_expression(disabled, state_types)? != AmeType::Bool
+            {
+                return Err("Checkbox disabled expression must have type Bool".to_owned());
             }
             if !is_implicit_binding_action(action)
                 && !host_actions.contains(action)

@@ -91,12 +91,16 @@ impl Parser {
                 let binding = self.take_control_binding("Bool binding or row field")?;
                 let mut mixed = None;
                 let mut action = None;
+                let mut disabled = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident("Checkbox option")?;
                     self.expect_symbol(':')?;
                     match option.as_str() {
                         "mixed" if mixed.is_none() => mixed = Some(self.parse_expression()?),
+                        "disabled" if disabled.is_none() => {
+                            disabled = Some(self.parse_expression()?);
+                        }
                         "action" if action.is_none() => {
                             let name = self.take_ident("checkbox change action")?;
                             if name.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
@@ -104,7 +108,7 @@ impl Parser {
                             }
                             action = Some(name);
                         }
-                        "mixed" | "action" => {
+                        "mixed" | "disabled" | "action" => {
                             return Err(
                                 self.error_here(format!("Checkbox option `{option}` is repeated"))
                             );
@@ -126,6 +130,7 @@ impl Parser {
                     binding,
                     mixed,
                     action,
+                    disabled,
                 })
             }
             "Switch" => {

@@ -338,11 +338,12 @@ impl WidgetRenderer {
                 let multiline = matches!(&node.kind, ViewKind::TextArea { .. });
                 let password = matches!(&node.kind, ViewKind::TextField { password: true, .. });
                 let invalid = matches!(&node.kind, ViewKind::TextField { invalid: true, .. });
+                let disabled = matches!(&node.kind, ViewKind::TextField { disabled: true, .. });
                 let editor = states
                     .state_for(&node.identity, TextEditorState::default())
                     .map_err(|error| error.to_string())?;
                 editor.update(|state| state.synchronize_controlled_value(value));
-                let focused = self.focused_text_field.as_ref() == Some(&node.identity);
+                let focused = !disabled && self.focused_text_field.as_ref() == Some(&node.identity);
                 if focused {
                     let ring = RoundedRect::new(
                         f64::from(x - 2.0),
@@ -378,6 +379,8 @@ impl WidgetRenderer {
                     Affine::IDENTITY,
                     if invalid {
                         theme.destructive_text
+                    } else if disabled {
+                        theme.disabled_button
                     } else {
                         theme.input_border
                     },
@@ -499,7 +502,9 @@ impl WidgetRenderer {
                 } else {
                     display_value.as_str()
                 };
-                let text_color = if value.is_empty() && editor_value.preedit.is_empty() {
+                let text_color = if disabled {
+                    theme.disabled_text
+                } else if value.is_empty() && editor_value.preedit.is_empty() {
                     theme.placeholder_text
                 } else {
                     theme.text
@@ -753,7 +758,7 @@ impl WidgetRenderer {
                         identity: node.identity.clone(),
                         value: value.clone(),
                         multiline,
-                        editable: true,
+                        editable: !disabled,
                         password,
                         allow_reveal: password
                             && matches!(
@@ -772,17 +777,19 @@ impl WidgetRenderer {
                         clips: self.active_clips.clone(),
                         paint_transform: self.paint_transform,
                     });
-                    self.focus_order.push(FocusTarget {
-                        id: node.id,
-                        identity: node.identity.clone(),
-                        is_text_field: true,
-                        is_slider: false,
-                        is_split_pane: false,
-                        is_drag_source: false,
+                    if !disabled {
+                        self.focus_order.push(FocusTarget {
+                            id: node.id,
+                            identity: node.identity.clone(),
+                            is_text_field: true,
+                            is_slider: false,
+                            is_split_pane: false,
+                            is_drag_source: false,
 
-                        is_pagination: false,
-                        is_timeline: false,
-                    });
+                            is_pagination: false,
+                            is_timeline: false,
+                        });
+                    }
                 }
                 Ok(true)
             }

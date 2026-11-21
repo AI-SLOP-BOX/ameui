@@ -23,11 +23,15 @@ impl Parser {
                 let mut allow_reveal = None;
                 let mut secure = None;
                 let mut debounce_ms = None;
+                let mut disabled = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident("TextField option")?;
                     self.expect_symbol(':')?;
                     match option.as_str() {
+                        "disabled" if disabled.is_none() => {
+                            disabled = Some(self.parse_expression()?);
+                        }
                         "action" if action.is_none() => {
                             let name = self.take_ident("text change action")?;
                             if name.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
@@ -58,7 +62,7 @@ impl Parser {
                             debounce_ms = Some(ms);
                         }
                         "action" | "invalid" | "submit_action" | "password" | "allow_reveal"
-                        | "secure" | "debounce_ms" => {
+                        | "secure" | "debounce_ms" | "disabled" => {
                             return Err(
                                 self.error_here(format!("TextField option `{option}` is repeated"))
                             );
@@ -85,6 +89,7 @@ impl Parser {
                     allow_reveal,
                     secure,
                     debounce_ms,
+                    disabled,
                 })
             }
             "DragValue" => {
@@ -516,27 +521,51 @@ impl Parser {
             "Select" | "DropdownButton" => {
                 self.expect_symbol('(')?;
                 let binding = self.take_control_binding("String selection binding")?;
-                // A top-level bind already has an implicit change action. Let
-                // it pass through when the first optional argument is the
-                // search flag instead of mistaking that flag for `action:`.
-                let action = if self.at_symbol(',')
-                    && matches!(
-                        self.tokens.get(self.cursor + 1).map(|token| &token.kind),
-                        Some(TokenKind::Ident(name)) if name == "searchable"
-                    )
-                    && self.host_bindings.contains(&binding)
-                {
-                    format!("{}{binding}", super::IMPLICIT_BINDING_ACTION_PREFIX)
-                } else {
-                    self.take_control_action(&binding, "selection change action")?
-                };
-                let searchable = if self.at_symbol(',') {
+                let mut action = None;
+                let mut searchable = false;
+                let mut seen_searchable = false;
+                let mut disabled = None;
+                while self.at_symbol(',') {
                     self.advance();
-                    self.expect_keyword("searchable")?;
+                    let option = self.take_ident("Select option")?;
                     self.expect_symbol(':')?;
-                    self.take_bool("Select searchable")?
-                } else {
-                    false
+                    match option.as_str() {
+                        "action" if action.is_none() => {
+                            let name = self.take_ident("selection change action")?;
+                            if name.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
+                                return Err(self.error_here("action IDs with the `__ame_binding_update_` prefix are reserved"));
+                            }
+                            action = Some(name);
+                        }
+                        "searchable" if !seen_searchable => {
+                            searchable = self.take_bool("Select searchable")?;
+                            seen_searchable = true;
+                        }
+                        "disabled" if disabled.is_none() => {
+                            disabled = Some(self.parse_expression()?);
+                        }
+                        "action" | "searchable" | "disabled" => {
+                            return Err(
+                                self.error_here(format!("Select option `{option}` is repeated"))
+                            );
+                        }
+                        _ => {
+                            return Err(
+                                self.error_here(format!("unknown Select option `{option}`"))
+                            );
+                        }
+                    }
+                }
+                let action = match action {
+                    Some(action) => action,
+                    None if self.host_bindings.contains(&binding) => {
+                        format!("{}{binding}", super::IMPLICIT_BINDING_ACTION_PREFIX)
+                    }
+                    None => {
+                        return Err(self.error_here(format!(
+                            "selection change action is required unless `{binding}` is a top-level `bind`; use `action: changed` for a row field or local state"
+                        )));
+                    }
                 };
                 self.expect_symbol(')')?;
                 self.expect_symbol('{')?;
@@ -582,6 +611,7 @@ impl Parser {
                     action,
                     options,
                     searchable,
+                    disabled,
                 })
             }
             _ => return Ok(None),

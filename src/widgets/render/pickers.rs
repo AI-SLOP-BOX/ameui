@@ -37,7 +37,7 @@ impl WidgetRenderer {
                     0.0
                 };
                 let thumb_x = track_x + track_width * fraction;
-                let focused = self.focused_slider.as_ref() == Some(&node.identity);
+                let focused = !disabled && self.focused_slider.as_ref() == Some(&node.identity);
                 if focused {
                     let focus = RoundedRect::new(
                         f64::from(x + 1.0),
@@ -64,7 +64,11 @@ impl WidgetRenderer {
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,
-                    theme.secondary_button,
+                    if *disabled {
+                        theme.disabled_button
+                    } else {
+                        theme.secondary_button
+                    },
                     None,
                     &track,
                 );

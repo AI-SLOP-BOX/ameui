@@ -31,7 +31,7 @@ impl WidgetRenderer {
                     f64::from(y + bounds.size.height),
                     7.0,
                 );
-                let focused = self.focused_button.as_ref() == Some(&node.identity);
+                let focused = !disabled && self.focused_button.as_ref() == Some(&node.identity);
                 scene.fill(
                     Fill::NonZero,
                     Affine::IDENTITY,

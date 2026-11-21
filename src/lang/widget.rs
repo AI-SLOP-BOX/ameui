@@ -4,7 +4,6 @@ pub(crate) struct BreadcrumbEntry {
     pub(crate) label: String,
     pub(crate) target: Option<String>,
 }
-
 #[derive(Debug, Clone)]
 pub(crate) enum Widget {
     Canvas(String),
@@ -318,8 +317,7 @@ pub(crate) enum Widget {
         child: Box<Widget>,
     },
     Spacer,
-    /// REQ-477: a skeleton loading placeholder: a rounded rect with a
-    /// subtle shimmer. Width/height are logical pixels; radius is corner radius.
+    /// REQ-477: skeleton placeholder; width/height/radius are logical pixels.
     Skeleton {
         width: u32,
         height: u32,
@@ -373,6 +371,7 @@ pub(crate) enum Widget {
         min: f64,
         max: f64,
         action: String,
+        disabled: Option<Expr>,
     },
     ColorPicker {
         binding: String,
@@ -459,6 +458,7 @@ pub(crate) enum Widget {
         action: String,
         options: Vec<SelectOption>,
         searchable: bool,
+        disabled: Option<Expr>,
     },
     CommandPalette {
         commands: Vec<CommandEntry>,
@@ -514,6 +514,7 @@ pub(crate) enum Widget {
         allow_reveal: Option<Expr>,
         secure: Option<bool>,
         debounce_ms: Option<u32>,
+        disabled: Option<Expr>,
     },
     FormField {
         label: String,
@@ -553,6 +554,7 @@ pub(crate) enum Widget {
         binding: String,
         mixed: Option<Expr>,
         action: String,
+        disabled: Option<Expr>,
     },
     Switch {
         label: String,
@@ -784,13 +786,11 @@ pub(crate) enum Widget {
         id: Option<String>,
         body: Box<Widget>,
     },
-    #[allow(dead_code)]
     DockSpace {
         binding: String,
         action: Option<String>,
         children: Vec<Widget>,
     },
-    #[allow(dead_code)]
     DockPanel {
         id: String,
         title: String,

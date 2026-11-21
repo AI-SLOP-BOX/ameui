@@ -60,7 +60,7 @@ impl WidgetRenderer {
             .into_iter()
             .rev()
             .filter_map(|index| self.text_field_bounds.get(index))
-            .find(|field| contains_field(field, x, y))
+            .find(|field| field.editable && contains_field(field, x, y))
             .map(|field| field.identity.clone());
         let button_index = self
             .button_hit_index

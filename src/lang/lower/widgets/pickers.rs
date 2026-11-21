@@ -50,9 +50,17 @@ pub(super) fn lower_pickers(
             min,
             max,
             action,
+            disabled,
         } => {
             let Some(Value::Float(value)) = states.get(binding) else {
                 return Err(format!("Slider binding `{binding}` must be Float"));
+            };
+            let disabled = match disabled {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("Slider disabled expression must be Bool".to_owned()),
+                },
+                None => false,
             };
             // Sanitize the value handed to the view tree; the bound `Float`
             // itself stays exactly as the host wrote it (REQ-492).
@@ -62,7 +70,8 @@ pub(super) fn lower_pickers(
                     *min as f32,
                     *max as f32,
                 )
-                .action_id(action),
+                .action_id(action)
+                .disabled(disabled),
             )
         }
         Widget::ValueSlider {
@@ -503,6 +512,7 @@ pub(super) fn lower_pickers(
             action,
             options,
             searchable,
+            disabled,
         } => {
             let Some(Value::String(selected)) = states.get(binding) else {
                 return Err(format!("Select binding `{binding}` must be String"));
@@ -571,10 +581,18 @@ pub(super) fn lower_pickers(
                 }
             };
             states.remember_select(binding, &selected_id);
+            let is_disabled = match disabled {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("Select disabled expression must be Bool".to_owned()),
+                },
+                None => false,
+            };
             View::Select(
                 SelectView::new(selected_id, localized_options)
                     .action_id(action)
-                    .searchable(*searchable),
+                    .searchable(*searchable)
+                    .disabled(is_disabled),
             )
         }
         Widget::FontPicker { binding, action } => {

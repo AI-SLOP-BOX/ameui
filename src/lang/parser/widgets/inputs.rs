@@ -336,7 +336,46 @@ impl Parser {
                 self.expect_keyword("max")?;
                 self.expect_symbol(':')?;
                 let max = self.take_f64("slider maximum")?;
-                let action = self.take_control_action(&binding, "slider change action")?;
+                let mut action = None;
+                let mut disabled = None;
+                while self.at_symbol(',') {
+                    self.advance();
+                    let option = self.take_ident("Slider option")?;
+                    self.expect_symbol(':')?;
+                    match option.as_str() {
+                        "action" if action.is_none() => {
+                            let name = self.take_ident("slider change action")?;
+                            if name.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
+                                return Err(self.error_here("action IDs with the `__ame_binding_update_` prefix are reserved"));
+                            }
+                            action = Some(name);
+                        }
+                        "disabled" if disabled.is_none() => {
+                            disabled = Some(self.parse_expression()?);
+                        }
+                        "action" | "disabled" => {
+                            return Err(
+                                self.error_here(format!("Slider option `{option}` is repeated"))
+                            );
+                        }
+                        _ => {
+                            return Err(
+                                self.error_here(format!("unknown Slider option `{option}`"))
+                            );
+                        }
+                    }
+                }
+                let action = match action {
+                    Some(action) => action,
+                    None if self.host_bindings.contains(&binding) => {
+                        format!("{}{binding}", super::IMPLICIT_BINDING_ACTION_PREFIX)
+                    }
+                    None => {
+                        return Err(self.error_here(format!(
+                            "slider change action is required unless `{binding}` is a top-level `bind`; use `action: changed` for a row field or local state"
+                        )));
+                    }
+                };
                 self.expect_symbol(')')?;
                 if min >= max
                     || (max - min) > f32::MAX as f64
@@ -352,6 +391,7 @@ impl Parser {
                     min,
                     max,
                     action,
+                    disabled,
                 })
             }
             "ValueSlider" => {

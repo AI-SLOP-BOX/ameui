@@ -751,6 +751,7 @@ pub(super) fn build_leaves(
                     value: field.value,
                     placeholder: field.placeholder,
                     invalid: field.invalid,
+                    disabled: field.disabled,
                     password: field.password,
                     allow_reveal: field.allow_reveal,
                     change_action_id: field.change_action_id,

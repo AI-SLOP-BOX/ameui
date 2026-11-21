@@ -128,6 +128,7 @@ pub struct TextFieldView {
     pub(crate) on_submit: Option<Box<dyn FnMut()>>,
     pub(crate) on_focus_change: Option<Box<dyn FnMut(bool)>>,
     pub(crate) debounce_ms: Option<u32>,
+    pub(crate) disabled: bool,
 }
 
 impl TextFieldView {
@@ -153,7 +154,14 @@ impl TextFieldView {
             on_submit: None,
             on_focus_change: None,
             debounce_ms: None,
+            disabled: false,
         }
+    }
+
+    /// Prevents pointer and keyboard editing while keeping the field visible.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
     }
 
     /// Marks the field value as invalid, using the theme's error color.

@@ -73,6 +73,7 @@ pub(super) fn validate_pickers(
             min,
             max,
             action,
+            disabled,
         } => {
             validate_control_value_path(binding, AmeType::Float, "Slider", state_types, bindings)?;
             if !min.is_finite()
@@ -82,6 +83,11 @@ pub(super) fn validate_pickers(
                 || *max > f32::MAX as f64
             {
                 return Err("Slider bounds must be finite f32 values with min < max".to_owned());
+            }
+            if let Some(disabled) = disabled
+                && check_expression(disabled, state_types)? != AmeType::Bool
+            {
+                return Err("Slider disabled expression must have type Bool".to_owned());
             }
             if !is_implicit_binding_action(action)
                 && !host_actions.contains(action)
@@ -425,10 +431,16 @@ pub(super) fn validate_pickers(
             action,
             options,
             searchable: _,
+            disabled,
         } => {
             validate_control_value_path(binding, AmeType::String, "Select", state_types, bindings)?;
             for option in options {
                 validate_template(&option.label, state_types)?;
+            }
+            if let Some(disabled) = disabled
+                && check_expression(disabled, state_types)? != AmeType::Bool
+            {
+                return Err("Select disabled expression must have type Bool".to_owned());
             }
             if !is_implicit_binding_action(action)
                 && !host_actions.contains(action)

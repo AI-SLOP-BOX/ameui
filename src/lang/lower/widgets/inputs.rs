@@ -75,6 +75,7 @@ pub(super) fn lower_inputs(
             allow_reveal,
             secure,
             debounce_ms,
+            disabled,
         } => {
             let value = states
                 .get(binding)
@@ -111,11 +112,19 @@ pub(super) fn lower_inputs(
             if allow_reveal && !password {
                 return Err("TextField allow_reveal requires password: true".to_owned());
             }
+            let disabled = match disabled {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("TextField disabled expression must be Bool".to_owned()),
+                },
+                None => false,
+            };
             let mut field = TextFieldView::new(value, render_template(placeholder, states)?)
                 .change_action_id(action)
                 .invalid(invalid)
                 .password(password)
-                .allow_reveal(allow_reveal);
+                .allow_reveal(allow_reveal)
+                .disabled(disabled);
             if let Some(submit_action) = submit_action {
                 field = field.submit_action_id(submit_action.clone());
             }
@@ -220,6 +229,7 @@ pub(super) fn lower_inputs(
             binding,
             mixed,
             action,
+            disabled,
         } => {
             let value = states
                 .get(binding)
@@ -237,10 +247,18 @@ pub(super) fn lower_inputs(
                 })
                 .transpose()?
                 .unwrap_or(false);
+            let disabled = match disabled {
+                Some(expression) => match evaluate(expression, states)? {
+                    Value::Bool(value) => value,
+                    _ => return Err("Checkbox disabled expression must be Bool".to_owned()),
+                },
+                None => false,
+            };
             View::Checkbox(
                 CheckboxView::new(render_template(label, states)?, *value)
                     .indeterminate(indeterminate)
-                    .action_id(action),
+                    .action_id(action)
+                    .disabled(disabled),
             )
         }
         Widget::Switch {

@@ -116,10 +116,14 @@ impl StaticViewEmitter {
                 value,
                 placeholder,
                 change_action_id,
+                disabled,
                 ..
             } => {
                 let mut expr =
                     format!("ame_ui::view::TextFieldView::new({value:?}, {placeholder:?})");
+                if *disabled {
+                    expr.push_str(".disabled(true)");
+                }
                 if let Some(id) = change_action_id {
                     expr.push_str(&format!(".change_action_id({id:?})"));
                 }

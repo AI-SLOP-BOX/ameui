@@ -511,11 +511,15 @@ impl Parser {
                 let mut password = None;
                 let mut allow_reveal = None;
                 let mut debounce_ms = None;
+                let mut disabled = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident("TextField option")?;
                     self.expect_symbol(':')?;
                     match option.as_str() {
+                        "disabled" if disabled.is_none() => {
+                            disabled = Some(self.parse_expression()?);
+                        }
                         "action" if action.is_none() => {
                             let name = self.take_ident("text change action")?;
                             if name.starts_with(super::IMPLICIT_BINDING_ACTION_PREFIX) {
@@ -543,7 +547,7 @@ impl Parser {
                             debounce_ms = Some(ms);
                         }
                         "action" | "invalid" | "submit_action" | "password" | "allow_reveal"
-                        | "debounce_ms" => {
+                        | "debounce_ms" | "disabled" => {
                             return Err(
                                 self.error_here(format!("TextField option `{option}` is repeated"))
                             );
@@ -570,6 +574,7 @@ impl Parser {
                     allow_reveal,
                     secure: None,
                     debounce_ms,
+                    disabled,
                 })
             }
             "TextArea" => {
