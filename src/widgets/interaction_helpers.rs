@@ -249,8 +249,23 @@ pub(crate) fn palette_query_display_text(
         format!("{query}{preedit}")
     }
 }
+/// Whether a command hint is a compact key badge (e.g. `⌘B`, `Ctrl+K`)
+/// rather than a descriptive action-result sentence. Key badges are already
+/// painted inline at the right edge of their row, so they must not also be
+/// duplicated in the footer preview strip (REQ-413).
+pub(crate) fn palette_hint_is_key_badge(hint: &str) -> bool {
+    let hint = hint.trim();
+    if hint.is_empty() || hint.chars().count() > 16 {
+        return false;
+    }
+    // Descriptive hints are sentences with spaces; key badges are a single
+    // compact token of modifier glyphs plus a key.
+    !hint.chars().any(char::is_whitespace)
+}
+
 /// Pure accessor for the painted-preview text. Shown when the highlighted
-/// row's command declares a hint; empty/`None` hides the row entirely.
+/// row's command declares a descriptive hint. Empty hints and compact key
+/// badges already drawn inline are hidden (REQ-413).
 pub(crate) fn palette_preview_text(
     commands: &[crate::view::CommandEntry],
     filtered: &[usize],
@@ -262,7 +277,7 @@ pub(crate) fn palette_preview_text(
         .get(command_index)
         .and_then(|command| command.hint.clone())
         .map(|hint| hint.trim().to_owned())
-        .filter(|hint| !hint.is_empty())
+        .filter(|hint| !hint.is_empty() && !palette_hint_is_key_badge(hint))
 }
 /// The number of recently activated command ids a palette remembers.
 pub(crate) const PALETTE_RECENT_LIMIT: usize = 32;

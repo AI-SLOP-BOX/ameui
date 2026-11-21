@@ -667,3 +667,35 @@ fn command_palette_uses_declared_placeholder_not_hardcoded_string() {
         "IME preedit must replace the placeholder"
     );
 }
+
+#[test]
+fn command_palette_key_badge_hint_is_not_duplicated_in_footer() {
+    use crate::view::CommandEntry;
+    use crate::widgets::{palette_hint_is_key_badge, palette_preview_text};
+
+    // Key badges (drawn inline at the row right edge) must not also become a
+    // footer preview — that is the ⌘B duplicate bug (REQ-413).
+    assert!(palette_hint_is_key_badge("⌘B"));
+    assert!(palette_hint_is_key_badge("⌘L"));
+    assert!(palette_hint_is_key_badge("Ctrl+K"));
+    assert!(!palette_hint_is_key_badge(
+        "Save the active project to disk"
+    ));
+
+    let commands = [
+        CommandEntry::new("c1", "Blur").with_hint("⌘B"),
+        CommandEntry::new("c2", "Color").with_hint("⌘L"),
+        CommandEntry::new("c3", "Save").with_hint("Save the active project to disk"),
+    ];
+    assert_eq!(
+        palette_preview_text(&commands, &[0, 1, 2], 0),
+        None,
+        "⌘B must not be painted a second time in the footer (REQ-413)"
+    );
+    assert_eq!(palette_preview_text(&commands, &[0, 1, 2], 1), None);
+    assert_eq!(
+        palette_preview_text(&commands, &[0, 1, 2], 2),
+        Some("Save the active project to disk".to_owned()),
+        "descriptive hints still use the footer preview"
+    );
+}
