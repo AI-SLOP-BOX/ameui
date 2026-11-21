@@ -1,5 +1,17 @@
 use super::*;
 
+/// Epoch for the Skeleton shimmer sweep (REQ-477).
+static SKELETON_SHIMMER_EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+
+/// REQ-477: maps an animation instant to a shimmer phase in the same cycle the
+/// Skeleton paint uses; exported for headless verification (0..=1).
+pub(crate) fn skeleton_shimmer_phase(elapsed_ms: f32, duration_ms: f32) -> f32 {
+    if !elapsed_ms.is_finite() || !duration_ms.is_finite() || duration_ms <= 0.0 {
+        return 0.0;
+    }
+    (elapsed_ms % duration_ms) / duration_ms
+}
+
 impl WidgetRenderer {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn paint_node_uncached(
@@ -207,8 +219,8 @@ impl WidgetRenderer {
                 self.paint_select_or_palette(scene, node, &bounds, x, y, states, theme)?;
             }
             ViewKind::Skeleton { radius, .. } => {
-                // REQ-477: static tinted placeholder slice. The animated
-                // shimmer sweep is deliberately left as a residual.
+                // REQ-477: tinted placeholder with a subtle animated shimmer
+                // sweep (mirrors the .shimmer() modifier's diagonal band).
                 let half = (bounds.size.width.min(bounds.size.height) * 0.5) as f64;
                 let r = f64::from(*radius).min(half);
                 let rect = RoundedRect::new(
@@ -220,6 +232,24 @@ impl WidgetRenderer {
                 );
                 let tint = Color::from_rgba8(148, 156, 168, 88);
                 scene.fill(Fill::NonZero, Affine::IDENTITY, tint, None, &rect);
+                const SKELETON_SHIMMER_MS: f32 = 1400.0;
+                let elapsed = self
+                    .animation_now()
+                    .saturating_duration_since(*SKELETON_SHIMMER_EPOCH.get_or_init(Instant::now))
+                    .as_millis() as f32;
+                let phase = skeleton_shimmer_phase(elapsed, SKELETON_SHIMMER_MS);
+                let cx = x + bounds.size.width * (phase * 1.6 - 0.3);
+                let band = bounds.size.width * 0.34;
+                let gradient = vello::peniko::Gradient::new_linear(
+                    (f64::from(cx - band), f64::from(y)),
+                    (f64::from(cx + band), f64::from(y + bounds.size.height)),
+                )
+                .with_stops([
+                    (0.0, Color::from_rgba8(255, 255, 255, 0)),
+                    (0.5, Color::from_rgba8(255, 255, 255, 90)),
+                    (1.0, Color::from_rgba8(255, 255, 255, 0)),
+                ]);
+                scene.fill(Fill::NonZero, Affine::IDENTITY, &gradient, None, &rect);
             }
             ViewKind::Svg { .. } | ViewKind::Image { .. } | ViewKind::AssetImage { .. } => {
                 self.paint_image_or_svg(scene, node, x, y, &bounds, assets, state_context, theme)?;
@@ -290,5 +320,26 @@ impl WidgetRenderer {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod skeleton_shimmer_tests {
+    use super::*;
+
+    #[test]
+    fn skeleton_shimmer_phase_advances_and_wraps() {
+        assert!(skeleton_shimmer_phase(0.0, 1400.0).abs() < f32::EPSILON);
+        assert!((skeleton_shimmer_phase(700.0, 1400.0) - 0.5).abs() < 0.001);
+        assert!(
+            skeleton_shimmer_phase(1400.0, 1400.0) < 0.001,
+            "phase wraps"
+        );
+        assert_eq!(
+            skeleton_shimmer_phase(100.0, 0.0),
+            0.0,
+            "degenerate duration"
+        );
+        assert_eq!(skeleton_shimmer_phase(f32::NAN, 1400.0), 0.0, "non-finite");
     }
 }
