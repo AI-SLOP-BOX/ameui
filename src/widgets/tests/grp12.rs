@@ -710,3 +710,83 @@ app ThemeFollow {
         "--system-theme light restores the light palette"
     );
 }
+
+#[test]
+fn req418_accordion_expanded_body_does_not_overlap_next_card() {
+    let source = r#"
+app AccOverlap {
+  window { title: "AccOverlap" size: 640, 480 min_size: 320, 240 }
+  bind open: Bool = true; action act;
+  view {
+    Padding(20) { VStack(spacing: 12) {
+      Accordion("開いた Accordion", expanded: open) { VStack(spacing: 6) { Text("中身のテキスト") Button("中身のボタン", action: act) } }
+      Card { Padding(10) { Text("後続カード") } }
+    } }
+  }
+}
+"#;
+    let runtime = crate::lang::compile("accoverlap.ame", source).expect("compiles");
+    let harness = crate::testing::UiTestHarness::new(
+        runtime,
+        Viewport {
+            width: 640,
+            height: 480,
+        },
+    )
+    .expect("harness builds");
+    fn find(
+        node: &crate::view::ViewNode,
+        pred: impl Fn(&crate::view::ViewKind) -> bool + Copy,
+    ) -> Option<crate::view::ViewId> {
+        if pred(&node.kind) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(|c| find(c, pred))
+    }
+    let accordion = find(&harness.tree().root, |k| {
+        matches!(k, crate::view::ViewKind::Accordion { .. })
+    })
+    .expect("accordion exists");
+    let button = find(&harness.tree().root, |k| {
+        matches!(k, crate::view::ViewKind::Button { .. })
+    })
+    .expect("body button exists");
+    let card = find(&harness.tree().root, |k| {
+        matches!(k, crate::view::ViewKind::Card { .. })
+    })
+    .expect("card exists");
+    let [ax, ay, aw, ah] = harness.layout_bounds(accordion).expect("accordion bounds");
+    let [bx, by, bw, bh] = harness.layout_bounds(button).expect("button bounds");
+    let [cx, cy, cw, ch] = harness.layout_bounds(card).expect("card bounds");
+    let _ = (ax, aw, bx, bw, cx, cw, ch);
+    assert!(
+        by >= ay && by + bh <= ay + ah,
+        "body button must be inside accordion bounds"
+    );
+    assert!(
+        cy >= ay + ah,
+        "following Card must start below Accordion's full expanded height (REQ-418)"
+    );
+    assert!(harness.layout_overflows().is_empty());
+
+    // A collapsed accordion must be shorter: the expanded body contributes to
+    // the layout height (REQ-418).
+    let collapsed_source = source.replace("expanded: open", "expanded: false");
+    let collapsed_rt =
+        crate::lang::compile("accollapsed.ame", &collapsed_source).expect("compiles");
+    let collapsed = crate::testing::UiTestHarness::new(
+        collapsed_rt,
+        Viewport {
+            width: 640,
+            height: 480,
+        },
+    )
+    .expect("harness builds");
+    let collapsed_h = collapsed
+        .layout_bounds(accordion)
+        .expect("collapsed bounds")[3];
+    assert!(
+        ah > collapsed_h + 20.0,
+        "expanded accordion height {ah} must include body (collapsed {collapsed_h}) (REQ-418)"
+    );
+}
