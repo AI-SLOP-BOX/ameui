@@ -299,6 +299,11 @@ pub(crate) mod overscroll;
 pub(crate) mod pane_ops;
 #[path = "widgets/pie_menu.rs"]
 pub(crate) mod pie_menu;
+// REQ-436 pure anchored-popover rect morph / eased phase math; registered here
+// so view / paint wiring is the only future touch point (all pending). Tests
+// consume the pure helpers today.
+#[path = "widgets/popover_motion.rs"]
+pub(crate) mod popover_motion;
 #[path = "widgets/presence.rs"]
 pub(crate) mod presence;
 #[path = "widgets/quality.rs"]
