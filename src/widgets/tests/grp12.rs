@@ -356,3 +356,88 @@ ZStack {
         "modal+scrim must paint pixels, got {painted} (REQ-407)"
     );
 }
+
+#[test]
+fn req406_card_expands_to_max_width_and_centers() {
+    let source = r#"
+app Req406 {
+  window { title: "Req406" size: 800, 600 min_size: 400, 300 }
+  view {
+ZStack {
+  Center {
+    MaxWidth(700) {
+      Card {
+        HStack(spacing: 0) {
+          Surface { Text("Nav") }.frame(width: 200)
+          Grow(1) { Text("Main Content") }
+        }
+      }
+    }
+  }
+}
+  }
+}
+"#;
+    let runtime = crate::lang::compile("req406.ame", source).expect("compiles");
+    let harness = crate::testing::UiTestHarness::new(
+        runtime,
+        Viewport {
+            width: 800,
+            height: 600,
+        },
+    )
+    .expect("harness builds");
+    fn find(
+        node: &crate::view::ViewNode,
+        pred: impl Fn(&crate::view::ViewKind) -> bool + Copy,
+    ) -> Option<crate::view::ViewId> {
+        if pred(&node.kind) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(|c| find(c, pred))
+    }
+    fn find_text_in(node: &crate::view::ViewNode, text: &str) -> Option<crate::view::ViewId> {
+        if let crate::view::ViewKind::Text(v) = &node.kind {
+            if v == text {
+                return Some(node.id);
+            }
+        }
+        node.children.iter().find_map(|c| find_text_in(c, text))
+    }
+    let card = find(&harness.tree().root, |k| {
+        matches!(k, crate::view::ViewKind::Card)
+    })
+    .expect("Card node exists");
+    let max_width = find(&harness.tree().root, |k| {
+        matches!(k, crate::view::ViewKind::MaxWidth { .. })
+    })
+    .expect("MaxWidth node exists");
+    let grow = find(&harness.tree().root, |k| {
+        matches!(k, crate::view::ViewKind::Grow { .. })
+    })
+    .expect("Grow node exists");
+    let main = find_text_in(&harness.tree().root, "Main Content").expect("Main text exists");
+
+    let [mx, _, _, _] = harness.layout_bounds(max_width).expect("MaxWidth bounds");
+    let [_, _, cw, _] = harness.layout_bounds(card).expect("Card bounds");
+    let [_, _, gw, _] = harness.layout_bounds(grow).expect("Grow bounds");
+    let [_, _, mw, _] = harness.layout_bounds(main).expect("Main bounds");
+    assert!(
+        (cw - 700.0).abs() < 1.0,
+        "Card must expand to MaxWidth 700, got {cw} (REQ-406)"
+    );
+    assert!(
+        mx > 0.0 && (mx - 26.0).abs() < 40.0,
+        "Card must be horizontally centered, MaxWidth x={mx} (REQ-406)"
+    );
+    assert!(
+        gw > 100.0,
+        "Grow(1) must keep a non-zero width, got {gw} (REQ-406)"
+    );
+    assert!(mw > 0.0, "Main Content must paint with non-zero width");
+    assert!(
+        harness.layout_overflows().is_empty(),
+        "no layout overflows: {:?}",
+        harness.layout_overflows()
+    );
+}
