@@ -267,6 +267,8 @@ pub(crate) mod timeline_interaction;
 pub(crate) use cache::*;
 #[path = "widgets/animation_sampling.rs"]
 pub(crate) mod animation_sampling;
+#[path = "widgets/eyedropper.rs"]
+pub(crate) mod eyedropper;
 #[path = "widgets/inspector_helpers.rs"]
 pub(crate) mod inspector_helpers;
 #[path = "widgets/layout_motion.rs"]
