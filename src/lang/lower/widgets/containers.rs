@@ -85,9 +85,11 @@ pub(super) fn lower_containers(
             let Some(Value::Float(ratio)) = states.get(binding) else {
                 return Err(format!("SplitPane ratio binding `{binding}` must be Float"));
             };
+            // Sanitize the value handed to the view tree; the bound `Float`
+            // itself stays exactly as the host wrote it (REQ-474).
             View::SplitPane {
                 axis: *axis,
-                ratio: *ratio as f32,
+                ratio: clamp_split_pane_ratio(*ratio),
                 animation: animation.clone(),
                 action_id: Some(action.clone()),
                 on_change: None,

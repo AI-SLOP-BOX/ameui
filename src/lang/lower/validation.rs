@@ -13,6 +13,7 @@ mod components_for;
 mod containers;
 #[path = "validation/containers_effects.rs"]
 mod containers_effects;
+pub(crate) use containers_effects::clamp_split_pane_ratio;
 #[path = "validation/dynamic.rs"]
 mod dynamic;
 #[path = "validation/inputs.rs"]

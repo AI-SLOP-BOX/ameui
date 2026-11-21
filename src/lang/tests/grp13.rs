@@ -300,3 +300,51 @@ app Req409 {
     let second = runtime.view_tree().expect("tree rebuilds");
     assert_eq!(find_source_id(&second), Some("item_list".to_owned()));
 }
+
+#[test]
+fn split_pane_ratio_out_of_range_is_clamped_at_lowering() {
+    // REQ-474: a hostile/corrupted ratio binding must never take down the
+    // whole view tree. Lowering clamps the value used by View::SplitPane while
+    // leaving the host-owned binding value itself untouched.
+    let source = r#"
+app SplitRatioClampProbe {
+  window { title: "P" size: 400, 240 min_size: 240, 140 }
+  bind r: Float = 1.5;
+  action resized;
+  view {
+    SplitPane(Horizontal, r, action: resized) {
+      Text("Left")
+      Text("Right")
+    }
+  }
+}
+"#;
+    let mut runtime = compile("split_ratio_clamp_probe.ame", source).expect("compiles");
+
+    fn lowered_ratio(tree: &crate::view::ViewTree) -> Option<f32> {
+        fn walk(node: &crate::view::ViewNode) -> Option<f32> {
+            if let ViewKind::SplitPane { ratio, .. } = node.kind {
+                return Some(ratio);
+            }
+            node.children.iter().find_map(walk)
+        }
+        walk(&tree.root)
+    }
+
+    for value in [1.5_f64, -0.5, 0.0] {
+        runtime
+            .set_binding("r", Value::Float(value))
+            .unwrap_or_else(|error| panic!("r={value} must be accepted by set_binding: {error}"));
+        let tree = runtime
+            .view_tree()
+            .unwrap_or_else(|error| panic!("r={value} must still build a view tree: {error}"));
+        let ratio = lowered_ratio(&tree).expect("split pane lowered");
+        assert!(ratio.is_finite(), "r={value} produced a non-finite ratio");
+        assert!(
+            (0.05..=0.95).contains(&ratio),
+            "r={value} produced out-of-range ratio {ratio}"
+        );
+        // The declared binding value is unchanged by the clamp.
+        assert_eq!(runtime.state("r"), Some(&Value::Float(value)));
+    }
+}

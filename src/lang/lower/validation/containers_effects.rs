@@ -1,6 +1,21 @@
 use super::widget_misc::WidgetMisc;
 use super::*;
 
+/// Clamp the value fed to a lowered `View::SplitPane` divider.
+///
+/// A corrupted config file or an animation mid-frame can hand a host-owned
+/// `Float` binding a value outside the range the view tree accepts. Lowering
+/// must sanitize that value instead of letting the whole tree fail validation;
+/// the binding itself is intentionally left untouched so the host still sees
+/// the value it wrote. Non-finite values fall back to the neutral midpoint.
+pub(crate) fn clamp_split_pane_ratio(ratio: f64) -> f32 {
+    let ratio = ratio as f32;
+    if !ratio.is_finite() {
+        return 0.5;
+    }
+    ratio.clamp(0.05, 0.95)
+}
+
 pub(super) fn validate_containers_effects(
     widget: &Widget,
     state_types: &HashMap<String, AmeType>,
