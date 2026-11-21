@@ -187,6 +187,11 @@ pub(crate) mod noise;
 #[path = "render/inner_shadow.rs"]
 pub(crate) mod inner_shadow;
 
+// Pure CPU gradient alpha-mask math for REQ-443 (scroll-edge fade). The Vello
+// clip/paint wiring is pending, so only tests consume this today.
+#[path = "render/alpha_mask.rs"]
+pub(crate) mod alpha_mask;
+
 #[path = "render/button.rs"]
 pub(super) mod button;
 #[path = "render/controls_palette.rs"]
