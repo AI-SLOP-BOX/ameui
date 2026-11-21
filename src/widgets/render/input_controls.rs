@@ -592,13 +592,20 @@ impl WidgetRenderer {
                     }
                 }
                 if multiline {
+                    // REQ-414: snap the text viewport to whole lines so the
+                    // last visible line is never rendered half-cut at the
+                    // TextArea's bottom border.
+                    let viewport_height = super::text::snap_text_viewport_to_lines(
+                        (bounds.size.height - 24.0).max(editor_line_height * 1.3),
+                        editor_line_height,
+                    );
                     self.draw_text_with_scroll(
                         scene,
                         shown,
                         x + 12.0,
                         y + 12.0,
                         bounds.size.width - 24.0,
-                        (bounds.size.height - 24.0).max(editor_line_height * 1.3),
+                        viewport_height,
                         editor_font_size,
                         text_color,
                         Wrap::WordOrGlyph,

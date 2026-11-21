@@ -9,6 +9,22 @@ use vello::kurbo::Affine;
 use vello::peniko::ImageAlphaType;
 use vello::peniko::{Blob, Color, ImageBrush, ImageData, ImageFormat};
 
+/// Snaps a multiline text viewport height down to a whole number of line
+/// heights so the editor never paints a partial last line cut mid-glyph at
+/// its bottom border (REQ-414). When less than one line fits, one full line
+/// is kept.
+pub(crate) fn snap_text_viewport_to_lines(height: f32, line_height: f32) -> f32 {
+    if !line_height.is_finite() || line_height <= 0.0 || !height.is_finite() {
+        return height;
+    }
+    let lines = (height / line_height).floor();
+    if lines < 1.0 {
+        line_height
+    } else {
+        lines * line_height
+    }
+}
+
 impl WidgetRenderer {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn draw_text(

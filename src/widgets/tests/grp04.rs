@@ -719,3 +719,15 @@ fn color_picker_sv_handle_stays_inside_field() {
     let (x, y) = clamp_picker_cursor_position(60.0, 50.0, 10.0, 20.0, 100.0, 60.0, 5.0);
     assert_eq!((x, y), (60.0, 50.0));
 }
+
+#[test]
+fn text_area_viewport_snaps_to_whole_lines() {
+    use crate::widgets::render::text::snap_text_viewport_to_lines;
+    // A 80px-tall TextArea with 18px lines fits 4 whole lines; a slightly
+    // smaller viewport fits 3 lines with no partial (half-cut) line.
+    assert_eq!(snap_text_viewport_to_lines(80.0, 18.0), 72.0);
+    assert_eq!(snap_text_viewport_to_lines(60.0, 18.0), 54.0);
+    // Exactly whole lines stay unchanged; too-short keeps one full line.
+    assert_eq!(snap_text_viewport_to_lines(72.0, 18.0), 72.0);
+    assert_eq!(snap_text_viewport_to_lines(10.0, 18.0), 18.0);
+}
