@@ -269,6 +269,8 @@ pub(crate) use cache::*;
 pub(crate) mod animation_sampling;
 #[path = "widgets/audio_meter.rs"]
 pub(crate) mod audio_meter;
+#[path = "widgets/caret_motion.rs"]
+pub(crate) mod caret_motion;
 #[path = "widgets/eyedropper.rs"]
 pub(crate) mod eyedropper;
 #[path = "widgets/inspector_helpers.rs"]
