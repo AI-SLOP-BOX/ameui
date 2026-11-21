@@ -5,6 +5,10 @@ pub mod asset;
 pub mod backup;
 pub mod canvas;
 pub mod clipboard;
+// REQ-361 algorithm slice lives under src/core/color.rs; registered here so
+// only lib.rs needs touching for module wiring (GPU call sites come later).
+#[path = "core/color.rs"]
+pub(crate) mod color;
 pub mod command;
 pub mod core;
 pub mod docking;
