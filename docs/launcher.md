@@ -62,8 +62,15 @@ wait for software-rendered redraws. A dead keyboard yields FAIL.
 ## Honest residual
 
 - The global hotkey is macOS-only; Windows/Linux global monitors are not wired.
-- OS clipboard is a mock backend in the demo; real clipboard capture needs a host.
-- Quick Look shows command metadata (human-facing), not real file bytes or URL fetches.
+- OS clipboard is sampled once at startup via `arboard`; headless hosts fall back
+  to a mock. There is no background watcher for clipboard changes.
+- Real app icons come from macOS `NSWorkspace`; Linux/Windows rows fall back to
+  a glyph. Icon rasterization is startup-only and takes ~1s per app.
+- Quick Look shows human-facing command metadata, not real file bytes or URL fetches.
 - Theme translucency/glass blur is declared but `CardStyled` paints opaque fills.
 - Startup keyboard focus needs the native window to become the OS key window;
   mapped-time `focus_window()` and keyboard-triggered redraws were added to fix it.
+- On a desktop harness that keeps OS frontmost (e.g. an editor), macOS synthetic
+  keystrokes can be swallowed before reaching the app. The Linux E2E is the
+  authoritative key-delivery gate; the macOS E2E is reliable when run from a plain
+  terminal with the launcher frontmost.

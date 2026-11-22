@@ -233,7 +233,11 @@ real resource-store implementations (Application Support / XDG / localStorage); 
   ソフトウェアレンダリングの再描画待ち、AE 小数値パースに対応。
 
 ## 検証（Linux ホスト）
-- `--lib` 1760 / `--test measurement` 190 / `--test codegen_cli` 18 green。
+- **アイコン描画の完全化**: node シーンキャッシュが `AssetImage` のプレースホルダーを再生して
+  行 5〜10 がデコードを再サブミットしない問題を修正。デコードradain時に未デコードの
+  asset leaf のノードキャッシュを無効化し follow-up 再描画を要求（4 並列 cap は維持）。
+  10-asset 回帰テスト（修正前 4 個→修正後 10 個）、実 macOS スクショで全10行に実アイコン。
+- `--lib` 1761 / `--test measurement` 190 / `--test codegen_cli` 18 green。
 - `wasm32-unknown-unknown --lib` warning 0、`--all-targets` warning 0、800 行違反 0。
 - macOS E2E・Linux E2E ともにクエリ／電卓／クリップボードの全ステップ PASS。
 
