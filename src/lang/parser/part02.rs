@@ -559,6 +559,7 @@ impl Parser {
             lowering_notes: std::cell::RefCell::new(Vec::new()),
             last_valid_select_ids: std::cell::RefCell::new(HashMap::new()),
             undoable_bindings,
+            persist_bindings: std::mem::take(&mut self.persist_bindings),
             undoable_log,
             app_name,
             window,

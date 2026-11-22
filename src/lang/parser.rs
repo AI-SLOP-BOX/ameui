@@ -239,6 +239,8 @@ struct Parser {
     allow_modifier_expressions: bool,
     component_slot_allowed: bool,
     shortcut_bindings: HashSet<String>,
+    /// REQ-509: binding/state name -> dotted persist key from `persist("...")`.
+    persist_bindings: HashMap<String, String>,
 }
 
 #[path = "parser/part01.rs"]

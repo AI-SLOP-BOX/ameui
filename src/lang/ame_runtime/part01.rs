@@ -1,6 +1,13 @@
 use super::*;
 
 impl AmeRuntime {
+    /// REQ-509: mapping of binding/state names to their `persist("...")` keys.
+    /// Hosts use this, together with the pure `crate::persist` helpers, to save
+    /// values on change and restore them at startup.
+    pub fn persisted_bindings(&self) -> &HashMap<String, String> {
+        &self.persist_bindings
+    }
+
     /// Drains non-fatal lowering diagnostics recorded by the last tree build.
     pub fn take_lowering_notes(&self) -> Vec<String> {
         std::mem::take(&mut *self.lowering_notes.borrow_mut())

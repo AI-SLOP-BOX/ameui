@@ -2,6 +2,8 @@
 
 use std::{env, fs, path::PathBuf, process::ExitCode};
 
+#[path = "amec/agent_cli.rs"]
+mod agent_cli;
 #[path = "amec/bundle.rs"]
 mod bundle;
 #[path = "amec/measure.rs"]
@@ -37,7 +39,11 @@ fn main() -> ExitCode {
     match worker.join() {
         Ok(Ok(())) => ExitCode::SUCCESS,
         Ok(Err(message)) => {
-            eprintln!("{message}");
+            // REQ-494: a structured JSON error already lives on stdout; an
+            // empty message keeps stderr clean while preserving the exit code.
+            if !message.is_empty() {
+                eprintln!("{message}");
+            }
             ExitCode::FAILURE
         }
         Err(_) => {
@@ -161,6 +167,20 @@ fn run() -> Result<(), String> {
     if command == "new" {
         return new_project(args.collect());
     }
+    if command == "schema" {
+        // REQ-494(2): self-describing JSON catalog; no source file needed.
+        return agent_cli::schema_command(&args.collect::<Vec<_>>());
+    }
+    if command == "check" {
+        // REQ-494(1)/(4): `check FILE [--format json] [--dry-run --scenario F]`.
+        // Flags may precede or follow the source path.
+        let mut rest: Vec<String> = Vec::new();
+        if let Some(first) = args.next() {
+            rest.push(first);
+        }
+        rest.extend(args);
+        return agent_cli::check_command(&rest);
+    }
     let path = args.next().ok_or_else(usage)?;
     if command == "fmt" {
         return match args.collect::<Vec<_>>().as_slice() {
@@ -229,11 +249,20 @@ fn run() -> Result<(), String> {
         // `measure` renders the app offscreen through the headless harness and
         // reports scale/layout/pixel diagnostics. The harness is compiled only
         // into the binary; the library itself never depends on it.
+        let mut all: Vec<String> = Vec::new();
+        all.push(path.clone());
+        all.extend(args);
+        if all.iter().any(|item| item == "--list-targets") {
+            // REQ-494(3): list interactive elements without running the full
+            // render harness (fast enough for an agent to call repeatedly).
+            return agent_cli::list_targets_command(&all);
+        }
+        let path = all[0].clone();
+        let arguments: Vec<String> = all[1..].to_vec();
         if matches!(path.as_str(), "--help" | "-h") {
             println!("{}", measure_usage());
             return Ok(());
         }
-        let arguments: Vec<String> = args.collect();
         let source = fs::read_to_string(&path).map_err(|error| error.to_string())?;
         let compile_started = std::time::Instant::now();
         let runtime = compile_file(&path).map_err(|error| error.to_string())?;
@@ -287,15 +316,6 @@ fn run() -> Result<(), String> {
     let source = fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
     let mut runtime = compile_file(&path).map_err(|error| error.to_string())?;
     match command.as_str() {
-        "check" if args.next().is_none() => {
-            println!(
-                "{}: ok ({}, Ame edition {})",
-                runtime.app_name,
-                runtime.window.title,
-                runtime.language_edition().label(),
-            );
-            Ok(())
-        }
         "tree" => {
             let remaining: Vec<_> = args.collect();
             let (pairs, remainder) = remaining.as_chunks::<2>();
@@ -314,6 +334,28 @@ fn run() -> Result<(), String> {
                 "{}",
                 serde_json::to_string_pretty(&tree).map_err(|e| e.to_string())?
             );
+            Ok(())
+        }
+        "semantic-tree" => {
+            // REQ-468: machine-readable accessible nodes (role/label/enabled/
+            // physical bounds) for AI agents and screen readers.
+            let mut scale = 1.0f32;
+            let mut rest = Vec::new();
+            let mut iter = args;
+            while let Some(flag) = iter.next() {
+                if flag == "--scale" {
+                    let raw = iter.next().ok_or("--scale needs a value")?;
+                    scale = raw.parse::<f32>().map_err(|e| format!("bad --scale: {e}"))?;
+                } else {
+                    rest.push(flag.to_owned());
+                }
+            }
+            if !rest.is_empty() {
+                return Err(usage());
+            }
+            let tree = runtime.view_tree().map_err(|error| error.to_string())?;
+            let exported = ame_ui::semantic_export::semantic_tree(&tree, scale);
+            println!("{}", serde_json::to_string_pretty(&exported).map_err(|e| e.to_string())?);
             Ok(())
         }
         "preview" => {
@@ -535,7 +577,8 @@ fn valid_project_name(name: &str) -> bool {
 }
 
 fn usage() -> String {
-    "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame\n  amec tree FILE.ame [--action NAME ...]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec trace FILE.ame [--output PATH] [--frames N] [--width PX --height PX]  (Chrome Trace / Perfetto profile with layout + paint events)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python
+    "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame [--format json|text] [--dry-run --scenario FILE.json]  (REQ-494: structured diagnostics / scenario validation)\n  amec schema  (REQ-494: self-describing widgets, arguments, modifiers, theme/accessibility keys as JSON)\n  amec tree FILE.ame [--action NAME ...]
+  amec semantic-tree FILE.ame [--scale F]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec trace FILE.ame [--output PATH] [--frames N] [--width PX --height PX]  (Chrome Trace / Perfetto profile with layout + paint events)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python
   amec build FILE.ame --target rust [-o OUT.rs] [--emit-app DIR]  (static view tree transpile; unsupported widgets error out; --emit-app DIR writes a full Cargo.toml + src/main.rs scaffold)
   amec build FILE.ame --target bytecode -o OUT.amec  (static view tree + window/theme blob; format version 1; see docs/req-204-aot.md)\n  amec bundle FILE.ame --out DIR  (minimal deterministic distribution bundle: app.ame + manifest.json + README.txt)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
         .to_owned()
@@ -564,6 +607,7 @@ Viewport and output:
   --scroll-x X --scroll-y Y  scroll into view before capture
   --output PATH              write the JSON report to a file
   --output json|quiet        suppress the JSON (or select format)
+  --list-targets             REQ-494: list clickable/typable elements as JSON (label, role, bounds, value, binding)
 
 Interactions and assertions:
   --click LABEL              click a labeled widget; repeatable

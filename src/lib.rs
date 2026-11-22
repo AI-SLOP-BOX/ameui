@@ -42,6 +42,9 @@ pub mod navigation;
 pub mod notification;
 #[path = "core/oklch.rs"]
 pub(crate) mod oklch;
+// REQ-509 declarative state persistence: pure key/value store trait, in-memory
+// mock store, safe corrupt->default restore policy and `persist(...)` DSL parse.
+pub mod persist;
 pub mod platform;
 pub(crate) mod press_machine;
 pub mod rich_text_html;

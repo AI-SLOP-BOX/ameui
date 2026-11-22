@@ -426,6 +426,21 @@ impl Parser {
         Ok(NativeMenu::new(title, items))
     }
 
+    /// REQ-509: consume an optional trailing `persist("key")` modifier on a
+    /// `bind` / `state` initializer and validate its key.
+    pub(super) fn parse_persist_suffix(&mut self) -> Result<Option<String>, Diagnostic> {
+        if !self.at_keyword("persist") {
+            return Ok(None);
+        }
+        self.advance();
+        self.expect_symbol('(')?;
+        let key = self.take_string("persist key")?;
+        self.expect_symbol(')')?;
+        crate::persist::validate_key(&key)
+            .map_err(|error| self.error_here(format!("invalid persist key: {error}")))?;
+        Ok(Some(key))
+    }
+
     pub(super) fn parse_state(
         &mut self,
         symbol_kind: super::SymbolKind,
@@ -533,6 +548,20 @@ impl Parser {
             return Err(self.error_here(format!(
                 "list state `{name}` requires an explicit List<Record> type"
             )));
+        }
+        // REQ-509: `bind x: T = value persist("ui.key");` records the key for
+        // the host to save/restore; constants do not take a persist modifier.
+        if let Some(key) = self.parse_persist_suffix()? {
+            match symbol_kind {
+                super::SymbolKind::State | super::SymbolKind::Binding => {
+                    self.persist_bindings.insert(name.clone(), key);
+                }
+                _ => {
+                    return Err(self.error_here(
+                        "`persist(...)` is only valid on `bind` and `state` declarations",
+                    ));
+                }
+            }
         }
         self.optional_symbol(';');
         Ok((name, ty, value, item_type))

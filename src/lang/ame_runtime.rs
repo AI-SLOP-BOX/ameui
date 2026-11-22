@@ -81,6 +81,8 @@ pub struct AmeRuntime {
     /// `.ame` bindings declared with the `undoable` prefix; changes to these
     /// are recorded into the global undo history (`undoable_log`).
     pub(crate) undoable_bindings: HashSet<String>,
+    /// REQ-509: binding/state name -> dotted persist key from `persist("...")`.
+    pub(crate) persist_bindings: HashMap<String, String>,
     /// Global undo stack for `undoable` bindings; each entry remembers a
     /// snapshot of every tracked binding that changed during one action.
     pub(crate) undoable_log: crate::undo::UndoHistory<Vec<(String, Value)>>,

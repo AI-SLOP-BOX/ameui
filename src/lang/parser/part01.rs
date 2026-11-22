@@ -175,6 +175,7 @@ impl Parser {
             allow_modifier_expressions: false,
             component_slot_allowed: false,
             shortcut_bindings: HashSet::new(),
+            persist_bindings: HashMap::new(),
         }
     }
 }
