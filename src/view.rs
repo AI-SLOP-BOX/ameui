@@ -62,6 +62,74 @@ impl TableColumn {
 // plus `auto_height`, keeping the special overlay behavior explicit on the wire.
 pub(crate) const OVERLAY_AUTO_SCROLL_HEIGHT: u32 = u32::MAX;
 
+/// REQ-449: an inset ("inner") shadow painted just inside a surface's border.
+/// `blur` is the inward falloff distance in logical pixels and `offset` shifts
+/// the band like a light source (positive x widens the left band, positive y
+/// widens the top band). All numeric inputs are made finite by the paint path.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InnerShadowSpec {
+    /// `#RRGGBB` color of the shadow; invalid strings fall back to black.
+    pub color: String,
+    /// Blur radius in logical pixels (`0` is a hard 1px inset edge).
+    pub blur: f32,
+    /// Directional offset `(x, y)` in logical pixels.
+    #[serde(default)]
+    pub offset: [f32; 2],
+}
+
+impl InnerShadowSpec {
+    pub fn new(color: impl Into<String>, blur: f32, offset: [f32; 2]) -> Self {
+        Self { color: color.into(), blur, offset }
+    }
+}
+
+/// REQ-449: a two-layer physical soft shadow (a tight Key Light layer plus a
+/// wide, faint Ambient Light layer), both painted behind a surface.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SoftShadowSpec {
+    /// Key light direction `(x, y)` in logical pixels.
+    pub key_offset: [f32; 2],
+    /// Key light blur radius in logical pixels.
+    pub key_blur: f32,
+    /// Key light opacity (0..=255).
+    pub key_alpha: u8,
+    /// Ambient light blur radius in logical pixels (wider than the key).
+    pub ambient_blur: f32,
+    /// Ambient light opacity (0..=255, fainter than the key).
+    pub ambient_alpha: u8,
+}
+
+impl SoftShadowSpec {
+    pub fn new(
+        key_offset: [f32; 2],
+        key_blur: f32,
+        key_alpha: u8,
+        ambient_blur: f32,
+        ambient_alpha: u8,
+    ) -> Self {
+        Self { key_offset, key_blur, key_alpha, ambient_blur, ambient_alpha }
+    }
+}
+
+/// REQ-449: the optional shadow treatment attached to a Card/Surface node.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ShadowEffects {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inner: Option<InnerShadowSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub soft: Option<SoftShadowSpec>,
+}
+
+impl ShadowEffects {
+    /// Convenience constructor for the inner-shadow-only case.
+    pub fn inner(color: impl Into<String>, blur: f32, offset: [f32; 2]) -> Self {
+        Self {
+            inner: Some(InnerShadowSpec::new(color, blur, offset)),
+            soft: None,
+        }
+    }
+}
+
 /// A small declarative view description that can be converted into a shared tree.
 pub enum View {
     Tracked {
@@ -419,6 +487,8 @@ pub enum View {
         /// `0.0` is the ordinary circular arc, larger values interpolate the
         /// corner toward a G2-continuous superellipse-like shape.
         corner_smoothing: Option<f32>,
+        /// REQ-449: optional inset + two-layer physical soft shadow.
+        shadows: Option<ShadowEffects>,
     },
     Spacer,
     ScrollView {
@@ -559,6 +629,10 @@ pub enum View {
         width: u32,
         height: u32,
         fit: ImageFit,
+        /// REQ-458: hex color bound to `currentColor` at rasterization time.
+        primary: Option<String>,
+        /// REQ-458: hex color bound to `secondaryColor` at rasterization time.
+        secondary: Option<String>,
     },
     Image {
         source: String,

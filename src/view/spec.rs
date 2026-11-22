@@ -225,6 +225,10 @@ pub struct TextSpan {
     /// Visual glyph height relative to the surrounding text in thousandths.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_scale_per_mille: Option<u16>,
+    /// OpenType feature tag enabled for this run, e.g. `"tnum"` for tabular
+    /// numerals. Only `tnum` is interpreted today; other tags are inert.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_feature: Option<String>,
 }
 
 /// A font picker: the host's available family names with previews rendered

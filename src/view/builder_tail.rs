@@ -558,6 +558,7 @@ pub(crate) fn build_node_tail(
             radius,
             border,
             corner_smoothing,
+            shadows,
         } => (
             ViewKind::CardStyled {
                 padding,
@@ -574,6 +575,7 @@ pub(crate) fn build_node_tail(
                 radius,
                 border,
                 corner_smoothing,
+                shadows,
             },
             children
                 .into_iter()
@@ -780,7 +782,13 @@ pub(crate) fn build_node_tail(
                     build_node(*child, next_id, actions, &identity.child_slot(slot as u32))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            (ViewKind::ZoomLod { min_scale, max_scale }, children)
+            (
+                ViewKind::ZoomLod {
+                    min_scale,
+                    max_scale,
+                },
+                children,
+            )
         }
         view => return Ok(Err(view)),
     };

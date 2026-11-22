@@ -354,6 +354,9 @@ impl WidgetRenderer {
             None
         } else {
             self.layout_walk_generation += 1;
+            // REQ-442: baseline shifts are derived from this layout walk; the
+            // reuse path keeps the previous frame's values (same ViewIds).
+            self.baseline_offsets.clear();
             Some(self.create_layout_node(&mut layout, &tree.root)?)
         };
         let content = content

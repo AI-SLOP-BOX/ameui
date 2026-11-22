@@ -274,5 +274,9 @@ mod grp16;
 mod grp17;
 #[path = "measurement/req441_smooth_corners.rs"]
 mod req441_smooth_corners;
+#[path = "measurement/req442_baseline_tnum.rs"]
+mod req442_baseline_tnum;
+#[path = "measurement/req449_inner_shadow.rs"]
+mod req449_inner_shadow;
 #[path = "measurement/req527_table_bar_inset.rs"]
 mod req527_table_bar_inset;

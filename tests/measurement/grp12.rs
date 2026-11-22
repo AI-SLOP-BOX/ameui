@@ -24,6 +24,7 @@ impl App for ConcentricCardApp {
                 radius: Some(24.0),
                 border: None,
                 corner_smoothing: None,
+                shadows: None,
             }],
             padding: Some(8),
             spacing: None,
@@ -39,6 +40,7 @@ impl App for ConcentricCardApp {
             radius: Some(16.0),
             border: None,
             corner_smoothing: None,
+            shadows: None,
         }
     }
 }

@@ -1,18 +1,11 @@
-// Pure-math inner-shadow parameter helpers for REQ-449 (inner shadow + two-layer
-// physical soft shadow).
+// Pure-math inner-shadow helpers for REQ-449 (inner shadow + two-layer physical
+// soft shadow). Total, deterministic, side-effect-free, with no Vello types:
 //
-// This is the math slice only. It exposes two total, deterministic,
-// side-effect-free helpers for a future Vello paint path:
-//
-//   * `inner_shadow_insets` — how far the inset-shadow band reaches inward
-//     from each of the four edges, derived from `blur` and the `offset`.
-//   * `inner_shadow_alpha` — the shadow's opacity at a given inward distance
-//     from an edge, a smooth 1 -> 0 falloff over `blur`.
-//
-// No Vello scene, clip, gradient, or paint wiring is included here. Until a
-// production consumer lands, the helpers are exercised only by the unit tests
-// in this module, so silence `dead_code` for non-test builds.
-#![allow(dead_code)] // Vello paint wiring pending; only tests consume this today
+//   * `inner_shadow_insets` — how far the inset band reaches inward per edge.
+//   * `inner_shadow_alpha` — a smooth 1 -> 0 falloff over `blur`.
+//   * `inner_shadow_bands` — the layered inset-stroke schedule consumed by the
+//     Vello adapter in `shadow_paint.rs`.
+//   * `soft_shadow_layers` — clamped key/ambient layer parameters.
 
 /// Map a scalar to a finite, non-negative value, saturating overflow at the
 /// largest representable f32. NaN is treated as `0.0` (the neutral value),
@@ -72,6 +65,97 @@ pub(crate) fn inner_shadow_alpha(distance: f32, blur: f32) -> f32 {
     }
     let t = (distance / blur).clamp(0.0, 1.0);
     (1.0 - t * t * (3.0 - 2.0 * t)).clamp(0.0, 1.0)
+}
+
+/// One concentric inset-stroke band. Each side carries its own inset (the
+/// offset makes the band asymmetric); `width` is the stroke width and `alpha`
+/// is the shadow opacity sampled at the band's center.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct InnerShadowBand {
+    pub left: f32,
+    pub top: f32,
+    pub right: f32,
+    pub bottom: f32,
+    pub width: f32,
+    pub alpha: f32,
+}
+
+/// Build the layered inset-stroke schedule for an inner shadow.
+///
+/// `layers` bands tile the range `0..blur` (at least one). For a band whose
+/// center is `d` pixels inward, each side's inset is that side's maximum reach
+/// scaled by `d / blur`, and the opacity is `inner_shadow_alpha(d, blur)`.
+/// `blur <= 0` degenerates to a single full-opacity 1px hard edge. The result
+/// is finite for every input; the paint adapter discards degenerate rects.
+pub(crate) fn inner_shadow_bands(
+    blur: f32,
+    offset: [f32; 2],
+    layers: usize,
+) -> Vec<InnerShadowBand> {
+    let blur = if blur.is_finite() { blur.max(0.0) } else { 0.0 };
+    if blur <= 0.0 {
+        return vec![InnerShadowBand {
+            left: 0.0,
+            top: 0.0,
+            right: 0.0,
+            bottom: 0.0,
+            width: 1.0,
+            alpha: 1.0,
+        }];
+    }
+    let [left, top, right, bottom] = inner_shadow_insets(blur, offset[0], offset[1]);
+    let layers = layers.max(1);
+    let width = blur / layers as f32;
+    (0..layers)
+        .map(|index| {
+            let center = (index as f32 + 0.5) * width;
+            let scale = center / blur;
+            InnerShadowBand {
+                left: left * scale,
+                top: top * scale,
+                right: right * scale,
+                bottom: bottom * scale,
+                width,
+                alpha: inner_shadow_alpha(center, blur),
+            }
+        })
+        .collect()
+}
+
+/// One layer of the two-layer physical soft shadow.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct SoftShadowLayer {
+    pub dx: f64,
+    pub dy: f64,
+    pub blur: f64,
+    pub alpha: u8,
+}
+
+/// Produce the Key Light and Ambient Light layers in that paint order.
+/// Non-finite geometry collapses to zero; blur is clamped to `0..=512`.
+pub(crate) fn soft_shadow_layers(
+    key_offset: [f32; 2],
+    key_blur: f32,
+    key_alpha: u8,
+    ambient_blur: f32,
+    ambient_alpha: u8,
+) -> [SoftShadowLayer; 2] {
+    let finite = |value: f32| if value.is_finite() { value } else { 0.0 };
+    let blur = |value: f32| finite(value).clamp(0.0, 512.0) as f64;
+    [
+        SoftShadowLayer {
+            dx: finite(key_offset[0]) as f64,
+            dy: finite(key_offset[1]) as f64,
+            blur: blur(key_blur),
+            alpha: key_alpha,
+        },
+        SoftShadowLayer {
+            dx: 0.0,
+            dy: 0.0,
+            blur: blur(ambient_blur),
+            alpha: ambient_alpha,
+        },
+    ]
 }
 
 #[cfg(test)]
@@ -178,5 +262,73 @@ mod tests {
         assert_eq!(inner_shadow_alpha(1.0, f32::NAN), 0.0);
         assert_eq!(inner_shadow_alpha(f32::INFINITY, 5.0), 0.0);
         assert_eq!(inner_shadow_alpha(1.0, f32::INFINITY), 0.0);
+    }
+
+    /// PIN (REQ-449): the band schedule tiles `0..blur`, stays bounded, and
+    /// fades monotonically from a strong edge toward a transparent interior.
+    #[test]
+    fn inner_shadow_bands_tile_blur_and_fade_inward() {
+        let bands = inner_shadow_bands(12.0, [0.0, 0.0], 8);
+        assert_eq!(bands.len(), 8);
+        let total_width: f32 = bands.iter().map(|band| band.width).sum();
+        assert!((total_width - 12.0).abs() < EPS, "total width = {total_width}");
+        let mut previous = f32::INFINITY;
+        for band in &bands {
+            assert!(band.alpha < previous, "alpha must fade: {band:?}");
+            assert!((0.0..=1.0).contains(&band.alpha), "alpha out of range");
+            assert!(band.width > 0.0 && band.width.is_finite(), "bad width");
+            assert!(
+                [band.left, band.top, band.right, band.bottom]
+                    .iter()
+                    .all(|value| value.is_finite() && *value >= 0.0),
+                "bad inset: {band:?}"
+            );
+            previous = band.alpha;
+        }
+        assert!(bands[0].alpha > 0.8, "edge band must be strong");
+        assert!(bands.last().unwrap().alpha < 0.2, "inner band must be faint");
+    }
+
+    /// PIN (REQ-449): each band inherits the offset asymmetry of the inset
+    /// reach, so a directional shadow is not approximated by a symmetric ring.
+    #[test]
+    fn inner_shadow_bands_shift_with_offset() {
+        let symmetric = inner_shadow_bands(12.0, [0.0, 0.0], 4);
+        let shifted = inner_shadow_bands(12.0, [4.0, 6.0], 4);
+        for (plain, moved) in symmetric.iter().zip(shifted.iter()) {
+            assert!(moved.left > plain.left && moved.top > plain.top, "{moved:?}");
+            assert!(moved.right < plain.right && moved.bottom < plain.bottom, "{moved:?}");
+            assert!(moved.left > moved.right && moved.top > moved.bottom, "{moved:?}");
+        }
+        // Identical inputs must produce identical schedules.
+        assert_eq!(
+            inner_shadow_bands(12.0, [4.0, 6.0], 4),
+            inner_shadow_bands(12.0, [4.0, 6.0], 4)
+        );
+        // Non-finite offsets collapse to the symmetric case.
+        assert_eq!(
+            inner_shadow_bands(12.0, [f32::NAN, f32::INFINITY], 4),
+            symmetric
+        );
+    }
+
+    /// PIN (REQ-449): zero blur is a single hard 1px edge, and the two physical
+    /// shadow layers keep key/ambient ordering with finite geometry.
+    #[test]
+    fn inner_shadow_bands_hard_edge_and_soft_shadow_layers() {
+        let hard = inner_shadow_bands(0.0, [3.0, -2.0], 8);
+        assert_eq!(hard.len(), 1);
+        assert_eq!(hard[0].alpha, 1.0);
+        assert_eq!(hard[0].width, 1.0);
+        assert_eq!([hard[0].left, hard[0].top, hard[0].right, hard[0].bottom], [0.0; 4]);
+
+        let [key, ambient] = soft_shadow_layers([3.0, 6.0], 8.0, 72, 18.0, 24);
+        assert_eq!((key.dx, key.dy, key.blur, key.alpha), (3.0, 6.0, 8.0, 72));
+        assert_eq!((ambient.dx, ambient.dy, ambient.blur, ambient.alpha), (0.0, 0.0, 18.0, 24));
+        assert!(ambient.blur > key.blur && ambient.alpha < key.alpha);
+        let [nan_key, nan_ambient] =
+            soft_shadow_layers([f32::NAN, f32::INFINITY], f32::NAN, 60, f32::NAN, 20);
+        assert_eq!((nan_key.dx, nan_key.dy, nan_key.blur), (0.0, 0.0, 0.0));
+        assert_eq!(nan_ambient.blur, 0.0);
     }
 }

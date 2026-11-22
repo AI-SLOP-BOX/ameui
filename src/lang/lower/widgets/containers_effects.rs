@@ -513,6 +513,9 @@ pub(crate) fn lower_containers_effects(
             // `View::surface_smoothed` / `card_smoothed` constructors are the
             // supported entry point until the DSL option is added.
             corner_smoothing: None,
+            // REQ-449 residual: `.inner_shadow(...)` / `.shadow(...)` are not
+            // lowered from `.ame` yet; Rust view options are the entry point.
+            shadows: None,
         },
         Widget::Overlay {
             children,
@@ -759,6 +762,7 @@ pub(crate) fn lower_containers_effects(
                     radius: None,
                     border: None,
                     corner_smoothing: None,
+                    shadows: None,
                 }
             }
             _ => return Ok(None),

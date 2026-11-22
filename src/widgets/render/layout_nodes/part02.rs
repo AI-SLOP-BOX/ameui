@@ -466,6 +466,35 @@ impl WidgetRenderer {
                     .filter(|(child, _)| !is_invisible_conditional(child))
                     .map(|(_, id)| *id)
                     .collect();
+                // REQ-442: Taffy bottom-aligns row leaves for
+                // `align-items: baseline` (a leaf reports its own height as
+                // its baseline). Text glyph baselines sit above that edge by a
+                // size-dependent amount, so record a corrective paint Y shift
+                // that lifts every smaller run onto the largest one's line.
+                if horizontal
+                    && matches!(
+                        &node.kind,
+                        ViewKind::AlignedStack {
+                            align_items: crate::view::CrossAlignment::Baseline,
+                            ..
+                        }
+                    )
+                {
+                    let metrics: Vec<(f32, f32)> = filtered_node_children
+                        .iter()
+                        .map(|child| {
+                            crate::widgets::baseline::text_layout_metrics(&child.kind)
+                                .unwrap_or((0.0, 0.0))
+                        })
+                        .collect();
+                    let offsets =
+                        crate::widgets::baseline::baseline_paint_offsets(&metrics);
+                    for (child, offset) in filtered_node_children.iter().zip(offsets) {
+                        if offset != 0.0 {
+                            self.baseline_offsets.insert(child.id, offset);
+                        }
+                    }
+                }
                 // Overlays inside condition branches appear wrapped in a
                 // Stack (Widget::If lowering); search one wrapper level deep
                 // for the overlay so `fill_frame_child` applies there too.

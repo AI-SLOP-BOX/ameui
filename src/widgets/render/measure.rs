@@ -10,6 +10,28 @@ impl WidgetRenderer {
         self.measure_text_weighted(text, font_size, TextWeight::Regular)
     }
 
+    /// REQ-442: normalize the display width of an all-digit run that opted
+    /// into `tnum`. The reference advance is the measured width of a single
+    /// `0`, so every digit counts the same regardless of the glyphs involved
+    /// (or of any per-span letter spacing). Non-digit and non-opted runs keep
+    /// their measured width unchanged.
+    pub(crate) fn tabular_display_width(
+        &mut self,
+        spans: &[crate::view::TextSpan],
+        text: &str,
+        font_size: f32,
+        measured_width: f32,
+    ) -> f32 {
+        let enabled = spans
+            .iter()
+            .any(|span| span.font_feature.as_deref() == Some("tnum"));
+        if !enabled || text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
+            return measured_width;
+        }
+        let advance = self.measure_text("0", font_size).0;
+        crate::widgets::baseline::tabular_width(text.len(), advance).max(1.0)
+    }
+
     #[allow(dead_code)]
     pub(crate) fn fit_text_with_overflow(
         &mut self,
@@ -145,6 +167,7 @@ impl WidgetRenderer {
                 letter_spacing: (letter_spacing != 0.0).then_some(letter_spacing.round() as i16),
                 font_family: None,
                 font_scale_per_mille: None,
+                font_feature: None,
             }];
             let spans = font_profile_spans(&source, profile);
             let font_family = self.font_family.clone();

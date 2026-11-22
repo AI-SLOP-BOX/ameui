@@ -1,5 +1,4 @@
-use super::builder::build_node;
-use super::*;
+use super::{builder::build_node, *};
 
 pub(super) fn build_leaves(
     view: View,
@@ -616,6 +615,8 @@ pub(super) fn build_leaves(
             width,
             height,
             fit,
+            primary,
+            secondary,
         } => {
             if width == 0 || height == 0 || width > 4096 || height > 4096 {
                 return Err(ViewBuildError::InvalidSvgSize { width, height });
@@ -626,6 +627,8 @@ pub(super) fn build_leaves(
                     width,
                     height,
                     fit,
+                    primary,
+                    secondary,
                 },
                 Vec::new(),
             )

@@ -573,6 +573,9 @@ pub struct WidgetRenderer {
     slider_drag_origin: Option<(crate::view::NodePath, f32)>,
     active_color_picker: Option<(crate::view::NodePath, ColorPickerRegion)>,
     layout_nodes: HashMap<ViewId, taffy::NodeId>,
+    /// REQ-442: corrective paint-time Y shift for text leaves inside a
+    /// baseline-aligned row, rebuilt alongside the layout tree.
+    baseline_offsets: HashMap<ViewId, f32>,
     retained_layout_nodes: HashMap<crate::view::NodePath, (taffy::NodeId, u64)>,
     /// Bumped once per full create walk so stale retained nodes can be
     /// pruned without a second per-node HashSet insert.

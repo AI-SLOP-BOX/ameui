@@ -191,11 +191,23 @@ pub(super) fn lower_inputs(
             source,
             width,
             height,
+            primary,
+            secondary,
         } => View::Svg {
             source: source.clone(),
             width: *width,
             height: *height,
             fit: ImageFit::Contain,
+            // REQ-458: resolve the duotone bindings per lowering so a changed
+            // primary value produces a different raster on the next frame.
+            primary: primary
+                .as_ref()
+                .map(|expression| evaluate(expression, states).map(|value| value.display()))
+                .transpose()?,
+            secondary: secondary
+                .as_ref()
+                .map(|expression| evaluate(expression, states).map(|value| value.display()))
+                .transpose()?,
         },
         Widget::Icon { name, size, color } => View::Svg {
             source: if let Some(color) = color {
@@ -207,6 +219,8 @@ pub(super) fn lower_inputs(
             width: *size,
             height: *size,
             fit: ImageFit::Contain,
+            primary: None,
+            secondary: None,
         },
         Widget::Image {
             source,

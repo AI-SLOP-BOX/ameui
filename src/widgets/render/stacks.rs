@@ -405,6 +405,27 @@ impl WidgetRenderer {
                         (radius - f64::from(inset)).max(0.0),
                         corner_smoothing,
                     );
+                    // REQ-449: shadow effects are an optional Rust view option
+                    // on CardStyled; absent means the original paint path.
+                    let shadows = match &node.kind {
+                        ViewKind::CardStyled { shadows, .. } => shadows.as_ref(),
+                        _ => None,
+                    };
+                    // The key/ambient layers go behind the surface so only
+                    // their blurred halo is visible outside the border.
+                    if let Some(effects) = shadows
+                        && let Some(soft) = &effects.soft
+                    {
+                        shadow_paint::paint_soft_shadow(
+                            scene,
+                            soft,
+                            x,
+                            y,
+                            bounds.size.width,
+                            bounds.size.height,
+                            radius as f32,
+                        );
+                    }
                     if border_enabled {
                         scene.fill(
                             Fill::NonZero,
@@ -415,6 +436,24 @@ impl WidgetRenderer {
                         );
                     }
                     scene.fill(Fill::NonZero, Affine::IDENTITY, background, None, &card);
+                    // REQ-449: the inset shadow darkens pixels just inside the
+                    // border. It is painted before children so content stays
+                    // untouched, and the luminance falloff is observable in
+                    // the border band of the rendered frame.
+                    if let Some(effects) = shadows
+                        && let Some(inner) = &effects.inner
+                    {
+                        shadow_paint::paint_inner_shadow(
+                            scene,
+                            inner,
+                            x,
+                            y,
+                            bounds.size.width,
+                            bounds.size.height,
+                            radius as f32,
+                            corner_smoothing,
+                        );
+                    }
                     if feedback_alpha > 0.0 && hover_elevation > 0.0 {
                         // Keep the old 3px shadow as the omitted-value default;
                         // scale offset, opacity, and blur together for explicit elevations.

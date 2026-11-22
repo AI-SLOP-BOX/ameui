@@ -74,6 +74,7 @@ impl View {
             radius: None,
             border: None,
             corner_smoothing: None,
+            shadows: None,
         }
     }
 
@@ -100,6 +101,7 @@ impl View {
             radius: None,
             border: None,
             corner_smoothing: None,
+            shadows: None,
         }
     }
 
@@ -137,6 +139,7 @@ impl View {
             radius: None,
             border: None,
             corner_smoothing: None,
+            shadows: None,
         }
     }
 
@@ -183,6 +186,7 @@ impl View {
             radius,
             border,
             corner_smoothing: None,
+            shadows: None,
         }
     }
 
@@ -224,6 +228,21 @@ impl View {
         {
             *card_radius = radius;
             *corner_smoothing = Some(smoothing);
+        }
+        view
+    }
+
+    /// REQ-449: a quiet Surface whose inside-border pixels carry an inset
+    /// shadow. The shadow is painted after the surface fill and under children.
+    pub fn surface_with_inner_shadow(
+        children: impl IntoIterator<Item = View>,
+        color: impl Into<String>,
+        blur: f32,
+        offset: [f32; 2],
+    ) -> Self {
+        let mut view = Self::surface(children, None, None);
+        if let Self::CardStyled { shadows, .. } = &mut view {
+            *shadows = Some(ShadowEffects::inner(color, blur, offset));
         }
         view
     }

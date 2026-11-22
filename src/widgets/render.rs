@@ -185,10 +185,13 @@ pub(crate) mod dither;
 #[path = "render/noise.rs"]
 pub(crate) mod noise;
 
-// Pure CPU inner-shadow parameter math for REQ-449. The Vello paint path is
-// pending, so only tests consume this today.
+// Pure CPU inner-shadow parameter math for REQ-449; `shadow_paint` is the
+// Vello adapter that consumes it.
 #[path = "render/inner_shadow.rs"]
 pub(crate) mod inner_shadow;
+
+#[path = "render/shadow_paint.rs"]
+pub(super) mod shadow_paint;
 
 // Pure CPU gradient alpha-mask math for REQ-443 (scroll-edge fade). The Vello
 // clip/paint wiring is pending, so only tests consume this today.

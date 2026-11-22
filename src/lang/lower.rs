@@ -55,6 +55,7 @@ fn push_markdown_span(
         letter_spacing: None,
         font_family: None,
         font_scale_per_mille: None,
+        font_feature: None,
     });
     Ok(())
 }

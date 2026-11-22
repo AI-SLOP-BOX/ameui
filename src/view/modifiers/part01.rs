@@ -93,6 +93,43 @@ impl View {
         }
     }
 
+    /// REQ-449: attach shadow effects to a Card/Surface. Other views are
+    /// wrapped in a quiet Surface so the inset has a border to attach to.
+    fn with_shadow_effects(mut self, effects: ShadowEffects) -> Self {
+        match &mut self {
+            Self::CardStyled { shadows, .. } => {
+                let slot = shadows.get_or_insert_with(ShadowEffects::default);
+                if effects.inner.is_some() {
+                    slot.inner = effects.inner;
+                }
+                if effects.soft.is_some() {
+                    slot.soft = effects.soft;
+                }
+            }
+            _ => {
+                let mut surface = Self::surface(vec![self], None, None);
+                if let Self::CardStyled { shadows, .. } = &mut surface {
+                    *shadows = Some(effects);
+                }
+                return surface;
+            }
+        }
+        self
+    }
+
+    /// REQ-449: paint an inset shadow just inside this surface's border.
+    pub fn inner_shadow(self, color: impl Into<String>, blur: f32, offset: [f32; 2]) -> Self {
+        self.with_shadow_effects(ShadowEffects::inner(color, blur, offset))
+    }
+
+    /// REQ-449: paint a two-layer (Key Light + Ambient Light) soft shadow.
+    pub fn soft_shadow(self, spec: SoftShadowSpec) -> Self {
+        self.with_shadow_effects(ShadowEffects {
+            inner: None,
+            soft: Some(spec),
+        })
+    }
+
     /// Constrains this view and animates size changes toward the target while
     /// keeping the laid-out slot stable for siblings.
     pub fn animated_frame(

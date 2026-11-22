@@ -160,6 +160,7 @@ pub(super) fn lower_text_display(
                 letter_spacing,
                 font_family,
                 font_scale_per_mille: None,
+                font_feature: None,
             }])
         }
         Widget::Markdown(template) => {

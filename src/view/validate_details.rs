@@ -55,6 +55,25 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         {
             return Err("Card corner smoothing must be between 0 and 1".to_owned());
         }
+        // REQ-449: shadow geometry must be finite; the paint path already
+        // falls back to black for a malformed `#RRGGBB` color.
+        ViewKind::CardStyled { shadows, .. }
+            if shadows.as_ref().is_some_and(|effects| {
+                effects.inner.as_ref().is_some_and(|inner| {
+                    !inner.blur.is_finite()
+                        || inner.blur < 0.0
+                        || !inner.offset.iter().all(|value| value.is_finite())
+                }) || effects.soft.as_ref().is_some_and(|soft| {
+                    !soft.key_blur.is_finite()
+                        || soft.key_blur < 0.0
+                        || !soft.ambient_blur.is_finite()
+                        || soft.ambient_blur < 0.0
+                        || !soft.key_offset.iter().all(|value| value.is_finite())
+                })
+            }) =>
+        {
+            return Err("Card shadow blur and offset must be finite and non-negative".to_owned());
+        }
         ViewKind::Button {
             sort_field_binding,
             sort_descending_binding,

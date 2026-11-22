@@ -177,6 +177,7 @@ pub fn spans_from_html(source: &str) -> Result<Vec<TextSpan>, String> {
             letter_spacing: None,
             font_family: None,
             font_scale_per_mille: None,
+            font_feature: None,
         });
     };
 
@@ -399,6 +400,7 @@ mod tests {
             letter_spacing: None,
             font_family: None,
             font_scale_per_mille: None,
+            font_feature: None,
         }
     }
 
@@ -447,6 +449,7 @@ mod tests {
                 letter_spacing: None,
                 font_family: None,
                 font_scale_per_mille: None,
+                font_feature: None,
             },
             span(" & ", TextSpanStyle::Plain),
             span("code()", TextSpanStyle::Code),

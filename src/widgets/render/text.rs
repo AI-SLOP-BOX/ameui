@@ -1,7 +1,7 @@
 use super::*;
 use cosmic_text::{
-    Attrs, Buffer, Color as TextColor, Ellipsize, EllipsizeHeightLimit, Family, Metrics, Scroll,
-    Shaping, Style as TextStyle, UnderlineStyle, Weight, Wrap,
+    Attrs, Buffer, Color as TextColor, Ellipsize, EllipsizeHeightLimit, Family, FeatureTag,
+    FontFeatures, Metrics, Scroll, Shaping, Style as TextStyle, UnderlineStyle, Weight, Wrap,
 };
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -83,6 +83,7 @@ impl WidgetRenderer {
             letter_spacing: None,
             font_family: None,
             font_scale_per_mille: None,
+            font_feature: None,
         }];
         // Ordinary labels should signal hidden overflow instead of silently
         // ending mid-word; scrollable editors use the separate non-ellipsized path.
@@ -128,6 +129,7 @@ impl WidgetRenderer {
             letter_spacing: None,
             font_family: None,
             font_scale_per_mille: None,
+            font_feature: None,
         }];
         self.draw_styled_text_with_scroll(
             scene,
@@ -170,6 +172,7 @@ impl WidgetRenderer {
             letter_spacing: None,
             font_family: None,
             font_scale_per_mille: None,
+            font_feature: None,
         }];
         self.draw_styled_text_with_scroll(
             scene, &spans, x, y, width, height, font_size, color, wrap, scroll, None, None, None,
@@ -314,6 +317,17 @@ impl WidgetRenderer {
         ) -> Attrs<'a> {
             let mut attrs = ui_font_attrs_with(span.font_family.as_deref().or(fallback_family))
                 .letter_spacing(span.letter_spacing.unwrap_or(0) as f32 * scale_factor);
+            // REQ-442: pass `tnum` through to the shaper so a font that exposes
+            // the feature paints equal-advance digits. Width normalization in
+            // the measure path keeps columns stable even when it does not.
+            // Residual: variable-font axes (`wght` / `wdth`) are not exposed by
+            // this span API, so continuous axis interpolation is not wired;
+            // `font_feature` is an OpenType feature tag, not an axis setter.
+            if span.font_feature.as_deref() == Some("tnum") {
+                let mut features = FontFeatures::new();
+                features.enable(FeatureTag::new(b"tnum"));
+                attrs = attrs.font_features(features);
+            }
             let role_font_size = span.role.map(|role| match role {
                 TextRole::Title => {
                     theme.map_or(font_size, |theme| theme.title_font_size * scale_factor)

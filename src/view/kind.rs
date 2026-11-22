@@ -406,6 +406,9 @@ pub enum ViewKind {
         /// REQ-441: continuous-corner smoothing factor in `0.0..=1.0`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         corner_smoothing: Option<f32>,
+        /// REQ-449: optional inset + two-layer physical soft shadow.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shadows: Option<crate::view::ShadowEffects>,
     },
     Spacer,
     ScrollView {
@@ -625,6 +628,12 @@ pub enum ViewKind {
         width: u32,
         height: u32,
         fit: ImageFit,
+        /// REQ-458: hex color bound to `currentColor` at rasterization time.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        primary: Option<String>,
+        /// REQ-458: hex color bound to `secondaryColor` at rasterization time.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        secondary: Option<String>,
     },
     Image {
         source: String,

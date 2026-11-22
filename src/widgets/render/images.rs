@@ -21,13 +21,22 @@ impl WidgetRenderer {
                 width,
                 height,
                 fit,
+                primary,
+                secondary,
             } => {
                 let scale = self.scale_factor;
                 let pixel_width = ((*width as f32 * scale).ceil() as u32).max(1);
                 let pixel_height = ((*height as f32 * scale).ceil() as u32).max(1);
-                let image =
-                    self.svg_rasterizer
-                        .rasterize(source, pixel_width, pixel_height, *fit)?;
+                // REQ-458: the duotone tokens are bound per raster request, so a
+                // changed primary color always repaints this node's fill.
+                let image = self.svg_rasterizer.rasterize_tinted(
+                    source,
+                    pixel_width,
+                    pixel_height,
+                    *fit,
+                    primary.as_deref(),
+                    secondary.as_deref(),
+                )?;
                 let transform = Affine::translate((f64::from(x), f64::from(y)))
                     * Affine::scale(1.0 / f64::from(scale));
                 scene.draw_image(&ImageBrush::new(image), transform);

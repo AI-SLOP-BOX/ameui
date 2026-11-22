@@ -137,6 +137,12 @@ impl<A: App> UiTestHarness<A> {
                 animation: animation.clone().or(inherited_animation.clone()),
                 animation_progress,
                 adaptive_grid,
+                text_baseline: geometry.and_then(|geometry| {
+                    crate::widgets::baseline::text_baseline_from_kind(
+                        &node.kind,
+                        geometry.bounds[1],
+                    )
+                }),
             });
             for child in &node.children {
                 visit(

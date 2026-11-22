@@ -190,6 +190,7 @@ impl Default for WidgetRenderer {
             slider_drag_origin: None,
             active_color_picker: None,
             layout_nodes: HashMap::new(),
+            baseline_offsets: HashMap::new(),
             retained_layout_nodes: HashMap::new(),
             layout_walk_generation: 0,
             virtual_ranges: HashMap::new(),

@@ -363,6 +363,10 @@ pub struct HeadlessNodeMeasurement {
     /// Resolved parent-width metrics for adaptive grid nodes. Always `None`
     /// until the adaptive grid widget reaches the shared runtime tree.
     pub adaptive_grid: Option<AdaptiveGridMeasurement>,
+    /// REQ-442: modelled typographic baseline Y for text nodes whose size is
+    /// known (derived from painted top plus font metrics). `None` for all
+    /// other nodes and for text kinds without an explicit size.
+    pub text_baseline: Option<f32>,
 }
 
 mod pd01;

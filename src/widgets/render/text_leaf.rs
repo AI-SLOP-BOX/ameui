@@ -169,6 +169,7 @@ impl WidgetRenderer {
                             letter_spacing: None,
                             font_family: None,
                             font_scale_per_mille: None,
+                            font_feature: None,
                         }],
                         x + 1.0,
                         y,

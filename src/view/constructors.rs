@@ -212,6 +212,29 @@ pub fn Svg(source: impl Into<String>, width: u32, height: u32) -> View {
         width,
         height,
         fit: ImageFit::Contain,
+        primary: None,
+        secondary: None,
+    }
+}
+
+/// Displays SVG markup with REQ-458 dynamic duotone colors bound to
+/// `currentColor` (`primary`) and `secondaryColor` (`secondary`).
+/// Colors are hex values such as `"#57A6FF"`; invalid values are ignored.
+#[allow(non_snake_case)]
+pub fn SvgWithColors(
+    source: impl Into<String>,
+    width: u32,
+    height: u32,
+    primary: Option<&str>,
+    secondary: Option<&str>,
+) -> View {
+    View::Svg {
+        source: source.into(),
+        width,
+        height,
+        fit: ImageFit::Contain,
+        primary: primary.map(str::to_owned),
+        secondary: secondary.map(str::to_owned),
     }
 }
 
@@ -231,6 +254,8 @@ pub fn Icon(name: &str, size: u32) -> Result<View, String> {
         width: size,
         height: size,
         fit: ImageFit::Contain,
+        primary: None,
+        secondary: None,
     })
 }
 
@@ -247,6 +272,8 @@ pub fn IconWithColor(name: &str, size: u32, color: &str) -> Result<View, String>
         width: size,
         height: size,
         fit: ImageFit::Contain,
+        primary: None,
+        secondary: None,
     })
 }
 
@@ -258,6 +285,8 @@ pub fn SvgWithFit(source: impl Into<String>, width: u32, height: u32, fit: Image
         width,
         height,
         fit,
+        primary: None,
+        secondary: None,
     }
 }
 

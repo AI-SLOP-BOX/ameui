@@ -530,6 +530,8 @@ pub(crate) enum Widget {
         source: String,
         width: u32,
         height: u32,
+        primary: Option<Expr>,
+        secondary: Option<Expr>,
     },
     Icon {
         name: String,
@@ -643,7 +645,6 @@ pub(crate) enum Widget {
     },
     DropTarget {
         action: String,
-        #[allow(dead_code)]
         accepts: Vec<String>,
         #[allow(dead_code)]
         preview: Option<String>,

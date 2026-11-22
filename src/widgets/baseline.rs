@@ -13,11 +13,11 @@
 //!   maximum baseline.
 //! - [`tabular_width`] computes the fixed advance width of a run of digits.
 //!
-//! This is the layout-math-only slice: the DSL attributes (`baseline-align`,
-//! `tabular-nums`), the paint-path baseline shift, the font-feature binding,
-//! and the measurement integration are all pending. Nothing in the renderer
-//! consults these helpers yet — only the unit tests below do.
-#![allow(dead_code)] // layout/paint/DSL wiring pending; tests consume this today
+//! The renderer consults [`baseline_paint_offsets`] when lowering a
+//! baseline-aligned row and [`tabular_width`] when measuring a `tnum` run;
+//! `measurement_report` reuses [`text_baseline_y`] to expose the resolved
+//! baseline of painted text. True variable-font axis interpolation is still a
+//! residual (see the module notes on `tnum` in `render/text.rs`).
 
 /// Typographic ascent as a fraction of the em square.
 ///
@@ -89,6 +89,10 @@ pub(crate) fn text_baseline_y(top: f32, font_size: f32, line_height_factor: f32)
 ///   finite; the maximum and every difference are therefore finite too.
 /// - Ordering of ties in the maximum does not affect any offset (equal maxima
 ///   are the same number), so the result never depends on iteration order.
+///
+/// Kept as the general top-based form; the renderer's row path uses
+/// [`baseline_paint_offsets`] because Taffy has already bottom-aligned leaves.
+#[allow(dead_code)]
 pub(crate) fn align_baselines(items: &[(f32, f32, f32)]) -> Vec<f32> {
     if items.is_empty() {
         return Vec::new();
@@ -105,6 +109,66 @@ pub(crate) fn align_baselines(items: &[(f32, f32, f32)]) -> Vec<f32> {
         .iter()
         .map(|&baseline| max_baseline - baseline)
         .collect()
+}
+
+/// Default line-height factor used by the text renderer when a text node does
+/// not declare an explicit line height. Kept in sync with the `Metrics::new`
+/// calls in the measure and paint paths.
+pub(crate) const TEXT_LINE_HEIGHT_FACTOR: f32 = 1.35;
+
+/// Layout metrics `(font_size, line_height)` for text nodes whose baseline can
+/// be modelled by [`text_baseline_y`]. Non-text nodes return `None`.
+///
+/// Only `TextSized` / `TextWeighted` carry an explicit size; other text kinds
+/// inherit a theme size and are deliberately excluded so the baseline pin has
+/// an unambiguous, size-derived model.
+pub(crate) fn text_layout_metrics(kind: &crate::view::ViewKind) -> Option<(f32, f32)> {
+    let font_size = match kind {
+        crate::view::ViewKind::TextSized { size, .. }
+        | crate::view::ViewKind::TextWeighted { size, .. } => *size as f32,
+        _ => return None,
+    };
+    Some((font_size, font_size * TEXT_LINE_HEIGHT_FACTOR))
+}
+
+/// Typographic baseline Y for a text node painted at `top`, when its kind
+/// carries a measurable size. Returns `None` for non-text nodes.
+pub(crate) fn text_baseline_from_kind(
+    kind: &crate::view::ViewKind,
+    top: f32,
+) -> Option<f32> {
+    text_layout_metrics(kind).map(|(font_size, line_height)| {
+        text_baseline_y(top, font_size, line_height / font_size)
+    })
+}
+
+/// Paint-time Y offsets that put differently sized text on one baseline.
+///
+/// Taffy aligns row leaves by their bottom edge for `align-items: baseline`
+/// (a leaf with no measure function reports its own height as its baseline).
+/// A glyph baseline sits [`text_baseline_y`] below the box top, so the
+/// distance from that baseline to the box bottom is `line_height - baseline`.
+/// Larger text has a larger distance and therefore a *higher* glyph baseline;
+/// subtracting the group maximum lifts every smaller run into line.
+///
+/// Each input item is `(font_size, line_height)`. The returned vector has one
+/// finite offset per item; every offset is `<= 0` (nobody is pushed down).
+pub(crate) fn baseline_paint_offsets(items: &[(f32, f32)]) -> Vec<f32> {
+    if items.is_empty() {
+        return Vec::new();
+    }
+    let distances: Vec<f32> = items
+        .iter()
+        .map(|&(font_size, line_height)| {
+            if !font_size.is_finite() || font_size <= 0.0 || !line_height.is_finite() {
+                return 0.0;
+            }
+            let baseline = text_baseline_y(0.0, font_size, line_height / font_size);
+            (line_height - baseline).max(0.0)
+        })
+        .collect();
+    let max = distances.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    distances.iter().map(|&distance| distance - max).collect()
 }
 
 /// Fixed advance width of `digits` tabular digits.
@@ -187,6 +251,48 @@ mod tests {
         assert_close(aligned[0], max_baseline);
         // The item already at the maximum needs no shift.
         assert_close(*offsets.iter().min_by(|a, b| a.total_cmp(b)).unwrap(), 0.0);
+    }
+
+    /// PIN (REQ-442): the paint offsets cancel the size-dependent distance
+    /// from the glyph baseline to the bottom of a bottom-aligned text box, so
+    /// every run's glyph baseline lands on the same Y.
+    #[test]
+    fn baseline_paint_offsets_equalize_glyph_baselines() {
+        let items = [(60.0, 60.0 * TEXT_LINE_HEIGHT_FACTOR), (14.0, 14.0 * TEXT_LINE_HEIGHT_FACTOR)];
+        let offsets = baseline_paint_offsets(&items);
+        assert_eq!(offsets.len(), 2);
+        assert_close(offsets[0], 0.0); // largest text is the reference
+        assert!(offsets[1] < 0.0, "smaller text must lift: {offsets:?}");
+
+        // Bottom-aligned tops already differ by the height difference; adding
+        // the corrective shift makes the modelled baselines coincide.
+        let tops = [
+            items[0].1 - items[0].1,
+            items[0].1 - items[1].1,
+        ];
+        let baselines: Vec<f32> = tops
+            .iter()
+            .zip(items.iter())
+            .zip(offsets.iter())
+            .map(|((&top, &(font_size, line_height)), &offset)| {
+                text_baseline_y(top + offset, font_size, line_height / font_size)
+            })
+            .collect();
+        assert_close(baselines[0], baselines[1]);
+    }
+
+    /// PIN (REQ-442): hostile metrics never leak a non-finite paint offset.
+    #[test]
+    fn baseline_paint_offsets_are_finite_safe() {
+        assert!(baseline_paint_offsets(&[]).is_empty());
+        let offsets = baseline_paint_offsets(&[
+            (f32::NAN, 20.0),
+            (20.0, f32::INFINITY),
+            (0.0, 0.0),
+            (16.0, 16.0 * TEXT_LINE_HEIGHT_FACTOR),
+        ]);
+        assert_eq!(offsets.len(), 4);
+        assert!(offsets.iter().all(|offset| offset.is_finite()));
     }
 
     /// PIN (REQ-442): tabular width is linear in both digit count and advance.

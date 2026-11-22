@@ -7,6 +7,60 @@ use vello::peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
 use crate::image::ImageCache;
 use crate::view::ImageFit;
 
+/// REQ-458: binds the two duotone tokens in SVG markup to concrete hex colors.
+///
+/// This is a pure source rewrite: no renderer, state, or GPU involvement.
+/// Only valid `#RRGGBB` colors are substituted, and only whole identifier
+/// tokens are replaced, so unrelated markup such as `data-my-currentColor`
+/// or `secondaryColorHint` is left untouched. An invalid color leaves its
+/// token in place (usvg then resolves `currentColor` to its default).
+pub fn bind_svg_colors(source: &str, primary: Option<&str>, secondary: Option<&str>) -> String {
+    let mut bound = source.to_owned();
+    if let Some(primary) = primary.filter(|color| is_hex_color(color)) {
+        bound = replace_color_token(&bound, "currentColor", primary);
+    }
+    if let Some(secondary) = secondary.filter(|color| is_hex_color(color)) {
+        bound = replace_color_token(&bound, "secondaryColor", secondary);
+    }
+    bound
+}
+
+fn is_hex_color(color: &str) -> bool {
+    color.len() == 7
+        && color.starts_with('#')
+        && color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn is_token_char(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-'
+}
+
+fn replace_color_token(source: &str, token: &str, color: &str) -> String {
+    let mut out = String::with_capacity(source.len());
+    let mut rest = source;
+    while let Some(index) = rest.find(token) {
+        let end = index + token.len();
+        let starts_token = rest[..index]
+            .as_bytes()
+            .last()
+            .is_some_and(|byte| is_token_char(*byte));
+        let ends_token = rest[end..]
+            .as_bytes()
+            .first()
+            .is_some_and(|byte| is_token_char(*byte));
+        if starts_token || ends_token {
+            // Part of a longer identifier: keep the original bytes.
+            out.push_str(&rest[..end]);
+        } else {
+            out.push_str(&rest[..index]);
+            out.push_str(color);
+        }
+        rest = &rest[end..];
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Rasterizes SVG documents into shareable Vello image resources.
 ///
 /// This first implementation intentionally accepts SVG markup only. External file
@@ -101,6 +155,23 @@ impl SvgRasterizer {
             .insert_source(key, Arc::from(source), image.clone(), cache_bytes);
         Ok(image)
     }
+
+    /// REQ-458: rasterize markup after binding the dynamic duotone tokens.
+    ///
+    /// The bound markup becomes the cache source, so two different primary
+    /// colors can never share a cached raster.
+    pub fn rasterize_tinted(
+        &mut self,
+        source: &str,
+        width: u32,
+        height: u32,
+        fit: ImageFit,
+        primary: Option<&str>,
+        secondary: Option<&str>,
+    ) -> Result<ImageData, String> {
+        let bound = bind_svg_colors(source, primary, secondary);
+        self.rasterize(&bound, width, height, fit)
+    }
 }
 
 fn pixel_bytes(width: u32, height: u32) -> Result<usize, String> {
@@ -168,5 +239,112 @@ mod tests {
             0,
             "rejected rasters must never enter the image cache"
         );
+    }
+
+    /// REQ-458: the pure rewrite substitutes only whole, valid color tokens.
+    #[test]
+    fn bind_svg_colors_rewrites_only_valid_duotone_tokens() {
+        const MARKUP: &str = r##"<svg fill="currentColor" stroke="secondaryColor" data-note="my-currentColor"><text>secondaryColorHint</text></svg>"##;
+        let bound = bind_svg_colors(MARKUP, Some("#123456"), Some("#abcdef"));
+        assert!(bound.contains("fill=\"#123456\""), "{bound}");
+        assert!(bound.contains("stroke=\"#abcdef\""), "{bound}");
+        assert!(bound.contains("data-note=\"my-currentColor\""), "{bound}");
+        assert!(bound.contains("secondaryColorHint"), "{bound}");
+        assert_eq!(bind_svg_colors(MARKUP, None, None), MARKUP);
+        assert_eq!(
+            bind_svg_colors(MARKUP, Some("red"), Some("#GGHHII")),
+            MARKUP
+        );
+    }
+
+    /// REQ-458 pin: changing `primary` must repaint the rasterized SVG fill.
+    /// If the tint rewrite is removed, both rasters use usvg's default black
+    /// `currentColor`, so the red/blue pixel assertions below fail.
+    #[test]
+    fn primary_color_change_repaints_rasterized_svg_fill() {
+        const DUOTONE: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="0.5" fill="secondaryColor"/><rect y="0.5" width="1" height="0.5" fill="currentColor"/></svg>"##;
+        let mut rasterizer = SvgRasterizer::default();
+        let red = rasterizer
+            .rasterize_tinted(
+                DUOTONE,
+                4,
+                4,
+                ImageFit::Fill,
+                Some("#ff0000"),
+                Some("#00ff00"),
+            )
+            .expect("red-primary raster must succeed");
+        let blue = rasterizer
+            .rasterize_tinted(
+                DUOTONE,
+                4,
+                4,
+                ImageFit::Fill,
+                Some("#0000ff"),
+                Some("#00ff00"),
+            )
+            .expect("blue-primary raster must succeed");
+
+        let bottom_center = |image: &ImageData| {
+            let pixels = image.data.as_ref();
+            let offset =
+                ((image.height as usize - 1) * image.width as usize + image.width as usize / 2) * 4;
+            [
+                pixels[offset],
+                pixels[offset + 1],
+                pixels[offset + 2],
+                pixels[offset + 3],
+            ]
+        };
+        assert_eq!(
+            bottom_center(&red),
+            [255, 0, 0, 255],
+            "primary tint must paint the bottom rect red"
+        );
+        assert_eq!(
+            bottom_center(&blue),
+            [0, 0, 255, 255],
+            "changing primary must repaint that same rect blue"
+        );
+        assert_ne!(
+            red.data.as_ref(),
+            blue.data.as_ref(),
+            "primary is part of the raster cache key"
+        );
+    }
+
+    /// REQ-458 end-to-end pin: a changed `.ame` `primary` binding must reach the
+    /// rasterizer. Dropping the parser option, lowering, or view propagation
+    /// leaves the token unbound, so the second pixel is black and this fails.
+    #[test]
+    fn primary_binding_change_repaints_rasterized_svg_fill() {
+        let source = r##"
+app DuotonePin {
+  window { title: "Duotone" size: 32, 32 }
+  bind tint: String = "#ff0000";
+  view { Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'><rect width='1' height='1' fill='currentColor'/></svg>", 4, 4, primary: tint) }
+}
+"##;
+        let mut runtime =
+            crate::lang::compile("duotone.ame", source).expect("valid duotone source");
+        let painted_pixel = |runtime: &crate::lang::AmeRuntime| -> [u8; 4] {
+            let tree = runtime.view_tree().expect("view tree builds");
+            let crate::view::ViewKind::Svg {
+                source, primary, ..
+            } = tree.root.kind
+            else {
+                panic!("root must be the Svg leaf");
+            };
+            let image = SvgRasterizer::default()
+                .rasterize_tinted(&source, 4, 4, ImageFit::Fill, primary.as_deref(), None)
+                .expect("tinted raster must succeed");
+            let pixels = image.data.as_ref();
+            [pixels[0], pixels[1], pixels[2], pixels[3]]
+        };
+        assert_eq!(painted_pixel(&runtime), [255, 0, 0, 255]);
+        runtime
+            .set_binding("tint", crate::lang::Value::String("#0000ff".to_owned()))
+            .expect("tint binding accepts a String");
+        assert_eq!(painted_pixel(&runtime), [0, 0, 255, 255]);
     }
 }

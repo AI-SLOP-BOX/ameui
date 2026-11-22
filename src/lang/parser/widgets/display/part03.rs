@@ -15,11 +15,38 @@ impl Parser {
                 self.expect_symbol(',')?;
                 let width = self.take_u32("SVG width")?;
                 let height = self.take_u32_after_comma("SVG height")?;
+                // REQ-458: optional dynamic duotone tints, e.g.
+                // `Svg(..., primary: icon_tint, secondary: "#94A3B8")`.
+                let mut primary = None;
+                let mut secondary = None;
+                while self.at_symbol(',') {
+                    self.advance();
+                    let option = self.take_ident("Svg option")?;
+                    self.expect_symbol(':')?;
+                    match option.as_str() {
+                        "primary" if primary.is_none() => {
+                            primary = Some(self.parse_expression()?);
+                        }
+                        "secondary" if secondary.is_none() => {
+                            secondary = Some(self.parse_expression()?);
+                        }
+                        "primary" | "secondary" => {
+                            return Err(
+                                self.error_here(format!("Svg option `{option}` is repeated"))
+                            );
+                        }
+                        _ => {
+                            return Err(self.error_here(format!("unknown Svg option `{option}`")));
+                        }
+                    }
+                }
                 self.expect_symbol(')')?;
                 Ok(Widget::Svg {
                     source,
                     width,
                     height,
+                    primary,
+                    secondary,
                 })
             }
             "Icon" => {

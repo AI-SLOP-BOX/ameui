@@ -69,6 +69,8 @@ fn built_tree_matches_current_json_schema_and_round_trips() {
                 width: 24,
                 height: 24,
                 fit: ImageFit::Contain,
+                primary: None,
+                secondary: None,
             },
             SvgWithFit(
                 "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"/>",

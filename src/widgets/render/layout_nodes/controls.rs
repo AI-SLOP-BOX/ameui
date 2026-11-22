@@ -15,13 +15,17 @@ impl WidgetRenderer {
                     .find_map(|span| span.letter_spacing)
                     .map(f32::from);
                 let font_family = spans.iter().find_map(|span| span.font_family.as_deref());
+                let font_size = markdown_font_size(spans, &self.theme);
                 let (width, height) = self.measure_text_spaced(
                     &text,
-                    markdown_font_size(spans, &self.theme),
+                    font_size,
                     spacing.unwrap_or(0.0),
                     font_family,
                     Some(self.text_wrap_width),
                 );
+                // REQ-442: all-digit runs with `font_feature: "tnum"` use the
+                // fixed per-digit advance instead of the proportional width.
+                let width = self.tabular_display_width(spans, &text, font_size, width);
                 let flex_shrink = if parent_is_horizontal { 0.0 } else { 1.0 };
                 let min_width = if parent_is_horizontal {
                     length(width)
