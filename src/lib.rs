@@ -3,10 +3,17 @@
 // REQ-443 pure rectangular gradient alpha-mask profile (edges/fade -> per-pixel
 // alpha). The renderer adapter lives in widgets/render/mask_apply.rs.
 pub mod alpha_mask;
+// REQ-438 pure numeric-roll + per-character stagger timing slices. Renderer,
+// font-feature and DSL wiring is still pending; tests consume the schedules.
+pub mod animated_text;
 pub mod app;
 pub mod asset;
 pub(crate) mod async_guard;
 pub mod backup;
+// REQ-444 pure deterministic ordered/blue-noise dither matrix + channel helper.
+// The renderer-side gradient-buffer adapter lives in widgets/render/dither.rs;
+// gradient paint call sites stay opt-in (strength 0 is an exact identity).
+pub mod blue_noise;
 pub mod canvas;
 // REQ-500 centralized default safety caps for untrusted input (paste length,
 // ForEach expansion, SVG raster dimensions). Pure helpers + pinned defaults.
@@ -55,8 +62,16 @@ pub(crate) mod interaction_fsm;
 pub mod lang;
 pub mod layout;
 pub mod lazy_list;
+// REQ-430 pure interactive micro-interaction math: eased press-scale transform
+// + pointer-as-light-source glow (2-D distance + radial falloff, finite-safe).
+// Modifier DSL / event / paint wiring is pending; the pins consume this today.
+pub mod micro_interaction;
 // REQ-507 pure byte-budget LRU shared by the raster/SVG caches.
 pub mod memory_budget;
+// REQ-455 opt-in rubber/morphing metaball container: inverse-square scalar
+// field + iso-contour grid classification + 4-connected region counting. Pure
+// algorithm slice; widget/renderer/DSL wiring and GPU smooth union pending.
+pub mod metaball;
 // REQ-516 opt-in network-image loader: pure mock-fetch + two-tier LRU cache
 // with placeholder/ready state and request cancellation. No real network.
 pub mod motion;
@@ -68,10 +83,16 @@ pub mod notification;
 #[path = "core/oklch.rs"]
 pub mod oklch;
 pub mod outbound_drag;
+// REQ-432 pure vector-path morphing & TrimPath profile: arc-length resampling,
+// point-wise linear interpolation and trim-window length computation. Vello
+// path/paint and `.ame` DSL wiring is pending; tests consume the pure slice.
+pub mod path_morph;
 // REQ-509 declarative state persistence: pure key/value store trait, in-memory
 // mock store, safe corrupt->default restore policy and `persist(...)` DSL parse.
 pub mod persist;
 pub mod platform;
+// REQ-502: shared async handshake for file pickers + clipboard on desktop/wasm.
+pub mod platform_io;
 pub(crate) mod press_machine;
 // REQ-507 renderer host API: inactive notification drops offscreen buffers.
 pub mod render_memory;
@@ -91,6 +112,10 @@ pub(crate) mod shortcut_sequence;
 // `core::window::event_keys` key dispatch; the tests pin timeout, scope
 // filtering and wrong-second-key cancellation.
 pub(crate) mod key_sequence;
+// REQ-426 velocity-preserving interruption for physical springs: a pure
+// damped-spring state whose `retarget(target, stiffness, damping)` keeps the
+// current velocity across an interruption. No view/layout wiring yet.
+pub mod spring_retarget;
 pub mod state;
 pub mod svg;
 pub mod table_reorder;
@@ -101,6 +126,10 @@ pub mod theme;
 // REQ-526 pure visible-range thumbnail cancellation decision helper. Applying
 // it to real decode jobs is pending (AssetDecodePool has no cancel API).
 pub(crate) mod thumbnail_scope;
+// REQ-429 pure multi-phase enter/hold/exit transition timeline + stagger
+// scheduler; the `.ame` DSL nodes and paint binding are pending, so only the
+// pure API and its pins are consumed today.
+pub mod transition;
 // REQ-526 pure type-ahead buffer + first-prefix-match helper; wired into
 // selection keyboard dispatch by `widgets::focus::type_ahead`.
 pub(crate) mod type_ahead;
@@ -122,6 +151,10 @@ mod web_host_test;
 // wiring (DSL declaration / `amec check` diagnostic wiring pending; the pure
 // validator is consumed by the tests today).
 pub mod wgsl_check;
+// REQ-453 opt-in WGSL procedural noise library: catalog + source emitter + CPU
+// reference math. Pure slice; shader-declaration / feature-gate / GPU wiring is
+// pending. Registered here so only lib.rs needs touching for module wiring.
+pub mod wgsl_noise;
 pub mod widgets;
 
 pub use app::{

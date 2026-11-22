@@ -1,161 +1,205 @@
-// Pure-math ordered-dither helpers for REQ-444 (blue-noise dithering for dark
-// gradients).
-//
-// This is the math slice only. It exposes two total, deterministic,
-// side-effect-free helpers:
-//   * `dither_offset` — a Bayer 4x4 ordered-dither threshold in (-0.5, 0.5),
-//     suitable for a future fragment shader that has the pixel's (x, y).
-//   * `dither_channel` — applies a bounded dither to a single 8-bit channel to
-//     break 8-bit quantization banding, clamped back to 0..=255.
-//
-// Wiring these into a real GPU/paint path (passing per-pixel coordinates from
-// the rasterizer into a shader that perturbs a gradient before quantization)
-// is still pending. Because `dither_channel`'s signature carries no pixel
-// coordinate, it derives a repeatable virtual coordinate from the value byte
-// itself; the spatial (x, y) form is `dither_offset`, ready for the shader.
-// Until a production consumer lands, the helpers are exercised only by the
-// unit tests in this module, so silence `dead_code` for non-test builds.
-#![allow(dead_code)] // GPU/paint wiring pending; only tests consume this today
+//! REQ-444 renderer-side blue-noise / ordered dithering for gradients.
+//!
+//! The pure matrix and channel math live in [`crate::blue_noise`]; this module
+//! is the adapter that applies them to a *gradient sample buffer* — either a
+//! row-major buffer of continuous samples (what a gradient interpolates before
+//! 8-bit quantization), or the RGB channels of a recorded RGBA8 surface.
+//!
+//! Everything here is opt-in: the caller passes `strength > 0` only for the
+//! dark-theme gradients / soft shadows / glows that need banding removed.
+//! `strength == 0` reproduces the plain round-and-clamp result exactly.
+//!
+//! Vello gradient paint call sites are deliberately not modified in this slice
+//! (see the task report residual); until one is, the helpers below are consumed
+//! by the pinned unit tests, so silence `dead_code` for non-test builds.
 
-/// Standard 4x4 Bayer (ordered-dither) threshold matrix. Each value `0..=15`
-/// occurs exactly once, so a 4x4 tile yields 16 distinct thresholds — enough
-/// spatial variety to scatter quantization boundaries and hide banding.
-const BAYER_4X4: [[u8; 4]; 4] = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+#![allow(dead_code)]
 
-/// Scales the `(-0.5, 0.5)` offset to at most ±1.0 8-bit level at full strength.
-const LEVEL_SCALE: f32 = 2.0;
+use crate::blue_noise::dither_channel;
 
-/// Ordered-dither threshold for the pixel at `(x, y)`, in the open interval
-/// `(-0.5, 0.5)`.
+/// Quantize a row-major buffer of continuous gradient samples into 8-bit
+/// levels, applying ordered/blue-noise dither when `strength > 0`.
 ///
-/// The Bayer 4x4 matrix is sampled with `x % 4` / `y % 4`, so the pattern is a
-/// deterministic 4x4 tile. Mapping `m in 0..=15` with `(m + 0.5)/16 - 0.5`
-/// places every threshold strictly between -0.5 and 0.5 (extremes are
-/// ±0.46875), never on the interval boundary.
-///
-/// Total and finite-safe for every `u32` input: modulo by 4 is always defined,
-/// the table lookup is always in range, and the arithmetic cannot produce NaN
-/// or infinity.
-pub(crate) fn dither_offset(x: u32, y: u32) -> f32 {
-    let m = BAYER_4X4[(y % 4) as usize][(x % 4) as usize] as f32;
-    (m + 0.5) / 16.0 - 0.5
+/// `samples` holds continuous values on the `0..=255` scale, `width` is the
+/// row stride in pixels. The flat index is mapped back to `(x, y)` so the
+/// dither pattern is spatially stable across rows. Returns a `Vec<u8>` of the
+/// same length. At `strength == 0` (or a non-finite strength) the result is the
+/// undithered round-and-clamp of every sample.
+pub(crate) fn dither_gradient_samples(samples: &[f32], width: u32, strength: f32) -> Vec<u8> {
+    let width = width.max(1);
+    let mut out = Vec::with_capacity(samples.len());
+    for (index, &sample) in samples.iter().enumerate() {
+        let index = index as u32;
+        let x = index % width;
+        let y = index / width;
+        out.push(dither_channel(sample, x, y, strength));
+    }
+    out
 }
 
-/// Apply bounded deterministic dither to an 8-bit channel, returning a value
-/// clamped to `0..=255`.
-///
-/// `strength` is treated as a `0..=1` amount: non-finite values become `0`
-/// (identity / no dither) and finite values are clamped into range. At full
-/// strength the channel is shifted by `dither_offset(..) * LEVEL_SCALE`, i.e.
-/// by at most ±1 8-bit level — enough to break up flat quantized bands
-/// without visibly changing the intended color. The perturbed value is
-/// rounded to the nearest 8-bit level and clamped, and a non-finite guard
-/// falls back to the original value so NaN/inf can never escape.
-///
-/// Since this signature has no pixel coordinate, the virtual coordinate is
-/// derived from `value8` (with a second, decorrelated axis from a wrapping
-/// multiply) so consecutive values land on different Bayer cells and thus
-/// receive different perturbations.
-pub(crate) fn dither_channel(value8: u8, strength: f32) -> u8 {
-    let strength = if strength.is_finite() {
-        strength.clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
-    let coordinate = value8 as u32;
-    let offset = dither_offset(coordinate, coordinate.wrapping_mul(3).wrapping_add(1));
-    let dithered = value8 as f32 + offset * strength * LEVEL_SCALE;
-    if !dithered.is_finite() {
-        return value8;
+/// Apply the same dither to the RGB channels of a tightly packed row-major
+/// RGBA8 gradient buffer in place. Alpha is left untouched so compositing is
+/// unaffected. `strength == 0` (or non-finite) is a true no-op.
+pub(crate) fn dither_rgba_gradient(pixels: &mut [u8], width: u32, strength: f32) {
+    if !(strength > 0.0) || strength.is_nan() || width == 0 {
+        return;
     }
-    dithered.round().clamp(0.0, 255.0) as u8
+    let width = width.max(1);
+    for (index, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+        let index = index as u32;
+        let x = index % width;
+        let y = index / width;
+        for channel in &mut pixel[..3] {
+            *channel = dither_channel(f32::from(*channel), x, y, strength);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
 
-    /// PIN (REQ-444): `dither_offset` is deterministic — the same pixel always
-    /// yields the same threshold, and the pattern repeats every 4 pixels on
-    /// each axis. Neutering to a constant or a counter breaks determinism /
-    /// periodicity.
-    #[test]
-    fn dither_offset_is_deterministic_and_periodic() {
-        for y in 0..16_u32 {
-            for x in 0..16_u32 {
-                assert_eq!(dither_offset(x, y), dither_offset(x, y));
-                assert_eq!(dither_offset(x, y), dither_offset(x + 4, y));
-                assert_eq!(dither_offset(x, y), dither_offset(x, y + 4));
+    const WIDTH: u32 = 1024;
+
+    /// A shallow dark-theme gradient: 96 -> 104 across 1024 pixels, i.e. ~128
+    /// pixels per quantized 8-bit level. That is exactly the case that shows
+    /// hard banding when left undithered.
+    fn dark_gradient() -> Vec<f32> {
+        (0..WIDTH)
+            .map(|x| 96.0 + (x as f32) * 8.0 / (WIDTH as f32))
+            .collect()
+    }
+
+    /// Plain round-and-clamp — what an undithered 8-bit renderer produces.
+    fn undithered(samples: &[f32]) -> Vec<u8> {
+        samples
+            .iter()
+            .map(|&v| v.round().clamp(0.0, 255.0) as u8)
+            .collect()
+    }
+
+    fn distinct(values: &[u8]) -> usize {
+        values.iter().copied().collect::<BTreeSet<_>>().len()
+    }
+
+    /// Number of runs of identical consecutive levels (a "band count") and
+    /// the longest single run — both direct measures of visible banding.
+    fn runs(values: &[u8]) -> (usize, usize) {
+        let mut count = 0;
+        let mut longest = 0;
+        let mut current = 0;
+        let mut previous = None;
+        for &value in values {
+            if previous == Some(value) {
+                current += 1;
+            } else {
+                count += 1;
+                longest = longest.max(current);
+                current = 1;
+                previous = Some(value);
             }
         }
+        longest = longest.max(current);
+        (count, longest)
     }
 
-    /// PIN (REQ-444): every threshold lies strictly inside (-0.5, 0.5), and a
-    /// 4x4 tile contains 16 *distinct* values (the full Bayer range). A
-    /// constant or low-entropy table fails the distinctness check; a formula
-    /// that reaches the boundaries fails the bound check.
+    /// PIN (REQ-444 / completion condition): on a shallow dark gradient the
+    /// dithered output has MORE distinct pixel values and markedly LESS banding
+    /// than the undithered one. A no-op dither, a value-only (non-spatial)
+    /// dither, or a table with too few thresholds fails this pin.
     #[test]
-    fn dither_offset_is_bounded_and_varied_across_tile() {
-        let mut seen = std::collections::BTreeSet::new();
-        for y in 0..4_u32 {
-            for x in 0..4_u32 {
-                let value = dither_offset(x, y);
-                assert!(
-                    value > -0.5 && value < 0.5,
-                    "offset out of (-0.5, 0.5): {value} at ({x}, {y})"
-                );
-                // Exact Bayer extremes must not be reached.
-                assert_ne!(value, -0.5);
-                assert_ne!(value, 0.5);
-                seen.insert(value.to_bits());
-            }
-        }
-        assert_eq!(
-            seen.len(),
-            16,
-            "a 4x4 Bayer tile must contain 16 distinct thresholds, got {}",
-            seen.len()
-        );
-    }
+    fn dithered_gradient_has_more_levels_and_less_banding() {
+        let samples = dark_gradient();
+        let plain = undithered(&samples);
+        let dithered = dither_gradient_samples(&samples, WIDTH, 1.0);
 
-    /// PIN (REQ-444): at zero / non-finite strength `dither_channel` is the
-    /// identity, and extreme channel values stay clamped in 0..=255. Neutering
-    /// to identity passes this one, so discrimination is asserted by the next
-    /// test.
-    #[test]
-    fn dither_channel_range_and_identity_at_zero_strength() {
-        for value in [0_u8, 1, 2, 127, 128, 200, 253, 254, 255] {
-            assert_eq!(dither_channel(value, 0.0), value);
-            assert_eq!(dither_channel(value, f32::NAN), value);
-            assert_eq!(dither_channel(value, f32::INFINITY), value);
-            assert_eq!(dither_channel(value, f32::NEG_INFINITY), value);
-        }
-        // Full strength never leaves the 0..=255 range, even at the extremes.
-        for value in 0..=255_u8 {
-            let out = dither_channel(value, 1.0);
-            assert!((0..=255).contains(&out), "out of range: {out}");
-        }
-    }
+        assert_eq!(dithered.len(), plain.len());
 
-    /// PIN (REQ-444): at full strength `dither_channel` actually perturbs a
-    /// meaningful number of midtone values — it is not the identity. This is
-    /// the test that FAILS if the helper is neutered to `return value8;`.
-    #[test]
-    fn dither_channel_changes_midtones_at_full_strength() {
-        let changed = (64_u16..=192)
-            .filter(|&v| dither_channel(v as u8, 1.0) != v as u8)
-            .count();
+        let distinct_plain = distinct(&plain);
+        let distinct_dithered = distinct(&dithered);
         assert!(
-            changed >= 16,
-            "full-strength dither must change many midtones, only {changed} changed (neutered to identity?)"
+            distinct_dithered > distinct_plain,
+            "dither must introduce more distinct levels: plain={distinct_plain}, dithered={distinct_dithered}"
         );
-        // Bound: no 8-bit value may move by more than ±1 level.
-        for value in 1_u16..=254 {
-            let out = dither_channel(value as u8, 1.0) as i16;
-            assert!(
-                (out - value as i16).abs() <= 1,
-                "dither shift exceeds ±1 level: {value} -> {out}"
+
+        let (bands_plain, longest_plain) = runs(&plain);
+        let (bands_dithered, longest_dithered) = runs(&dithered);
+        assert!(
+            bands_dithered > bands_plain * 4,
+            "dither must break bands into many small runs: plain={bands_plain}, dithered={bands_dithered}"
+        );
+        assert!(
+            longest_dithered * 4 < longest_plain,
+            "longest flat band must shrink: plain={longest_plain}, dithered={longest_dithered}"
+        );
+    }
+
+    /// PIN (REQ-444): opt-in is respected at the buffer level — zero / NaN /
+    /// infinite strength reproduces the undithered buffer byte for byte.
+    #[test]
+    fn zero_strength_is_an_exact_identity() {
+        let samples = dark_gradient();
+        let plain = undithered(&samples);
+        for strength in [0.0, f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -1.0] {
+            assert_eq!(
+                dither_gradient_samples(&samples, WIDTH, strength),
+                plain,
+                "strength {strength} must be a no-op"
             );
         }
+    }
+
+    /// PIN (REQ-444): partial strength sits between the plain and full-dither
+    /// results, so the knob actually controls how much noise is injected.
+    #[test]
+    fn strength_controls_dither_amount() {
+        let samples = dark_gradient();
+        let plain = undithered(&samples);
+        let weak = dither_gradient_samples(&samples, WIDTH, 0.25);
+        let full = dither_gradient_samples(&samples, WIDTH, 1.0);
+
+        let changed_weak = weak.iter().zip(&plain).filter(|(a, b)| a != b).count();
+        let changed_full = full.iter().zip(&plain).filter(|(a, b)| a != b).count();
+        assert!(changed_weak > 0, "weak dither must still perturb something");
+        assert!(
+            changed_full > changed_weak,
+            "full strength must perturb more pixels: weak={changed_weak}, full={changed_full}"
+        );
+    }
+
+    /// PIN (REQ-444): the RGBA adapter breaks flat bands in a recorded surface
+    /// while leaving alpha untouched; zero strength leaves every byte intact.
+    #[test]
+    fn rgba_adapter_dithers_rgb_and_keeps_alpha() {
+        let width = 64_u32;
+        let height = 8_u32;
+        let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+        for _y in 0..height {
+            for x in 0..width {
+                let level = 96_u8 + (x as u8 / 8); // ~8 px per level: banded
+                pixels.extend_from_slice(&[level, level, level, 200]);
+            }
+        }
+        let before = pixels.clone();
+        dither_rgba_gradient(&mut pixels, width, 1.0);
+        assert_eq!(pixels.len(), before.len());
+        let changed = pixels
+            .chunks_exact(4)
+            .zip(before.chunks_exact(4))
+            .filter(|(after, before)| after[..3] != before[..3])
+            .count();
+        assert!(
+            changed > 64,
+            "RGB dither must perturb many pixels, got {changed}"
+        );
+        assert!(
+            pixels.chunks_exact(4).all(|p| p[3] == 200),
+            "alpha must never be dithered"
+        );
+
+        let mut untouched = before.clone();
+        dither_rgba_gradient(&mut untouched, width, 0.0);
+        assert_eq!(untouched, before, "zero strength must be a true no-op");
     }
 }
