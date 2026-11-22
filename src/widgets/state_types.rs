@@ -188,6 +188,23 @@ pub(crate) struct AssetRenderKey {
 
 pub(crate) type AssetDecodeJob = Box<dyn FnOnce() + Send + 'static>;
 
+/// Cooperative cancellation handle for one queued decode job (REQ-526).
+/// The worker checks it before doing work; cancelling after it started simply
+/// suppresses delivery of the result.
+#[derive(Clone, Default)]
+pub(crate) struct DecodeCancellation(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl DecodeCancellation {
+    #[allow(dead_code)] // used by cancel_thumbnail when a host wires scroll ranges
+    pub(crate) fn cancel(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
 pub(crate) struct AssetDecodePool {
     pub(crate) sender: Sender<AssetDecodeJob>,
 }
@@ -225,6 +242,22 @@ impl AssetDecodePool {
 
     pub(crate) fn submit(&self, job: AssetDecodeJob) -> Result<(), ()> {
         self.sender.send(job).map_err(|_| ())
+    }
+
+    /// Submit a job guarded by `token`. The wrapper skips the job entirely
+    /// when the token was cancelled before the worker picked it up.
+    pub(crate) fn submit_with_token(
+        &self,
+        token: &DecodeCancellation,
+        job: AssetDecodeJob,
+    ) -> Result<(), ()> {
+        let guard = token.clone();
+        let wrapped: AssetDecodeJob = Box::new(move || {
+            if !guard.is_cancelled() {
+                job();
+            }
+        });
+        self.submit(wrapped)
     }
 }
 

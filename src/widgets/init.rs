@@ -222,6 +222,7 @@ impl Default for WidgetRenderer {
             asset_image_order: VecDeque::new(),
             asset_image_bytes: 0,
             asset_decode_in_flight: HashSet::new(),
+            asset_decode_tokens: HashMap::new(),
             asset_decode_failures: HashSet::new(),
             cacheable_scene_paths: HashSet::new(),
             active_asset_keys: Arc::new(HashSet::new()),

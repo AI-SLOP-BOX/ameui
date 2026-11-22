@@ -31,6 +31,11 @@ pub(crate) mod color;
 // (theme and ScrollView paint wiring is still pending).
 pub mod command;
 pub mod core;
+// REQ-510 pure single-instance + deep-link IPC: URL scheme validation/payload
+// parsing and a mock first/second-launch broker that forwards the URL event to
+// the primary handler without starting a second process. Real OS IPC and
+// window-fronting wiring are pending.
+pub mod deep_link;
 pub mod docking;
 // REQ-385: DOM event mapping is consumed by the wasm browser runner; on native
 // targets only its unit tests exercise it, so silence dead_code there.
@@ -46,6 +51,14 @@ pub mod form;
 // Runtime submit-guard API lives in `lang::ame_runtime::form_guard`; `.ame`
 // source-level `validate:` declarations are still pending (see module docs).
 pub mod form_validation;
+// REQ-435 pure interactive gesture scrubbing: 1:1 drag-distance -> progress map
+// + threshold/velocity release decision (`ScrubState`). Widget/event/spring
+// wiring is pending; the pure mapping and decision are consumed by the pins.
+pub mod gesture_scrub;
+// REQ-518 pure global-hotkey matcher + minimal-build budget guard. No real OS
+// hotkey registration or measurement is performed here; hosts feed OS callbacks
+// and CI measurements into the pure APIs (only tests exercise them today).
+pub mod global_hotkey;
 pub mod haptics;
 // REQ-448 pure spacing/frame-timing HUD metadata builder. Inspector/CLI wiring
 // consumes this module; metadata is absent unless inspect mode is enabled.
@@ -57,11 +70,20 @@ pub mod hot_reload;
 pub(crate) mod hover_machine;
 pub mod icons;
 pub mod image;
+// REQ-511 pure Web-wasm32 × desktop IME bridge: compositionstart/update/end ->
+// committed text + caret, finite-safe candidate rect from caret geometry.
+// DOM/JS and desktop host wiring is still pending; the pure core + its pins
+// are consumed here today.
+pub mod ime_bridge;
 pub(crate) mod ime_composition_machine;
 pub(crate) mod interaction_fsm;
 pub mod lang;
 pub mod layout;
 pub mod lazy_list;
+// REQ-439 opt-in lightweight vector-animation core: minimal Lottie JSON parse
+// + linear keyframe interpolation for position/opacity/scale/colour, with frame
+// clamping. No Vello paint, `View` variant or `.ame` DSL wiring yet.
+pub mod lottie;
 // REQ-430 pure interactive micro-interaction math: eased press-scale transform
 // + pointer-as-light-source glow (2-D distance + radial falloff, finite-safe).
 // Modifier DSL / event / paint wiring is pending; the pins consume this today.
@@ -83,6 +105,10 @@ pub mod notification;
 #[path = "core/oklch.rs"]
 pub mod oklch;
 pub mod outbound_drag;
+// REQ-431 pure context-preserving page/modal transition state machine. Both the
+// outgoing and incoming pages stay active while progress is below 1.0; on
+// completion only the target remains. View/render/DSL wiring is pending.
+pub mod page_transition;
 // REQ-432 pure vector-path morphing & TrimPath profile: arc-length resampling,
 // point-wise linear interpolation and trim-window length computation. Vello
 // path/paint and `.ame` DSL wiring is pending; tests consume the pure slice.
@@ -91,6 +117,10 @@ pub mod path_morph;
 // mock store, safe corrupt->default restore policy and `persist(...)` DSL parse.
 pub mod persist;
 pub mod platform;
+// REQ-436 pure Dynamic-Island-style anchored-popover morph: five-component
+// rect lerp (x/y/w/h/radius), eased/spring progress and expand/collapse state.
+// View / paint / DSL wiring is pending; tests consume the pure slice today.
+pub mod popover_morph;
 // REQ-502: shared async handshake for file pickers + clipboard on desktop/wasm.
 pub mod platform_io;
 pub(crate) mod press_machine;
@@ -98,6 +128,11 @@ pub(crate) mod press_machine;
 pub mod render_memory;
 pub mod rich_text_html;
 pub mod search;
+// REQ-428 pure scroll-driven animation slice: normalized ScrollView offset
+// progress (ScrollProgress) + eased/clamped derived value (DrivenValue).
+// The `.ame`/View modifier, ScrollView offset plumbing and paint binding are
+// pending; only the pure API and its pins are consumed today.
+pub mod scroll_driven;
 pub mod selection;
 pub(crate) mod selection_machine;
 // REQ-468 pure structured semantic-tree exporter; registered here so only

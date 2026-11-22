@@ -150,20 +150,35 @@ impl WidgetRenderer {
                                 let asset = asset.clone();
                                 let asset_key = render_key.asset.clone();
                                 let worker_key = render_key.clone();
+                                let token = crate::widgets::DecodeCancellation::default();
+                                let job_token = token.clone();
                                 let job = Box::new(move || {
+                                    if job_token.is_cancelled() {
+                                        return;
+                                    }
                                     let result = decode_asset_data(
                                         &asset,
                                         worker_key.width,
                                         worker_key.height,
                                         worker_key.fit,
                                     );
-                                    if sender.send((worker_key, result)).is_ok() {
+                                    if !job_token.is_cancelled()
+                                        && sender.send((worker_key, result)).is_ok()
+                                    {
                                         wake.asset_ready(asset_key);
                                     }
                                 });
-                                if self.asset_decode_pool.submit(job).is_err() {
+                                // REQ-526: keep a handle so scrolled-out
+                                // thumbnails can be cancelled before decode.
+                                if self
+                                    .asset_decode_pool
+                                    .submit_with_token(&token, job)
+                                    .is_err()
+                                {
                                     self.asset_decode_in_flight.remove(&render_key);
                                     self.asset_decode_failures.insert(render_key.clone());
+                                } else {
+                                    self.asset_decode_tokens.insert(render_key.clone(), token);
                                 }
                             }
                             if self.asset_decode_failures.contains(&render_key) {

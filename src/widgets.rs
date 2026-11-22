@@ -218,6 +218,8 @@ pub(crate) mod bounds;
 pub(crate) mod magnetic;
 #[path = "widgets/table_reorder.rs"]
 pub(crate) mod table_reorder;
+#[path = "widgets/thumbnail_cancel.rs"]
+pub(crate) mod thumbnail_cancel;
 /// Find the innermost named cursor under `(x, y)` and return its name.
 /// Union-find style: innermost match wins (pushed later → skipped first by
 /// reverse iteration).
@@ -638,6 +640,8 @@ pub struct WidgetRenderer {
     asset_image_order: VecDeque<AssetRenderKey>,
     asset_image_bytes: usize,
     asset_decode_in_flight: HashSet<AssetRenderKey>,
+    /// REQ-526: cooperative cancellation handles for queued decode jobs.
+    asset_decode_tokens: HashMap<AssetRenderKey, crate::widgets::DecodeCancellation>,
     asset_decode_failures: HashSet<AssetRenderKey>,
     cacheable_scene_paths: HashSet<crate::view::NodePath>,
     active_asset_keys: Arc<HashSet<AssetKey>>,
