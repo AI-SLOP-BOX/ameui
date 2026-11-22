@@ -119,3 +119,5 @@ mod req495_tabs_fallback;
 mod req498_import_sandbox;
 #[path = "tests/req513_async_guard.rs"]
 mod req513_async_guard;
+#[path = "tests/req514_form_validation.rs"]
+mod req514_form_validation;

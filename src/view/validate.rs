@@ -146,6 +146,7 @@ impl ViewTree {
                 | ViewKind::HorizontalVirtualList { .. }
                 | ViewKind::Center
                 | ViewKind::Overlay { .. }
+                | ViewKind::ZoomLod { .. }
                 | ViewKind::Card
                 | ViewKind::CardStyled { .. }
                 | ViewKind::ScrollView { .. }

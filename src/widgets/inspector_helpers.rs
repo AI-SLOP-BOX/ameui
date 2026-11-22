@@ -42,6 +42,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::Static => "Static",
         ViewKind::Scale { .. } => "Scale",
         ViewKind::Magnify { .. } => "Magnify",
+        ViewKind::ZoomLod { .. } => "ZoomLod",
         ViewKind::Skeleton { .. } => "Skeleton",
         ViewKind::Shimmer { .. } => "Shimmer",
         ViewKind::Liquid { .. } => "Liquid",

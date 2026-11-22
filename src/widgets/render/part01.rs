@@ -179,6 +179,43 @@ impl WidgetRenderer {
                 }
             }
         }
+        // REQ-463: a ZoomLOD container paints exactly one branch. When the
+        // current zoom scale is outside [min_scale, max_scale] the detailed
+        // child is skipped entirely (no ink, no hit targets) and the cheap
+        // simplified placeholder is painted instead. Both decisions come from
+        // the same pure `lod_allows` predicate the hit-test path consults.
+        if let ViewKind::ZoomLod {
+            min_scale,
+            max_scale,
+        } = node.kind
+        {
+            let layout_node = *self
+                .layout_nodes
+                .get(&node.id)
+                .ok_or_else(|| "missing computed layout node for ZoomLOD".to_owned())?;
+            let bounds = layout.layout(layout_node)?;
+            let show_detail =
+                crate::widgets::zoom_lod::lod_allows(min_scale, max_scale, self.zoom_lod_scale);
+            self.record_zoom_lod_branch(&node.identity, show_detail);
+            // Slot 0 carries `detail`, slot 1 the `simplified` placeholder.
+            let child_index = usize::from(!show_detail);
+            let child = node
+                .children
+                .get(child_index)
+                .ok_or_else(|| "ZoomLOD is missing its selected branch".to_owned())?;
+            return self.paint_node(
+                scene,
+                layout,
+                child,
+                states,
+                theme,
+                assets,
+                state_context,
+                parent_x + bounds.location.x,
+                parent_y + bounds.location.y,
+                canvas,
+            );
+        }
         if let ViewKind::Responsive {
             breakpoint,
             regular_breakpoint,

@@ -126,6 +126,7 @@ impl WidgetRenderer {
             | ViewKind::Offset { .. }
             | ViewKind::Scale { .. }
             | ViewKind::Magnify { .. }
+            | ViewKind::ZoomLod { .. }
             | ViewKind::Shimmer { .. }
             | ViewKind::Liquid { .. }
             | ViewKind::Pendulum { .. }

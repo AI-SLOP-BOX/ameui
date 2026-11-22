@@ -310,6 +310,60 @@ impl WidgetRenderer {
                 };
                 self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
             }
+            ViewKind::ZoomLod {
+                min_scale,
+                max_scale,
+            } => {
+                // Both branches stay laid out (state retention), but only the
+                // branch selected by the current zoom scale takes part in
+                // layout so hidden detail has no hit geometry.
+                let children = node
+                    .children
+                    .iter()
+                    .map(|child| self.create_layout_node_in_parent(layout, child, false))
+                    .collect::<Result<Vec<_>, _>>()?;
+                let show_detail = crate::widgets::zoom_lod::lod_allows(
+                    *min_scale,
+                    *max_scale,
+                    self.zoom_lod_scale,
+                );
+                for (index, child_layout) in children.iter().enumerate() {
+                    let visible = (index == 0) == show_detail;
+                    layout.set_display(
+                        *child_layout,
+                        if visible {
+                            taffy::style::Display::Flex
+                        } else {
+                            taffy::style::Display::None
+                        },
+                    )?;
+                }
+                let style = FlexStyle {
+                    flex_direction: taffy::FlexDirection::Column,
+                    align_items: taffy::AlignItems::STRETCH,
+                    justify_content: taffy::JustifyContent::FLEX_START,
+                    size: LayoutSize {
+                        width: if parent_is_horizontal {
+                            taffy::style::Dimension::auto()
+                        } else {
+                            taffy::style::Dimension::percent(1.0)
+                        },
+                        height: taffy::style::Dimension::auto(),
+                    },
+                    min_size: LayoutSize {
+                        width: length(0.0),
+                        height: length(0.0),
+                    },
+                    flex_grow: if parent_is_horizontal {
+                        1.0
+                    } else {
+                        vertical_flex_grow_weight(node)
+                    },
+                    flex_shrink: 1.0,
+                    ..Default::default()
+                };
+                self.upsert_layout_node(layout, node, style, &children, parent_is_horizontal)
+            }
             ViewKind::AdaptiveGrid { spec } => {
                 let children = node
                     .children

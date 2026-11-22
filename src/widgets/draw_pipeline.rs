@@ -275,6 +275,7 @@ impl WidgetRenderer {
         if !asset_only_frame {
             self.painted_modal_paths.clear();
             self.button_bounds.clear();
+            self.zoom_lod_hidden_details.clear();
             self.hover_action_bounds.clear();
             self.cursor_bounds.clear();
             self.card_bounds.clear();

@@ -314,6 +314,13 @@ pub enum ViewKind {
         max_scale: f32,
         radius: f32,
     },
+    /// REQ-463: zoom-band gate. Child slot 0 is the detailed branch, slot 1
+    /// the simplified placeholder. The renderer selects the painted/hit-tested
+    /// branch from the current zoom scale with `lod_allows`.
+    ZoomLod {
+        min_scale: f32,
+        max_scale: f32,
+    },
     Grid {
         columns: u32,
         spacing: u32,

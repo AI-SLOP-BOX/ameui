@@ -593,6 +593,8 @@ impl Parser {
             app_event_sender: None,
             toast_queue: crate::notification::ToastQueue::default(),
             async_guards: crate::async_guard::AsyncActionGuard::default(),
+            field_validations: HashMap::new(),
+            validation_errors: HashMap::new(),
             backup_history: crate::backup::BackupHistory::default(),
             search_registry: crate::search::SavedSearchRegistry::default(),
             backup_failure_notify: false,

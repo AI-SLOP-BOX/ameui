@@ -40,6 +40,10 @@ pub struct AmeRuntime {
     pub(crate) toast_queue: crate::notification::ToastQueue,
     /// REQ-513: async actions guarded against double submission.
     pub(crate) async_guards: crate::async_guard::AsyncActionGuard,
+    /// REQ-514: binding -> declarative field validation spec (rules + error binding).
+    pub(crate) field_validations: HashMap<String, crate::form_validation::FieldValidationSpec>,
+    /// REQ-514: binding -> most recent linked validation error (empty = valid).
+    pub(crate) validation_errors: HashMap<String, String>,
     /// Host-owned backup/version-history ledger. Ame does not snapshot app
     /// memory — hosts record snapshot metadata here and apply their own
     /// storage/retention decisions off `prune_backup_budget` results.
@@ -136,6 +140,8 @@ pub struct AmeRuntime {
     pub(crate) last_valid_select_ids: RefCell<HashMap<String, String>>,
 }
 
+mod form_guard;
+pub use form_guard::SubmitOutcome;
 mod part01;
 mod part02;
 mod part03;

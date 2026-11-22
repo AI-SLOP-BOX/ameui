@@ -29,6 +29,10 @@ pub mod event;
 pub(crate) mod exit_retention_machine;
 pub mod font;
 pub mod form;
+// REQ-514 declarative input validation: pure rule engine + linked error text.
+// Runtime submit-guard API lives in `lang::ame_runtime::form_guard`; `.ame`
+// source-level `validate:` declarations are still pending (see module docs).
+pub mod form_validation;
 pub mod haptics;
 pub(crate) mod hover_machine;
 pub mod icons;

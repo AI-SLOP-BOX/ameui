@@ -155,9 +155,14 @@ impl WidgetRenderer {
             .into_iter()
             .rev()
             .find(|index| {
-                self.button_bounds
-                    .get(*index)
-                    .is_some_and(|bounds| !bounds.disabled && contains(bounds, x, y))
+                self.button_bounds.get(*index).is_some_and(|bounds| {
+                    // REQ-463: the hit-test path consults the ZoomLOD branch
+                    // recorded by paint. A detail button under a hidden detail
+                    // branch is not a hit target even if stale bounds survive.
+                    !bounds.disabled
+                        && !self.zoom_lod_detail_hidden(&bounds.identity)
+                        && contains(bounds, x, y)
+                })
             })?;
         self.button_bounds.get(index).map(|bounds| bounds.id)
     }

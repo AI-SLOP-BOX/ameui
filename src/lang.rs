@@ -248,7 +248,7 @@ fn brace_counts(line: &str) -> (usize, usize) {
 #[path = "lang/tests.rs"]
 mod tests;
 
-pub use ame_runtime::AmeRuntime;
+pub use ame_runtime::{AmeRuntime, SubmitOutcome};
 pub use compile::{
     CompileOptions, compile, compile_file, compile_file_with_options, compile_with_edition,
 };

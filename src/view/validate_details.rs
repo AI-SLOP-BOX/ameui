@@ -240,6 +240,19 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
                 "magnify max_scale must be in [1, 8] and radius must be in (0, 32768]".to_owned(),
             );
         }
+        ViewKind::ZoomLod {
+            min_scale,
+            max_scale,
+        } if !min_scale.is_finite()
+            || !max_scale.is_finite()
+            || *min_scale < 0.0
+            || min_scale > max_scale
+            || node.children.len() != 2 =>
+        {
+            return Err(
+                "ZoomLOD requires finite non-negative bounds with min <= max and exactly two branches".to_owned(),
+            );
+        }
         ViewKind::Positioned {
             top,
             right,

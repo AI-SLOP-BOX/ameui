@@ -755,6 +755,33 @@ pub(crate) fn build_node_tail(
                 &identity.child_slot(0),
             )?],
         ),
+        View::ZoomLod {
+            min_scale,
+            max_scale,
+            detail,
+            simplified,
+        } => {
+            if !min_scale.is_finite()
+                || !max_scale.is_finite()
+                || min_scale < 0.0
+                || min_scale > max_scale
+            {
+                return Err(ViewBuildError::InvalidTree(
+                    "ZoomLOD bounds must be finite, non-negative and min_scale <= max_scale"
+                        .to_owned(),
+                ));
+            }
+            // Both branches stay mounted (slot 0 = detail, slot 1 = placeholder)
+            // so scale changes preserve each branch's view-local state.
+            let children = [detail, simplified]
+                .into_iter()
+                .enumerate()
+                .map(|(slot, child)| {
+                    build_node(*child, next_id, actions, &identity.child_slot(slot as u32))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            (ViewKind::ZoomLod { min_scale, max_scale }, children)
+        }
         view => return Ok(Err(view)),
     };
     let _ = (id, next_id, actions, identity);

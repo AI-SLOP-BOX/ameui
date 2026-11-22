@@ -318,6 +318,17 @@ pub enum View {
         radius: f32,
         child: Box<View>,
     },
+    /// REQ-463: zoom-linked declarative level of detail. When the renderer's
+    /// current zoom scale is inside `[min_scale, max_scale]` the `detail`
+    /// branch is painted and hit-tested; otherwise it is replaced by the
+    /// cheaper `simplified` placeholder in both paths. Both branches stay in
+    /// the tree so scale changes preserve their view-local state.
+    ZoomLod {
+        min_scale: f32,
+        max_scale: f32,
+        detail: Box<View>,
+        simplified: Box<View>,
+    },
     Grid {
         columns: u32,
         spacing: u32,

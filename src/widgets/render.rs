@@ -63,7 +63,10 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         // Responsive branches are alternatives, not simultaneous children.
         // Reserve the largest branch weight so changing width does not leave
         // a selected branch's Grow without the height it was declared to use.
-        ViewKind::Responsive { .. } | ViewKind::KeepAlive { .. } | ViewKind::AnimatedVisibility => {
+        ViewKind::Responsive { .. }
+        | ViewKind::ZoomLod { .. }
+        | ViewKind::KeepAlive { .. }
+        | ViewKind::AnimatedVisibility => {
             node.children
                 .iter()
                 .map(vertical_flex_grow_weight)
