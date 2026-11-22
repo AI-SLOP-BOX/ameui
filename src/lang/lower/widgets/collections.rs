@@ -543,7 +543,19 @@ pub(super) fn lower_collections(
                         let value = fields.get(&column.field).ok_or_else(|| {
                             format!("Table row is missing field `{}`", column.field)
                         })?;
-                        let cell_body = View::Text(value.display());
+                        let mut cell_body = View::Text(value.display());
+                        if column_index == 0 && selected && select_action.is_some() {
+                            // REQ-527: the selected-row accent bar is painted in
+                            // the first 3 px of the row; inset the first column so
+                            // its first glyph never sits under the bar.
+                            cell_body = View::Padding {
+                                insets: crate::view::EdgeInsets {
+                                    left: 6,
+                                    ..crate::view::EdgeInsets::default()
+                                },
+                                child: Box::new(cell_body),
+                            };
+                        }
                         let cell = match fold_row.as_ref().zip((column_index == 0).then_some(())) {
                             Some(((depth, has_children, expanded, action), _)) => {
                                 let disclosure = if *has_children {

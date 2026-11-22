@@ -272,3 +272,5 @@ mod grp15;
 mod grp16;
 #[path = "measurement/grp17.rs"]
 mod grp17;
+#[path = "measurement/req527_table_bar_inset.rs"]
+mod req527_table_bar_inset;
