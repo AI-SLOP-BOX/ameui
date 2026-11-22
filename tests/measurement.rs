@@ -282,7 +282,7 @@ mod req442_baseline_tnum;
 mod req449_inner_shadow;
 #[path = "measurement/req519_ink_e2e.rs"]
 mod req519_ink_e2e;
-#[path = "measurement/req527_table_bar_inset.rs"]
-mod req527_table_bar_inset;
 #[path = "measurement/req521_launcher_cycle.rs"]
 mod req521_launcher_cycle;
+#[path = "measurement/req527_table_bar_inset.rs"]
+mod req527_table_bar_inset;

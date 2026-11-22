@@ -417,27 +417,37 @@ mod tests {
         assert_eq!(launcher.lifecycle_state(), LifecycleState::Standby);
         assert_eq!(launcher.live_resource_count(), 0);
         assert_eq!(launcher.boot_witnesses().len(), 4);
-        assert!(launcher
-            .boot_witnesses()
-            .iter()
-            .all(|witness| witness.upgrade().is_none()));
+        assert!(
+            launcher
+                .boot_witnesses()
+                .iter()
+                .all(|witness| witness.upgrade().is_none())
+        );
         assert!(cycle().press_key(QueryKey::character('a'), 1.0).is_none());
     }
 
     #[test]
     fn command_matching_and_filter_frames_are_deterministic() {
         let mut launcher = cycle();
-        assert!(launcher
-            .on_hotkey(&HotkeyEvent::new("Space", default_show_hotkey().modifiers), FocusState::Focused)
-            .unwrap()
-            .restored);
+        assert!(
+            launcher
+                .on_hotkey(
+                    &HotkeyEvent::new("Space", default_show_hotkey().modifiers),
+                    FocusState::Focused
+                )
+                .unwrap()
+                .restored
+        );
         assert_eq!(launcher.result_ids(), vec!["a".to_owned()]);
 
         let frame = launcher.press_key(QueryKey::character('z'), 5.0).unwrap();
         assert!(frame.result_ids.is_empty());
         assert_eq!(frame.hits, 0);
         assert_eq!(frame.misses, 1);
-        assert_eq!(launcher.filter_report().records[0].frame_budget_ms, Some(FRAME_BUDGET_MS));
+        assert_eq!(
+            launcher.filter_report().records[0].frame_budget_ms,
+            Some(FRAME_BUDGET_MS)
+        );
 
         let frame = launcher.press_key(QueryKey::backspace(), 5.0).unwrap();
         assert_eq!(frame.query, "");

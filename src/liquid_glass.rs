@@ -140,8 +140,16 @@ fn finite_unit(v: f32) -> f32 {
 /// Clamp a sample coordinate into the addressable `0..=1` UV range. Non-finite
 /// input lands at the texture center (`0.5`) so a rejected sample is harmless.
 fn clamp_uv(v: Vec2) -> Vec2 {
-    let x = if v.x.is_finite() { v.x.clamp(0.0, 1.0) } else { 0.5 };
-    let y = if v.y.is_finite() { v.y.clamp(0.0, 1.0) } else { 0.5 };
+    let x = if v.x.is_finite() {
+        v.x.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    let y = if v.y.is_finite() {
+        v.y.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
     Vec2::new(x, y)
 }
 
@@ -257,7 +265,11 @@ pub struct BezelProfile {
 pub fn bezel_profile(distance: f32, radius: f32, roughness: f32) -> BezelProfile {
     let r = finite_magnitude(radius, MAX_BEZEL_RADIUS);
     let d = finite_magnitude(distance, MAX_BEZEL_RADIUS);
-    let t = if r == 0.0 { 1.0 } else { (d / r).clamp(0.0, 1.0) };
+    let t = if r == 0.0 {
+        1.0
+    } else {
+        (d / r).clamp(0.0, 1.0)
+    };
     let bezel = 1.0 - smoothstep(t.clamp(0.0, 1.0));
     let rough = finite_unit(roughness);
     let highlight = bezel * (1.0 - 0.75 * rough);
@@ -303,13 +315,7 @@ pub struct GlassSample {
 /// Combine refraction, chromatic aberration and the bezel profile in one call.
 pub fn compose(uv: Vec2, normal: Vec2, sdf_distance: f32, params: &GlassParams) -> GlassSample {
     GlassSample {
-        rgb: chromatic_sample_with(
-            uv,
-            normal,
-            params.ior,
-            params.thickness,
-            params.dispersion,
-        ),
+        rgb: chromatic_sample_with(uv, normal, params.ior, params.thickness, params.dispersion),
         bezel: bezel_profile(sdf_distance, params.bezel_radius, params.roughness),
     }
 }
@@ -330,13 +336,19 @@ mod tests {
         let right = normal_from_sdf(circle, 1.0, 0.0, DEFAULT_SDF_STEP);
         let up = normal_from_sdf(circle, 0.0, 1.0, DEFAULT_SDF_STEP);
         let left = normal_from_sdf(circle, -1.0, 0.0, DEFAULT_SDF_STEP);
-        assert!((right.x - 1.0).abs() < EPS && right.y.abs() < EPS, "{right:?}");
+        assert!(
+            (right.x - 1.0).abs() < EPS && right.y.abs() < EPS,
+            "{right:?}"
+        );
         assert!((up.y - 1.0).abs() < EPS && up.x.abs() < EPS, "{up:?}");
 
         let off_right = refract_offset(right, 1.5, 0.05);
         let off_up = refract_offset(up, 1.5, 0.05);
         let off_left = refract_offset(left, 1.5, 0.05);
-        assert!(off_right.x > 0.0 && off_right.y.abs() < EPS, "{off_right:?}");
+        assert!(
+            off_right.x > 0.0 && off_right.y.abs() < EPS,
+            "{off_right:?}"
+        );
         assert!(off_up.y > 0.0 && off_up.x.abs() < EPS, "{off_up:?}");
         assert!((off_right.x + off_left.x).abs() < EPS, "opposite normals");
         assert_ne!(
@@ -380,7 +392,10 @@ mod tests {
         // Zero dispersion collapses all three channels to the same UV.
         let flat = chromatic_sample(uv, normal, 0.0);
         assert!(flat.is_achromatic());
-        assert_eq!(flat.g, uv.add(refract_offset(normal, DEFAULT_IOR, DEFAULT_THICKNESS)));
+        assert_eq!(
+            flat.g,
+            uv.add(refract_offset(normal, DEFAULT_IOR, DEFAULT_THICKNESS))
+        );
 
         // No normal -> no refraction -> no aberration.
         assert!(chromatic_sample(uv, Vec2::ZERO, 0.25).is_achromatic());
@@ -409,7 +424,10 @@ mod tests {
         }
         // A zero-radius bezel and an SDF gradient of zero also stay finite.
         assert_eq!(bezel_profile(0.0, 0.0, 0.0).bezel, 0.0);
-        assert_eq!(normal_from_sdf(|_, _| 0.0, 0.0, 0.0, DEFAULT_SDF_STEP), Vec2::ZERO);
+        assert_eq!(
+            normal_from_sdf(|_, _| 0.0, 0.0, 0.0, DEFAULT_SDF_STEP),
+            Vec2::ZERO
+        );
         assert_eq!(
             normal_from_sdf(|x, _| x, 0.0, 0.0, 0.0),
             Vec2::new(1.0, 0.0),

@@ -339,7 +339,10 @@ fn advance_milli(script: ScriptClass, ch: char) -> u32 {
         ScriptClass::Cjk => CJK_ADVANCE,
         ScriptClass::Other => OTHER_ADVANCE,
         ScriptClass::Latin => {
-            if matches!(ch, 'i' | 'j' | 'l' | 't' | 'f' | '.' | ',' | ':' | ';' | '\'' | '!' | '|') {
+            if matches!(
+                ch,
+                'i' | 'j' | 'l' | 't' | 'f' | '.' | ',' | ':' | ';' | '\'' | '!' | '|'
+            ) {
                 NARROW_LATIN_ADVANCE
             } else if matches!(ch, 'm' | 'w' | 'M' | 'W') {
                 WIDE_LATIN_ADVANCE
@@ -528,15 +531,30 @@ mod tests {
         }
 
         // Mixed CJK+Latin is covered by both, so the preference is honoured.
-        assert_eq!(resolve(TextEngine::Cosmic, TextFeatures::mixed()).reason, SelectionReason::Preferred);
-        assert_eq!(resolve(TextEngine::Parley, TextFeatures::mixed()).reason, SelectionReason::Preferred);
-        assert_eq!(select(TextEngine::Cosmic, TextFeatures::mixed()), TextEngine::Cosmic);
-        assert_eq!(select(TextEngine::Parley, TextFeatures::mixed()), TextEngine::Parley);
+        assert_eq!(
+            resolve(TextEngine::Cosmic, TextFeatures::mixed()).reason,
+            SelectionReason::Preferred
+        );
+        assert_eq!(
+            resolve(TextEngine::Parley, TextFeatures::mixed()).reason,
+            SelectionReason::Preferred
+        );
+        assert_eq!(
+            select(TextEngine::Cosmic, TextFeatures::mixed()),
+            TextEngine::Cosmic
+        );
+        assert_eq!(
+            select(TextEngine::Parley, TextFeatures::mixed()),
+            TextEngine::Parley
+        );
 
         // A feature only parley has forces a fallback away from cosmic.
         let complex = TextFeatures::none().with(EngineFeature::ComplexScripts);
         assert_eq!(select(TextEngine::Cosmic, complex), TextEngine::Parley);
-        assert_eq!(resolve(TextEngine::Cosmic, complex).reason, SelectionReason::Fallback);
+        assert_eq!(
+            resolve(TextEngine::Cosmic, complex).reason,
+            SelectionReason::Fallback
+        );
         assert_eq!(resolve(TextEngine::Cosmic, complex).unresolved, vec![]);
 
         // A feature only cosmic has forces a fallback away from parley.

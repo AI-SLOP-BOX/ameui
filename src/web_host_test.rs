@@ -58,4 +58,38 @@ mod host_page_tests {
             "wasm thread guard lost"
         );
     }
+
+    /// REQ-385: the residual piece — full `WidgetRenderer` paint on wasm — must
+    /// exist as `WebHost::paint_scene` and be invoked from `init_webgpu`. A
+    /// browser E2E can then assert on the returned node count / scene bounds
+    /// instead of only observing adapter/device acquisition.
+    #[test]
+    fn full_widget_paint_is_wired_from_webgpu_init() {
+        let runner = include_str!("wasm_runner.rs");
+        for marker in [
+            "pub fn paint_scene(",
+            "view_tree_node_count(&tree.root)",
+            "self.renderer",
+            ".draw(",
+            "crate::widgets::WidgetRenderer::new()",
+            "nodes={node_count} bounds=0,0,{width}x{height}",
+        ] {
+            assert!(
+                runner.contains(marker),
+                "WebHost::paint_scene lost `{marker}`"
+            );
+        }
+        let init_start = runner
+            .find("pub async fn init_webgpu(")
+            .expect("init_webgpu must exist");
+        let init_body = &runner[init_start..];
+        assert!(
+            init_body.contains("self.paint_scene("),
+            "init_webgpu must call WebHost::paint_scene"
+        );
+        assert!(
+            init_body.contains("{paint}"),
+            "init_webgpu must report the paint summary to the host page"
+        );
+    }
 }

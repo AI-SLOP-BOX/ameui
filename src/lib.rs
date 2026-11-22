@@ -19,12 +19,26 @@ pub mod backup;
 // The renderer-side gradient-buffer adapter lives in widgets/render/dither.rs;
 // gradient paint call sites stay opt-in (strength 0 is an exact identity).
 pub mod blue_noise;
+// REQ-055/REQ-049〜057 residual: pure logical<->visual BiDi caret boundary map
+// and selection fold/caret positions for mixed-direction runs. No widget/paint
+// wiring here; hosts feed shaped runs in and map their boundaries through it.
+pub mod bidi_selection;
 pub mod canvas;
 // REQ-542 pure editing-canvas foundation: linear/log/time/beat coordinate
 // spaces, anchor-preserving zoom/pan, screen<->value round-trips, visible-range
 // item culling, screen-space hit testing and a synchronized ruler. No paint /
 // widget / `.ame` wiring; the pure API and its pins are consumed today.
 pub mod canvas_basis;
+// REQ-239 pure generic chart-scale foundation: linear/log/time/category axis
+// semantics, 1/2/5 "nice" ticks, value<->normalized round-trips and multi-series
+// bounds. No paint / widget / `.ame` wiring; hosts feed values in and read
+// normalized positions and tick values back out.
+pub mod chart_scale;
+// REQ-172..184 pure DSL foundation: canonical module paths + import graph with
+// cycle rejection, typed composite component args with defaults, action
+// signatures/control descriptors and text templates with escaped delimiters.
+// No `.ame` parser/build wiring; only the pure API and its pins are consumed.
+pub mod dsl_modules;
 // REQ-545: generic typed-port graph model with connect validation.
 pub mod graph_editor;
 // REQ-500 centralized default safety caps for untrusted input (paste length,
@@ -48,6 +62,10 @@ pub mod core;
 // the primary handler without starting a second process. Real OS IPC and
 // window-fronting wiring are pending.
 pub mod deep_link;
+// REQ-231/232 pure dependency-aware invalidation, search debounce and stable-key
+// list diff primitives. Hosts feed in dependency maps / key sequences; no
+// ViewTree, lowering or timer wiring here (see module docs).
+pub mod diff_update;
 pub mod docking;
 // REQ-385: DOM event mapping is consumed by the wasm browser runner; on native
 // targets only its unit tests exercise it, so silence dead_code there.
@@ -106,6 +124,10 @@ pub mod hero_transition;
 // specular highlight and an `HdrSupport` SDR fallback. GPU surface
 // negotiation / compositing and real-device color management are pending.
 pub mod hdr;
+// REQ-219〜230 pure host-contract model: version-window negotiation plus
+// capability flags (baseline v3 -> docking v10) with explicit rejection
+// reasons. No JSON Lines / OS wiring here; live host verification remains.
+pub mod host_contract;
 // REQ-448 pure spacing/frame-timing HUD metadata builder. Inspector/CLI wiring
 // consumes this module; metadata is absent unless inspect mode is enabled.
 pub mod inspect_hud;
@@ -122,6 +144,11 @@ pub mod image;
 // are consumed here today.
 pub mod ime_bridge;
 pub(crate) mod ime_composition_machine;
+// REQ-205〜218 pure incremental lowering: dependency-driven rebuild planning
+// (only dependent view subtrees; unrelated changes yield an empty plan) plus
+// an LCS-minimal, ordered edit script for applying view-tree diffs. No view /
+// renderer / I/O wiring here; hosts feed recorded deps and binding deltas in.
+pub mod incremental_lower;
 // REQ-519 pure GoodNotes-style ink canvas: stable-id vector strokes, continuous
 // input with duplicate-sample coalescing, anchor-preserving infinite zoom/pan,
 // resident-page virtualization and cross-page undo/redo. No pointer/paint/DSL
@@ -173,6 +200,11 @@ pub mod net_image;
 // only the pure API and its pins are consumed today.
 pub mod notification;
 pub mod numeric_control;
+// REQ-386 pure GPU offscreen-cache composition policy for immutable subtrees:
+// stable SubtreeKey fingerprints, a byte-capped LRU OffscreenCache with
+// frame-based recency and hit/miss stats, and prefix invalidation. No wgpu /
+// render-to-texture wiring here; only this pure policy and its pins exist today.
+pub mod offscreen_cache;
 // REQ-504 pure outbound native file drag: file-path -> `text/uri-list` drag
 // plan builder + host-facing backend trait with a recording mock. No OS calls.
 #[path = "core/oklch.rs"]
@@ -228,6 +260,10 @@ pub mod rtl_layout;
 // wiring; the CPU reference field and its discriminating pins are consumed here.
 pub mod sdf;
 pub mod search;
+// REQ-019 pure shaping-cache slice: hashed `ShapeKey`, bounded LRU with
+// hit/miss stats and a deterministic prewarm order. No renderer/GPU/async
+// wiring here; hosts feed it their own shaped values.
+pub mod shaping_cache;
 // REQ-428 pure scroll-driven animation slice: normalized ScrollView offset
 // progress (ScrollProgress) + eased/clamped derived value (DrivenValue).
 // The `.ame`/View modifier, ScrollView offset plumbing and paint binding are

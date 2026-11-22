@@ -12,7 +12,7 @@ use std::sync::Arc;
 use ame_ui::{
     KeyModifiers,
     global_hotkey::{BudgetLimits, BudgetMeasurements, BudgetMetric, FocusState, HotkeyEvent},
-    launcher_cycle::{FRAME_BUDGET_MS, Command, LauncherCycle, LauncherPhase, QueryKey},
+    launcher_cycle::{Command, FRAME_BUDGET_MS, LauncherCycle, LauncherPhase, QueryKey},
     resident_lifecycle::{ResourceSnapshot, SceneSpec},
 };
 
@@ -79,7 +79,10 @@ fn req521_full_cycle_standby_show_filter_escape_and_budget() {
         activation.activate_window,
         "unfocused activation must ask the host to raise the window"
     );
-    assert!(activation.restored, "standby -> show must rebuild resources");
+    assert!(
+        activation.restored,
+        "standby -> show must rebuild resources"
+    );
     assert_eq!(launcher.phase(), LauncherPhase::Shown);
     let baseline = launcher.resource_snapshot();
     assert_eq!(baseline.len(), 4);
@@ -145,7 +148,10 @@ fn req521_full_cycle_standby_show_filter_escape_and_budget() {
             .press_key(key, frame_ms)
             .expect("shown launcher filters every rapid key");
 
-        assert_eq!(frame.query, reference_query, "no key may be dropped/reordered");
+        assert_eq!(
+            frame.query, reference_query,
+            "no key may be dropped/reordered"
+        );
         assert_eq!(
             frame.result_ids,
             reference_ids(&commands, &reference_query),
@@ -180,7 +186,11 @@ fn req521_full_cycle_standby_show_filter_escape_and_budget() {
         );
     }
     // Re-activating while shown must not wipe an in-progress filter.
-    assert!(launcher.on_hotkey(&show_event(), FocusState::Focused).is_some());
+    assert!(
+        launcher
+            .on_hotkey(&show_event(), FocusState::Focused)
+            .is_some()
+    );
     assert_eq!(launcher.query(), "open settings");
 
     // -- 4. Escape returns to standby and really releases the handles --------
@@ -211,7 +221,11 @@ fn req521_full_cycle_standby_show_filter_escape_and_budget() {
             .restored
     );
     assert_eq!(launcher.phase(), LauncherPhase::Shown);
-    assert_eq!(launcher.resource_snapshot(), baseline, "equivalent scene restored");
+    assert_eq!(
+        launcher.resource_snapshot(),
+        baseline,
+        "equivalent scene restored"
+    );
     let second_witnesses = launcher.shown_witnesses();
     assert!(second_witnesses.iter().all(|w| Arc::strong_count(w) == 2));
     assert!(
@@ -226,7 +240,10 @@ fn req521_full_cycle_standby_show_filter_escape_and_budget() {
 
     // -- 6. few-MB budget: within limits, and the guard really discriminates -
     let limits = BudgetLimits::minimal();
-    assert!(limits.max_binary_bytes <= 8 * 1024 * 1024, "few-MB binary limit");
+    assert!(
+        limits.max_binary_bytes <= 8 * 1024 * 1024,
+        "few-MB binary limit"
+    );
     assert!(limits.max_idle_memory_bytes <= 12 * 1024 * 1024);
     assert!(limits.max_cold_start_ms <= 150);
     let measured = BudgetMeasurements {
@@ -247,7 +264,10 @@ fn req521_full_cycle_standby_show_filter_escape_and_budget() {
         binary_bytes: limits.max_binary_bytes + 1,
         ..measured
     });
-    assert!(!over.passed(), "a stub guard that always passes must fail here");
+    assert!(
+        !over.passed(),
+        "a stub guard that always passes must fail here"
+    );
     assert_eq!(over.violations()[0].metric, BudgetMetric::BinarySize);
     assert_eq!(over.violations()[0].measured, limits.max_binary_bytes + 1);
 }

@@ -126,18 +126,17 @@ impl HdrColor {
         let b = other.sanitized();
         let cap = f64::from(f32::MAX);
         let sum = |x: f32, y: f32| -> f32 { (x as f64 + y as f64).min(cap) as f32 };
-        Self::new(
-            sum(a.r, b.r),
-            sum(a.g, b.g),
-            sum(a.b, b.b),
-            a.a,
-        )
+        Self::new(sum(a.r, b.r), sum(a.g, b.g), sum(a.b, b.b), a.a)
     }
 
     /// Finite-safe scalar multiply of the light channels.
     pub fn scale(self, k: f32) -> Self {
         let c = self.sanitized();
-        let k = if k.is_finite() { k.max(0.0) as f64 } else { 0.0 };
+        let k = if k.is_finite() {
+            k.max(0.0) as f64
+        } else {
+            0.0
+        };
         let cap = f64::from(f32::MAX);
         Self::new(
             ((c.r as f64) * k).min(cap) as f32,
@@ -465,7 +464,16 @@ mod tests {
             let mapper = ToneMapper::with_curve(curve);
             let mut prev = 0.0;
             for sample in [
-                0.0_f32, 0.01, 0.25, 0.5, 1.0, 2.0, 8.0, 1_000.0, f32::MAX, f32::INFINITY,
+                0.0_f32,
+                0.01,
+                0.25,
+                0.5,
+                1.0,
+                2.0,
+                8.0,
+                1_000.0,
+                f32::MAX,
+                f32::INFINITY,
             ] {
                 let mapped = mapper.map_channel(sample);
                 assert!(mapped.is_finite(), "{sample} must map finite");
@@ -483,7 +491,10 @@ mod tests {
         // from the crossing point (v = 1.0 for white = 2.0).
         let reinhard = ToneMapper::new().map_channel(2.0);
         let linear = ToneMapper::with_curve(ToneCurve::Linear { white: 2.0 }).map_channel(2.0);
-        assert!((reinhard - linear).abs() > 0.1, "curves must be discriminating");
+        assert!(
+            (reinhard - linear).abs() > 0.1,
+            "curves must be discriminating"
+        );
         assert!((ToneMapper::new().map_channel(1.0) - 0.5).abs() < EPS);
     }
 
@@ -508,7 +519,10 @@ mod tests {
 
         // A wider radius reaches further than a narrow one.
         let wide = glow_accumulate(&pixels, width, height, 2, 1.0);
-        assert!(wide[2 * width].r > glow[2 * width].r, "radius must widen bloom");
+        assert!(
+            wide[2 * width].r > glow[2 * width].r,
+            "radius must widen bloom"
+        );
 
         // Invalid geometry and NaN sources fail closed but stay finite.
         assert!(glow_accumulate(&pixels, 0, height, 1, 1.0).is_empty());
@@ -516,7 +530,10 @@ mod tests {
         let mut poisoned = pixels.clone();
         poisoned[0] = HdrColor::new(f32::NAN, f32::INFINITY, -1.0, f32::NAN);
         let safe = glow_accumulate(&poisoned, width, height, 1, 1.0);
-        assert!(safe.iter().all(|p| p.is_finite()), "glow must be finite-safe");
+        assert!(
+            safe.iter().all(|p| p.is_finite()),
+            "glow must be finite-safe"
+        );
     }
 
     #[test]
@@ -532,7 +549,10 @@ mod tests {
         assert!(wide.r > 1.0, "HDR path must preserve wide-range light");
 
         let fallback = sdr.resolve(linear, &mapper);
-        assert!(fallback.is_valid_sdr(), "fallback must be a valid SDR color");
+        assert!(
+            fallback.is_valid_sdr(),
+            "fallback must be a valid SDR color"
+        );
         assert!(fallback.r <= 1.0);
         assert!(
             (fallback.r - mapper.map_channel(6.0)).abs() < EPS,
@@ -541,7 +561,10 @@ mod tests {
         let bytes = sdr.to_sdr8(linear, &mapper);
         assert_eq!(bytes[3], 255, "fallback must stay opaque");
         assert!(bytes[0] > 0, "fallback must not collapse to black");
-        assert!(bytes[0] < 255, "fallback must be tone-mapped, not clipped white");
+        assert!(
+            bytes[0] < 255,
+            "fallback must be tone-mapped, not clipped white"
+        );
     }
 
     #[test]
@@ -558,7 +581,10 @@ mod tests {
         assert!(specular_at(moved, Point::new(100.0, 100.0)) > 0.0);
         assert_eq!(specular_at(moved, Point::new(10.0, 10.0)), 0.0);
 
-        assert_eq!(specular_at(Point::new(f32::NAN, 0.0), Point::new(0.0, 0.0)), 0.0);
+        assert_eq!(
+            specular_at(Point::new(f32::NAN, 0.0), Point::new(0.0, 0.0)),
+            0.0
+        );
 
         // Same radius/strength, tighter gloss: smaller off-center response.
         let sample = Point::new(14.0, 10.0);

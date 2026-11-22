@@ -39,13 +39,20 @@ fn draw(canvas: &mut InkCanvas, page: PageId, path: &[Point]) -> StrokeId {
         .begin_stroke(path[0])
         .expect("a stroke begins with no other stroke active");
     for point in &path[1..] {
-        assert!(canvas.extend_stroke(*point), "fresh sample must be appended");
+        assert!(
+            canvas.extend_stroke(*point),
+            "fresh sample must be appended"
+        );
     }
     assert!(
         !canvas.extend_stroke(*path.last().expect("non-empty path")),
         "a real pen stream emits coalesced duplicates; they must not be stored twice"
     );
-    assert_eq!(canvas.active_stroke_id(), Some(id), "id is stable during input");
+    assert_eq!(
+        canvas.active_stroke_id(),
+        Some(id),
+        "id is stable during input"
+    );
     canvas.commit_stroke().expect("commit finalises the stroke");
     id
 }
@@ -114,8 +121,14 @@ fn req519_headless_sequence_strokes_zoom_switch_undo_is_stable() {
     assert!(canvas.zoom_at(anchor, 8.0));
     assert_eq!(canvas.scale(), 8.0);
     let pinned = canvas.screen_to_world(anchor);
-    assert!((pinned.x - world_at_anchor.x).abs() < 1e-9, "anchor x drifted");
-    assert!((pinned.y - world_at_anchor.y).abs() < 1e-9, "anchor y drifted");
+    assert!(
+        (pinned.x - world_at_anchor.x).abs() < 1e-9,
+        "anchor x drifted"
+    );
+    assert!(
+        (pinned.y - world_at_anchor.y).abs() < 1e-9,
+        "anchor y drifted"
+    );
     assert!(canvas.pan(64.0, -32.0));
     assert_eq!(canvas.stats().zoom_changes, 1);
     assert_eq!(canvas.stats().pan_changes, 1);
@@ -139,13 +152,20 @@ fn req519_headless_sequence_strokes_zoom_switch_undo_is_stable() {
     // page, even though the current page is different — and nothing else.
     let (last_page, last_id) = *committed.last().expect("at least one stroke");
     assert_eq!(last_page, page4);
-    assert_eq!(canvas.current_page(), page0, "undo must not change the active page");
+    assert_eq!(
+        canvas.current_page(),
+        page0,
+        "undo must not change the active page"
+    );
     assert!(canvas.undo());
     assert_eq!(canvas.total_stroke_count(), 5);
     assert_eq!(canvas.stroke_count(page4), 0);
     let after_undo = canvas.fingerprint();
     assert_eq!(after_undo.len(), 5);
-    assert!(!after_undo.ids().contains(&last_id.get()), "undone id vanished");
+    assert!(
+        !after_undo.ids().contains(&last_id.get()),
+        "undone id vanished"
+    );
     let expected = CanvasFingerprint {
         strokes: baseline.strokes[..5].to_vec(),
     };
@@ -158,7 +178,11 @@ fn req519_headless_sequence_strokes_zoom_switch_undo_is_stable() {
     assert!(canvas.redo());
     assert_eq!(canvas.total_stroke_count(), 6);
     assert_eq!(canvas.strokes(page4)[0].id(), last_id);
-    assert_eq!(&canvas.fingerprint(), &baseline, "redo reproduces the document");
+    assert_eq!(
+        &canvas.fingerprint(),
+        &baseline,
+        "redo reproduces the document"
+    );
 }
 
 /// Repeated zoom/pan and a full page scan never mutate stroke geometry; invalid
@@ -251,6 +275,9 @@ fn req519_ids_never_reused_or_duplicated_across_edits() {
         ids.len()
     };
     assert_eq!(deduped_len, 6, "no duplicate stroke ids");
-    assert!(!ids.contains(&original_ids.last().expect("ids exist")), "undone id gone");
+    assert!(
+        !ids.contains(&original_ids.last().expect("ids exist")),
+        "undone id gone"
+    );
     assert!(!canvas.can_redo(), "a new commit clears the redo branch");
 }

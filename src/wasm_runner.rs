@@ -3,8 +3,10 @@
 //! Wires a DOM `<canvas>` to AmeUI's compile + layout + paint pipeline. The
 //! host page supplies the `.ame` source and a canvas element; this module
 //! compiles it, drives a single frame, and exposes the painted scene through
-//! Vello's wgpu device on `WebGPU`. Keyboard/pointer DOM event forwarding and
-//! a continuous rAF loop are layered on top in subsequent slices.
+//! Vello's wgpu device on `WebGPU`. The full `WidgetRenderer` paint path runs
+//! through [`WebHost::paint_scene`], which records a Vello scene on wasm without
+//! presenting a GPU surface. Keyboard/pointer DOM event forwarding and a
+//! continuous rAF loop are layered on top in subsequent slices.
 
 use wasm_bindgen::prelude::*;
 
@@ -36,6 +38,15 @@ pub fn canvas_size(canvas: &web_sys::HtmlCanvasElement) -> (u32, u32) {
     (canvas.width(), canvas.height())
 }
 
+/// Count every lowered view node (root included) for the paint summary.
+fn view_tree_node_count(node: &crate::view::ViewNode) -> usize {
+    1 + node
+        .children
+        .iter()
+        .map(view_tree_node_count)
+        .sum::<usize>()
+}
+
 /// JS-facing canvas size query. Returns `[width, height]` because
 /// `wasm_bindgen` cannot expose Rust tuples directly.
 #[wasm_bindgen]
@@ -56,14 +67,18 @@ pub fn js_resize_canvas(
     vec![w, h]
 }
 
-/// Browser host that owns a compiled runtime and dispatches DOM events to it.
+/// Browser host that owns a compiled runtime, a retained widget renderer, and
+/// DOM event dispatch state.
 ///
 /// The DOM side creates one `WebHost` from `.ame` source, then routes canvas
-/// pointer/wheel/key events into its methods. Painting/WebGPU present is a
-/// separate slice; this host owns the input half of the runner.
+/// pointer/wheel/key events into its methods and asks it to paint the loaded
+/// view tree into a Vello scene. The renderer is retained so Taffy layout and
+/// paint caches stay warm across frames, exactly like the native window host.
 #[wasm_bindgen]
 pub struct WebHost {
     runtime: crate::lang::AmeRuntime,
+    renderer: crate::widgets::WidgetRenderer,
+    states: crate::state::ViewStateStore,
     dpr: f64,
 }
 
@@ -79,7 +94,12 @@ impl WebHost {
         } else {
             1.0
         };
-        Ok(WebHost { runtime, dpr })
+        Ok(WebHost {
+            runtime,
+            renderer: crate::widgets::WidgetRenderer::new(),
+            states: crate::state::StateContext::default().view_state_store(),
+            dpr,
+        })
     }
 
     fn dispatch(&mut self, event: crate::event::AmeEvent) {
@@ -132,6 +152,50 @@ impl WebHost {
         self.dispatch(dom_key(key, pressed, repeat, shift, ctrl, alt, meta));
     }
 
+    /// Lower the compiled runtime's view tree and run the full
+    /// [`crate::widgets::WidgetRenderer::draw`] into a Vello [`vello::Scene`].
+    ///
+    /// No GPU surface is presented here: the scene is recorded at the canvas'
+    /// logical pixel size so a browser host (or an E2E smoke test) can prove
+    /// the real widget paint path runs on wasm. The renderer is owned by the
+    /// host, so layout/paint caches are reused on subsequent calls.
+    ///
+    /// Returns a summary of the painted tree and scene, e.g.
+    /// `nodes=3 bounds=0,0,480x240 draws=12`.
+    pub fn paint_scene(&mut self, canvas: &web_sys::HtmlCanvasElement) -> Result<String, JsValue> {
+        install_panic_hook();
+        let (width, height) = canvas_size(canvas);
+        let viewport = crate::app::Viewport { width, height };
+
+        let tree = self
+            .runtime
+            .view_tree()
+            .map_err(|d| JsValue::from_str(&format!("view tree failed: {d:?}")))?;
+        let node_count = view_tree_node_count(&tree.root);
+
+        // Use the runtime's own `App::theme` so the palette matches the native
+        // host (including the REQ-421 system-dark override). Both the renderer
+        // and the view-state store are retained by the host, so layout and
+        // widget-local state survive across frames like in the native window.
+        let theme = <crate::lang::AmeRuntime as crate::app::App>::theme(&self.runtime);
+        let mut scene = vello::Scene::new();
+        self.renderer
+            .draw(
+                &mut scene,
+                &tree,
+                viewport,
+                &mut self.states,
+                &theme,
+                self.dpr as f32,
+            )
+            .map_err(|error| JsValue::from_str(&format!("widget paint failed: {error}")))?;
+
+        Ok(format!(
+            "nodes={node_count} bounds=0,0,{width}x{height} draws={}",
+            scene.encoding().draw_tags.len()
+        ))
+    }
+
     /// Acquire a WebGPU adapter + device against `canvas` and record one frame
     /// of the loaded app. Returns a capability summary (adapter + surface), or
     /// an error if WebGPU is unavailable. This is the WebGPU present path of
@@ -161,19 +225,16 @@ impl WebHost {
             .await
             .map_err(|e| JsValue::from_str(&format!("request_device failed: {e:?}")))?;
 
-        // Compile/lower the loaded `.ame` program using the exact same path the
-        // native host uses. This proves the browser host can build a real view
-        // tree on wasm (no OS threads needed after the inline-parser fix).
-        let _tree = self
-            .runtime
-            .view_tree()
-            .map_err(|d| JsValue::from_str(&format!("view tree failed: {d:?}")))?;
+        // Run the full widget paint path on wasm against the loaded view tree.
+        // The compile/tree lowering inside `paint_scene` builds a real view tree
+        // in the browser; this is the residual slice that drives the same
+        // retained `WidgetRenderer` the native window uses into a Vello scene.
+        let paint = self.paint_scene(&canvas)?;
 
-        // Record a Vello scene against the acquired WebGPU device. The full
-        // WidgetRenderer paint path still relies on native-only OS threads for
-        // its asset-decode pool and animation clock; the GPU-facing scene/paint
-        // path itself is exercised here with the same Vello primitives the
-        // native host uses (background + accent bar).
+        // A baseline Vello scene recorded against the acquired WebGPU device.
+        // This keeps the raw GPU-facing primitive path exercised independently
+        // of widget paint (background + accent bar), just like the native
+        // host's render-failure frame.
         use vello::kurbo::{Affine, Rect};
         use vello::peniko::{Color, Fill};
         let (width, height) = (f64::from(canvas.width()), f64::from(canvas.height()));
@@ -195,7 +256,7 @@ impl WebHost {
         let _ = device;
         let _ = scene;
         Ok(format!(
-            "adapter={} backend={:?} surface={}x{}",
+            "adapter={} backend={:?} surface={}x{} {paint}",
             info.name,
             info.backend,
             canvas.width(),
