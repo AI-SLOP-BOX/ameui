@@ -3,6 +3,11 @@
 // REQ-443 pure rectangular gradient alpha-mask profile (edges/fade -> per-pixel
 // alpha). The renderer adapter lives in widgets/render/mask_apply.rs.
 pub mod alpha_mask;
+// REQ-538 unified animation foundation: one duration/easing config shared by
+// hover/press/select/focus, reduced-motion policy that jumps to target while
+// keeping state distinguishable, and velocity-preserving retarget continuity.
+// Pure core + pins today; event/paint/DSL wiring pending.
+pub mod anim_foundation;
 // REQ-438 pure numeric-roll + per-character stagger timing slices. Renderer,
 // font-feature and DSL wiring is still pending; tests consume the schedules.
 pub mod animated_text;
@@ -49,6 +54,11 @@ pub(crate) mod drag_machine;
 pub mod drag_release_spring;
 pub mod event;
 pub(crate) mod exit_retention_machine;
+// REQ-541 pure fill-available/flex sizing: parent-leftover distribution with
+// min/max bounds and priority, plus a fixed-header + scroll boundary model.
+// Taffy / View / `.ame` DSL wiring is still pending; only the pure API and its
+// resize / DPI pins are consumed today.
+pub mod fill_available;
 // REQ-360 pure fluid-text-reflow slice: stable (run, index, text) cluster
 // identity + key-based old->new matching + interpolated paint positions. The
 // paint pass / layout-clock wiring is pending; only the pure API and its pins
@@ -60,6 +70,11 @@ pub mod form;
 // Runtime submit-guard API lives in `lang::ame_runtime::form_guard`; `.ame`
 // source-level `validate:` declarations are still pending (see module docs).
 pub mod form_validation;
+// REQ-539 theme-aware frosted-glass Surface: one unified config folds blur +
+// translucent fill + radius + border + highlight into a single surface spec,
+// with a readable opaque fallback on paths without blur/translucency. Pure
+// slice; Vello paint / `View` variant / `.ame` DSL wiring is still pending.
+pub mod frosted_panel;
 // REQ-435 pure interactive gesture scrubbing: 1:1 drag-distance -> progress map
 // + threshold/velocity release decision (`ScrubState`). Widget/event/spring
 // wiring is pending; the pure mapping and decision are consumed by the pins.
@@ -85,10 +100,19 @@ pub mod image;
 // are consumed here today.
 pub mod ime_bridge;
 pub(crate) mod ime_composition_machine;
+// REQ-550 pure input-consistency slice: captured drag begin/update/commit/cancel
+// (Escape / outside-window cancel), typed cross-window D&D payloads, modifier
+// fine-tune policy and one-undo-per-drag snapshots that preserve selection and
+// scroll. No winit event/paint/ghost wiring here; hosts feed OS callbacks in.
+pub mod input_consistency;
 pub(crate) mod interaction_fsm;
 pub mod lang;
 pub mod layout;
 pub mod lazy_list;
+// REQ-543 pure generic level meter: multi-channel state (level/peak/hold/
+// overload), scale ticks, orientation and a layout-invariant `geometry()` so a
+// value update is paint-only. No Vello paint, `View` variant or `.ame` DSL.
+pub mod level_meter;
 // REQ-439 opt-in lightweight vector-animation core: minimal Lottie JSON parse
 // + linear keyframe interpolation for position/opacity/scale/colour, with frame
 // clamping. No Vello paint, `View` variant or `.ame` DSL wiring yet.
@@ -108,7 +132,11 @@ pub mod metaball;
 pub mod motion;
 pub mod navigation;
 pub mod net_image;
+// REQ-544 pure shared numeric value model (linear/log/curve scales, units,
+// precision, format/parse, fine-tune/reset). Widget/DSL wiring is pending;
+// only the pure API and its pins are consumed today.
 pub mod notification;
+pub mod numeric_control;
 // REQ-504 pure outbound native file drag: file-path -> `text/uri-list` drag
 // plan builder + host-facing backend trait with a recording mock. No OS calls.
 #[path = "core/oklch.rs"]
@@ -141,6 +169,11 @@ pub mod platform;
 pub mod popover_morph;
 // REQ-502: shared async handshake for file pickers + clipboard on desktop/wasm.
 pub mod platform_io;
+// REQ-540 pure generic popover core: viewport edge flip/clamp placement
+// (`place_popover`), dismissal reasons and a focus-restore `PopoverSession`.
+// Real View/event/paint wiring and the open/close animation are pending; the
+// pure API and its pins are consumed today.
+pub mod popover;
 pub(crate) mod press_machine;
 // REQ-507 renderer host API: inactive notification drops offscreen buffers.
 pub mod render_memory;
@@ -149,6 +182,10 @@ pub mod render_memory;
 // and rebuilds an equivalent scene on show. No real winit/wgpu wiring yet.
 pub mod resident_lifecycle;
 pub mod rich_text_html;
+// REQ-549 pure direction-adaptive layout: logical->physical edge resolution,
+// arrow-key delta mirroring and direction-neutral icon pinning. Container,
+// event-dispatch, scroll and paint wiring is pending; tests consume the pure API.
+pub mod rtl_layout;
 pub mod search;
 // REQ-428 pure scroll-driven animation slice: normalized ScrollView offset
 // progress (ScrollProgress) + eased/clamped derived value (DrivenValue).
