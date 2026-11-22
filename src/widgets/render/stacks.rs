@@ -377,19 +377,33 @@ impl WidgetRenderer {
                     let feedback_alpha = if focused_within { 1.0 } else { hover_alpha };
                     // Surface overrides only the base paint; Card and Surface share layout and hover behavior.
                     let inset: f32 = if border_enabled { 1.0 } else { 0.0 };
-                    let border_shape = RoundedRect::new(
+                    // REQ-441: a smoothing factor of 0 reproduces the circular
+                    // corner exactly (same kappa cubic vello uses for a
+                    // RoundedRect); larger values interpolate the corner toward
+                    // a G2-continuous superellipse-like shape. The generated
+                    // BezPath feeds every fill/stroke of this surface so the
+                    // border, fill, hover glow and focus ring stay aligned.
+                    let corner_smoothing: f32 = match &node.kind {
+                        ViewKind::CardStyled {
+                            corner_smoothing, ..
+                        } => corner_smoothing.unwrap_or(0.0),
+                        _ => 0.0,
+                    };
+                    let border_shape = super::squircle::smooth_rounded_rect_path(
                         f64::from(x),
                         f64::from(y),
                         f64::from(x + bounds.size.width),
                         f64::from(y + bounds.size.height),
                         radius + 1.0,
+                        corner_smoothing,
                     );
-                    let card = RoundedRect::new(
+                    let card = super::squircle::smooth_rounded_rect_path(
                         f64::from(x + inset),
                         f64::from(y + inset),
                         f64::from(x + bounds.size.width - inset),
                         f64::from(y + bounds.size.height - inset),
                         (radius - f64::from(inset)).max(0.0),
+                        corner_smoothing,
                     );
                     if border_enabled {
                         scene.fill(

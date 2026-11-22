@@ -404,6 +404,10 @@ pub enum View {
         border_color: Option<String>,
         radius: Option<f32>,
         border: Option<bool>,
+        /// REQ-441: continuous-corner smoothing factor in `0.0..=1.0`.
+        /// `0.0` is the ordinary circular arc, larger values interpolate the
+        /// corner toward a G2-continuous superellipse-like shape.
+        corner_smoothing: Option<f32>,
     },
     Spacer,
     ScrollView {

@@ -73,6 +73,7 @@ impl View {
             border_color: None,
             radius: None,
             border: None,
+            corner_smoothing: None,
         }
     }
 
@@ -98,6 +99,7 @@ impl View {
             border_color: None,
             radius: None,
             border: None,
+            corner_smoothing: None,
         }
     }
 
@@ -134,6 +136,7 @@ impl View {
             border_color: None,
             radius: None,
             border: None,
+            corner_smoothing: None,
         }
     }
 
@@ -179,7 +182,50 @@ impl View {
             border_color,
             radius,
             border,
+            corner_smoothing: None,
         }
+    }
+
+    /// REQ-441: a Surface with an explicit continuous-corner smoothing factor.
+    /// `smoothing = 0.0` paints the ordinary circular corner; `0.6` (the pinned
+    /// completion case) fills the corner into a superellipse-like G2 shape.
+    /// Values outside `0.0..=1.0` are rejected by view validation.
+    pub fn surface_smoothed(
+        children: impl IntoIterator<Item = View>,
+        background_color: Option<String>,
+        border_color: Option<String>,
+        radius: Option<f32>,
+        smoothing: f32,
+    ) -> Self {
+        let mut view = Self::surface_styled(children, background_color, border_color, radius, None);
+        if let Self::CardStyled {
+            corner_smoothing, ..
+        } = &mut view
+        {
+            *corner_smoothing = Some(smoothing);
+        }
+        view
+    }
+
+    /// REQ-441: an interactive Card with a continuous-corner smoothing factor.
+    /// Keeps the `card_styled` hover contract while selecting the REQ-441
+    /// corner path. `radius` is the ordinary circular corner radius.
+    pub fn card_smoothed(
+        children: impl IntoIterator<Item = View>,
+        radius: Option<f32>,
+        smoothing: f32,
+    ) -> Self {
+        let mut view = Self::card_styled(children, None, None, None, None);
+        if let Self::CardStyled {
+            radius: card_radius,
+            corner_smoothing,
+            ..
+        } = &mut view
+        {
+            *card_radius = radius;
+            *corner_smoothing = Some(smoothing);
+        }
+        view
     }
 
     /// Reserves a layout-backed custom drawing surface for the host app.

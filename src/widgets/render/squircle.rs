@@ -1,6 +1,6 @@
-// Pure-math helpers for REQ-441 (smooth corners / squircle).
+// Pure-math helpers and path generation for REQ-441 (smooth corners / squircle).
 //
-// This is the math slice only. It exposes two total, side-effect-free helpers:
+// The math slice exposes two total, side-effect-free helpers:
 //   * `smooth_corner_radius` — turn a `0.0..=1.0` corner-smoothing factor into
 //     the effective corner radius (1.0x at 0.0, ~1.3x at 1.0), matching the
 //     "squircle corner radius" approximation used by Apple-style continuous
@@ -10,11 +10,128 @@
 //     squircle boundary (`exponent = 4` is the canonical squircle; `2` is a
 //     circle). Negative inside, positive outside.
 //
-// Wiring these into a real view tree / GPU paint path (Card, Surface,
-// `.clip_shape`, a `corner_smoothing` property) is still pending. Until a
-// production consumer lands, the helpers are exercised only by the unit tests
-// in this module, so silence `dead_code` for non-test builds.
-#![allow(dead_code)] // GPU/paint wiring pending; only tests consume this today
+// `smooth_rounded_rect_path` turns a smoothing factor into an actual kurbo
+// `BezPath`: four cubic Beziers, one per corner. A cubic quarter-corner with
+// handle offset `k` has endpoint curvature `2(1-k)/(3 k^2 r)`, so `k = 0.5523`
+// is the circular arc (curvature `1/r`, a visible kink against a straight
+// edge) and `k -> 1` has zero endpoint curvature — G2 continuous with the
+// straight sides, the superellipse-like "continuous corner" look. Interpolating
+// `k` by `corner_smoothing` gives a deterministic, strictly monotone shape
+// change that the pixel pin can observe.
+//
+// The DSL (`.clip_shape` / `corner_smoothing:` in `.ame`) is not lowered yet;
+// the Rust `View::surface_smoothed` / `View::card_smoothed` constructors are the
+// supported entry points today. See the REQ-441 report for the residual.
+
+// The two legacy scalar helpers are retained as the public math reference for
+// the request; only the path generator is consumed by the paint path so far.
+#![allow(dead_code)]
+
+use vello::kurbo::{BezPath, PathEl, Point};
+
+/// Handle offset for a circular quarter-bezier (`sqrt(2) - 1` scaled so the
+/// cubic's midpoint lands on the circle at 45 degrees).
+const CIRCULAR_CORNER_K: f64 = 0.5522847498307936;
+
+/// Cubic handle offset for one corner quadrant at a given smoothing factor.
+///
+/// `0.0` returns the circular-arc offset; `1.0` returns `1.0`, the limit where
+/// the corner joins its straight edges with zero curvature (G2 continuous).
+/// NaN collapses to `0.0`, out-of-range inputs clamp to `0.0..=1.0`.
+pub(crate) fn corner_offset(smoothing: f32) -> f64 {
+    let smoothing = if smoothing.is_nan() {
+        0.0
+    } else {
+        smoothing.clamp(0.0, 1.0)
+    } as f64;
+    CIRCULAR_CORNER_K + (1.0 - CIRCULAR_CORNER_K) * smoothing
+}
+
+/// Endpoint curvature of the corner cubic: `2(1-k)/(3 k^2 r)`.
+///
+/// This is the curvature where the corner meets a straight edge; it tends to
+/// zero as smoothing approaches `1.0`, which is precisely the G2 property a
+/// circular corner lacks (its curvature jumps from `1/r` to `0`).
+pub(crate) fn corner_endpoint_curvature(radius: f64, smoothing: f32) -> f64 {
+    let k = corner_offset(smoothing);
+    if radius <= 0.0 || k <= 0.0 {
+        return 0.0;
+    }
+    2.0 * (1.0 - k) / (3.0 * k * k * radius)
+}
+
+/// Closed `BezPath` for a rectangle with four smooth corners.
+///
+/// The rectangle is normalized (swapped if necessary) and the radius clamped
+/// to half the shorter side. Each corner is one cubic Bezier: `smoothing = 0`
+/// reproduces the circular rounded rect, larger values progressively fill the
+/// corner and flatten its curvature toward G2 continuity. The path is always a
+/// `BezPath`, so callers do not need to branch on the smoothing factor when
+/// filling or stroking.
+pub(crate) fn smooth_rounded_rect_path(
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    radius: f64,
+    smoothing: f32,
+) -> BezPath {
+    let (x0, x1) = if x0 <= x1 { (x0, x1) } else { (x1, x0) };
+    let (y0, y1) = if y0 <= y1 { (y0, y1) } else { (y1, y0) };
+    let finite = [x0, y0, x1, y1, radius].iter().all(|value| value.is_finite());
+    let mut path = BezPath::new();
+    if !finite {
+        path.move_to(Point::new(x0.max(0.0), y0.max(0.0)));
+        path.line_to(Point::new(x1.max(0.0), y0.max(0.0)));
+        path.line_to(Point::new(x1.max(0.0), y1.max(0.0)));
+        path.line_to(Point::new(x0.max(0.0), y1.max(0.0)));
+        path.close_path();
+        return path;
+    }
+    let max_radius = ((x1 - x0).min(y1 - y0) * 0.5).max(0.0);
+    let r = radius.clamp(0.0, max_radius);
+    if r <= 0.0 {
+        path.move_to(Point::new(x0, y0));
+        path.line_to(Point::new(x1, y0));
+        path.line_to(Point::new(x1, y1));
+        path.line_to(Point::new(x0, y1));
+        path.close_path();
+        return path;
+    }
+    let k = corner_offset(smoothing);
+    let handle = k * r;
+    path.move_to(Point::new(x0 + r, y0));
+    path.line_to(Point::new(x1 - r, y0));
+    // Top-right: (x1-r, y0) -> (x1, y0+r), centre (x1-r, y0+r).
+    path.push(PathEl::CurveTo(
+        Point::new(x1 - r + handle, y0),
+        Point::new(x1, y0 + r - handle),
+        Point::new(x1, y0 + r),
+    ));
+    path.line_to(Point::new(x1, y1 - r));
+    // Bottom-right: (x1, y1-r) -> (x1-r, y1), centre (x1-r, y1-r).
+    path.push(PathEl::CurveTo(
+        Point::new(x1, y1 - r + handle),
+        Point::new(x1 - r + handle, y1),
+        Point::new(x1 - r, y1),
+    ));
+    path.line_to(Point::new(x0 + r, y1));
+    // Bottom-left: (x0+r, y1) -> (x0, y1-r), centre (x0+r, y1-r).
+    path.push(PathEl::CurveTo(
+        Point::new(x0 + r - handle, y1),
+        Point::new(x0, y1 - r + handle),
+        Point::new(x0, y1 - r),
+    ));
+    path.line_to(Point::new(x0, y0 + r));
+    // Top-left: (x0, y0+r) -> (x0+r, y0), centre (x0+r, y0+r).
+    path.push(PathEl::CurveTo(
+        Point::new(x0, y0 + r - handle),
+        Point::new(x0 + r - handle, y0),
+        Point::new(x0 + r, y0),
+    ));
+    path.close_path();
+    path
+}
 
 /// Effective corner radius for a continuous ("squircle") corner.
 ///
@@ -169,5 +286,57 @@ mod tests {
         assert_eq!(squircle_distance(0.0, 0.0, f32::NAN, 4.0), 0.0);
         let extreme = squircle_distance(2.0, 2.0, 1.0, 1.0e6);
         assert!(extreme.is_finite(), "field must stay finite: {extreme}");
+    }
+
+    /// PIN (REQ-441, geometry): the path's corner cubic must change with the
+    /// smoothing factor and lose its endpoint curvature (G2). If the smoothing
+    /// path is neutered — e.g. the handle offset is hard-coded to the circular
+    /// constant — the midpoint and curvature assertions collapse. This is the
+    /// GPU-independent half of the REQ-441 pin; the pixel half lives in
+    /// `tests/measurement/req441_smooth_corners.rs`.
+    #[test]
+    fn smooth_rounded_rect_path_corner_is_discriminating() {
+        let path = smooth_rounded_rect_path(0.0, 0.0, 100.0, 80.0, 30.0, 0.0);
+        let cubics = path
+            .elements()
+            .iter()
+            .filter_map(|element| match element {
+                PathEl::CurveTo(a, b, c) => Some((*a, *b, *c)),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(cubics.len(), 4, "one cubic per corner");
+
+        // Cubic midpoint x of the top-right corner (start = (70, 0)).
+        let midpoint_x = |smoothing: f32| {
+            let path = smooth_rounded_rect_path(0.0, 0.0, 100.0, 80.0, 30.0, smoothing);
+            let PathEl::CurveTo(a, b, c) = path.elements()[2] else {
+                panic!("expected a corner cubic")
+            };
+            let p0 = Point::new(70.0, 0.0);
+            (p0.x + 3.0 * a.x + 3.0 * b.x + c.x) / 8.0
+        };
+        let circular = midpoint_x(0.0);
+        let smoothed = midpoint_x(0.6);
+        assert!(
+            smoothed - circular > 2.5,
+            "corner_smoothing 0.6 must push the corner outward: circular={circular} smoothed={smoothed}"
+        );
+        // Monotone across the full range, clamped outside it.
+        assert!(corner_offset(1.0) > corner_offset(0.6));
+        assert_eq!(corner_offset(-1.0), corner_offset(0.0));
+        assert_eq!(corner_offset(2.0), corner_offset(1.0));
+        assert_eq!(corner_offset(f32::NAN), corner_offset(0.0));
+
+        // Circular corners have curvature 1/r at the straight-edge join;
+        // full smoothing flattens it to (nearly) zero.
+        assert!((corner_endpoint_curvature(30.0, 0.0) - 1.0 / 30.0).abs() <= 1e-3);
+        // At 0.6 the curvature is already below a fifth of the circular value.
+        assert!(corner_endpoint_curvature(30.0, 0.6) < 0.2 / 30.0);
+        assert!(corner_endpoint_curvature(30.0, 1.0) < 1e-9);
+
+        // Without smoothing the path is still a well-formed closed rounded rect.
+        assert!(matches!(path.elements().first(), Some(PathEl::MoveTo(_))));
+        assert!(matches!(path.elements().last(), Some(PathEl::ClosePath)));
     }
 }

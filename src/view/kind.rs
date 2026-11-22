@@ -396,6 +396,9 @@ pub enum ViewKind {
         radius: Option<f32>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         border: Option<bool>,
+        /// REQ-441: continuous-corner smoothing factor in `0.0..=1.0`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        corner_smoothing: Option<f32>,
     },
     Spacer,
     ScrollView {

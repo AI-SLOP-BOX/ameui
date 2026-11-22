@@ -46,6 +46,15 @@ pub(super) fn validate_kind_details(node: &ViewNode) -> Result<(), String> {
         {
             return Err("Card hover elevation must be between 0 and 64".to_owned());
         }
+        // REQ-441: smoothing is a fraction; reject NaN/inf/out-of-range so the
+        // paint path can rely on the clamped value being meaningful.
+        ViewKind::CardStyled {
+            corner_smoothing, ..
+        } if corner_smoothing
+            .is_some_and(|value| !value.is_finite() || !(0.0..=1.0).contains(&value)) =>
+        {
+            return Err("Card corner smoothing must be between 0 and 1".to_owned());
+        }
         ViewKind::Button {
             sort_field_binding,
             sort_descending_binding,

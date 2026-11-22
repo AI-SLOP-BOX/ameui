@@ -509,6 +509,10 @@ pub(crate) fn lower_containers_effects(
             border_color: border_color.clone(),
             radius: *radius,
             border: *border,
+            // REQ-441 residual: no `.ame` modifier lowers this yet; the Rust
+            // `View::surface_smoothed` / `card_smoothed` constructors are the
+            // supported entry point until the DSL option is added.
+            corner_smoothing: None,
         },
         Widget::Overlay {
             children,
@@ -754,6 +758,7 @@ pub(crate) fn lower_containers_effects(
                     border_color: None,
                     radius: None,
                     border: None,
+                    corner_smoothing: None,
                 }
             }
             _ => return Ok(None),

@@ -557,6 +557,7 @@ pub(crate) fn build_node_tail(
             border_color,
             radius,
             border,
+            corner_smoothing,
         } => (
             ViewKind::CardStyled {
                 padding,
@@ -572,6 +573,7 @@ pub(crate) fn build_node_tail(
                 border_color,
                 radius,
                 border,
+                corner_smoothing,
             },
             children
                 .into_iter()
