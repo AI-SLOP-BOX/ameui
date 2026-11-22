@@ -1,7 +1,7 @@
 // Vello adapter for REQ-449. The deterministic parameter math lives in
 // `inner_shadow.rs`; this module only turns bands/layers into scene operations.
-use super::*;
 use super::inner_shadow::{inner_shadow_bands, soft_shadow_layers};
+use super::*;
 use crate::view::{InnerShadowSpec, SoftShadowSpec};
 
 /// Number of concentric inset strokes used to synthesize the soft falloff.

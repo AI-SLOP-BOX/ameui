@@ -79,7 +79,11 @@ pub struct InnerShadowSpec {
 
 impl InnerShadowSpec {
     pub fn new(color: impl Into<String>, blur: f32, offset: [f32; 2]) -> Self {
-        Self { color: color.into(), blur, offset }
+        Self {
+            color: color.into(),
+            blur,
+            offset,
+        }
     }
 }
 
@@ -107,7 +111,13 @@ impl SoftShadowSpec {
         ambient_blur: f32,
         ambient_alpha: u8,
     ) -> Self {
-        Self { key_offset, key_blur, key_alpha, ambient_blur, ambient_alpha }
+        Self {
+            key_offset,
+            key_blur,
+            key_alpha,
+            ambient_blur,
+            ambient_alpha,
+        }
     }
 }
 
@@ -118,16 +128,6 @@ pub struct ShadowEffects {
     pub inner: Option<InnerShadowSpec>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub soft: Option<SoftShadowSpec>,
-}
-
-impl ShadowEffects {
-    /// Convenience constructor for the inner-shadow-only case.
-    pub fn inner(color: impl Into<String>, blur: f32, offset: [f32; 2]) -> Self {
-        Self {
-            inner: Some(InnerShadowSpec::new(color, blur, offset)),
-            soft: None,
-        }
-    }
 }
 
 /// A small declarative view description that can be converted into a shared tree.

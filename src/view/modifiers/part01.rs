@@ -119,7 +119,10 @@ impl View {
 
     /// REQ-449: paint an inset shadow just inside this surface's border.
     pub fn inner_shadow(self, color: impl Into<String>, blur: f32, offset: [f32; 2]) -> Self {
-        self.with_shadow_effects(ShadowEffects::inner(color, blur, offset))
+        self.with_shadow_effects(ShadowEffects {
+            inner: Some(InnerShadowSpec::new(color, blur, offset)),
+            soft: None,
+        })
     }
 
     /// REQ-449: paint a two-layer (Key Light + Ambient Light) soft shadow.

@@ -320,7 +320,7 @@ mod tests {
     fn primary_binding_change_repaints_rasterized_svg_fill() {
         let source = r##"
 app DuotonePin {
-  window { title: "Duotone" size: 32, 32 }
+  window { title: "Duotone" size: 32, 32 min_size: 32, 32 }
   bind tint: String = "#ff0000";
   view { Svg("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'><rect width='1' height='1' fill='currentColor'/></svg>", 4, 4, primary: tint) }
 }

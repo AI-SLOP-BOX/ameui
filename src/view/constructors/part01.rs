@@ -242,7 +242,10 @@ impl View {
     ) -> Self {
         let mut view = Self::surface(children, None, None);
         if let Self::CardStyled { shadows, .. } = &mut view {
-            *shadows = Some(ShadowEffects::inner(color, blur, offset));
+            *shadows = Some(ShadowEffects {
+                inner: Some(InnerShadowSpec::new(color, blur, offset)),
+                soft: None,
+            });
         }
         view
     }

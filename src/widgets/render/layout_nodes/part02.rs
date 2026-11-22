@@ -480,15 +480,23 @@ impl WidgetRenderer {
                         }
                     )
                 {
-                    let metrics: Vec<(f32, f32)> = filtered_node_children
+                    // REQ-442: use the *measured* Taffy layout heights, not the
+                    // modelled line height. Taffy's text measure function can
+                    // produce a different box height, which otherwise leaves
+                    // the smaller run's glyph baseline short of the largest.
+                    let metrics: Vec<(f32, f32, f32)> = filtered_node_children
                         .iter()
-                        .map(|child| {
-                            crate::widgets::baseline::text_layout_metrics(&child.kind)
-                                .unwrap_or((0.0, 0.0))
+                        .zip(children.iter())
+                        .map(|(child, id)| -> Result<(f32, f32, f32), String> {
+                            let (font_size, line_height) =
+                                crate::widgets::baseline::text_layout_metrics(&child.kind)
+                                    .unwrap_or((0.0, 0.0));
+                            let layout_height = layout.layout(*id)?.size.height;
+                            Ok((font_size, line_height, layout_height))
                         })
-                        .collect();
+                        .collect::<Result<Vec<_>, String>>()?;
                     let offsets =
-                        crate::widgets::baseline::baseline_paint_offsets(&metrics);
+                        crate::widgets::baseline::baseline_paint_offsets_with_heights(&metrics);
                     for (child, offset) in filtered_node_children.iter().zip(offsets) {
                         if offset != 0.0 {
                             self.baseline_offsets.insert(child.id, offset);

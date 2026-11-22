@@ -271,7 +271,10 @@ mod tests {
         let bands = inner_shadow_bands(12.0, [0.0, 0.0], 8);
         assert_eq!(bands.len(), 8);
         let total_width: f32 = bands.iter().map(|band| band.width).sum();
-        assert!((total_width - 12.0).abs() < EPS, "total width = {total_width}");
+        assert!(
+            (total_width - 12.0).abs() < EPS,
+            "total width = {total_width}"
+        );
         let mut previous = f32::INFINITY;
         for band in &bands {
             assert!(band.alpha < previous, "alpha must fade: {band:?}");
@@ -286,7 +289,10 @@ mod tests {
             previous = band.alpha;
         }
         assert!(bands[0].alpha > 0.8, "edge band must be strong");
-        assert!(bands.last().unwrap().alpha < 0.2, "inner band must be faint");
+        assert!(
+            bands.last().unwrap().alpha < 0.2,
+            "inner band must be faint"
+        );
     }
 
     /// PIN (REQ-449): each band inherits the offset asymmetry of the inset
@@ -296,9 +302,18 @@ mod tests {
         let symmetric = inner_shadow_bands(12.0, [0.0, 0.0], 4);
         let shifted = inner_shadow_bands(12.0, [4.0, 6.0], 4);
         for (plain, moved) in symmetric.iter().zip(shifted.iter()) {
-            assert!(moved.left > plain.left && moved.top > plain.top, "{moved:?}");
-            assert!(moved.right < plain.right && moved.bottom < plain.bottom, "{moved:?}");
-            assert!(moved.left > moved.right && moved.top > moved.bottom, "{moved:?}");
+            assert!(
+                moved.left > plain.left && moved.top > plain.top,
+                "{moved:?}"
+            );
+            assert!(
+                moved.right < plain.right && moved.bottom < plain.bottom,
+                "{moved:?}"
+            );
+            assert!(
+                moved.left > moved.right && moved.top > moved.bottom,
+                "{moved:?}"
+            );
         }
         // Identical inputs must produce identical schedules.
         assert_eq!(
@@ -320,11 +335,17 @@ mod tests {
         assert_eq!(hard.len(), 1);
         assert_eq!(hard[0].alpha, 1.0);
         assert_eq!(hard[0].width, 1.0);
-        assert_eq!([hard[0].left, hard[0].top, hard[0].right, hard[0].bottom], [0.0; 4]);
+        assert_eq!(
+            [hard[0].left, hard[0].top, hard[0].right, hard[0].bottom],
+            [0.0; 4]
+        );
 
         let [key, ambient] = soft_shadow_layers([3.0, 6.0], 8.0, 72, 18.0, 24);
         assert_eq!((key.dx, key.dy, key.blur, key.alpha), (3.0, 6.0, 8.0, 72));
-        assert_eq!((ambient.dx, ambient.dy, ambient.blur, ambient.alpha), (0.0, 0.0, 18.0, 24));
+        assert_eq!(
+            (ambient.dx, ambient.dy, ambient.blur, ambient.alpha),
+            (0.0, 0.0, 18.0, 24)
+        );
         assert!(ambient.blur > key.blur && ambient.alpha < key.alpha);
         let [nan_key, nan_ambient] =
             soft_shadow_layers([f32::NAN, f32::INFINITY], f32::NAN, 60, f32::NAN, 20);

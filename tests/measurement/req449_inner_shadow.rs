@@ -41,9 +41,10 @@ fn find_card(node: &ViewNode) -> Option<ViewId> {
 
 fn lowered_inner(node: &ViewNode) -> Option<(String, f32, [f32; 2])> {
     if let ViewKind::CardStyled { shadows, .. } = &node.kind {
-        return shadows.as_ref().and_then(|effects| effects.inner.as_ref()).map(|spec| {
-            (spec.color.clone(), spec.blur, spec.offset)
-        });
+        return shadows
+            .as_ref()
+            .and_then(|effects| effects.inner.as_ref())
+            .map(|spec| (spec.color.clone(), spec.blur, spec.offset));
     }
     node.children.iter().find_map(lowered_inner)
 }
@@ -116,7 +117,9 @@ fn req449_inner_shadow_changes_inside_border_luminance_gradient() {
     );
 
     let base = plain.capture_snapshot().expect("baseline frame renders");
-    let with_shadow = shadowed.capture_snapshot().expect("inner-shadow frame renders");
+    let with_shadow = shadowed
+        .capture_snapshot()
+        .expect("inner-shadow frame renders");
 
     // The option actually repaints the surface, not just the tree metadata.
     let diff = compare_snapshots(&base, &with_shadow, 8).expect("snapshot statistics");
@@ -167,14 +170,8 @@ fn req449_inner_shadow_changes_inside_border_luminance_gradient() {
     );
 
     // The change is confined to the border band; the flat interior is intact.
-    let interior_changed = changed_in_box(
-        &base,
-        &with_shadow,
-        left + 24,
-        top + height / 2 - 8,
-        48,
-        16,
-    );
+    let interior_changed =
+        changed_in_box(&base, &with_shadow, left + 24, top + height / 2 - 8, 48, 16);
     assert_eq!(
         interior_changed, 0,
         "inner shadow must not repaint the card interior"
@@ -210,9 +207,7 @@ fn req449_soft_shadow_option_survives_lowering() {
     let spec = {
         fn visit(node: &ViewNode) -> Option<SoftShadowSpec> {
             if let ViewKind::CardStyled { shadows, .. } = &node.kind {
-                return shadows
-                    .as_ref()
-                    .and_then(|effects| effects.soft.clone());
+                return shadows.as_ref().and_then(|effects| effects.soft.clone());
             }
             node.children.iter().find_map(visit)
         }

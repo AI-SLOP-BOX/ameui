@@ -82,13 +82,16 @@ impl WidgetRenderer {
                 .find_map(|span| span.letter_spacing)
                 .map(f32::from);
             let font_family = spans.iter().find_map(|span| span.font_family.as_deref());
+            let font_size = markdown_font_size(spans, &self.theme);
             let (width, height) = self.measure_text_spaced(
                 &text,
-                markdown_font_size(spans, &self.theme),
+                font_size,
                 spacing.unwrap_or(0.0),
                 font_family,
                 Some(self.text_wrap_width),
             );
+            // REQ-442: keep tabular-digit runs normalized across re-measures.
+            let width = self.tabular_display_width(spans, &text, font_size, width);
             let layout_node = *self
                 .layout_nodes
                 .get(&node.id)
@@ -207,13 +210,15 @@ impl WidgetRenderer {
                 )
                 .0;
             if available_width + 0.5 < intrinsic_width {
+                let font_size = markdown_font_size(spans, &self.theme);
                 let (width, height) = self.measure_text_spaced(
                     &text,
-                    markdown_font_size(spans, &self.theme),
+                    font_size,
                     spacing.unwrap_or(0.0),
                     font_family,
                     Some(available_width),
                 );
+                let width = self.tabular_display_width(spans, &text, font_size, width);
                 layout.upsert(
                     Some(layout_node),
                     FlexStyle {

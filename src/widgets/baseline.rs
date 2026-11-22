@@ -171,6 +171,33 @@ pub(crate) fn baseline_paint_offsets(items: &[(f32, f32)]) -> Vec<f32> {
     distances.iter().map(|&distance| distance - max).collect()
 }
 
+/// Paint-time offsets computed from the *actual* Taffy layout heights.
+///
+/// `items` is `(font_size, line_height, layout_height)`. Taffy bottom-aligns
+/// row leaves, so a child painted at `row_top + (row_height - layout_height)`
+/// has its glyph baseline at `row_top + row_height - layout_height + baseline`.
+/// Aligning those baselines means cancelling `baseline - layout_height`, which
+/// is what this helper does. Using the measured layout height (rather than the
+/// modelled line height) keeps the correction correct for text measure
+/// functions whose line box differs from `font_size * line_height_factor`.
+pub(crate) fn baseline_paint_offsets_with_heights(items: &[(f32, f32, f32)]) -> Vec<f32> {
+    let adjustments: Vec<f32> = items
+        .iter()
+        .map(|&(font_size, line_height, layout_height)| {
+            if !font_size.is_finite()
+                || font_size <= 0.0
+                || !line_height.is_finite()
+                || !layout_height.is_finite()
+            {
+                return 0.0;
+            }
+            text_baseline_y(0.0, font_size, line_height / font_size) - layout_height
+        })
+        .collect();
+    let max = adjustments.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    adjustments.iter().map(|&value| (max - value).max(0.0)).collect()
+}
+
 /// Fixed advance width of `digits` tabular digits.
 ///
 /// Tabular numerals give every digit the same advance, so a column of numbers
