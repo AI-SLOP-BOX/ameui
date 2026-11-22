@@ -97,7 +97,9 @@ The Raycast-style native launcher is `cargo run --example launcher`: an 820×640
 dark, keyboard-first command palette with fuzzy search over the **real installed
 apps**, frecency ranking, inline calculator/conversions, clipboard history,
 category prefixes (`file:` / `action:` / `app:` / `clipboard:`), a right-hand Quick
-Look pane, a macOS OS-global Option+Space hotkey, and safe-by-default action
+Look pane, a macOS OS-global Option+Space hotkey, Spotlight-style centered
+placement, real macOS app icons (rows fall back to glyphs on other platforms),
+a spring-animated selection pill, and safe-by-default action
 execution (real execution only with `AME_LAUNCHER_LIVE=1`). It wires the
 `launcher_model` / `launcher_input` / `launcher_theme` / `launcher_preview` /
 `launcher_recents` / `launcher_actions` / `launcher_filesystem` /

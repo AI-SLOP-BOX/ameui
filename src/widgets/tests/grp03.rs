@@ -400,6 +400,70 @@ fn completing_one_asset_reuses_other_asset_leaf_scenes() {
 }
 
 #[test]
+fn many_asset_leaves_all_decode_under_four_job_cap() {
+    let svg = br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle cx="10" cy="10" r="9" fill="#31786f"/></svg>"##;
+    let image_data = AssetData::new(AssetMime::Svg, Arc::<[u8]>::from(&svg[..])).unwrap();
+    let mut assets = AssetStore::default();
+    let mut leaves = Vec::new();
+    for index in 0..10 {
+        let name = format!("icon-{index}");
+        assets.insert(AssetKey::new(&name, 1).unwrap(), Ok(image_data.clone()));
+        leaves.push(crate::view::AssetImageWithFit(
+            &name,
+            1,
+            32,
+            32,
+            crate::view::ImageFit::Contain,
+        ));
+    }
+    let tree = View::VStack(leaves).build().unwrap().tree;
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    let viewport = Viewport {
+        width: 400,
+        height: 600,
+    };
+    let mut scene = Scene::new();
+    renderer
+        .draw_with_assets(
+            &mut scene,
+            &tree,
+            viewport,
+            &mut states,
+            &Theme::light(),
+            1.0,
+            false,
+            &assets,
+            &context,
+        )
+        .unwrap();
+    let deadline = Instant::now() + std::time::Duration::from_secs(5);
+    while renderer.asset_images.len() < 10 && Instant::now() < deadline {
+        scene = Scene::new();
+        renderer
+            .draw_with_assets(
+                &mut scene,
+                &tree,
+                viewport,
+                &mut states,
+                &Theme::light(),
+                1.0,
+                true,
+                &assets,
+                &context,
+            )
+            .unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert_eq!(
+        renderer.asset_images.len(),
+        10,
+        "all visible assets must eventually decode and cache"
+    );
+}
+
+#[test]
 fn custom_font_family_updates_text_attributes_and_clears_cache() {
     let mut renderer = WidgetRenderer::new();
     assert_eq!(renderer.font_family, None);

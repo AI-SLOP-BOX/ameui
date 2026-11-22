@@ -18,6 +18,74 @@ impl WidgetRenderer {
         self.asset_only_invalidation = true;
     }
 
+    /// Clear retained node scenes for asset leaves that are still painted as
+    /// placeholders. `AssetImage` leaves are otherwise replayed from the node
+    /// scene cache, so once the four-job decode pool fills up the skipped
+    /// leaves never re-enter `paint_image_or_svg` to request their own job —
+    /// even after earlier jobs drain and free a slot. Returns whether any
+    /// scene was invalidated.
+    pub(super) fn invalidate_pending_asset_scene_caches(
+        &mut self,
+        tree: &ViewTree,
+        scale_factor: f32,
+    ) -> bool {
+        fn walk(
+            node: &ViewNode,
+            ancestors: &mut Vec<crate::view::NodePath>,
+            scale: f32,
+            renderer: &WidgetRenderer,
+            dirty: &mut HashSet<crate::view::NodePath>,
+        ) {
+            ancestors.push(node.identity.clone());
+            if let ViewKind::AssetImage {
+                asset_id,
+                revision,
+                width,
+                height,
+                fit,
+            } = &node.kind
+            {
+                let key = AssetRenderKey {
+                    asset: AssetKey {
+                        id: asset_id.clone(),
+                        revision: *revision,
+                    },
+                    width: ((*width as f32 * scale).ceil() as u32).max(1),
+                    height: ((*height as f32 * scale).ceil() as u32).max(1),
+                    fit: *fit,
+                };
+                if !renderer.asset_images.contains_key(&key)
+                    && !renderer.asset_decode_in_flight.contains(&key)
+                    && !renderer.asset_decode_failures.contains(&key)
+                {
+                    // Include ancestors: a cached static branch replays the
+                    // placeholder leaves without calling their paint arm.
+                    dirty.extend(ancestors.iter().cloned());
+                }
+            }
+            for child in &node.children {
+                walk(child, ancestors, scale, renderer, dirty);
+            }
+            ancestors.pop();
+        }
+        let mut dirty = HashSet::new();
+        walk(
+            &tree.root,
+            &mut Vec::new(),
+            scale_factor,
+            self,
+            &mut dirty,
+        );
+        if dirty.is_empty() {
+            return false;
+        }
+        self.node_scene_cache
+            .retain(|path, _| !dirty.contains(path));
+        self.node_scene_recency
+            .retain(|path, _| !dirty.contains(path));
+        true
+    }
+
     pub(super) fn prepare_virtual_ranges(
         &mut self,
         root: &ViewNode,

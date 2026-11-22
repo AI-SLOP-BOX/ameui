@@ -179,7 +179,9 @@ impl WidgetRenderer {
             .keys()
             .map(|key| key.width as usize * key.height as usize * 4)
             .sum();
+        let mut asset_drained = false;
         while let Ok((key, result)) = self.asset_decode_receiver.try_recv() {
+            asset_drained = true;
             self.asset_decode_in_flight.remove(&key);
             let asset_key = key.asset.clone();
             match result {
@@ -193,6 +195,19 @@ impl WidgetRenderer {
                 Err(_) => {}
             }
             self.invalidate_asset(&asset_key);
+        }
+        // A decode result frees one of the four pool slots, but the leaves
+        // skipped by the first batch are retained as placeholder node scenes
+        // and would never re-enter the paint arm to submit another job. Clear
+        // those pending scenes and schedule a follow-up paint so the pool keeps
+        // draining until every visible asset is decoded (or fails/caps out).
+        if asset_drained
+            && self.asset_decode_in_flight.len() < 4
+            && self.invalidate_pending_asset_scene_caches(tree, usable_scale_factor(scale_factor))
+        {
+            self.scene_cache_valid = false;
+            self.asset_only_invalidation = true;
+            self.followup_redraw_requested = true;
         }
         self.theme = *theme;
         self.scale_factor = usable_scale_factor(scale_factor);
