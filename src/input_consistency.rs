@@ -282,7 +282,6 @@ impl Selection {
         let anchor = ids.last().copied();
         Self { ids, anchor }
     }
-
 }
 
 /// Scroll offset, kept as f64 so hosts can supply high-DPI fractional values.

@@ -6,7 +6,11 @@ mod tests {
     use super::*;
 
     fn state() -> EditState<f64> {
-        EditState::new(10.0, Selection::new([1, 2, 3]), ScrollPos { x: 0.0, y: 120.0 })
+        EditState::new(
+            10.0,
+            Selection::new([1, 2, 3]),
+            ScrollPos { x: 0.0, y: 120.0 },
+        )
     }
 
     // PIN (completion condition): a five-sample drag is ONE undo entry; undo
@@ -23,7 +27,10 @@ mod tests {
         mgr.state_mut().selection = Selection::new([9, 10]);
         mgr.state_mut().scroll = ScrollPos { x: 15.0, y: 480.0 };
         let commit = mgr.commit().expect("release commits");
-        assert_eq!((commit.samples, commit.before.value, commit.after), (5, 10.0, 60.0));
+        assert_eq!(
+            (commit.samples, commit.before.value, commit.after),
+            (5, 10.0, 60.0)
+        );
         assert_eq!(mgr.undo_len(), 1, "five samples -> one entry");
         let kept_selection = mgr.state().selection.clone();
         let kept_scroll = mgr.state().scroll;
@@ -105,7 +112,10 @@ mod tests {
         assert!(txn.update(1.0) && txn.update(2.0));
         assert_eq!(txn.samples(), 2);
         assert!(txn.cancel_outside_window());
-        assert_eq!(txn.phase(), DragPhase::Cancelled(CancelReason::PointerLeftWindow));
+        assert_eq!(
+            txn.phase(),
+            DragPhase::Cancelled(CancelReason::PointerLeftWindow)
+        );
         assert!(!txn.update(3.0), "no updates after cancel");
         assert!(txn.commit().is_none(), "no commit after cancel");
         let mut other = DragTransaction::begin(WindowId(4), &state());
@@ -148,7 +158,12 @@ mod tests {
         assert_eq!(delivered.kind, PayloadType::uri_list());
         assert_eq!(delivered.data, "file:///a.wav");
         assert_eq!(delivered.source, WindowId(1));
-        assert_eq!(drag.outcome(), Some(CrossWindowOutcome::Delivered { target: WindowId(3) }));
+        assert_eq!(
+            drag.outcome(),
+            Some(CrossWindowOutcome::Delivered {
+                target: WindowId(3)
+            })
+        );
         assert!(drag.commit().is_none(), "commit is terminal");
     }
 
@@ -157,7 +172,10 @@ mod tests {
     fn target_window_can_switch_during_drag() {
         let payload = DragPayload::new(PayloadType::text(), "hello", WindowId(9));
         let a = DropTarget::new(WindowId(10), vec![PayloadType::text()]);
-        let b = DropTarget::new(WindowId(11), vec![PayloadType::text(), PayloadType::uri_list()]);
+        let b = DropTarget::new(
+            WindowId(11),
+            vec![PayloadType::text(), PayloadType::uri_list()],
+        );
         let mut drag = CrossWindowDrag::begin(payload);
         drag.hover(Some(&a));
         assert_eq!(drag.hovered_window(), Some(WindowId(10)));
@@ -179,7 +197,10 @@ mod tests {
         assert!(drag.cancel());
         assert_eq!(drag.outcome(), Some(CrossWindowOutcome::Cancelled));
         assert!(!drag.ghost_visible());
-        assert!(drag.commit_to(&target).is_none(), "cancelled drag cannot commit");
+        assert!(
+            drag.commit_to(&target).is_none(),
+            "cancelled drag cannot commit"
+        );
     }
 
     // PIN: modifiers map to fine-tune steps, duplicate intent, snap suspension.
@@ -188,7 +209,10 @@ mod tests {
         assert_eq!(fine_tune_scale(Modifiers::default()), 1.0);
         assert_eq!(fine_tune_scale(Modifiers::SHIFT), 0.1);
         assert_eq!(fine_tune_scale(Modifiers::ALT), 0.1);
-        assert_eq!(fine_tune_scale(Modifiers::ALT.union(Modifiers::SHIFT)), 0.01);
+        assert_eq!(
+            fine_tune_scale(Modifiers::ALT.union(Modifiers::SHIFT)),
+            0.01
+        );
         assert_eq!(fine_tune_delta(100.0, Modifiers::ALT), 10.0);
         assert_eq!(fine_tune_delta(100.0, Modifiers::default()), 100.0);
         assert!(wants_duplicate(Modifiers::CTRL));
@@ -196,6 +220,12 @@ mod tests {
         assert!(snap_suspended(Modifiers::SHIFT));
         assert!(!snap_suspended(Modifiers::ALT));
         let all = Modifiers::from_bits(0xff);
-        assert_eq!(all, Modifiers::SHIFT.union(Modifiers::CTRL).union(Modifiers::ALT).union(Modifiers::META));
+        assert_eq!(
+            all,
+            Modifiers::SHIFT
+                .union(Modifiers::CTRL)
+                .union(Modifiers::ALT)
+                .union(Modifiers::META)
+        );
     }
 }

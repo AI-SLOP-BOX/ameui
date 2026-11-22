@@ -20,6 +20,13 @@ pub mod backup;
 // gradient paint call sites stay opt-in (strength 0 is an exact identity).
 pub mod blue_noise;
 pub mod canvas;
+// REQ-542 pure editing-canvas foundation: linear/log/time/beat coordinate
+// spaces, anchor-preserving zoom/pan, screen<->value round-trips, visible-range
+// item culling, screen-space hit testing and a synchronized ruler. No paint /
+// widget / `.ame` wiring; the pure API and its pins are consumed today.
+pub mod canvas_basis;
+// REQ-545: generic typed-port graph model with connect validation.
+pub mod graph_editor;
 // REQ-500 centralized default safety caps for untrusted input (paste length,
 // ForEach expansion, SVG raster dimensions). Pure helpers + pinned defaults.
 pub mod cap_policy;
@@ -211,6 +218,16 @@ pub(crate) mod shortcut_sequence;
 // `core::window::event_keys` key dispatch; the tests pin timeout, scope
 // filtering and wrong-second-key cancellation.
 pub(crate) mod key_sequence;
+// REQ-547 pure reusable composite components with named required/optional
+// slots: declaration, caller supply/validation, and resolve() that exposes the
+// supplied content + a11y names to the caller. No `.ame` parser/DSL wiring; only
+// the pure API and its pins are consumed today.
+pub mod slotted_component;
+// REQ-551 pure stable-snapshot identity + performance report: deterministic
+// digests over scene parameters, digest diff helpers and a serializable
+// frame-time/cache-hit record with budget checks. No real GPU capture or OS
+// measurement here; hosts feed scene params and their own timings in.
+pub mod snapshot_policy;
 // REQ-426 velocity-preserving interruption for physical springs: a pure
 // damped-spring state whose `retarget(target, stiffness, damping)` keeps the
 // current velocity across an interruption. No view/layout wiring yet.
@@ -254,7 +271,17 @@ pub mod wgsl_check;
 // reference math. Pure slice; shader-declaration / feature-gate / GPU wiring is
 // pending. Registered here so only lib.rs needs touching for module wiring.
 pub mod wgsl_noise;
+// REQ-546 pure named-workspace save/restore: placements clamped into a new
+// viewport after resolution/monitor changes, optional narrow-screen tabification
+// and hidden-tab state preservation. No DockSpace/View/event/persistence wiring
+// yet; only this pure API and its pins are consumed today.
 pub mod widgets;
+pub mod workspace;
+// REQ-548 pure OS window/notification lifecycle: stable window ids with
+// parent/child reparenting + focus/close cleanup, notification-action -> typed
+// event mapping, a permission-denied in-app fallback that keeps the action, and
+// declarative tray-state sync. No real OS window/notification/tray calls here.
+pub mod window_lifecycle;
 
 pub use app::{
     AppEventSender, CacheMetrics, CanvasBounds, CanvasCaret, CanvasContext, CanvasGestureEvent,
