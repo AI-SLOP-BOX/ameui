@@ -93,32 +93,32 @@ impl Theme {
             body_font_size: 16.0,
             title_font_size: 28.0,
             caption_font_size: 13.0,
-            background: Color::from_rgb8(244, 243, 238),
-            surface: Color::from_rgb8(255, 254, 250),
-            surface_border: Color::from_rgb8(228, 226, 217),
-            text: Color::from_rgb8(35, 49, 52),
-            // Slightly darken supporting copy so it stays readable beside the
-            // already dark primary text on common laptop panels.
-            secondary_text: Color::from_rgb8(88, 102, 96),
-            placeholder_text: Color::from_rgb8(130, 142, 135),
-            accent: Color::from_rgb8(49, 120, 111),
-            accent_hover: Color::from_rgb8(39, 99, 92),
-            accent_pressed: Color::from_rgb8(31, 81, 75),
+            // REQ-528: neutral grays + system blue replace the old warm
+            // orange/teal defaults so general-purpose apps stay quiet.
+            background: Color::from_rgb8(246, 246, 248),
+            surface: Color::from_rgb8(255, 255, 255),
+            surface_border: Color::from_rgb8(225, 226, 230),
+            text: Color::from_rgb8(28, 30, 36),
+            secondary_text: Color::from_rgb8(92, 96, 104),
+            placeholder_text: Color::from_rgb8(132, 136, 144),
+            accent: Color::from_rgb8(0, 102, 220),
+            accent_hover: Color::from_rgb8(0, 88, 192),
+            accent_pressed: Color::from_rgb8(0, 72, 160),
             accent_text: Color::from_rgb8(255, 255, 255),
-            secondary_button: Color::from_rgb8(232, 238, 233),
-            secondary_button_hover: Color::from_rgb8(217, 229, 221),
-            secondary_button_pressed: Color::from_rgb8(202, 218, 207),
-            secondary_button_text: Color::from_rgb8(52, 78, 69),
+            secondary_button: Color::from_rgb8(238, 240, 244),
+            secondary_button_hover: Color::from_rgb8(226, 230, 238),
+            secondary_button_pressed: Color::from_rgb8(212, 218, 228),
+            secondary_button_text: Color::from_rgb8(38, 48, 66),
             destructive_button: Color::from_rgb8(250, 239, 232),
             destructive_button_hover: Color::from_rgb8(243, 222, 210),
             destructive_button_pressed: Color::from_rgb8(233, 204, 188),
             destructive_text: Color::from_rgb8(160, 77, 54),
-            disabled_button: Color::from_rgb8(232, 232, 226),
-            disabled_text: Color::from_rgb8(145, 150, 142),
-            input_background: Color::from_rgb8(255, 254, 250),
-            input_border: Color::from_rgb8(211, 218, 210),
-            selection: Color::from_rgba8(49, 120, 111, 78),
-            focus_ring: Color::from_rgb8(114, 174, 158),
+            disabled_button: Color::from_rgb8(235, 235, 238),
+            disabled_text: Color::from_rgb8(148, 150, 156),
+            input_background: Color::from_rgb8(255, 255, 255),
+            input_border: Color::from_rgb8(212, 214, 220),
+            selection: Color::from_rgba8(0, 102, 220, 60),
+            focus_ring: Color::from_rgb8(0, 102, 220),
         }
     }
 
@@ -134,32 +134,31 @@ impl Theme {
             body_font_size: 13.0,
             title_font_size: 20.0,
             caption_font_size: 11.0,
-            background: Color::from_rgb8(38, 41, 46),
-            surface: Color::from_rgb8(30, 32, 36),
-            surface_border: Color::from_rgb8(54, 57, 65),
-            text: Color::from_rgb8(238, 240, 244),
-            // Lift secondary text and placeholders a little: the previous
-            // values looked washed out at the compact default typography size.
-            secondary_text: Color::from_rgb8(158, 164, 176),
-            placeholder_text: Color::from_rgb8(122, 127, 139),
-            accent: Color::from_rgb8(235, 147, 57),
-            accent_hover: Color::from_rgb8(245, 160, 75),
-            accent_pressed: Color::from_rgb8(215, 130, 40),
+            // REQ-528: neutral charcoal + macOS system blue.
+            background: Color::from_rgb8(30, 30, 30),
+            surface: Color::from_rgb8(38, 38, 38),
+            surface_border: Color::from_rgb8(58, 58, 58),
+            text: Color::from_rgb8(240, 240, 242),
+            secondary_text: Color::from_rgb8(160, 162, 168),
+            placeholder_text: Color::from_rgb8(128, 132, 140),
+            accent: Color::from_rgb8(10, 132, 255),
+            accent_hover: Color::from_rgb8(51, 158, 255),
+            accent_pressed: Color::from_rgb8(0, 102, 204),
             accent_text: Color::from_rgb8(255, 255, 255),
-            secondary_button: Color::from_rgb8(52, 56, 61),
-            secondary_button_hover: Color::from_rgb8(64, 69, 76),
-            secondary_button_pressed: Color::from_rgb8(74, 80, 88),
-            secondary_button_text: Color::from_rgb8(227, 228, 230),
+            secondary_button: Color::from_rgb8(48, 48, 50),
+            secondary_button_hover: Color::from_rgb8(60, 60, 64),
+            secondary_button_pressed: Color::from_rgb8(70, 70, 76),
+            secondary_button_text: Color::from_rgb8(232, 233, 236),
             destructive_button: Color::from_rgb8(64, 43, 37),
             destructive_button_hover: Color::from_rgb8(84, 54, 45),
             destructive_button_pressed: Color::from_rgb8(98, 62, 50),
             destructive_text: Color::from_rgb8(247, 177, 148),
-            disabled_button: Color::from_rgb8(43, 49, 47),
-            disabled_text: Color::from_rgb8(124, 137, 129),
-            input_background: Color::from_rgb8(28, 29, 32),
-            input_border: Color::from_rgb8(58, 61, 69),
-            selection: Color::from_rgba8(235, 147, 57, 70),
-            focus_ring: Color::from_rgb8(235, 147, 57),
+            disabled_button: Color::from_rgb8(42, 42, 44),
+            disabled_text: Color::from_rgb8(130, 132, 138),
+            input_background: Color::from_rgb8(28, 28, 30),
+            input_border: Color::from_rgb8(60, 60, 64),
+            selection: Color::from_rgba8(10, 132, 255, 70),
+            focus_ring: Color::from_rgb8(10, 132, 255),
         }
     }
 
@@ -210,5 +209,36 @@ impl Theme {
 impl Default for Theme {
     fn default() -> Self {
         Self::light()
+    }
+}
+
+
+#[cfg(test)]
+mod default_palette_tests {
+    use super::*;
+
+    /// REQ-528: the default palettes must stay neutral charcoal/gray with a
+    /// blue accent. Brand oranges remain available via `orange_soft()` and
+    /// `.with_accent(...)`, so this only pins the shipped defaults.
+    #[test]
+    fn default_themes_use_neutral_surfaces_and_blue_accent() {
+        for theme in [Theme::dark(), Theme::light()] {
+            let accent = theme.accent;
+            // Blue-dominant accent: blue channel clearly exceeds red.
+            let [red, _, blue, _] = accent.components;
+            assert!(
+                blue > red + 0.3,
+                "accent must be blue-family: {accent:?}"
+            );
+            assert!(theme.accent != theme.background);
+            assert!(theme.surface != theme.accent);
+            assert!(theme.accent_text != theme.accent);
+        }
+
+        let dark = Theme::dark();
+        assert_eq!(dark.background, Color::from_rgb8(30, 30, 30));
+        assert_eq!(dark.surface, Color::from_rgb8(38, 38, 38));
+        assert_eq!(dark.accent, Color::from_rgb8(10, 132, 255));
+        assert_eq!(Theme::orange_soft().accent, Color::from_rgb8(245, 130, 68));
     }
 }
