@@ -43,8 +43,17 @@ pub mod docking;
 #[path = "dom_event_map.rs"]
 pub(crate) mod dom_event_map;
 pub(crate) mod drag_machine;
+// REQ-259 pure underdamped spring for the GPU drag-release stretch: release
+// velocity seeds the motion, which overshoots the rest target and settles.
+// Host event / paint / DSL wiring is still pending; tests consume this slice.
+pub mod drag_release_spring;
 pub mod event;
 pub(crate) mod exit_retention_machine;
+// REQ-360 pure fluid-text-reflow slice: stable (run, index, text) cluster
+// identity + key-based old->new matching + interpolated paint positions. The
+// paint pass / layout-clock wiring is pending; only the pure API and its pins
+// are consumed today.
+pub mod fluid_reflow;
 pub mod font;
 pub mod form;
 // REQ-514 declarative input validation: pure rule engine + linked error text.
@@ -105,6 +114,11 @@ pub mod notification;
 #[path = "core/oklch.rs"]
 pub mod oklch;
 pub mod outbound_drag;
+// REQ-433 opt-in 3-D perspective math: perspective projection matrix, quad ->
+// trapezoid corners and projective-inverse hit testing. Pure slice; Vello paint,
+// widget/DSL and event wiring are pending. Registered here so only lib.rs needs
+// touching for module wiring (tests consume the API today).
+pub mod perspective;
 // REQ-431 pure context-preserving page/modal transition state machine. Both the
 // outgoing and incoming pages stay active while progress is below 1.0; on
 // completion only the target remains. View/render/DSL wiring is pending.
@@ -116,6 +130,10 @@ pub mod path_morph;
 // REQ-509 declarative state persistence: pure key/value store trait, in-memory
 // mock store, safe corrupt->default restore policy and `persist(...)` DSL parse.
 pub mod persist;
+// REQ-434 pure two-slot ping-pong buffer state machine + finite-safe feedback
+// accumulation. No GPU texture / `prev_frame` uniform / DSL wiring here; the
+// index alternation and cross-frame feedback are pinned by the module's tests.
+pub mod ping_pong;
 pub mod platform;
 // REQ-436 pure Dynamic-Island-style anchored-popover morph: five-component
 // rect lerp (x/y/w/h/radius), eased/spring progress and expand/collapse state.
@@ -126,6 +144,10 @@ pub mod platform_io;
 pub(crate) mod press_machine;
 // REQ-507 renderer host API: inactive notification drops offscreen buffers.
 pub mod render_memory;
+// REQ-517 pure tray-resident lifecycle: Active/Standby state machine + mock
+// surface/texture/ViewTree-cache registry that really drops handles on standby
+// and rebuilds an equivalent scene on show. No real winit/wgpu wiring yet.
+pub mod resident_lifecycle;
 pub mod rich_text_html;
 pub mod search;
 // REQ-428 pure scroll-driven animation slice: normalized ScrollView offset
@@ -139,6 +161,11 @@ pub(crate) mod selection_machine;
 // lib.rs needs touching for module wiring (host `semantic_tree()` API / CLI
 // option wiring is pending; tests consume the pure exporter today).
 pub mod semantic_export;
+// REQ-427 declarative custom WGSL shader spec + uniform bindings, lowered into
+// a renderer-facing node with source/uniform names preserved. Pure slice: the
+// `.ame` shader declaration, `View::ShaderEffect` variant and GPU paint pass
+// are still pending (see module docs).
+pub mod shader_effect;
 // REQ-461 two-stroke shortcut sequence matcher; registered here so only lib.rs
 // needs touching for module wiring (key-dispatch / event_dispatch wiring and
 // focus-scope gating pending; tests consume the pure matcher today).

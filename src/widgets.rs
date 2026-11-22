@@ -350,6 +350,11 @@ pub(crate) mod inspector_overlay;
 mod menu;
 #[path = "widgets/render.rs"]
 mod render;
+// REQ-432: thin Vello adapter for the pure path-morph algorithm. Registered
+// here rather than inside the private `render` module so headless tests can
+// rasterize morph/trim frames offscreen without widening the renderer tree.
+#[path = "widgets/render/path_morph_paint.rs"]
+pub mod path_morph_paint;
 #[path = "widgets/text_edit.rs"]
 mod text_edit;
 
@@ -365,8 +370,7 @@ pub struct WidgetRenderer {
     parley_layout_cx: parley::LayoutContext<[u8; 4]>,
     button_bounds: Vec<ButtonBounds>,
     card_bounds: Vec<CardBounds>,
-    /// REQ-440: stack of `(effective radius, padding)` for ancestor cards that
-    /// declared an explicit radius; used to derive concentric child radii.
+    /// REQ-440: ancestor `(radius, padding)` stack for concentric child radii.
     concentric_parents: Vec<(f32, f32)>,
     button_hit_index: ButtonHitIndex,
     text_field_hit_index: RectHitIndex,
@@ -427,8 +431,7 @@ pub struct WidgetRenderer {
     stepper_bounds: Vec<StepperBounds>,
     timeline_bounds: Vec<TimelineBounds>,
     active_timeline: Option<(crate::view::NodePath, TimelineDragMode)>,
-    /// Last primary press on a timeline `(at, x, y, identity)` for
-    /// double-click marker add/delete detection (500ms / 4px window).
+    /// Last timeline press for marker double-click detection.
     last_timeline_press: Option<(Instant, f64, f64, crate::view::NodePath)>,
     date_picker_bounds: Vec<DatePickerBounds>,
     accordion_bounds: Vec<AccordionBounds>,
@@ -438,27 +441,24 @@ pub struct WidgetRenderer {
     palette_bounds: Vec<CommandPaletteBounds>,
     font_picker_bounds: Vec<FontPickerBounds>,
     gradient_picker_bounds: Vec<GradientPickerBounds>,
-    /// The active gradient drag: the stop index being moved.
+    /// Active gradient drag: stop index being moved.
     active_gradient_drag: Option<(crate::view::NodePath, usize)>,
     curve_editor_bounds: Vec<CurveEditorBounds>,
-    /// The easing preset buttons painted at the bottom of each curve editor
-    /// slot. Hit-tested by `menu::click_curve_preset`.
+    /// Curve-editor easing preset buttons (`menu::click_curve_preset`).
     curve_preset_bounds: Vec<CurvePresetBounds>,
     /// The active curve point drag: the point index being moved.
     active_curve_drag: Option<(crate::view::NodePath, usize)>,
-    /// Cached font family names; invalidated when fonts are loaded.
+    /// Cached font family names (invalidated on font load).
     font_picker_cache: Option<Vec<String>>,
-    /// Query typed into an open searchable select menu, plus the
-    /// highlighted row within its filtered list. `select_search_preedit`
-    /// holds the current IME composition inline (REQ-393).
+    /// Searchable-select query + highlighted row; `select_search_preedit`
+    /// holds the inline IME composition (REQ-393).
     select_search_query: String,
     select_search_preedit: String,
     select_menu_cursor: usize,
     /// The palette whose query row owns keyboard input.
     active_palette: Option<crate::view::NodePath>,
     palette_preedit: String,
-    /// Measured variable-height virtual-list row heights keyed by
-    /// `(list identity, global row index)`; unmeasured rows use the estimate.
+    /// Measured variable-height virtual-list row heights (unmeasured use estimate).
     virtual_row_heights: HashMap<(crate::view::NodePath, usize), f32>,
     virtual_item_widths: HashMap<(crate::view::NodePath, usize), f32>,
     canvas_bounds: Vec<(String, crate::app::CanvasBounds)>,

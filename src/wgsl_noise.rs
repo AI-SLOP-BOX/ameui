@@ -9,15 +9,18 @@
 //!    WGSL source of each, emitted in dependency order;
 //! 2. **CPU reference implementations** ([`cpu_reference`] and the individual
 //!    `pub fn`s) mirroring the WGSL formulas, for headless tests and previews;
-//! 3. **pins** that the emitted source carries the expected function markers
-//!    and that every CPU reference is finite, in `[0.0, 1.0]` and spatially
-//!    varying.
+//! 3. **pins** that the emitted source carries the expected function markers,
+//!    parses with naga's WGSL frontend, and that every CPU reference is finite,
+//!    in `[0.0, 1.0]` and spatially varying.
 
 //! Scope / residual (stated honestly):
-//! - This is a pure source-emitter + CPU math slice. It does **not** compile
-//!   WGSL with `naga`/`wgpu`, bind uniforms, or execute anything on a GPU.
-//!   Shader-compilation success is therefore *not* claimed here; the structural
-//!   check in [`crate::wgsl_check`] is the strongest guarantee this slice gives.
+//! - This is a source-emitter + CPU math slice. Tests parse the emitted WGSL
+//!   with naga's `front::wgsl::parse_str`, so a test failure means the generated
+//!   source is not valid, parseable WGSL. This is a *parse* check only: it does
+//!   **not** run naga's full `valid::Validator`, bind uniforms, compile with
+//!   `wgpu`, or execute anything on a GPU. Shader-compilation / GPU-execution
+//!   success is therefore still *not* claimed; the structural check in
+//!   [`crate::wgsl_check`] plus the naga parse are the guarantees this slice gives.
 //! - CPU values are computed with `f64` intermediates where the WGSL uses
 //!   `f32`, so they mirror the formula but are not required to be bit-identical
 //!   to a future GPU result.
@@ -534,6 +537,51 @@ fn main() -> @location(0) vec4<f32> {
             "generated noise prelude + shader must be structurally valid: {:?}",
             crate::wgsl_check::validate_wgsl(&source)
         );
+    }
+
+    /// PIN (REQ-453): the full emitted prelude plus a minimal fragment entry
+    /// point is accepted by naga's real WGSL frontend (`front::wgsl::parse_str`).
+    /// This is the completion condition for REQ-453: the generated WGSL is not
+    /// merely structurally balanced, it parses into a naga `Module` with no
+    /// errors. It is still *parse* validation only — it does not run naga's
+    /// full `valid::Validator`, bind uniforms, or compile/execute on a GPU.
+    #[test]
+    fn generated_prelude_parses_with_naga() {
+        let mut source = wgsl_prelude_for(&NoiseFn::ALL);
+        source.push_str(
+            r#"
+@fragment
+fn main() -> @location(0) vec4<f32> {
+    let p = vec2<f32>(0.3, 0.7);
+    let a = hash21(p);
+    let b = value_noise2d(p);
+    let c = simplex2d(p);
+    let d = fbm(p);
+    let e = voronoi(p);
+    let f = blue_noise(p);
+    return vec4<f32>(a, b, c, d + e + f);
+}
+"#,
+        );
+
+        match naga::front::wgsl::parse_str(&source) {
+            Ok(module) => {
+                // Sanity-check that the parser actually consumed the catalog
+                // helpers we emitted, not just the entry point.
+                assert!(
+                    module.functions.len() >= catalog().len(),
+                    "naga parsed only {} functions; expected at least the {} catalog helpers",
+                    module.functions.len(),
+                    catalog().len()
+                );
+            }
+            Err(error) => {
+                panic!(
+                    "generated noise prelude must parse with naga:\n{}",
+                    error.emit_to_string(&source)
+                );
+            }
+        }
     }
 
     /// PIN (REQ-453): every CPU reference is finite, stays in `[0, 1]` and

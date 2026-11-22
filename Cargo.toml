@@ -105,4 +105,10 @@ jsonschema = { version = "0.29", default-features = false }
 # The version matches the image crate's optional dependency so the lockfile
 # does not grow a second copy.
 png = "0.18"
+# REQ-453: parse the emitted WGSL prelude with naga's WGSL frontend so that
+# "the generated shader is valid WGSL" is verified by a real parser rather
+# than only the REQ-427 structural heuristic. Pinned to the version already
+# locked via wgpu/vello (offline cache has it); `wgsl-in` is enabled transitively
+# by wgpu-core but declared explicitly so the pin survives dependency changes.
+naga = { version = "=30.0.1", features = ["wgsl-in"] }
 

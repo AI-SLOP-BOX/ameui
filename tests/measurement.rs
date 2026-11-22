@@ -272,6 +272,8 @@ mod grp15;
 mod grp16;
 #[path = "measurement/grp17.rs"]
 mod grp17;
+#[path = "measurement/req432_paint.rs"]
+mod req432_paint;
 #[path = "measurement/req441_smooth_corners.rs"]
 mod req441_smooth_corners;
 #[path = "measurement/req442_baseline_tnum.rs"]
