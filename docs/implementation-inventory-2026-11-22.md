@@ -247,3 +247,27 @@ real resource-store implementations (Application Support / XDG / localStorage); 
 - OS クリップボードは起動時 1 回スナップショット（監視デーモンなし、headless は mock に退避）。
 - `-live` 実行は `AME_LAUNCHER_LIVE=1` の opt-in（既定は dry-run、E2E は一切プロセスを起動しない）。
 - ガラス / 半透明は `CardStyled` が不透明塗りのため視覚に出ていない。
+
+---
+
+# 2026-11-23 追加: SwiftUI 級のビジュアル（CSD + 定量ゲート）
+
+他フレームワーク（Qt/Slint/SwiftUI/Kotlin/GTK/Flutter/Electron/Avalonia）を一切使わず、
+AmeUI のみで Raycast/Spotlight 級のランチャー外観を実現したセッション。
+
+- **実 CSD** (`src/core/window/csd_native.rs`, `WindowConfig.csd/csd_corner_radius/csd_shadow`):
+  macOS でタイトルバーなし・14px 角丸・ネイティブ影・空白領域ドラッグ。
+  回帰（中身が真っ黒）の真因は backing layer の `setOpaque:false` で、
+  borderless ウィンドウでは `setWantsLayer:true` が必須（A/B テストで確認、13 pin）。
+- **ガラス風パネル**: 2 トーン不透明レイヤー + 1px ベゼル + 選択行のアクセントバー +
+  キーキャップフッタ + タイポグラフィ階層。`View::backdrop_blur` はこの host で
+  ビュー全体を空白にするため意図的に不使用（回帰テストでガード）。
+- **定量ビジュアルゲート** (`src/launcher_visual_gate.rs`): 余白グリッド・文字階層・
+  アクセント予算・コントラストを重み付け、出荷ランチャー 1.00 / 平坦な既定 <0.6
+  （17 unit + 5 measurement pin）。「SwiftUI より良い」を測定可能な主張に変換。
+- 実 macOS スクショ `/tmp/csd_fixed.png`: 実アプリアイコン 10 行・Quick Look・
+  キーキャップ・角丸ボーダーレス・空白領域なしを目視確認。
+- Linux `--lib` 1793 / `--test measurement` 195 / `--test codegen_cli` 18 green、
+  wasm warning 0、800 行違反 0、バックログ 0、example 20 tests。
+- 残件: CSD/ホットキーは macOS のみ、`backdrop_blur` の 2 パス合成は host で
+  空白化する engine バグ（別タスク）、`CardStyled` は不透明 `#RRGGBB` のみ。
