@@ -694,10 +694,19 @@ pub(super) fn lower_pickers(
             let Some(Value::String(selected)) = states.get(binding) else {
                 return Err(format!("Tabs selection `{binding}` must be String"));
             };
-            let active = tabs
+            // REQ-495: a stale/invalid selection (persisted id from an older
+            // build, or a conditionally hidden tab) must never fail the whole
+            // layout. Fall back to the first tab, matching SplitPane/Slider
+            // (REQ-474/REQ-492).
+            if tabs.is_empty() {
+                return Err("Tabs requires at least one tab".to_owned());
+            }
+            let selected_index = tabs
                 .iter()
-                .find(|tab| &tab.id == selected)
-                .ok_or_else(|| format!("Tabs selection `{selected}` does not match any tab ID"))?;
+                .position(|tab| &tab.id == selected)
+                .unwrap_or(0);
+            let active = &tabs[selected_index];
+            let effective = &active.id;
             let buttons = tabs
                 .iter()
                 .map(|tab| {
@@ -705,7 +714,7 @@ pub(super) fn lower_pickers(
                         .small()
                         .action_id(action)
                         .action_value(&tab.id);
-                    Ok(View::Button(if tab.id == *selected {
+                    Ok(View::Button(if &tab.id == effective {
                         button.primary()
                     } else {
                         button.secondary()
@@ -721,10 +730,6 @@ pub(super) fn lower_pickers(
                     .iter()
                     .map(|tab| lower_widget(&tab.content, states, components, component_stack))
                     .collect::<Result<Vec<_>, String>>()?;
-                let selected_index = tabs
-                    .iter()
-                    .position(|tab| &tab.id == selected)
-                    .expect("active tab was validated above");
                 View::Stack {
                     axis: StackAxis::Vertical,
                     spacing: 12,
@@ -751,7 +756,7 @@ pub(super) fn lower_pickers(
                             children: buttons,
                         },
                         View::ForEach(vec![(
-                            StableKey::String(selected.clone()),
+                            StableKey::String(effective.clone()),
                             lower_widget(&active.content, states, components, component_stack)?,
                         )]),
                     ],

@@ -113,3 +113,5 @@ mod grp15;
 mod grp16;
 #[path = "tests/grp17.rs"]
 mod grp17;
+#[path = "tests/req495_tabs_fallback.rs"]
+mod req495_tabs_fallback;
