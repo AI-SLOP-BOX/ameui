@@ -1,5 +1,9 @@
 //! Ame UI's platform and rendering foundation.
 
+// REQ-567 pure OS screen-reader bridge: role/name/value nodes plus a live
+// policy and a coalescing `announce` decision that stops identical repeats
+// from being re-announced. No native a11y/OS wiring here.
+pub mod a11y_bridge;
 // REQ-443 pure rectangular gradient alpha-mask profile (edges/fade -> per-pixel
 // alpha). The renderer adapter lives in widgets/render/mask_apply.rs.
 pub mod alpha_mask;
@@ -29,6 +33,11 @@ pub mod canvas;
 // item culling, screen-space hit testing and a synchronized ruler. No paint /
 // widget / `.ame` wiring; the pure API and its pins are consumed today.
 pub mod canvas_basis;
+// REQ-573 pure caret-blink + scroll-anchor foundation: a stateless, clock-driven
+// blink phase (period/duty) and a key-based row anchor that preserves the
+// viewport top across insertions above it. No winit/ScrollView/paint wiring;
+// only the pure API and its pins are consumed today.
+pub mod caret_scroll;
 // REQ-239 pure generic chart-scale foundation: linear/log/time/category axis
 // semantics, 1/2/5 "nice" ticks, value<->normalized round-trips and multi-series
 // bounds. No paint / widget / `.ame` wiring; hosts feed values in and read
@@ -44,6 +53,10 @@ pub mod dsl_modules;
 // emits, with a read-only query over `ViewTree`. Marker lowering uses the
 // constants from this module.
 pub mod dsl_runtime_parity;
+// REQ-570 pure dynamic-tray model: declarative TraySpec/TrayItem, an exact
+// TrayDiff (added/removed/changed + icon/tooltip/visibility), and an idempotent
+// sync. No .ame parser or real OS tray wiring here; hosts apply the diff.
+pub mod dynamic_tray;
 // REQ-545: generic typed-port graph model with connect validation.
 pub mod graph_editor;
 // REQ-500 centralized default safety caps for untrusted input (paste length,
@@ -53,6 +66,11 @@ pub mod clipboard;
 // REQ-515 pure crash recovery screen model: actions + diagnostic log + backup
 // restore reference, wired to `backup.rs` via `select_restore_target`.
 pub mod crash_recovery;
+// REQ-569 pure cross-window Ame-to-Ame drag-and-drop core: typed payload,
+// drag ghost, target switching and one cancel/commit path that restores the
+// source snapshot on every non-delivery. No OS/winit/paint wiring; hosts drive
+// the pure API and its discriminating pins today.
+pub mod cross_window_dnd;
 // REQ-361 algorithm slice lives under src/core/color.rs; registered here so
 // only lib.rs needs touching for module wiring (GPU call sites come later).
 #[path = "core/color.rs"]
@@ -67,6 +85,15 @@ pub mod core;
 // the primary handler without starting a second process. Real OS IPC and
 // window-fronting wiring are pending.
 pub mod deep_link;
+// REQ-574 pure reusable design tokens + general property transitions: named
+// Color/f32 tokens with live inheritance/alias resolution and time-based
+// interpolation of colour, number and per-corner radius (not just opacity).
+// No widget / paint / `.ame` wiring; the pure API and its pins are consumed today.
+pub mod design_tokens;
+// REQ-565 pure dirty-region partial-presentation policy: coalesced rectangles of
+// pixels changed between frames, so only touched areas are resubmitted. No GPU /
+// surface / texture wiring here; the pure API and its pins are consumed today.
+pub mod dirty_region;
 // REQ-231/232 pure dependency-aware invalidation, search debounce and stable-key
 // list diff primitives. Hosts feed in dependency maps / key sequences; no
 // ViewTree, lowering or timer wiring here (see module docs).
@@ -121,6 +148,16 @@ pub mod gesture_scrub;
 // hotkey registration or measurement is performed here; hosts feed OS callbacks
 // and CI measurements into the pure APIs (only tests exercise them today).
 pub mod global_hotkey;
+// REQ-568 pure GPU timestamp profiling: raw per-pass timings in a frame-metrics
+// aggregate (total/worst/over-budget) with a budget guard and pins. No real
+// wgpu query pool or renderer wiring here; hosts feed raw ticks in.
+pub mod gpu_profile;
+// REQ-563 pure named-grid placement: named row/col tracks build named areas
+// that may span several cells, widgets are assigned to areas by name, and
+// `resolve_bounds` recomputes pixel rects for any viewport so the assignment
+// survives a resize. No `.ame` parser / View / paint wiring here; only the pure
+// API and its pins are consumed today.
+pub mod grid_named;
 pub mod haptics;
 // REQ-363 pure hero/matched-element transition: shared-id source/destination
 // matching, one lift of the subtree into a flight layer, continuous rect/radius/
@@ -203,6 +240,16 @@ pub mod liquid_glass;
 // + linear keyframe interpolation for position/opacity/scale/colour, with frame
 // clamping. No Vello paint, `View` variant or `.ame` DSL wiring yet.
 pub mod lottie;
+// REQ-571 pure locale negotiation: canonical `Locale` parsing (BCP-47 + OS
+// spellings), Accept-Language quality ordering, exact/prefix/default
+// negotiation, OS-candidate discovery and live catalog re-resolution on switch.
+// No env/OS/.ame/View wiring here; hosts feed values into the pure APIs.
+pub mod locale_negotiation;
+// REQ-572 pure LSP feature slice: context-aware completion candidates,
+// whole-reference rename plans and versioned incremental document sync. No
+// JSON-RPC / capability / transport wiring here; hosts feed positions and
+// change events into these pure APIs (the `amec-lsp` binary is untouched).
+pub mod lsp_features;
 // REQ-430 pure interactive micro-interaction math: eased press-scale transform
 // + pointer-as-light-source glow (2-D distance + radial falloff, finite-safe).
 // Modifier DSL / event / paint wiring is pending; the pins consume this today.
@@ -216,6 +263,11 @@ pub mod metaball;
 // REQ-516 opt-in network-image loader: pure mock-fetch + two-tier LRU cache
 // with placeholder/ready state and request cancellation. No real network.
 pub mod motion;
+// REQ-566 pure multi-window graph: stable ids, Normal/Modal/Popup kinds and
+// create/close(cascade)/reparent(cycle-rejecting)/focus with modal owner-block
+// and focus restoration. No winit/OS window, `.ame` DSL or paint wiring here;
+// only the pure graph and its discriminating pins are consumed today.
+pub mod multi_window;
 pub mod navigation;
 pub mod net_image;
 // REQ-558 View-facing projection of net_image loader states: placeholder /
@@ -274,6 +326,11 @@ pub mod platform_io;
 // pure API and its pins are consumed today.
 pub mod popover;
 pub(crate) mod press_machine;
+// REQ-576 pure continuous-quality gate: a fuzz-target registry, a coverage
+// baseline (percentage-point tolerance) and a hardware-bench regression check,
+// folded into one pass/fail GateDecision. No fuzzer/coverage/bench/CI runner is
+// invoked here; hosts feed numbers in. See docs/quality-gate.md for CI wiring.
+pub mod quality_gate;
 // REQ-507 renderer host API: inactive notification drops offscreen buffers.
 pub mod render_memory;
 // REQ-517 pure tray-resident lifecycle: Active/Standby state machine + mock
@@ -360,6 +417,16 @@ pub mod undo;
 // REQ-462 drag/scrub undo coalescing policy slice; registered here so only
 // lib.rs needs touching for module wiring (undo-runtime/Slider wiring pending).
 pub(crate) mod undo_coalesce;
+// REQ-564 pure variable-height virtualization slice: stable-key `HeightCache`,
+// visible-range-only `visible_rows` and `anchor_preservation` for scroll
+// anchoring. No widget/paint/GPU/scroll-view/`.ame` wiring; hosts drive the pure
+// API and its discriminating pins today.
+pub mod variable_virtual;
+// REQ-575 pure image/asset visual-regression foundation: stable case identity
+// (name/size/theme digest) plus a tolerance-gated CPU RGBA comparison that
+// reports changed pixels, max channel delta and a bounding box. No GPU capture,
+// PNG baseline I/O or renderer wiring here; hosts feed RGBA bytes in.
+pub mod visual_regression;
 pub mod view;
 #[cfg(target_arch = "wasm32")]
 #[path = "wasm_runner.rs"]
