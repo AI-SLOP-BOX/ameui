@@ -9,6 +9,12 @@ pub(crate) type MenuBarSpec = Vec<(String, Vec<(String, String)>)>;
 
 #[derive(Debug, Clone)]
 pub(crate) enum WidgetMisc {
+    DynamicMaterial {
+        material: String,
+        intensity: Option<Expr>,
+        drift: Option<Expr>,
+        child: Box<Widget>,
+    },
     Chip {
         label: String,
         selected: Option<Expr>,

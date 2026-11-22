@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<!-- REQ-385: minimal browser host for the AmeUI wasm runner. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AmeUI Web Host</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #0d1117; color: #e6edf3;
+                 font-family: system-ui, sans-serif; }
+    #toolbar { padding: 8px; display: flex; gap: 8px; align-items: center; }
+    #source { flex: 1; min-height: 48px; }
+    #status { font-size: 12px; opacity: 0.8; }
+    #stage { display: flex; justify-content: center; align-items: flex-start;
+             padding: 16px; }
+    canvas { background: #fff; box-shadow: 0 8px 32px rgba(0,0,0,0.4); }
+  </style>
+</head>
+<body>
+  <div id="toolbar">
+    <textarea id="source" rows="2">app WebDemo {
+  window { title: "Web" size: 480, 240 min_size: 240, 160 }
+  view { Text("Hello from AmeUI on WebGPU") }
+}</textarea>
+    <button id="run">Compile</button>
+    <span id="status">idle</span>
+  </div>
+  <div id="stage"><canvas id="ame-canvas" width="480" height="240"></canvas></div>
+  <script type="module">
+    // The wasm-bindgen glue is produced by `wasm-pack build --target web`.
+    // This page intentionally stays framework-free: the host only compiles a
+    // .ame program, sizes the canvas to the device pixel ratio, and reports
+    // status. Painting/WebGPU present is wired in the Rust runner.
+    import init, { compile_program, js_canvas_size, js_resize_canvas } from './pkg/ame_ui.js';
+
+    const status = document.getElementById('status');
+    const source = document.getElementById('source');
+    const canvas = document.getElementById('ame-canvas');
+
+    function fit() {
+      const dpr = window.devicePixelRatio || 1;
+      const physical = js_resize_canvas(canvas, canvas.clientWidth || 480,
+                                        canvas.clientHeight || 240, dpr);
+      status.textContent = `canvas ${physical[0]}x${physical[1]}`;
+    }
+
+    try {
+      await init();
+      fit();
+      window.addEventListener('resize', fit);
+      document.getElementById('run').addEventListener('click', () => {
+        try {
+          const name = compile_program('web_demo.ame', source.value);
+          status.textContent = `compiled ${name}`;
+        } catch (e) {
+          status.textContent = `error: ${e}`;
+        }
+      });
+    } catch (e) {
+      status.textContent = `wasm init failed: ${e}`;
+    }
+  </script>
+</body>
+</html>

@@ -31,6 +31,7 @@ impl Parser {
                 | "line_height"
                 | "low"
                 | "material"
+                | "material_dynamic"
                 | "medium"
                 | "normal"
                 | "notification"

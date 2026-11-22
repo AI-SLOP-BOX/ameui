@@ -440,6 +440,33 @@ pub(super) fn validate_modifiers(
         }
 
         Widget::Misc(misc) => match misc.as_ref() {
+            WidgetMisc::DynamicMaterial {
+                intensity,
+                drift,
+                child,
+                ..
+            } => {
+                for (label, expression) in [("intensity", intensity), ("drift", drift)] {
+                    let Some(expression) = expression else {
+                        continue;
+                    };
+                    if check_expression(expression, state_types)? != AmeType::Float {
+                        return Err(format!("material_dynamic {label} must have type Float"));
+                    }
+                }
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
             WidgetMisc::ManagedOverlay {
                 id,
                 dismiss_action,

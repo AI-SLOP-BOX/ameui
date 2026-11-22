@@ -61,6 +61,12 @@ pub mod undo;
 // lib.rs needs touching for module wiring (undo-runtime/Slider wiring pending).
 pub(crate) mod undo_coalesce;
 pub mod view;
+#[cfg(target_arch = "wasm32")]
+#[path = "wasm_runner.rs"]
+pub mod wasm_runner;
+#[path = "web_host_test.rs"]
+#[cfg(test)]
+mod web_host_test;
 // REQ-427 check-time diagnostic slice: pure WGSL source validation for `.ame`
 // shader declarations. Registered here so only lib.rs needs touching for module
 // wiring (DSL declaration / `amec check` diagnostic wiring pending; the pure

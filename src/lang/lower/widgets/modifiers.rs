@@ -318,6 +318,42 @@ pub(super) fn lower_modifiers(
         }
 
         Widget::Misc(misc) => match misc.as_ref() {
+            WidgetMisc::DynamicMaterial {
+                material,
+                intensity,
+                drift,
+                child,
+            } => {
+                let Some(declared) = states.material(material) else {
+                    return Err(format!("unknown material `{material}`"));
+                };
+                let mut spec = declared.clone();
+                // Reading through `evaluate` records the bindings as view
+                // dependencies, so `set_binding` invalidates the tree and the next
+                // rebuild paints with the freshly resolved values.
+                if let Some(expression) = intensity {
+                    let Value::Float(value) = super::evaluate(expression, states)? else {
+                        return Err("material_dynamic intensity must evaluate to Float".to_owned());
+                    };
+                    if !value.is_finite() {
+                        return Err("material_dynamic intensity must be finite".to_owned());
+                    }
+                    spec.intensity = (value as f32).clamp(0.0, 1.0);
+                }
+                if let Some(expression) = drift {
+                    let Value::Float(value) = super::evaluate(expression, states)? else {
+                        return Err("material_dynamic drift must evaluate to Float".to_owned());
+                    };
+                    if !value.is_finite() {
+                        return Err("material_dynamic drift must be finite".to_owned());
+                    }
+                    spec.drift = (value as f32).clamp(0.0, 1.0);
+                }
+                View::Material {
+                    spec,
+                    child: Box::new(lower_widget(child, states, components, component_stack)?),
+                }
+            }
             WidgetMisc::ManagedOverlay {
                 id,
                 modal,

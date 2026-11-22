@@ -1,4 +1,5 @@
 use super::*;
+use crate::lang::WidgetMisc;
 
 impl Parser {
     /// Second half of the modifier dispatch table (800-line file budget).
@@ -259,6 +260,54 @@ impl Parser {
                     material: mat_name,
                     child: Box::new(widget),
                 };
+            }
+            "material_dynamic" => {
+                // `.material_dynamic(Name, intensity: expr, drift: expr)`
+                // resolves the named expressions at lowering time. Both
+                // options are optional but at least one must be supplied.
+                let mat_name = self.take_ident("material name")?;
+                let mut intensity = None;
+                let mut drift = None;
+                while self.at_symbol(',') {
+                    self.advance();
+                    let option = self.take_ident("material_dynamic option")?;
+                    self.expect_symbol(':')?;
+                    let expression = self.parse_expression()?;
+                    match option.as_str() {
+                        "intensity" if intensity.is_none() => intensity = Some(expression),
+                        "drift" if drift.is_none() => drift = Some(expression),
+                        "intensity" | "drift" => {
+                            return Err(self.error_at(
+                                line,
+                                column,
+                                format!("`{option}` is repeated in material_dynamic"),
+                            ));
+                        }
+                        other => {
+                            return Err(self.error_at(
+                                line,
+                                column,
+                                format!(
+                                    "unknown material_dynamic option `{other}`; expected `intensity` or `drift`"
+                                ),
+                            ));
+                        }
+                    }
+                }
+                self.expect_symbol(')')?;
+                if intensity.is_none() && drift.is_none() {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "material_dynamic requires at least one of `intensity` or `drift`",
+                    ));
+                }
+                widget = Widget::Misc(Box::new(WidgetMisc::DynamicMaterial {
+                    material: mat_name,
+                    intensity,
+                    drift,
+                    child: Box::new(widget),
+                }));
             }
             "offset" => {
                 let x = self.parse_expression()?;
