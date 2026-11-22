@@ -39,6 +39,11 @@ pub mod chart_scale;
 // signatures/control descriptors and text templates with escaped delimiters.
 // No `.ame` parser/build wiring; only the pure API and its pins are consumed.
 pub mod dsl_modules;
+// REQ-560 pure parity model: maps the `.ame` FocusScope / Transformable /
+// Tooltip wrapper declarations onto the view-tree capabilities their lowering
+// emits, with a read-only query over `ViewTree`. Marker lowering uses the
+// constants from this module.
+pub mod dsl_runtime_parity;
 // REQ-545: generic typed-port graph model with connect validation.
 pub mod graph_editor;
 // REQ-500 centralized default safety caps for untrusted input (paste length,
@@ -93,6 +98,10 @@ pub mod fill_available;
 // paint pass / layout-clock wiring is pending; only the pure API and its pins
 // are consumed today.
 pub mod fluid_reflow;
+// REQ-561 pure frame-sampling bridge: a caller-supplied millisecond clock turns
+// NumberRoll / PressScale / ScrollProgress specs into concrete painted values.
+// Renderer/Vello paint wiring is pending; the measurement pin consumes it today.
+pub mod frame_animation_bridge;
 pub mod font;
 pub mod form;
 // REQ-514 declarative input validation: pure rule engine + linked error text.
@@ -124,6 +133,11 @@ pub mod hero_transition;
 // specular highlight and an `HdrSupport` SDR fallback. GPU surface
 // negotiation / compositing and real-device color management are pending.
 pub mod hdr;
+// REQ-553 pure HDR/color-management integration: `CompositeProfile` folds
+// HdrSupport + semantic palette mode into `resolve_palette` (wide-range on HDR,
+// valid tone-mapped SDR fallback otherwise) and `composite_frame` delegates the
+// composite path to hdr.rs. No GPU/widget/DSL wiring here.
+pub mod hdr_integration;
 // REQ-219〜230 pure host-contract model: version-window negotiation plus
 // capability flags (baseline v3 -> docking v10) with explicit rejection
 // reasons. No JSON Lines / OS wiring here; live host verification remains.
@@ -159,6 +173,10 @@ pub mod ink_canvas;
 // fine-tune policy and one-undo-per-drag snapshots that preserve selection and
 // scroll. No winit event/paint/ghost wiring here; hosts feed OS callbacks in.
 pub mod input_consistency;
+// REQ-555 pure host adapter: connects DragUndoManager / UnifiedMotion /
+// key_sequence to AmeRuntime binding writes and action dispatch. Returns an
+// explicit RuntimeEffect log; AmeRuntime internals are untouched.
+pub mod runtime_input_bridge;
 pub(crate) mod interaction_fsm;
 pub mod lang;
 // REQ-521 pure resident quick-launcher cycle: composes the REQ-517 standby/show
@@ -167,6 +185,11 @@ pub mod lang;
 // No window/OS/GPU/clock wiring here; hosts drive the pure state machine.
 pub mod launcher_cycle;
 pub mod layout;
+// REQ-557 pure layout-direction bridge: binds rtl_layout direction to painted
+// Rect bounds for physical edges/alignment/hit-test, reuses magnetic_snap for
+// snapping a dragged point into an element's edge in the same space, and picks
+// the physical edge for the theme-aware scrollbar. No View/paint wiring here.
+pub mod layout_direction_bridge;
 pub mod lazy_list;
 // REQ-543 pure generic level meter: multi-channel state (level/peak/hold/
 // overload), scale ticks, orientation and a layout-invariant `geometry()` so a
@@ -195,6 +218,10 @@ pub mod metaball;
 pub mod motion;
 pub mod navigation;
 pub mod net_image;
+// REQ-558 View-facing projection of net_image loader states: placeholder /
+// loading / ready / failed+retry with a pure bridge and transition pins. No
+// real View variant, Vello paint or DSL wiring here yet.
+pub mod net_image_view;
 // REQ-544 pure shared numeric value model (linear/log/curve scales, units,
 // precision, format/parse, fine-tune/reset). Widget/DSL wiring is pending;
 // only the pure API and its pins are consumed today.
@@ -209,6 +236,10 @@ pub mod offscreen_cache;
 // plan builder + host-facing backend trait with a recording mock. No OS calls.
 #[path = "core/oklch.rs"]
 pub mod oklch;
+// REQ-556 pure OS feature-support matrix: per-OS capability table (Linux menu
+// gap, dynamic tray, deep links), named gap diagnostics and state-preserving
+// fallbacks. No real menu/tray/URL-scheme OS wiring here.
+pub mod os_feature_matrix;
 pub mod outbound_drag;
 // REQ-433 opt-in 3-D perspective math: perspective projection matrix, quad ->
 // trapezoid corners and projective-inverse hit testing. Pure slice; Vello paint,

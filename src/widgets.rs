@@ -350,11 +350,21 @@ pub(crate) mod inspector_overlay;
 mod menu;
 #[path = "widgets/render.rs"]
 mod render;
-// REQ-432: thin Vello adapter for the pure path-morph algorithm. Registered
-// here rather than inside the private `render` module so headless tests can
-// rasterize morph/trim frames offscreen without widening the renderer tree.
+// REQ-432 / REQ-552: headless Vello paint adapters (path morph, GPU effects).
 #[path = "widgets/render/path_morph_paint.rs"]
 pub mod path_morph_paint;
+#[path = "widgets/render/gpu_effect_paint.rs"]
+pub mod gpu_effect_paint;
+// REQ-562: Vello adapter composing squircle / alpha-mask / inner-shadow /
+// path-morph-trim into one `ShapeEffects` spec, plus a pure `.ame` declaration
+// model. Registered here so the headless pixel pin can rasterize frames offscreen.
+#[path = "widgets/render/shape_effects_paint.rs"]
+pub mod shape_effects_paint;
+// REQ-554: render-side bridge from a `fluid_reflow` plan to the paint-only Y
+// delta of a text cluster. Public so the headless measurement pin can sample
+// the same helper the paint path uses.
+#[path = "widgets/render/reflow_paint.rs"]
+pub mod reflow_paint;
 #[path = "widgets/text_edit.rs"]
 mod text_edit;
 
@@ -408,12 +418,12 @@ pub struct WidgetRenderer {
     hovered_rating_values: HashMap<crate::view::NodePath, u8>,
     rating_drag_group: Option<crate::view::NodePath>,
     rating_drag_value: Option<u8>,
-    /// Shift-held slider scrub uses 0.1x sensitivity (REQ-400).
+    /// Shift-held slider scrub sensitivity (REQ-400).
     slider_fine_scrub: bool,
     machines: crate::interaction_fsm::InteractionMachines,
-    /// REQ-446: shared warmup captured when the last tooltip became visible.
+    /// Shared tooltip warmup state (REQ-446).
     tooltip_warmup: Option<tooltip::TooltipWarmup>,
-    /// REQ-446: resolved `[left, top, right, bottom]` of the painted tooltip.
+    /// Painted tooltip bounds (REQ-446).
     painted_tooltip_rect_value: Option<[f32; 4]>,
     overlay_dismiss_bounds: Vec<OverlayDismissBounds>,
     gesture_surface_bounds: Vec<GestureSurfaceBounds>,
@@ -446,24 +456,22 @@ pub struct WidgetRenderer {
     curve_editor_bounds: Vec<CurveEditorBounds>,
     /// Curve-editor easing preset buttons (`menu::click_curve_preset`).
     curve_preset_bounds: Vec<CurvePresetBounds>,
-    /// The active curve point drag: the point index being moved.
+    /// Active curve point drag index.
     active_curve_drag: Option<(crate::view::NodePath, usize)>,
-    /// Cached font family names (invalidated on font load).
+    /// Cached font family names.
     font_picker_cache: Option<Vec<String>>,
-    /// Searchable-select query + highlighted row; `select_search_preedit`
-    /// holds the inline IME composition (REQ-393).
+    /// Searchable-select query + highlighted row and inline IME (REQ-393).
     select_search_query: String,
     select_search_preedit: String,
     select_menu_cursor: usize,
-    /// The palette whose query row owns keyboard input.
+    /// Palette whose query row owns keyboard input.
     active_palette: Option<crate::view::NodePath>,
     palette_preedit: String,
-    /// Measured variable-height virtual-list row heights (unmeasured use estimate).
+    /// Measured variable-height virtual-list row heights.
     virtual_row_heights: HashMap<(crate::view::NodePath, usize), f32>,
     virtual_item_widths: HashMap<(crate::view::NodePath, usize), f32>,
     canvas_bounds: Vec<(String, crate::app::CanvasBounds)>,
-    /// Recorded host scenes per canvas slot, keyed by canvas ID, replayed
-    /// while the slot is clean and its geometry is unchanged.
+    /// Recorded host scenes per canvas slot, replayed while clean.
     canvas_scene_cache: HashMap<String, (crate::app::CanvasBounds, vello::Scene)>,
     canvas_scenes_reused: usize,
     selection_bounds: Vec<SelectionBounds>,
@@ -476,21 +484,15 @@ pub struct WidgetRenderer {
     split_pane_bounds: Vec<SplitPaneBounds>,
     active_split_pane: Option<crate::view::NodePath>,
     split_pane_drag_origin: Option<(crate::view::NodePath, f32)>,
-    /// Recent ratio samples for the in-flight SplitPane divider drag, used to
-    /// estimate flick velocity at release time (REQ-356 phase 3).
+    /// SplitPane divider drag samples for flick velocity (REQ-356).
     split_pane_flick_samples: Vec<(std::time::Instant, f32)>,
-    /// Flick velocity (ratio per second) of the most recent SplitPane drag
-    /// release; consumed once by the next spring-physics SplitPane tween.
+    /// Last SplitPane flick velocity for the next spring tween.
     split_pane_flick_velocity: Option<f32>,
-    /// Trailing pointer positions `(stamp, (x, y))` for the in-flight pointer
-    /// drag, used to estimate the release speed (REQ-259).
+    /// Trailing pointer positions for release-speed estimation (REQ-259).
     drag_release_samples: Vec<(Instant, (f64, f64))>,
-    /// Identity of the current pointer-drag source, captured at begin so the
-    /// release stretch can be attached to the right node (REQ-259).
+    /// Pointer-drag source identity (REQ-259 release stretch target).
     drag_release_source: Option<crate::view::NodePath>,
-    /// Bounded pseudo-stretch recorded at the most recent pointer-drag
-    /// release: `(source identity, release stamp, factor)`. The next paint of
-    /// that source samples it and spring-decays it back toward 1.0 (REQ-259).
+    /// Bounded pseudo-stretch from the last pointer drag (REQ-259).
     drag_release_stretch: Option<(crate::view::NodePath, Instant, f32)>,
     active_table_column_drag: Option<(ViewId, u32, f64, f32)>,
     split_pane_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
@@ -498,13 +500,9 @@ pub struct WidgetRenderer {
     scale_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
     frame_tweens: HashMap<crate::view::NodePath, FrameTween>,
     layout_motion_tweens: HashMap<crate::view::NodePath, layout_motion::LayoutMotionTween>,
-    /// REQ-445: one eased tab indicator per tab row, keyed by the parent
-    /// identity path of the lowered tab buttons.
+    /// Eased tab indicators keyed by lowered button identity (REQ-445).
     tab_indicator_motions: HashMap<String, tab_indicator::TabIndicatorMotion>,
-    /// Layout tweens for nodes that left the current tree mid-animation,
-    /// retained with a grace horizon so a windowed virtual list can re-insert
-    /// the same stable row and keep its velocity instead of restarting from
-    /// rest (REQ-358 residual, depends on REQ-356 spring motion).
+    /// Vanished-node layout tweens with a grace horizon (REQ-358).
     vanished_motion_tweens: HashMap<
         crate::view::NodePath,
         (
@@ -531,13 +529,11 @@ pub struct WidgetRenderer {
     accessibility_enabled: bool,
     inspector_nodes: Vec<InspectorNodeBounds>,
     inspector_pointer: Option<(f32, f32)>,
-    /// Presentation transform currently applied to painted output. Recording
-    /// paths multiply node corners with this to capture visual bounds.
+    /// Presentation transform applied to painted output.
     paint_transform: Affine,
     /// Wall-clock cost of the last full frame's stages, for benchmarks.
     last_frame_stages: FrameStages,
-    /// Last known logical pointer position for pointer-reactive effects such
-    /// as pointer lighting; `None` whenever the pointer leaves the window.
+    /// Last logical pointer position (None when outside the window).
     pointer_position: Option<(f64, f64)>,
     inspector_hovered: Option<crate::view::NodePath>,
     inspector_selected: Option<crate::view::NodePath>,

@@ -1,0 +1,99 @@
+//! REQ-560 measurement pin: every `.ame` wrapper declaration in the source
+//! must lower into a node that `AmeRuntime::view_tree()` exposes, and the pure
+//! parity model must recover it with the declared options intact.
+use super::*;
+
+use ame_ui::dsl_runtime_parity as parity;
+
+const SOURCE: &str = r#"
+app Req560Parity {
+  window { title: "REQ-560" size: 480, 320 min_size: 320, 200 }
+  view {
+    VStack(spacing: 8) {
+      Text("Parity probe")
+        .tooltip("Help text", shortcut: "Ctrl+H", delay: 250)
+        .focus_scope(trap: true)
+        .transformable(handles: [nw, se], preserve_aspect: preserve, snap_grid: 8)
+    }
+  }
+}
+"#;
+
+fn contains_text(node: &ViewNode, text: &str) -> bool {
+    if matches!(&node.kind, ViewKind::Text(value) if value == text) {
+        return true;
+    }
+    node.children.iter().any(|child| contains_text(child, text))
+}
+
+#[test]
+fn req560_all_three_declarations_lower_and_are_queryable() {
+    // Compile proves the parser + type checker accept all three declarations.
+    let runtime = compile("req560_parity.ame", SOURCE).expect(".ame source compiles");
+    // Lowering used to reject these wrappers outright; view_tree must now build.
+    let tree = runtime.view_tree().expect("all three declarations lower");
+
+    let focus = parity::query(&tree, parity::DeclarationKind::FocusScope)
+        .expect("FocusScope lowered into a queryable node");
+    assert_eq!(focus.declaration, parity::DeclarationKind::FocusScope);
+    assert_eq!(focus.marker, parity::FOCUS_SCOPE_MARKER);
+    assert_eq!(focus.role, Some(parity::DeclarationKind::FocusScope.role()));
+    assert_eq!(focus.detail, "focus_scope trap=true");
+
+    let transformable = parity::query(&tree, parity::DeclarationKind::Transformable)
+        .expect("Transformable lowered into a queryable node");
+    assert_eq!(transformable.marker, parity::TRANSFORMABLE_MARKER);
+    assert_eq!(
+        transformable.role,
+        Some(parity::DeclarationKind::Transformable.role())
+    );
+    assert_eq!(
+        transformable.detail,
+        "transformable handles=nw,se preserve_aspect=true snap_grid=8"
+    );
+
+    let tooltip = parity::query(&tree, parity::DeclarationKind::Tooltip)
+        .expect("Tooltip lowered into a queryable node");
+    assert_eq!(tooltip.marker, parity::TOOLTIP_MARKER);
+    assert_eq!(tooltip.role, Some(parity::DeclarationKind::Tooltip.role()));
+    assert_eq!(
+        tooltip.detail,
+        "tooltip text=Help text shortcut=Ctrl+H delay_ms=250"
+    );
+
+    // The three declarations are distinct nodes, and the wrapped content is
+    // still present (lowering did not swallow the child subtree).
+    let all = parity::query_all(&tree);
+    assert_eq!(all.len(), parity::DeclarationKind::ALL.len());
+    let mut ids: Vec<_> = all.iter().map(|capability| capability.id).collect();
+    ids.sort_by_key(|id| id.0);
+    ids.dedup();
+    assert_eq!(ids.len(), 3, "each declaration owns its own view-tree node");
+    assert!(contains_text(&tree.root, "Parity probe"));
+}
+
+#[test]
+fn req560_mapping_table_matches_lowered_nodes() {
+    let runtime = compile("req560_mapping.ame", SOURCE).expect(".ame source compiles");
+    let tree = runtime.view_tree().expect("tree builds");
+    for mapping in parity::mappings() {
+        let capability = parity::query(&tree, mapping.declaration)
+            .unwrap_or_else(|| panic!("{} must be queryable", mapping.declaration));
+        let node = tree
+            .node(capability.id)
+            .expect("capability points at a view-tree node");
+        assert_eq!(
+            node.kind,
+            ViewKind::Cursor {
+                name: mapping.marker.to_owned()
+            },
+            "{} maps to {}",
+            mapping.declaration,
+            mapping.view_kind
+        );
+        assert_eq!(
+            node.accessibility.as_ref().and_then(|access| access.role),
+            Some(mapping.role)
+        );
+    }
+}

@@ -215,14 +215,37 @@ pub(super) fn lower_modifiers(
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
-        Widget::Tooltip { .. } => {
-            return Err(
-                "Tooltip is only supported as a Button modifier; standalone Tooltip rendering is not implemented yet"
-                    .to_owned(),
+        // REQ-560: the three wrapper declarations lower to observable nodes.
+        // A reserved ViewKind::Cursor marker carries the declaration identity
+        // and its accessibility name carries the options, so
+        // `dsl_runtime_parity::query` can recover them from `view_tree()`.
+        // The marker is metadata only — it does not claim focus trapping or
+        // transform handles are implemented by the renderer.
+        Widget::Tooltip {
+            text,
+            shortcut,
+            delay_ms,
+            child,
+        } => {
+            let child = lower_widget(child, states, components, component_stack)?;
+            let detail = format!(
+                "tooltip text={text} shortcut={} delay_ms={}",
+                shortcut.as_deref().unwrap_or("-"),
+                delay_ms.map(|value| value.to_string()).unwrap_or("-".to_owned())
             );
+            View::accessible(
+                child.cursor(crate::dsl_runtime_parity::TOOLTIP_MARKER),
+                crate::view::AccessibilityRole::Status,
+                detail,
+            )
         }
-        Widget::FocusScope { .. } => {
-            return Err("FocusScope is not implemented by the Ame runtime yet".to_owned());
+        Widget::FocusScope { trap, child } => {
+            let child = lower_widget(child, states, components, component_stack)?;
+            View::accessible(
+                child.cursor(crate::dsl_runtime_parity::FOCUS_SCOPE_MARKER),
+                crate::view::AccessibilityRole::Group,
+                format!("focus_scope trap={trap}"),
+            )
         }
         // REQ-363: until the flight-layer/rect interpolation path exists, a
         // shared-element marker lowers transparently to its child so a
@@ -236,8 +259,26 @@ pub(super) fn lower_modifiers(
             enabled: *enabled,
             child: Box::new(lower_widget(child, states, components, component_stack)?),
         },
-        Widget::Transformable { .. } => {
-            return Err("Transformable is not implemented by the Ame runtime yet".to_owned());
+        Widget::Transformable {
+            handles,
+            preserve_aspect,
+            snap_grid,
+            child,
+        } => {
+            let child = lower_widget(child, states, components, component_stack)?;
+            let detail = format!(
+                "transformable handles={} preserve_aspect={} snap_grid={}",
+                handles.join(","),
+                preserve_aspect,
+                snap_grid
+                    .map(|value| value.to_string())
+                    .unwrap_or("-".to_owned())
+            );
+            View::accessible(
+                child.cursor(crate::dsl_runtime_parity::TRANSFORMABLE_MARKER),
+                crate::view::AccessibilityRole::Group,
+                detail,
+            )
         }
         Widget::NotificationToast { child, .. } => {
             // The toast binding itself is collected by `collect_toast_proposals`
