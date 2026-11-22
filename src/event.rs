@@ -198,6 +198,8 @@ pub enum SelectionMode {
     Replace,
     Toggle,
     Extend,
+    /// Clear the whole selection group (empty drag / blank click).
+    Clear,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

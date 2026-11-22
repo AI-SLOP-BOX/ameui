@@ -656,6 +656,22 @@ impl WidgetRenderer {
                 },
             ));
         }
+        if actions.is_empty()
+            && let Some((id, group, _, _)) = targets.first()
+        {
+            // REQ-524: a real drag over empty space clears the prior selection.
+            // A single Replace intent with an empty key is the host's
+            // "select nothing" signal (degenerate clicks return above).
+            actions.push((
+                *id,
+                crate::event::ActionValue::Selection {
+                    group: group.clone(),
+                    key: String::new(),
+                    mode: crate::event::SelectionMode::Clear,
+                    anchor_key: None,
+                },
+            ));
+        }
         actions
     }
 

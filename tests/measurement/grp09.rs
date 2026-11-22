@@ -55,6 +55,9 @@ impl App for MarqueeHostApp {
                 SelectionMode::Extend => {
                     selected.insert(key.clone());
                 }
+                SelectionMode::Clear => {
+                    selected.clear();
+                }
             }
         }
     }
@@ -183,4 +186,67 @@ fn req464_marquee_drag_selects_every_intersecting_item_id() {
             .is_empty(),
         "click without drag must not select via a degenerate rectangle"
     );
+}
+
+/// PIN (REQ-524): a real drag through empty space must clear an existing
+/// selection. Without the clear intent the action list stays empty and the
+/// host keeps the previously selected row.
+#[test]
+fn req524_marquee_over_empty_space_clears_selection() {
+    let selected = Rc::new(RefCell::new(BTreeSet::new()));
+    let mut harness = UiTestHarness::new(
+        MarqueeHostApp {
+            selected: Rc::clone(&selected),
+        },
+        Viewport {
+            width: 200,
+            height: 200,
+        },
+    )
+    .expect("harness builds");
+
+    let targets = harness.renderer().marquee_target_bounds();
+    let bounds: Vec<[f32; 4]> = targets.into_iter().map(|(_, _, rect)| rect).collect();
+    let first = bounds.first().expect("rows exist");
+
+    // Pre-select one row through the host action path.
+    harness.app_mut().on_event(&AmeEvent::ActionInvoked {
+        target: ame_ui::view::ViewId(0),
+        action_id: "files.select".to_owned(),
+        value: Some(ActionValue::Selection {
+            group: "files".to_owned(),
+            key: "alpha".to_owned(),
+            mode: SelectionMode::Replace,
+            anchor_key: None,
+        }),
+    });
+    assert_eq!(selected.borrow().len(), 1);
+
+    // Rows are 120 px wide inside a 200 px viewport; x beyond their right
+    // edge is empty space. A non-degenerate drag there must clear.
+    let empty_x = f64::from(first[0] + first[2]) + 20.0;
+    let last = bounds.last().expect("rows exist");
+    let actions = harness.renderer().marquee_selection_actions(
+        empty_x,
+        f64::from(first[1]),
+        empty_x + 10.0,
+        f64::from(last[1] + last[3]),
+    );
+    assert_eq!(actions.len(), 1, "empty drag emits exactly one clear intent");
+    match &actions[0].1 {
+        ActionValue::Selection { key, mode, .. } => {
+            assert!(key.is_empty(), "clear intent carries an empty key");
+            assert_eq!(*mode, SelectionMode::Clear);
+        }
+        other => panic!("expected a selection intent, got {other:?}"),
+    }
+
+    for (id, value) in &actions {
+        harness.app_mut().on_event(&AmeEvent::ActionInvoked {
+            target: *id,
+            action_id: "files.select".to_owned(),
+            value: Some(value.clone()),
+        });
+    }
+    assert!(selected.borrow().is_empty(), "host selection cleared");
 }

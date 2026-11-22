@@ -133,13 +133,9 @@ pub(crate) fn text_layout_metrics(kind: &crate::view::ViewKind) -> Option<(f32, 
 
 /// Typographic baseline Y for a text node painted at `top`, when its kind
 /// carries a measurable size. Returns `None` for non-text nodes.
-pub(crate) fn text_baseline_from_kind(
-    kind: &crate::view::ViewKind,
-    top: f32,
-) -> Option<f32> {
-    text_layout_metrics(kind).map(|(font_size, line_height)| {
-        text_baseline_y(top, font_size, line_height / font_size)
-    })
+pub(crate) fn text_baseline_from_kind(kind: &crate::view::ViewKind, top: f32) -> Option<f32> {
+    text_layout_metrics(kind)
+        .map(|(font_size, line_height)| text_baseline_y(top, font_size, line_height / font_size))
 }
 
 /// Paint-time Y offsets that put differently sized text on one baseline.
@@ -153,6 +149,7 @@ pub(crate) fn text_baseline_from_kind(
 ///
 /// Each input item is `(font_size, line_height)`. The returned vector has one
 /// finite offset per item; every offset is `<= 0` (nobody is pushed down).
+#[allow(dead_code)] // retained as the documented model-line-height reference
 pub(crate) fn baseline_paint_offsets(items: &[(f32, f32)]) -> Vec<f32> {
     if items.is_empty() {
         return Vec::new();
@@ -194,8 +191,14 @@ pub(crate) fn baseline_paint_offsets_with_heights(items: &[(f32, f32, f32)]) -> 
             text_baseline_y(0.0, font_size, line_height / font_size) - layout_height
         })
         .collect();
-    let max = adjustments.iter().copied().fold(f32::NEG_INFINITY, f32::max);
-    adjustments.iter().map(|&value| (max - value).max(0.0)).collect()
+    let max = adjustments
+        .iter()
+        .copied()
+        .fold(f32::NEG_INFINITY, f32::max);
+    adjustments
+        .iter()
+        .map(|&value| (max - value).max(0.0))
+        .collect()
 }
 
 /// Fixed advance width of `digits` tabular digits.
@@ -285,7 +288,10 @@ mod tests {
     /// every run's glyph baseline lands on the same Y.
     #[test]
     fn baseline_paint_offsets_equalize_glyph_baselines() {
-        let items = [(60.0, 60.0 * TEXT_LINE_HEIGHT_FACTOR), (14.0, 14.0 * TEXT_LINE_HEIGHT_FACTOR)];
+        let items = [
+            (60.0, 60.0 * TEXT_LINE_HEIGHT_FACTOR),
+            (14.0, 14.0 * TEXT_LINE_HEIGHT_FACTOR),
+        ];
         let offsets = baseline_paint_offsets(&items);
         assert_eq!(offsets.len(), 2);
         assert_close(offsets[0], 0.0); // largest text is the reference
@@ -293,10 +299,7 @@ mod tests {
 
         // Bottom-aligned tops already differ by the height difference; adding
         // the corrective shift makes the modelled baselines coincide.
-        let tops = [
-            items[0].1 - items[0].1,
-            items[0].1 - items[1].1,
-        ];
+        let tops = [items[0].1 - items[0].1, items[0].1 - items[1].1];
         let baselines: Vec<f32> = tops
             .iter()
             .zip(items.iter())

@@ -39,6 +39,12 @@ impl SelectionModel {
                 self.anchor = Some(key.to_owned());
                 true
             }
+            SelectionMode::Clear => {
+                let changed = !self.selected.is_empty() || self.anchor.is_some();
+                self.selected.clear();
+                self.anchor = None;
+                changed
+            }
             SelectionMode::Toggle => {
                 self.anchor = Some(key.to_owned());
                 if self.selected.remove(key) {
