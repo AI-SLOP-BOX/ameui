@@ -55,12 +55,7 @@ pub(super) fn build_leaves(
         }
         View::Padding { insets, child } => (
             ViewKind::Padding { insets },
-            vec![build_node(
-                *child,
-                next_id,
-                actions,
-                &identity.child_slot(0),
-            )?],
+            vec![build_node(*child, next_id, actions, &identity.child_slot(0))?],
         ),
         View::MaxWidth { width, child } => (
             ViewKind::MaxWidth { width },
@@ -245,6 +240,9 @@ pub(super) fn build_leaves(
                 )?],
             )
         }
+        // REQ-578: knob lowering lives in view-core constructors to keep this
+        // dispatch inside the 800-line budget.
+        View::Knob(knob) => super::constructors::lower_knob(knob)?,
         View::Stepper(mut stepper) => {
             if !stepper.value.is_finite()
                 || !stepper.min.is_finite()

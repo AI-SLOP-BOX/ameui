@@ -514,6 +514,20 @@ pub enum ViewKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         action_id: Option<String>,
     },
+    /// REQ-578: rotary knob. `value` is absolute; `step` drives keyboard
+    /// fine-tuning; `name` is the stable accessibility/focus identity.
+    Knob {
+        value: f64,
+        min: f64,
+        max: f64,
+        step: f64,
+        default: f64,
+        name: String,
+        #[serde(default)]
+        disabled: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action_id: Option<String>,
+    },
     ColorPicker {
         color: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]

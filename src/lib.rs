@@ -71,6 +71,11 @@ pub mod crash_recovery;
 // source snapshot on every non-delivery. No OS/winit/paint wiring; hosts drive
 // the pure API and its discriminating pins today.
 pub mod cross_window_dnd;
+// REQ-529 pure CSD window model: drag-area hit regions whose left press yields a
+// DragIntent (window drag / control / none), plus a validated
+// corner-radius/shadow spec with the rounded-corner cutout folded into hit
+// testing. No winit / Wayland / Vello paint or `.ame` DSL wiring here.
+pub mod csd_window;
 // REQ-361 algorithm slice lives under src/core/color.rs; registered here so
 // only lib.rs needs touching for module wiring (GPU call sites come later).
 #[path = "core/color.rs"]
@@ -115,6 +120,11 @@ pub(crate) mod exit_retention_machine;
 // The Cargo.toml features are declared with empty activation today (no module
 // is gated yet); the resolver pins the intended feature/dependency partition.
 pub mod feature_presets;
+// REQ-532 pure filer interactions: right-click context menu placed at pointer
+// coords with edge flip/clamp, a semi-transparent drag ghost with a count badge,
+// and a scroll-driven sticky backdrop-blur header policy. No View/event/paint or
+// `.ame` wiring here; only the pure API and its discriminating pins are present.
+pub mod filer_interactions;
 // REQ-541 pure fill-available/flex sizing: parent-leftover distribution with
 // min/max bounds and priority, plus a fixed-header + scroll boundary model.
 // Taffy / View / `.ame` DSL wiring is still pending; only the pure API and its
@@ -128,9 +138,9 @@ pub mod fluid_reflow;
 // REQ-561 pure frame-sampling bridge: a caller-supplied millisecond clock turns
 // NumberRoll / PressScale / ScrollProgress specs into concrete painted values.
 // Renderer/Vello paint wiring is pending; the measurement pin consumes it today.
-pub mod frame_animation_bridge;
 pub mod font;
 pub mod form;
+pub mod frame_animation_bridge;
 // REQ-514 declarative input validation: pure rule engine + linked error text.
 // Runtime submit-guard API lives in `lang::ame_runtime::form_guard`; `.ame`
 // source-level `validate:` declarations are still pending (see module docs).
@@ -214,6 +224,11 @@ pub mod input_consistency;
 // key_sequence to AmeRuntime binding writes and action dispatch. Returns an
 // explicit RuntimeEffect log; AmeRuntime internals are untouched.
 pub mod runtime_input_bridge;
+// REQ-530 pure interaction feedback: hover wash (white @ 0.04), press scale
+// (0.96) and a caller-clock-driven selection-highlight pill that follows its
+// target through a ~0.08 s critically damped spring. No View/event/paint wiring;
+// only the pure API and its exact-value + settling pins are consumed today.
+pub mod interaction_feedback;
 pub(crate) mod interaction_fsm;
 pub mod lang;
 // REQ-521 pure resident quick-launcher cycle: composes the REQ-517 standby/show
@@ -393,6 +408,12 @@ pub mod spring_retarget;
 pub mod state;
 pub mod svg;
 pub mod table_reorder;
+// REQ-531 pure tabular-figures + cap-height vertical-centering slice: digit-width
+// normalization / column format (`TabularText`) and metric-derived cap band +
+// baseline delta (`VerticalAlign`). No renderer / font-backend / `.ame` wiring;
+// hosts feed advances and metrics in, and the pins guard equal digit widths and
+// aligned baselines today.
+pub mod tabular_align;
 pub mod task;
 pub mod testing;
 // REQ-506 pure single-backend text-shaping selection + deterministic mixed
@@ -426,12 +447,12 @@ pub mod variable_virtual;
 // (name/size/theme digest) plus a tolerance-gated CPU RGBA comparison that
 // reports changed pixels, max channel delta and a bounding box. No GPU capture,
 // PNG baseline I/O or renderer wiring here; hosts feed RGBA bytes in.
-pub mod visual_regression;
 pub mod view;
-pub mod wasm_time;
+pub mod visual_regression;
 #[cfg(target_arch = "wasm32")]
 #[path = "wasm_runner.rs"]
 pub mod wasm_runner;
+pub mod wasm_time;
 #[path = "web_host_test.rs"]
 #[cfg(test)]
 mod web_host_test;

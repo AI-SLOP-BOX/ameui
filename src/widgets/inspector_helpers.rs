@@ -16,6 +16,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
     use crate::view::ViewKind;
     match kind {
         ViewKind::Canvas { .. } => "Canvas",
+        ViewKind::Knob { .. } => "Knob",
         ViewKind::Timeline { .. } => "Timeline",
         ViewKind::Offset { .. } => "Offset",
         ViewKind::HoverAction { .. } => "HoverAction",

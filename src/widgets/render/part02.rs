@@ -49,6 +49,9 @@ impl WidgetRenderer {
         }
         self.record_inspector_node(node, &bounds, x, y);
         match &node.kind {
+            ViewKind::Knob { .. } => {
+                self.paint_knob(scene, node, bounds, x, y, states, theme)?;
+            }
             ViewKind::Canvas { .. } | ViewKind::Overlay { .. } => {
                 self.paint_viewport_container(
                     scene,

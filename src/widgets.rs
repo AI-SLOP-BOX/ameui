@@ -1,5 +1,6 @@
 //! Initial renderer for the built-in declarative widgets.
 
+use crate::wasm_time::Instant;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
@@ -7,7 +8,6 @@ use std::{
         mpsc::{self, Receiver, Sender},
     },
 };
-use crate::wasm_time::Instant;
 
 /// Quiet default for plain `View::Card`: no hover/selection-color flood.
 /// Apps that want feedback opt in via `CardStyled.hover_strength`.
@@ -72,11 +72,7 @@ use crate::{
 };
 
 fn finite_scroll_offset(offset: f32, max_offset: f32) -> f32 {
-    if offset.is_finite() {
-        offset.clamp(0.0, max_offset.max(0.0))
-    } else {
-        0.0
-    }
+    if offset.is_finite() { offset.clamp(0.0, max_offset.max(0.0)) } else { 0.0 }
 }
 
 fn elastic_overscroll(displacement: f32, viewport_extent: f32) -> f32 {
@@ -88,9 +84,7 @@ fn elastic_overscroll(displacement: f32, viewport_extent: f32) -> f32 {
 }
 
 fn text_measurement_entry_bytes(key: &(String, u32, u32)) -> usize {
-    key.0
-        .len()
-        .saturating_add(std::mem::size_of::<(f32, f32)>())
+    key.0.len().saturating_add(std::mem::size_of::<(f32, f32)>())
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -107,10 +101,7 @@ struct TextImageKey {
 }
 
 fn markdown_plain_text(spans: &[TextSpan]) -> String {
-    spans
-        .iter()
-        .map(|span| span.text.as_str())
-        .collect::<String>()
+    spans.iter().map(|span| span.text.as_str()).collect()
 }
 
 fn script_bucket(script: Script, japanese_context: bool) -> Option<crate::font::FontScript> {
@@ -355,10 +346,14 @@ mod menu;
 #[path = "widgets/render.rs"]
 mod render;
 // REQ-432 / REQ-552: headless Vello paint adapters (path morph, GPU effects).
-#[path = "widgets/render/path_morph_paint.rs"]
-pub mod path_morph_paint;
 #[path = "widgets/render/gpu_effect_paint.rs"]
 pub mod gpu_effect_paint;
+// REQ-364 paint side: recorded RGBA8 backdrop -> liquid_glass refraction ->
+// Vello ImageBrush, with a plain-blur control for the offscreen pixel pin.
+#[path = "widgets/render/glass_paint.rs"]
+pub mod glass_paint;
+#[path = "widgets/render/path_morph_paint.rs"]
+pub mod path_morph_paint;
 // REQ-562: Vello adapter composing squircle / alpha-mask / inner-shadow /
 // path-morph-trim into one `ShapeEffects` spec, plus a pure `.ame` declaration
 // model. Registered here so the headless pixel pin can rasterize frames offscreen.
@@ -369,6 +364,16 @@ pub mod shape_effects_paint;
 // the same helper the paint path uses.
 #[path = "widgets/render/reflow_paint.rs"]
 pub mod reflow_paint;
+// Caller-clocked animation values -> a paint-only Y/alpha subtree override.
+// Public so headless pins can sample the same helper the renderer uses.
+#[path = "widgets/render/anim_paint.rs"]
+pub mod anim_paint;
+// REQ-578: real rotary knob — public Vello paint adapter + pure drag/key/focus
+// model, both consumed by the headless measurement pin.
+#[path = "widgets/render/knob.rs"]
+pub mod knob_render;
+#[path = "widgets/knob_interaction.rs"]
+pub mod knob_interaction;
 #[path = "widgets/text_edit.rs"]
 mod text_edit;
 
@@ -507,14 +512,8 @@ pub struct WidgetRenderer {
     /// Eased tab indicators keyed by lowered button identity (REQ-445).
     tab_indicator_motions: HashMap<String, tab_indicator::TabIndicatorMotion>,
     /// Vanished-node layout tweens with a grace horizon (REQ-358).
-    vanished_motion_tweens: HashMap<
-        crate::view::NodePath,
-        (
-            [f32; 4],
-            layout_motion::LayoutMotionTween,
-            Instant,
-        ),
-    >,
+    vanished_motion_tweens:
+        HashMap<crate::view::NodePath, ([f32; 4], layout_motion::LayoutMotionTween, Instant)>,
     previous_layout_bounds: HashMap<crate::view::NodePath, [f32; 4]>,
     layout_motion_enabled: bool,
     drag_source_bounds: Vec<DragSourceBounds>,

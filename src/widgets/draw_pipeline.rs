@@ -684,6 +684,66 @@ impl WidgetRenderer {
 }
 
 impl WidgetRenderer {
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_with_paint_override(
+        &mut self,
+        scene: &mut Scene,
+        tree: &ViewTree,
+        viewport: Viewport,
+        states: &mut ViewStateStore,
+        theme: &Theme,
+        scale_factor: f32,
+        paint_override: anim_paint::PaintOverride,
+    ) -> Result<(), String> {
+        let paint_override = paint_override.sanitized();
+        if paint_override.is_identity() {
+            return self.draw_with_assets(
+                scene,
+                tree,
+                viewport,
+                states,
+                theme,
+                scale_factor,
+                false,
+                &AssetStore::default(),
+                &StateContext::default(),
+            );
+        }
+        let mut subtree = Scene::new();
+        self.draw_with_assets(
+            &mut subtree,
+            tree,
+            viewport,
+            states,
+            theme,
+            scale_factor,
+            false,
+            &AssetStore::default(),
+            &StateContext::default(),
+        )?;
+        // A generous clip keeps the translated subtree fully visible; the
+        // caller's own surface bounds decide what ends up on screen.
+        let clip = Rect::new(
+            -4096.0,
+            -4096.0,
+            f64::from(viewport.width) + 4096.0,
+            f64::from(viewport.height) + 4096.0,
+        );
+        scene.push_layer(
+            Fill::NonZero,
+            vello::peniko::BlendMode::default(),
+            paint_override.alpha,
+            Affine::IDENTITY,
+            &clip,
+        );
+        scene.append(
+            &subtree,
+            Some(Affine::translate((0.0, f64::from(paint_override.dy)))),
+        );
+        scene.pop_layer();
+        Ok(())
+    }
+
     /// Opt into backdrop-blur capture mode: panels paint nothing (their
     /// subtrees are skipped) so the scratch scene holds everything behind
     /// them. The caller then renders that scene offscreen and re-registers

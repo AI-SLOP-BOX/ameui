@@ -280,23 +280,33 @@ mod req441_smooth_corners;
 mod req442_baseline_tnum;
 #[path = "measurement/req449_inner_shadow.rs"]
 mod req449_inner_shadow;
-#[path = "measurement/req552_gpu_paint.rs"]
-mod req552_gpu_paint;
 #[path = "measurement/req519_ink_e2e.rs"]
 mod req519_ink_e2e;
 #[path = "measurement/req521_launcher_cycle.rs"]
 mod req521_launcher_cycle;
 #[path = "measurement/req527_table_bar_inset.rs"]
 mod req527_table_bar_inset;
-#[path = "measurement/req560_parity.rs"]
-mod req560_parity;
+#[path = "measurement/req531_tabular.rs"]
+mod req531_tabular;
+#[path = "measurement/req552_gpu_paint.rs"]
+mod req552_gpu_paint;
+#[path = "measurement/req_glass_paint.rs"]
+mod req_glass_paint;
 #[path = "measurement/req554_reflow_paint.rs"]
 mod req554_reflow_paint;
-#[path = "measurement/req562_shape_effects.rs"]
-mod req562_shape_effects;
-#[path = "measurement/req_virtual_filter_panic.rs"]
-mod req_virtual_filter_panic;
-#[path = "measurement/req_quiet_card_default.rs"]
-mod req_quiet_card_default;
+#[path = "measurement/req560_parity.rs"]
+mod req560_parity;
 #[path = "measurement/req561_frame_animation.rs"]
 mod req561_frame_animation;
+#[path = "measurement/req_knob.rs"]
+mod req_knob;
+#[path = "measurement/req_anim_paint.rs"]
+mod req_anim_paint;
+#[path = "measurement/req_default_squircle.rs"]
+mod req_default_squircle;
+#[path = "measurement/req562_shape_effects.rs"]
+mod req562_shape_effects;
+#[path = "measurement/req_quiet_card_default.rs"]
+mod req_quiet_card_default;
+#[path = "measurement/req_virtual_filter_panic.rs"]
+mod req_virtual_filter_panic;

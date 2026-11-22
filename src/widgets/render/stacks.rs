@@ -3,6 +3,11 @@
 
 use super::*;
 
+/// REQ-default squircle: a plain `View::Card` gets a subtle G2-continuous
+/// corner by default. `CardStyled.corner_smoothing` still wins, including an
+/// explicit `0.0` that restores the circular control path.
+const DEFAULT_CARD_CORNER_SMOOTHING: f32 = 0.35;
+
 impl WidgetRenderer {
     pub(super) fn paint_stack_or_flow(
         &mut self,
@@ -383,16 +388,21 @@ impl WidgetRenderer {
                     let feedback_alpha = if focused_within { 1.0 } else { hover_alpha };
                     // Surface overrides only the base paint; Card and Surface share layout and hover behavior.
                     let inset: f32 = if border_enabled { 1.0 } else { 0.0 };
-                    // REQ-441: a smoothing factor of 0 reproduces the circular
-                    // corner exactly (same kappa cubic vello uses for a
-                    // RoundedRect); larger values interpolate the corner toward
-                    // a G2-continuous superellipse-like shape. The generated
-                    // BezPath feeds every fill/stroke of this surface so the
-                    // border, fill, hover glow and focus ring stay aligned.
+                    // REQ-441 + default squircle: a smoothing factor of 0
+                    // reproduces the circular corner exactly (same kappa cubic
+                    // vello uses for a RoundedRect); larger values interpolate
+                    // the corner toward a G2-continuous superellipse-like shape.
+                    // A plain `View::Card` now defaults to a subtle smoothing so
+                    // its corners are gently continuous; an explicit
+                    // `CardStyled.corner_smoothing` always overrides it.
+                    // The generated BezPath feeds every fill/stroke of this
+                    // surface so the border, fill, hover glow and focus ring
+                    // stay aligned.
                     let corner_smoothing: f32 = match &node.kind {
                         ViewKind::CardStyled {
                             corner_smoothing, ..
                         } => corner_smoothing.unwrap_or(0.0),
+                        ViewKind::Card => DEFAULT_CARD_CORNER_SMOOTHING,
                         _ => 0.0,
                     };
                     let border_shape = super::squircle::smooth_rounded_rect_path(

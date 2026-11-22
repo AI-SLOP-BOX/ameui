@@ -605,6 +605,8 @@ pub enum View {
     Caption(String),
     ProgressBar(u8),
     Slider(SliderView),
+    /// REQ-578: rotary knob; `KnobView` carries min/max/step/value.
+    Knob(KnobView),
     ColorPicker(ColorPickerView),
     DatePicker(DatePickerView),
     Stepper(StepperView),

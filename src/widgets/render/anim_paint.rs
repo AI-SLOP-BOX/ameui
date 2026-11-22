@@ -1,0 +1,249 @@
+//! Renderer-side bridge from caller-clocked animation values to paint output.
+//!
+//! `frame_animation_bridge` samples `NumberRoll` / `PressScale` /
+//! `ScrollProgress` at a caller-supplied [`FrameClock`], and `fluid_reflow`
+//! computes paint-only text deltas from a stable cluster plan. Both yield
+//! plain numbers; this module turns those numbers into a [`PaintOverride`]
+//! that the renderer host API (see `widgets::draw_pipeline`) can apply to a
+//! painted subtree as a relative Y shift and/or an alpha multiplier.
+//!
+//! The override is *presentation only*: layout boxes, wrapping decisions and
+//! hit bounds are never changed. That is what lets a host glide a settled
+//! layout into place (or fade it in) while the tree itself already reflects
+//! the final state.
+//!
+//! Everything here is pure and clock-free in the sense that no wall clock is
+//! read: the caller owns the [`FrameClock`] and the [`AnimationSpec`]s, so the
+//! same inputs always produce the same override on native, wasm and in tests.
+//! Arithmetic is finite-safe so a hostile sample cannot poison a paint value
+//! with `NaN`/`inf`.
+//!
+//! Residual: this module only computes the override; the host must call the
+//! renderer API each frame and drive the clock from its event loop. Automatic
+//! clock/event-loop hookup and per-node (subtree) targeting remain host work.
+#![forbid(unsafe_code)]
+
+use crate::fluid_reflow::{ClusterKey, ReflowPlan};
+use crate::frame_animation_bridge::{
+    AnimationSpec, FrameClock, SampledValue, SampledValues, sample_animations,
+};
+
+use super::reflow_paint;
+use super::{Scene, Theme, ViewStateStore, ViewTree, Viewport, WidgetRenderer};
+
+/// Alpha used at a scroll-driven sample's rest progress (`0.0`). It rises
+/// linearly to `1.0` at the target progress, so a settled frame is identical
+/// to an unmodified draw.
+pub const REST_ALPHA: f32 = 0.5;
+
+/// A paint-only presentation override for a drawn subtree.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PaintOverride {
+    /// Relative vertical shift in logical pixels, applied after layout.
+    pub dy: f32,
+    /// Multiplicative alpha, clamped to `0.0..=1.0`.
+    pub alpha: f32,
+}
+
+impl PaintOverride {
+    /// An explicit override. Call [`Self::sanitized`] before painting if the
+    /// values come from an untrusted source.
+    pub const fn new(dy: f32, alpha: f32) -> Self {
+        Self { dy, alpha }
+    }
+
+    /// No visual change at all.
+    pub const fn identity() -> Self {
+        Self {
+            dy: 0.0,
+            alpha: 1.0,
+        }
+    }
+
+    /// Replace non-finite values with their neutral equivalents and clamp
+    /// alpha. A paint value is always usable by the renderer after this.
+    pub fn sanitized(self) -> Self {
+        let dy = if self.dy.is_finite() { self.dy } else { 0.0 };
+        let alpha = if self.alpha.is_finite() {
+            self.alpha.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        Self { dy, alpha }
+    }
+
+    /// Whether this override can be skipped (no layer, no transform needed).
+    pub fn is_identity(self) -> bool {
+        self.dy.abs() <= 1.0e-6 && (self.alpha - 1.0).abs() <= 1.0e-6
+    }
+}
+
+/// Map one sampled frame to a paint override.
+///
+/// The first scroll-driven spec drives both channels: its painted value
+/// becomes a negated Y delta (a value settling at `0` lands the subtree back
+/// on its layout slot), and its normalized progress eases alpha from
+/// [`REST_ALPHA`] up to `1.0`. Frames with no scroll spec are the identity, so
+/// a host that samples only text/transform utilities still draws normally.
+pub fn override_from_samples(samples: &SampledValues) -> PaintOverride {
+    let (dy, progress) = samples
+        .samples
+        .iter()
+        .find_map(|sample| match sample {
+            SampledValue::Scroll { value, progress, .. } => Some((-*value, *progress)),
+            _ => None,
+        })
+        .unwrap_or((0.0, 1.0));
+    PaintOverride::new(dy, REST_ALPHA + (1.0 - REST_ALPHA) * progress).sanitized()
+}
+
+/// Convenience: sample `specs` at `clock`, then map the frame to an override.
+/// Identical `(clock, specs)` inputs give identical overrides.
+pub fn override_from_clock(clock: FrameClock, specs: &[AnimationSpec]) -> PaintOverride {
+    override_from_samples(&sample_animations(clock, specs))
+}
+
+/// Map a `fluid_reflow` cluster's paint delta at normalized time `t` to an
+/// override. Alpha stays at identity: reflow moves glyphs, it does not fade
+/// them. An unmatched key contributes no movement.
+pub fn override_from_reflow(plan: &ReflowPlan, key: &ClusterKey, t: f32) -> PaintOverride {
+    let dy = reflow_paint::paint_y_offset(plan, key, t).unwrap_or(0.0);
+    PaintOverride::new(dy, 1.0).sanitized()
+}
+
+/// Renderer host API: paint the view tree with a presentation-only override
+/// — a relative Y shift and/or an alpha multiplier — applied around the
+/// whole painted subtree without touching layout or hit bounds.
+///
+/// This is the renderer-side hook that lets caller-clocked animation values
+/// actually change Vello output. The override wraps the scene produced by the
+/// normal draw pass, so every primitive (text, shapes, canvases) moves and
+/// fades together. An identity override takes the ordinary draw path, making
+/// its output pixel-identical to `WidgetRenderer::draw`.
+impl WidgetRenderer {
+    /// Host entry point driven by a caller-supplied [`FrameClock`]: sample
+    /// `specs` at `clock`, map the frame to a paint override, then draw. No
+    /// wall clock is read, so a host can reproduce a frame by passing the
+    /// same clock again (what the offscreen measurement pin relies on).
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_with_frame_clock(
+        &mut self,
+        scene: &mut Scene,
+        tree: &ViewTree,
+        viewport: Viewport,
+        states: &mut ViewStateStore,
+        theme: &Theme,
+        scale_factor: f32,
+        clock: FrameClock,
+        specs: &[AnimationSpec],
+    ) -> Result<SampledValues, String> {
+        let sampled = sample_animations(clock, specs);
+        let paint_override = override_from_samples(&sampled);
+        self.draw_with_paint_override(
+            scene,
+            tree,
+            viewport,
+            states,
+            theme,
+            scale_factor,
+            paint_override,
+        )?;
+        Ok(sampled)
+    }
+
+    /// Same host hook, driven by a `fluid_reflow` plan at normalized time
+    /// `t`: the matched cluster's interpolated Y delta becomes a paint-only
+    /// subtree shift around the already-final layout.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_with_reflow_paint(
+        &mut self,
+        scene: &mut Scene,
+        tree: &ViewTree,
+        viewport: Viewport,
+        states: &mut ViewStateStore,
+        theme: &Theme,
+        scale_factor: f32,
+        plan: &ReflowPlan,
+        key: &ClusterKey,
+        t: f32,
+    ) -> Result<(), String> {
+        let paint_override = override_from_reflow(plan, key, t);
+        self.draw_with_paint_override(
+            scene,
+            tree,
+            viewport,
+            states,
+            theme,
+            scale_factor,
+            paint_override,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scroll_driven::{DrivenEasing, DrivenValue, ScrollProgress};
+
+    fn specs() -> [AnimationSpec; 1] {
+        [AnimationSpec::ScrollProgress {
+            progress: ScrollProgress::new(0.0, 24.0),
+            value: DrivenValue::with_easing(24.0, 0.0, DrivenEasing::Linear),
+            start_ms: 0,
+            duration_ms: 120,
+        }]
+    }
+
+    #[test]
+    fn override_tracks_the_clock_and_settles_to_identity() {
+        let early = override_from_clock(FrameClock::at(0), &specs());
+        let mid = override_from_clock(FrameClock::at(60), &specs());
+        let settled = override_from_clock(FrameClock::at(120), &specs());
+        assert_eq!(early, PaintOverride::new(-24.0, REST_ALPHA));
+        assert_eq!(mid, PaintOverride::new(-12.0, 0.75));
+        assert_eq!(settled, PaintOverride::identity());
+        assert!(settled.is_identity());
+        assert!(!early.is_identity());
+        // Deterministic: re-sampling the same clock cannot drift.
+        assert_eq!(mid, override_from_clock(FrameClock::at(60), &specs()));
+    }
+
+    #[test]
+    fn override_sanitizes_hostile_values() {
+        assert_eq!(
+            PaintOverride::new(f32::NAN, f32::INFINITY).sanitized(),
+            PaintOverride::identity()
+        );
+        assert_eq!(
+            PaintOverride::new(4.0, -3.0).sanitized(),
+            PaintOverride::new(4.0, 0.0)
+        );
+        assert_eq!(
+            PaintOverride::new(4.0, 9.0).sanitized(),
+            PaintOverride::new(4.0, 1.0)
+        );
+        assert_eq!(
+            override_from_samples(&SampledValues::default()),
+            PaintOverride::identity()
+        );
+    }
+
+    #[test]
+    fn reflow_override_is_zero_at_the_settled_endpoint() {
+        use crate::fluid_reflow::{Cluster, Point, RunId, match_clusters};
+        let key = ClusterKey::new(RunId::inline(0), 0, "probe");
+        let plan = match_clusters(
+            &[Cluster::new(key.clone(), Point::new(0.0, 96.0))],
+            &[Cluster::new(key.clone(), Point::new(0.0, 48.0))],
+        );
+        assert_eq!(
+            override_from_reflow(&plan, &key, 0.0),
+            PaintOverride::new(48.0, 1.0)
+        );
+        assert_eq!(
+            override_from_reflow(&plan, &key, 0.5),
+            PaintOverride::new(24.0, 1.0)
+        );
+        assert!(override_from_reflow(&plan, &key, 1.0).is_identity());
+    }
+}

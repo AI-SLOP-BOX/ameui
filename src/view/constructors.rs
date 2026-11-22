@@ -373,6 +373,114 @@ pub fn Rating(value: u8, max: u8, action_id: impl Into<String>) -> View {
     View::accessible(View::HStack(stars), AccessibilityRole::Group, "Rating")
 }
 
+// REQ-578: rotary knob. `KnobView` is the declarative handle (min/max/step/
+// value plus a stable a11y name); lowering delegates sanitization to the shared
+// pure `NumericValue` model instead of duplicating clamp math here.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KnobView {
+    pub(crate) value: f64,
+    pub(crate) min: f64,
+    pub(crate) max: f64,
+    pub(crate) step: f64,
+    pub(crate) default: f64,
+    pub(crate) name: String,
+    pub(crate) disabled: bool,
+    pub(crate) action_id: Option<String>,
+}
+
+impl KnobView {
+    pub fn new(value: f64, min: f64, max: f64) -> Self {
+        Self {
+            value,
+            min,
+            max,
+            step: 0.0,
+            default: value,
+            name: "Knob".to_owned(),
+            disabled: false,
+            action_id: None,
+        }
+    }
+
+    /// Step used by keyboard fine-tuning; non-finite/non-positive is ignored.
+    pub fn step(mut self, step: f64) -> Self {
+        self.step = if step.is_finite() && step > 0.0 { step } else { 0.0 };
+        self
+    }
+
+    /// Value restored by the reset intent (double-click / Home bank).
+    pub fn default_value(mut self, default: f64) -> Self {
+        self.default = default;
+        self
+    }
+
+    /// Stable accessibility name. It never includes the changing value.
+    pub fn name(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
+    }
+
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    pub fn action_id(mut self, id: impl Into<String>) -> Self {
+        self.action_id = Some(id.into());
+        self
+    }
+
+    /// Wraps the knob with a stable slider role and its declared name.
+    pub fn into_accessible(self) -> View {
+        let name = self.name.clone();
+        View::accessible(View::Knob(self), AccessibilityRole::Slider, name)
+    }
+}
+
+impl From<KnobView> for View {
+    fn from(knob: KnobView) -> Self {
+        View::Knob(knob)
+    }
+}
+
+/// Declarative rotary knob with a stable accessibility name.
+#[allow(non_snake_case)]
+pub fn Knob(value: f64, min: f64, max: f64) -> View {
+    KnobView::new(value, min, max).into_accessible()
+}
+
+/// Lowers a `KnobView` into its shared tree kind. Kept here (a view-core file)
+/// so the 800-line `leaves.rs` dispatch only needs a one-line arm.
+pub(crate) fn lower_knob(knob: KnobView) -> Result<(ViewKind, Vec<ViewNode>), ViewBuildError> {
+    let value = crate::numeric_control::NumericValue::new(
+        knob.value,
+        knob.min,
+        knob.max,
+        knob.default,
+        crate::numeric_control::ValueScale::Linear,
+        knob.step,
+        0.0,
+    );
+    if !(value.max() > value.min()) {
+        return Err(ViewBuildError::InvalidTree(
+            "knob requires finite min < max".to_owned(),
+        ));
+    }
+    Ok((
+        ViewKind::Knob {
+            value: value.value(),
+            min: value.min(),
+            max: value.max(),
+            step: value.step(),
+            default: value.default(),
+            name: knob.name,
+            disabled: knob.disabled,
+            action_id: knob.action_id,
+        },
+        Vec::new(),
+    ))
+}
+
 /// Creates keyed dynamic children. Keys must be unique within this collection.
 pub fn for_each<T, K, I, V>(items: I, key: impl Fn(&T) -> K, content: impl Fn(T) -> V) -> View
 where
