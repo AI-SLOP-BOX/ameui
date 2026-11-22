@@ -509,6 +509,25 @@ pub(super) fn validate_containers_effects(
             )?;
         }
 
+        Widget::AlignGroup(children) => {
+            if children.is_empty() {
+                return Err("AlignGroup requires at least one child".to_owned());
+            }
+            for child in children {
+                validate_widget(
+                    child,
+                    state_types,
+                    actions,
+                    host_actions,
+                    host_action_types,
+                    bindings,
+                    components,
+                    component_stack,
+                    records,
+                    collection_types,
+                )?;
+            }
+        }
         Widget::SettingsRow {
             label,
             label_width,

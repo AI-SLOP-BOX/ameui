@@ -1,6 +1,7 @@
 use super::*;
 #[derive(Debug, Clone)]
 pub(crate) enum Widget {
+    AlignGroup(Vec<Widget>),
     Canvas(String),
     Stack {
         axis: StackAxis,
@@ -388,8 +389,6 @@ pub(crate) enum Widget {
         total_pages: String,
         action: Option<String>,
     },
-    /// REQ-482: the `.ame` `TimelineView` keyword is an alias that reuses this
-    /// variant; both spellings lower to `View::Timeline`.
     Timeline {
         binding: String,
         duration: f64,
@@ -461,7 +460,6 @@ pub(crate) enum Widget {
         action: String,
         placeholder: Option<String>,
     },
-    /// REQ-483: `.ame` spells this `DiffView` (alias of `Diff`), with `mode: unified | side_by_side`.
     Diff {
         old: DiffSource,
         new: DiffSource,

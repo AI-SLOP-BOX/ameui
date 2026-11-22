@@ -127,6 +127,7 @@ pub(super) fn diagnostics_into_primary(mut diagnostics: Vec<Diagnostic>) -> Opti
 pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
     match widget {
         Widget::Stack { children, .. }
+        | Widget::AlignGroup(children)
         | Widget::Wrap { children, .. }
         | Widget::ZStack(children)
         | Widget::Grid { children, .. }

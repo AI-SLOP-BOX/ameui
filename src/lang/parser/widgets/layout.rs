@@ -500,6 +500,33 @@ impl Parser {
                     children,
                 })))
             }
+            "AlignGroup" => {
+                // REQ-450: `AlignGroup("settings_labels") { ... }`. The name is
+                // optional so the shorthand `AlignGroup { ... }` also works.
+                let mut name = String::new();
+                if self.at_symbol('(') {
+                    self.advance();
+                    name = self.take_string("align group name")?;
+                    self.expect_symbol(')')?;
+                    if name.trim().is_empty() || name.chars().count() > 64 {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            "AlignGroup name must contain 1–64 characters",
+                        ));
+                    }
+                }
+                let children = self.parse_widget_block_children()?;
+                if children.is_empty() {
+                    return Err(self.error_at(
+                        line,
+                        column,
+                        "AlignGroup requires at least one child",
+                    ));
+                }
+                let _ = name; // REQ-450: name is a declaration-time hint only
+                Ok(Widget::AlignGroup(children))
+            }
             "SettingsRow" => {
                 self.expect_symbol('(')?;
                 let label = self.take_string("settings row label")?;

@@ -10,6 +10,7 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "AdaptiveGrid",
     "AdaptiveLabel",
     "Align",
+    "AlignGroup",
     "AnimatedVisibility",
     "AssetImage",
     "Async",

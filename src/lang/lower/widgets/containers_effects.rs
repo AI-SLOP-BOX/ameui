@@ -1,6 +1,44 @@
 use super::widget_misc::WidgetMisc;
 use super::*;
 
+/// REQ-450: bounds a `SettingsRow` label track. Kept in sync with the parser's
+/// `label_width` range so an auto-derived width is always a legal row width.
+const ALIGN_GROUP_MIN_LABEL_WIDTH: u32 = 48;
+const ALIGN_GROUP_MAX_LABEL_WIDTH: u32 = 640;
+
+/// Lowering-time estimate of a label's intrinsic width. The renderer measures
+/// real glyph advances, which is not available while lowering, so use a
+/// deliberately generous character-count heuristic. Only the *maximum* across
+/// sibling rows matters: every row receives the same width, which is what pins
+/// the value-side X to a single column.
+fn align_group_label_width_hint(label: &str) -> u32 {
+    let estimate = (label.chars().count() as u32)
+        .saturating_mul(9)
+        .saturating_add(24);
+    estimate.clamp(ALIGN_GROUP_MIN_LABEL_WIDTH, ALIGN_GROUP_MAX_LABEL_WIDTH)
+}
+
+/// Lowers one settings row with an explicit label-track width. Shared by the
+/// plain `SettingsRow` arm and by `AlignGroup` so both produce the exact same
+/// `HStack[Text(label).frame(width), HStack(controls).grow(1)]` shape.
+fn lower_settings_row_with_width(
+    label: &str,
+    label_width: u32,
+    children: &[Widget],
+    states: &dyn StateLookup,
+    components: &HashMap<String, Component>,
+    component_stack: &mut Vec<String>,
+) -> Result<View, String> {
+    let controls = children
+        .iter()
+        .map(|child| lower_widget(child, states, components, component_stack))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(View::HStack(vec![
+        View::Text(label.to_owned()).frame(Some(label_width), None),
+        View::HStack(controls).grow(1),
+    ]))
+}
+
 /// Effect/layout widget arms of `lower_containers`, split out to keep the
 /// dispatcher under the repository line budget (REQ-400 follow-up).
 pub(crate) fn lower_containers_effects(
@@ -317,21 +355,53 @@ pub(crate) fn lower_containers_effects(
                 .map(|child| lower_widget(child, states, components, component_stack))
                 .collect::<Result<Vec<_>, _>>()?,
         ),
+        Widget::AlignGroup(children) => {
+            // REQ-450: pick the widest label among the direct rows once, then
+            // give every row that same label track so the controls column
+            // starts at an identical X. Rows that are not SettingsRows lower
+            // normally (the name is a declaration-time grouping hint).
+            let shared_width = children
+                .iter()
+                .filter_map(|child| match child {
+                    Widget::SettingsRow { label, .. } => Some(align_group_label_width_hint(label)),
+                    _ => None,
+                })
+                .max()
+                .unwrap_or(ALIGN_GROUP_MIN_LABEL_WIDTH);
+            View::VStack(
+                children
+                    .iter()
+                    .map(|child| match child {
+                        Widget::SettingsRow {
+                            label, children, ..
+                        } => lower_settings_row_with_width(
+                            label,
+                            shared_width,
+                            children,
+                            states,
+                            components,
+                            component_stack,
+                        ),
+                        _ => lower_widget(child, states, components, component_stack),
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+            )
+        }
         Widget::SettingsRow {
             label,
             label_width,
             children,
         } => {
-            let controls = children
-                .iter()
-                .map(|child| lower_widget(child, states, components, component_stack))
-                .collect::<Result<Vec<_>, _>>()?;
             // One shared label track aligns controls across sibling settings
             // rows, while Grow lets each control area use the remaining width.
-            View::HStack(vec![
-                View::Text(label.clone()).frame(Some(*label_width), None),
-                View::HStack(controls).grow(1),
-            ])
+            lower_settings_row_with_width(
+                label,
+                *label_width,
+                children,
+                states,
+                components,
+                component_stack,
+            )?
         }
         Widget::AttachedButton {
             label,
