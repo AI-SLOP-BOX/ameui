@@ -93,6 +93,12 @@ pub(super) fn build_leaves(
             )?],
         ),
         View::ForEach(children) => {
+            // REQ-500: reject hostile expansions before node/ID allocation.
+            if children.len() > crate::cap_policy::MAX_FOR_ENTRIES {
+                return Err(ViewBuildError::InvalidTree(
+                    crate::cap_policy::for_each_limit_message(children.len()),
+                ));
+            }
             let mut seen = HashSet::new();
             let mut nodes = Vec::with_capacity(children.len());
             for (key, child) in children {

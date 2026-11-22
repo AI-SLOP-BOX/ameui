@@ -4,6 +4,9 @@ pub mod app;
 pub mod asset;
 pub mod backup;
 pub mod canvas;
+// REQ-500 centralized default safety caps for untrusted input (paste length,
+// ForEach expansion, SVG raster dimensions). Pure helpers + pinned defaults.
+pub mod cap_policy;
 pub mod clipboard;
 // REQ-361 algorithm slice lives under src/core/color.rs; registered here so
 // only lib.rs needs touching for module wiring (GPU call sites come later).

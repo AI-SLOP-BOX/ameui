@@ -222,16 +222,55 @@ pub fn compile_with_edition(
     }
 }
 
+/// Options controlling how external references of an `.ame` file are resolved.
+#[derive(Clone, Debug, Default)]
+pub struct CompileOptions {
+    /// When `Some`, every `.ame` import must resolve inside this project root.
+    /// An import that escapes the root (for example `import "../secret.ame";`)
+    /// is rejected with a diagnostic instead of being read (REQ-498).
+    /// The root is canonicalized before comparison; the default (`None`) keeps
+    /// the historical unrestricted behaviour for embedders that rely on it.
+    pub sandbox_root: Option<PathBuf>,
+}
+
 /// Compile an `.ame` file with declaration fragments from relative imports.
 /// Imported files contain reusable `const`, `enum`, `component`, `record`,
 /// `action`, `theme`, `translations`, or `fonts` declarations; the root file owns the single `app` declaration.
 pub fn compile_file(path: impl AsRef<std::path::Path>) -> Result<AmeRuntime, Diagnostic> {
+    compile_file_with_options(path, &CompileOptions::default())
+}
+
+/// Compile an `.ame` file using explicit external-reference options.
+///
+/// Passing [`CompileOptions::sandbox_root`] enables sandbox mode, in which a
+/// relative import resolving outside the project root is refused with a
+/// diagnostic carrying the source file and line of the offending `import`.
+pub fn compile_file_with_options(
+    path: impl AsRef<std::path::Path>,
+    options: &CompileOptions,
+) -> Result<AmeRuntime, Diagnostic> {
     let path = path.as_ref();
     let edition = manifest::edition_for_source(path)?;
+    let sandbox_root = options.sandbox_root.as_ref().map(|root| {
+        std::fs::canonicalize(root).unwrap_or_else(|_| {
+            if root.is_absolute() {
+                root.clone()
+            } else {
+                std::env::current_dir().unwrap_or_default().join(root)
+            }
+        })
+    });
     let mut visited = HashSet::new();
     let mut active = HashSet::new();
     let mut total_bytes = 0usize;
-    let expanded = expand_ame_file(path, true, &mut visited, &mut active, &mut total_bytes)?;
+    let expanded = expand_ame_file(
+        path,
+        true,
+        &mut visited,
+        &mut active,
+        &mut total_bytes,
+        sandbox_root.as_deref(),
+    )?;
     compile_with_edition(path.display().to_string(), &expanded.text, edition).map_err(
         |mut diagnostic| {
             let flattened_line = diagnostic.line;
@@ -328,6 +367,7 @@ pub(crate) fn expand_ame_file(
     visited: &mut HashSet<PathBuf>,
     active: &mut HashSet<PathBuf>,
     total_bytes: &mut usize,
+    sandbox_root: Option<&std::path::Path>,
 ) -> Result<ExpandedAmeFile, Diagnostic> {
     const MAX_IMPORT_BYTES: usize = 8 * 1024 * 1024;
     const MAX_IMPORT_DEPTH: usize = 32;
@@ -384,11 +424,23 @@ pub(crate) fn expand_ame_file(
     for (index, line) in source.lines().enumerate() {
         let trimmed = line.trim();
         if let Some(specifier) = parse_import_line(trimmed) {
-            let child = canonical
+            let parent = canonical
                 .parent()
-                .unwrap_or_else(|| std::path::Path::new("."))
-                .join(specifier);
-            let contents = expand_ame_file(&child, false, visited, active, total_bytes)?;
+                .unwrap_or_else(|| std::path::Path::new("."));
+            let child = match sandbox_root {
+                Some(root) => resolve_sandboxed_import(root, parent, specifier).map_err(|message| {
+                    import_diagnostic(&canonical, index + 1, &message)
+                })?,
+                None => parent.join(specifier),
+            };
+            let contents = expand_ame_file(
+                &child,
+                false,
+                visited,
+                active,
+                total_bytes,
+                sandbox_root,
+            )?;
             for (line, location) in contents.text.lines().zip(contents.locations) {
                 imported_lines.push((line.to_owned(), location));
             }
@@ -481,4 +533,56 @@ pub(crate) fn import_diagnostic(path: &std::path::Path, line: usize, message: &s
         message: message.to_owned(),
         related: Vec::new(),
     }
+}
+
+/// Resolve a relative import against the importing file's directory, refusing
+/// any target that resolves outside `root`. `root` must already be canonical;
+/// `base` is the canonical directory of the importing file.
+///
+/// Two checks are combined: a lexical containment check (which catches `..`
+/// traversal even when the target does not exist yet) and a canonical check
+/// (which catches symlinks inside the root that point outside it). REQ-498.
+fn resolve_sandboxed_import(
+    root: &std::path::Path,
+    base: &std::path::Path,
+    specifier: &str,
+) -> Result<PathBuf, String> {
+    let candidate = base.join(specifier);
+    let escaped = || {
+        format!(
+            "import \"{specifier}\" escapes the sandbox root {}",
+            root.display()
+        )
+    };
+    let lexical = lexical_normalize(&candidate).ok_or_else(escaped)?;
+    if !lexical.starts_with(root) {
+        return Err(escaped());
+    }
+    if let Ok(canonical) = std::fs::canonicalize(&candidate)
+        && !canonical.starts_with(root)
+    {
+        return Err(escaped());
+    }
+    Ok(candidate)
+}
+
+/// Collapse `.` and `..` components without touching the filesystem.
+/// `None` means the path walked above the filesystem root.
+fn lexical_normalize(path: &std::path::Path) -> Option<PathBuf> {
+    use std::path::Component;
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::Prefix(prefix) => normalized.push(prefix.as_os_str()),
+            Component::RootDir => normalized.push(std::path::MAIN_SEPARATOR.to_string()),
+            Component::CurDir => {}
+            Component::ParentDir => {
+                if !normalized.pop() {
+                    return None;
+                }
+            }
+            Component::Normal(part) => normalized.push(part),
+        }
+    }
+    Some(normalized)
 }

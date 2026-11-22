@@ -7,10 +7,6 @@ use vello::peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
 use crate::image::ImageCache;
 use crate::view::ImageFit;
 
-const MAX_SOURCE_BYTES: usize = 4 * 1024 * 1024;
-const MAX_DIMENSION: u32 = 4096;
-const MAX_PIXELS: u64 = 16 * 1024 * 1024;
-
 /// Rasterizes SVG documents into shareable Vello image resources.
 ///
 /// This first implementation intentionally accepts SVG markup only. External file
@@ -43,10 +39,9 @@ impl SvgRasterizer {
         height: u32,
         fit: ImageFit,
     ) -> Result<ImageData, String> {
-        validate_dimensions(width, height)?;
-        if source.len() > MAX_SOURCE_BYTES {
-            return Err("SVG source exceeds the 4 MiB limit".to_owned());
-        }
+        // REQ-500: both limits are checked before any pixmap is allocated.
+        crate::cap_policy::validate_svg_dimensions(width, height)?;
+        crate::cap_policy::validate_svg_source_len(source.len())?;
         let key = (crate::image::source_fingerprint(source), width, height, fit);
         if let Some(image) = self.cache.get_source(&key, source) {
             return Ok(image);
@@ -108,18 +103,6 @@ impl SvgRasterizer {
     }
 }
 
-fn validate_dimensions(width: u32, height: u32) -> Result<(), String> {
-    if width == 0 || height == 0 || width > MAX_DIMENSION || height > MAX_DIMENSION {
-        return Err(format!(
-            "SVG raster dimensions must be between 1 and {MAX_DIMENSION} pixels"
-        ));
-    }
-    if u64::from(width) * u64::from(height) > MAX_PIXELS {
-        return Err("SVG raster exceeds the 16 megapixel limit".to_owned());
-    }
-    Ok(())
-}
-
 fn pixel_bytes(width: u32, height: u32) -> Result<usize, String> {
     width
         .checked_mul(height)
@@ -150,6 +133,35 @@ mod tests {
         assert_ne!(
             contain_pixels, cover_pixels,
             "fit mode is part of the cache key"
+        );
+    }
+
+    /// REQ-500 pin: an oversized raster request must be diagnosed before a
+    /// pixmap is allocated. Removing the cap makes `rasterize` succeed (or
+    /// attempt a huge allocation) and this test fails at the `expect` call.
+    #[test]
+    fn oversized_raster_dimensions_are_diagnosed_without_allocating() {
+        let mut rasterizer = SvgRasterizer::default();
+
+        let over_side = rasterizer
+            .rasterize(SVG, crate::cap_policy::MAX_SVG_DIMENSION + 1, 1, ImageFit::Fill)
+            .err()
+            .expect("dimension cap must reject an oversized side");
+        assert!(
+            over_side.contains(&crate::cap_policy::MAX_SVG_DIMENSION.to_string()),
+            "{over_side}"
+        );
+
+        let over_area = rasterizer
+            .rasterize(SVG, 5_000, 5_000, ImageFit::Fill)
+            .err()
+            .expect("pixel-area cap must reject an oversized raster");
+        assert!(over_area.contains("pixel"), "{over_area}");
+
+        assert_eq!(
+            rasterizer.cache_stats().0,
+            0,
+            "rejected rasters must never enter the image cache"
         );
     }
 }

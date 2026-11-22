@@ -362,6 +362,112 @@ fn copy_cut_and_paste_operate_on_the_focused_text_selection() {
     )));
 }
 
+/// REQ-500 pin: hostile clipboard contents must be clamped and diagnosed at
+/// the actual paste site. Removing the clamp in `handle_clipboard_shortcut`
+/// fails this test twice: the diagnostic is no longer emitted, and the
+/// character cap assertion fails if the defense-in-depth clamp is also gone.
+#[test]
+fn oversized_paste_is_clamped_and_diagnosed_without_growing_the_field() {
+    let context = StateContext::default();
+    let value = context.state(String::new());
+    let callback = value.clone();
+    let built = View::TextField(
+        crate::view::TextFieldView::new(value.get(), "Note")
+            .on_change(move |text| callback.set(text)),
+    )
+    .build()
+    .expect("view builds");
+    let mut app = AmeApplication::new(
+        RecordingApp { events: Vec::new() },
+        context.clone(),
+        context.view_state_store(),
+    );
+    app.last_view_tree = Some(Arc::new(built.tree.clone()));
+    app.actions = built.actions;
+    app.widgets
+        .draw(
+            &mut vello::Scene::new(),
+            &built.tree,
+            crate::app::Viewport {
+                width: 360,
+                height: 160,
+            },
+            &mut context.view_state_store(),
+            &crate::theme::Theme::light(),
+            1.0,
+        )
+        .expect("field draws");
+    assert!(app.widgets.move_focus(false));
+    let primary = if crate::platform::DesktopPlatform::current()
+        == crate::platform::DesktopPlatform::MacOs
+    {
+        KeyModifiers {
+            super_key: true,
+            ..Default::default()
+        }
+    } else {
+        KeyModifiers {
+            control: true,
+            ..Default::default()
+        }
+    };
+
+    // Case 1: too many scalars, well inside the byte budget.
+    let by_chars = "x".repeat(crate::cap_policy::MAX_PASTE_CHARS + 5_000);
+    app.clipboard = Some(Box::new(MemoryClipboard {
+        text: Some(by_chars),
+        ..Default::default()
+    }));
+    assert!(app.handle_clipboard_shortcut("v", primary));
+    assert_eq!(
+        value.get().chars().count(),
+        crate::cap_policy::MAX_PASTE_CHARS,
+        "paste must stop at the character cap"
+    );
+
+    // Case 2: few enough scalars but too many bytes (4-byte UTF-8 scalars),
+    // which must stop on a character boundary with no partial code point.
+    // The cursor is at the end after case 1, so the new text is appended.
+    let by_bytes = "😀".repeat(crate::cap_policy::MAX_PASTE_BYTES / 4 + 64);
+    app.clipboard = Some(Box::new(MemoryClipboard {
+        text: Some(by_bytes.clone()),
+        ..Default::default()
+    }));
+    assert!(app.handle_clipboard_shortcut("v", primary));
+    let pasted = value.get();
+    let appended = &pasted[crate::cap_policy::MAX_PASTE_CHARS..];
+    assert_eq!(appended.len(), crate::cap_policy::MAX_PASTE_BYTES);
+    assert_eq!(
+        appended,
+        &by_bytes[..crate::cap_policy::MAX_PASTE_BYTES],
+        "no truncated UTF-8 scalar"
+    );
+    assert_eq!(
+        appended.chars().count(),
+        crate::cap_policy::MAX_PASTE_BYTES / 4
+    );
+
+    let diagnostics = app
+        .app
+        .events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event,
+                AmeEvent::ClipboardFailed {
+                    operation: ClipboardOperation::Paste,
+                    message,
+                } if message.contains("safety cap")
+            )
+        })
+        .count();
+    assert_eq!(
+        diagnostics, 2,
+        "each over-limit paste must emit a diagnostic; got {:?}",
+        app.app.events
+    );
+}
+
 #[test]
 fn keyboard_checkbox_activation_updates_state_and_emits_named_actions() {
     let context = StateContext::default();

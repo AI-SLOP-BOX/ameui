@@ -690,3 +690,40 @@ fn opacity_declarative_and_macro_builds() {
     let built_macro = v.build().expect("macro opacity builds");
     validate_schema(&built_macro.tree);
 }
+
+/// REQ-500 pin: an over-limit `ForEach` must be diagnosed at build time
+/// instead of allocating an unbounded number of view nodes/IDs. If the cap is
+/// removed, the `unwrap_err` below panics because the tree builds fine.
+#[test]
+fn foreach_expansion_beyond_the_safety_cap_is_diagnosed() {
+    let over_limit = (0..=crate::cap_policy::MAX_FOR_ENTRIES)
+        .map(|index| {
+            (
+                StableKey::from(index as u64),
+                View::Text(index.to_string()),
+            )
+        })
+        .collect();
+    let error = View::ForEach(over_limit)
+        .build()
+        .err()
+        .expect("cap applies");
+    assert!(matches!(error, ViewBuildError::InvalidTree(_)), "{error}");
+    let rendered = error.to_string();
+    assert!(rendered.contains("safety cap"), "{rendered}");
+    assert!(
+        rendered.contains(&(crate::cap_policy::MAX_FOR_ENTRIES + 1).to_string()),
+        "{rendered}"
+    );
+
+    // Exactly at the cap remains legal (guards against an off-by-one cap).
+    let at_limit = (0..crate::cap_policy::MAX_FOR_ENTRIES)
+        .map(|index| {
+            (
+                StableKey::from(index as u64),
+                View::Text(index.to_string()),
+            )
+        })
+        .collect();
+    assert!(View::ForEach(at_limit).build().is_ok());
+}

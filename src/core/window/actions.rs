@@ -260,7 +260,16 @@ impl<A: App> AmeApplication<A> {
             }
             ClipboardCommand::Paste => match self.clipboard_get_text() {
                 Ok(Some(text)) => {
-                    if let Some((id, value)) = self.widgets.insert_text(&text) {
+                    // REQ-500: clamp before the text is copied into the field so a
+                    // hostile clipboard cannot force an unbounded allocation.
+                    let (kept, _) = crate::cap_policy::clamp_paste_text(&text);
+                    if let Some(message) = crate::cap_policy::paste_clamp_diagnostic(&text, kept) {
+                        self.app.on_event(&AmeEvent::ClipboardFailed {
+                            operation: ClipboardOperation::Paste,
+                            message,
+                        });
+                    }
+                    if let Some((id, value)) = self.widgets.insert_text(kept) {
                         self.notify_text_change(id, value);
                     }
                 }

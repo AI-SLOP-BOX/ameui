@@ -59,6 +59,35 @@ fn push_markdown_span(
     Ok(())
 }
 
+/// URL-scheme allowlist for Markdown link targets (REQ-499).
+///
+/// AmeUI hands a `TextSpanStyle::Link` target to the host as a URL to open, so
+/// only explicit, hierarchical web schemes are permitted. Disallowed targets
+/// are lowered to plain text (never a `Link` span), which makes it impossible
+/// for the host to derive an open/navigation event from them.
+///
+/// Policy:
+/// - Case-insensitive `https:` / `http:` with a non-empty `//` authority are
+///   allowed (`HTTPS://Example.com` is fine: schemes are case-insensitive).
+/// - Leading whitespace is *not* trimmed. A target must begin exactly with the
+///   allowed scheme; `  https://x` and `https ://x` are rejected rather than
+///   relying on a host-specific parser to normalise them.
+/// - Relative (`docs/page.html`), protocol-relative (`//example.com`),
+///   fragment-only (`#section`) and query-only (`?q=1`) targets are rejected.
+///   A native app has no base URL to resolve these against, and resolution
+///   could turn them into a local-file or other unsafe scheme.
+/// - Every other scheme (`javascript:`, `file:`, `data:`, `vbscript:`, ...) is
+///   rejected, including forms that contain a `//` authority.
+pub(crate) fn is_allowed_link_target(url: &str) -> bool {
+    let Some((scheme, rest)) = url.split_once(':') else {
+        return false;
+    };
+    if !rest.starts_with("//") || rest.len() <= 2 {
+        return false;
+    }
+    scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http")
+}
+
 fn parse_markdown_spans(source: &str) -> Result<Vec<TextSpan>, String> {
     if source.chars().count() > MAX_MARKDOWN_CHARACTERS {
         return Err(format!(
@@ -111,12 +140,12 @@ fn parse_markdown_spans(source: &str) -> Result<Vec<TextSpan>, String> {
                                 None,
                             )?;
                         }
-                        push_markdown_span(
-                            &mut spans,
-                            label.to_owned(),
-                            TextSpanStyle::Link,
-                            Some(target.to_owned()),
-                        )?;
+                        let (style, link_target) = if is_allowed_link_target(target) {
+                            (TextSpanStyle::Link, Some(target.to_owned()))
+                        } else {
+                            (TextSpanStyle::Plain, None)
+                        };
+                        push_markdown_span(&mut spans, label.to_owned(), style, link_target)?;
                         offset += 1 + target_start + target_end + 1;
                         continue;
                     }
@@ -207,6 +236,10 @@ fn stable_key(value: &Value) -> Result<StableKey, String> {
         _ => Err("ForEach keys must be String or Int record fields".to_owned()),
     }
 }
+
+#[cfg(test)]
+#[path = "lower/link_target_tests.rs"]
+mod link_target_tests;
 
 #[allow(clippy::too_many_arguments)]
 #[cfg(test)]

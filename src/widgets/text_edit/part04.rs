@@ -2,6 +2,9 @@ use super::*;
 
 impl WidgetRenderer {
     pub fn insert_text(&mut self, text: &str) -> Option<(ViewId, String)> {
+        // REQ-500: hard safety clamp for every text insertion path (paste,
+        // host `TextInput`, IME commits, drag/drop) before any buffer grows.
+        let (text, _) = crate::cap_policy::clamp_paste_text(text);
         let field = self.focused_field()?.clone();
         if !field.editable {
             return None;
