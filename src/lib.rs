@@ -61,6 +61,10 @@ pub(crate) mod drag_machine;
 pub mod drag_release_spring;
 pub mod event;
 pub(crate) mod exit_retention_machine;
+// REQ-505 pure modular Cargo feature/preset resolver + dependency-delta estimate.
+// The Cargo.toml features are declared with empty activation today (no module
+// is gated yet); the resolver pins the intended feature/dependency partition.
+pub mod feature_presets;
 // REQ-541 pure fill-available/flex sizing: parent-leftover distribution with
 // min/max bounds and priority, plus a fixed-header + scroll boundary model.
 // Taffy / View / `.ame` DSL wiring is still pending; only the pure API and its
@@ -91,6 +95,17 @@ pub mod gesture_scrub;
 // and CI measurements into the pure APIs (only tests exercise them today).
 pub mod global_hotkey;
 pub mod haptics;
+// REQ-363 pure hero/matched-element transition: shared-id source/destination
+// matching, one lift of the subtree into a flight layer, continuous rect/radius/
+// colour interpolation across clip/z-order and atomic ownership handoff with
+// cancel/reverse. Paint / hit-test / a11y wiring is pending; only the pure API
+// and its pins are consumed today.
+pub mod hero_transition;
+// REQ-361 pure HDR/EDR wide-range color slice: linear `HdrColor`, monotonic
+// finite-safe `ToneMapper`, local glow/bloom accumulation, cursor-driven
+// specular highlight and an `HdrSupport` SDR fallback. GPU surface
+// negotiation / compositing and real-device color management are pending.
+pub mod hdr;
 // REQ-448 pure spacing/frame-timing HUD metadata builder. Inspector/CLI wiring
 // consumes this module; metadata is absent unless inspect mode is enabled.
 pub mod inspect_hud;
@@ -107,6 +122,11 @@ pub mod image;
 // are consumed here today.
 pub mod ime_bridge;
 pub(crate) mod ime_composition_machine;
+// REQ-519 pure GoodNotes-style ink canvas: stable-id vector strokes, continuous
+// input with duplicate-sample coalescing, anchor-preserving infinite zoom/pan,
+// resident-page virtualization and cross-page undo/redo. No pointer/paint/DSL
+// wiring here; hosts feed events into the pure model and pin its fingerprint.
+pub mod ink_canvas;
 // REQ-550 pure input-consistency slice: captured drag begin/update/commit/cancel
 // (Escape / outside-window cancel), typed cross-window D&D payloads, modifier
 // fine-tune policy and one-undo-per-drag snapshots that preserve selection and
@@ -114,12 +134,21 @@ pub(crate) mod ime_composition_machine;
 pub mod input_consistency;
 pub(crate) mod interaction_fsm;
 pub mod lang;
+// REQ-521 pure resident quick-launcher cycle: composes the REQ-517 standby/show
+// resource lifecycle, the REQ-518 focus-independent global hotkey + budget
+// guard and a 120fps filter-frame report into one headless-pin-able cycle.
+// No window/OS/GPU/clock wiring here; hosts drive the pure state machine.
+pub mod launcher_cycle;
 pub mod layout;
 pub mod lazy_list;
 // REQ-543 pure generic level meter: multi-channel state (level/peak/hold/
 // overload), scale ticks, orientation and a layout-invariant `geometry()` so a
 // value update is paint-only. No Vello paint, `View` variant or `.ame` DSL.
 pub mod level_meter;
+// REQ-364 pure SDF liquid glass: normal-driven backdrop refraction with
+// chromatic aberration and a bezel/roughness profile. GPU texture sampling,
+// the refraction pass and DSL/Vello wiring remain pending in the renderer.
+pub mod liquid_glass;
 // REQ-439 opt-in lightweight vector-animation core: minimal Lottie JSON parse
 // + linear keyframe interpolation for position/opacity/scale/colour, with frame
 // clamping. No Vello paint, `View` variant or `.ame` DSL wiring yet.
@@ -193,6 +222,11 @@ pub mod rich_text_html;
 // arrow-key delta mirroring and direction-neutral icon pinning. Container,
 // event-dispatch, scroll and paint wiring is pending; tests consume the pure API.
 pub mod rtl_layout;
+// REQ-362 pure signed-distance-field shape booleans: circle/box primitives,
+// union/subtract/intersect + polynomial smooth union, normals and AA coverage,
+// and transform/clip composition. No GPU texture / WGSL paint / widget / DSL
+// wiring; the CPU reference field and its discriminating pins are consumed here.
+pub mod sdf;
 pub mod search;
 // REQ-428 pure scroll-driven animation slice: normalized ScrollView offset
 // progress (ScrollProgress) + eased/clamped derived value (DrivenValue).
@@ -237,6 +271,10 @@ pub mod svg;
 pub mod table_reorder;
 pub mod task;
 pub mod testing;
+// REQ-506 pure single-backend text-shaping selection + deterministic mixed
+// CJK/Latin runs/positions. Real dependency removal and renderer rewiring are
+// still pending; only this pure profile and its pins are consumed today.
+pub mod text_engine;
 pub(crate) mod text_measure_gate;
 pub mod theme;
 // REQ-526 pure visible-range thumbnail cancellation decision helper. Applying

@@ -31,6 +31,28 @@ include = [
 [lib]
 crate-type = ["rlib", "cdylib", "staticlib"]
 
+# REQ-505 modular Cargo features. Conservative first step: every flag below has
+# an empty activation, so no existing module is gated behind `#[cfg(feature)]`
+# and no dependency is marked optional yet. This keeps all existing builds and
+# tests working while the resolver (src/feature_presets.rs) pins the intended
+# preset -> feature -> dependency mapping. Real conditional compilation,
+# optional deps and binary/wasm size measurement are follow-up work.
+[features]
+default = ["studio"]
+# Minimal AOT core: pure runtime, no compiler/watch/svg/tray/ffi/motion-fx.
+aot-runtime = []
+# Individual opt-in capabilities.
+compiler = []
+watch = []
+svg = []
+tray = []
+ffi = []
+motion-fx = []
+# Whole-configuration presets, kept flat so pins compare one explicit list.
+minimal = ["aot-runtime"]
+desktop = ["aot-runtime", "compiler", "svg", "tray", "ffi"]
+studio = ["aot-runtime", "compiler", "watch", "svg", "tray", "ffi", "motion-fx"]
+
 [dependencies]
 accesskit = "0.22"
 accesskit_winit = "0.30"
