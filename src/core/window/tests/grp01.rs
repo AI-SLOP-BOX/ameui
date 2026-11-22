@@ -398,19 +398,18 @@ fn oversized_paste_is_clamped_and_diagnosed_without_growing_the_field() {
         )
         .expect("field draws");
     assert!(app.widgets.move_focus(false));
-    let primary = if crate::platform::DesktopPlatform::current()
-        == crate::platform::DesktopPlatform::MacOs
-    {
-        KeyModifiers {
-            super_key: true,
-            ..Default::default()
-        }
-    } else {
-        KeyModifiers {
-            control: true,
-            ..Default::default()
-        }
-    };
+    let primary =
+        if crate::platform::DesktopPlatform::current() == crate::platform::DesktopPlatform::MacOs {
+            KeyModifiers {
+                super_key: true,
+                ..Default::default()
+            }
+        } else {
+            KeyModifiers {
+                control: true,
+                ..Default::default()
+            }
+        };
 
     // Case 1: too many scalars, well inside the byte budget.
     let by_chars = "x".repeat(crate::cap_policy::MAX_PASTE_CHARS + 5_000);

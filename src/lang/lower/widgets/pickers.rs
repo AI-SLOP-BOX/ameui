@@ -701,10 +701,7 @@ pub(super) fn lower_pickers(
             if tabs.is_empty() {
                 return Err("Tabs requires at least one tab".to_owned());
             }
-            let selected_index = tabs
-                .iter()
-                .position(|tab| &tab.id == selected)
-                .unwrap_or(0);
+            let selected_index = tabs.iter().position(|tab| &tab.id == selected).unwrap_or(0);
             let active = &tabs[selected_index];
             let effective = &active.id;
             let buttons = tabs

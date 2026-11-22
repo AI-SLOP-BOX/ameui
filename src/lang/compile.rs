@@ -428,19 +428,12 @@ pub(crate) fn expand_ame_file(
                 .parent()
                 .unwrap_or_else(|| std::path::Path::new("."));
             let child = match sandbox_root {
-                Some(root) => resolve_sandboxed_import(root, parent, specifier).map_err(|message| {
-                    import_diagnostic(&canonical, index + 1, &message)
-                })?,
+                Some(root) => resolve_sandboxed_import(root, parent, specifier)
+                    .map_err(|message| import_diagnostic(&canonical, index + 1, &message))?,
                 None => parent.join(specifier),
             };
-            let contents = expand_ame_file(
-                &child,
-                false,
-                visited,
-                active,
-                total_bytes,
-                sandbox_root,
-            )?;
+            let contents =
+                expand_ame_file(&child, false, visited, active, total_bytes, sandbox_root)?;
             for (line, location) in contents.text.lines().zip(contents.locations) {
                 imported_lines.push((line.to_owned(), location));
             }

@@ -7,10 +7,8 @@ fn temp_project(tag: &str) -> std::path::PathBuf {
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_nanos();
-    let base = std::env::temp_dir().join(format!(
-        "ame-req498-{tag}-{}-{nonce}",
-        std::process::id()
-    ));
+    let base =
+        std::env::temp_dir().join(format!("ame-req498-{tag}-{}-{nonce}", std::process::id()));
     std::fs::create_dir_all(base.join("project")).unwrap();
     // A real fragment that lives just outside the project root. Without the
     // sandbox guard it is expanded into the program.
@@ -40,8 +38,14 @@ fn sandbox_mode_rejects_import_escaping_project_root() {
     .unwrap_err();
 
     assert!(error.source.ends_with("main.ame"), "{error}");
-    assert_eq!(error.line, 1, "must point at the offending import line: {error}");
-    assert!(error.message.contains("escapes the sandbox root"), "{error}");
+    assert_eq!(
+        error.line, 1,
+        "must point at the offending import line: {error}"
+    );
+    assert!(
+        error.message.contains("escapes the sandbox root"),
+        "{error}"
+    );
     assert!(error.message.contains("../secret.ame"), "{error}");
 
     std::fs::remove_dir_all(base).unwrap();
@@ -71,8 +75,14 @@ fn sandbox_mode_rejects_transitive_import_escaping_project_root() {
     .unwrap_err();
 
     assert!(error.source.ends_with("inner.ame"), "{error}");
-    assert_eq!(error.line, 1, "must point at the nested import line: {error}");
-    assert!(error.message.contains("escapes the sandbox root"), "{error}");
+    assert_eq!(
+        error.line, 1,
+        "must point at the nested import line: {error}"
+    );
+    assert!(
+        error.message.contains("escapes the sandbox root"),
+        "{error}"
+    );
 
     std::fs::remove_dir_all(base).unwrap();
 }

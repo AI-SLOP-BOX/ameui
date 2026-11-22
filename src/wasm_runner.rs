@@ -196,7 +196,10 @@ impl WebHost {
         let _ = scene;
         Ok(format!(
             "adapter={} backend={:?} surface={}x{}",
-            info.name, info.backend, canvas.width(), canvas.height()
+            info.name,
+            info.backend,
+            canvas.width(),
+            canvas.height()
         ))
     }
 }

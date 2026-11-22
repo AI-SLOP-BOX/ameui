@@ -697,12 +697,7 @@ fn opacity_declarative_and_macro_builds() {
 #[test]
 fn foreach_expansion_beyond_the_safety_cap_is_diagnosed() {
     let over_limit = (0..=crate::cap_policy::MAX_FOR_ENTRIES)
-        .map(|index| {
-            (
-                StableKey::from(index as u64),
-                View::Text(index.to_string()),
-            )
-        })
+        .map(|index| (StableKey::from(index as u64), View::Text(index.to_string())))
         .collect();
     let error = View::ForEach(over_limit)
         .build()
@@ -718,12 +713,7 @@ fn foreach_expansion_beyond_the_safety_cap_is_diagnosed() {
 
     // Exactly at the cap remains legal (guards against an off-by-one cap).
     let at_limit = (0..crate::cap_policy::MAX_FOR_ENTRIES)
-        .map(|index| {
-            (
-                StableKey::from(index as u64),
-                View::Text(index.to_string()),
-            )
-        })
+        .map(|index| (StableKey::from(index as u64), View::Text(index.to_string())))
         .collect();
     assert!(View::ForEach(at_limit).build().is_ok());
 }

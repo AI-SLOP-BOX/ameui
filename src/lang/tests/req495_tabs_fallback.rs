@@ -39,17 +39,26 @@ fn has_text(node: &ViewNode, text: &str) -> bool {
 #[test]
 fn tabs_unknown_key_lowers_to_first_tab() {
     let runtime = compile("req495_tabs_unknown.ame", SOURCE).expect("source compiles");
-    let tree = runtime.view_tree().expect("lowers without a layout failure");
+    let tree = runtime
+        .view_tree()
+        .expect("lowers without a layout failure");
 
     let mut foreach_nodes = Vec::new();
     collect_foreach(&tree.root, &mut foreach_nodes);
     let foreach = foreach_nodes[0];
-    assert_eq!(foreach.children.len(), 1, "only the active tab page is mounted");
+    assert_eq!(
+        foreach.children.len(),
+        1,
+        "only the active tab page is mounted"
+    );
 
     let keyed = foreach.children[0].identity.segments.iter().any(
         |segment| matches!(segment, NodePathSegment::Key(StableKey::String(id)) if id == "t1"),
     );
-    assert!(keyed, "an unknown selection must fall back to the first tab key");
+    assert!(
+        keyed,
+        "an unknown selection must fall back to the first tab key"
+    );
     assert!(
         has_text(&foreach.children[0], "first page"),
         "the first tab's content must be painted, not the second"

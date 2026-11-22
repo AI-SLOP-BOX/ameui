@@ -144,7 +144,12 @@ mod tests {
         let mut rasterizer = SvgRasterizer::default();
 
         let over_side = rasterizer
-            .rasterize(SVG, crate::cap_policy::MAX_SVG_DIMENSION + 1, 1, ImageFit::Fill)
+            .rasterize(
+                SVG,
+                crate::cap_policy::MAX_SVG_DIMENSION + 1,
+                1,
+                ImageFit::Fill,
+            )
             .err()
             .expect("dimension cap must reject an oversized side");
         assert!(
