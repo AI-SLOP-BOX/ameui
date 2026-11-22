@@ -14,7 +14,7 @@
 
 use std::{fs, path::PathBuf};
 
-use ame_ui::{app::Viewport, lang::compile_file, testing::UiTestHarness};
+use ame_ui::{app::Viewport, testing::UiTestHarness};
 
 /// One Chrome Trace Event (the `X` / "complete" flavour).
 #[derive(serde::Serialize)]
@@ -121,7 +121,7 @@ pub(super) fn run(path: String, arguments: Vec<String>) -> Result<(), String> {
     };
 
     let base = std::time::Instant::now();
-    let runtime = compile_file(&path).map_err(|error| error.to_string())?;
+    let runtime = crate::compile_headless(&path)?;
     let compile_event = TraceEvent::complete("compile", base, base);
     let mut events = vec![compile_event];
 

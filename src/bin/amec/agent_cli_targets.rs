@@ -364,7 +364,7 @@ pub(crate) fn list_targets_command(rest: &[String]) -> Result<(), String> {
         .find(|item| item.ends_with(".ame"))
         .ok_or_else(|| "measure --list-targets requires a .ame file".to_owned())?;
     let source = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    let runtime = compile_file(path).map_err(|error| error.to_string())?;
+    let runtime = crate::compile_headless(path)?;
     let tree = runtime.view_tree().map_err(|error| error.to_string())?;
     let targets = collect_targets(&tree, scale_from_args(rest), &source);
     let bindings: serde_json::Map<String, Value> = runtime

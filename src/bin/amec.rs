@@ -18,7 +18,15 @@ mod svg;
 #[path = "amec/trace.rs"]
 mod trace;
 
-use ame_ui::{event::HOST_PROTOCOL_VERSION, lang::compile_file, view::ViewTree};
+use ame_ui::{event::HOST_PROTOCOL_VERSION, lang::AmeRuntime, lang::compile_file, view::ViewTree};
+
+/// Compile an `.ame` source for headless tooling. Lazy virtual lists need a
+/// host-supplied window; seed an empty one so CLI commands can build a tree.
+pub(crate) fn compile_headless(path: &str) -> Result<AmeRuntime, String> {
+    let mut runtime = compile_file(path).map_err(|error| error.to_string())?;
+    runtime.initialize_lazy_windows_for_headless();
+    Ok(runtime)
+}
 
 fn main() -> ExitCode {
     // Run the language pipeline on a generously sized stack: Kagari-scale
@@ -147,7 +155,7 @@ fn run() -> Result<(), String> {
         };
         let target = Some(target);
         let bytecode = target.as_deref() == Some("bytecode");
-        let runtime = compile_file(&source_path).map_err(|error| error.to_string())?;
+        let runtime = compile_headless(&source_path)?;
         // Emit the resolved profile before the target-specific early returns so
         // every build mode gets the same manifest treatment.
         if let Some(path) = manifest_path {
@@ -245,7 +253,7 @@ fn run() -> Result<(), String> {
         let Some(target) = target else {
             return Err("codegen requires --target typescript or --target python".to_owned());
         };
-        let runtime = compile_file(&source_path).map_err(|error| error.to_string())?;
+        let runtime = compile_headless(&source_path)?;
         let declarations = match target.as_str() {
             "typescript" => runtime.typescript_declarations(),
             "python" => runtime.python_declarations(),
@@ -266,7 +274,7 @@ fn run() -> Result<(), String> {
             return Ok(());
         }
         let arguments: Vec<String> = args.collect();
-        let runtime = compile_file(&path).map_err(|error| error.to_string())?;
+        let runtime = compile_headless(&path)?;
         return svg::run(path, runtime, arguments);
     }
     if command == "trace" {
@@ -299,7 +307,7 @@ fn run() -> Result<(), String> {
         }
         let source = fs::read_to_string(&path).map_err(|error| error.to_string())?;
         let compile_started = std::time::Instant::now();
-        let runtime = compile_file(&path).map_err(|error| error.to_string())?;
+        let runtime = compile_headless(&path)?;
         let compile_ms = compile_started.elapsed().as_secs_f64() * 1000.0;
         return measure::run(path, source, runtime, compile_ms, arguments);
     }
@@ -326,7 +334,7 @@ fn run() -> Result<(), String> {
         let Some(source_path) = source_path else {
             return Err(usage());
         };
-        let runtime = compile_file(&source_path).map_err(|error| error.to_string())?;
+        let runtime = compile_headless(&source_path)?;
         let tree = runtime.view_tree().map_err(|error| error.to_string())?;
         let assets = tree.extract_assets();
         if assets.is_empty() {
@@ -348,7 +356,7 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
     let source = fs::read_to_string(&path).map_err(|error| format!("{path}: {error}"))?;
-    let mut runtime = compile_file(&path).map_err(|error| error.to_string())?;
+    let mut runtime = compile_headless(&path)?;
     match command.as_str() {
         "tree" => {
             let remaining: Vec<_> = args.collect();

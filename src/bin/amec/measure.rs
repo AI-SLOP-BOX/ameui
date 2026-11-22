@@ -142,7 +142,7 @@ pub(super) fn run(
                 // must expand `import` declarations just like the initial
                 // `amec measure` compile does; `compile(&path, &source)` sees
                 // only the root file and fails on `import "..."`.
-                let runtime = compile_file(&path).map_err(|error| error.to_string())?;
+                let runtime = crate::compile_headless(&path)?;
                 compile_ms_total += started.elapsed().as_secs_f64() * 1000.0;
                 runtime
             };

@@ -275,6 +275,29 @@ impl AmeRuntime {
     /// the runtime overrides `total_count` in the lowered tree so the
     /// windowed render knows the authoritative size without seeing the full
     /// dataset. Validates bounds eagerly instead of panicking inside lowering.
+    /// Headless/CLI convenience: initialize every `lazy: true` list binding
+    /// with an empty window so `view_tree()` can build without a live host.
+    /// Real hosts that push actual slices are unaffected (the method only
+    /// fills bindings that have no window registered yet).
+    pub fn initialize_lazy_windows_for_headless(&mut self) {
+        // `lazy: true` on a VirtualList only requires a known total count;
+        // seeding every List binding's total is harmless for non-lazy lists.
+        let lists: Vec<(String, usize)> = self
+            .states
+            .iter()
+            .filter_map(|(name, value)| match value {
+                crate::lang::Value::List(items) => Some((name.clone(), items.len())),
+                _ => None,
+            })
+            .collect();
+        for (name, total) in lists {
+            if self.virtual_list_totals.contains_key(&name) {
+                continue;
+            }
+            self.set_virtual_list_size(&name, total);
+        }
+    }
+
     pub fn set_virtual_list_window(
         &mut self,
         binding: &str,

@@ -30,6 +30,29 @@ fn amec_codegen_emits_record_aware_typescript_and_python() {
 }
 
 #[test]
+fn amec_tree_handles_lazy_virtual_list_examples() {
+    // Headless CLI has no host to push virtual-list windows. It must seed a
+    // default total so `lazy: true` examples still build a view tree.
+    for path in [
+        "examples/lazy_virtual_list.ame",
+        "examples/lazy_horizontal_virtual_list.ame",
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+            .args(["tree", path])
+            .output()
+            .expect("amec tree runs");
+        assert!(
+            output.status.success(),
+            "{path}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let tree: serde_json::Value =
+            serde_json::from_slice(&output.stdout).expect("tree is JSON");
+        assert!(tree["version"].is_number(), "{path} produced a tree");
+    }
+}
+
+#[test]
 fn amec_codegen_output_is_deterministic() {
     assert_eq!(generate("typescript"), generate("typescript"));
     assert_eq!(generate("python"), generate("python"));
