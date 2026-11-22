@@ -127,6 +127,10 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     Err(error) => eprintln!("Ame UI could not enable native stylus input: {error}"),
                 }
             }
+            #[cfg(target_os = "macos")]
+            if let Some(proxy) = self.event_loop_proxy.clone() {
+                super::native_hotkey::ensure_default_monitor(&mut self.hotkey_monitor, proxy);
+            }
             if self.task_manager.is_none()
                 && let Some(proxy) = self.event_loop_proxy.clone()
             {
@@ -148,6 +152,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         #[cfg(target_os = "macos")]
         {
             self.stylus_monitor = None;
+            self.hotkey_monitor = None;
         }
         self.accessibility_active = false;
         self.widgets.set_accessibility_enabled(false);
@@ -303,6 +308,14 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                     window.request_redraw();
                 }
                 self.app.on_tray_icon_activated();
+            }
+            RuntimeEvent::GlobalHotkey { chord_id } => {
+                super::native_hotkey::dispatch_global_hotkey(&mut self.app, chord_id);
+                if let Some(window) = &self.window {
+                    window.set_visible(true);
+                    window.focus_window();
+                    window.request_redraw();
+                }
             }
         }
         self.sync_window_title();

@@ -96,6 +96,8 @@ impl<A: App> AmeApplication<A> {
             event_loop_proxy: None,
             #[cfg(target_os = "macos")]
             stylus_monitor: None,
+            #[cfg(target_os = "macos")]
+            hotkey_monitor: None,
             app_event_sender_ready: false,
             accessibility_active: false,
             accessibility_window_title: String::new(),

@@ -133,6 +133,11 @@ pub(crate) enum RuntimeEvent {
         pressure: Option<f32>,
         tilt: Option<[f32; 2]>,
     },
+    /// An OS-global hotkey chord was pressed. Produced by
+    /// `native_hotkey::NativeHotkeyMonitor` on macOS; other targets never
+    /// construct it, but the variant stays available for the shared handler.
+    #[allow(dead_code)]
+    GlobalHotkey { chord_id: u32 },
 }
 
 impl From<AccessKitEvent> for RuntimeEvent {
@@ -175,6 +180,8 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) event_loop_proxy: Option<EventLoopProxy<RuntimeEvent>>,
     #[cfg(target_os = "macos")]
     pub(crate) stylus_monitor: Option<native_stylus::NativeStylusMonitor>,
+    #[cfg(target_os = "macos")]
+    pub(crate) hotkey_monitor: Option<native_hotkey::NativeHotkeyMonitor>,
     pub(crate) app_event_sender_ready: bool,
     pub(crate) accessibility_active: bool,
     pub(crate) accessibility_window_title: String,
@@ -723,6 +730,7 @@ mod event_dispatch;
 mod event_handler;
 mod event_keys;
 mod event_pointer;
+mod native_hotkey;
 #[cfg(target_os = "macos")]
 mod native_stylus;
 mod pointer;

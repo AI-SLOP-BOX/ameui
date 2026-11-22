@@ -251,6 +251,10 @@ pub mod launcher_theme;
 pub mod launcher_actions;
 pub mod launcher_preview;
 pub mod launcher_recents;
+pub mod launcher_filesystem;
+pub mod launcher_frecency;
+pub mod launcher_calculator;
+pub mod launcher_clipboard;
 
 pub mod layout;
 // REQ-557 pure layout-direction bridge: binds rtl_layout direction to painted

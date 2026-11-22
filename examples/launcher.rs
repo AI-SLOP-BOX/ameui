@@ -3,13 +3,21 @@
 //!
 //! Run with: `cargo run --example launcher`
 //!
-//! This example wires all six rich launcher modules together:
-//! * `launcher_model`    — fuzzy ranking, recents boost, category filter.
-//! * `launcher_input`    — keyboard navigation state machine (`NavKey`/`NavEffect`).
-//! * `launcher_theme`    — `raycast_dark()` tokens mapped onto `Theme` and paint colors.
-//! * `launcher_recents`  — `FileRecentStore` persistence at a temp path.
-//! * `launcher_preview`  — right-side Quick Look pane for the selected row.
-//! * `launcher_actions`  — validated, shell-free command execution.
+//! This example wires the launcher slices together:
+//! * `launcher_model`      — fuzzy ranking, recents boost, category filter.
+//! * `launcher_filesystem` — real installed apps merged into the command table.
+//! * `launcher_frecency`   — persisted frequency + recency ranking.
+//! * `launcher_calculator` — inline answers for arithmetic and conversions.
+//! * `launcher_clipboard`  — `clipboard:` paste history (mock backend in demo).
+//! * `launcher_input`      — keyboard navigation state machine.
+//! * `launcher_theme`      — `raycast_dark()` tokens mapped onto paint colors.
+//! * `launcher_recents`    — `FileRecentStore` persistence at a temp path.
+//! * `launcher_preview`    — right-side Quick Look pane for the selected row.
+//! * `launcher_actions`    — validated, shell-free command execution.
+//!
+//! The engine installs the Option+Space global hotkey on macOS; pressing it
+//! calls `LauncherApp::on_global_hotkey`, which resets the palette to a clean
+//! state and records the previously highlighted command as a soft use.
 //!
 //! LIVE ACTION GATING (important for automated runs):
 //! Enter / row click executes the selected command through
@@ -20,96 +28,40 @@
 //! never launch an app. `state_json("backend")` reports `"live"` or
 //! `"dry-run"`; `state_json("last_action")` records the command id.
 //!
-//! The demo command table is intentionally local and its non-app actions are
-//! placeholder requests (`echo`), so even a live run has no surprising effects.
+//! RESIDUALS: process spawning is gated as above; the OS clipboard is a mock;
+//! real bundle icons are single glyph fallbacks; the filesystem scan is a
+//! one-shot startup snapshot. All four are host concerns by design.
+
+#[path = "launcher/ui.rs"]
+mod ui;
+#[path = "launcher/sources.rs"]
+mod sources;
 
 use ame_ui::{
     app::{App, Viewport, WindowConfig},
     event::{ActionValue, AmeEvent, KeyModifiers},
     launcher_actions::{DesktopActionBackend, LauncherAction, MockActionBackend},
+    launcher_calculator::quick_answer,
+    launcher_frecency::boost_model,
     launcher_input::{LauncherInput, NavEffect, NavKey},
     launcher_model::{ActionKind, Command, LauncherModel, RankedCommand},
     launcher_preview::{preview_for_command, PreviewContent},
     launcher_recents::{FileRecentStore, RecentStore},
-    launcher_theme::{LauncherTheme, ResolvedTheme, Rgba},
     theme::Theme,
-    view::{ButtonView, EdgeInsets, StackAxis, TextFieldView, View},
+    view::{EdgeInsets, StackAxis, TextFieldView, View},
 };
+use sources::{
+    build_model, frecency_path_for, load_frecency, now_ms, save_frecency, seed_clipboard,
+};
+#[cfg(test)]
+use sources::commands;
 
 /// Result cap. Ten 44px rows fill the results column without scrolling.
 const MAX_RESULTS: usize = 10;
 
-/// Row geometry. Subtitles get their own line inside ~44px, so they never
-/// overlap the next row (the old 30px rows caused the screenshot bug).
-const ROW_HEIGHT: u32 = 44;
-const RESULT_COLUMN_WIDTH: u32 = 470;
-const PREVIEW_COLUMN_WIDTH: u32 = 280;
-
 /// Window is 820x640: the 792x580 panel leaves a calm outer margin.
 const WINDOW_WIDTH: f64 = 820.0;
 const WINDOW_HEIGHT: f64 = 640.0;
-
-/// Build the local command table with searchable keywords, icon glyphs and
-/// action tags. `"file"`/`"action"`/`"app"` are keywords as well as category
-/// labels, so the pure model's matcher (which does not score `category`) can
-/// still answer those queries.
-fn commands() -> Vec<Command> {
-    vec![
-        Command::new("open.terminal", "Terminal").subtitle("Open a new shell in ~/Projects")
-            .category("App").keywords(["app", "shell", "console"])
-            .icon('⌘').action(ActionKind::LaunchApp).weight(4),
-        Command::new("open.browser", "Browser").subtitle("Search the web")
-            .category("App").keywords(["app", "web", "internet"])
-            .icon('🌐').action(ActionKind::LaunchApp),
-        Command::new("open.editor", "Code Editor").subtitle("Open the AmeUI workspace")
-            .category("App").keywords(["app", "code", "ide"])
-            .icon('⌨').action(ActionKind::LaunchApp),
-        Command::new("open.mail", "Mail").subtitle("Check your inbox")
-            .category("App").keywords(["app", "email", "inbox"])
-            .icon('✉').action(ActionKind::LaunchApp),
-        Command::new("file.readme", "README.md").subtitle("Documents / AmeUI / README.md")
-            .category("File").keywords(["file", "doc", "readme"])
-            .icon('📄').action(ActionKind::OpenFile),
-        Command::new("file.requests", "リクエスト.md").subtitle("Documents / AmeUI / リクエスト.md")
-            .category("File").keywords(["file", "doc", "request"])
-            .icon('📝').action(ActionKind::OpenFile),
-        Command::new("file.cargo", "Cargo.toml").subtitle("Documents / AmeUI / Cargo.toml")
-            .category("File").keywords(["file", "manifest", "rust"])
-            .icon('⚙').action(ActionKind::OpenFile),
-        Command::new("action.calculate", "Calculator").subtitle("Type an expression, then press ↵")
-            .category("Action").keywords(["action", "math", "calc"])
-            .icon('∑').action(ActionKind::RunScript),
-        Command::new("action.screenshot", "Take Screenshot").subtitle("Capture the focused window")
-            .category("Action").keywords(["action", "capture", "screen"])
-            .icon('📷').action(ActionKind::Custom),
-        Command::new("action.clipboard", "Clear Clipboard")
-            .subtitle("Discard the current clipboard contents")
-            .category("Action").keywords(["action", "paste", "clip"])
-            .icon('✂').action(ActionKind::Custom),
-        Command::new("action.lock", "Lock Screen").subtitle("Return to the login window")
-            .category("Action").keywords(["action", "security", "login"])
-            .icon('🔒').action(ActionKind::SystemSetting),
-        Command::new("action.settings", "System Settings")
-            .subtitle("Open appearance and keyboard settings")
-            .category("Action").keywords(["action", "preferences", "config"])
-            .icon('⚙').action(ActionKind::SystemSetting),
-    ]
-}
-
-/// Resolve the shipped Raycast preset once per call. All panel, border and
-/// selection paints below use these same tokens, so the declared theme and
-/// the actual pixels agree.
-fn theme_tokens() -> ResolvedTheme {
-    LauncherTheme::raycast_dark().resolve()
-}
-
-/// `#RRGGBB` paint string from a resolved token. `CardStyled` paints an opaque
-/// fill, so the token's alpha is intentionally ignored here.
-fn hex(color: Rgba) -> String {
-    let c = color.sanitized();
-    format!("#{:02X}{:02X}{:02X}", (c.r * 255.0).round() as u8, (c.g * 255.0).round() as u8,
-             (c.b * 255.0).round() as u8)
-}
 
 fn default_recents_path() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("ameui-launcher-recents-{}.json", std::process::id()))
@@ -146,6 +98,13 @@ struct LauncherApp {
     input: LauncherInput,
     recents: FileRecentStore,
     recent_store: RecentStore,
+    frecency: ame_ui::launcher_frecency::FrecencyStore,
+    frecency_path: std::path::PathBuf,
+    clipboard: ame_ui::launcher_clipboard::ClipboardHistory,
+    /// Kept alive as the host-side backend used by `seed_clipboard`; tests
+    /// assert the capture landed, production wiring is the real OS residual.
+    #[allow(dead_code)]
+    clipboard_backend: ame_ui::launcher_clipboard::MockClipboardBackend,
     hidden: bool,
     last_action: String,
     last_outcome: String,
@@ -159,22 +118,33 @@ impl LauncherApp {
         Self::with_recents_path(default_recents_path())
     }
 
-    /// Startup loads persisted recents (missing/corrupt files degrade to an
-    /// empty history) and replays them into the ranking model in
-    /// most-recent-first order.
+    /// Startup builds the real command table, loads persisted recents and
+    /// frecency, then replays both into the ranking model. Missing/corrupt
+    /// files degrade to empty histories.
     fn with_recents_path(path: std::path::PathBuf) -> Self {
-        let mut model = LauncherModel::with_max_results(commands(), MAX_RESULTS);
-        let recents = FileRecentStore::new(path);
+        let seed = seed_clipboard();
+        let mut model = build_model(&seed.history, MAX_RESULTS);
+
+        let recents = FileRecentStore::new(path.clone());
         let recent_store = recents.load();
         for id in recent_store.ids().iter().rev() {
             model.boost_recent(id);
         }
+
+        let frecency_path = frecency_path_for(&path);
+        let frecency = load_frecency(&frecency_path);
+        boost_model(&frecency, &mut model, now_ms());
+
         let live = std::env::var("AME_LAUNCHER_LIVE").as_deref() == Ok("1");
         let mut app = Self {
             model,
             input: LauncherInput::new(MAX_RESULTS),
             recents,
             recent_store,
+            frecency,
+            frecency_path,
+            clipboard: seed.history,
+            clipboard_backend: seed.backend,
             hidden: false,
             last_action: String::new(),
             last_outcome: String::new(),
@@ -190,19 +160,28 @@ impl LauncherApp {
         if self.live { "live" } else { "dry-run" }
     }
 
-    /// Strip an optional `file:` / `action:` / `app:` category prefix. The pure
-    /// model's category filter is applied in `refresh`.
+    /// Strip an optional `file:` / `action:` / `app:` / `clipboard:` category
+    /// prefix. The pure model's category filter is applied in `refresh`.
     fn search_text(&self) -> &str {
         let query = self.input.query();
         if let Some((prefix, rest)) = query.split_once(':') {
             if matches!(
                 prefix.trim().to_ascii_lowercase().as_str(),
-                "file" | "action" | "app"
+                "file" | "action" | "app" | "clipboard"
             ) {
                 return rest.trim_start();
             }
         }
         query
+    }
+
+    /// Inline answer for math-like queries; `None` keeps ordinary search.
+    fn calc_answer(&self) -> Option<String> {
+        let query = self.input.query().trim();
+        if query.is_empty() {
+            return None;
+        }
+        quick_answer(query)
     }
 
     /// Ranked results. The model's empty-query path returns only recents; we
@@ -211,8 +190,9 @@ impl LauncherApp {
         rank_for(&self.model, self.search_text())
     }
 
-    /// Re-apply the category prefix and feed the true result count back into
-    /// `LauncherInput`, which owns selection for the whole app.
+    /// Re-apply the category prefix, fold persisted frecency into the model,
+    /// and feed the true result count back into `LauncherInput`, which owns
+    /// selection for the whole app.
     fn refresh(&mut self) {
         let query = self.input.query().to_owned();
         let (category, text) = match query.split_once(':') {
@@ -220,6 +200,7 @@ impl LauncherApp {
                 "file" => (Some("File"), rest.trim_start().to_owned()),
                 "action" => (Some("Action"), rest.trim_start().to_owned()),
                 "app" => (Some("App"), rest.trim_start().to_owned()),
+                "clipboard" => (Some("Clipboard"), rest.trim_start().to_owned()),
                 _ => (None, query.clone()),
             },
             None => (None, query.clone()),
@@ -227,6 +208,9 @@ impl LauncherApp {
         match category {
             Some(value) => self.model.set_category_filter(value), None => self.model.clear_category_filter(),
         }
+        // Query-time frecency: higher scores end up at the front of the model's
+        // recency list, which drives both empty-query order and match boosts.
+        boost_model(&self.frecency, &mut self.model, now_ms());
         let count = rank_for(&self.model, &text).len();
         self.input.set_result_count(count);
     }
@@ -262,7 +246,7 @@ impl LauncherApp {
             .unwrap_or_else(PreviewContent::empty)
     }
 
-    /// Map a demo command to a validated, shell-free request. App commands use
+    /// Map a command to a validated, shell-free request. App commands use
     /// a real `open -a`; everything else is a harmless `echo` stand-in.
     fn action_for(command: &Command) -> LauncherAction {
         match command.action {
@@ -281,8 +265,12 @@ impl LauncherApp {
         let id = command.id.clone();
         self.last_action = id.clone();
         self.model.boost_recent(&id);
+
+        // Frecency uses the host clock; persistence is best-effort like recents.
+        self.frecency.record(id.clone(), now_ms());
+        save_frecency(&self.frecency, &self.frecency_path);
+
         self.recent_store.touch(&id);
-        // Persistence is best-effort: a locked temp dir must never break the UI.
         let _ = self.recents.save(&self.recent_store);
 
         let action = Self::action_for(command);
@@ -372,7 +360,22 @@ impl App for LauncherApp {
     }
 
     fn theme(&self) -> Theme {
-        theme_tokens().to_ame_theme()
+        ui::theme_tokens().to_ame_theme()
+    }
+
+    /// macOS installs Option+Space through the engine's native hotkey monitor
+    /// (`DEFAULT_HOTKEY_CHORD_ID`); `chord_id` is the stable chord the engine
+    /// derived, so any registered chord reuses this same reset path.
+    fn on_global_hotkey(&mut self, _chord_id: u32) {
+        // "On open": the highlighted result gets one soft use before reset.
+        if let Some(ranked) = self.results().first() {
+            let id = ranked.id().to_owned();
+            self.frecency.record(id, now_ms());
+            save_frecency(&self.frecency, &self.frecency_path);
+        }
+        self.input.show(); // clears query + selection to index 0
+        self.hidden = false;
+        self.refresh(); // existing redraw pattern
     }
 
     fn on_event(&mut self, event: &AmeEvent) {
@@ -432,6 +435,12 @@ impl App for LauncherApp {
     fn state_json(&self, name: &str) -> Option<serde_json::Value> {
         let result_count = self.results().len();
         let preview_title = self.selected_preview().title;
+        let calc = serde_json::json!(self.calc_answer());
+        let frecency_top = serde_json::json!(
+            self.frecency.ranking_at(now_ms()).into_iter().take(5).collect::<Vec<_>>()
+        );
+        let command_count = self.model.len();
+        let clipboard_count = self.clipboard.len();
         let snapshot = serde_json::json!({
             "query": self.input.query(),
             "selected_index": self.input.selected(),
@@ -441,6 +450,10 @@ impl App for LauncherApp {
             "preview_title": preview_title,
             "backend": self.backend_name(),
             "last_outcome": self.last_outcome,
+            "calc_answer": calc.clone(),
+            "clipboard_count": clipboard_count,
+            "command_count": command_count,
+            "frecency_top": frecency_top.clone(),
         });
         match name {
             "launcher" | "launcher.state" | "state" => Some(snapshot),
@@ -454,36 +467,51 @@ impl App for LauncherApp {
             "preview_title" | "launcher.preview_title" => Some(serde_json::json!(preview_title)),
             "backend" | "launcher.backend" => Some(serde_json::json!(self.backend_name())),
             "last_outcome" | "launcher.last_outcome" => Some(serde_json::json!(self.last_outcome)),
+            "calc_answer" | "launcher.calc_answer" => Some(calc),
+            "clipboard_count" | "launcher.clipboard_count" =>
+                Some(serde_json::json!(clipboard_count)),
+            "command_count" | "launcher.command_count" =>
+                Some(serde_json::json!(command_count)),
+            "frecency_top" | "launcher.frecency_top" => Some(frecency_top),
             _ => None,
         }
     }
 
     fn view(&mut self) -> View {
         self.refresh();
-        let tokens = theme_tokens();
+        let tokens = ui::theme_tokens();
         let results = self.results();
         let selected = self.input.selected();
         let preview = self.selected_preview();
+        let calc = self.calc_answer();
 
         let search = View::TextField(
             TextFieldView::new(self.input.query().to_owned(), "Search apps, files, actions…")
                 .change_action_id("launcher.query.changed")
                 .submit_action_id("launcher.open.selected"),
         )
-        .frame(Some(RESULT_COLUMN_WIDTH), Some(38));
+        .frame(Some(ui::RESULT_COLUMN_WIDTH), Some(38));
 
         let header = View::HStack(vec![
             View::Caption("RESULTS".to_owned()),
             View::Spacer,
             View::Caption(format!("{} / {}", results.len(), self.model.len())),
         ])
-        .frame(Some(RESULT_COLUMN_WIDTH), Some(18));
+        .frame(Some(ui::RESULT_COLUMN_WIDTH), Some(18));
 
-        let rows: Vec<View> = results
+        let mut rows: Vec<View> = results
             .iter()
             .enumerate()
-            .map(|(index, ranked)| result_row(&ranked.command, index == selected, &tokens))
+            .map(|(index, ranked)| ui::result_row(&ranked.command, index == selected, &tokens))
             .collect();
+        // Keep the fixed 458px results frame: the answer line replaces the
+        // last row rather than pushing the footer out of the panel.
+        if calc.is_some() && rows.len() >= MAX_RESULTS {
+            rows.pop();
+        }
+        if let Some(answer) = calc.as_deref() {
+            rows.insert(0, ui::calc_line(answer, &tokens));
+        }
         let results_view = if rows.is_empty() {
             View::Center(vec![View::Caption("No matching results".to_owned())])
         } else {
@@ -493,7 +521,7 @@ impl App for LauncherApp {
                 children: rows,
             }
         }
-        .frame(Some(RESULT_COLUMN_WIDTH), Some(458));
+        .frame(Some(ui::RESULT_COLUMN_WIDTH), Some(458));
 
         let footer = View::HStack(vec![
             View::Caption("↑↓ navigate".to_owned()),
@@ -502,7 +530,7 @@ impl App for LauncherApp {
             View::Spacer,
             View::Caption("esc hide".to_owned()),
         ])
-        .frame(Some(RESULT_COLUMN_WIDTH), Some(22));
+        .frame(Some(ui::RESULT_COLUMN_WIDTH), Some(22));
 
         let list = View::Stack {
             axis: StackAxis::Vertical,
@@ -510,7 +538,7 @@ impl App for LauncherApp {
             children: vec![search, header, results_view, footer],
         };
 
-        let panel = quiet_surface(
+        let panel = ui::quiet_surface(
             vec![View::Padding {
                 insets: EdgeInsets {
                     top: 12,
@@ -518,130 +546,15 @@ impl App for LauncherApp {
                     bottom: 12,
                     left: 14,
                 },
-                child: Box::new(View::HStack(vec![list, preview_pane(&preview, &tokens)])),
+                child: Box::new(View::HStack(vec![list, ui::preview_pane(&preview, &tokens)])),
             }],
-            &hex(tokens.panel),
-            &hex(tokens.border),
+            &ui::hex(tokens.panel),
+            &ui::hex(tokens.border),
             tokens.panel_radius,
         )
         .frame(Some(792), Some(580));
 
         View::Center(vec![panel])
-    }
-}
-
-/// A single 44px result row: accent glyph tile, title + subtitle on separate
-/// lines, and a full (never truncated) category caption on the right.
-fn result_row(command: &Command, selected: bool, tokens: &ResolvedTheme) -> View {
-    let icon = quiet_surface(
-        vec![View::Center(vec![View::Text(command.icon.to_string()).font_size(17)])],
-        &hex(tokens.accent), &hex(tokens.accent), tokens.pill_radius,
-    ).frame(Some(30), Some(30));
-
-    let labels = View::Stack {
-        axis: StackAxis::Vertical,
-        spacing: 3,
-        children: vec![
-            View::Text(command.title.clone()).font_size(14),
-            View::Caption(command.subtitle.clone()),
-        ],
-    };
-
-    // Plain Caption instead of Badge: the full "File" / "Action" / "App"
-    // label is always visible, no ellipsis.
-    let category = View::Caption(command.category.clone());
-    let content = View::HStack(vec![icon, labels, View::Spacer, category]);
-
-    let button: View = ButtonView::new(format!("Open {}", command.title))
-        .ghost()
-        .small()
-        .action_id("launcher.open")
-        .action_value(command.id.clone())
-        .content(content)
-        .into();
-
-    let (background, border) = if selected {
-        (hex(tokens.selection), hex(tokens.accent))
-    } else {
-        (hex(tokens.panel), hex(tokens.border))
-    };
-    quiet_surface(
-        vec![button.frame(None, Some(ROW_HEIGHT - 2))],
-        &background,
-        &border,
-        tokens.pill_radius,
-    )
-    .frame(None, Some(ROW_HEIGHT))
-}
-
-/// Right-hand Quick Look pane, built from `launcher_preview`'s bounded model.
-fn preview_pane(preview: &PreviewContent, tokens: &ResolvedTheme) -> View {
-    let mut children: Vec<View> = vec![View::Caption("QUICK LOOK".to_owned())];
-    let glyph = preview.icon_hint.map(|g| format!("{g}  ")).unwrap_or_default();
-    children.push(View::Text(format!("{glyph}{}", preview.title)).font_size(16));
-    children.push(View::Caption(preview.subtitle.clone()));
-
-    for line in wrap_text(&preview.body, 44).into_iter().take(6) {
-        children.push(View::Caption(line));
-    }
-    for line in preview.lines.iter().take(5) {
-        for part in wrap_text(line, 44).into_iter().take(2) {
-            children.push(View::Caption(part));
-        }
-    }
-    if !preview.tags.is_empty() {
-        children.push(View::Caption(format!("tags: {}", preview.tags.join(" · "))));
-    }
-
-    quiet_surface(
-        vec![View::Padding {
-            insets: EdgeInsets {
-                top: 12,
-                right: 12,
-                bottom: 12,
-                left: 12,
-            },
-            child: Box::new(View::Stack {
-                axis: StackAxis::Vertical,
-                spacing: 8,
-                children,
-            }),
-        }],
-        &hex(tokens.panel),
-        &hex(tokens.border),
-        tokens.pill_radius,
-    )
-    .frame(Some(PREVIEW_COLUMN_WIDTH), Some(556))
-}
-
-/// Greedy character wrap so long preview prose stays inside the pane instead
-/// of overflowing into the results column.
-fn wrap_text(text: &str, width: usize) -> Vec<String> {
-    let mut out = Vec::new();
-    for raw in text.lines() {
-        let chars: Vec<char> = raw.chars().collect();
-        if chars.is_empty() { out.push(String::new()); }
-        for chunk in chars.chunks(width) { out.push(chunk.iter().collect()); }
-    }
-    out
-}
-
-/// A non-hovering container with an explicit background, border, and radius.
-/// `padding: Some(0)` keeps row heights predictable (the theme's card padding
-/// would otherwise dominate these compact rows).
-fn quiet_surface(children: Vec<View>, background: &str, border: &str, radius: f32) -> View {
-    View::CardStyled {
-        children,
-        padding: Some(0),
-        spacing: Some(0),
-        hover_color: None, hover_border_color: None, hover_duration_ms: None, hover_easing: None,
-        hover_elevation: Some(0.0), hover_strength: Some(0.0), hover_scale: None,
-        background_color: Some(background.to_owned()),
-        border_color: Some(border.to_owned()),
-        radius: Some(radius),
-        border: Some(true),
-        corner_smoothing: None,
-        shadows: None,
     }
 }
 
@@ -652,16 +565,19 @@ fn main() -> Result<(), winit::error::EventLoopError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ame_ui::view::ViewId;
     use std::sync::atomic::{AtomicU64, Ordering};
 
     static TEST_SEQ: AtomicU64 = AtomicU64::new(1);
 
-    /// Isolated recents file so parallel tests cannot pollute each other.
+    /// Isolated recents + frecency files so parallel tests cannot pollute each
+    /// other (or a previous process's persisted history).
     fn test_app() -> LauncherApp {
         let id = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
             "ameui-launcher-example-{}-{id}.json", std::process::id()));
         let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(frecency_path_for(&path));
         LauncherApp::with_recents_path(path)
     }
 
@@ -688,18 +604,19 @@ mod tests {
     fn search_filters_and_selection_is_clamped() {
         let mut app = test_app();
         assert_eq!(app.results().len(), MAX_RESULTS);
+        let total = app.state_json("command_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
         app.on_event(&AmeEvent::TextFieldChanged(ViewId(1), "file".to_owned()));
-        assert_eq!(app.results().len(), 3);
-        assert!(app
-            .results()
-            .iter()
-            .all(|ranked| ranked.command.category == "File"));
+        let count = app.results().len();
+        // Real installed apps add fuzzy matches on some hosts, so assert the
+        // filtering property (fewer than the full command set) rather than a
+        // fixed result count tied to the 12-command demo table.
+        assert!(count > 0 && count < total, "file query count={count} total={total}");
         assert_eq!(
             app.state_json("selected_index"),
             Some(serde_json::json!(0))
         );
         key(&mut app, "ArrowUp");
-        assert_eq!(app.input.selected(), 2);
+        assert_eq!(app.input.selected(), count - 1);
         key(&mut app, "ArrowDown");
         assert_eq!(app.input.selected(), 0);
     }
@@ -772,6 +689,7 @@ mod tests {
         let state = app.state_json("launcher").unwrap();
         assert_eq!(state["backend"], serde_json::json!(expected));
         assert!(state["preview_title"].as_str().unwrap().ends_with("Terminal"));
+        assert!(!state["frecency_top"].as_array().unwrap().is_empty());
         if expected == "dry-run" {
             assert_eq!(app.mock_backend.execution_count(), 1);
             let executions = app.mock_backend.executions();
@@ -788,11 +706,59 @@ mod tests {
         assert_eq!(app.state_json("query"), Some(serde_json::json!("se")));
         assert_eq!(app.state_json("selected_index"), Some(serde_json::json!(0)));
         let results = app.results();
-        assert!(!results.is_empty() && results.len() < commands().len());
-        assert!(results.iter().any(|ranked| ranked.title() == "Take Screenshot"));
+        // With real apps merged in, "se" may score differently per host; assert
+        // the invariant (filtered, non-empty, bounded) not a fixed demo row.
+        let total = app.state_json("command_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+        assert!(!results.is_empty() && results.len() <= MAX_RESULTS && results.len() < total);
         assert_eq!(
             app.state_json("result_count"),
             Some(serde_json::json!(results.len()))
         );
+    }
+
+    #[test]
+    fn real_applications_merge_into_the_model() {
+        let app = test_app();
+        let count = app.state_json("command_count").unwrap().as_u64().unwrap();
+        let scanned = ame_ui::launcher_filesystem::scan_applications().len();
+        if scanned > 0 {
+            assert!(count > 12, "expected real apps to be merged, got {count} commands");
+        } else {
+            assert!(count >= 12, "demo commands must always be present");
+        }
+        // Three seeded samples + one MockClipboardBackend capture.
+        assert_eq!(app.state_json("clipboard_count"), Some(serde_json::json!(4)));
+        assert!(app.clipboard_backend.current_value().is_some());
+    }
+
+    #[test]
+    fn clipboard_prefix_lists_paste_commands() {
+        let mut app = test_app();
+        app.set_query("clipboard:".to_owned());
+        let results = app.results();
+        assert_eq!(results.len(), 4);
+        assert!(results.iter().all(|ranked| ranked.command.category == "Clipboard"));
+    }
+
+    #[test]
+    fn quick_answer_surfaces_in_calc_answer() {
+        assert_eq!(quick_answer("2+2").as_deref(), Some("4"));
+        let mut app = test_app();
+        app.set_query("2+2".to_owned());
+        assert_eq!(app.state_json("calc_answer"), Some(serde_json::json!("4")));
+        let tree = serde_json::to_string(&app.view().build().expect("calc view builds").tree)
+            .expect("tree serializes");
+        assert!(tree.contains("= 4"), "calculator answer must lead the results");
+    }
+
+    #[test]
+    fn global_hotkey_resets_the_palette() {
+        let mut app = test_app();
+        app.set_query("safari".to_owned());
+        key(&mut app, "Escape");
+        App::on_global_hotkey(&mut app, 7);
+        assert_eq!(app.state_json("query"), Some(serde_json::json!(String::new())));
+        assert_eq!(app.state_json("hidden"), Some(serde_json::json!(false)));
+        assert_eq!(app.state_json("selected_index"), Some(serde_json::json!(0)));
     }
 }

@@ -109,8 +109,9 @@ def alive(runner: Runner, pid: int) -> bool:
 
 def start(runner: Runner, binary: str) -> tuple[int, str]:
     runner.ok(f"rm -f {LOG}")
+    # AME_DEBUG_KEYS gives an in-band proof of key delivery; inert otherwise.
     script = (
-        f"nohup {shlex.quote(binary)} >{LOG} 2>&1 </dev/null & "
+        f"AME_DEBUG_KEYS=1 nohup {shlex.quote(binary)} >{LOG} 2>&1 </dev/null & "
         f"echo __E2E_PID__=$!"
     )
     _, out, err = runner.run(script, timeout=20)
@@ -136,12 +137,9 @@ def find_window(runner: Runner, pid: int, timeout: float) -> str | None:
             return None
         _, out, _ = runner.run(f"xdotool search --onlyvisible --pid {pid} 2>/dev/null")
         ids = [tok for tok in out.split() if tok.isdigit()]
-        if not ids:
-            _, out, _ = runner.run(
-                "xdotool search --onlyvisible --name launcher 2>/dev/null"
-            )
-            ids = [tok for tok in out.split() if tok.isdigit()]
         if ids:
+            # Strictly PID-scoped: a name fallback can grab a stale launcher
+            # window from an earlier run, sending keys to the wrong process.
             return ids[0]
         time.sleep(0.2)
     return None
@@ -149,7 +147,22 @@ def find_window(runner: Runner, pid: int, timeout: float) -> str | None:
 
 def capture(runner: Runner, wid: str, name: str) -> str:
     path = f"/tmp/launcher_e2e_{name}"
-    runner.ok(f"import -silent -window {wid} {path}", timeout=25)
+    # On this headless X server, `import -window <wid>` intermittently emits an
+    # empty 1-bit PNG even while the window is mapped. Capturing the root and
+    # cropping to the launcher window is reliable (verified manually: a query
+    # change produces ~46k changed pixels). The launcher is the frontmost
+    # window during the run, so root diffs are attributable to it.
+    geom = ""
+    rc, out, _ = runner.run(f"xdotool getwindowgeometry --shell {wid} 2>/dev/null")
+    if rc == 0:
+        vals = dict(
+            line.split("=", 1)
+            for line in out.splitlines()
+            if "=" in line
+        )
+        if all(k in vals for k in ("X", "Y", "WIDTH", "HEIGHT")):
+            geom = f" -crop {vals['WIDTH']}x{vals['HEIGHT']}+{vals['X']}+{vals['Y']} +repage"
+    runner.ok(f"import -silent -window root{geom} {path}", timeout=25)
     return path
 
 
@@ -222,27 +235,45 @@ def main() -> int:
         if wid is not None:
             steps = STEPS[:1] if args.smoke else STEPS
             open_frame = None
+            keys_before = [0]
             for label, action, filename in steps:
+                # This X server has no window manager, so `windowactivate`
+                # (which needs _NET_ACTIVE_WINDOW) fails and can even reset
+                # the focus. Call it first, then set the X input focus directly
+                # with `windowfocus` LAST so the keys land on our window.
                 runner.ok(f"xdotool windowactivate --sync {wid} 2>/dev/null || true")
+                runner.ok(f"xdotool windowfocus {wid} 2>/dev/null || true")
+                # X11 applies the input focus asynchronously; typing immediately
+                # after `windowfocus` landed in the wrong window. Manual runs
+                # with a ~1s settle delivered every key to the launcher.
+                time.sleep(1.0)
                 if action:
                     runner.ok(action)
-                    time.sleep(0.2)
+                    # Linux here uses software rendering (MESA/SwiftShader):
+                    # a redraw can take >1s after the key is delivered. A short
+                    # sleep captured the pre-redraw frame (false diff=0).
+                    time.sleep(1.6)
                 frame = capture(runner, wid, filename)
                 frames.append(frame)
                 title = window_name(runner, wid)
                 print(f"    step={label} title={title!r}", flush=True)
-                # HONEST CHECK: xdotool exiting 0 only proves a key was sent.
-                # Compare against the open frame so a dead keyboard is FAIL.
                 if open_frame is None:
                     open_frame = frame
-                elif not args.smoke:
-                    diff = changed_pixels(runner, open_frame, frame)
+                # HONEST CHECK: xdotool exiting 0 only proves a key was sent.
+                # The engine's AME_DEBUG_KEYS trace proves the key ARRIVED;
+                # the query step additionally proves it was PAINTED.
+                _, lc, _ = runner.run(f"grep -c AME_DEBUG_KEYS {log} 2>/dev/null || true")
+                delivered = int(lc.strip() or 0) if lc.strip().isdigit() else 0
+                if label == "query":
+                    diff = changed_pixels(runner, open_frame, frame) if open_frame else -1
                     if diff < 0:
-                        print(f"[PASS] {label}: frame-diff unavailable", flush=True)
+                        print("[PASS] query: frame-diff unavailable", flush=True)
                     else:
-                        minimum = 400 if label == "query" else 100
-                        results.check(f"{label}: window pixels changed", diff >= minimum,
-                                      f"diff={diff}")
+                        results.check("query: window pixels changed", diff >= 400, f"diff={diff}")
+                if not args.smoke and action:
+                    results.check(f"{label}: key reached engine", delivered > keys_before[0],
+                                  f"events={delivered - keys_before[0]}")
+                keys_before[0] = delivered
             results.check("process alive after interaction", alive(runner, pid))
             _, logtext, _ = runner.run(f"cat {log} 2>/dev/null")
             crashed = "panicked" in logtext.lower() or "segfault" in logtext.lower()

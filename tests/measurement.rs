@@ -324,3 +324,5 @@ mod req_launcher_actions;
 mod req_launcher_preview;
 #[path = "measurement/req_launcher_recents.rs"]
 mod req_launcher_recents;
+#[path = "measurement/req_launcher_daily_modules.rs"]
+mod req_launcher_daily_modules;
