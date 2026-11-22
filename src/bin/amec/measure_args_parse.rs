@@ -1,6 +1,5 @@
 use super::*;
 use std::path::PathBuf;
-
 #[allow(dead_code)]
 pub(super) struct ParsedArgs {
     pub(super) scales: Vec<f32>,
@@ -11,6 +10,9 @@ pub(super) struct ParsedArgs {
     pub(super) full_bleed: bool,
     pub(super) scroll_x: Option<f32>,
     pub(super) scroll_y: Option<f32>,
+    pub(super) frames_dir: Option<PathBuf>,
+    pub(super) frame_count: usize,
+    pub(super) frame_fps: u32,
     pub(super) baseline_path: Option<PathBuf>,
     pub(super) approve_baseline_path: Option<PathBuf>,
     pub(super) diff_path: Option<PathBuf>,
@@ -88,6 +90,9 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
     let mut full_bleed = false;
     let mut scroll_x: Option<f32> = None;
     let mut scroll_y: Option<f32> = None;
+    let mut frames_dir: Option<PathBuf> = None;
+    let mut frame_count = DEFAULT_FRAME_COUNT;
+    let mut frame_fps = DEFAULT_FRAME_FPS;
     let mut baseline_path: Option<PathBuf> = None;
     let mut approve_baseline_path: Option<PathBuf> = None;
     let mut diff_path: Option<PathBuf> = None;
@@ -275,6 +280,28 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 interactions.push(MeasureInteraction::AssertImePurpose(value.clone()));
             }
             "--snapshot" => snapshot_path = Some(PathBuf::from(value)),
+            "--frames-dir" => {
+                if value.is_empty() {
+                    return Err("--frames-dir path cannot be empty".into());
+                }
+                frames_dir = Some(PathBuf::from(value));
+            }
+            "--frame-count" => {
+                frame_count = value
+                    .parse()
+                    .map_err(|_| "--frame-count must be an integer from 1 to 3600")?;
+                if !(1..=3600).contains(&frame_count) {
+                    return Err("--frame-count must be an integer from 1 to 3600".into());
+                }
+            }
+            "--frame-fps" => {
+                frame_fps = value
+                    .parse()
+                    .map_err(|_| "--frame-fps must be an integer from 1 to 240")?;
+                if !(1..=240).contains(&frame_fps) {
+                    return Err("--frame-fps must be an integer from 1 to 240".into());
+                }
+            }
             "--assets" => assets_dir = Some(PathBuf::from(value)),
             "--full-page" => {
                 if value != "true" {
@@ -708,6 +735,9 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
         full_bleed,
         scroll_x,
         scroll_y,
+        frames_dir,
+        frame_count,
+        frame_fps,
         baseline_path,
         approve_baseline_path,
         diff_path,

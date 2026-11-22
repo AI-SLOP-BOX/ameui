@@ -589,3 +589,107 @@ fn amec_measure_inspect_emits_report_only_spacing_hud() {
 
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn amec_measure_frames_dir_writes_png_sequence() {
+    // REQ-425: `--frames-dir` must dump a deterministic, time-advanced PNG
+    // sequence of the current harness. Without the flag no directory is made.
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("amec-frames-{}-{nonce}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let app = dir.join("frames.ame");
+    std::fs::write(
+        &app,
+        r##"app FramesProbe {
+  window { title: "Frames" size: 320, 240 min_size: 240, 160 }
+  bind fade: Float = 0.0;
+  action start { fade = 1.0; }
+  view {
+    VStack(spacing: 8) {
+      Button("Start", action: start)
+      Text("Moving").opacity(fade).animate(duration_ms: 400, easing: linear)
+    }.padding(12)
+  }
+}
+"##,
+    )
+    .unwrap();
+    let frames_dir = dir.join("frames");
+
+    // Baseline: no --frames-dir must not create the output directory.
+    let without = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(&dir)
+        .args(["measure", "frames.ame", "--action", "start"])
+        .output()
+        .expect("amec measure runs");
+    assert!(
+        without.status.success(),
+        "baseline measure: {}",
+        String::from_utf8_lossy(&without.stderr)
+    );
+    assert!(
+        !frames_dir.exists(),
+        "no frames directory may be created without --frames-dir"
+    );
+
+    let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .current_dir(&dir)
+        .args([
+            "measure",
+            "frames.ame",
+            "--action",
+            "start",
+            "--frames-dir",
+            frames_dir.to_str().unwrap(),
+            "--frame-count",
+            "4",
+        ])
+        .output()
+        .expect("amec measure runs");
+    let stderr = String::from_utf8_lossy(&output.stderr).to_string();
+    assert!(
+        output.status.success(),
+        "amec measure --frames-dir must succeed: {stderr}"
+    );
+    let report = serde_json::from_slice::<serde_json::Value>(&output.stdout)
+        .unwrap_or_else(|error| panic!("measure must print JSON: {error}"));
+    assert_eq!(report["frames"]["count"], 4, "frames summary: {report}");
+    assert_eq!(report["frames"]["fps"], 30, "frames summary: {report}");
+    assert_eq!(
+        report["frames"]["dir"].as_str(),
+        Some(frames_dir.to_str().unwrap()),
+        "frames summary must name the output directory: {report}"
+    );
+
+    let mut files = std::fs::read_dir(&frames_dir)
+        .expect("frames dir exists")
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().is_some_and(|extension| extension == "png"))
+        .collect::<Vec<_>>();
+    files.sort();
+    assert_eq!(files.len(), 4, "expected four PNG frames: {files:?}");
+    let mut images = Vec::with_capacity(files.len());
+    for (index, path) in files.iter().enumerate() {
+        assert_eq!(
+            path.file_name().and_then(|name| name.to_str()),
+            Some(format!("frame_{index:04}.png").as_str()),
+            "sequential frame naming"
+        );
+        let bytes = std::fs::read(path).expect("frame PNG is readable");
+        assert!(
+            !bytes.is_empty(),
+            "frame PNG must be nonzero: {}",
+            path.display()
+        );
+        images.push(bytes);
+    }
+    assert!(
+        images.iter().skip(1).any(|image| image != &images[0]),
+        "at least two frames must differ in bytes (animation advanced)"
+    );
+
+    std::fs::remove_dir_all(dir).unwrap();
+}

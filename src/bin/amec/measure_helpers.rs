@@ -1,6 +1,11 @@
 use super::summary::summarize_measurement_output;
 use ame_ui::lang::Value;
 
+/// REQ-425 defaults for `amec measure --frames-dir`: eight frames played back
+/// at 30 fps. Both are overridable with `--frame-count` / `--frame-fps`.
+pub(super) const DEFAULT_FRAME_COUNT: usize = 8;
+pub(super) const DEFAULT_FRAME_FPS: u32 = 30;
+
 pub(super) enum MeasureInteraction {
     Action(String),
     Click(String),
@@ -223,6 +228,48 @@ pub(super) fn json_to_value(json: &serde_json::Value) -> Value {
     }
 }
 
+/// REQ-425: write a deterministic sequence of PNG frames from the current
+/// harness state. The first frame is the state left by the normal measurement
+/// loop; each subsequent frame advances the harness animation clock by exactly
+/// one frame interval before capturing. `refresh()` is called before every
+/// capture because `UiTestHarness::capture_snapshot` caches its image and
+/// `advance_animation_time` only records a new scene — rebuilding is what
+/// clears that cache, so without it every frame would be byte-identical.
+pub(crate) fn write_frame_sequence(
+    harness: &mut ame_ui::testing::UiTestHarness<ame_ui::lang::AmeRuntime>,
+    dir: &std::path::Path,
+    count: usize,
+    fps: u32,
+) -> Result<serde_json::Value, String> {
+    std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    // An integer microsecond step keeps playback identical across runs/platforms.
+    let step = std::time::Duration::from_micros(1_000_000 / u64::from(fps.max(1)));
+    let mut files = Vec::with_capacity(count);
+    for index in 0..count {
+        if index > 0 {
+            harness
+                .advance_animation_time(step)
+                .map_err(|error| error.to_string())?;
+        }
+        harness.refresh().map_err(|error| error.to_string())?;
+        let image = harness
+            .capture_snapshot()
+            .map_err(|error| error.to_string())?;
+        let path = dir.join(format!("frame_{index:04}.png"));
+        ame_ui::testing::save_snapshot_png(&image, &path)?;
+        files.push(path.display().to_string());
+    }
+    Ok(serde_json::json!({
+        "count": count,
+        "dir": dir.display().to_string(),
+        "fps": fps,
+        "format": "png",
+        "pattern": "frame_%04d.png",
+        "advanced_us_per_frame": step.as_micros(),
+        "files": files,
+    }))
+}
+
 /// Build a report-only spacing/frame-budget HUD from a single serialized
 /// `HeadlessMeasurementReport`. No new GPU painting is performed: every value
 /// is derived from geometry that the existing measurement report already
@@ -342,6 +389,7 @@ pub(crate) fn build_measurement_output(
     gesture_timings: &Vec<serde_json::Value>,
     focus_timings: &Vec<serde_json::Value>,
     sample_times_ms: &Vec<u64>,
+    frames_summary: &Option<serde_json::Value>,
     _scrolls: &Vec<[f64; 4]>,
     minimum_window_size: &[f64; 2],
     compile_ms_total: f64,
@@ -439,6 +487,7 @@ pub(crate) fn build_measurement_output(
             "pointer_moves": pointer_timings,
             "gestures": gesture_timings,
             "scrolls": scroll_timings,
+            "frames": frames_summary,
             "headless_build_layout_and_record_ms": build_layout_ms,
             "diagnostics_ms": report["diagnostics_ms"],
             "window_title": report["window_title"],
@@ -508,6 +557,7 @@ pub(crate) fn build_measurement_output(
             "pointer_moves": pointer_timings,
             "gestures": gesture_timings,
             "scrolls": scroll_timings,
+            "frames": frames_summary,
             "headless_build_layout_and_record_ms": build_layout_ms,
             "timing_scope": "CPU wall time; excludes GPU execution, native event loop and presentation",
             "inspect_hud": if inspect_hud {

@@ -30,6 +30,9 @@ pub(super) fn run(
         full_bleed,
         scroll_x,
         scroll_y,
+        frames_dir,
+        frame_count,
+        frame_fps,
         baseline_path,
         approve_baseline_path,
         diff_path,
@@ -105,6 +108,9 @@ pub(super) fn run(
     } = parse_measure_args(arguments, runtime, compile_ms)?;
 
     let mut reports = Vec::with_capacity(viewports.len() * scales.len());
+    // REQ-425: frames are captured once from the first (primary) viewport/scale
+    // harness so the requested `frame_0000.png ...` names stay unambiguous.
+    let mut frames_summary: Option<serde_json::Value> = None;
     let mut regression_failed = false;
     let mut centering_failed = false;
     let mut bounds_failed = false;
@@ -677,6 +683,16 @@ pub(super) fn run(
                 settled_failed |= !settled_match;
                 reports.push(serde_json::json!({"viewport": [viewport.width, viewport.height], "window_title": actual_window_title, "within_minimum_window_size": within_minimum_window_size, "initial_scale_factor": scale, "scale_factor": final_scale, "scale_changes": run_scale_changes, "initial_build_layout_record_ms": initial_frame_ms, "animation_samples": samples, "stationary_assertions": stationary_results, "motion_assertions": motion_results, "settled_assertions": settled_results}));
             }
+            if frames_summary.is_none() {
+                if let Some(dir) = frames_dir.as_ref() {
+                    frames_summary = Some(write_frame_sequence(
+                        &mut harness,
+                        dir,
+                        frame_count,
+                        frame_fps,
+                    )?);
+                }
+            }
         }
     }
     let headless_frame_budget_passed =
@@ -696,6 +712,7 @@ pub(super) fn run(
         &gesture_timings,
         &focus_timings,
         &sample_times_ms,
+        &frames_summary,
         &scrolls,
         &minimum_window_size,
         compile_ms_total,
