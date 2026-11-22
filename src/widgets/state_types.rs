@@ -45,6 +45,8 @@ pub(crate) struct TextEditorState {
     pub(crate) block_selection_anchor: Option<(f64, f64)>,
     /// REQ-456: paint-only caret easing; `None` until the field is first painted.
     pub(crate) caret_paint_motion: Option<CaretPaintMotion>,
+    /// REQ-525: initial selection (stem rename) has been applied once.
+    pub(crate) initial_selection_applied: bool,
 }
 
 #[derive(Clone, PartialEq)]

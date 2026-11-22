@@ -711,6 +711,10 @@ pub enum ViewKind {
         debounce_ms: Option<u32>,
         #[serde(default, skip_serializing_if = "is_false")]
         read_only: bool,
+        /// REQ-525: select the filename stem (everything before the last `.`)
+        /// when the field first takes focus, for inline rename.
+        #[serde(default, skip_serializing_if = "is_false")]
+        select_stem: bool,
     },
     TextArea {
         value: String,

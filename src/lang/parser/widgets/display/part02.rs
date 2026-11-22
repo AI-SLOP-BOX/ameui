@@ -516,6 +516,7 @@ impl Parser {
                 let mut debounce_ms = None;
                 let mut disabled = None;
                 let mut read_only = None;
+                let mut select_stem = None;
                 while self.at_symbol(',') {
                     self.advance();
                     let option = self.take_ident("TextField option")?;
@@ -526,6 +527,9 @@ impl Parser {
                         }
                         "read_only" if read_only.is_none() => {
                             read_only = Some(self.take_bool("TextField read_only")?);
+                        }
+                        "select_stem" if select_stem.is_none() => {
+                            select_stem = Some(self.take_bool("TextField select_stem")?);
                         }
                         "action" if action.is_none() => {
                             let name = self.take_ident("text change action")?;
@@ -583,6 +587,7 @@ impl Parser {
                     debounce_ms,
                     disabled,
                     read_only,
+                    select_stem,
                 })
             }
             "TextArea" => {

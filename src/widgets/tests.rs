@@ -336,3 +336,5 @@ mod grp10;
 mod grp11;
 #[path = "tests/grp12.rs"]
 mod grp12;
+#[path = "tests/req525_select_stem.rs"]
+mod req525_select_stem;

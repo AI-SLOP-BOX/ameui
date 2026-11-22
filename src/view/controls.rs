@@ -130,6 +130,7 @@ pub struct TextFieldView {
     pub(crate) debounce_ms: Option<u32>,
     pub(crate) disabled: bool,
     pub(crate) read_only: bool,
+    pub(crate) select_stem: bool,
 }
 
 impl TextFieldView {
@@ -157,7 +158,15 @@ impl TextFieldView {
             debounce_ms: None,
             disabled: false,
             read_only: false,
+            select_stem: false,
         }
+    }
+
+    /// Select the filename stem (up to the last `.`) when this field first
+    /// takes focus, so inline rename can replace the base name in one type.
+    pub fn select_stem(mut self, enabled: bool) -> Self {
+        self.select_stem = enabled;
+        self
     }
 
     /// Prevents pointer and keyboard editing while keeping the field visible.

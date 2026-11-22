@@ -511,6 +511,7 @@ pub(crate) enum Widget {
         debounce_ms: Option<u32>,
         disabled: Option<Expr>,
         read_only: Option<bool>,
+        select_stem: Option<bool>,
     },
     FormField {
         label: String,

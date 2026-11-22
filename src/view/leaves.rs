@@ -764,6 +764,7 @@ pub(super) fn build_leaves(
                     submit_action_id: field.submit_action_id,
                     debounce_ms: field.debounce_ms,
                     read_only: field.read_only,
+                    select_stem: field.select_stem,
                 },
                 Vec::new(),
             )

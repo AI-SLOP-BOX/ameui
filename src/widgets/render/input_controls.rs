@@ -225,6 +225,26 @@ impl WidgetRenderer {
                     .map_err(|error| error.to_string())?;
                 editor.update(|state| state.synchronize_controlled_value(value));
                 let focused = !disabled && self.focused_text_field.as_ref() == Some(&node.identity);
+                // REQ-525: on first focus, select the filename stem so inline
+                // rename replaces the base name but keeps the extension.
+                let select_stem =
+                    matches!(&node.kind, ViewKind::TextField { select_stem: true, .. });
+                if focused && select_stem {
+                    editor.update(|state| {
+                        if state.initial_selection_applied {
+                            return;
+                        }
+                        let end = value.rfind('.').unwrap_or(value.len());
+                        if value.is_char_boundary(end) {
+                            state.anchor = 0;
+                            state.cursor = end;
+                            state.preferred_x = None;
+                            state.last_insert = None;
+                            state.last_insert_cursor = None;
+                        }
+                        state.initial_selection_applied = true;
+                    });
+                }
                 if focused {
                     let ring = RoundedRect::new(
                         f64::from(x - 2.0),

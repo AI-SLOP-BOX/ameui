@@ -92,6 +92,7 @@ pub(super) fn validate_inputs(
             debounce_ms: _,
             disabled,
             read_only: _,
+            select_stem: _,
         } => {
             validate_template(placeholder, state_types)?;
             validate_control_value_path(

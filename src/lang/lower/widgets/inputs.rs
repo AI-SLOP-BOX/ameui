@@ -77,6 +77,7 @@ pub(super) fn lower_inputs(
             debounce_ms,
             disabled,
             read_only,
+            select_stem,
         } => {
             let value = states
                 .get(binding)
@@ -126,7 +127,8 @@ pub(super) fn lower_inputs(
                 .password(password)
                 .allow_reveal(allow_reveal)
                 .disabled(disabled)
-                .read_only(read_only.unwrap_or(false));
+                .read_only(read_only.unwrap_or(false))
+                .select_stem(select_stem.unwrap_or(false));
             if let Some(submit_action) = submit_action {
                 field = field.submit_action_id(submit_action.clone());
             }
