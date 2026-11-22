@@ -8,6 +8,10 @@ use std::{
     },
 };
 use crate::wasm_time::Instant;
+
+/// Quiet default for plain `View::Card`: no hover/selection-color flood.
+/// Apps that want feedback opt in via `CardStyled.hover_strength`.
+pub const DEFAULT_CARD_HOVER_STRENGTH: f32 = 0.0;
 // wasm32 browser host disables the threaded asset-decode pool, so `Mutex` is
 // only referenced by native builds (REQ-385).
 #[cfg(not(target_arch = "wasm32"))]

@@ -332,7 +332,13 @@ impl WidgetRenderer {
                         } => (
                             card_hover_color(hover_color.as_deref()),
                             card_hover_color(hover_border_color.as_deref()),
-                            hover_strength.unwrap_or(1.0).clamp(0.0, 1.0),
+                            // Kagari-style quiet default (see the pinned
+                            // constant): a plain `View::Card` is a static
+                            // container, so focusing a child cannot flood the
+                            // whole panel with the selection color.
+                            hover_strength
+                                .unwrap_or(super::DEFAULT_CARD_HOVER_STRENGTH)
+                                .clamp(0.0, 1.0),
                             card_hover_color(background_color.as_deref()).unwrap_or(theme.surface),
                             card_hover_color(border_color.as_deref())
                                 .unwrap_or(theme.surface_border),

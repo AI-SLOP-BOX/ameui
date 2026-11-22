@@ -296,5 +296,7 @@ mod req554_reflow_paint;
 mod req562_shape_effects;
 #[path = "measurement/req_virtual_filter_panic.rs"]
 mod req_virtual_filter_panic;
+#[path = "measurement/req_quiet_card_default.rs"]
+mod req_quiet_card_default;
 #[path = "measurement/req561_frame_animation.rs"]
 mod req561_frame_animation;
