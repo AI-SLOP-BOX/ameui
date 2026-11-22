@@ -553,7 +553,6 @@ impl AmeRuntime {
     }
 }
 
-
 impl AmeRuntime {
     /// Register an action as async-guarded: repeated dispatches are ignored
     /// until [`AmeRuntime::complete_async_action`] is called (REQ-513).

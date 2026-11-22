@@ -96,7 +96,10 @@ mod tests {
             !lod_allows(0.5, 2.0, 0.49),
             "scale < min_scale must hide detail"
         );
-        assert!(!lod_allows(0.5, 2.0, 2.01), "scale > max_scale hides detail");
+        assert!(
+            !lod_allows(0.5, 2.0, 2.01),
+            "scale > max_scale hides detail"
+        );
     }
 
     /// PIN (REQ-463): invalid zoom scales never reveal detail.

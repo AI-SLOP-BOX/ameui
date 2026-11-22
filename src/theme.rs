@@ -212,7 +212,6 @@ impl Default for Theme {
     }
 }
 
-
 #[cfg(test)]
 mod default_palette_tests {
     use super::*;
@@ -226,10 +225,7 @@ mod default_palette_tests {
             let accent = theme.accent;
             // Blue-dominant accent: blue channel clearly exceeds red.
             let [red, _, blue, _] = accent.components;
-            assert!(
-                blue > red + 0.3,
-                "accent must be blue-family: {accent:?}"
-            );
+            assert!(blue > red + 0.3, "accent must be blue-family: {accent:?}");
             assert!(theme.accent != theme.background);
             assert!(theme.surface != theme.accent);
             assert!(theme.accent_text != theme.accent);

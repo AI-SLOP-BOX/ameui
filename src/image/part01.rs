@@ -1,5 +1,7 @@
 pub use super::*;
 
+use crate::memory_budget::{capped_decode_size, evict_until_budget};
+
 pub const MAX_SOURCE_BYTES: usize = 5_592_450;
 pub const MAX_DIMENSION: u32 = 4096;
 pub const MAX_PIXELS: u64 = 16 * 1024 * 1024;
@@ -13,6 +15,18 @@ pub const MAX_ANIMATION_BYTES: usize = 32 * 1024 * 1024;
 impl<K: Clone + Eq + Hash> ImageCache<K> {
     pub(crate) fn stats(&self) -> (usize, usize) {
         (self.entries.len(), self.bytes)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_budget(&mut self, budget: crate::memory_budget::Budget) {
+        self.budget = budget;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn contains_source(&self, key: &K, source: &str) -> bool {
+        self.entries
+            .get(key)
+            .is_some_and(|entry| entry.source.as_deref() == Some(source))
     }
 
     #[cfg(test)]
@@ -55,23 +69,21 @@ impl<K: Clone + Eq + Hash> ImageCache<K> {
         image: ImageData,
         bytes: usize,
     ) {
-        if bytes > MAX_CACHE_BYTES {
+        if bytes > self.budget.max_bytes {
             return;
         }
         if let Some(previous) = self.entries.remove(&key) {
             self.bytes = self.bytes.saturating_sub(previous.bytes);
         }
-        while self.entries.len() >= MAX_CACHE_ENTRIES
-            || self.bytes.saturating_add(bytes) > MAX_CACHE_BYTES
-        {
-            let oldest = self
-                .entries
-                .iter()
-                .min_by_key(|(_, entry)| entry.last_used)
-                .map(|(key, _)| key.clone());
-            let Some(oldest) = oldest else {
-                break;
-            };
+        // REQ-507: the shared pure LRU policy picks the oldest residents to
+        // drop before this entry is admitted. The helper only reads usage;
+        // this cache owns the map mutation and byte accounting.
+        let usage: Vec<_> = self
+            .entries
+            .iter()
+            .map(|(key, entry)| (key.clone(), entry.bytes, entry.last_used))
+            .collect();
+        for oldest in evict_until_budget(&usage, self.budget, bytes) {
             if let Some(removed) = self.entries.remove(&oldest) {
                 self.bytes = self.bytes.saturating_sub(removed.bytes);
             }
@@ -93,6 +105,13 @@ impl<K: Clone + Eq + Hash> ImageCache<K> {
 impl ImageDecoder {
     pub(crate) fn cache_stats(&self) -> (usize, usize) {
         self.cache.stats()
+    }
+
+    /// REQ-507: clamps a requested display frame to the decoder's hard caps.
+    /// `decode` itself rejects oversized frames; hosts that prefer to shrink a
+    /// frame (so the decode never exceeds the display box) can use this first.
+    pub fn capped_display_size(&self, width: u32, height: u32) -> (u32, u32) {
+        capped_decode_size((width, height), MAX_DIMENSION, MAX_PIXELS)
     }
 
     pub(crate) fn decode_animated_frame(

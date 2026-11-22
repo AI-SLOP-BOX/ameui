@@ -20,7 +20,9 @@ fn guarded_action_ignores_duplicate_dispatch_until_completed() {
     let mut runtime = runtime();
     runtime.guard_async_action("load").expect("guard registers");
     runtime.invoke_action("load").expect("first dispatch");
-    runtime.invoke_action("load").expect("duplicate is silently ignored");
+    runtime
+        .invoke_action("load")
+        .expect("duplicate is silently ignored");
     assert_eq!(
         runtime.state("count"),
         Some(&Value::Int(1)),
@@ -30,7 +32,9 @@ fn guarded_action_ignores_duplicate_dispatch_until_completed() {
 
     runtime.complete_async_action("load", Ok(()));
     assert!(!runtime.is_async_action_running("load"));
-    runtime.invoke_action("load").expect("dispatch after completion");
+    runtime
+        .invoke_action("load")
+        .expect("dispatch after completion");
     assert_eq!(runtime.state("count"), Some(&Value::Int(2)));
 }
 
@@ -41,10 +45,15 @@ fn failed_async_action_restores_and_notifies() {
     runtime.invoke_action("load").expect("first dispatch");
     runtime.complete_async_action("load", Err("network down".to_owned()));
 
-    assert!(!runtime.is_async_action_running("load"), "failure clears busy");
+    assert!(
+        !runtime.is_async_action_running("load"),
+        "failure clears busy"
+    );
     let toasts = runtime.drain_toasts();
     assert!(
-        toasts.iter().any(|toast| toast.message.contains("network down")),
+        toasts
+            .iter()
+            .any(|toast| toast.message.contains("network down")),
         "failure must propose an automatic error toast"
     );
 }
@@ -56,6 +65,8 @@ fn cancel_restores_guarded_action() {
     runtime.invoke_action("load").expect("first dispatch");
     runtime.cancel_async_action("load");
     assert!(!runtime.is_async_action_running("load"));
-    runtime.invoke_action("load").expect("dispatch after cancel");
+    runtime
+        .invoke_action("load")
+        .expect("dispatch after cancel");
     assert_eq!(runtime.state("count"), Some(&Value::Int(2)));
 }

@@ -48,9 +48,15 @@ fn invalid_submit_records_error_and_suppresses_action() {
     let mut runtime = runtime();
     assert_eq!(submit_count(&runtime), 0);
 
-    let outcome = runtime.submit_validated("email", "submit").expect("submit works");
+    let outcome = runtime
+        .submit_validated("email", "submit")
+        .expect("submit works");
 
-    assert_eq!(outcome, SubmitOutcome::Rejected, "empty field must be rejected");
+    assert_eq!(
+        outcome,
+        SubmitOutcome::Rejected,
+        "empty field must be rejected"
+    );
     assert_eq!(
         runtime.validation_error("email"),
         Some("Email is required"),
@@ -75,7 +81,9 @@ fn malformed_but_nonempty_input_is_rejected_by_regex() {
         .set_binding("email", Value::String("not-an-email".to_owned()))
         .expect("email set");
 
-    let outcome = runtime.submit_validated("email", "submit").expect("submit works");
+    let outcome = runtime
+        .submit_validated("email", "submit")
+        .expect("submit works");
 
     assert_eq!(outcome, SubmitOutcome::Rejected);
     assert_eq!(
@@ -83,7 +91,11 @@ fn malformed_but_nonempty_input_is_rejected_by_regex() {
         Some("Enter a valid email"),
         "the regex rule's linked message must be shown"
     );
-    assert_eq!(submit_count(&runtime), 0, "no dispatch while the field is invalid");
+    assert_eq!(
+        submit_count(&runtime),
+        0,
+        "no dispatch while the field is invalid"
+    );
 }
 
 #[test]
@@ -98,10 +110,20 @@ fn valid_submit_clears_error_and_dispatches_action() {
         .set_binding("email", Value::String("ada@example.com".to_owned()))
         .expect("email set");
 
-    let outcome = runtime.submit_validated("email", "submit").expect("submit works");
+    let outcome = runtime
+        .submit_validated("email", "submit")
+        .expect("submit works");
 
-    assert_eq!(outcome, SubmitOutcome::Dispatched, "valid input must be accepted");
-    assert_eq!(runtime.validation_error("email"), None, "error must be cleared");
+    assert_eq!(
+        outcome,
+        SubmitOutcome::Dispatched,
+        "valid input must be accepted"
+    );
+    assert_eq!(
+        runtime.validation_error("email"),
+        None,
+        "error must be cleared"
+    );
     assert_eq!(
         runtime.state("email_error"),
         Some(&Value::String(String::new())),
@@ -143,14 +165,20 @@ app AgeProbe {
     runtime.register_field_validation(
         "age",
         "age_error",
-        vec![ValidationRule::range_with(1.0, 120.0, "Enter an age between 1 and 120")],
+        vec![ValidationRule::range_with(
+            1.0,
+            120.0,
+            "Enter an age between 1 and 120",
+        )],
     );
 
     runtime
         .set_binding("age", Value::String("200".to_owned()))
         .expect("age set");
     assert_eq!(
-        runtime.submit_validated("age", "submit").expect("submit works"),
+        runtime
+            .submit_validated("age", "submit")
+            .expect("submit works"),
         SubmitOutcome::Rejected
     );
     assert_eq!(
@@ -163,7 +191,9 @@ app AgeProbe {
         .set_binding("age", Value::String("42".to_owned()))
         .expect("age set");
     assert_eq!(
-        runtime.submit_validated("age", "submit").expect("submit works"),
+        runtime
+            .submit_validated("age", "submit")
+            .expect("submit works"),
         SubmitOutcome::Dispatched
     );
     assert_eq!(submit_count(&runtime), 1);

@@ -7,6 +7,9 @@ use vello::peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
 use crate::image::ImageCache;
 use crate::view::ImageFit;
 
+#[cfg(test)]
+use crate::memory_budget::Budget;
+
 /// REQ-458: binds the two duotone tokens in SVG markup to concrete hex colors.
 ///
 /// This is a pure source rewrite: no renderer, state, or GPU involvement.
@@ -84,6 +87,21 @@ impl Default for SvgRasterizer {
 impl SvgRasterizer {
     pub(crate) fn cache_stats(&self) -> (usize, usize) {
         self.cache.stats()
+    }
+
+    /// REQ-507 test seam: inject a small byte budget so raster eviction can be
+    /// pinned without allocating tens of megabytes of pixmaps.
+    #[cfg(test)]
+    fn with_cache_budget(budget: Budget) -> Self {
+        let mut rasterizer = Self::default();
+        rasterizer.cache.set_budget(budget);
+        rasterizer
+    }
+
+    #[cfg(test)]
+    fn raster_cached(&self, source: &str, width: u32, height: u32, fit: ImageFit) -> bool {
+        let key = (crate::image::source_fingerprint(source), width, height, fit);
+        self.cache.contains_source(&key, source)
     }
 
     pub fn rasterize(
@@ -346,5 +364,54 @@ app DuotonePin {
             .set_binding("tint", crate::lang::Value::String("#0000ff".to_owned()))
             .expect("tint binding accepts a String");
         assert_eq!(painted_pixel(&runtime), [0, 0, 255, 255]);
+    }
+
+    /// REQ-507 pin: the SVG raster cache shares the byte-budgeted LRU. Once a
+    /// fourth raster would exceed the cap, the least recently used entry must
+    /// be dropped — not the newest one and not an arbitrarily chosen entry.
+    /// All four sources have the same length so every raster costs the same.
+    #[test]
+    fn svg_raster_cache_evicts_least_recently_used_on_byte_cap() {
+        const SIDE: u32 = 100;
+        let source = |color: &str| {
+            format!(
+                r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1" fill="{color}"/></svg>"##
+            )
+        };
+        let a = source("#ff0000");
+        let b = source("#00ff00");
+        let c = source("#0000ff");
+        let d = source("#ffff00");
+        let per_raster = crate::image::pixel_bytes(SIDE, SIDE).unwrap() + a.len();
+
+        let mut rasterizer = SvgRasterizer::with_cache_budget(Budget {
+            max_bytes: per_raster * 3 + 4,
+            max_entries: 32,
+        });
+        for uri in [&a, &b, &c] {
+            rasterizer
+                .rasterize(uri, SIDE, SIDE, ImageFit::Fill)
+                .unwrap();
+        }
+        // Re-requesting `a` makes it the most recently used resident; `b` is
+        // now the oldest and must be the one evicted by `d`.
+        rasterizer
+            .rasterize(&a, SIDE, SIDE, ImageFit::Fill)
+            .unwrap();
+        rasterizer
+            .rasterize(&d, SIDE, SIDE, ImageFit::Fill)
+            .unwrap();
+
+        assert!(
+            rasterizer.raster_cached(&a, SIDE, SIDE, ImageFit::Fill),
+            "recently used raster is retained"
+        );
+        assert!(
+            !rasterizer.raster_cached(&b, SIDE, SIDE, ImageFit::Fill),
+            "least recently used raster is evicted"
+        );
+        assert!(rasterizer.raster_cached(&c, SIDE, SIDE, ImageFit::Fill));
+        assert!(rasterizer.raster_cached(&d, SIDE, SIDE, ImageFit::Fill));
+        assert!(rasterizer.cache_stats().1 <= per_raster * 3 + 4);
     }
 }

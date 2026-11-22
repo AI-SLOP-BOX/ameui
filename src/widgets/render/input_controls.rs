@@ -227,8 +227,13 @@ impl WidgetRenderer {
                 let focused = !disabled && self.focused_text_field.as_ref() == Some(&node.identity);
                 // REQ-525: on first focus, select the filename stem so inline
                 // rename replaces the base name but keeps the extension.
-                let select_stem =
-                    matches!(&node.kind, ViewKind::TextField { select_stem: true, .. });
+                let select_stem = matches!(
+                    &node.kind,
+                    ViewKind::TextField {
+                        select_stem: true,
+                        ..
+                    }
+                );
                 if focused && select_stem {
                     editor.update(|state| state.apply_initial_stem_selection(value));
                 }
@@ -763,12 +768,7 @@ impl WidgetRenderer {
 }
 
 impl WidgetRenderer {
-    /// REQ-456: the caret bar x painted by the most recent frame, sampled at
-    /// the renderer's current animation clock.
-    ///
-    /// Exposed for headless pins that need to observe an in-flight caret glide
-    /// without reading pixels; the paint path uses the same sampled value for
-    /// the caret rectangle.
+    /// REQ-456: last painted caret-bar x (headless pins observe glides here).
     #[doc(hidden)]
     pub fn painted_caret_x(&self, id: ViewId) -> Option<f32> {
         let field = self

@@ -1,4 +1,15 @@
 use super::*;
+
+// REQ-457: pure gradient/stroke descriptors and per-pixel paint math. The
+// `#[path]` keeps the new source at `src/text_style.rs` (a top-level module)
+// while limiting the declaration to this owned file.
+#[path = "../../text_style.rs"]
+pub(crate) mod text_style;
+
+use text_style::{
+    GradientGeometry, TextPaintStyle, gradient_rgb, outline_radius, shadow_pixel_offset,
+};
+
 use cosmic_text::{
     Attrs, Buffer, Color as TextColor, Ellipsize, EllipsizeHeightLimit, Family, FeatureTag,
     FontFeatures, Metrics, Scroll, Shaping, Style as TextStyle, UnderlineStyle, Weight, Wrap,
@@ -60,6 +71,19 @@ impl WidgetRenderer {
             .keys()
             .find(|key| key.text.contains(needle))
             .map(|key| key.width)
+    }
+
+    /// Test accessor for REQ-457: copy the rasterized RGBA pixels of the cached
+    /// text image whose cache signature contains `marker`. The paint style is
+    /// encoded in that signature, so the same label can be looked up in its
+    /// plain, gradient, and stroked forms independently.
+    #[cfg(test)]
+    pub(crate) fn text_raster_rgba(&self, marker: &str) -> Option<(u32, u32, Vec<u8>)> {
+        let (_, image) = self
+            .text_images
+            .iter()
+            .find(|(key, _)| key.text.contains(marker))?;
+        Some((image.width, image.height, image.data.data().to_vec()))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -227,6 +251,90 @@ impl WidgetRenderer {
         ellipsize: Option<Ellipsize>,
         line_height: Option<f32>,
     ) {
+        self.draw_styled_text_with_scroll_and_paint(
+            scene,
+            spans,
+            x,
+            y,
+            width,
+            height,
+            font_size,
+            color,
+            wrap,
+            scroll,
+            theme,
+            ellipsize,
+            line_height,
+            None,
+        );
+    }
+
+    /// REQ-457 entry point: paint a plain label with gradient/stroke/shadow
+    /// decorations applied per glyph pixel. Kept separate from the ordinary
+    /// label path so all existing callers keep their byte-for-byte raster and
+    /// cache behavior when no style is requested. View-layer wiring is pending.
+    #[allow(dead_code, clippy::too_many_arguments)]
+    pub(crate) fn draw_text_with_paint(
+        &mut self,
+        scene: &mut Scene,
+        text: &str,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        font_size: f32,
+        color: Color,
+        wrap: Wrap,
+        paint: &TextPaintStyle,
+    ) {
+        let spans = [TextSpan {
+            text: text.to_owned(),
+            style: TextSpanStyle::Plain,
+            role: None,
+            target: None,
+            letter_spacing: None,
+            font_family: None,
+            font_scale_per_mille: None,
+            font_feature: None,
+        }];
+        self.draw_styled_text_with_scroll_and_paint(
+            scene,
+            &spans,
+            x,
+            y,
+            width,
+            height,
+            font_size,
+            color,
+            wrap,
+            Scroll::default(),
+            None,
+            Some(Ellipsize::End(EllipsizeHeightLimit::Height(
+                height * self.scale_factor,
+            ))),
+            None,
+            Some(paint),
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn draw_styled_text_with_scroll_and_paint(
+        &mut self,
+        scene: &mut Scene,
+        spans: &[TextSpan],
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        font_size: f32,
+        color: Color,
+        wrap: Wrap,
+        scroll: Scroll,
+        theme: Option<&Theme>,
+        ellipsize: Option<Ellipsize>,
+        line_height: Option<f32>,
+        paint: Option<&TextPaintStyle>,
+    ) {
         let profiled_spans = self
             .font_profile
             .as_ref()
@@ -256,6 +364,11 @@ impl WidgetRenderer {
             // Text raster cache entries must distinguish clipping from each
             // ellipsis mode; otherwise a prior plain draw can hide the mode change.
             signature.push_str(&format!("|ellipsize:{ellipsize:?}"));
+        }
+        if let Some(paint) = paint.filter(|paint| paint.is_active()) {
+            // REQ-457: a gradient/stroke/shadow draw must never reuse a plain
+            // raster (or a differently-styled one) from the cache.
+            signature.push_str(&paint.cache_signature());
         }
         let scale_factor = self.scale_factor;
         // Text is rasterized into a physical-pixel image before being placed
@@ -436,7 +549,16 @@ impl WidgetRenderer {
         buffer.set_wrap(wrap);
         buffer.set_ellipsize(ellipsize.unwrap_or(Ellipsize::None));
         buffer.set_scroll(scroll);
-        let mut pixels = vec![0; (raster_width * raster_height * 4) as usize];
+        // REQ-457: snapshot the style before destructuring `self`. A default
+        // (all-`None`) style keeps the original plain raster byte-for-byte.
+        let gradient = paint.and_then(|paint| paint.gradient.clone());
+        let stroke = paint.and_then(|paint| paint.stroke);
+        let shadow = paint.and_then(|paint| paint.shadow);
+        let has_gradient = gradient.is_some();
+        let mut pixels: Vec<u8> = vec![0; (raster_width * raster_height * 4) as usize];
+        // Inked device-pixel samples `(rgba_offset, coverage, x, y)` for the
+        // gradient ink-box mapping and stroke/shadow dilation.
+        let mut ink: Vec<(usize, u8, u32, u32)> = Vec::new();
         buffer.draw(
             font_system,
             swash_cache,
@@ -456,13 +578,95 @@ impl WidgetRenderer {
                         }
                         let offset =
                             ((target_y as u32 * raster_width + target_x as u32) * 4) as usize;
-                        if a >= pixels[offset + 3] {
-                            pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
+                        if has_gradient {
+                            // Gradient fill needs the completed ink box before
+                            // it can map x to a stop, so defer these writes.
+                            if a > 0 {
+                                ink.push((offset, a, target_x as u32, target_y as u32));
+                            }
+                        } else {
+                            if a >= pixels[offset + 3] {
+                                pixels[offset..offset + 4].copy_from_slice(&[r, g, b, a]);
+                            }
+                            if a > 0 {
+                                ink.push((offset, a, target_x as u32, target_y as u32));
+                            }
                         }
                     }
                 }
             },
         );
+        // Drop shadow: offset ink copies behind the fill; the offset is bounded
+        // by the stroke helper so the shadow never detaches from its glyph.
+        if let Some(shadow) = shadow {
+            let (dx, dy) = shadow_pixel_offset(shadow, font_size, scale_factor);
+            for &(_, coverage, x, y) in &ink {
+                let nx = x as i32 + dx;
+                let ny = y as i32 + dy;
+                if nx < 0 || ny < 0 || nx >= raster_width as i32 || ny >= raster_height as i32 {
+                    continue;
+                }
+                let target = ((ny as u32 * raster_width + nx as u32) * 4) as usize;
+                let alpha = ((shadow.color[3] as u16 * coverage as u16) / 255) as u8;
+                if alpha > pixels[target + 3] {
+                    let c = shadow.color;
+                    pixels[target..target + 4].copy_from_slice(&[c[0], c[1], c[2], alpha]);
+                }
+            }
+        }
+        // Stroke: dilate coverage into a bounded outline. Fill pixels keep
+        // their color (coverage alpha >= stroke alpha); neighbours change.
+        if let Some(stroke) = stroke {
+            let radius = outline_radius(stroke, font_size, scale_factor);
+            for &(_, coverage, x, y) in &ink {
+                for sy in -radius..=radius {
+                    for sx in -radius..=radius {
+                        let nx = x as i32 + sx;
+                        let ny = y as i32 + sy;
+                        if nx < 0
+                            || ny < 0
+                            || nx >= raster_width as i32
+                            || ny >= raster_height as i32
+                        {
+                            continue;
+                        }
+                        let target = ((ny as u32 * raster_width + nx as u32) * 4) as usize;
+                        let alpha = ((stroke.color[3] as u16 * coverage as u16) / 255) as u8;
+                        if alpha > pixels[target + 3] {
+                            let c = stroke.color;
+                            pixels[target..target + 4].copy_from_slice(&[c[0], c[1], c[2], alpha]);
+                        }
+                    }
+                }
+            }
+        }
+        // Gradient fill: a linear gradient uses the glyph ink box so the
+        // left/right glyph pixels hit the exact end stops; radial uses distance
+        // from the raster centre instead.
+        if let Some(gradient) = gradient {
+            let (min_x, max_x) = ink
+                .iter()
+                .map(|&(_, _, x, _)| x)
+                .fold((u32::MAX, 0u32), |(lo, hi), x| (lo.min(x), hi.max(x)));
+            let span = (max_x.saturating_sub(min_x)).max(1) as f32;
+            let center_x = raster_width as f32 * 0.5;
+            let center_y = raster_height as f32 * 0.5;
+            let radial_max = (raster_width as f32 * 0.5).max(1.0);
+            for &(offset, coverage, x, y) in &ink {
+                let t = match gradient.geometry {
+                    GradientGeometry::Linear => (x as f32 - min_x as f32) / span,
+                    GradientGeometry::Radial => {
+                        let dx = x as f32 - center_x;
+                        let dy = y as f32 - center_y;
+                        (dx * dx + dy * dy).sqrt() / radial_max
+                    }
+                };
+                let [r, g, b] = gradient_rgb(&gradient.stops, t);
+                if coverage >= pixels[offset + 3] {
+                    pixels[offset..offset + 4].copy_from_slice(&[r, g, b, coverage]);
+                }
+            }
+        }
         let image = ImageData {
             data: Blob::new(Arc::new(pixels.into_boxed_slice())),
             format: ImageFormat::Rgba8,

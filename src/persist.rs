@@ -242,11 +242,8 @@ where
     /// Re-read the store, restoring the declared default if the stored bytes
     /// are corrupt. Useful as the startup reload hook.
     pub fn reload(&mut self) -> RestoreSource {
-        let (value, source) = restore_detailed(
-            self.store.as_ref(),
-            &self.key,
-            self.default.clone(),
-        );
+        let (value, source) =
+            restore_detailed(self.store.as_ref(), &self.key, self.default.clone());
         self.value = value;
         source
     }
@@ -338,8 +335,21 @@ mod tests {
         assert!(validate_key("ui.sidebar_w").is_ok());
         assert!(validate_key("a").is_ok());
         assert!(validate_key("ui.panel-2.left_col").is_ok());
-        for bad in ["", ".", "..", "ui..key", ".ui", "ui.", "ui/key", "../escape", "a b"] {
-            assert!(validate_key(bad).is_err(), "expected `{bad}` to be rejected");
+        for bad in [
+            "",
+            ".",
+            "..",
+            "ui..key",
+            ".ui",
+            "ui.",
+            "ui/key",
+            "../escape",
+            "a b",
+        ] {
+            assert!(
+                validate_key(bad).is_err(),
+                "expected `{bad}` to be rejected"
+            );
         }
     }
 
@@ -408,17 +418,38 @@ mod tests {
         let expected = Some(PersistSpec {
             key: "ui.sidebar_w".to_owned(),
         });
-        assert_eq!(parse_persist_modifier(r#"persist("ui.sidebar_w")"#), Ok(expected.clone()));
-        assert_eq!(parse_persist_modifier(r#" persist("ui.sidebar_w") ; "#), Ok(expected.clone()));
-        assert_eq!(parse_persist_modifier("persist('ui.sidebar_w')"), Ok(expected));
+        assert_eq!(
+            parse_persist_modifier(r#"persist("ui.sidebar_w")"#),
+            Ok(expected.clone())
+        );
+        assert_eq!(
+            parse_persist_modifier(r#" persist("ui.sidebar_w") ; "#),
+            Ok(expected.clone())
+        );
+        assert_eq!(
+            parse_persist_modifier("persist('ui.sidebar_w')"),
+            Ok(expected)
+        );
     }
 
     #[test]
     fn parse_persist_modifier_rejects_bad_input() {
-        assert_eq!(parse_persist_modifier("remember(\"ui.key\")"), Err(PersistParseError::ExpectedCall));
-        assert_eq!(parse_persist_modifier("persist(ui.key)"), Err(PersistParseError::MissingKey));
-        assert_eq!(parse_persist_modifier(r#"persist("../escape")"#), Err(PersistParseError::InvalidKey("../escape".into())));
-        assert_eq!(parse_persist_modifier(r#"persist("a") junk"#), Err(PersistParseError::TrailingTokens));
+        assert_eq!(
+            parse_persist_modifier("remember(\"ui.key\")"),
+            Err(PersistParseError::ExpectedCall)
+        );
+        assert_eq!(
+            parse_persist_modifier("persist(ui.key)"),
+            Err(PersistParseError::MissingKey)
+        );
+        assert_eq!(
+            parse_persist_modifier(r#"persist("../escape")"#),
+            Err(PersistParseError::InvalidKey("../escape".into()))
+        );
+        assert_eq!(
+            parse_persist_modifier(r#"persist("a") junk"#),
+            Err(PersistParseError::TrailingTokens)
+        );
     }
 
     // PIN 5: the real `.ame` parser records the persist key on bind/state.
@@ -441,11 +472,17 @@ app PersistProbe {
         )
         .expect("persist modifier source compiles");
         assert_eq!(
-            runtime.persisted_bindings().get("sidebar_w").map(String::as_str),
+            runtime
+                .persisted_bindings()
+                .get("sidebar_w")
+                .map(String::as_str),
             Some("ui.sidebar_w")
         );
         assert_eq!(
-            runtime.persisted_bindings().get("theme_name").map(String::as_str),
+            runtime
+                .persisted_bindings()
+                .get("theme_name")
+                .map(String::as_str),
             Some("ui.theme")
         );
     }
@@ -466,6 +503,9 @@ app PersistBad {
 }
 "#,
         );
-        assert!(result.is_err(), "unsafe persist key must be rejected at check time");
+        assert!(
+            result.is_err(),
+            "unsafe persist key must be rejected at check time"
+        );
     }
 }

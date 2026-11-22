@@ -44,7 +44,9 @@ fn select_stem_selects_basename_and_typing_keeps_extension() {
     );
 
     // Typing with the selection active replaces the base name only.
-    let (_, value) = renderer.insert_text("final_v2").expect("insert replaces selection");
+    let (_, value) = renderer
+        .insert_text("final_v2")
+        .expect("insert replaces selection");
     assert_eq!(value, "final_v2.png");
 }
 

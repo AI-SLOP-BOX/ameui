@@ -104,6 +104,21 @@ impl<T: Clone + PartialEq> UndoHistory<T> {
         &self.current
     }
 
+    /// Aligns the live value with externally-controlled state without recording
+    /// an undo step. A drag host calls this at pointer-down, because the widget
+    /// may have changed since the history last observed it; a differing value
+    /// invalidates the redo branch just like a normal edit would. Ignored while
+    /// an edit transaction is open.
+    pub fn set_current(&mut self, next: T) {
+        if self.transaction.is_some() || self.current == next {
+            return;
+        }
+        self.clear_redo();
+        self.current = next;
+        self.current_estimated_bytes = (self.estimate_snapshot_bytes)(&self.current);
+        self.last_action_label = None;
+    }
+
     /// Returns whether an edit transaction is open.
     pub fn is_transaction_open(&self) -> bool {
         self.transaction.is_some()
@@ -357,6 +372,27 @@ mod tests {
         assert!(history.record("Replace item", vec![3]));
         assert_eq!(history.redo_len(), 0);
         assert_eq!(history.current(), &vec![3]);
+    }
+
+    #[test]
+    fn set_current_aligns_live_value_without_recording_an_undo_step() {
+        let mut history = UndoHistory::new(0, 4);
+        assert!(history.record("one", 1));
+        assert!(history.record("two", 2));
+        assert!(history.undo().is_some());
+        assert_eq!(history.current(), &1);
+        assert_eq!(history.undo_len(), 1);
+        assert_eq!(history.redo_len(), 1);
+
+        history.set_current(7);
+        assert_eq!(history.current(), &7, "external value is adopted");
+        assert_eq!(history.undo_len(), 1, "no entry was recorded");
+        assert_eq!(history.redo_len(), 0, "stale redo branch is invalidated");
+
+        assert!(history.begin_transaction("drag"));
+        history.set_current(9);
+        assert_eq!(history.current(), &7, "sync is ignored mid-transaction");
+        assert!(history.cancel_transaction());
     }
 
     #[test]

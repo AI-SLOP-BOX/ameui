@@ -1,6 +1,70 @@
 use super::*;
 
 impl<A: App> AmeApplication<A> {
+    /// REQ-461: registers a focus-scoped two-stroke sequence. `first` and
+    /// `second` use the shared shortcut grammar (e.g. `"Cmd+K"`).
+    /// Returns an error for an invalid pattern or a duplicate binding; the
+    /// first registration of a triple deterministically owns its action.
+    #[allow(dead_code)] // host registration API; no default binding yet
+    pub(crate) fn register_key_sequence(
+        &mut self,
+        first: &str,
+        second: &str,
+        scope: crate::key_sequence::SequenceScope,
+        action_id: &str,
+    ) -> Result<(), String> {
+        let first = crate::event::Shortcut::parse(first)?;
+        let second = crate::event::Shortcut::parse(second)?;
+        let duplicate = format!("duplicate key sequence {first:?} -> {second:?} in {scope:?}");
+        if !self
+            .key_sequences
+            .register(first, second, scope, action_id.to_owned())
+        {
+            return Err(duplicate);
+        }
+        Ok(())
+    }
+
+    /// The focus scope a key sequence should be matched against right now.
+    /// More specific scopes take precedence over `Global`.
+    pub(crate) fn current_sequence_scope(&self) -> crate::key_sequence::SequenceScope {
+        use crate::key_sequence::SequenceScope as S;
+        if self.widgets.palette_focused() {
+            S::Palette
+        } else if self.widgets.has_text_focus() {
+            S::Text
+        } else if self.widgets.focused_selection_identity().is_some() {
+            S::Selection
+        } else if self.canvas_pointer_focus.is_some() {
+            S::Canvas
+        } else {
+            S::Global
+        }
+    }
+
+    /// Feeds one fresh, non-IME key press to the REQ-461 sequence matcher.
+    ///
+    /// Returns `true` when the stroke was consumed by a sequence — either as
+    /// the first stroke of a live binding or by completing one. On completion
+    /// the bound action is delivered as a reserved-target `ActionInvoked`
+    /// event; hosts can recognize it by `target == ViewId(KEY_SEQUENCE_TARGET)`.
+    pub(crate) fn feed_key_sequence(&mut self, key: &str, modifiers: KeyModifiers) -> bool {
+        let now = std::time::Instant::now();
+        self.key_sequences.expire(now);
+        let scope = self.current_sequence_scope();
+        let stroke = crate::key_sequence::stroke(key, modifiers);
+        let begins = self.key_sequences.begins_sequence(&stroke, scope);
+        if let Some(action) = self.key_sequences.feed(&stroke, scope, now) {
+            self.app.on_event(&AmeEvent::ActionInvoked {
+                target: crate::view::ViewId(crate::key_sequence::KEY_SEQUENCE_TARGET),
+                action_id: action,
+                value: None,
+            });
+            return true;
+        }
+        begins
+    }
+
     pub(crate) fn dispatch_ame_event_keys(
         &mut self,
         _event_loop: &ActiveEventLoop,
@@ -349,6 +413,9 @@ impl<A: App> AmeApplication<A> {
                 }
             }
             AmeEvent::Focused(false) => {
+                // REQ-461: losing window focus invalidates any half-entered
+                // two-stroke sequence, just like a timeout or scope change.
+                self.key_sequences.reset();
                 self.handle_focus_lost();
             }
             AmeEvent::Focused(true) => {
@@ -412,5 +479,107 @@ impl<A: App> AmeApplication<A> {
             }
             _ => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::key_sequence::{KEY_SEQUENCE_TARGET, SequenceScope};
+
+    struct SeqApp {
+        actions: Vec<String>,
+        other_events: usize,
+    }
+
+    impl App for SeqApp {
+        fn on_event(&mut self, event: &AmeEvent) {
+            if let AmeEvent::ActionInvoked {
+                target, action_id, ..
+            } = event
+                && target.0 == KEY_SEQUENCE_TARGET
+            {
+                self.actions.push(action_id.clone());
+            } else {
+                self.other_events += 1;
+            }
+        }
+    }
+
+    fn seq_app() -> AmeApplication<SeqApp> {
+        let state_context = StateContext::default();
+        let mut app = AmeApplication::new(
+            SeqApp {
+                actions: Vec::new(),
+                other_events: 0,
+            },
+            state_context.clone(),
+            state_context.view_state_store(),
+        );
+        app.register_key_sequence("Cmd+K", "Cmd+S", SequenceScope::Global, "ame.sequence.save")
+            .expect("registration succeeds");
+        app
+    }
+
+    fn cmd_k() -> KeyModifiers {
+        KeyModifiers {
+            super_key: true,
+            ..KeyModifiers::default()
+        }
+    }
+
+    /// PIN (REQ-461 / wiring): the dispatcher reserves the first stroke and
+    /// emits the bound action only once the correct second stroke arrives.
+    #[test]
+    fn dispatched_two_stroke_sequence_emits_bound_action() {
+        let mut app = seq_app();
+
+        assert!(app.feed_key_sequence("k", cmd_k()), "first stroke consumed");
+        assert!(
+            app.app.actions.is_empty(),
+            "first stroke alone fires no action"
+        );
+
+        assert!(
+            app.feed_key_sequence("s", cmd_k()),
+            "second stroke consumed"
+        );
+        assert_eq!(app.app.actions, ["ame.sequence.save"]);
+
+        // The matcher is idle again; a lone second stroke does nothing.
+        assert!(!app.feed_key_sequence("s", cmd_k()));
+        assert_eq!(app.app.actions.len(), 1);
+    }
+
+    /// PIN (REQ-461 / wiring): a wrong second key cancels the dispatched
+    /// sequence, so the correct key arriving later cannot fire the action.
+    #[test]
+    fn dispatched_wrong_second_key_cancels() {
+        let mut app = seq_app();
+
+        assert!(app.feed_key_sequence("k", cmd_k()));
+        assert!(
+            !app.feed_key_sequence("q", cmd_k()),
+            "wrong key not consumed"
+        );
+        assert!(
+            !app.feed_key_sequence("s", cmd_k()),
+            "stale second not consumed"
+        );
+        assert!(
+            app.app.actions.is_empty(),
+            "no action fires after cancellation"
+        );
+    }
+
+    /// PIN (REQ-461 / wiring): losing focus clears the pending stroke.
+    #[test]
+    fn focus_loss_clears_dispatched_pending() {
+        let mut app = seq_app();
+
+        assert!(app.feed_key_sequence("k", cmd_k()));
+        app.key_sequences.reset();
+        assert!(!app.feed_key_sequence("s", cmd_k()));
+        assert!(app.app.actions.is_empty());
     }
 }

@@ -112,6 +112,73 @@ impl WidgetRenderer {
         true
     }
 
+    /// REQ-448 inspector API: spacing/frame-budget metadata for the current
+    /// painted tree. Parent and neighbour distances come from the recorded
+    /// *paint* bounds (post-transform), and frame timing comes from the last
+    /// `FrameMetrics`. Returns `None` unless inspect mode is enabled, so hosts
+    /// can leave the field absent rather than emitting zeroed data.
+    ///
+    /// This is metadata only: no scene nodes are added by this method.
+    pub fn inspect_hud_metadata(
+        &self,
+        metrics: crate::app::FrameMetrics,
+    ) -> Option<crate::inspect_hud::InspectHudMetadata> {
+        use crate::inspect_hud::{FrameTiming, HudNode, InspectHudMetadata, PaintedBounds};
+
+        if !self.inspector_enabled {
+            return None;
+        }
+        let identity_key =
+            |identity: &crate::view::NodePath| serde_json::to_string(identity).unwrap_or_default();
+        let ids_by_identity: std::collections::HashMap<String, String> = self
+            .inspector_nodes
+            .iter()
+            .map(|node| (identity_key(&node.identity), node.id.0.to_string()))
+            .collect();
+        let nodes = self
+            .inspector_nodes
+            .iter()
+            .map(|node| {
+                let mut parent_path = node.identity.clone();
+                if !parent_path.segments.is_empty() {
+                    parent_path.segments.pop();
+                }
+                let parent_id = ids_by_identity
+                    .get(&identity_key(&parent_path))
+                    .cloned()
+                    .filter(|id| id != &node.id.0.to_string());
+                HudNode {
+                    id: node.id.0.to_string(),
+                    label: node.label.clone(),
+                    bounds: PaintedBounds::new(
+                        node.paint_x,
+                        node.paint_y,
+                        node.paint_width,
+                        node.paint_height,
+                    ),
+                    parent_id,
+                }
+            })
+            .collect::<Vec<_>>();
+        let hovered_id = self
+            .inspector_hovered
+            .as_ref()
+            .and_then(|identity| ids_by_identity.get(&identity_key(identity)))
+            .cloned();
+        InspectHudMetadata::build(
+            &nodes,
+            FrameTiming::from_frame_metrics(&metrics, None),
+            hovered_id.as_deref(),
+            true,
+        )
+    }
+
+    /// JSON form of [`Self::inspect_hud_metadata`] for output-tree/overlay
+    /// metadata. `null` when inspect mode is disabled.
+    pub fn inspect_hud_json(&self, metrics: crate::app::FrameMetrics) -> serde_json::Value {
+        serde_json::to_value(self.inspect_hud_metadata(metrics)).unwrap_or(serde_json::Value::Null)
+    }
+
     pub(crate) fn draw_layout_inspector_overlay(
         &mut self,
         scene: &mut Scene,
@@ -680,3 +747,7 @@ impl WidgetRenderer {
         scene.pop_layer();
     }
 }
+
+#[cfg(test)]
+#[path = "inspector/req448_hud_tests.rs"]
+mod req448_hud_tests;

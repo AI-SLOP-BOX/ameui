@@ -25,11 +25,8 @@ app TableSelectedBarProbe {{
 }
 
 fn first_cell_x(selected: bool) -> f32 {
-    let runtime = compile(
-        &format!("req527_{selected}.ame"),
-        &source(selected),
-    )
-    .expect("source compiles");
+    let runtime =
+        compile(&format!("req527_{selected}.ame"), &source(selected)).expect("source compiles");
     let mut harness = UiTestHarness::new(
         Preview(runtime),
         Viewport {

@@ -144,14 +144,8 @@ fn req441_corner_smoothing_changes_corner_pixels() {
         // difference is a localized shape change, not a global repaint.
         let interior_left = (bounds[0] + radius + 12.0) as u32;
         let interior_top = (bounds[1] + radius + 12.0) as u32;
-        let interior_changed = changed_corner_pixels(
-            &base,
-            &smooth,
-            interior_left,
-            interior_top,
-            12,
-            8,
-        );
+        let interior_changed =
+            changed_corner_pixels(&base, &smooth, interior_left, interior_top, 12, 8);
         assert_eq!(
             interior_changed, 0,
             "smoothing must not change the flat card interior"

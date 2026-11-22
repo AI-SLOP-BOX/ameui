@@ -296,6 +296,10 @@ pub(crate) mod layout_motion;
 pub(crate) mod magnetic_snap;
 #[path = "widgets/marquee.rs"]
 pub(crate) mod marquee;
+// REQ-443 renderer adapter: applies the pure alpha-mask profile to a recorded
+// RGBA8 scene buffer. Registration only; owned slice is render/mask_apply.rs.
+#[path = "widgets/render/mask_apply.rs"]
+pub(crate) mod mask_apply;
 #[path = "widgets/micro_interaction.rs"]
 pub(crate) mod micro_interaction;
 // REQ-451 pure overscroll rubber-band / snap-point math; registered here so
@@ -571,6 +575,8 @@ pub struct WidgetRenderer {
     type_ahead: crate::type_ahead::TypeAhead,
     active_slider: Option<crate::view::NodePath>,
     slider_drag_origin: Option<(crate::view::NodePath, f32)>,
+    /// REQ-462: per-control undo sessions; a drag's samples commit one step.
+    slider_undo: HashMap<u64, crate::undo_coalesce::DragUndoSession<f32>>,
     active_color_picker: Option<(crate::view::NodePath, ColorPickerRegion)>,
     layout_nodes: HashMap<ViewId, taffy::NodeId>,
     /// REQ-442: corrective paint-time Y shift for text leaves inside a

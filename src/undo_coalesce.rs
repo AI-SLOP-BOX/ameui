@@ -18,13 +18,16 @@
 //! drag (callers make that first `update` at pointer-down with the pre-drag
 //! value); later updates only move `after`.
 //!
-//! This is the pure policy slice only. The `undo.rs` runtime, the `Slider` /
-//! `DragValue` pointer handlers, and the `coalesce` DSL flag are all pending, so
-//! nothing in the widget tree consults this coordinator yet — only the tests
-//! below do.
-#![allow(dead_code)] // undo-runtime / Slider wiring pending; tests consume this today
+//! `DragUndoSession` is the host-facing half: it drives a real `UndoHistory`
+//! transaction so one drag becomes exactly one undo step. The `WidgetRenderer`
+//! slider/DragValue handlers open, update, and close such a session per gesture.
+//! The `coalesce` DSL flag and the `.ame` `undoable bind` runtime hook are still
+//! pending; wiring those needs shared lang/event files (see report residual).
+#![allow(dead_code)] // the pure keyed coordinator is currently consumed by pins
 
 use std::collections::HashMap;
+
+use crate::undo::UndoHistory;
 
 /// The single undo entry produced by one completed drag.
 #[derive(Debug, Clone, PartialEq)]
@@ -137,6 +140,87 @@ impl<V: Clone> UndoCoalescer<V> {
     /// Drops every in-flight drag without committing anything.
     pub(crate) fn cancel_all(&mut self) {
         self.active.clear();
+    }
+}
+
+/// Drives a real [`UndoHistory`] transaction across one slider/DragValue drag.
+///
+/// `begin` snapshots the live value, each `update` only moves that live value,
+/// and `end` commits exactly one undo step. `cancel` restores the snapshot
+/// instead, leaving no entry behind. This is the piece the widget drag handlers
+/// call; the keyed [`UndoCoalescer`] above remains the pure entry-producing
+/// policy for hosts that own their own history.
+#[derive(Debug, Clone)]
+pub(crate) struct DragUndoSession<V> {
+    history: UndoHistory<V>,
+    open: bool,
+}
+
+impl<V: Clone + PartialEq> DragUndoSession<V> {
+    /// Creates a session with a backing history for one control.
+    pub(crate) fn new(initial: V, limit: usize) -> Self {
+        Self {
+            history: UndoHistory::new(initial, limit),
+            open: false,
+        }
+    }
+
+    /// Read-only view of the backing undo history.
+    pub(crate) fn history(&self) -> &UndoHistory<V> {
+        &self.history
+    }
+
+    /// Mutable view, so a host can undo/redo the coalesced gesture.
+    pub(crate) fn history_mut(&mut self) -> &mut UndoHistory<V> {
+        &mut self.history
+    }
+
+    /// Whether a drag transaction is open.
+    pub(crate) fn is_open(&self) -> bool {
+        self.open
+    }
+
+    /// Aligns the history's live value with the control before pointer-down.
+    /// Refused mid-drag so a stray sync cannot move a transaction's baseline.
+    pub(crate) fn sync_current(&mut self, value: V) -> bool {
+        if self.open {
+            return false;
+        }
+        self.history.set_current(value);
+        true
+    }
+
+    /// Opens a transaction; returns `false` if one is already open or the
+    /// backing history refused it.
+    pub(crate) fn begin(&mut self, label: impl Into<String>) -> bool {
+        if self.open {
+            return false;
+        }
+        self.open = self.history.begin_transaction(label);
+        self.open
+    }
+
+    /// Records another drag sample without producing an undo entry.
+    pub(crate) fn update(&mut self, value: V) -> bool {
+        self.open && self.history.update_transaction(value)
+    }
+
+    /// Closes the drag as one undo step. Returns `false` when nothing changed.
+    pub(crate) fn end(&mut self) -> bool {
+        if !self.open {
+            return false;
+        }
+        self.open = false;
+        self.history.commit_transaction()
+    }
+
+    /// Closes the drag without committing and restores the pre-drag value.
+    pub(crate) fn cancel(&mut self) -> bool {
+        if !self.open {
+            return false;
+        }
+        self.open = false;
+        self.history.cancel_transaction()
     }
 }
 
@@ -274,5 +358,142 @@ mod tests {
         assert_eq!(taken.len(), 1);
         assert_eq!((taken[0].before, taken[0].after), (1, 3));
         assert!(c.entries().is_empty());
+    }
+
+    /// PIN (REQ-462): a session turns five pointer-move samples into ONE undo
+    /// step on a real `UndoHistory`, and a single `undo` restores the value the
+    /// control had before the gesture.
+    #[test]
+    fn drag_session_five_samples_are_one_undo_step() {
+        let mut session = DragUndoSession::new(10.0f32, 16);
+        session.sync_current(10.0);
+        assert!(session.begin("opacity drag"));
+        for value in [12.0, 24.0, 36.0, 48.0, 60.0] {
+            assert!(session.update(value));
+            assert_eq!(session.history().undo_len(), 0, "no per-sample entry");
+        }
+        assert!(session.end());
+        assert!(!session.is_open());
+        assert_eq!(session.history().undo_len(), 1);
+        assert_eq!(*session.history().current(), 60.0);
+
+        session.history_mut().undo();
+        assert_eq!(
+            *session.history().current(),
+            10.0,
+            "pre-drag value restored"
+        );
+        assert_eq!(session.history().undo_len(), 0);
+    }
+
+    /// PIN (REQ-462): cancelling a drag restores the pre-drag value and leaves
+    /// no undo entry, and a closed session rejects late updates/commits.
+    #[test]
+    fn drag_session_cancel_restores_without_an_entry() {
+        let mut session = DragUndoSession::new(4.0f32, 16);
+        assert!(session.sync_current(4.0));
+        assert!(session.begin("cancel me"));
+        assert!(session.update(5.0));
+        assert!(session.update(9.0));
+        assert!(session.cancel());
+        assert_eq!(*session.history().current(), 4.0);
+        assert_eq!(session.history().undo_len(), 0);
+        assert!(!session.update(8.0));
+        assert!(!session.end());
+        assert!(!session.cancel());
+    }
+
+    /// PIN (REQ-462): the actual Slider drag path (also used by the slider half
+    /// of DragValue) with pointer-down, five moves and release produces one undo
+    /// step, and undo restores the value from before pointer-down. This would
+    /// fail if each sample called `record`.
+    #[test]
+    fn slider_drag_path_produces_one_undo_step_and_restores() {
+        use crate::{
+            app::{StateContext, Viewport},
+            theme::Theme,
+            view::{SliderView, View},
+            widgets::WidgetRenderer,
+        };
+
+        let tree = View::Slider(SliderView::new(10.0, 0.0, 100.0))
+            .frame(Some(240), Some(24))
+            .build()
+            .expect("slider builds")
+            .tree;
+        fn slider_id(node: &crate::view::ViewNode) -> Option<crate::view::ViewId> {
+            if matches!(node.kind, crate::view::ViewKind::Slider { .. }) {
+                return Some(node.id);
+            }
+            node.children.iter().find_map(slider_id)
+        }
+        let id = slider_id(&tree.root).expect("slider node");
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut renderer = WidgetRenderer::new();
+        renderer
+            .draw(
+                &mut vello::Scene::new(),
+                &tree,
+                Viewport {
+                    width: 360,
+                    height: 120,
+                },
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("slider draws");
+
+        let [slider_x, slider_y, width, height] =
+            renderer.slider_bounds(id).expect("slider bounds");
+        let before = 10.0f32;
+        let center_y = f64::from(slider_y + height * 0.5);
+        let start_x = f64::from(slider_x + width * 0.5);
+        let (down_id, _) = renderer
+            .begin_slider_drag(start_x, center_y)
+            .expect("pointer-down engages slider");
+        assert_eq!(down_id, id);
+
+        let usable = (width - 16.0).max(1.0);
+        let mut final_value = before;
+        for fraction in [0.6, 0.7, 0.8, 0.9, 1.0] {
+            let x = f64::from(slider_x + 8.0 + usable * fraction);
+            final_value = renderer
+                .update_slider_drag(x, center_y)
+                .map(|(_, value)| value)
+                .expect("each sample moves the slider");
+        }
+        let (released_id, released_value) = renderer
+            .end_slider_drag()
+            .expect("release returns the gesture's final value");
+        assert_eq!(released_id, id);
+        assert_eq!(released_value, final_value);
+        assert!(
+            final_value > before,
+            "the gesture actually changed the value"
+        );
+
+        let session = renderer
+            .slider_undo_session(id)
+            .expect("drag opened an undo session");
+        assert!(!session.is_open());
+        assert_eq!(session.history().undo_len(), 1, "five samples -> one entry");
+        assert_eq!(*session.history().current(), final_value);
+
+        renderer
+            .slider_undo_session_mut(id)
+            .expect("session still present")
+            .history_mut()
+            .undo();
+        let session = renderer
+            .slider_undo_session(id)
+            .expect("session still present");
+        assert_eq!(
+            *session.history().current(),
+            before,
+            "one undo restores start"
+        );
+        assert_eq!(session.history().undo_len(), 0);
     }
 }

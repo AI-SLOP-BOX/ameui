@@ -188,6 +188,7 @@ impl Default for WidgetRenderer {
             type_ahead: crate::type_ahead::TypeAhead::new(),
             active_slider: None,
             slider_drag_origin: None,
+            slider_undo: HashMap::new(),
             active_color_picker: None,
             layout_nodes: HashMap::new(),
             baseline_offsets: HashMap::new(),
@@ -493,6 +494,25 @@ impl WidgetRenderer {
 
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// REQ-462: coalesced undo session backing one slider/DragValue control.
+    /// Hosts can read `undo_len()` / `undo()` from the returned session's
+    /// history to treat a whole drag as one undo step.
+    #[allow(dead_code)] // host-facing drag-undo session accessor
+    pub(crate) fn slider_undo_session(
+        &self,
+        id: crate::view::ViewId,
+    ) -> Option<&crate::undo_coalesce::DragUndoSession<f32>> {
+        self.slider_undo.get(&id.0)
+    }
+
+    #[allow(dead_code)] // host-facing drag-undo session accessor
+    pub(crate) fn slider_undo_session_mut(
+        &mut self,
+        id: crate::view::ViewId,
+    ) -> Option<&mut crate::undo_coalesce::DragUndoSession<f32>> {
+        self.slider_undo.get_mut(&id.0)
     }
 
     /// Set the app's scroll feel. Values are bounded to safe runtime ranges.

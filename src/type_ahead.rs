@@ -142,10 +142,22 @@ mod tests {
             ("rename", "Rename"),
         ];
         // "ren" also matches the later rows; the first one must win.
-        assert_eq!(prefix_match(rows.iter().map(|(k, l)| (*k, *l)), "ren"), Some("renault"));
-        assert_eq!(prefix_match(rows.iter().map(|(k, l)| (*k, *l)), "RE"), Some("renault"));
-        assert_eq!(prefix_match(rows.iter().map(|(k, l)| (*k, *l)), "cam"), Some("camera"));
+        assert_eq!(
+            prefix_match(rows.iter().map(|(k, l)| (*k, *l)), "ren"),
+            Some("renault")
+        );
+        assert_eq!(
+            prefix_match(rows.iter().map(|(k, l)| (*k, *l)), "RE"),
+            Some("renault")
+        );
+        assert_eq!(
+            prefix_match(rows.iter().map(|(k, l)| (*k, *l)), "cam"),
+            Some("camera")
+        );
         assert_eq!(prefix_match(rows.iter().map(|(k, l)| (*k, *l)), ""), None);
-        assert_eq!(prefix_match(rows.iter().map(|(k, l)| (*k, *l)), "zzz"), None);
+        assert_eq!(
+            prefix_match(rows.iter().map(|(k, l)| (*k, *l)), "zzz"),
+            None
+        );
     }
 }

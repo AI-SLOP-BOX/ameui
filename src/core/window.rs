@@ -190,6 +190,8 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) ime_enabled: bool,
     pub(crate) ime_composing: bool,
     pub(crate) modifiers: KeyModifiers,
+    /// REQ-461: per-window state for two-stroke, scope-filtered key sequences.
+    pub(crate) key_sequences: crate::key_sequence::KeySequenceMatcher<String>,
     pub(crate) selecting_text: bool,
     pub(crate) text_drag_origin: Option<(f64, f64)>,
     pub(crate) block_text_selection: bool,

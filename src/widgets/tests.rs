@@ -336,10 +336,10 @@ mod grp10;
 mod grp11;
 #[path = "tests/grp12.rs"]
 mod grp12;
-#[path = "tests/req525_select_stem.rs"]
-mod req525_select_stem;
 #[path = "tests/req463_zoom_lod.rs"]
 mod req463_zoom_lod;
+#[path = "tests/req525_select_stem.rs"]
+mod req525_select_stem;
 
 #[path = "tests/req452_magnetic_drag.rs"]
 mod req452_magnetic_drag;

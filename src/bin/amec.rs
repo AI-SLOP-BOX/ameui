@@ -4,6 +4,11 @@ use std::{env, fs, path::PathBuf, process::ExitCode};
 
 #[path = "amec/agent_cli.rs"]
 mod agent_cli;
+// REQ-508: pure build-profile resolver. It lives beside the library sources but
+// is compiled into the binary so its only consumer (the `build` command) can
+// stay in this file; no library module wiring is required.
+#[path = "../build_profile.rs"]
+mod build_profile;
 #[path = "amec/bundle.rs"]
 mod bundle;
 #[path = "amec/measure.rs"]
@@ -97,10 +102,16 @@ fn run() -> Result<(), String> {
     }
     if command == "build" {
         // `amec build --target rust`: static-only AOT slice (REQ-204).
+        // REQ-508 adds `--minimal`, `--platform` and `--manifest`: the resolved
+        // profile is recorded in a JSON manifest instead of driving a real
+        // cargo/wasm-opt invocation from this pure CLI slice.
         let mut target: Option<String> = None;
         let mut source_path: Option<String> = None;
         let mut output_path: Option<String> = None;
         let mut emit_app_dir: Option<String> = None;
+        let mut minimal = false;
+        let mut platform = build_profile::Platform::Native;
+        let mut manifest_path: Option<String> = None;
         let remaining: Vec<String> = args.collect();
         let mut iter = remaining.into_iter();
         while let Some(item) = iter.next() {
@@ -109,6 +120,19 @@ fn run() -> Result<(), String> {
                 "rust" | "bytecode" if target.is_none() => target = Some(item),
                 "--output" | "-o" => output_path = iter.next(),
                 "--emit-app" => emit_app_dir = iter.next(),
+                "--minimal" if !minimal => minimal = true,
+                "--platform" => {
+                    let value = iter
+                        .next()
+                        .ok_or_else(|| "--platform requires native|wasm32".to_owned())?;
+                    platform = build_profile::parse_platform(&value)?;
+                }
+                "--manifest" => {
+                    manifest_path = Some(
+                        iter.next()
+                            .ok_or_else(|| "--manifest requires a file path".to_owned())?,
+                    )
+                }
                 other if other.ends_with(".ame") && source_path.is_none() => {
                     source_path = Some(other.to_owned())
                 }
@@ -124,6 +148,16 @@ fn run() -> Result<(), String> {
         let target = Some(target);
         let bytecode = target.as_deref() == Some("bytecode");
         let runtime = compile_file(&source_path).map_err(|error| error.to_string())?;
+        // Emit the resolved profile before the target-specific early returns so
+        // every build mode gets the same manifest treatment.
+        if let Some(path) = manifest_path {
+            let profile = build_profile::resolve(minimal, platform);
+            let manifest = profile.manifest(&runtime.app_name, target.as_deref().unwrap_or(""));
+            let text =
+                serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?;
+            fs::write(&path, format!("{text}\n")).map_err(|error| format!("{path}: {error}"))?;
+            eprintln!("wrote build manifest to {path}");
+        }
         if bytecode {
             let blob =
                 ame_ui::lang::emit_bytecode_amec(&runtime).map_err(|error| error.to_string())?;
@@ -345,7 +379,9 @@ fn run() -> Result<(), String> {
             while let Some(flag) = iter.next() {
                 if flag == "--scale" {
                     let raw = iter.next().ok_or("--scale needs a value")?;
-                    scale = raw.parse::<f32>().map_err(|e| format!("bad --scale: {e}"))?;
+                    scale = raw
+                        .parse::<f32>()
+                        .map_err(|e| format!("bad --scale: {e}"))?;
                 } else {
                     rest.push(flag.to_owned());
                 }
@@ -355,7 +391,10 @@ fn run() -> Result<(), String> {
             }
             let tree = runtime.view_tree().map_err(|error| error.to_string())?;
             let exported = ame_ui::semantic_export::semantic_tree(&tree, scale);
-            println!("{}", serde_json::to_string_pretty(&exported).map_err(|e| e.to_string())?);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&exported).map_err(|e| e.to_string())?
+            );
             Ok(())
         }
         "preview" => {
@@ -579,8 +618,8 @@ fn valid_project_name(name: &str) -> bool {
 fn usage() -> String {
     "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame [--format json|text] [--dry-run --scenario FILE.json]  (REQ-494: structured diagnostics / scenario validation)\n  amec schema  (REQ-494: self-describing widgets, arguments, modifiers, theme/accessibility keys as JSON)\n  amec tree FILE.ame [--action NAME ...]
   amec semantic-tree FILE.ame [--scale F]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec trace FILE.ame [--output PATH] [--frames N] [--width PX --height PX]  (Chrome Trace / Perfetto profile with layout + paint events)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python
-  amec build FILE.ame --target rust [-o OUT.rs] [--emit-app DIR]  (static view tree transpile; unsupported widgets error out; --emit-app DIR writes a full Cargo.toml + src/main.rs scaffold)
-  amec build FILE.ame --target bytecode -o OUT.amec  (static view tree + window/theme blob; format version 1; see docs/req-204-aot.md)\n  amec bundle FILE.ame --out DIR  (minimal deterministic distribution bundle: app.ame + manifest.json + README.txt)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
+  amec build FILE.ame --target rust [-o OUT.rs] [--emit-app DIR] [--minimal] [--platform native|wasm32] [--manifest FILE.json]  (static view tree transpile; --minimal resolves an opt-level=z + LTO + strip + unused-asset-exclusion profile, with wasm-opt -Oz on wasm32, recorded in the manifest)
+  amec build FILE.ame --target bytecode -o OUT.amec [--minimal] [--manifest FILE.json]  (static view tree + window/theme blob; format version 1; see docs/req-204-aot.md)\n  amec bundle FILE.ame --out DIR  (minimal deterministic distribution bundle: app.ame + manifest.json + README.txt)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
         .to_owned()
 }
 

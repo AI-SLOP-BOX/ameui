@@ -126,7 +126,8 @@ pub(super) fn run(path: String, arguments: Vec<String>) -> Result<(), String> {
     let mut events = vec![compile_event];
 
     let warmup_started = std::time::Instant::now();
-    let mut harness = UiTestHarness::new(runtime, args.viewport).map_err(|error| error.to_string())?;
+    let mut harness =
+        UiTestHarness::new(runtime, args.viewport).map_err(|error| error.to_string())?;
     // Warm up font shaping / view construction once so the recorded phases
     // reflect steady-state frame work rather than first-use setup.
     harness.refresh().map_err(|error| error.to_string())?;

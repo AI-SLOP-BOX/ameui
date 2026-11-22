@@ -9,6 +9,7 @@ use std::{
 use base64::Engine as _;
 use vello::peniko::{Blob, ImageAlphaType, ImageData, ImageFormat};
 
+use crate::memory_budget::Budget;
 use crate::view::ImageFit;
 
 // A 4 MiB host asset expands to at most 5,592,408 base64 bytes plus its URI prefix.
@@ -30,10 +31,13 @@ struct CacheEntry {
 
 /// Byte-bounded LRU shared by decoded raster and SVG resources. Accounting
 /// includes the decoded pixel buffer and the retained source-key bytes.
+/// REQ-507: eviction is decided by the pure `memory_budget` policy so raster,
+/// SVG and any future glyph cache obey the same RAM budget.
 pub(crate) struct ImageCache<K> {
     entries: HashMap<K, CacheEntry>,
     bytes: usize,
     clock: u64,
+    budget: Budget,
 }
 
 impl<K> Default for ImageCache<K> {
@@ -42,6 +46,10 @@ impl<K> Default for ImageCache<K> {
             entries: HashMap::new(),
             bytes: 0,
             clock: 0,
+            budget: Budget {
+                max_bytes: MAX_CACHE_BYTES,
+                max_entries: MAX_CACHE_ENTRIES,
+            },
         }
     }
 }

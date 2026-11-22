@@ -56,7 +56,10 @@ mod tests {
     #[test]
     fn scrolled_out_indices_are_before_minus_after() {
         assert_eq!(scrolled_out_indices(&(0..8), &(3..11)), vec![0, 1, 2]);
-        assert_eq!(scrolled_out_indices(&(0..10), &(0..4)), vec![4, 5, 6, 7, 8, 9]);
+        assert_eq!(
+            scrolled_out_indices(&(0..10), &(0..4)),
+            vec![4, 5, 6, 7, 8, 9]
+        );
         assert_eq!(scrolled_out_indices(&(0..5), &(0..5)), Vec::<usize>::new());
     }
 
@@ -72,6 +75,9 @@ mod tests {
     #[test]
     fn an_empty_visible_range_cancels_every_previous_job() {
         let jobs = [(0, "a"), (1, "b"), (4, "c")];
-        assert_eq!(stale_in_flight_keys(&(0..5), &(0..0), jobs), vec!["a", "b", "c"]);
+        assert_eq!(
+            stale_in_flight_keys(&(0..5), &(0..0), jobs),
+            vec!["a", "b", "c"]
+        );
     }
 }

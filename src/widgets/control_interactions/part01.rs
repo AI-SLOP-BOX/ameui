@@ -327,6 +327,17 @@ impl WidgetRenderer {
                 .is_some_and(|bounds| !bounds.disabled && contains_slider(bounds, x, y))
         })?;
         let target = self.slider_bounds.get(target_index)?.clone();
+        // REQ-462: open one undo transaction for the whole gesture. Every move
+        // sample updates this session; only the release records an undo step.
+        let session = self
+            .slider_undo
+            .entry(target.id.0)
+            .or_insert_with(|| crate::undo_coalesce::DragUndoSession::new(target.value, 64));
+        if session.is_open() {
+            session.cancel();
+        }
+        session.sync_current(target.value);
+        let _ = session.begin("Slider drag");
         self.active_slider = Some(target.identity.clone());
         self.slider_drag_origin = Some((target.identity, target.value));
         self.update_slider_drag(x, y)

@@ -258,12 +258,7 @@ impl Regex {
     }
 }
 
-fn push_atom(
-    pieces: &mut Vec<Piece>,
-    chars: &[char],
-    i: &mut usize,
-    atom: Atom,
-) -> Result<(), ()> {
+fn push_atom(pieces: &mut Vec<Piece>, chars: &[char], i: &mut usize, atom: Atom) -> Result<(), ()> {
     let quant = parse_quantifier(chars, i)?;
     pieces.push(Piece { atom, quant });
     Ok(())
@@ -340,9 +335,7 @@ fn parse_class(chars: &[char], i: &mut usize) -> Result<Atom, ()> {
             *i += 1;
             ClassItem::Single(c)
         };
-        if chars.get(*i) == Some(&'-')
-            && chars.get(*i + 1).is_some_and(|next| *next != ']')
-        {
+        if chars.get(*i) == Some(&'-') && chars.get(*i + 1).is_some_and(|next| *next != ']') {
             *i += 1;
             let Some(&end) = chars.get(*i) else {
                 return Err(());
@@ -369,7 +362,9 @@ fn read_number(chars: &[char], i: &mut usize) -> Option<usize> {
         if !c.is_ascii_digit() {
             break;
         }
-        value = value.saturating_mul(10).saturating_add((*c as u8 - b'0') as usize);
+        value = value
+            .saturating_mul(10)
+            .saturating_add((*c as u8 - b'0') as usize);
         *i += 1;
     }
     (*i > start).then_some(value)
@@ -465,7 +460,10 @@ fn match_pieces(pieces: &[Piece], chars: &[char], pi: usize, ci: usize) -> bool 
                 Quantifier::Repeat { min, max } => (min, max),
             };
             let mut available = 0usize;
-            while chars.get(ci + available).is_some_and(|c| atom_matches(atom, *c)) {
+            while chars
+                .get(ci + available)
+                .is_some_and(|c| atom_matches(atom, *c))
+            {
                 available += 1;
                 if max == Some(available) {
                     break;
@@ -493,8 +491,14 @@ mod tests {
     #[test]
     fn required_rejects_blank_and_accepts_text() {
         let rules = [ValidationRule::required_with("name is mandatory")];
-        assert_eq!(first_error("", &rules).as_deref(), Some("name is mandatory"));
-        assert_eq!(first_error("   ", &rules).as_deref(), Some("name is mandatory"));
+        assert_eq!(
+            first_error("", &rules).as_deref(),
+            Some("name is mandatory")
+        );
+        assert_eq!(
+            first_error("   ", &rules).as_deref(),
+            Some("name is mandatory")
+        );
         assert_eq!(first_error("Ada", &rules), None);
     }
 
@@ -542,10 +546,7 @@ mod tests {
             Some("letters digits underscore only")
         );
 
-        let phone = [ValidationRule::regex_with(
-            r"^\d{3}-\d{4}$",
-            "bad phone",
-        )];
+        let phone = [ValidationRule::regex_with(r"^\d{3}-\d{4}$", "bad phone")];
         assert_eq!(first_error("123-4567", &phone), None);
         assert_eq!(first_error("12-4567", &phone).as_deref(), Some("bad phone"));
 
@@ -560,6 +561,9 @@ mod tests {
     #[test]
     fn malformed_regex_is_conservatively_failed() {
         let rules = [ValidationRule::regex_with("[unterminated", "bad pattern")];
-        assert_eq!(first_error("anything", &rules).as_deref(), Some("bad pattern"));
+        assert_eq!(
+            first_error("anything", &rules).as_deref(),
+            Some("bad pattern")
+        );
     }
 }

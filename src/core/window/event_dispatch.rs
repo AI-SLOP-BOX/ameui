@@ -76,8 +76,8 @@ impl<A: App> AmeApplication<A> {
             modifiers,
         } = event
             && !self.ime_composing
-            && !self.widgets.focused_text_editable()
-            && self.app.on_shortcut(key, *modifiers)
+            && (self.feed_key_sequence(key, *modifiers)
+                || (!self.widgets.focused_text_editable() && self.app.on_shortcut(key, *modifiers)))
         {
             if key == "Named(Space)" {
                 // The host consumed Space as a shortcut (for example play/pause

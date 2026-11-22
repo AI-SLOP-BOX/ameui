@@ -52,7 +52,11 @@ impl WidgetRenderer {
         let drag = self.row_reorder?;
         let rows = self.painted_rows();
         let y = crate::table_reorder::indicator_y(&rows, drag.to);
-        let left = self.selection_bounds.iter().map(|b| b.x).fold(f32::MAX, f32::min);
+        let left = self
+            .selection_bounds
+            .iter()
+            .map(|b| b.x)
+            .fold(f32::MAX, f32::min);
         let right = self
             .selection_bounds
             .iter()
@@ -78,7 +82,12 @@ impl WidgetRenderer {
             Affine::IDENTITY,
             Color::from_rgb8(10, 132, 255),
             None,
-            &Rect::new(f64::from(left), f64::from(y) - 1.0, f64::from(right), f64::from(y) + 1.0),
+            &Rect::new(
+                f64::from(left),
+                f64::from(y) - 1.0,
+                f64::from(right),
+                f64::from(y) + 1.0,
+            ),
         );
     }
 }

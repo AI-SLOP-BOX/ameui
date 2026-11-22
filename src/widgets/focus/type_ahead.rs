@@ -39,7 +39,10 @@ impl WidgetRenderer {
         self.type_ahead.push(ch, now);
         let prefix = self.type_ahead.prefix().to_owned();
         let matched = crate::type_ahead::prefix_match(
-            targets.iter().enumerate().map(|(index, target)| (index, &target.3)),
+            targets
+                .iter()
+                .enumerate()
+                .map(|(index, target)| (index, &target.3)),
             &prefix,
         )?;
         let target = targets.get(matched)?.clone();

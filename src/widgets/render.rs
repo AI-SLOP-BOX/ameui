@@ -66,12 +66,11 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         ViewKind::Responsive { .. }
         | ViewKind::ZoomLod { .. }
         | ViewKind::KeepAlive { .. }
-        | ViewKind::AnimatedVisibility => {
-            node.children
-                .iter()
-                .map(vertical_flex_grow_weight)
-                .fold(0.0, f32::max)
-        }
+        | ViewKind::AnimatedVisibility => node
+            .children
+            .iter()
+            .map(vertical_flex_grow_weight)
+            .fold(0.0, f32::max),
         ViewKind::Center => 1.0,
         // These wrappers have no fixed height of their own. Passing the
         // weight through lets an inner Grow receive the ancestor's free space.

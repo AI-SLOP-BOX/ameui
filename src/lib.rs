@@ -1,5 +1,8 @@
 //! Ame UI's platform and rendering foundation.
 
+// REQ-443 pure rectangular gradient alpha-mask profile (edges/fade -> per-pixel
+// alpha). The renderer adapter lives in widgets/render/mask_apply.rs.
+pub mod alpha_mask;
 pub mod app;
 pub mod asset;
 pub(crate) mod async_guard;
@@ -9,6 +12,9 @@ pub mod canvas;
 // ForEach expansion, SVG raster dimensions). Pure helpers + pinned defaults.
 pub mod cap_policy;
 pub mod clipboard;
+// REQ-515 pure crash recovery screen model: actions + diagnostic log + backup
+// restore reference, wired to `backup.rs` via `select_restore_target`.
+pub mod crash_recovery;
 // REQ-361 algorithm slice lives under src/core/color.rs; registered here so
 // only lib.rs needs touching for module wiring (GPU call sites come later).
 #[path = "core/color.rs"]
@@ -34,6 +40,13 @@ pub mod form;
 // source-level `validate:` declarations are still pending (see module docs).
 pub mod form_validation;
 pub mod haptics;
+// REQ-448 pure spacing/frame-timing HUD metadata builder. Inspector/CLI wiring
+// consumes this module; metadata is absent unless inspect mode is enabled.
+pub mod inspect_hud;
+// REQ-501 state-preserving hot reload: pure keep/reset transfer policy plus an
+// `AmeRuntime::reload_preserving_state` swap API (bindings carry active tabs,
+// scroll offsets and in-progress text across a recompile).
+pub mod hot_reload;
 pub(crate) mod hover_machine;
 pub mod icons;
 pub mod image;
@@ -42,16 +55,26 @@ pub(crate) mod interaction_fsm;
 pub mod lang;
 pub mod layout;
 pub mod lazy_list;
+// REQ-507 pure byte-budget LRU shared by the raster/SVG caches.
+pub mod memory_budget;
+// REQ-516 opt-in network-image loader: pure mock-fetch + two-tier LRU cache
+// with placeholder/ready state and request cancellation. No real network.
 pub mod motion;
 pub mod navigation;
+pub mod net_image;
 pub mod notification;
+// REQ-504 pure outbound native file drag: file-path -> `text/uri-list` drag
+// plan builder + host-facing backend trait with a recording mock. No OS calls.
 #[path = "core/oklch.rs"]
 pub mod oklch;
+pub mod outbound_drag;
 // REQ-509 declarative state persistence: pure key/value store trait, in-memory
 // mock store, safe corrupt->default restore policy and `persist(...)` DSL parse.
 pub mod persist;
 pub mod platform;
 pub(crate) mod press_machine;
+// REQ-507 renderer host API: inactive notification drops offscreen buffers.
+pub mod render_memory;
 pub mod rich_text_html;
 pub mod search;
 pub mod selection;
@@ -64,6 +87,10 @@ pub mod semantic_export;
 // needs touching for module wiring (key-dispatch / event_dispatch wiring and
 // focus-scope gating pending; tests consume the pure matcher today).
 pub(crate) mod shortcut_sequence;
+// REQ-461 focus-scope-specific, time-bounded two-stroke matcher. Wired into
+// `core::window::event_keys` key dispatch; the tests pin timeout, scope
+// filtering and wrong-second-key cancellation.
+pub(crate) mod key_sequence;
 pub mod state;
 pub mod svg;
 pub mod table_reorder;

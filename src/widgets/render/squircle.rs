@@ -78,7 +78,9 @@ pub(crate) fn smooth_rounded_rect_path(
 ) -> BezPath {
     let (x0, x1) = if x0 <= x1 { (x0, x1) } else { (x1, x0) };
     let (y0, y1) = if y0 <= y1 { (y0, y1) } else { (y1, y0) };
-    let finite = [x0, y0, x1, y1, radius].iter().all(|value| value.is_finite());
+    let finite = [x0, y0, x1, y1, radius]
+        .iter()
+        .all(|value| value.is_finite());
     let mut path = BezPath::new();
     if !finite {
         path.move_to(Point::new(x0.max(0.0), y0.max(0.0)));

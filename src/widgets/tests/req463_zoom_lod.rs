@@ -13,7 +13,12 @@ struct CountingCanvas {
 }
 
 impl crate::app::CanvasSlotDispatch for CountingCanvas {
-    fn draw(&mut self, _canvas_id: &str, scene: &mut vello::Scene, bounds: crate::app::CanvasBounds) {
+    fn draw(
+        &mut self,
+        _canvas_id: &str,
+        scene: &mut vello::Scene,
+        bounds: crate::app::CanvasBounds,
+    ) {
         let _ = (scene, bounds);
         self.draws += 1;
     }
@@ -25,8 +30,7 @@ fn zoom_lod_tree() -> crate::view::ViewTree {
         min_scale: 0.5,
         max_scale: 2.0,
         detail: Box::new(View::VStack(vec![
-            View::Canvas("lod-detail".to_owned())
-                .frame(Some(120), Some(40)),
+            View::Canvas("lod-detail".to_owned()).frame(Some(120), Some(40)),
             View::Button(crate::view::ButtonView::new("Detail").action_id("detail")),
         ])),
         simplified: Box::new(View::Skeleton {

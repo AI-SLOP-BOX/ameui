@@ -232,7 +232,11 @@ fn req524_marquee_over_empty_space_clears_selection() {
         empty_x + 10.0,
         f64::from(last[1] + last[3]),
     );
-    assert_eq!(actions.len(), 1, "empty drag emits exactly one clear intent");
+    assert_eq!(
+        actions.len(),
+        1,
+        "empty drag emits exactly one clear intent"
+    );
     match &actions[0].1 {
         ActionValue::Selection { key, mode, .. } => {
             assert!(key.is_empty(), "clear intent carries an empty key");

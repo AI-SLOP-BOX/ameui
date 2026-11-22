@@ -231,8 +231,13 @@ impl WidgetRenderer {
         if (value - bounds.value).abs() <= f32::EPSILON * bounds.max.abs().max(1.0) {
             return None;
         }
+        let id = bounds.id;
         bounds.value = value;
-        Some((bounds.id, value))
+        // REQ-462: move the transaction's live value only; no undo entry yet.
+        if let Some(session) = self.slider_undo.get_mut(&id.0) {
+            session.update(value);
+        }
+        Some((id, value))
     }
 
     pub fn adjust_focused_split_pane(
@@ -268,6 +273,10 @@ impl WidgetRenderer {
             &identity,
         )?;
         let bounds = self.slider_bounds.get(index)?;
+        // REQ-462: commit all the samples above as a single undo step.
+        if let Some(session) = self.slider_undo.get_mut(&bounds.id.0) {
+            session.end();
+        }
         Some((bounds.id, bounds.value))
     }
 
@@ -281,6 +290,10 @@ impl WidgetRenderer {
         )?;
         let bounds = self.slider_bounds.get_mut(index)?;
         bounds.value = value;
+        // REQ-462: a cancelled gesture leaves no undo entry and keeps the old value.
+        if let Some(session) = self.slider_undo.get_mut(&bounds.id.0) {
+            session.cancel();
+        }
         Some((bounds.id, value))
     }
 

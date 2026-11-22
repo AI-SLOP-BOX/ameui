@@ -1,7 +1,7 @@
 //! REQ-452: magnetic snap of a dragged point against painted element bounds.
 
-use super::*;
 use super::magnetic_snap::{alignment_guides, snap_coord};
+use super::*;
 
 impl WidgetRenderer {
     /// Snap a dragged point to the edges/centers of cards painted in the most

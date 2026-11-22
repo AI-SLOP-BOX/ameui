@@ -69,10 +69,7 @@ fn assert_chrome_trace(text: &str, minimum_events: usize) {
         assert!(event["dur"].as_u64().is_some(), "missing dur: {event}");
         assert!(event["pid"].as_u64().is_some(), "missing pid: {event}");
         assert!(event["tid"].as_u64().is_some(), "missing tid: {event}");
-        assert!(
-            event["cat"].as_str().is_some(),
-            "missing category: {event}"
-        );
+        assert!(event["cat"].as_str().is_some(), "missing category: {event}");
     }
 }
 
@@ -80,10 +77,7 @@ fn assert_chrome_trace(text: &str, minimum_events: usize) {
 fn amec_trace_output_file_is_valid_chrome_trace_with_layout_and_paint() {
     let directory = trace_workspace("file");
     let trace_path = directory.join("trace.json");
-    let output = run_trace(
-        &directory,
-        &["--output", trace_path.to_str().unwrap()],
-    );
+    let output = run_trace(&directory, &["--output", trace_path.to_str().unwrap()]);
     assert!(
         output.status.success(),
         "amec trace must succeed: {}",
