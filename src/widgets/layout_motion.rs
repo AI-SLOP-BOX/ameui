@@ -191,7 +191,7 @@ impl WidgetRenderer {
                     .get(&identity)
                     .copied()
                     .unwrap_or([0.0; 4]);
-                let recency_key = std::time::Instant::now();
+                let recency_key = crate::wasm_time::Instant::now();
                 self.vanished_motion_tweens
                     .insert(identity.clone(), (vanished_bounds, tween, recency_key));
             }

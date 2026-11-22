@@ -294,5 +294,7 @@ mod req560_parity;
 mod req554_reflow_paint;
 #[path = "measurement/req562_shape_effects.rs"]
 mod req562_shape_effects;
+#[path = "measurement/req_virtual_filter_panic.rs"]
+mod req_virtual_filter_panic;
 #[path = "measurement/req561_frame_animation.rs"]
 mod req561_frame_animation;

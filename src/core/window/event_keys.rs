@@ -49,7 +49,7 @@ impl<A: App> AmeApplication<A> {
     /// the bound action is delivered as a reserved-target `ActionInvoked`
     /// event; hosts can recognize it by `target == ViewId(KEY_SEQUENCE_TARGET)`.
     pub(crate) fn feed_key_sequence(&mut self, key: &str, modifiers: KeyModifiers) -> bool {
-        let now = std::time::Instant::now();
+        let now = crate::wasm_time::Instant::now();
         self.key_sequences.expire(now);
         let scope = self.current_sequence_scope();
         let stroke = crate::key_sequence::stroke(key, modifiers);
@@ -358,7 +358,7 @@ impl<A: App> AmeApplication<A> {
                 if let Some(ch) = key.chars().next()
                     && let Some((target, value)) = self.widgets.type_ahead_selection_focus(
                         ch,
-                        std::time::Instant::now(),
+                        crate::wasm_time::Instant::now(),
                         *modifiers,
                         crate::platform::DesktopPlatform::current(),
                     )

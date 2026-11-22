@@ -12,7 +12,8 @@
 //! room below, and shifted left/up whenever its right/bottom edge would leave
 //! the viewport. The resolved rect is stored for headless pin tests.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use crate::wasm_time::Instant;
 
 /// Length of the shared warmup window after a tooltip becomes visible.
 pub(crate) const TOOLTIP_WARMUP: Duration = Duration::from_millis(500);

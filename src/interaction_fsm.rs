@@ -116,7 +116,7 @@ pub(crate) fn step(machines: &mut InteractionMachines, event: InteractionEvent) 
             effects.redraw = press_changed(&mut machines.press, PressEvent::KeyboardUp);
         }
         InteractionEvent::PointerMove { x, y } => {
-            effects.redraw = machines.hover.step(None, std::time::Instant::now());
+            effects.redraw = machines.hover.step(None, crate::wasm_time::Instant::now());
             effects.drag_release = machines.drag.update(x, y);
             effects.redraw |= effects.drag_release.is_some();
         }

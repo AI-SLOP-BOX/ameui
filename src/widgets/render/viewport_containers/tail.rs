@@ -104,7 +104,7 @@ impl WidgetRenderer {
                     .saturating_duration_since(*epoch)
                     .as_secs_f32()
                     * 1000.0;
-                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let progress: f32 = (elapsed / (*duration_ms as f32)).clamp(0.0, 1.0);
                 let eased = 1.0 - (1.0 - progress).powi(3);
                 let cx = x + bounds.size.width * 0.5;
                 let cy = y + bounds.size.height * 0.5;

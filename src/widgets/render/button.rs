@@ -257,10 +257,10 @@ impl WidgetRenderer {
                     // Indeterminate spinner rotating with time; the measured
                     // size (and therefore layout) is unchanged. Interaction
                     // already locks because ButtonBounds reports disabled.
-                    static LOADING_EPOCH: std::sync::OnceLock<std::time::Instant> =
+                    static LOADING_EPOCH: std::sync::OnceLock<crate::wasm_time::Instant> =
                         std::sync::OnceLock::new();
-                    let epoch = LOADING_EPOCH.get_or_init(std::time::Instant::now);
-                    let elapsed = std::time::Instant::now()
+                    let epoch = LOADING_EPOCH.get_or_init(crate::wasm_time::Instant::now);
+                    let elapsed = crate::wasm_time::Instant::now()
                         .saturating_duration_since(*epoch)
                         .as_secs_f32();
                     let center = (

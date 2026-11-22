@@ -18,7 +18,7 @@
 //! ```
 
 use std::collections::VecDeque;
-use std::time::Instant;
+use crate::wasm_time::Instant;
 
 /// How the backup was triggered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]

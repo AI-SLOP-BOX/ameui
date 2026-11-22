@@ -7,7 +7,8 @@
 //! drive hover visuals without opening a native window.
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use crate::wasm_time::Instant;
 
 use crate::view::View;
 use crate::{

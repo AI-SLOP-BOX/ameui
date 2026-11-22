@@ -414,7 +414,7 @@ impl WidgetRenderer {
 
     /// Test hook: push a sample directly for deterministic flick velocity assertions.
     #[cfg(test)]
-    pub(crate) fn split_pane_push_flick_sample(&mut self, time: std::time::Instant, ratio: f32) {
+    pub(crate) fn split_pane_push_flick_sample(&mut self, time: crate::wasm_time::Instant, ratio: f32) {
         self.split_pane_flick_samples.push((time, ratio));
     }
 

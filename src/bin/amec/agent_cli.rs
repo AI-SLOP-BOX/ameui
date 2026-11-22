@@ -469,12 +469,49 @@ pub fn check_command(rest: &[String]) -> Result<(), String> {
     }
     let dry_run = rest.iter().any(|item| item == "--dry-run");
     let scenario = parse_option(rest, "--scenario");
-    let path = rest
-        .iter()
-        .find(|item| item.ends_with(".ame"))
-        .ok_or_else(|| "check requires a .ame file".to_owned())?;
+    let path = match rest.iter().find(|item| item.ends_with(".ame")) {
+        Some(path) => path,
+        None => {
+            let message = "check requires a .ame file".to_owned();
+            if format == "json" {
+                print_json(&json!({
+                    "status": "error",
+                    "format": "json",
+                    "diagnostics": [{
+                        "source": "",
+                        "line": 1,
+                        "column": 1,
+                        "code": "missing_input",
+                        "message": message,
+                    }],
+                }));
+                return Err(String::new());
+            }
+            return Err(message);
+        }
+    };
 
-    let source = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+    let source = match std::fs::read_to_string(path) {
+        Ok(source) => source,
+        Err(error) => {
+            let message = format!("{path}: {error}");
+            if format == "json" {
+                print_json(&json!({
+                    "status": "error",
+                    "format": "json",
+                    "diagnostics": [{
+                        "source": path,
+                        "line": 1,
+                        "column": 1,
+                        "code": "io_error",
+                        "message": message,
+                    }],
+                }));
+                return Err(String::new());
+            }
+            return Err(message);
+        }
+    };
     let runtime = match compile_file(path) {
         Ok(runtime) => runtime,
         Err(diagnostic) => {

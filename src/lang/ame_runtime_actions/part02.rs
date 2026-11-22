@@ -1,10 +1,10 @@
 use super::*;
 
-// wasm32-unknown-unknown has no OS clock: `std::time::Instant::now()` panics
+// wasm32-unknown-unknown has no OS clock: `crate::wasm_time::Instant::now()` panics
 // there. Tree lowering timestamps itself for profiling, so use the browser's
 // monotonic clock instead (REQ-385 WebGPU present host).
 #[cfg(not(target_arch = "wasm32"))]
-use std::time::Instant;
+use crate::wasm_time::Instant;
 #[cfg(target_arch = "wasm32")]
 use web_time::Instant;
 

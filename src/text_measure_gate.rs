@@ -15,7 +15,8 @@
 #![allow(dead_code)] // async text-measure producer is still pending (REQ-019 residual)
 
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use crate::wasm_time::Instant;
 
 use crate::view::TextWeight;
 

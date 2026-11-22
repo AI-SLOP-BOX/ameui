@@ -428,6 +428,7 @@ pub mod variable_virtual;
 // PNG baseline I/O or renderer wiring here; hosts feed RGBA bytes in.
 pub mod visual_regression;
 pub mod view;
+pub mod wasm_time;
 #[cfg(target_arch = "wasm32")]
 #[path = "wasm_runner.rs"]
 pub mod wasm_runner;

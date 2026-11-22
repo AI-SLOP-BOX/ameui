@@ -4,12 +4,24 @@ impl Default for WidgetRenderer {
     fn default() -> Self {
         let (asset_decode_sender, asset_decode_receiver) = mpsc::channel();
         let asset_decode_pool = AssetDecodePool::new(4);
+        // wasm32 has no OS font database. Seed cosmic-text with the bundled
+        // fallback so shaping never panics with "no default font found".
+        #[cfg(target_arch = "wasm32")]
+        let font_system = {
+            let mut fonts = FontSystem::new();
+            fonts.db_mut().load_font_data(
+                include_bytes!("../../tests/fixtures/fonts/FiraMono-Medium.ttf").to_vec(),
+            );
+            fonts
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        let font_system = FontSystem::new();
         Self {
             theme: Theme::default(),
             font_family: None,
             font_profile: None,
             max_content_width: Some(1240.0),
-            font_system: FontSystem::new(),
+            font_system,
             swash_cache: SwashCache::new(),
             parley_font_cx: parley::FontContext::default(),
             parley_layout_cx: parley::LayoutContext::new(),

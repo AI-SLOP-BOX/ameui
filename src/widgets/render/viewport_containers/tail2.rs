@@ -27,7 +27,7 @@ impl WidgetRenderer {
                     .saturating_duration_since(*epoch)
                     .as_secs_f32()
                     * 1000.0;
-                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let progress: f32 = (elapsed / (*duration_ms as f32)).clamp(0.0, 1.0);
                 let visible_height = bounds.size.height * progress;
                 if progress < 1.0 {
                     let clip_rect = vello::kurbo::Rect::new(
@@ -80,7 +80,7 @@ impl WidgetRenderer {
                     .saturating_duration_since(*epoch)
                     .as_secs_f32()
                     * 1000.0;
-                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let progress: f32 = (elapsed / (*duration_ms as f32)).clamp(0.0, 1.0);
                 let eased = 1.0 - (1.0 - progress).powi(3);
                 let scale = 1.0 - eased * 0.82;
                 let cy = y + bounds.size.height;
@@ -118,7 +118,7 @@ impl WidgetRenderer {
                     .saturating_duration_since(*epoch)
                     .as_secs_f32()
                     * 1000.0;
-                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let progress: f32 = (elapsed / (*duration_ms as f32)).clamp(0.0, 1.0);
                 let eased = f64::from(1.0 - (1.0 - progress).powi(3));
                 let shown = ((*value as f64) * eased).round() as i64;
                 for child in &node.children {
@@ -180,7 +180,7 @@ impl WidgetRenderer {
                     .saturating_duration_since(*epoch)
                     .as_secs_f32()
                     * 1000.0;
-                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let progress: f32 = (elapsed / (*duration_ms as f32)).clamp(0.0, 1.0);
                 let width_f = bounds.size.width * progress;
                 let base_y = y + bounds.size.height * 0.7;
                 let points: Vec<(f64, f64)> = (0..=24)
@@ -251,7 +251,7 @@ impl WidgetRenderer {
                     .saturating_duration_since(*epoch)
                     .as_secs_f32()
                     * 1000.0;
-                let progress = (elapsed / *duration_ms as f32).clamp(0.0, 1.0);
+                let progress: f32 = (elapsed / (*duration_ms as f32)).clamp(0.0, 1.0);
                 let bar_height = 8.0_f64;
                 let bar_y = f64::from(y + bounds.size.height * 0.5) - bar_height * 0.5;
                 if progress < 1.0 {

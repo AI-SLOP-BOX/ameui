@@ -28,7 +28,7 @@
 //! pass. OS-real drag capture, key dispatch and frame scheduling remain host
 //! responsibilities (and centralized CI verification).
 
-use std::time::Instant;
+use crate::wasm_time::Instant;
 
 use crate::anim_foundation::{EventKind, UnifiedMotion};
 use crate::event::Shortcut;

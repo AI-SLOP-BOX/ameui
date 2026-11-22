@@ -2,8 +2,8 @@ use super::*;
 use std::{sync::mpsc, time::Duration};
 
 fn wait_for<T>(handle: &TaskHandle<T>, expected: TaskStatus) {
-    let deadline = std::time::Instant::now() + Duration::from_secs(2);
-    while std::time::Instant::now() < deadline {
+    let deadline = crate::wasm_time::Instant::now() + Duration::from_secs(2);
+    while crate::wasm_time::Instant::now() < deadline {
         if handle.snapshot().status == expected {
             return;
         }

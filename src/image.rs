@@ -1,9 +1,10 @@
+use crate::wasm_time::Instant;
 use std::{
     collections::HashMap,
     hash::{DefaultHasher, Hash, Hasher},
     io::Cursor,
     sync::Arc,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use base64::Engine as _;

@@ -6,8 +6,8 @@ use std::{
         Arc,
         mpsc::{self, Receiver, Sender},
     },
-    time::Instant,
 };
+use crate::wasm_time::Instant;
 // wasm32 browser host disables the threaded asset-decode pool, so `Mutex` is
 // only referenced by native builds (REQ-385).
 #[cfg(not(target_arch = "wasm32"))]
@@ -485,7 +485,7 @@ pub struct WidgetRenderer {
     active_split_pane: Option<crate::view::NodePath>,
     split_pane_drag_origin: Option<(crate::view::NodePath, f32)>,
     /// SplitPane divider drag samples for flick velocity (REQ-356).
-    split_pane_flick_samples: Vec<(std::time::Instant, f32)>,
+    split_pane_flick_samples: Vec<(Instant, f32)>,
     /// Last SplitPane flick velocity for the next spring tween.
     split_pane_flick_velocity: Option<f32>,
     /// Trailing pointer positions for release-speed estimation (REQ-259).
@@ -508,7 +508,7 @@ pub struct WidgetRenderer {
         (
             [f32; 4],
             layout_motion::LayoutMotionTween,
-            std::time::Instant,
+            Instant,
         ),
     >,
     previous_layout_bounds: HashMap<crate::view::NodePath, [f32; 4]>,

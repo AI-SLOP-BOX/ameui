@@ -212,7 +212,7 @@ impl AmeRuntime {
     /// per frame (or after each action dispatch) to see what they must
     /// surface; expired entries are dropped before draining.
     pub fn drain_toasts(&mut self) -> Vec<crate::notification::ToastEntry> {
-        self.toast_queue.take(std::time::Instant::now())
+        self.toast_queue.take(crate::wasm_time::Instant::now())
     }
 
     /// Snapshot of the runtime's toast history (newest last), for hosts

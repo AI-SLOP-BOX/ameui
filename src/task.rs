@@ -7,8 +7,9 @@ use std::{
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
     },
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
+use crate::wasm_time::Instant;
 
 mod executor;
 use executor::{SubmitError, TaskExecutor, TaskJob, default_pending_limit};

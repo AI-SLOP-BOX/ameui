@@ -252,7 +252,13 @@ pub(super) fn lower_virtual_list(
                 .map(|(id, range)| (id, range.unwrap_or(0..initial_count)))
                 .unwrap_or_else(|| (source_id.clone(), 0..initial_count));
             let local_start = requested.start.min(window_len);
-            let local_end = requested.end.max(local_start).min(window_len);
+            // `selected_indices` can be shorter than the pushed window on a
+            // filtered list; clamp to it so the slice below never panics.
+            let local_end = requested
+                .end
+                .max(local_start)
+                .min(window_len)
+                .min(selected_indices.len());
             let abs_start_limit = window_start.saturating_add(window_len);
             let start_index = if lazy {
                 requested.start.saturating_add(window_start)

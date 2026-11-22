@@ -80,6 +80,11 @@ fn parse_args(arguments: Vec<String>) -> Result<TraceArgs, String> {
                 if frames == 0 {
                     return Err("--frames must be at least 1".to_owned());
                 }
+                // A typo (extra zero) would otherwise stream a huge event
+                // array and look like a hang. Keep interactive runs bounded.
+                if frames > 1000 {
+                    return Err("--frames must be at most 1000".to_owned());
+                }
             }
             "--width" => {
                 let value = iter

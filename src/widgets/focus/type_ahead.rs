@@ -8,7 +8,7 @@
 //! whenever a field has focus.
 
 use super::*;
-use std::time::Instant;
+use crate::wasm_time::Instant;
 
 impl WidgetRenderer {
     /// Feeds one printable character into type-ahead for the focused

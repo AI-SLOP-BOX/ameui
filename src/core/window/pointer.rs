@@ -458,7 +458,7 @@ impl<A: App> AmeApplication<A> {
         x: f64,
         y: f64,
     ) -> u8 {
-        let now = std::time::Instant::now();
+        let now = crate::wasm_time::Instant::now();
         let count = self.last_slider_click.map_or(1, |previous| {
             let (id, at, px, py, count) = previous;
             let within_time =

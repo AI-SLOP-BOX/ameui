@@ -53,6 +53,55 @@ fn amec_tree_handles_lazy_virtual_list_examples() {
 }
 
 #[test]
+fn amec_empty_source_reports_diagnostic_without_panicking() {
+    let dir = std::env::temp_dir().join(format!("amec_empty_{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let file = dir.join("empty.ame");
+    std::fs::write(&file, "").expect("empty fixture written");
+    let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .args(["check", file.to_str().unwrap()])
+        .output()
+        .expect("amec check runs");
+    assert!(!output.status.success(), "empty source is invalid");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!stderr.contains("panicked"), "must not panic: {stderr}");
+}
+
+#[test]
+fn amec_check_json_reports_missing_file_as_json() {
+    let missing = format!(
+        "{}/missing_{}.ame",
+        std::env::temp_dir().display(),
+        std::process::id()
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .args(["check", "--format", "json", &missing])
+        .output()
+        .expect("amec check runs");
+    assert!(!output.status.success());
+    let json: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("stdout must be valid JSON");
+    assert_eq!(json["status"], "error");
+    assert!(json["diagnostics"].as_array().is_some_and(|d| !d.is_empty()));
+}
+
+#[test]
+fn amec_trace_rejects_excessive_frame_count() {
+    let output = Command::new(env!("CARGO_BIN_EXE_amec"))
+        .args([
+            "trace",
+            "examples/table.ame",
+            "--frames",
+            "100000",
+        ])
+        .output()
+        .expect("amec trace runs");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("at most 1000"), "{stderr}");
+}
+
+#[test]
 fn amec_codegen_output_is_deterministic() {
     assert_eq!(generate("typescript"), generate("typescript"));
     assert_eq!(generate("python"), generate("python"));

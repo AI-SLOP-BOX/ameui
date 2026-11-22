@@ -80,17 +80,17 @@ impl<A: App> UiTestHarness<A> {
                 .shared_tree
                 .as_ref()
                 .is_some_and(|previous| Arc::ptr_eq(previous, &tree));
-            let started = std::time::Instant::now();
+            let started = crate::wasm_time::Instant::now();
             if !unchanged {
                 tree.validate()
                     .map_err(|error| UiTestError::Layout(error.to_string()))?;
             }
             let validate_ms = started.elapsed().as_secs_f64() * 1000.0;
-            let started = std::time::Instant::now();
+            let started = crate::wasm_time::Instant::now();
             self.shared_tree = Some(Arc::clone(&tree));
             self.tree = (*tree).clone();
             let clone_ms = started.elapsed().as_secs_f64() * 1000.0;
-            let started = std::time::Instant::now();
+            let started = crate::wasm_time::Instant::now();
             let result = self.draw_current();
             let draw_ms = started.elapsed().as_secs_f64() * 1000.0;
             if std::env::var_os("AME_BENCH_STAGES").is_some() {

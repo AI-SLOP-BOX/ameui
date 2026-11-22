@@ -337,7 +337,7 @@ impl<A: App> AmeApplication<A> {
 
     /// Fires any due (quiet-window-expired) debounced text changes.
     /// Returns true when at least one change was dispatched.
-    pub(crate) fn flush_debounced_text_changes(&mut self, now: std::time::Instant) -> bool {
+    pub(crate) fn flush_debounced_text_changes(&mut self, now: crate::wasm_time::Instant) -> bool {
         let due: Vec<crate::view::ViewId> = self
             .text_change_debounces
             .iter()
@@ -361,7 +361,7 @@ impl<A: App> AmeApplication<A> {
 
     pub(crate) fn notify_text_change(&mut self, id: crate::view::ViewId, value: String) {
         if let Some(ms) = self.debounce_ms_for_node(id).filter(|ms| *ms > 0) {
-            let due = std::time::Instant::now() + std::time::Duration::from_millis(u64::from(ms));
+            let due = crate::wasm_time::Instant::now() + std::time::Duration::from_millis(u64::from(ms));
             self.text_change_debounces.insert(id, (due, value));
             self.debounce_due = Some(due);
             if let Some(window) = &self.window {

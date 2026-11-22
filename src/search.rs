@@ -19,7 +19,7 @@
 //! ```
 
 use std::collections::VecDeque;
-use std::time::Instant;
+use crate::wasm_time::Instant;
 
 /// One saved query.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -291,7 +291,7 @@ impl<T> Debouncer<T> {
     /// and the host may take the value.
     pub fn take_due(&mut self) -> Option<T> {
         let due = self.pending.as_ref().is_some_and(|pending| {
-            std::time::Instant::now().duration_since(pending.stamp) >= self.delay
+            crate::wasm_time::Instant::now().duration_since(pending.stamp) >= self.delay
         });
         if due {
             self.pending.take().map(|pending| pending.value)

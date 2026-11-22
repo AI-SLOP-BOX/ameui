@@ -1,3 +1,4 @@
+use crate::wasm_time::Instant;
 use super::*;
 
 impl<A: App> UiTestHarness<A> {

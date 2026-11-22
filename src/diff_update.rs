@@ -32,7 +32,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use crate::wasm_time::Instant;
 
 // ---------------------------------------------------------------------------
 // SearchDebouncer (REQ-232)
@@ -501,7 +502,8 @@ where
 #[cfg(test)]
 mod search_debouncer_tests {
     use super::SearchDebouncer;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
+use crate::wasm_time::Instant;
 
     #[test]
     fn accepts_only_after_full_quiet_window() {

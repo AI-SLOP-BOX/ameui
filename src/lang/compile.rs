@@ -296,12 +296,9 @@ pub(crate) struct SourceLocation {
 pub(crate) fn remap_expanded_diagnostic(diagnostic: &mut Diagnostic, locations: &[SourceLocation]) {
     if let Some(index) = diagnostic.line.checked_sub(1) {
         if index >= locations.len() {
-            debug_assert!(
-                false,
-                "expanded `.ame` diagnostic line {} has no source mapping ({} lines)",
-                diagnostic.line,
-                locations.len()
-            );
+            // An empty or fully-consumed source can produce a diagnostic with
+            // no mappable line. Never panic here: CLI/headless callers must get
+            // a normal diagnostic (and valid JSON in --format json mode).
             diagnostic.source = "<expanded .ame source>".to_owned();
             diagnostic.line = 1;
             diagnostic.column = 1;

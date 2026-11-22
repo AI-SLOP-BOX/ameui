@@ -4,8 +4,9 @@ use std::{
     borrow::Cow,
     collections::HashMap,
     sync::Arc,
-    time::{Duration, Instant},
+    time::Duration,
 };
+use crate::wasm_time::Instant;
 
 use accesskit_winit::{
     Adapter as AccessKitAdapter, Event as AccessKitEvent, WindowEvent as AccessKitWindowEvent,
@@ -42,9 +43,9 @@ fn wait_until_remaining(deadline: Instant) -> Duration {
     deadline.saturating_duration_since(Instant::now())
 }
 
-/// Sets the event loop to wait until `deadline` (a native `std::time::Instant`).
+/// Sets the event loop to wait until `deadline` (a native `crate::wasm_time::Instant`).
 /// On wasm, winit's `ControlFlow::WaitUntil` expects a `web_time::Instant`,
-/// which shares the monotonic clock with `std::time::Instant` only via a
+/// which shares the monotonic clock with `crate::wasm_time::Instant` only via a
 /// remaining-duration conversion.
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn set_wait_until(event_loop: &ActiveEventLoop, deadline: Instant) {
@@ -196,7 +197,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) text_drag_origin: Option<(f64, f64)>,
     pub(crate) block_text_selection: bool,
     pub(crate) last_text_click: Option<TextClickState>,
-    pub(crate) last_slider_click: Option<(crate::view::ViewId, std::time::Instant, f64, f64, u8)>,
+    pub(crate) last_slider_click: Option<(crate::view::ViewId, crate::wasm_time::Instant, f64, f64, u8)>,
     pub(crate) space_pan_active: bool,
     pub(crate) suppress_scroll_stop_click: bool,
     pub(crate) native_pointer_confined: bool,
