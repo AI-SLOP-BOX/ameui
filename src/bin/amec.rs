@@ -8,6 +8,8 @@ mod bundle;
 mod measure;
 #[path = "amec/svg.rs"]
 mod svg;
+#[path = "amec/trace.rs"]
+mod trace;
 
 use ame_ui::{event::HOST_PROTOCOL_VERSION, lang::compile_file, view::ViewTree};
 
@@ -212,6 +214,16 @@ fn run() -> Result<(), String> {
         let arguments: Vec<String> = args.collect();
         let runtime = compile_file(&path).map_err(|error| error.to_string())?;
         return svg::run(path, runtime, arguments);
+    }
+    if command == "trace" {
+        // REQ-512: headless frame profiler emitting Chrome Trace / Perfetto
+        // JSON with `layout` and `paint` complete events.
+        if matches!(path.as_str(), "--help" | "-h") {
+            println!("{}", trace::usage());
+            return Ok(());
+        }
+        let arguments: Vec<String> = args.collect();
+        return trace::run(path, arguments);
     }
     if command == "measure" {
         // `measure` renders the app offscreen through the headless harness and
@@ -523,7 +535,7 @@ fn valid_project_name(name: &str) -> bool {
 }
 
 fn usage() -> String {
-    "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame\n  amec tree FILE.ame [--action NAME ...]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python
+    "usage:\n  amec --version\n  amec new NAME --android [--output DIR]\n  amec fmt FILE.ame [--check]\n  amec check FILE.ame\n  amec tree FILE.ame [--action NAME ...]\n  amec measure FILE.ame [options]  (headless render + snapshot; see `amec measure --help`)\n  amec trace FILE.ame [--output PATH] [--frames N] [--width PX --height PX]  (Chrome Trace / Perfetto profile with layout + paint events)\n  amec svg FILE.ame [--output PATH] [--width PX --height PX]  (vector snapshot of painted nodes)\n  amec codegen FILE.ame --target typescript|python
   amec build FILE.ame --target rust [-o OUT.rs] [--emit-app DIR]  (static view tree transpile; unsupported widgets error out; --emit-app DIR writes a full Cargo.toml + src/main.rs scaffold)
   amec build FILE.ame --target bytecode -o OUT.amec  (static view tree + window/theme blob; format version 1; see docs/req-204-aot.md)\n  amec bundle FILE.ame --out DIR  (minimal deterministic distribution bundle: app.ame + manifest.json + README.txt)\n  amec export-assets FILE.ame [--output DIR]\n  amec preview FILE.ame [--watch] [--metrics] [--inspect] [--layout-motion]\n  amec run FILE.ame\n  amec --help"
         .to_owned()

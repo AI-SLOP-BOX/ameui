@@ -556,6 +556,8 @@ pub struct WidgetRenderer {
     focused_drag_source: Option<crate::view::NodePath>,
     /// Identity of the focused Pagination row (←/→ steps the page), if any.
     focused_pagination: Option<crate::view::NodePath>,
+    /// REQ-526 prefix buffer for type-ahead selection in the focused group.
+    type_ahead: crate::type_ahead::TypeAhead,
     active_slider: Option<crate::view::NodePath>,
     slider_drag_origin: Option<(crate::view::NodePath, f32)>,
     active_color_picker: Option<(crate::view::NodePath, ColorPickerRegion)>,

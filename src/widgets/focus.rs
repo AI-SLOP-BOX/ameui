@@ -8,6 +8,8 @@ pub(crate) type SelectionKeyboardTarget = (ViewId, crate::view::NodePath, String
 mod part01;
 #[path = "focus/part02.rs"]
 mod part02;
+#[path = "focus/type_ahead.rs"]
+mod type_ahead;
 
 impl WidgetRenderer {
     /// Unified focus identity across all interactive widget families.

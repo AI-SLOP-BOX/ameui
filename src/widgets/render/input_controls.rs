@@ -230,20 +230,7 @@ impl WidgetRenderer {
                 let select_stem =
                     matches!(&node.kind, ViewKind::TextField { select_stem: true, .. });
                 if focused && select_stem {
-                    editor.update(|state| {
-                        if state.initial_selection_applied {
-                            return;
-                        }
-                        let end = value.rfind('.').unwrap_or(value.len());
-                        if value.is_char_boundary(end) {
-                            state.anchor = 0;
-                            state.cursor = end;
-                            state.preferred_x = None;
-                            state.last_insert = None;
-                            state.last_insert_cursor = None;
-                        }
-                        state.initial_selection_applied = true;
-                    });
+                    editor.update(|state| state.apply_initial_stem_selection(value));
                 }
                 if focused {
                     let ring = RoundedRect::new(

@@ -278,6 +278,36 @@ impl<A: App> AmeApplication<A> {
             AmeEvent::Key {
                 key,
                 pressed: true,
+                repeat: false,
+                modifiers,
+                ..
+            } if !self.ime_composing
+                && !self.widgets.has_text_focus()
+                && !modifiers.control
+                && !modifiers.alt
+                && !modifiers.super_key
+                && key.chars().count() == 1
+                && !key.chars().next().is_some_and(char::is_control) =>
+            {
+                // REQ-526: printable keys drive type-ahead when a selection
+                // group (e.g. a virtual list / grid row) has focus.
+                if let Some(ch) = key.chars().next()
+                    && let Some((target, value)) = self.widgets.type_ahead_selection_focus(
+                        ch,
+                        std::time::Instant::now(),
+                        *modifiers,
+                        crate::platform::DesktopPlatform::current(),
+                    )
+                {
+                    self.notify_selection_action(target, value);
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                }
+            }
+            AmeEvent::Key {
+                key,
+                pressed: true,
                 modifiers,
                 ..
             } => {

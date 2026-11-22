@@ -62,6 +62,12 @@ pub mod task;
 pub mod testing;
 pub(crate) mod text_measure_gate;
 pub mod theme;
+// REQ-526 pure visible-range thumbnail cancellation decision helper. Applying
+// it to real decode jobs is pending (AssetDecodePool has no cancel API).
+pub(crate) mod thumbnail_scope;
+// REQ-526 pure type-ahead buffer + first-prefix-match helper; wired into
+// selection keyboard dispatch by `widgets::focus::type_ahead`.
+pub(crate) mod type_ahead;
 // Crate-private atomic file replacement shared by state persistence.
 pub(crate) mod atomic_file;
 pub mod undo;

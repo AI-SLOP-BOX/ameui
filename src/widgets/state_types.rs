@@ -64,6 +64,22 @@ pub(crate) const TEXT_EDIT_GROUP_INTERVAL: std::time::Duration =
     std::time::Duration::from_millis(750);
 
 impl TextEditorState {
+    /// REQ-525: one-shot initial selection of a filename stem on first focus.
+    pub(crate) fn apply_initial_stem_selection(&mut self, value: &str) {
+        if self.initial_selection_applied {
+            return;
+        }
+        let end = value.rfind('.').unwrap_or(value.len());
+        if value.is_char_boundary(end) {
+            self.anchor = 0;
+            self.cursor = end;
+            self.preferred_x = None;
+            self.last_insert = None;
+            self.last_insert_cursor = None;
+        }
+        self.initial_selection_applied = true;
+    }
+
     pub(crate) fn synchronize_controlled_value(&mut self, value: &str) {
         if self.observed_value == value {
             return;

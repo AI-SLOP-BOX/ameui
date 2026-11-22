@@ -182,6 +182,7 @@ impl Default for WidgetRenderer {
             focused_split_pane: None,
             focused_drag_source: None,
             focused_pagination: None,
+            type_ahead: crate::type_ahead::TypeAhead::new(),
             active_slider: None,
             slider_drag_origin: None,
             active_color_picker: None,

@@ -1,0 +1,157 @@
+//! REQ-512: frame profiler / Chrome Trace (Perfetto) JSON emitter.
+//!
+//! `amec trace FILE.ame` drives the very same headless harness that
+//! `amec measure` uses, so no GPU surface or native window is required.
+//! The two phases are timed around existing harness calls:
+//!
+//! * `layout` — `UiTestHarness::refresh()`, which rebuilds and lays out the
+//!   view tree (the `rebuild()` path in `testing/part04.rs`).
+//! * `paint` — `UiTestHarness::measurement_report()`, which records the
+//!   paint scene through `draw_current()` and collects painted-node geometry.
+//!
+//! Each phase becomes a Chrome Trace "complete" (`ph: "X"`) event with
+//! microsecond `ts`/`dur` fields and stable `pid`/`tid` identifiers.
+
+use std::{fs, path::PathBuf};
+
+use ame_ui::{app::Viewport, lang::compile_file, testing::UiTestHarness};
+
+/// One Chrome Trace Event (the `X` / "complete" flavour).
+#[derive(serde::Serialize)]
+struct TraceEvent {
+    name: &'static str,
+    cat: &'static str,
+    ph: &'static str,
+    /// Microseconds from the start of the trace.
+    ts: u64,
+    /// Duration in microseconds (clamped to at least 1 so Perfetto shows it).
+    dur: u64,
+    pid: u32,
+    tid: u32,
+}
+
+impl TraceEvent {
+    fn complete(name: &'static str, started: std::time::Instant, base: std::time::Instant) -> Self {
+        Self {
+            name,
+            cat: "ameui.frame",
+            ph: "X",
+            ts: started.duration_since(base).as_micros() as u64,
+            dur: started.elapsed().as_micros().max(1) as u64,
+            pid: 1,
+            tid: 1,
+        }
+    }
+}
+
+struct TraceArgs {
+    output: Option<PathBuf>,
+    frames: usize,
+    viewport: Viewport,
+}
+
+pub(super) fn usage() -> String {
+    "usage: amec trace FILE.ame [--output PATH] [--frames N] [--width PX --height PX]\n\nProfiles one or more headless frame rebuilds and writes a Chrome Trace /\nPerfetto JSON event array to stdout (or to --output PATH). Events are named\n`compile`, `warmup`, `layout` and `paint`; each is a complete (ph=\"X\") event with\nmicrosecond `ts`/`dur` and pid/tid fields.\n\n  --output PATH   write the trace JSON to PATH instead of stdout\n  --frames N      number of layout+paint frame pairs to record (default 1)\n  --width PX      logical viewport width (default 1280)\n  --height PX     logical viewport height (default 800)"
+        .to_owned()
+}
+
+fn parse_args(arguments: Vec<String>) -> Result<TraceArgs, String> {
+    let mut output = None;
+    let mut frames = 1usize;
+    let mut width = 1280u32;
+    let mut height = 800u32;
+    let mut iter = arguments.into_iter();
+    while let Some(item) = iter.next() {
+        match item.as_str() {
+            "--help" | "-h" => return Err(format!("__HELP__\n{}", usage())),
+            "--output" | "-o" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--output requires a file path".to_owned())?;
+                output = Some(PathBuf::from(value));
+            }
+            "--frames" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--frames requires a positive integer".to_owned())?;
+                frames = value
+                    .parse::<usize>()
+                    .map_err(|error| format!("--frames `{value}`: {error}"))?;
+                if frames == 0 {
+                    return Err("--frames must be at least 1".to_owned());
+                }
+            }
+            "--width" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--width requires a pixel value".to_owned())?;
+                width = value
+                    .parse::<u32>()
+                    .map_err(|error| format!("--width `{value}`: {error}"))?;
+            }
+            "--height" => {
+                let value = iter
+                    .next()
+                    .ok_or_else(|| "--height requires a pixel value".to_owned())?;
+                height = value
+                    .parse::<u32>()
+                    .map_err(|error| format!("--height `{value}`: {error}"))?;
+            }
+            other => return Err(format!("unexpected trace argument `{other}`")),
+        }
+    }
+    if width == 0 || height == 0 {
+        return Err("viewport dimensions must be positive".to_owned());
+    }
+    Ok(TraceArgs {
+        output,
+        frames,
+        viewport: Viewport { width, height },
+    })
+}
+
+pub(super) fn run(path: String, arguments: Vec<String>) -> Result<(), String> {
+    let args = match parse_args(arguments) {
+        Ok(args) => args,
+        Err(error) if error.starts_with("__HELP__\n") => {
+            println!("{}", error.trim_start_matches("__HELP__\n"));
+            return Ok(());
+        }
+        Err(error) => return Err(error),
+    };
+
+    let base = std::time::Instant::now();
+    let runtime = compile_file(&path).map_err(|error| error.to_string())?;
+    let compile_event = TraceEvent::complete("compile", base, base);
+    let mut events = vec![compile_event];
+
+    let warmup_started = std::time::Instant::now();
+    let mut harness = UiTestHarness::new(runtime, args.viewport).map_err(|error| error.to_string())?;
+    // Warm up font shaping / view construction once so the recorded phases
+    // reflect steady-state frame work rather than first-use setup.
+    harness.refresh().map_err(|error| error.to_string())?;
+    events.push(TraceEvent::complete("warmup", warmup_started, base));
+
+    for _ in 0..args.frames {
+        let layout_started = std::time::Instant::now();
+        harness.refresh().map_err(|error| error.to_string())?;
+        events.push(TraceEvent::complete("layout", layout_started, base));
+
+        let paint_started = std::time::Instant::now();
+        harness
+            .measurement_report()
+            .map_err(|error| error.to_string())?;
+        events.push(TraceEvent::complete("paint", paint_started, base));
+    }
+
+    let json = serde_json::to_string_pretty(&events).map_err(|error| error.to_string())?;
+    match args.output {
+        Some(path) => {
+            fs::write(&path, format!("{json}\n"))
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+            eprintln!("wrote Chrome Trace to {}", path.display());
+        }
+        None => println!("{json}"),
+    }
+    Ok(())
+}
