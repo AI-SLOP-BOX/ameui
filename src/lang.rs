@@ -17,7 +17,6 @@ use std::{
     },
     thread,
     time::Duration,
-    time::Instant,
 };
 
 use crate::app::{FrameMetrics, NativeMenu, NativeMenuItem};

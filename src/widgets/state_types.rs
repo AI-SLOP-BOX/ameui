@@ -177,22 +177,31 @@ pub(crate) struct AssetDecodePool {
 impl AssetDecodePool {
     pub(crate) fn new(worker_count: usize) -> Self {
         let (sender, receiver) = mpsc::channel::<AssetDecodeJob>();
-        let receiver = Arc::new(Mutex::new(receiver));
-        for _ in 0..worker_count.max(1) {
-            let receiver = Arc::clone(&receiver);
-            std::thread::spawn(move || {
-                loop {
-                    let job = match receiver.lock() {
-                        Ok(receiver) => receiver.recv(),
-                        Err(_) => return,
-                    };
-                    match job {
-                        Ok(job) => job(),
-                        Err(_) => return,
+        // wasm32-unknown-unknown has no OS threads: spawning here panics and
+        // would abort the browser host before any WebGPU work begins (REQ-385).
+        // Asset decode stays native-only; submit() simply returns Err on wasm,
+        // which the image paint path already treats as "decode unavailable".
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let receiver = Arc::new(Mutex::new(receiver));
+            for _ in 0..worker_count.max(1) {
+                let receiver = Arc::clone(&receiver);
+                std::thread::spawn(move || {
+                    loop {
+                        let job = match receiver.lock() {
+                            Ok(receiver) => receiver.recv(),
+                            Err(_) => return,
+                        };
+                        match job {
+                            Ok(job) => job(),
+                            Err(_) => return,
+                        }
                     }
-                }
-            });
+                });
+            }
         }
+        #[cfg(target_arch = "wasm32")]
+        let _ = (worker_count, receiver);
         Self { sender }
     }
 

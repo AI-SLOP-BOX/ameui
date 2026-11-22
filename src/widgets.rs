@@ -3,11 +3,15 @@
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
-        Arc, Mutex,
+        Arc,
         mpsc::{self, Receiver, Sender},
     },
     time::Instant,
 };
+// wasm32 browser host disables the threaded asset-decode pool, so `Mutex` is
+// only referenced by native builds (REQ-385).
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Mutex;
 
 use cosmic_text::{
     Affinity, Attrs, Buffer, Color as TextColor, Cursor, Ellipsize, EllipsizeHeightLimit, Family,

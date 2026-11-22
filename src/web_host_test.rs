@@ -20,4 +20,42 @@ mod host_page_tests {
             assert!(source.contains(export), "runner must export `{export}`");
         }
     }
+
+    /// REQ-385: the WebGPU present path and its wasm compatibility fixes must
+    /// stay wired. Removing any of these markers is a regression the CI pin
+    /// catches even though the real browser E2E needs headless Chromium.
+    #[test]
+    fn webgpu_present_path_is_wired() {
+        let page = include_str!("../web/index.html");
+        assert!(
+            page.contains("init_webgpu("),
+            "host page must invoke WebHost.init_webgpu()"
+        );
+
+        let runner = include_str!("wasm_runner.rs");
+        for marker in [
+            "pub async fn init_webgpu(",
+            "BROWSER_WEBGPU",
+            "request_device(",
+            "scene.fill(",
+        ] {
+            assert!(
+                runner.contains(marker),
+                "WebGPU present path lost `{marker}`"
+            );
+        }
+
+        // The wasm browser host cannot spawn the native parser worker or the
+        // native asset-decode threads. Both guards are part of the fix.
+        let compile = include_str!("lang/compile.rs");
+        assert!(
+            compile.contains("target_arch = \"wasm32\""),
+            "wasm inline parser branch lost"
+        );
+        let pool = include_str!("widgets/state_types.rs");
+        assert!(
+            pool.contains("not(target_arch = \"wasm32\")"),
+            "wasm thread guard lost"
+        );
+    }
 }

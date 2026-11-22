@@ -27,10 +27,10 @@
   </div>
   <div id="stage"><canvas id="ame-canvas" width="480" height="240"></canvas></div>
   <script type="module">
-    // The wasm-bindgen glue is produced by `wasm-pack build --target web`.
-    // This page intentionally stays framework-free: the host only compiles a
-    // .ame program, sizes the canvas to the device pixel ratio, and reports
-    // status. Painting/WebGPU present is wired in the Rust runner.
+    // The wasm-bindgen glue is produced by `wasm-bindgen --target web`.
+    // Framework-free host: compile a .ame program, size the canvas to the
+    // device pixel ratio, then acquire a real WebGPU device and record a Vello
+    // scene through WebHost.init_webgpu() (REQ-385 present path).
     import init, { WebHost, js_canvas_size, js_resize_canvas } from './pkg/ame_ui.js';
 
     const status = document.getElementById('status');
@@ -48,10 +48,12 @@
       await init();
       fit();
       window.addEventListener('resize', fit);
-      document.getElementById('run').addEventListener('click', () => {
+      document.getElementById('run').addEventListener('click', async () => {
         try {
-          host = new WebHost('web_demo.ame', source.value, window.devicePixelRatio || 1);
-          status.textContent = 'compiled — ready for WebGPU present';
+          const host = new WebHost('web_demo.ame', source.value, window.devicePixelRatio || 1);
+          const summary = await host.init_webgpu(canvas);
+          status.textContent = `webgpu ${summary}`;
+          window.ameHost = host;
         } catch (e) {
           status.textContent = `error: ${e}`;
         }

@@ -181,33 +181,44 @@ pub fn compile_with_edition(
     // Parsing large application files on a small host worker stack can overflow
     // before the language's explicit nesting limit is reached. Keep small
     // snippets zero-thread and parse larger files on a bounded, known-size stack.
+    #[cfg(not(target_arch = "wasm32"))]
     const PARSER_STACK_SIZE: usize = 64 * 1024 * 1024;
-    // Parse on a bounded, known-size worker stack for every source: small
-    // host call sites may run on tiny threads, and parser frames are large.
-    let error_source = source_name.clone();
-    let worker_result: Result<Result<AmeRuntime, Diagnostic>, String> =
-        std::thread::scope(|scope| {
-            let worker = std::thread::Builder::new()
-                .name("ame-parser".to_owned())
-                .stack_size(PARSER_STACK_SIZE)
-                .spawn_scoped(scope, move || {
-                    parser::parse_with_edition(source_name, source, edition)
-                })
-                .map_err(|error| error.to_string())?;
-            let parsed = worker
-                .join()
-                .map_err(|_| "parser worker panicked".to_owned())?;
-            Ok(parsed)
-        });
-    match worker_result {
-        Ok(parsed) => parsed,
-        Err(message) => Err(Diagnostic {
-            source: error_source,
-            line: 1,
-            column: 1,
-            message: format!("could not compile source on parser worker: {message}"),
-            related: Vec::new(),
-        }),
+    // wasm32 has no OS threads, so the bounded-stack parser worker cannot be
+    // spawned. The browser host calls compile from its own task; parse inline
+    // there instead (REQ-385).
+    #[cfg(target_arch = "wasm32")]
+    {
+        return parser::parse_with_edition(source_name, source, edition);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // Parse on a bounded, known-size worker stack for every source: small
+        // host call sites may run on tiny threads, and parser frames are large.
+        let error_source = source_name.clone();
+        let worker_result: Result<Result<AmeRuntime, Diagnostic>, String> =
+            std::thread::scope(|scope| {
+                let worker = std::thread::Builder::new()
+                    .name("ame-parser".to_owned())
+                    .stack_size(PARSER_STACK_SIZE)
+                    .spawn_scoped(scope, move || {
+                        parser::parse_with_edition(source_name, source, edition)
+                    })
+                    .map_err(|error| error.to_string())?;
+                let parsed = worker
+                    .join()
+                    .map_err(|_| "parser worker panicked".to_owned())?;
+                Ok(parsed)
+            });
+        match worker_result {
+            Ok(parsed) => parsed,
+            Err(message) => Err(Diagnostic {
+                source: error_source,
+                line: 1,
+                column: 1,
+                message: format!("could not compile source on parser worker: {message}"),
+                related: Vec::new(),
+            }),
+        }
     }
 }
 
