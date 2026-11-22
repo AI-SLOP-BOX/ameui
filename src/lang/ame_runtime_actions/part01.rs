@@ -14,7 +14,17 @@ impl AmeRuntime {
         target: Option<NodePath>,
         modifiers: crate::event::KeyModifiers,
     ) -> Result<(), Diagnostic> {
+        // REQ-513: a guarded action already in flight must not dispatch again.
+        if self.async_guards.is_registered(name) {
+            if self.async_guards.is_running(name) {
+                return Ok(());
+            }
+            let _ = self.async_guards.try_begin(name);
+        }
         let result = self.invoke_action_with_context_inner(name, value, target, modifiers, false);
+        if result.is_err() {
+            self.async_guards.finish(name);
+        }
         if let Some(binding) = self.action_toasts.get(name).cloned() {
             match &result {
                 Ok(()) => {
@@ -540,5 +550,42 @@ impl AmeRuntime {
             }
         }
         Ok(())
+    }
+}
+
+
+impl AmeRuntime {
+    /// Register an action as async-guarded: repeated dispatches are ignored
+    /// until [`AmeRuntime::complete_async_action`] is called (REQ-513).
+    pub fn guard_async_action(&mut self, name: &str) -> Result<(), Diagnostic> {
+        if !self.actions.contains_key(name) && !self.host_actions.contains(name) {
+            return Err(self.diagnostic(1, 1, format!("unknown action `{name}`")));
+        }
+        self.async_guards.register(name);
+        Ok(())
+    }
+
+    /// True while a guarded action is awaiting its host-reported outcome.
+    pub fn is_async_action_running(&self, name: &str) -> bool {
+        self.async_guards.is_running(name)
+    }
+
+    /// Clear the busy guard and surface an automatic notification on failure.
+    /// Success restores the action to an idle state without a toast.
+    pub fn complete_async_action(&mut self, name: &str, outcome: Result<(), String>) {
+        if !self.async_guards.finish_running(name) {
+            return;
+        }
+        if let Err(message) = outcome {
+            self.propose_toast(
+                format!("{name} failed: {message}"),
+                crate::notification::ToastTone::Error,
+            );
+        }
+    }
+
+    /// Cancel an in-flight guarded action and restore it to idle.
+    pub fn cancel_async_action(&mut self, name: &str) {
+        self.async_guards.finish(name);
     }
 }

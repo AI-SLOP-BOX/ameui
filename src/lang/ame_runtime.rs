@@ -38,6 +38,8 @@ pub struct AmeRuntime {
     /// these on the next redraw to present however they want (banner, inbox,
     /// OS notification); headless hosts drain them with `drain_toasts()`.
     pub(crate) toast_queue: crate::notification::ToastQueue,
+    /// REQ-513: async actions guarded against double submission.
+    pub(crate) async_guards: crate::async_guard::AsyncActionGuard,
     /// Host-owned backup/version-history ledger. Ame does not snapshot app
     /// memory — hosts record snapshot metadata here and apply their own
     /// storage/retention decisions off `prune_backup_budget` results.

@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod asset;
+pub(crate) mod async_guard;
 pub mod backup;
 pub mod canvas;
 // REQ-500 centralized default safety caps for untrusted input (paste length,
@@ -12,9 +13,9 @@ pub mod clipboard;
 // only lib.rs needs touching for module wiring (GPU call sites come later).
 #[path = "core/color.rs"]
 pub(crate) mod color;
-// REQ-447 algorithm slice lives under src/core/oklch.rs (OKLCH harmonization);
-// registered here so only lib.rs needs touching for module wiring (theme call
-// sites come later).
+// REQ-447 pure OKLCH palette harmony + scrollbar fade policy live under
+// src/core/oklch.rs; exposed publicly so hosts can call `harmonize`/`contrast_ratio`
+// (theme and ScrollView paint wiring is still pending).
 pub mod command;
 pub mod core;
 pub mod docking;
@@ -41,7 +42,7 @@ pub mod motion;
 pub mod navigation;
 pub mod notification;
 #[path = "core/oklch.rs"]
-pub(crate) mod oklch;
+pub mod oklch;
 // REQ-509 declarative state persistence: pure key/value store trait, in-memory
 // mock store, safe corrupt->default restore policy and `persist(...)` DSL parse.
 pub mod persist;
