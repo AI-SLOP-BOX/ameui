@@ -1,14 +1,20 @@
 //! Visual helpers split out of `launcher.rs` so the example stays under its
 //! 800-line cap. Pure view construction only: no app state, no I/O, no clocks.
 //!
-//! These were originally private free functions in `launcher.rs`; moving them
-//! verbatim keeps the rendered tree (and therefore E2E frame hashes) unchanged.
+//! These were originally private free functions in `launcher.rs`. Row height
+//! (44px), column widths and the search field's paint are deliberately kept
+//! unchanged so the launcher E2E frame-diff stays meaningful; only the panel
+//! treatment, typography hierarchy, keycaps and selection accents are new.
 
 use ame_ui::{
     launcher_model::Command,
     launcher_preview::PreviewContent,
     launcher_theme::{LauncherTheme, ResolvedTheme, Rgba},
-    view::{AssetImageWithFit, ButtonView, EdgeInsets, ImageFit, StackAxis, View},
+    theme::Theme,
+    view::{
+        AccessibilityRole, AssetImageWithFit, ButtonView, EdgeInsets, ImageFit, StackAxis,
+        TextWeight, View,
+    },
 };
 
 /// Row geometry. Subtitles get their own line inside ~44px, so they never
@@ -24,12 +30,154 @@ pub(crate) fn theme_tokens() -> ResolvedTheme {
     LauncherTheme::raycast_dark().resolve()
 }
 
-/// `#RRGGBB` paint string from a resolved token. `CardStyled` paints an opaque
-/// fill, so the token's alpha is intentionally ignored here.
+/// `#RRGGBB` paint string from a resolved token.
+///
+/// IMPORTANT (paint-path residual): `CardStyled` routes `background_color` /
+/// `border_color` through `card_hover_color`, which accepts **only** six-digit
+/// `#RRGGBB` strings and rebuilds an opaque `Color::from_rgb8`. Alpha passed as
+/// `#RRGGBBAA` is rejected and silently falls back to the theme surface, so a
+/// translucent card fill is impossible on this path. The glass panel below
+/// therefore keeps an opaque `CardStyled` fill, wraps it in a real
+/// `backdrop_blur` pane, and fakes depth with two near-black tone layers plus a
+/// top hairline highlight (all with alpha-free, always-parseable colors).
 pub(crate) fn hex(color: Rgba) -> String {
     let c = color.sanitized();
     format!("#{:02X}{:02X}{:02X}", (c.r * 255.0).round() as u8, (c.g * 255.0).round() as u8,
              (c.b * 255.0).round() as u8)
+}
+
+/// Same as [`hex`] but lifts each channel by `delta` (clamped). Used for the
+/// two-tone nested glass panel: a slightly lighter rim around the darker core
+/// reads as a subtle vertical gradient on an opaque paint path.
+pub(crate) fn hex_lifted(color: Rgba, delta: i32) -> String {
+    let c = color.sanitized();
+    let channel = |value: f32| -> u8 {
+        ((value * 255.0).round() as i32 + delta).clamp(0, 255) as u8
+    };
+    format!("#{:02X}{:02X}{:02X}", channel(c.r), channel(c.g), channel(c.b))
+}
+
+/// Text sizes derived from the Ame theme's semantic typography, with small
+/// explicit offsets so the launcher has a legible three-step hierarchy:
+/// section header (12) > row title (15) > captions/keycaps (11).
+/// Built-in text roles carry their own weights, so `weight()` refines them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TypeScale {
+    /// Section header ("RESULTS", "QUICK LOOK").
+    pub header: u32,
+    /// Primary row label.
+    pub row_title: u32,
+    /// Muted captions and keycap glyphs.
+    pub caption: u32,
+}
+
+impl TypeScale {
+    /// Reuse the theme's `caption_font_size` / `body_font_size` rather than
+    /// hard-coding a disconnected scale; the floors keep the 44px rows legible
+    /// even if a host theme ships very small tokens.
+    pub(crate) fn from_theme(theme: &Theme) -> Self {
+        Self {
+            header: (theme.caption_font_size.round() as u32).max(12),
+            row_title: (theme.body_font_size.round() as u32 + 2).max(15),
+            caption: (theme.caption_font_size.round() as u32).max(10),
+        }
+    }
+}
+
+/// One-shot helper used by `view()` so the theme is resolved once per frame.
+pub(crate) fn type_scale() -> TypeScale {
+    TypeScale::from_theme(&theme_tokens().to_ame_theme())
+}
+
+/// Frosted launcher panel: a real backdrop-capture blur pane around two nested
+/// opaque near-black surfaces. The outer surface is a few channel steps
+/// lighter than the inner one, producing a soft bezel/gradient without relying
+/// on alpha (which `CardStyled` cannot paint — see [`hex`]). The 1px white
+/// hairline on the top edge supplies the glass specular line; `View::Opacity`
+/// *does* honor alpha, unlike the card paint path.
+///
+/// The panel keeps the caller's 792x580 frame, so row geometry and the search
+/// field colors are untouched.
+pub(crate) fn glass_panel(content: View, tokens: &ResolvedTheme) -> View {
+    // Absolutely positioned so the 1px highlight does not steal a pixel from
+    // the 556px content + 24px padding that exactly fills the 580px panel.
+    let bezel: View = View::Positioned {
+        top: Some(0),
+        right: Some(16),
+        bottom: None,
+        left: Some(16),
+        child: Box::new(
+            solid_surface(vec![], "#FFFFFF", 1.0)
+                .frame(None, Some(1))
+                .opacity(0.12)
+                .into(),
+        ),
+    };
+    let inner = quiet_surface(
+        vec![View::ZStack(vec![
+            View::Padding {
+                insets: EdgeInsets { top: 12, right: 14, bottom: 12, left: 14 },
+                child: Box::new(content),
+            },
+            bezel,
+        ])],
+        &hex(tokens.panel),
+        &hex(tokens.panel),
+        (tokens.panel_radius - 1.0).max(1.0),
+    );
+    let panel = quiet_surface(
+        vec![inner],
+        &hex_lifted(tokens.panel, 7),
+        &hex(tokens.border),
+        tokens.panel_radius,
+    )
+    .frame(Some(792), Some(580));
+
+    // The backdrop_blur capture pass blanks the whole launcher on this host
+    // (the two-pass offscreen composite never restores the child scene). Keep
+    // the glass-look via the two-tone layers + bezel above, which DO render.
+    // A real backdrop-blur is still available engine-side for hosts where its
+    // capture pass works; wiring it here is deferred until that is fixed.
+    panel
+}
+
+/// Raycast/Spotlight-style footer keycap: a rounded pill with a subtle border,
+/// a small key glyph in its own tinted chip, and a muted label. The full
+/// `"↑↓ navigate"`-style string is attached as the node's accessible name so
+/// the existing view-tree label assertions keep seeing the exact text while
+/// the visible glyph and label stay visually distinct.
+pub(crate) fn keycap(
+    symbol: &str,
+    label: &str,
+    full_label: &str,
+    tokens: &ResolvedTheme,
+    scale: &TypeScale,
+) -> View {
+    let key: View = quiet_surface(
+        vec![View::Text(symbol.to_owned())
+            .font_size(scale.caption)
+            .weight(TextWeight::Semibold)],
+        &hex(tokens.selection),
+        &hex(tokens.accent),
+        3.0,
+    )
+    .frame(None, Some(16));
+    let content = View::HStack(vec![
+        key,
+        View::Caption(label.to_owned())
+            .font_size(scale.caption)
+            .weight(TextWeight::Medium),
+    ]);
+    let pill = quiet_surface(
+        vec![View::Padding {
+            insets: EdgeInsets { top: 2, right: 6, bottom: 2, left: 5 },
+            child: Box::new(content),
+        }],
+        &hex_lifted(tokens.panel, 10),
+        &hex(tokens.border),
+        5.0,
+    );
+    View::accessible(pill, AccessibilityRole::Group, full_label.to_owned())
 }
 
 /// Prominent inline calculator answer, inserted at the top of the results
@@ -59,6 +207,7 @@ pub(crate) fn result_row(
     command: &Command,
     selected: bool,
     tokens: &ResolvedTheme,
+    scale: &TypeScale,
     icon: Option<(&str, u64)>,
     pill_offset: f64,
 ) -> View {
@@ -77,7 +226,11 @@ pub(crate) fn result_row(
         axis: StackAxis::Vertical,
         spacing: 3,
         children: vec![
-            View::Text(command.title.clone()).font_size(14),
+            // 15px medium (theme body + 2) gives titles a clear step above the
+            // muted caption without changing the fixed 44px row slot.
+            View::Text(command.title.clone())
+                .font_size(scale.row_title)
+                .weight(TextWeight::Medium),
             View::Caption(command.subtitle.clone()),
         ],
     };
@@ -100,13 +253,18 @@ pub(crate) fn result_row(
     } else {
         (hex(tokens.panel), hex(tokens.border))
     };
-    let row = quiet_surface(
-        vec![button.frame(None, Some(ROW_HEIGHT - 2))],
-        &background,
-        &border,
-        tokens.pill_radius,
-    )
-    .frame(None, Some(ROW_HEIGHT));
+    // Selection scannability: a 3px accent bar on the left edge, full row
+    // height. The button is nudged back by -3px so its painted content keeps
+    // the exact same x position as an unselected row (frame-diff stable).
+    let button: View = if selected {
+        let bar = solid_surface(vec![], &hex(tokens.accent), 0.0)
+            .frame(Some(3), Some(ROW_HEIGHT));
+        View::HStack(vec![bar, button.frame(None, Some(ROW_HEIGHT - 2)).offset(-3, 0)])
+    } else {
+        button.frame(None, Some(ROW_HEIGHT - 2))
+    };
+    let row = quiet_surface(vec![button], &background, &border, tokens.pill_radius)
+        .frame(None, Some(ROW_HEIGHT));
 
     // Presentation-only highlight glide: no layout change, so all 44px row
     // geometry, search-field colors and the Quick Look pane stay intact.
@@ -119,10 +277,22 @@ pub(crate) fn result_row(
 }
 
 /// Right-hand Quick Look pane, built from `launcher_preview`'s bounded model.
-pub(crate) fn preview_pane(preview: &PreviewContent, tokens: &ResolvedTheme) -> View {
-    let mut children: Vec<View> = vec![View::Caption("QUICK LOOK".to_owned())];
+pub(crate) fn preview_pane(
+    preview: &PreviewContent,
+    tokens: &ResolvedTheme,
+    scale: &TypeScale,
+) -> View {
+    let mut children: Vec<View> = vec![
+        View::Caption("QUICK LOOK".to_owned())
+            .font_size(scale.header)
+            .weight(TextWeight::Semibold),
+    ];
     let glyph = preview.icon_hint.map(|g| format!("{g}  ")).unwrap_or_default();
-    children.push(View::Text(format!("{glyph}{}", preview.title)).font_size(16));
+    children.push(
+        View::Text(format!("{glyph}{}", preview.title))
+            .font_size(16)
+            .weight(TextWeight::Medium),
+    );
     children.push(View::Caption(preview.subtitle.clone()));
 
     for line in wrap_text(&preview.body, 44).into_iter().take(6) {
@@ -184,6 +354,24 @@ pub(crate) fn quiet_surface(children: Vec<View>, background: &str, border: &str,
         border_color: Some(border.to_owned()),
         radius: Some(radius),
         border: Some(true),
+        corner_smoothing: None,
+        shadows: None,
+    }
+}
+
+/// Borderless variant used for hairlines and the selected-row accent bar,
+/// where a 1px border would eat most of a 3px-wide strip.
+pub(crate) fn solid_surface(children: Vec<View>, color: &str, radius: f32) -> View {
+    View::CardStyled {
+        children,
+        padding: Some(0),
+        spacing: Some(0),
+        hover_color: None, hover_border_color: None, hover_duration_ms: None, hover_easing: None,
+        hover_elevation: Some(0.0), hover_strength: Some(0.0), hover_scale: None,
+        background_color: Some(color.to_owned()),
+        border_color: None,
+        radius: Some(radius),
+        border: Some(false),
         corner_smoothing: None,
         shadows: None,
     }

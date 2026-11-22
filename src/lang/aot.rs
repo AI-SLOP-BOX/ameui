@@ -419,6 +419,9 @@ pub fn emit_rust_app_skeleton(
     main_rs.push_str(&format!("            min_height: {min_height:.1}_f64,\n"));
     main_rs.push_str("            max_size: None,\n");
     main_rs.push_str("            titlebar_hidden: false,\n");
+    main_rs.push_str("            csd: false,\n");
+    main_rs.push_str("            csd_corner_radius: 14.0,\n");
+    main_rs.push_str("            csd_shadow: true,\n");
     main_rs.push_str("            transparent: false,\n");
     main_rs.push_str("            always_on_top: false,\n");
     main_rs.push_str("            default_cursor: None,\n");

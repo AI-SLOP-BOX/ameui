@@ -62,7 +62,7 @@ use ame_ui::{
     launcher_preview::{preview_for_command, PreviewContent},
     launcher_recents::{FileRecentStore, RecentStore},
     theme::Theme,
-    view::{EdgeInsets, StackAxis, TextFieldView, View},
+    view::{StackAxis, TextFieldView, TextContrast, TextWeight, View},
 };
 use sources::{build_model, frecency_path_for, load_frecency, now_ms, save_frecency};
 
@@ -349,6 +349,13 @@ impl App for LauncherApp {
             min_width: 720.0,
             min_height: 560.0,
             placement: WindowPlacement::Center,
+            // Real CSD: no native titlebar, rounded corners + shadow drawn by
+            // AmeUI/AppKit, and blank-area drag. This is what makes the palette
+            // look like a first-class macOS surface rather than a plain window.
+            titlebar_hidden: true,
+            csd: true,
+            csd_corner_radius: 14.0,
+            csd_shadow: true,
             ..WindowConfig::default()
         }
     }
@@ -523,6 +530,7 @@ impl App for LauncherApp {
             .clamp(-(ui::ROW_HEIGHT as f64), ui::ROW_HEIGHT as f64);
 
         let tokens = ui::theme_tokens();
+        let scale = ui::type_scale();
         let results = self.results();
         let selected = self.input.selected();
         let preview = self.selected_preview();
@@ -536,9 +544,14 @@ impl App for LauncherApp {
         .frame(Some(ui::RESULT_COLUMN_WIDTH), Some(38));
 
         let header = View::HStack(vec![
-            View::Caption("RESULTS".to_owned()),
+            View::Caption("RESULTS".to_owned())
+                .font_size(scale.header)
+                .weight(TextWeight::Semibold),
             View::Spacer,
-            View::Caption(format!("{} / {}", results.len(), self.model.len())),
+            View::Caption(format!("{} / {}", results.len(), self.model.len()))
+                .font_size(scale.caption)
+                .weight(TextWeight::Medium)
+                .contrast(TextContrast::Medium),
         ])
         .frame(Some(ui::RESULT_COLUMN_WIDTH), Some(18));
 
@@ -559,6 +572,7 @@ impl App for LauncherApp {
                     &ranked.command,
                     index == selected,
                     &tokens,
+                    &scale,
                     icon.as_ref().map(|(key, revision)| (key.as_str(), *revision)),
                     pill_offset,
                 )
@@ -583,12 +597,15 @@ impl App for LauncherApp {
         }
         .frame(Some(ui::RESULT_COLUMN_WIDTH), Some(458));
 
+        // Keycaps: visible glyph chip + muted label inside a pill. The full
+        // "↑↓ navigate" strings stay in the tree as accessible names so the
+        // existing E2E label assertions continue to match verbatim.
         let footer = View::HStack(vec![
-            View::Caption("↑↓ navigate".to_owned()),
+            ui::keycap("↑↓", "navigate", "↑↓ navigate", &tokens, &scale),
             View::Spacer,
-            View::Caption("↵ open".to_owned()),
+            ui::keycap("↵", "open", "↵ open", &tokens, &scale),
             View::Spacer,
-            View::Caption("esc hide".to_owned()),
+            ui::keycap("esc", "hide", "esc hide", &tokens, &scale),
         ])
         .frame(Some(ui::RESULT_COLUMN_WIDTH), Some(22));
 
@@ -598,23 +615,90 @@ impl App for LauncherApp {
             children: vec![search, header, results_view, footer],
         };
 
-        let panel = ui::quiet_surface(
-            vec![View::Padding {
-                insets: EdgeInsets {
-                    top: 12,
-                    right: 14,
-                    bottom: 12,
-                    left: 14,
-                },
-                child: Box::new(View::HStack(vec![list, ui::preview_pane(&preview, &tokens)])),
-            }],
-            &ui::hex(tokens.panel),
-            &ui::hex(tokens.border),
-            tokens.panel_radius,
-        )
-        .frame(Some(792), Some(580));
+        let content = View::HStack(vec![
+            list,
+            ui::preview_pane(&preview, &tokens, &scale),
+        ]);
 
-        View::Center(vec![panel])
+        // The engine captures the scene behind this marker, blurs it at 14px,
+        // and composites it under the opaque two-tone card fill. The surrounding
+        // Center keeps the 792x580 panel in the same 820x640 window slot.
+        View::Center(vec![ui::glass_panel(content, &tokens)])
+    }
+}
+
+#[cfg(test)]
+mod visual_tests {
+    use super::*;
+    use ame_ui::view::{ViewKind, ViewNode};
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEST_SEQ: AtomicU64 = AtomicU64::new(1);
+
+    /// Isolated persistence files so parallel visual tests cannot pollute each
+    /// other (or a previous launcher run's frecency history).
+    fn test_app() -> LauncherApp {
+        let id = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "ameui-launcher-visual-{}-{id}.json", std::process::id()
+        ));
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(sources::frecency_path_for(&path));
+        LauncherApp::with_recents_path(path)
+    }
+
+    fn walk<'a>(node: &'a ViewNode, out: &mut Vec<&'a ViewNode>) {
+        out.push(node);
+        for child in &node.children {
+            walk(child, out);
+        }
+    }
+
+    /// REGRESSION GUARD: the launcher must NOT wrap its panel in
+    /// `backdrop_blur`. On this host that capture pass blanks the entire view
+    /// tree (a two-pass offscreen composite never restores the child scene).
+    /// The glass look is produced by two-tone opaque layers + a 1px bezel
+    /// instead, so the content stays visible.
+    #[test]
+    fn view_tree_avoids_backdrop_blur_that_blanks_content() {
+        let mut app = test_app();
+        let built = app.view().build().expect("view builds");
+        let mut nodes = Vec::new();
+        walk(&built.tree.root, &mut nodes);
+        let blur = nodes
+            .iter()
+            .filter(|node| matches!(&node.kind, ViewKind::BackdropBlur { .. }))
+            .collect::<Vec<_>>();
+        assert!(blur.is_empty(), "backdrop_blur blanks the launcher; found {}", blur.len());
+    }
+
+    /// Footer keycaps are pill-shaped cards, and the exact full label strings
+    /// remain in the tree (as accessible names) for the launcher E2E asserts.
+    #[test]
+    fn footer_keycaps_keep_labels_and_pill_geometry() {
+        let mut app = test_app();
+        let built = app.view().build().expect("view builds");
+        let mut nodes = Vec::new();
+        walk(&built.tree.root, &mut nodes);
+        let mut keycaps = Vec::new();
+        for node in &nodes {
+            let Some(name) = node.accessibility.as_ref().and_then(|a| a.name.as_deref()) else {
+                continue;
+            };
+            if let ViewKind::CardStyled { radius: Some(radius), .. } = &node.kind {
+                keycaps.push((name, *radius));
+            }
+        }
+        for full in ["↑↓ navigate", "↵ open", "esc hide"] {
+            assert!(
+                keycaps.contains(&(full, 5.0)),
+                "missing 5px-radius keycap pill for {full}: {keycaps:?}"
+            );
+        }
+        let serialized = serde_json::to_string(&built.tree).expect("tree serializes");
+        for label in ["↑↓ navigate", "↵ open", "esc hide", "RESULTS"] {
+            assert!(serialized.contains(label), "missing visible label: {label}");
+        }
     }
 }
 

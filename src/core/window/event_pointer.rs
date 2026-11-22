@@ -1,3 +1,4 @@
+use super::application::csd_native;
 use super::*;
 
 /// Test-only override for the logical-to-physical scale used by the detach
@@ -328,7 +329,33 @@ impl<A: App> AmeApplication<A> {
                                 window.request_redraw();
                             }
                         }
-                        self.widgets.begin_button_press(*x, *y);
+                        let button_pressed = self.widgets.begin_button_press(*x, *y).is_some();
+                        // CSD drag: only a press that no interactive widget
+                        // consumed may move the native window. Controls always
+                        // swallow the press, so normal interaction is intact.
+                        let widget_hit = interaction_started
+                            || button_pressed
+                            || self.widgets.has_text_focus()
+                            || accordion_toggled
+                            || stepper_clicked.is_some()
+                            || date_picker_handled
+                            || pagination_clicked.is_some()
+                            || self.widgets.select_menu_contains(*x, *y);
+                        let start_drag = self.window_config.as_ref().is_some_and(|config| {
+                            csd_native::should_start_drag(
+                                config.csd && config.titlebar_hidden,
+                                csd_native::spec_from_config(config),
+                                config.width as f32,
+                                config.height as f32,
+                                *x,
+                                *y,
+                                widget_hit,
+                                true,
+                            )
+                        });
+                        if start_drag && let Some(window) = &self.window {
+                            let _ = window.drag_window();
+                        }
                     }
                 }
             }

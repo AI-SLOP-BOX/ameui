@@ -2,6 +2,12 @@ use super::*;
 use crate::app::WindowPlacement;
 use std::collections::HashMap;
 
+// Declared here (rather than in window.rs) so the new native CSD bridge stays
+// inside the files owned by this change. `#[path]` is relative to this file's
+// directory, i.e. src/core/window/csd_native.rs.
+#[path = "csd_native.rs"]
+pub(super) mod csd_native;
+
 /// Computes the physical outer position that centers a `window_w x window_h`
 /// window inside a work area given by `(work_area_x, work_area_y, work_area_w,
 /// work_area_h)`. All values are physical pixels; the work-area origin may be
@@ -441,6 +447,15 @@ impl<A: App> AmeApplication<A> {
                 .create_window(window_attributes(&config).with_visible(false))
                 .map_err(|error| format!("failed to create Ame UI window: {error}"))?,
         );
+        // REQ-529 / CSD: validate the declared spec once at startup and, only
+        // for an app that explicitly opted in, install the native transparent
+        // window + rounded backing layer. Other apps keep their native chrome.
+        let csd_spec = csd_native::validated_spec_or_default(&config);
+        if config.csd && config.titlebar_hidden {
+            if let Err(error) = csd_native::apply_native_csd(&window, csd_spec) {
+                eprintln!("Ame UI could not install native CSD: {error}");
+            }
+        }
         #[cfg(target_os = "ios")]
         {
             use winit::platform::ios::WindowExtIOS;

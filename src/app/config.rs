@@ -35,6 +35,16 @@ mod tests {
         bad.name = "a".repeat(65);
         assert!(bad.validate().is_err());
     }
+
+    #[test]
+    fn window_config_defaults_preserve_legacy_native_chrome() {
+        let config = WindowConfig::default();
+        assert!(!config.csd);
+        assert!(!config.titlebar_hidden);
+        assert_eq!(config.csd_corner_radius, 14.0);
+        assert!(config.csd_shadow);
+        assert!(!config.transparent);
+    }
 }
 
 /// Name and pixel data for a host-registered custom cursor./// Name and pixel data for a host-registered custom cursor. The host has no
@@ -110,6 +120,17 @@ pub struct WindowConfig {
     /// Hide the platform window frame. The application must provide its own
     /// window controls and drag region when this is enabled.
     pub titlebar_hidden: bool,
+    /// Enable client-side decorations (CSD) on platforms that support them
+    /// (currently macOS). Only takes effect together with `titlebar_hidden`;
+    /// when active, AmeUI installs a transparent native window, rounded
+    /// corners, a soft shadow and a drag region. Defaults to `false` so every
+    /// existing app keeps its native window chrome.
+    pub csd: bool,
+    /// Corner radius in logical pixels for a CSD window. Invalid values are
+    /// rejected at startup and replaced with the 14.0 default.
+    pub csd_corner_radius: f32,
+    /// Whether a CSD window requests a soft drop shadow. Defaults to `true`.
+    pub csd_shadow: bool,
     /// Request a transparent native window. Platform compositors may limit
     /// how transparency is presented.
     pub transparent: bool,
@@ -328,6 +349,9 @@ impl Default for WindowConfig {
             min_height: 240.0,
             max_size: None,
             titlebar_hidden: false,
+            csd: false,
+            csd_corner_radius: 14.0,
+            csd_shadow: true,
             transparent: false,
             always_on_top: false,
             default_cursor: None,

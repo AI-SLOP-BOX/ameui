@@ -328,3 +328,5 @@ mod req_launcher_recents;
 mod req_launcher_daily_modules;
 #[path = "measurement/req_launcher_final_modules.rs"]
 mod req_launcher_final_modules;
+#[path = "measurement/req_visual_gate.rs"]
+mod req_visual_gate;

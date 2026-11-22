@@ -379,6 +379,11 @@ impl Parser {
             min_height: f64::from(min_height),
             max_size: None,
             titlebar_hidden: titlebar_hidden.unwrap_or(false),
+            // CSD is opt-in and unavailable from the `.ame` grammar; keep the
+            // native-chrome defaults so parsed apps behave exactly as before.
+            csd: false,
+            csd_corner_radius: 14.0,
+            csd_shadow: true,
             transparent: transparent.unwrap_or(false),
             always_on_top: always_on_top.unwrap_or(false),
             default_cursor,

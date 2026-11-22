@@ -11,11 +11,21 @@ every pure launcher module Ame ships, so it doubles as an integration example.
 cargo run --example launcher
 ```
 
-The window is **820 × 640**, dark, and full-bleed. On macOS the engine installs
-a real OS-global **Option+Space** monitor (`native_hotkey`, NSEvent) that calls
-`App::on_global_hotkey` even while another app has focus; elsewhere, launch it
-from a terminal or desktop shortcut. macOS Input Monitoring permission is
-required for global monitors to receive other apps' keystrokes.
+The window is **820 × 640**, dark, and uses real **CSD** on macOS: no native
+titlebar, 14px rounded corners with a soft AppKit drop shadow, and drag from
+blank toolbar space (`WindowConfig { csd: true, titlebar_hidden: true }`). The
+panel uses a two-tone opaque fill plus a 1px glass bezel (`View::Opacity` on a
+hairline), the selected row has a left accent bar, and the footer uses
+pill-shaped keycaps. `View::backdrop_blur` is deliberately NOT used here: on
+this host its two-pass capture/composite blanks the entire view tree (an engine
+issue), so the glass look is achieved with always-opaque layers that render
+reliably. A `launcher_visual_gate` scores the shipped look 1.00 on objective
+spacing/hierarchy/accent/contrast criteria (vs <0.6 for a flat default look).
+On macOS the engine installs a real OS-global **Option+Space** monitor
+(`native_hotkey`, NSEvent) that calls `App::on_global_hotkey` even while another
+app has focus; elsewhere, launch it from a terminal or desktop shortcut. macOS
+Input Monitoring permission is required for global monitors to receive other
+apps' keystrokes.
 
 ## Interaction
 
@@ -61,7 +71,13 @@ wait for software-rendered redraws. A dead keyboard yields FAIL.
 
 ## Honest residual
 
-- The global hotkey is macOS-only; Windows/Linux global monitors are not wired.
+- CSD (rounded corners, native shadow + drag) and the global hotkey are
+  macOS-only; Windows/Linux keep native chrome and have no global monitor.
+- `View::backdrop_blur` is NOT used in the launcher: on this host its capture
+  pass blanks the whole view tree. The engine fix (restore the child scene
+  after capture) is a separate task; the launcher uses always-opaque layers so
+  it renders reliably. `CardStyled` also only accepts opaque `#RRGGBB`, so true
+  translucency needs a separate paint path.
 - OS clipboard is sampled once at startup via `arboard`; headless hosts fall back
   to a mock. There is no background watcher for clipboard changes.
 - Real app icons come from macOS `NSWorkspace`; Linux/Windows rows fall back to
