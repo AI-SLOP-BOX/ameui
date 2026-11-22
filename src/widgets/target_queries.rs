@@ -217,6 +217,17 @@ impl WidgetRenderer {
         ])
     }
 
+    /// Effective painted corner radius of a card from the most recent frame.
+    /// Exposed for the REQ-440 concentric-radius pin; `None` when the id is not
+    /// a card that was painted in that frame.
+    #[doc(hidden)]
+    pub fn painted_card_radius(&self, id: ViewId) -> Option<f32> {
+        self.card_bounds
+            .iter()
+            .find(|bounds| bounds.id == id)
+            .map(|bounds| bounds.radius)
+    }
+
     /// Returns a button's logical-pixel rectangle from the most recent layout.
     pub fn button_bounds(&self, id: ViewId) -> Option<[f32; 4]> {
         self.button_bounds

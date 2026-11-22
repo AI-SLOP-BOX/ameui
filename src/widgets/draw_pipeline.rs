@@ -278,6 +278,7 @@ impl WidgetRenderer {
             self.hover_action_bounds.clear();
             self.cursor_bounds.clear();
             self.card_bounds.clear();
+            self.concentric_parents.clear();
             self.button_hit_index.invalidate();
             self.text_field_hit_index.invalidate();
             self.scroll_hit_index.invalidate();

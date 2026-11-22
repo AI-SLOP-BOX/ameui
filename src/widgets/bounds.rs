@@ -28,7 +28,11 @@ pub(crate) struct ButtonBounds {
 
 #[derive(Clone)]
 pub(crate) struct CardBounds {
+    pub(crate) id: ViewId,
     pub(crate) identity: crate::view::NodePath,
+    /// Effective painted corner radius (before the 1px border inset), used by
+    /// the REQ-440 concentric-radius query.
+    pub(crate) radius: f32,
     pub(crate) hover_duration_ms: u32,
     pub(crate) hover_easing: crate::view::Easing,
     pub(crate) x: f32,

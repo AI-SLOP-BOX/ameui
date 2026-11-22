@@ -345,6 +345,9 @@ pub struct WidgetRenderer {
     parley_layout_cx: parley::LayoutContext<[u8; 4]>,
     button_bounds: Vec<ButtonBounds>,
     card_bounds: Vec<CardBounds>,
+    /// REQ-440: stack of `(effective radius, padding)` for ancestor cards that
+    /// declared an explicit radius; used to derive concentric child radii.
+    concentric_parents: Vec<(f32, f32)>,
     button_hit_index: ButtonHitIndex,
     text_field_hit_index: RectHitIndex,
     scroll_hit_index: RectHitIndex,

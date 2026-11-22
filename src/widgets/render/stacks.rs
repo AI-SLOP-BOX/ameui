@@ -254,9 +254,42 @@ impl WidgetRenderer {
                         _ => {}
                     }
                 }
+                // REQ-440: set only by a card that declared an explicit radius;
+                // carried past the paint block so children can be pushed/popped
+                // around their paint loops.
+                let mut concentric_context: Option<(f32, f32)> = None;
                 if matches!(&node.kind, ViewKind::Card | ViewKind::CardStyled { .. }) {
+                    let declared_radius: Option<f32> = match &node.kind {
+                        ViewKind::CardStyled { radius, .. } => *radius,
+                        _ => None,
+                    };
+                    let mut effective_radius: f32 =
+                        declared_radius.unwrap_or(theme.panel_radius as f32);
+                    // A nested card whose ancestor declared an explicit radius
+                    // shrinks its corners by that ancestor's padding so the two
+                    // stay concentric. Gate on the *parent* context being present
+                    // (we only push for explicit-radius cards) so default-themed
+                    // nested cards keep their original radius.
+                    if let Some(&(parent_radius, parent_padding)) = self.concentric_parents.last() {
+                        effective_radius = super::concentric::concentric_child_radius(
+                            parent_radius,
+                            parent_padding,
+                        );
+                    }
+                    if declared_radius.is_some() {
+                        let this_card_padding: f32 = match &node.kind {
+                            ViewKind::CardStyled {
+                                padding: Some(padding),
+                                ..
+                            } => *padding as f32,
+                            _ => theme.panel_padding_x as f32,
+                        };
+                        concentric_context = Some((effective_radius, this_card_padding));
+                    }
                     self.card_bounds.push(CardBounds {
+                        id: node.id,
                         identity: node.identity.clone(),
+                        radius: effective_radius,
                         hover_duration_ms: match &node.kind {
                             ViewKind::CardStyled {
                                 hover_duration_ms, ..
@@ -294,7 +327,6 @@ impl WidgetRenderer {
                             hover_strength,
                             background_color,
                             border_color,
-                            radius,
                             border,
                             ..
                         } => (
@@ -304,7 +336,7 @@ impl WidgetRenderer {
                             card_hover_color(background_color.as_deref()).unwrap_or(theme.surface),
                             card_hover_color(border_color.as_deref())
                                 .unwrap_or(theme.surface_border),
-                            radius.unwrap_or(theme.panel_radius as f32) as f64,
+                            effective_radius as f64,
                             border.unwrap_or(true),
                             hover_elevation.unwrap_or(3.0).clamp(0.0, 64.0),
                         ),
@@ -314,7 +346,7 @@ impl WidgetRenderer {
                             1.0,
                             theme.surface,
                             theme.surface_border,
-                            theme.panel_radius,
+                            effective_radius as f64,
                             true,
                             3.0,
                         ),
@@ -448,6 +480,12 @@ impl WidgetRenderer {
                     }),
                     _ => None,
                 };
+                // REQ-440: publish this card's concentric geometry to nested
+                // cards for the duration of their paint, then unwind it. The
+                // context is present only for explicit-radius cards.
+                if let Some(context) = concentric_context {
+                    self.concentric_parents.push(context);
+                }
                 if let Some(clip) = forced_clip {
                     let clip_rect = Rect::new(
                         f64::from(clip.x),
@@ -476,6 +514,9 @@ impl WidgetRenderer {
                     })();
                     self.active_clips.pop();
                     scene.pop_layer();
+                    if concentric_context.is_some() {
+                        self.concentric_parents.pop();
+                    }
                     result?;
                 } else {
                     for child in &node.children {
@@ -491,6 +532,9 @@ impl WidgetRenderer {
                             y,
                             canvas,
                         )?;
+                    }
+                    if concentric_context.is_some() {
+                        self.concentric_parents.pop();
                     }
                 }
                 if matches!(node.kind, ViewKind::DragSource { .. })

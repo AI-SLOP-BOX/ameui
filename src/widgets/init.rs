@@ -15,6 +15,7 @@ impl Default for WidgetRenderer {
             parley_layout_cx: parley::LayoutContext::new(),
             button_bounds: Vec::new(),
             card_bounds: Vec::new(),
+            concentric_parents: Vec::new(),
             button_hit_index: ButtonHitIndex::default(),
             text_field_hit_index: RectHitIndex::default(),
             scroll_hit_index: RectHitIndex::default(),

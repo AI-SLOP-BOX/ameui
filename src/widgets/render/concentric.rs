@@ -1,13 +1,11 @@
 // Pure-math helper for REQ-440 concentric corner radii.
 //
-// This is the math slice only: given a parent container's corner radius and
-// its inner padding, compute the radius a child should use so its corners stay
-// concentric with the parent's (the equivalent of SwiftUI's
-// `ContainerRelativeShape` / `.concentricRadius`). Wiring these values from a
-// real view tree into layout/paint is still pending. Until a production
-// consumer lands, the helper is exercised only by the unit tests in this
-// module, so silence `dead_code` for non-test builds.
-#![allow(dead_code)] // layout wiring pending; only tests consume this today
+// Given a parent container's corner radius and its inner padding, compute the
+// radius a child should use so its corners stay concentric with the parent's
+// (the equivalent of SwiftUI's `ContainerRelativeShape` /
+// `.concentricRadius`). The paint path in `render/stacks.rs` feeds the parent's
+// effective radius and padding here whenever a card declares an explicit
+// radius, so nested cards are painted with the derived radius.
 
 /// Radius a child corner should use to stay concentric with its parent.
 ///
