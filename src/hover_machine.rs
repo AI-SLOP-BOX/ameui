@@ -38,10 +38,28 @@ impl HoverMachine {
     /// target, restart the timer, or drop to `Idle` on leave. Returns true
     /// when the state changed.
     pub(crate) fn step(&mut self, target: Option<NodePath>, now: Instant) -> bool {
+        self.step_with_delay(target, now, TOOLTIP_DELAY)
+    }
+
+    /// Advance with an explicit tooltip delay (REQ-446 shared warmup).
+    ///
+    /// The machine stores only `since` and derives its deadline as
+    /// `since + TOOLTIP_DELAY`, so a warm (zero-delay) hover is expressed by
+    /// back-dating `since` by the skipped portion of the delay. `delay` is
+    /// clamped to `[0, TOOLTIP_DELAY]`; a zero delay makes the deadline `now`
+    /// and the next `activate_if_due(now)` promotes immediately.
+    pub(crate) fn step_with_delay(
+        &mut self,
+        target: Option<NodePath>,
+        now: Instant,
+        delay: Duration,
+    ) -> bool {
+        let skipped = TOOLTIP_DELAY.saturating_sub(delay.min(TOOLTIP_DELAY));
+        let since = now.checked_sub(skipped).unwrap_or(now);
         let previous = std::mem::replace(self, HoverMachine::Idle);
         match (previous, target) {
             (HoverMachine::Idle, Some(target)) => {
-                *self = HoverMachine::Hovering { target, since: now };
+                *self = HoverMachine::Hovering { target, since };
                 true
             }
             (HoverMachine::Idle, None) => false,
@@ -54,7 +72,7 @@ impl HoverMachine {
                     // New target: restart the timer, drop any shown tooltip.
                     *self = HoverMachine::Hovering {
                         target: next,
-                        since: now,
+                        since,
                     };
                     true
                 }
@@ -71,7 +89,7 @@ impl HoverMachine {
                     // Moving to a different tooltip target: re-time.
                     *self = HoverMachine::Hovering {
                         target: next,
-                        since: now,
+                        since,
                     };
                     true
                 }
@@ -191,6 +209,35 @@ mod tests {
         assert!(m.step(None, t0 + TOOLTIP_DELAY));
         assert_eq!(m.shown_target(), None);
         assert_eq!(m.is_idle(), true);
+    }
+
+    #[test]
+    fn zero_delay_hover_is_due_on_the_same_instant() {
+        let a = NodePath::default();
+        let b = NodePath::default().child_slot(3);
+        let t0 = Instant::now();
+        let mut m = HoverMachine::default();
+        assert!(m.step(Some(a), t0));
+        assert_eq!(
+            m.activate_if_due(t0 + TOOLTIP_DELAY),
+            Some(NodePath::default())
+        );
+        // Warm adjacent hover: the deadline is the new pointer-move instant.
+        assert!(m.step_with_delay(Some(b.clone()), t0 + TOOLTIP_DELAY, Duration::ZERO));
+        assert_eq!(m.tooltip_deadline(), Some(t0 + TOOLTIP_DELAY));
+        assert_eq!(m.activate_if_due(t0 + TOOLTIP_DELAY), Some(b.clone()));
+        assert_eq!(m.shown_target(), Some(&b));
+    }
+
+    #[test]
+    fn partial_delay_shortens_the_deadline() {
+        let a = NodePath::default().child_slot(5);
+        let t0 = Instant::now();
+        let mut m = HoverMachine::default();
+        assert!(m.step_with_delay(Some(a.clone()), t0, Duration::from_millis(100)));
+        assert_eq!(m.tooltip_deadline(), Some(t0 + Duration::from_millis(100)));
+        assert_eq!(m.activate_if_due(t0 + Duration::from_millis(99)), None);
+        assert_eq!(m.activate_if_due(t0 + Duration::from_millis(100)), Some(a));
     }
 
     #[test]

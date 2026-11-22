@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Duration;
 
 impl WidgetRenderer {
     pub fn hover_exit_deadline(&self) -> Option<Instant> {
@@ -71,6 +72,7 @@ impl WidgetRenderer {
         self.hovered_card = None;
         self.hovered_rating_values.clear();
         self.machines.hover.clear();
+        self.tooltip_warmup = None;
         self.pointer_position = None;
     }
 
@@ -232,10 +234,37 @@ impl WidgetRenderer {
                 .filter(|bounds| bounds.tooltip.is_some())
                 .map(|bounds| bounds.identity.clone())
         });
+        // REQ-446: a new hover on an adjacent control inside the shared warmup
+        // window is due immediately. Any other hover pays the normal delay and
+        // ends the stale warmup so it cannot leak across groups.
+        let warm = tooltip_target.as_ref().and_then(|identity| {
+            let rect = self
+                .button_bounds
+                .iter()
+                .find(|bounds| &bounds.identity == identity)
+                .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])?;
+            self.tooltip_warmup
+                .as_ref()
+                .filter(|warm| warm.is_active(now) && warm.is_adjacent(identity, rect))
+                .map(|_| ())
+        });
+        let delay = if warm.is_some() {
+            Duration::ZERO
+        } else {
+            crate::hover_machine::TOOLTIP_DELAY
+        };
         changed |= self
             .machines
             .hover
-            .step(tooltip_target, self.animation_now());
+            .step_with_delay(tooltip_target.clone(), now, delay);
+        if tooltip_target.is_some() && warm.is_none() {
+            self.tooltip_warmup = None;
+        }
+        // A warm hover's deadline is `now`; promote it on this same pointer
+        // move so the tooltip is visible in the frame the pointer arrives.
+        if self.machines.hover.tooltip_deadline() == Some(now) {
+            changed |= self.activate_tooltip_if_due(now);
+        }
         let next_hovered = hovered_indices
             .iter()
             .filter_map(|index| self.button_bounds.get(*index))

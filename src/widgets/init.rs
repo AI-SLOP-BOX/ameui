@@ -55,6 +55,8 @@ impl Default for WidgetRenderer {
             rating_drag_value: None,
             slider_fine_scrub: false,
             machines: crate::interaction_fsm::InteractionMachines::default(),
+            tooltip_warmup: None,
+            painted_tooltip_rect_value: None,
             overlay_dismiss_bounds: Vec::new(),
             pending_overlay_dismiss: None,
             modal_focus_returns: Vec::new(),

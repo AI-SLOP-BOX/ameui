@@ -385,15 +385,21 @@ impl WidgetRenderer {
                     );
                     let max_bubble_height = (viewport.height as f32 - 8.0).max(1.0);
                     let bubble_height = (wrapped_text_height + 14.0).min(max_bubble_height);
-                    let max_x = (viewport.width as f32 - bubble_width - 4.0).max(4.0);
-                    let bubble_x = (x + (bounds.size.width - bubble_width) * 0.5).clamp(4.0, max_x);
-                    let preferred_y = if y >= bubble_height + 8.0 {
-                        y - bubble_height - 8.0
-                    } else {
-                        y + bounds.size.height + 8.0
-                    };
-                    let max_y = (viewport.height as f32 - bubble_height - 4.0).max(4.0);
-                    let bubble_y = preferred_y.clamp(4.0, max_y);
+                    // REQ-446: resolve placement from the control and viewport,
+                    // flipping above / shifting inside when the bubble would
+                    // overflow an edge, and retain the rect for headless pins.
+                    let rect = crate::widgets::tooltip::resolve_tooltip_rect(
+                        [x, y, bounds.size.width, bounds.size.height],
+                        bubble_width,
+                        bubble_height,
+                        viewport.width as f32,
+                        viewport.height as f32,
+                    );
+                    self.painted_tooltip_rect_value = Some(rect);
+                    let bubble_x = rect[0];
+                    let bubble_y = rect[1];
+                    let bubble_width = rect[2] - rect[0];
+                    let bubble_height = rect[3] - rect[1];
                     let bubble = RoundedRect::new(
                         f64::from(bubble_x),
                         f64::from(bubble_y),

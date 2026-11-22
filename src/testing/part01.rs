@@ -64,6 +64,27 @@ impl<A: App> UiTestHarness<A> {
         &self.renderer
     }
 
+    /// Resolved `[left, top, right, bottom]` rect of the visible tooltip,
+    /// after viewport edge flip/shift (REQ-446).
+    pub fn painted_tooltip_rect(&self) -> Option<[f32; 4]> {
+        self.renderer.painted_tooltip_rect()
+    }
+
+    /// View id of the control whose tooltip is currently visible.
+    pub fn tooltip_shown_target(&self) -> Option<ViewId> {
+        self.renderer.tooltip_shown_target()
+    }
+
+    /// Whether the shared tooltip warmup window is still open.
+    pub fn tooltip_warmup_active(&self) -> bool {
+        self.renderer.tooltip_warmup_active()
+    }
+
+    /// Pending tooltip deadline, when a hover is timing one.
+    pub fn tooltip_deadline(&self) -> Option<Instant> {
+        self.renderer.tooltip_deadline()
+    }
+
     /// Cached-measurement count for tests that need to pin prewarm behavior.
     #[doc(hidden)]
     pub fn renderer_snapshot_text_measurement_count(&self) -> usize {

@@ -322,6 +322,9 @@ pub(crate) mod stagger;
 pub(crate) mod tab_indicator;
 #[path = "widgets/toast_overlay.rs"]
 pub(crate) mod toast_overlay;
+// REQ-446: renderer-wide tooltip warmup plus viewport edge-flip placement.
+#[path = "widgets/tooltip.rs"]
+pub(crate) mod tooltip;
 #[path = "widgets/zoom_lod.rs"]
 pub(crate) mod zoom_lod;
 pub(crate) use inspector_helpers::*;
@@ -390,6 +393,10 @@ pub struct WidgetRenderer {
     /// Shift-held slider scrub uses 0.1x sensitivity (REQ-400).
     slider_fine_scrub: bool,
     machines: crate::interaction_fsm::InteractionMachines,
+    /// REQ-446: shared warmup captured when the last tooltip became visible.
+    tooltip_warmup: Option<tooltip::TooltipWarmup>,
+    /// REQ-446: resolved `[left, top, right, bottom]` of the painted tooltip.
+    painted_tooltip_rect_value: Option<[f32; 4]>,
     overlay_dismiss_bounds: Vec<OverlayDismissBounds>,
     gesture_surface_bounds: Vec<GestureSurfaceBounds>,
     backdrop_blur_bounds: Vec<BackdropBlurBounds>,

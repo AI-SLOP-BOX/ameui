@@ -1,0 +1,129 @@
+//! REQ-446: shared tooltip warmup and viewport-aware placement.
+//!
+//! The hover machine owns the per-target delay timer; this module owns the
+//! renderer-wide state that decides *which* delay a new hover gets. Once a
+//! tooltip has been shown for one control, its sibling controls (same parent
+//! identity, or simply nearby bounds) are "warm" for [`TOOLTIP_WARMUP`]: a
+//! hover that starts on one of them during that window is due immediately
+//! instead of paying the historical 500 ms again.
+//!
+//! Placement is resolved from the hovered control's bounds and the last
+//! painted viewport. The bubble is flipped above the control when there is no
+//! room below, and shifted left/up whenever its right/bottom edge would leave
+//! the viewport. The resolved rect is stored for headless pin tests.
+
+use std::time::{Duration, Instant};
+
+/// Length of the shared warmup window after a tooltip becomes visible.
+pub(crate) const TOOLTIP_WARMUP: Duration = Duration::from_millis(500);
+/// Gap (logical px) within which two controls count as adjacent when they do
+/// not share a parent identity.
+pub(crate) const TOOLTIP_ADJACENT_GAP: f32 = 64.0;
+/// Margin kept between a tooltip bubble and the viewport edge.
+const TOOLTIP_VIEWPORT_MARGIN: f32 = 4.0;
+/// Gap between the hovered control and its tooltip bubble.
+const TOOLTIP_CONTROL_GAP: f32 = 8.0;
+
+/// Renderer-wide warmup record, captured when a tooltip turns visible.
+#[derive(Debug, Clone)]
+pub(crate) struct TooltipWarmup {
+    /// Instant the tooltip became visible (renderer animation clock).
+    pub(crate) shown_at: Instant,
+    /// Identity of the control whose tooltip was shown.
+    pub(crate) identity: crate::view::NodePath,
+    /// `[x, y, width, height]` of that control at the time it was shown.
+    pub(crate) rect: [f32; 4],
+}
+
+impl TooltipWarmup {
+    /// Whether the warmup window is still open at `now`.
+    pub(crate) fn is_active(&self, now: Instant) -> bool {
+        now.saturating_duration_since(self.shown_at) <= TOOLTIP_WARMUP
+    }
+
+    /// Whether `identity`/`rect` is part of the warmed control group.
+    pub(crate) fn is_adjacent(&self, identity: &crate::view::NodePath, rect: [f32; 4]) -> bool {
+        if same_parent(&self.identity, identity) {
+            return true;
+        }
+        gap_between(self.rect, rect) <= TOOLTIP_ADJACENT_GAP
+    }
+}
+
+/// Sibling controls share every identity segment but their own last one.
+fn same_parent(a: &crate::view::NodePath, b: &crate::view::NodePath) -> bool {
+    a.segments.len() > 1
+        && b.segments.len() > 1
+        && a.segments[..a.segments.len() - 1] == b.segments[..b.segments.len() - 1]
+}
+
+/// Shortest axis-aligned gap between two `[x, y, width, height]` rectangles.
+fn gap_between(a: [f32; 4], b: [f32; 4]) -> f32 {
+    let dx = (b[0] - (a[0] + a[2])).max(a[0] - (b[0] + b[2])).max(0.0);
+    let dy = (b[1] - (a[1] + a[3])).max(a[1] - (b[1] + b[3])).max(0.0);
+    dx.hypot(dy)
+}
+
+/// Resolve a tooltip bubble's rect from the hovered control and viewport.
+///
+/// Returns `[left, top, right, bottom]` in logical pixels (the same corner
+/// order as `kurbo::Rect`). The bubble is placed above the control when that
+/// fits, otherwise below; both axes are then clamped so the whole bubble stays
+/// inside the viewport, including when the control is at the right edge.
+pub(crate) fn resolve_tooltip_rect(
+    control: [f32; 4],
+    bubble_width: f32,
+    bubble_height: f32,
+    viewport_width: f32,
+    viewport_height: f32,
+) -> [f32; 4] {
+    let usable_width = (viewport_width - 2.0 * TOOLTIP_VIEWPORT_MARGIN).max(1.0);
+    let usable_height = (viewport_height - 2.0 * TOOLTIP_VIEWPORT_MARGIN).max(1.0);
+    let width = bubble_width.clamp(1.0, usable_width);
+    let height = bubble_height.clamp(1.0, usable_height);
+    let max_left = (viewport_width - width - TOOLTIP_VIEWPORT_MARGIN).max(TOOLTIP_VIEWPORT_MARGIN);
+    let max_top = (viewport_height - height - TOOLTIP_VIEWPORT_MARGIN).max(TOOLTIP_VIEWPORT_MARGIN);
+
+    // Prefer horizontal centering over the control, then shift it back in.
+    let preferred_left = control[0] + (control[2] - width) * 0.5;
+    let left = preferred_left.clamp(TOOLTIP_VIEWPORT_MARGIN, max_left);
+
+    // Flip to the side that has room; clamp as a last resort for tiny
+    // viewports where neither side fits whole.
+    let above = control[1] - height - TOOLTIP_CONTROL_GAP;
+    let below = control[1] + control[3] + TOOLTIP_CONTROL_GAP;
+    let preferred_top = if above >= TOOLTIP_VIEWPORT_MARGIN {
+        above
+    } else if below + height <= viewport_height - TOOLTIP_VIEWPORT_MARGIN {
+        below
+    } else {
+        above
+    };
+    let top = preferred_top.clamp(TOOLTIP_VIEWPORT_MARGIN, max_top);
+
+    [left, top, left + width, top + height]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn right_edge_bubble_is_shifted_inside_viewport() {
+        let rect = resolve_tooltip_rect([440.0, 10.0, 40.0, 20.0], 160.0, 40.0, 480.0, 120.0);
+        assert_eq!(rect[2], 476.0, "right edge keeps the 4px margin");
+        assert!(rect[0] >= 4.0 && rect[1] >= 4.0 && rect[3] <= 116.0);
+    }
+
+    #[test]
+    fn bubble_flips_below_when_above_does_not_fit() {
+        let rect = resolve_tooltip_rect([40.0, 2.0, 40.0, 20.0], 120.0, 40.0, 480.0, 120.0);
+        assert_eq!(rect[1], 30.0, "2 + 20 + 8 gap");
+    }
+
+    #[test]
+    fn bubble_is_clamped_when_wider_than_viewport() {
+        let rect = resolve_tooltip_rect([20.0, 20.0, 40.0, 20.0], 1000.0, 1000.0, 200.0, 60.0);
+        assert_eq!(rect, [4.0, 4.0, 196.0, 56.0]);
+    }
+}

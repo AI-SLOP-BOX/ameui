@@ -54,7 +54,58 @@ impl WidgetRenderer {
     }
 
     pub(crate) fn activate_tooltip_if_due(&mut self, now: Instant) -> bool {
-        self.machines.hover.activate_if_due(now).is_some()
+        let shown = self.machines.hover.activate_if_due(now);
+        let is_shown = shown.is_some();
+        if let Some(target) = shown {
+            self.record_tooltip_warmup(&target, now);
+            // The scene cache would otherwise replay a frame without the
+            // tooltip that just became due (no pointer move on this tick).
+            self.invalidate_paint_cache();
+        }
+        is_shown
+    }
+
+    /// REQ-446: remember which control opened the shared warmup window and
+    /// where it sat, so adjacent siblings can skip the tooltip delay.
+    fn record_tooltip_warmup(&mut self, target: &crate::view::NodePath, now: Instant) {
+        let rect = self
+            .button_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == target)
+            .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height]);
+        if let Some(rect) = rect {
+            self.tooltip_warmup = Some(crate::widgets::tooltip::TooltipWarmup {
+                shown_at: now,
+                identity: target.clone(),
+                rect,
+            });
+        }
+    }
+
+    /// Resolved tooltip bubble rect `[left, top, right, bottom]` for the
+    /// currently visible tooltip, in logical viewport pixels.
+    pub fn painted_tooltip_rect(&self) -> Option<[f32; 4]> {
+        self.machines
+            .hover
+            .shown_target()
+            .and(self.painted_tooltip_rect_value.as_ref())
+            .copied()
+    }
+
+    /// View id of the control whose tooltip is currently visible.
+    pub fn tooltip_shown_target(&self) -> Option<ViewId> {
+        let identity = self.machines.hover.shown_target()?;
+        self.button_bounds
+            .iter()
+            .find(|bounds| &bounds.identity == identity)
+            .map(|bounds| bounds.id)
+    }
+
+    /// Whether a tooltip was shown recently enough to warm adjacent controls.
+    pub fn tooltip_warmup_active(&self) -> bool {
+        self.tooltip_warmup
+            .as_ref()
+            .is_some_and(|warm| warm.is_active(self.animation_now()))
     }
 
     /// Begins a pointer press and returns its button target, if any.
@@ -234,6 +285,7 @@ impl WidgetRenderer {
         changed |= !self.hovered_rating_values.is_empty();
         self.hovered_rating_values.clear();
         changed |= self.machines.hover.clear();
+        self.tooltip_warmup = None;
         self.button_hit_index.ensure(&self.button_bounds);
         for identity in std::mem::take(&mut self.hovered_button_identities) {
             if let Some(index) = self.button_hit_index.by_identity.get(&identity)
