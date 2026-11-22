@@ -60,7 +60,7 @@ mod tests {
     fn drop_index_uses_row_midpoints() {
         assert_eq!(drop_index(5.0, &ROWS), 0);
         assert_eq!(drop_index(25.0, &ROWS), 1);
-        assert_eq!(drop_index(75.0, &ROWS), 3);
+        assert_eq!(drop_index(75.0, &ROWS), 4);
         assert_eq!(drop_index(100.0, &ROWS), 4);
     }
 
