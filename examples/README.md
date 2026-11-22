@@ -1,9 +1,12 @@
 # Ame UI examples
 
 Every runnable example in this directory is catalogued here, organized by
-headline. `.ame` examples pass `scripts/check_examples.sh` (`amec check` +
-`amec measure` at the default and 400×240 viewports); `.rs` examples are
-exercised by `cargo test --examples`.
+headline. Runnable `.ame` examples pass `scripts/check_examples.sh` (`amec
+check` + `amec measure` at the default and 400×240 viewports); `.rs` examples
+are exercised by `cargo test --examples`. A few `.ame` files are declaration
+fragments meant only for `import` (for example `layout.ame`, `motion.ame`,
+`breakpoints.ame`, `components.ame`, `fonts.ame`); they intentionally have no
+`app` block and are skipped by the standalone checker.
 
 ## Benchmarks
 
