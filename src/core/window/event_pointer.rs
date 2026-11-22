@@ -479,6 +479,11 @@ impl<A: App> AmeApplication<A> {
                 } else if let Some((id, value)) = self.widgets.insert_text(text) {
                     self.notify_text_change(id, value);
                 }
+                // No widget consumed the text (e.g. a launcher with no focused
+                // TextField). `window_event` has already delivered the event
+                // to `App::on_event`; do NOT deliver it a second time here.
+                // It requests a redraw for keyboard events so the host's view
+                // change becomes visible even with no focused widget.
             }
             AmeEvent::ImeCommit(text) => {
                 if self.dispatch_canvas_ime(event) {
@@ -513,6 +518,8 @@ impl<A: App> AmeApplication<A> {
                         window.request_redraw();
                     }
                 }
+                // See `TextInput`: the host already received this event in
+                // `window_event`, which also schedules the redraw.
             }
             AmeEvent::ImePreedit { text, cursor_range } => {
                 if self.dispatch_canvas_ime(event) {

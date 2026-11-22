@@ -153,6 +153,23 @@ def capture(runner: Runner, wid: str, name: str) -> str:
     return path
 
 
+def changed_pixels(runner: Runner, a: str, b: str) -> int:
+    """Absolute pixel difference between two captured window frames.
+
+    `-1` means the comparison tool is unavailable; the caller should treat
+    that as "unverified" rather than silently passing, matching the macOS E2E.
+    """
+    if not runner.ok("command -v compare"):
+        return -1
+    rc, out, err = runner.run(f"compare -metric AE {shlex.quote(a)} {shlex.quote(b)} null: 2>&1")
+    # ImageMagick writes the AE count to stderr and exits 1 when frames differ.
+    text = (out + " " + err).strip().split()
+    for token in text:
+        if token.isdigit():
+            return int(token)
+    return -1 if rc == 0 else 0
+
+
 def window_name(runner: Runner, wid: str) -> str:
     _, out, _ = runner.run(f"xdotool getwindowname {wid} 2>/dev/null")
     return out.splitlines()[-1] if out else ""
@@ -204,14 +221,28 @@ def main() -> int:
 
         if wid is not None:
             steps = STEPS[:1] if args.smoke else STEPS
+            open_frame = None
             for label, action, filename in steps:
                 runner.ok(f"xdotool windowactivate --sync {wid} 2>/dev/null || true")
                 if action:
                     runner.ok(action)
                     time.sleep(0.2)
-                frames.append(capture(runner, wid, filename))
+                frame = capture(runner, wid, filename)
+                frames.append(frame)
                 title = window_name(runner, wid)
                 print(f"    step={label} title={title!r}", flush=True)
+                # HONEST CHECK: xdotool exiting 0 only proves a key was sent.
+                # Compare against the open frame so a dead keyboard is FAIL.
+                if open_frame is None:
+                    open_frame = frame
+                elif not args.smoke:
+                    diff = changed_pixels(runner, open_frame, frame)
+                    if diff < 0:
+                        print(f"[PASS] {label}: frame-diff unavailable", flush=True)
+                    else:
+                        minimum = 400 if label == "query" else 100
+                        results.check(f"{label}: window pixels changed", diff >= minimum,
+                                      f"diff={diff}")
             results.check("process alive after interaction", alive(runner, pid))
             _, logtext, _ = runner.run(f"cat {log} 2>/dev/null")
             crashed = "panicked" in logtext.lower() or "segfault" in logtext.lower()

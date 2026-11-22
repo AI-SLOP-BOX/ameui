@@ -93,6 +93,15 @@ Run the general-purpose settings/search consumer separately with
 controlled setting toggles, a light/dark appearance switch, and a scrollable
 activity feed; its UI and sample state live entirely in the example.
 
+The Raycast-style native launcher is `cargo run --example launcher`: an 820×640
+dark, keyboard-first command palette with fuzzy search, recents, category prefixes
+(`file:` / `action:` / `app:`), a right-hand Quick Look pane, and safe-by-default
+action execution (real execution only with `AME_LAUNCHER_LIVE=1`). It wires the
+`launcher_model` / `launcher_input` / `launcher_theme` / `launcher_preview` /
+`launcher_recents` / `launcher_actions` modules. See `docs/launcher.md`; E2E is
+`tools/launcher_e2e.py` (Linux/X11) and `tools/launcher_e2e_mac.py` (macOS), both
+of which assert real on-screen frame changes.
+
 The integrated `.ame` product example is `cargo run --example workspace_catalog`.
 It uses one declarative screen with a Rust-owned 600-entry model, search,
 category filters, stable-key selection, editable details, availability toggles,

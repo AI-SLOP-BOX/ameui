@@ -379,6 +379,11 @@ impl<A: App> AmeApplication<A> {
         self.widgets.set_accessibility_enabled(false);
         self.accessibility_window_title = config.title.clone();
         window.set_visible(true);
+        // A freshly mapped winit window is not guaranteed to be the OS key
+        // window (notably on macOS). Without this, keyboard events never
+        // reach the app until the user clicks, which breaks focus-free
+        // launchers and any app that relies on global keys at startup.
+        window.focus_window();
         window.set_fullscreen(None);
         window.set_maximized(false);
         let _ = window.request_inner_size(LogicalSize::new(config.width, config.height));

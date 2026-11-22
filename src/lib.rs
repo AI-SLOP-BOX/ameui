@@ -248,6 +248,10 @@ pub mod launcher_input;
 // dark translucent palette, radii, shadow, glass blur and density, resolved
 // into serializable Theme-like tokens. Pure slice: no paint/View/DSL wiring.
 pub mod launcher_theme;
+pub mod launcher_actions;
+pub mod launcher_preview;
+pub mod launcher_recents;
+
 pub mod layout;
 // REQ-557 pure layout-direction bridge: binds rtl_layout direction to painted
 // Rect bounds for physical edges/alignment/hit-test, reuses magnetic_snap for

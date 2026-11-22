@@ -2,36 +2,14 @@
 mod event_handler_pressure;
 pub(crate) use event_handler_pressure::normalize_touch_pressure;
 
-use super::*;
-
+#[path = "event_handler_trace.rs"]
+mod event_handler_trace;
 #[cfg(test)]
-mod pressure_tests {
-    use super::normalize_touch_pressure;
+#[path = "event_handler_pressure_tests.rs"]
+mod pressure_tests;
+pub(crate) use event_handler_trace::trace_key_event;
 
-    #[test]
-    fn native_touch_force_is_normalized_without_inventing_missing_values() {
-        assert_eq!(
-            normalize_touch_pressure(winit::event::Force::Calibrated {
-                force: 2.0,
-                max_possible_force: 4.0,
-                altitude_angle: None,
-            }),
-            Some(0.5)
-        );
-        assert_eq!(
-            normalize_touch_pressure(winit::event::Force::Normalized(1.4)),
-            Some(1.0)
-        );
-        assert_eq!(
-            normalize_touch_pressure(winit::event::Force::Calibrated {
-                force: 2.0,
-                max_possible_force: 0.0,
-                altitude_angle: None,
-            }),
-            None
-        );
-    }
-}
+use super::*;
 
 impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
@@ -593,6 +571,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
                 self.pending_surface_size = Some(PhysicalSize::new(*width, *height));
             }
             let ame_event = to_logical_event(&physical_event, &event, scale_factor);
+            trace_key_event(&ame_event);
             match &ame_event {
                 AmeEvent::PointerMoved { x, y } => {
                     self.maybe_confine_text_selection(*x, *y);
@@ -777,6 +756,18 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
             if !stop_scroll_only {
                 self.app.on_event(&ame_event);
                 self.handle_ame_event(event_loop, &ame_event);
+                // A host with no focused widget handles keys itself; force a
+                // repaint so its view change is visible immediately.
+                if matches!(
+                    ame_event,
+                    AmeEvent::Key { .. }
+                        | AmeEvent::TextInput(_)
+                        | AmeEvent::ImeCommit(_)
+                        | AmeEvent::ImePreedit { .. }
+                ) && let Some(window) = &self.window
+                {
+                    window.request_redraw();
+                }
                 if self.app.exit_requested() {
                     event_loop.exit();
                     return;

@@ -318,3 +318,9 @@ mod req_quiet_card_default;
 mod req_virtual_filter_panic;
 #[path = "measurement/req_launcher_row.rs"]
 mod req_launcher_row;
+#[path = "measurement/req_launcher_actions.rs"]
+mod req_launcher_actions;
+#[path = "measurement/req_launcher_preview.rs"]
+mod req_launcher_preview;
+#[path = "measurement/req_launcher_recents.rs"]
+mod req_launcher_recents;
