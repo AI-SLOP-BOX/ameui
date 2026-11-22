@@ -478,13 +478,38 @@ pub fn check_expression(
     }
 }
 
+/// Checks a run of literal template text: `}}` is an escaped literal `}`
+/// while any other `}` is an unmatched brace. Both the validator and the
+/// runtime expander must agree on this (REQ-496).
+pub(crate) fn validate_literal_braces(chunk: &str) -> Result<(), ExpressionError> {
+    let mut remainder = chunk;
+    while let Some(index) = remainder.find('}') {
+        if remainder[index..].starts_with("}}") {
+            remainder = &remainder[index + 2..];
+        } else {
+            return Err(ExpressionError::new(
+                ExpressionErrorKind::Template,
+                "template has an unmatched `}`",
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn validate_template(
     template: &str,
     types: &HashMap<String, AmeType>,
 ) -> Result<(), ExpressionError> {
     let mut remainder = template;
     while let Some(start) = remainder.find('{') {
-        remainder = &remainder[start + 1..];
+        validate_literal_braces(&remainder[..start])?;
+        let after_open = &remainder[start + 1..];
+        if after_open.starts_with('{') {
+            // `{{` is a literal `{`, not the start of a placeholder.
+            remainder = &after_open[1..];
+            continue;
+        }
+        remainder = after_open;
         let Some(end) = remainder.find('}') else {
             return Err(ExpressionError::new(
                 ExpressionErrorKind::Template,
@@ -572,12 +597,7 @@ pub fn validate_template(
         }
         remainder = &remainder[end + 1..];
     }
-    if remainder.contains('}') {
-        return Err(ExpressionError::new(
-            ExpressionErrorKind::Template,
-            "template has an unmatched `}`",
-        ));
-    }
+    validate_literal_braces(remainder)?;
     Ok(())
 }
 

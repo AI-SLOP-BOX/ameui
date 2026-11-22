@@ -9,8 +9,15 @@ pub fn render_template_depth(
     let mut output = String::new();
     let mut remainder = template;
     while let Some(start) = remainder.find('{') {
-        append_bounded_template(&mut output, &remainder[..start], MAX_RUNTIME_STRING_BYTES)?;
-        remainder = &remainder[start + 1..];
+        append_literal_template(&mut output, &remainder[..start])?;
+        let after_open = &remainder[start + 1..];
+        if after_open.starts_with('{') {
+            // `{{` renders as a literal `{` and never expands a binding.
+            append_bounded_template(&mut output, "{", MAX_RUNTIME_STRING_BYTES)?;
+            remainder = &after_open[1..];
+            continue;
+        }
+        remainder = after_open;
         let end = remainder.find('}').ok_or_else(|| {
             ExpressionError::new(
                 ExpressionErrorKind::Template,
@@ -98,14 +105,30 @@ pub fn render_template_depth(
         append_bounded_template(&mut output, &formatted, MAX_RUNTIME_STRING_BYTES)?;
         remainder = &remainder[end + 1..];
     }
-    if remainder.contains('}') {
-        return Err(ExpressionError::new(
-            ExpressionErrorKind::Template,
-            "template has an unmatched `}`",
-        ));
-    }
-    append_bounded_template(&mut output, remainder, MAX_RUNTIME_STRING_BYTES)?;
+    append_literal_template(&mut output, remainder)?;
     Ok(output)
+}
+
+/// Appends a run of literal template text, collapsing `}}` into a single `}`.
+/// A lone `}` remains an unmatched-brace error, as before (REQ-496).
+fn append_literal_template(output: &mut String, chunk: &str) -> Result<(), ExpressionError> {
+    let mut remainder = chunk;
+    loop {
+        if let Some(index) = remainder.find('}') {
+            if remainder[index..].starts_with("}}") {
+                append_bounded_template(output, &remainder[..index], MAX_RUNTIME_STRING_BYTES)?;
+                append_bounded_template(output, "}", MAX_RUNTIME_STRING_BYTES)?;
+                remainder = &remainder[index + 2..];
+                continue;
+            }
+            return Err(ExpressionError::new(
+                ExpressionErrorKind::Template,
+                "template has an unmatched `}`",
+            ));
+        }
+        append_bounded_template(output, remainder, MAX_RUNTIME_STRING_BYTES)?;
+        return Ok(());
+    }
 }
 
 pub fn split_template_placeholder(placeholder: &str) -> (&str, Option<&str>) {
@@ -185,4 +208,57 @@ pub fn append_bounded_template(
     }
     output.push_str(value);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// REQ-496 pin: `{{` / `}}` in a `translations` catalog must render as
+    /// literal braces instead of being expanded as a binding, while a real
+    /// `{binding}` placeholder in the same catalog still expands.
+    #[test]
+    fn translation_literal_braces_escape_and_bindings_still_expand() {
+        let source = r#"
+app BraceEscapeProbe {
+  window { title: "Braces" size: 480, 320 min_size: 320, 240 }
+  bind ui_locale: String = "en";
+  bind count: Int = 7;
+  translations(locale: ui_locale, fallback: "en") {
+    locale "en" {
+      literal_braces: "JSON {{a: 1}}";
+      mixed: "{{a: 1}} -> {count}";
+    }
+  }
+  view {
+    VStack(spacing: 8) {
+      Text("{t.literal_braces}")
+      Text("{t.mixed}")
+      Text("{count}")
+    }
+  }
+}
+"#;
+        let runtime = compile("brace_escape_probe.ame", source).expect("escaped braces compile");
+        let tree = runtime.view_tree().expect("view tree");
+        fn texts(node: &crate::view::ViewNode, output: &mut Vec<String>) {
+            if let crate::view::ViewKind::Text(text) = &node.kind {
+                output.push(text.clone());
+            }
+            for child in &node.children {
+                texts(child, output);
+            }
+        }
+        let mut rendered = Vec::new();
+        texts(&tree.root, &mut rendered);
+        assert_eq!(
+            rendered,
+            vec![
+                "JSON {a: 1}".to_owned(),
+                "{a: 1} -> 7".to_owned(),
+                "7".to_owned(),
+            ],
+            "escaped braces must render literally while a genuine binding still expands"
+        );
+    }
 }
