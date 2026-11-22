@@ -161,6 +161,8 @@ impl Default for WidgetRenderer {
             inspector_visible_rows: Vec::new(),
             active_scroll_paths: Vec::new(),
             scale_factor: 1.0,
+            zoom_lod_scale: 1.0,
+            zoom_lod_hidden_details: Vec::new(),
             viewport_insets: crate::view::EdgeInsets::default(),
             followup_redraw_requested: false,
             text_wrap_width: 1.0,
