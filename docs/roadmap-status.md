@@ -36,6 +36,14 @@ post-1.0 or excluded is not promised to a 1.0 embedder. The sections below now
 read against this classification instead of treating all sixteen rows as equally
 open obligations.
 
+Since the **2026-11-22 implementation sweep** (see below), most previously
+"open work" items have a pure, pinned **decision/algorithm layer** with tests —
+deterministic policies and models, not real integrations. In every row the
+remaining work is the **real host / OS / GPU / LSP wiring**. Nothing in this
+document claims real GPU shader compilation, real OS window/tray/hotkey
+registration, a real LSP protocol server, or real multi-OS screen-reader
+verification; those are explicitly residual.
+
 ## 1.0 Release Scope & Commitments
 
 To prevent scope creep and guarantee predictability across embedding applications (such as Kagari VFX and desktop tools), features are classified into three explicit tiers:
@@ -46,6 +54,9 @@ To prevent scope creep and guarantee predictability across embedding application
 | **Post-1.0 Roadmap (Planned Evolutions)** | Explicitly deferred to 1.x releases; not a blocker for 1.0 stability | • Variable-height virtualization for non-uniform items<br>• Dirty-region partial GPU presentation submission<br>• Multi-window desktop application hosting<br>• Advanced Right-to-Left (RTL) bidirectional text layout<br>• Operating-system screen-reader voice accessibility hardware bridges<br>• `Divider` and `Switch` landed 2026-11-13/14 (`.ame` `Divider`, Rust `view! { Switch(...) }`, `SwitchView`); historical roadmap claims were corrected here |
 | **Experimental / Out-of-Scope** | Prototyping stubs; not considered part of 1.0 stable API surface | • Zero-copy external hardware video decode surfaces<br>• Direct browser WebAssembly host bindings |
 
+Where a post-1.0 or open-work item now has a pinned pure layer (see the
+2026-11-22 sweep), that pin is decision logic only — it is not the real feature
+and does not move the item into 1.0.
 
 | Area | Status | Present implementation | Still missing |
 | --- | --- | --- | --- |
@@ -139,14 +150,19 @@ existing, proven primitive instead of widening the language first.
 
 The layout/rendering gaps to close before further language extensions:
 
-1. Grid named placement (in the Layout & resizing "Still missing" column).
-2. Baseline alignment for mixed text/control rows, so caption/button/icon
-   baselines line up without per-app offsets.
+1. Grid named placement — pinned decision layer exists (`grid_named.rs`);
+   `.ame` declaration lowering and View/paint wiring are still pending.
+2. Baseline alignment — a pinned interpolation layer exists (`baseline.rs`,
+   `fluid_reflow.rs`, `req442_baseline_tnum` pins); automatic paint-walk
+   integration is still pending.
 3. Reusable viewport breakpoints in the `.ame` runtime (the v58 `adaptive`
    branches and `AdaptiveGrid` exist; named, reusable breakpoints do not).
-4. Dirty-region partial GPU presentation submission (post-1.0, but first in
-   line once 1.0 ships).
-5. Variable-height virtualization (post-1.0).
+4. Dirty-region partial GPU presentation submission — geometry/policy pins
+   exist (`dirty_region.rs`); real wgpu scissor/submission is still pending.
+5. Variable-height virtualization — pinned model exists (`variable_virtual.rs`);
+   renderer/ViewTree and `.ame` wiring are still pending.
 
-Only after (1)-(3) are addressed should new surface syntax be proposed; any
-proposal must name the layout primitive it lowers onto.
+Only after (1)-(3) are properly wired should new surface syntax be proposed;
+any proposal must name the layout primitive it lowers onto. The 2026-11-22
+implementation sweep added the pure decision layers above, but did not close
+the real-wiring part of these gaps.

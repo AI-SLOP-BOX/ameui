@@ -100,6 +100,53 @@ flowchart LR
 | _(削除済)_ | `src/testing/snapshot_tests.rs`、`src/testing/measurement.rs` は2026-11-19 削除 (orphan)。snapshot 相当のカバレッジは `src/testing.rs` + `tests/*.rs` + `screenshot` テスト経路が担当 | — |
 | `src/main.rs` | Todoサンプルアプリ | フレームワークAPIの利用例。コア実装場所ではない |
 
+## 新規トップレベル純粋モジュール（REQ-552..576）
+
+今セッションで追加された `src/*.rs` と `src/widgets/render/*.rs` を、実装されている範囲別にまとめる。いずれも**意思決定ロジックと unit pin は揃っているが、実 OS / GPU / LSP プロトコルの接続は残件**（配線済みと読まないこと）。トップレベルは `src/lib.rs` に `pub mod`、ペイント・アダプタは `src/widgets.rs` の `#[path]` で登録済み。
+
+### (a) 純粋な決定／アルゴリズム層（unit pin 付き）
+
+| モジュール | REQ | 役割 |
+| --- | --- | --- |
+| `src/grid_named.rs` | 563 | 名前付き行/列トラック、複数トラックにまたがる area、名前割り当てと座標解決 |
+| `src/variable_virtual.rs` | 564 | 安定キーの行高キャッシュ、可視範囲計算、アンカー保持 |
+| `src/dirty_region.rs` | 565 | 旧/新 bounds から dirty 矩形を作り union（変更なしフレームは no-op） |
+| `src/layout_direction_bridge.rs` | 557 | RTL の論理→物理 edge、magnetic snap、スクロールバー配置面の決定 |
+| `src/caret_scroll.rs` | 573 | 時刻のみで決まるキャレット点滅と安定キーのスクロールアンカー |
+| `src/design_tokens.rs`（+ `design_tokens_tests.rs`） | 574 | 名前付き Token と親継承、opacity 以外のプロパティ遷移 |
+| `src/locale_negotiation.rs` | 571 | BCP-47 解析、Accept-Language 交渉、カタログ再解決 |
+| `src/dsl_runtime_parity.rs` | 560 | `.ame` 宣言（3 修飾子）と ViewTree 上の実行時能力の不一致検査 |
+| `src/frame_animation_bridge.rs` | 561 | 呼び出し元の `FrameClock` で NumberRoll / PressScale / ScrollProgress を標本化 |
+| `src/net_image_view.rs` | 558 | ローダ状態を Placeholder / Loading / Ready / Failed + retry id へ射影 |
+| `src/hdr_integration.rs` | 553 | theme の sRGB 色と HDR の線形色・ToneMapper / composite を純粋に結合 |
+| `src/visual_regression.rs` | 575 | 安定した `CaseDigest` と許容差付き RGBA8 比較 |
+| `src/quality_gate.rs`（+ `quality_gate_tests.rs`） | 576 | fuzz / coverage / bench のしきい値判定 |
+
+### (b) Vello Scene へ描画するペイント・アダプタ
+
+`src/widgets/render/` に置き、ヘッドレス計測ハーネスが実際の Vello シーンをオフスクリーン recording する。宣言の差だけがピクセル差になるため pin が判別的。
+
+| モジュール | REQ | 役割 / 残件 |
+| --- | --- | --- |
+| `gpu_effect_paint.rs` | 552 | `shader_effect` / `sdf` 宣言を `GpuEffectKind` へ下ろし `Scene` へ描画。実 wgpu/WGSL シェーダや `ViewKind` 接続は未 |
+| `reflow_paint.rs` | 554 | `fluid_reflow` の補間位置をテキストの paint-only Y デルタへ。通常の paint walk / アニメ時計への自動接続は未 |
+| `shape_effects_paint.rs` | 562 | squircle / alpha mask / inner shadow / path-morph trim を 1 つの Vello paint に合成。`lang::compile` / 実 `ViewKind` 接続は未 |
+
+### (c) ホスト向け API（実 OS / GPU / LSP 接続は残件）
+
+モジュール自身は純粋で pin 済み。ホストがイベント／時刻を流し込み、決定を実 OS / GPU / LSP へ適用する必要がある。
+
+| モジュール | REQ | 残件 |
+| --- | --- | --- |
+| `src/multi_window.rs` | 566 | OS ウィンドウを持たないグラフ。実 winit 生成・フォーカス同期はホスト側 |
+| `src/cross_window_dnd.rs` | 569 | ネイティブドラッグ画像／クリップボードなし。ホストが窓イベントを流す |
+| `src/dynamic_tray.rs` | 570 | トレイ spec と差分のみ。実ネイティブトレイへの反映はホスト側 |
+| `src/os_feature_matrix.rs` | 556 | サポート表と fallback 決定のみ。fallback の適用はホスト側 |
+| `src/a11y_bridge.rs` | 567 | 告知ポリシのみ。AccessKit / DOM / 実 AT への変換・適用はホスト側 |
+| `src/runtime_input_bridge.rs` | 555 | 純粋モデル→`AmeRuntime` の決定的アダプタ。DSL 側の自動登録は未 |
+| `src/gpu_profile.rs` | 568 | ホストが渡すタイムスタンプ tick を集計。GPU timestamp query の取得・設定は未 |
+| `src/lsp_features.rs`（+ `lsp_features_more.rs`, `lsp_features_tests.rs`） | 572 | 補完 / rename / 増分同期の意味論のみ。LSP トランスポート接続は未 |
+
 ## 機能を変更するときの追い方
 
 ### `.ame`に新しい構文を追加

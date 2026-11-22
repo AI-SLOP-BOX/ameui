@@ -161,6 +161,34 @@ cargo test --all-targets
 cargo check --all-targets
 ```
 
+### Current implementation status
+
+The tracked backlog is empty: every row in `リクエスト履歴.md` has been
+retired. The library carries 1600+ unit tests and 100+ measurement pins; the
+last recorded Linux signal was
+`lib 1617 / measurement 109 / codegen_cli 18 + codegen_cli_extra 1 green、all-targets + wasm32 warning 0、800 行違反 0。`
+(reproduce locally with the three commands above).
+
+The `amec` CLI also exposes `schema` (self-describing widgets, arguments,
+modifiers, and theme/accessibility keys), `semantic-tree`, `trace` (Chrome
+Trace / Perfetto layout and paint events), `measure --list-targets`, and
+`check --format json` for structured diagnostics; run `amec --help` for the
+full surface.
+
+The wasm browser host compiles for `wasm32-unknown-unknown`, records a Vello
+scene (`paint_scene` through `WidgetRenderer::draw`), and presents through a
+real WebGPU device in headless Chromium. The verification log records
+`browser Compile -> WebGPU present now passes with no errors.`
+(`実ブラウザ WebGPU present 検証 PASS`, backend `BrowserWebGpu`, surface
+`480x240`; reproduction script `tools/req385_webgpu_smoke.py`). That proves the
+compile → scene → WebGPU-present path, not full in-browser rendering: complete
+widget/text painting, hit-testing, and the rAF loop are still unverified.
+
+Many of the newer modules are pure, pinned foundations — decision logic and
+contracts verified by tests rather than live integrations. Their real OS, GPU,
+and LSP protocol wiring (plus the browser rAF loop noted above) remains
+residual work.
+
 Implement `ame_ui::app::App` to receive `AmeEvent` values and add vector shapes to
 each `vello::Scene`. Use `ame_ui::layout::LayoutTree` to calculate Flexbox node
 positions and sizes. The Todo sample supports adding, inline editing,

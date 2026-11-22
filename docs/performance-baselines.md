@@ -4,6 +4,11 @@ These measurements are environment-specific observations, not cross-machine
 performance guarantees or CI thresholds. Record the build mode, hardware, sample
 count, and workload when comparing future runs.
 
+The pinned policy/decision foundations added in this session are a different
+kind of artifact and are **not measurements**; they are collected separately in
+[Pinned performance policy foundations](#pinned-performance-policy-foundations-not-measurements)
+at the end of this document.
+
 The native `FrameMetrics` HUD and `AME_UI_DIAGNOSTICS=1` output group primary
 pointer releases that arrive before the next successful frame. `input_release_count`
 shows how many clicks are included; end-to-end latency starts at the first
@@ -254,3 +259,72 @@ quickly on this host. They do not include native input delivery, event-loop
 redraw waiting, or display presentation, so they cannot attribute the reported
 one-second delay. That still requires per-click metrics from the affected
 native window.
+
+## Pinned performance policy foundations (not measurements)
+
+Everything above is an observation from an actual benchmark run. The foundations
+below, added in this session (the REQ-563–576 "roadmap-discovered foundations"
+slice plus the earlier cache/perf policy modules), are **different in kind**:
+each is a pure, `std`-only **policy or decision model, pinned by deterministic
+unit tests**. They compute, validate, or aggregate numbers a host supplies; they
+never observe the GPU, the display, the allocator, or the event loop. Their
+correctness is established by pins, not by measured speed. Do not treat any
+value derived from them as a baseline or regression threshold.
+
+**Explicitly out of scope — what these are NOT:** none of the modules below
+performs a **real GPU timestamp query**, a **real partial GPU submission**, a
+**real fuzzer run**, or a **real hardware measurement**, and none is wired to a
+renderer, window, shader, or CI job here. They provide the rule and a stable
+identity/accounting model; the host must supply genuine inputs for the numbers
+to describe reality.
+
+- **GpuProfile / GpuBudgetGuard (REQ-568, `src/gpu_profile.rs`).** `GpuPass`
+  holds a pass label plus raw begin/end query ticks (`u64` nanoseconds,
+  saturating so a wrapped/reset counter never yields negative time).
+  `GpuProfile` aggregates passes into total/worst/mean time and carries an
+  explicit `timing_source` provenance label. `GpuBudgetGuard::check` compares a
+  profile against a `GpuBudget` (frame-total and per-pass limits) and returns
+  *every* `GpuViolation` in a stable order. Pinned by 5 unit tests.
+  **Honest scope:** no wgpu timestamp-query pool is created, no query is written
+  or read back, and no renderer pass is instrumented. The runtime
+  `FrameMetrics::gpu_submit_ms` stays a CPU-wall submission proxy; these numbers
+  are real GPU timestamps only when a host feeds genuine query ticks and sets
+  an honest source (`gpu_timestamp_query` vs `host_supplied_pass_duration`). No
+  HUD/DSL/CLI wiring is included.
+
+- **OffscreenCache (REQ-386, `src/offscreen_cache.rs`), ShapingCache (REQ-019,
+  `src/shaping_cache.rs`), MemoryBudget (REQ-507, `src/memory_budget.rs`) LRU
+  policies.** These pin bounded LRU eviction and accounting: stable content
+  fingerprints/keys, frame- or clock-based recency, byte- and/or entry-capped
+  eviction of the least-recently-used resident, prefix invalidation, and
+  hit/miss/eviction/invalidation counters. Pinned by deterministic unit tests
+  (9 / 4 / 8 pins respectively in the request history; the memory-budget pins
+  span `memory_budget.rs` and `render_memory.rs`).
+  **Honest scope:** `TextureId` is an opaque, caller-owned handle — there is no
+  wgpu/Vello texture allocation, no render-to-texture, no `static {}` bake pass,
+  no retained-subtree re-baking, no shaping/font engine, and no widget/layout
+  dependency. These modules pin the cache *policy* only.
+
+- **DirtyRegion partial-submission gate (REQ-565, `src/dirty_region.rs`).**
+  `DirtyRect` is a sanitized logical-pixel rectangle; `track_dirty(old, new)`
+  emits the pixels an element left plus those it now covers (an unchanged
+  element contributes nothing); `union_dirty` coalesces a frame's contributions
+  into a minimal, non-overlapping set; `should_repaint` is the frame-level
+  "no pixel changed → skip presentation" gate and `DirtyRegion::affects` is the
+  tile-level gate. Hostile geometry (NaN, negative extents) is sanitized to a
+  no-op rather than panicking. Pinned by 6 unit tests.
+  **Honest scope:** this is the geometry/policy slice, not a paint pass — no
+  scissor rects, partial texture updates, previous-frame retention, or actual
+  GPU capture. Mapping the rectangles onto a real partial submission is the
+  renderer host's job.
+
+- **PerfRecord / PerfReport (REQ-551, `src/snapshot_policy.rs`).** `PerfRecord`
+  carries a caller-supplied `frame_ms` plus cache hit/miss counters, sanitizes
+  negative/non-finite timings to `0.0`, and reports a `BudgetStatus`
+  (`NoBudget` / `Within` / `Exceeded`) against an optional frame budget.
+  `PerfReport` aggregates a labeled set of records (worst/mean frame time,
+  timings, hit rate, exceeded-budget count) and serializes for `amec measure`.
+  Pinned by 5 unit tests (shared with the scene-digest pins; see
+  [VisualRegression digest + diff](quality-gate.md#visualregression--digest--diff-req-575--req-551)).
+  **Honest scope:** the module starts no timer and measures no real frame; it
+  validates budgets and *carries* caller-supplied timing for tools/consumers.

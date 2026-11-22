@@ -170,3 +170,39 @@ review.
 these capabilities headlessly. The Java adapter is exercised in CI; the
 complete proof app plus native interaction evidence across all three OSes
 remain open. This document is the acceptance target, not a completion claim.
+
+## 2026-11-22 foundation status
+
+This note reconciles the scope tiers above with the 2026-11-22 implementation
+sweep (REQ-552..562 integration slices and REQ-563..576 roadmap-discovered
+foundations, alongside the earlier BiDi/RTL work under REQ-049..057/055). It is
+a status clarification only: **no tier definition, 1.0 acceptance item, bounded
+scope decision, or exit criterion in this document changes.** Nothing below is
+promoted to "shipped," "1.0 Mandatory," or CI-verified native behavior by this
+note.
+
+Many items that the tiers above classify as **Post-1.0 Roadmap**, deferred, or
+list as "still missing" now have a lightweight, pure foundation in the library.
+These are decision-logic/contract modules with discriminating pins — verified by
+unit tests, not live integrations. A pinned foundation leaves its item in its
+original tier; it is not a shipped feature.
+
+| Item (tier unchanged) | Foundation now present | Residual work — still pending |
+| --- | --- | --- |
+| Advanced RTL bidirectional text layout (**Post-1.0**) | `src/rtl_layout.rs` logical/physical edge mapping, `src/layout_direction_bridge.rs` (REQ-557) pure direction/edge/snap/scrollbar-side policy, plus BiDi selection foundations (REQ-049..057/055) | Real View/paint/hit-test dispatch wiring; OS keyboard/IME and screen-reader validation |
+| Multi-window desktop hosting (**Post-1.0**; deferred in the bounded 1.0 MVP) | `src/multi_window.rs` pure window-model and lifecycle rules | Real OS window creation, parent-modal relationships, and per-window event routing |
+| Variable-height virtualization (**Post-1.0**) | `src/variable_virtual.rs` pure measurement/anchoring policy | Real renderer, ViewTree contract, and `.ame` lowering wiring |
+| Grid named placement (**Mandatory area, "still missing"**) | `src/grid_named.rs` pure named-area placement policy | Real Taffy grid wiring and `.ame`/Rust authoring |
+| Reusable design tokens (**Mandatory area, "still missing"**) | `src/design_tokens.rs` pure token model | Real theme/style resolution and paint wiring |
+| LSP/editor features (**Mandatory area, "still missing"**) | `src/lsp_features.rs` and `src/lsp_features_more.rs` pure feature logic | Real LSP protocol/server wiring, incremental document sync, rename, and scoped symbol resolution |
+| OS screen-reader accessibility bridges (**Post-1.0** / "still missing") | `src/a11y_bridge.rs` pure bridge contract | Real per-OS native screen-reader and hardware wiring |
+| Other 2026-11-22 foundations (post-1.0 / deferred): dirty-region partial presentation, GPU profiling, cross-window DnD, dynamic tray, locale negotiation, caret blink/scroll anchoring, visual regression, continuous-fuzz/coverage/hardware-bench quality gate | `src/dirty_region.rs`, `src/gpu_profile.rs`, `src/cross_window_dnd.rs`, `src/dynamic_tray.rs`, `src/locale_negotiation.rs`, `src/caret_scroll.rs`, `src/visual_regression.rs`, `src/quality_gate.rs` and `docs/quality-gate.md` | Real GPU submission, OS tray/window/DnD plumbing, locale/LSP protocol wiring, and CI fuzz/coverage/bench harness wiring — `docs/quality-gate.md` explicitly describes intended wiring it does not implement |
+
+Reading rule: a "pure, pinned foundation" means the contract and decision logic
+plus tests exist. It does **not** mean an OS window was opened, a GPU surface
+was painted, an LSP client exchanged protocol messages, or a screen reader was
+driven. Real OS/GPU/LSP protocol wiring remains pending across these items.
+Until that wiring lands and is verified per OS, each item stays in its existing
+tier and the 1.0 release exit criteria above still apply unchanged. The
+"Current progress (2026-10-18)" section remains the shipped baseline; this
+sweep adds foundations, not acceptance evidence.

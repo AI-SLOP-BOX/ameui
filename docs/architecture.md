@@ -291,3 +291,61 @@ native widgets. The initial text field routes winit text and IME
 preedit/commit events, but has not yet been manually verified across operating
 systems. Scroll physics, clipboard, accessibility, and platform lifecycle
 remain separate design and implementation work.
+
+## New pure module slices (REQ-552..576): decision cores, paint adapters, host seams
+
+The most recent top-level additions extend the framework with headless
+*decision/algorithm* cores, a few Vello paint adapters, and host-facing seams.
+They are grouped below by what is actually implemented. In every case the
+decision logic and unit pins exist; real OS/GPU/LSP protocol integration is an
+explicit residual, not a claim of working wiring.
+
+**(a) Pure decision/algorithm slices with unit pins.** `std`-safe, deterministic,
+clock-free where timing matters, pinned by unit tests, with no widget, renderer,
+`.ame` parser, OS, or GPU dependency:
+
+- Layout/geometry: `src/grid_named.rs` (REQ-563, named grid areas that survive a resize),
+  `src/variable_virtual.rs` (REQ-564, stable-key row virtualization and anchor preservation),
+  `src/dirty_region.rs` (REQ-565, old/new-bounds dirty-rect union),
+  `src/layout_direction_bridge.rs` (REQ-557, logical-to-physical RTL edges, magnetic snap, scrollbar side),
+  `src/caret_scroll.rs` (REQ-573, stateless caret blink and stable-key scroll anchor).
+- Value/state policy: `src/design_tokens.rs` (+ `design_tokens_tests.rs` pins, REQ-574, named tokens and non-opacity property transitions),
+  `src/locale_negotiation.rs` (REQ-571, BCP-47 parsing, Accept-Language negotiation, catalog re-resolution),
+  `src/dsl_runtime_parity.rs` (REQ-560, `.ame` wrapper declarations versus runtime capability over a `ViewTree`),
+  `src/frame_animation_bridge.rs` (REQ-561, caller-supplied `FrameClock` sampling of NumberRoll/PressScale/ScrollProgress),
+  `src/net_image_view.rs` (REQ-558, loader states projected to Placeholder/Loading/Ready/Failed plus a retry id),
+  `src/hdr_integration.rs` (REQ-553, theme sRGB colors bound to HDR linear-light tone-mapping/composite).
+- Diagnostics/CI: `src/visual_regression.rs` (REQ-575, stable `CaseDigest` and deterministic RGBA8 diff),
+  `src/quality_gate.rs` (+ `quality_gate_tests.rs` pins, REQ-576, fuzz/coverage/bench regression decision).
+
+**(b) Paint adapters wired into Vello `Scene`s.** Thin raster bridges under
+`src/widgets/render/`; the headless measurement harness records a real Vello
+scene offscreen, so each pixel difference is attributable to the declared spec:
+
+- `src/widgets/render/gpu_effect_paint.rs` (REQ-552) — lowers `shader_effect`/`sdf`
+  declarations into `GpuEffectKind` and paints them into a `Scene` (CPU raster
+  uploaded as a texture; no real wgpu/WGSL shader module or `ViewKind` wiring).
+- `src/widgets/render/reflow_paint.rs` (REQ-554) — converts `fluid_reflow`
+  interpolated cluster positions into a paint-only Y delta for text leaves
+  (layout is untouched; automatic paint-walk/clock wiring is residual).
+- `src/widgets/render/shape_effects_paint.rs` (REQ-562) — one Vello adapter composing
+  squircle smoothing, alpha-mask ramp, inner shadow, and path-morph trim behind a
+  single declarative spec (no `lang::compile` or real `ViewKind` wiring).
+
+**(c) Host-facing seams: pure cores, real OS/GPU/LSP integration still absent.**
+These expose decisions a native or web host must apply, feeding its own events
+and timestamps. The modules themselves are pure and pinned; do not read them as
+working OS/GPU/LSP wiring:
+
+- Windows and desktop OS state: `src/multi_window.rs` (REQ-566, create/close/re-parent/focus graph, no OS window),
+  `src/cross_window_dnd.rs` (REQ-569, typed cross-window DnD session, no native drag image or clipboard),
+  `src/dynamic_tray.rs` (REQ-570, tray spec and diff, host applies it to the native tray),
+  `src/os_feature_matrix.rs` (REQ-556, per-OS support table and safe fallbacks, host applies the fallback).
+- Accessibility and input: `src/a11y_bridge.rs` (REQ-567, announcement policy, host maps it to AccessKit/DOM/AT),
+  `src/runtime_input_bridge.rs` (REQ-555, deterministic adapter from pure input/undo/motion models to `AmeRuntime`).
+- GPU/protocol measurement and language tooling: `src/gpu_profile.rs` (REQ-568, aggregates host-supplied GPU timestamp ticks, no query setup),
+  `src/lsp_features.rs` (+ `lsp_features_more.rs`, REQ-572, completion/rename/incremental-sync semantics, no LSP transport).
+
+The existing caveat still holds: even where a module records a Vello scene (b),
+the final scene is submitted whole. Dirty-region GPU presentation (a) and real
+GPU timestamp queries (c) remain decision logic only.
