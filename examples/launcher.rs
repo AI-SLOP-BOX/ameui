@@ -67,37 +67,13 @@ fn default_recents_path() -> std::path::PathBuf {
     std::env::temp_dir().join(format!("ameui-launcher-recents-{}.json", std::process::id()))
 }
 
-/// Ranked results for `text`. The model's empty-query path returns only
-/// recents; we top it up with the remaining commands so a first launch is
-/// never blank. The category filter already on `model` still applies.
-fn rank_for(model: &LauncherModel, text: &str) -> Vec<RankedCommand> {
-    let mut results = model.search(text);
-    if text.trim().is_empty() {
-        let max = model.max_results();
-        let filter = model.category_filter().map(|value| value.to_owned());
-        for command in model.commands() {
-            if results.len() >= max {
-                break;
-            }
-            if let Some(filter) = filter.as_deref() {
-                if !command.category.eq_ignore_ascii_case(filter) {
-                    continue;
-                }
-            }
-            if results.iter().any(|ranked| ranked.id() == command.id.as_str()) {
-                continue;
-            }
-            results.push(RankedCommand { command: command.clone(), score: 0 });
-        }
-    }
-    results
-}
-
 struct LauncherApp {
     model: LauncherModel,
     input: LauncherInput,
     recents: FileRecentStore,
     recent_store: RecentStore,
+    /// Number of real apps contributed by `launcher_filesystem` at startup.
+    real_app_count: usize,
     frecency: ame_ui::launcher_frecency::FrecencyStore,
     frecency_path: std::path::PathBuf,
     clipboard: ame_ui::launcher_clipboard::ClipboardHistory,
@@ -124,6 +100,7 @@ impl LauncherApp {
     fn with_recents_path(path: std::path::PathBuf) -> Self {
         let seed = seed_clipboard();
         let mut model = build_model(&seed.history, MAX_RESULTS);
+        let real_app_count = model.commands().filter(|command| sources::is_real_app(command)).count();
 
         let recents = FileRecentStore::new(path.clone());
         let recent_store = recents.load();
@@ -141,6 +118,7 @@ impl LauncherApp {
             input: LauncherInput::new(MAX_RESULTS),
             recents,
             recent_store,
+            real_app_count,
             frecency,
             frecency_path,
             clipboard: seed.history,
@@ -184,10 +162,10 @@ impl LauncherApp {
         quick_answer(query)
     }
 
-    /// Ranked results. The model's empty-query path returns only recents; we
-    /// top it up with the remaining commands so a first launch is never blank.
+    /// Ranked results. Empty queries lead with real apps by frecency (see
+    /// `sources::rank_commands`); non-empty queries use the model's scorer.
     fn results(&self) -> Vec<RankedCommand> {
-        rank_for(&self.model, self.search_text())
+        sources::rank_commands(&self.model, &self.frecency, now_ms(), self.search_text())
     }
 
     /// Re-apply the category prefix, fold persisted frecency into the model,
@@ -209,9 +187,10 @@ impl LauncherApp {
             Some(value) => self.model.set_category_filter(value), None => self.model.clear_category_filter(),
         }
         // Query-time frecency: higher scores end up at the front of the model's
-        // recency list, which drives both empty-query order and match boosts.
+        // recency list, which drives match boosts (empty-query real apps are
+        // ordered directly by score in `sources::rank_commands`).
         boost_model(&self.frecency, &mut self.model, now_ms());
-        let count = rank_for(&self.model, &text).len();
+        let count = sources::rank_commands(&self.model, &self.frecency, now_ms(), &text).len();
         self.input.set_result_count(count);
     }
 
@@ -441,6 +420,7 @@ impl App for LauncherApp {
         );
         let command_count = self.model.len();
         let clipboard_count = self.clipboard.len();
+        let real_app_count = self.real_app_count;
         let snapshot = serde_json::json!({
             "query": self.input.query(),
             "selected_index": self.input.selected(),
@@ -453,6 +433,7 @@ impl App for LauncherApp {
             "calc_answer": calc.clone(),
             "clipboard_count": clipboard_count,
             "command_count": command_count,
+            "real_app_count": real_app_count,
             "frecency_top": frecency_top.clone(),
         });
         match name {
@@ -472,6 +453,8 @@ impl App for LauncherApp {
                 Some(serde_json::json!(clipboard_count)),
             "command_count" | "launcher.command_count" =>
                 Some(serde_json::json!(command_count)),
+            "real_app_count" | "launcher.real_app_count" =>
+                Some(serde_json::json!(real_app_count)),
             "frecency_top" | "launcher.frecency_top" => Some(frecency_top),
             _ => None,
         }
@@ -624,14 +607,19 @@ mod tests {
     #[test]
     fn enter_and_actions_open_the_selected_command() {
         let mut app = test_app();
+        // Empty query leads with real apps; Enter must open whatever is selected.
+        let selected = app.results().first().expect("results").command.id.clone();
         key(&mut app, "Enter");
-        assert_eq!(app.last_action, commands()[0].id);
+        assert_eq!(app.last_action, selected);
+        // Filter to the demo Action category so the calculator is in range.
+        app.set_query("action:".to_owned());
         app.on_event(&AmeEvent::ActionInvoked {
             target: ViewId(2),
             action_id: "launcher.open".to_owned(),
             value: Some(ActionValue::Text("action.calculate".to_owned())),
         });
         assert_eq!(app.last_action, "action.calculate");
+        app.set_query(String::new());
         assert_eq!(
             app.state_json("query"),
             Some(serde_json::json!(String::new()))
@@ -650,14 +638,21 @@ mod tests {
             "esc hide",
             "launcher.open",
             "QUICK LOOK",
-            "File",
-            "Action",
         ] {
             assert!(default.contains(label), "missing visible label: {label}");
         }
-        app.set_query("file".to_owned());
-        let filtered = app.view().build().expect("filtered view builds");
-        assert!(!filtered.tree.root.children.is_empty());
+        // The first category caption is "Applications" on hosts with scanned
+        // apps, otherwise one of the demo categories.
+        let has_apps = app.state_json("real_app_count").and_then(|v| v.as_u64()).unwrap_or(0) > 0;
+        assert!(default.contains(if has_apps { "Applications" } else { "File" }));
+        app.set_query("file:".to_owned());
+        let files = serde_json::to_string(&app.view().build().expect("files view builds").tree)
+            .expect("tree serializes");
+        assert!(files.contains("File"), "File caption must survive filtering");
+        app.set_query("action:".to_owned());
+        let actions = serde_json::to_string(&app.view().build().expect("actions view builds").tree)
+            .expect("tree serializes");
+        assert!(actions.contains("Action"), "Action caption must survive filtering");
     }
 
     #[test]
@@ -674,6 +669,9 @@ mod tests {
     #[test]
     fn live_gating_defaults_to_dry_run_and_preview_title_is_exposed() {
         let mut app = test_app();
+        // Narrow to the demo App category so Terminal is the selected row even
+        // when real applications lead the unfiltered empty query.
+        app.set_query("app:".to_owned());
         let expected = if std::env::var("AME_LAUNCHER_LIVE").as_deref() == Ok("1") {
             "live"
         } else {
@@ -723,12 +721,46 @@ mod tests {
         let scanned = ame_ui::launcher_filesystem::scan_applications().len();
         if scanned > 0 {
             assert!(count > 12, "expected real apps to be merged, got {count} commands");
+            // The empty query must open on a real app, never a demo row.
+            let demos = commands();
+            let demo_ids: Vec<&str> = demos.iter().map(|command| command.id.as_str()).collect();
+            let first = app.results().first().expect("results").command.clone();
+            assert!(
+                !demo_ids.contains(&first.id.as_str()),
+                "empty query led with a demo command: {}", first.id
+            );
         } else {
             assert!(count >= 12, "demo commands must always be present");
         }
         // Three seeded samples + one MockClipboardBackend capture.
         assert_eq!(app.state_json("clipboard_count"), Some(serde_json::json!(4)));
         assert!(app.clipboard_backend.current_value().is_some());
+    }
+
+    #[test]
+    fn frecency_orders_real_apps_on_empty_query() {
+        let mut app = test_app();
+        let apps = ame_ui::launcher_filesystem::scan_applications();
+        if apps.len() < 2 {
+            return; // nothing to order on a host without scanned apps
+        }
+        let target = apps.last().unwrap().id.clone(); // last in scan/title order
+        app.frecency.record(target.as_str(), now_ms());
+        let first = app.results().first().expect("results").command.id.clone();
+        assert_eq!(first, target, "highest-frecency app must lead the empty query");
+    }
+
+    #[test]
+    fn state_json_reports_scanned_real_app_count() {
+        let app = test_app();
+        let scanned = ame_ui::launcher_filesystem::scan_applications().len();
+        let reported = app.state_json("real_app_count").and_then(|v| v.as_u64()).unwrap_or(0);
+        assert_eq!(reported as usize, scanned, "real_app_count must match the scan");
+        if scanned > 0 {
+            assert!(reported > 0, "real_app_count must be positive when apps were scanned");
+        }
+        let snapshot = app.state_json("launcher").unwrap();
+        assert_eq!(snapshot["real_app_count"], serde_json::json!(reported));
     }
 
     #[test]

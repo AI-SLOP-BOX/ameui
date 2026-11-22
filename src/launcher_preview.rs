@@ -14,6 +14,15 @@
 //! every length computation is saturating, so the model stays finite even for
 //! adversarial inputs.
 //!
+//! # Human-facing content
+//!
+//! A preview is meant to be read in a daily-use launcher, so it shows a title,
+//! a one-line purpose and a short hint — *never* command plumbing. There are no
+//! `id:`, `weight:` or `action:` rows, no raw command id and no internal action
+//! tokens in any field. Tags are cleaned category/keyword chips, capped at
+//! [`MAX_USEFUL_TAGS`] and stripped of implementation tokens (`app`,
+//! `application`, `launch-app`, the command id, ...).
+//!
 //! # HONEST SCOPE / RESIDUAL
 //!
 //! This module does not read the file named by an `OpenFile` command, resolve
@@ -38,6 +47,11 @@ pub const MAX_LINES: usize = 12;
 pub const MAX_LINE_CHARS: usize = 120;
 pub const MAX_TAGS: usize = 8;
 pub const MAX_TAG_CHARS: usize = 32;
+
+/// Hard cap on the *useful* chips a command preview shows. [`MAX_TAGS`] stays
+/// the builder's safety ceiling; command-derived tags are held to this smaller
+/// number so the Quick Look pane stays scannable.
+pub const MAX_USEFUL_TAGS: usize = 3;
 
 /// Which flavour of Quick Look pane a command wants. The string form is part
 /// of the digest, so two otherwise identical previews of different kinds can
@@ -74,11 +88,13 @@ pub struct PreviewContent {
     pub subtitle: String,
     /// Primary prose. Already truncated to [`MAX_BODY_CHARS`].
     pub body: String,
-    /// Short key/value rows rendered below the body.
+    /// Short human-facing hint rows rendered below the body. Never raw
+    /// command metadata such as an id, weight or action tag.
     pub lines: Vec<String>,
     /// Optional glyph carried over from the command's icon column.
     pub icon_hint: Option<char>,
-    /// Finite set of chips (category, keywords, action label, ...).
+    /// Finite set of keyword chips, stripped of internal tokens and capped at
+    /// [`MAX_USEFUL_TAGS`].
     pub tags: Vec<String>,
 }
 
@@ -137,20 +153,47 @@ fn fallback<'a>(value: &'a str, default: &'a str) -> &'a str {
     }
 }
 
-/// Accumulate a command's category and keywords as candidate tags. The builder
-/// caps the final count; empty/blank entries are dropped there.
-fn base_tags(command: &Command) -> Vec<String> {
-    let mut tags = Vec::new();
-    if !command.category.trim().is_empty() {
-        tags.push(command.category.clone());
+/// Whether a candidate chip is blank, equals the command id, or is an
+/// implementation token rather than something a user would search for.
+fn is_internal_tag(value: &str, command: &Command) -> bool {
+    let lower = value.trim().to_ascii_lowercase();
+    if lower.is_empty() {
+        return true;
     }
-    tags.extend(
-        command
-            .keywords
-            .iter()
-            .filter(|word| !word.trim().is_empty())
-            .cloned(),
-    );
+    if !command.id.trim().is_empty() && lower == command.id.trim().to_ascii_lowercase() {
+        return true;
+    }
+    matches!(
+        lower.as_str(),
+        "app" | "apps"
+            | "application" | "applications"
+            | "launch-app" | "open-file" | "run-script"
+            | "open-url" | "system-setting" | "custom"
+    )
+}
+
+/// Clean a command's category/keywords into at most [`MAX_USEFUL_TAGS`]
+/// human-facing chips: blanks, the id, internal tokens and case-insensitive
+/// duplicates are dropped.
+fn useful_tags(command: &Command) -> Vec<String> {
+    let mut seen: Vec<String> = Vec::new();
+    let mut tags = Vec::new();
+    let candidates = std::iter::once(&command.category).chain(command.keywords.iter());
+    for candidate in candidates {
+        let value = candidate.trim();
+        if is_internal_tag(value, command) {
+            continue;
+        }
+        let lower = value.to_ascii_lowercase();
+        if seen.iter().any(|existing| existing == &lower) {
+            continue;
+        }
+        seen.push(lower);
+        tags.push(value.to_owned());
+        if tags.len() == MAX_USEFUL_TAGS {
+            break;
+        }
+    }
     tags
 }
 
@@ -176,13 +219,13 @@ impl PreviewBuilder {
     }
 
     /// Seed a builder from a launcher command's title, subtitle, icon and
-    /// base tags. Kind-specific builders override what they need.
+    /// cleaned tags. Kind-specific builders override what they need.
     pub fn from_command(command: &Command) -> Self {
         Self::new(PreviewKind::Text)
             .title(command.title.clone())
             .subtitle(command.subtitle.clone())
             .icon(command.icon)
-            .tags(base_tags(command))
+            .tags(useful_tags(command))
     }
 
     pub fn kind(mut self, kind: PreviewKind) -> Self {
@@ -303,6 +346,31 @@ fn is_image_ext(ext: &str) -> bool {
     )
 }
 
+/// A short, human label for a path extension. Unknown types fall back to
+/// "File" rather than showing the raw extension as metadata.
+fn file_kind_label(ext: &str) -> &'static str {
+    match ext {
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "svg" | "ico" | "tiff" => "Image",
+        "pdf" | "doc" | "docx" | "rtf" | "odt" | "pages" | "txt" | "md" | "csv"
+        | "xls" | "xlsx" | "ppt" | "pptx" => "Document",
+        "rs" | "py" | "js" | "ts" | "jsx" | "tsx" | "c" | "cpp" | "h" | "hpp"
+        | "go" | "java" | "rb" | "sh" | "html" | "css" | "json" | "yaml"
+        | "yml" | "toml" | "swift" | "kt" | "sql" => "Source",
+        "zip" | "tar" | "gz" | "tgz" | "bz2" | "xz" | "7z" | "rar" => "Archive",
+        _ => "File",
+    }
+}
+
+/// The folder portion of a path, or "" when the path is just a file name.
+fn folder_of(path: &str) -> String {
+    let trimmed = path.trim().trim_end_matches(|c| c == '/' || c == '\\');
+    match trimmed.rfind(|c| c == '/' || c == '\\') {
+        Some(index) if index > 0 => trimmed[..index].to_owned(),
+        Some(_) => "/".to_owned(),
+        None => String::new(),
+    }
+}
+
 fn looks_like_url(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     lower.contains("://") || lower.starts_with("www.")
@@ -322,71 +390,43 @@ fn url_parts(url: &str) -> (String, String) {
 fn launch_app_preview(command: &Command) -> PreviewContent {
     PreviewBuilder::from_command(command)
         .kind(PreviewKind::CommandHelp)
-        .subtitle_or("Application launcher")
-        .body(format!(
-            "Action: launch-app\nCommand id: {}\nPress Enter to ask the host to start this application.",
-            command.id
-        ))
-        .lines([
-            format!("action: {}", ActionKind::LaunchApp.as_str()),
-            format!("id: {}", command.id),
-            format!("icon: {}", command.icon),
-            format!("weight: {}", command.weight),
-        ])
-        .tag("launch-app")
-        .tag("application")
+        .subtitle_or("Opens an application on this device")
+        .body("Open this application.")
+        .line("Press Enter to launch.")
         .build()
 }
 
 fn open_file_preview(command: &Command) -> PreviewContent {
     let path = preview_path(command);
     let (name, ext) = split_path(&path);
-    let image = is_image_ext(&ext);
-    let ext_label = fallback(&ext, "unknown type");
+    let kind = file_kind_label(&ext);
     let name = fallback(&name, &command.title).to_owned();
+    let folder = folder_of(&path);
+    let location = if folder.is_empty() {
+        "the current folder".to_owned()
+    } else {
+        folder
+    };
     PreviewBuilder::from_command(command)
-        .kind(if image {
+        .kind(if is_image_ext(&ext) {
             PreviewKind::Image
         } else {
             PreviewKind::FileMeta
         })
         .title(name)
-        .subtitle(format!(
-            "{} · {}",
-            if image { "Image" } else { "File" },
-            ext_label
-        ))
-        .body(format!(
-            "Path: {}\nQuick Look shows metadata only; file contents are not read here.",
-            path
-        ))
-        .lines([
-            format!("action: {}", ActionKind::OpenFile.as_str()),
-            format!("path: {}", path),
-            format!("ext: {}", ext_label),
-        ])
-        .tag("open-file")
-        .tag(ext_label)
+        .subtitle(kind)
+        .body(format!("In {location}"))
+        .line("Open with the default application.")
         .build()
 }
 
 fn run_script_preview(command: &Command) -> PreviewContent {
-    let source = fallback(&command.subtitle, &command.title);
+    let purpose = fallback(&command.subtitle, &command.title);
     PreviewBuilder::from_command(command)
         .kind(PreviewKind::Text)
-        .subtitle_or("Script snippet")
-        .body(format!(
-            "#!/bin/sh\n# {}\n{}\n",
-            fallback(&command.title, "untitled script"),
-            source
-        ))
-        .lines([
-            format!("action: {}", ActionKind::RunScript.as_str()),
-            format!("id: {}", command.id),
-            format!("source: {}", source),
-        ])
-        .tag("run-script")
-        .tag("script")
+        .subtitle(purpose)
+        .body("Scripts run only after you confirm.")
+        .line("Press Enter to request execution.")
         .build()
 }
 
@@ -400,65 +440,53 @@ fn open_url_preview(command: &Command) -> PreviewContent {
     };
     let (scheme, host) = url_parts(&url);
     let title = fallback(&host, &command.title).to_owned();
+    let host_label = fallback(&host, "this link");
+    let web = matches!(scheme.as_str(), "http" | "https");
+    let scheme_label = if web {
+        "Web link".to_owned()
+    } else {
+        format!("{scheme} link")
+    };
+    let body = if web {
+        format!("Opens {host_label} in your browser.")
+    } else {
+        format!("Opens {host_label} with the default handler.")
+    };
     PreviewBuilder::from_command(command)
         .kind(PreviewKind::Url)
         .title(title)
-        .subtitle(format!("URL · {}", scheme))
-        .body(format!(
-            "{}\nOpens in the host browser; this model never performs network I/O.",
-            url
-        ))
-        .lines([
-            format!("action: {}", ActionKind::OpenUrl.as_str()),
-            format!("url: {}", url),
-            format!("scheme: {}", scheme),
-            format!("host: {}", host),
-        ])
-        .tag("open-url")
-        .tag(scheme)
+        .subtitle(scheme_label)
+        .body(body)
+        .line("Press Enter to open the link.")
         .build()
 }
 
 fn system_setting_preview(command: &Command) -> PreviewContent {
+    let purpose = fallback(&command.subtitle, &command.title);
     PreviewBuilder::from_command(command)
         .kind(PreviewKind::Text)
-        .subtitle_or("System setting")
-        .body(format!(
-            "System setting: {}\nCategory: {}\nThe host applies the change when this command is selected.",
-            fallback(&command.title, "unnamed setting"),
-            fallback(&command.category, "general")
-        ))
-        .lines([
-            format!("action: {}", ActionKind::SystemSetting.as_str()),
-            "scope: system".to_owned(),
-            format!("id: {}", command.id),
-        ])
-        .tag("system-setting")
-        .tag("setting")
+        .subtitle(purpose)
+        .body("System settings change only after you confirm.")
+        .line("Press Enter to request the change.")
         .build()
 }
 
 fn custom_preview(command: &Command) -> PreviewContent {
+    let purpose = fallback(&command.subtitle, &command.title);
     PreviewBuilder::from_command(command)
         .kind(PreviewKind::Text)
-        .subtitle_or("Custom command")
-        .body(format!(
-            "{}\nCustom launcher command; the host defines its behaviour.",
-            fallback(&command.subtitle, &command.title)
-        ))
-        .lines([
-            format!("action: {}", ActionKind::Custom.as_str()),
-            format!("id: {}", command.id),
-            format!("weight: {}", command.weight),
-        ])
-        .tag("custom")
+        .subtitle(purpose)
+        .body("The host defines this command; nothing runs in this preview.")
+        .line("Press Enter to request execution.")
         .build()
 }
 
-/// Build a useful, bounded preview for any launcher command. Each
-/// [`ActionKind`] gets distinct prose, rows and tags; an `OpenFile` command
-/// pointing at a known image extension upgrades to [`PreviewKind::Image`],
-/// while every other action uses its natural kind below.
+/// Build a human-facing, bounded preview for any launcher command. Each
+/// [`ActionKind`] gets a one-line purpose and a short, safe hint; an `OpenFile`
+/// command pointing at a known image extension upgrades to
+/// [`PreviewKind::Image`], while every other action uses its natural kind
+/// below. No field carries command plumbing (`id:`, `weight:`, `action:`,
+/// the raw id or internal action tokens).
 pub fn preview_for_command(command: &Command) -> PreviewContent {
     match command.action {
         ActionKind::LaunchApp => launch_app_preview(command),
@@ -750,7 +778,9 @@ mod tests {
         assert_eq!(preview_kind_for_path("a.gif"), PreviewKind::Image);
         assert_eq!(preview_kind_for_path("dir/a.md"), PreviewKind::FileMeta);
         let url = preview_for_command(&sample(ActionKind::OpenUrl, "www.example.com/a"));
-        assert!(url.body.contains("www.example.com/a"));
-        assert!(url.lines.iter().any(|line| line.contains("scheme: https")));
+        assert_eq!(url.title, "www.example.com");
+        assert!(url.subtitle.contains("Web link"));
+        assert!(url.body.contains("www.example.com"));
+        assert!(url.lines.iter().any(|line| line.contains("open the link")));
     }
 }

@@ -210,6 +210,18 @@ def main() -> int:
             step("arrow down changes screen", lambda: keycode(KEY_DOWN), "03_down.png", 100)
             step("enter changes screen", lambda: keycode(KEY_RETURN), "04_enter.png", 100)
             step("escape changes screen", lambda: keycode(KEY_ESCAPE), "05_escape.png", 100)
+            # Escape's first stage clears the query; then a calculation and a
+            # category prefix must each repaint the result/Quick Look panes.
+            step(
+                "calculation paints answer",
+                lambda: (keycode(KEY_ESCAPE), keystroke("2+2"))[1],
+                "06_calc.png", 400,
+            )
+            step(
+                "clipboard prefix paints history",
+                lambda: (keycode(KEY_ESCAPE), keystroke("clipboard:"))[1],
+                "07_clipboard.png", 400,
+            )
 
         check("process alive after interaction", alive(pid))
         crashed = any(w in log_text().lower() for w in ("panicked", "segfault", "fatal"))

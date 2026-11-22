@@ -11,9 +11,11 @@ every pure launcher module Ame ships, so it doubles as an integration example.
 cargo run --example launcher
 ```
 
-The window is **820 × 640**, dark, and full-bleed. A global hotkey is not wired
-(the pure `global_hotkey` registry exists but has no real OS binding); the app is
-meant to be launched from a terminal or a desktop shortcut for now.
+The window is **820 × 640**, dark, and full-bleed. On macOS the engine installs
+a real OS-global **Option+Space** monitor (`native_hotkey`, NSEvent) that calls
+`App::on_global_hotkey` even while another app has focus; elsewhere, launch it
+from a terminal or desktop shortcut. macOS Input Monitoring permission is
+required for global monitors to receive other apps' keystrokes.
 
 ## Interaction
 
@@ -27,11 +29,17 @@ meant to be launched from a terminal or a desktop shortcut for now.
 | `esc` | clear query first, then dismiss |
 | `cmd+k` | clear query and reset selection |
 
-`file:` / `action:` / `app:` query prefixes filter by category.
+`file:` / `action:` / `app:` / `clipboard:` query prefixes filter by category.
+Typing an expression (`2+2`) or a conversion (`100 cm to m`) shows an inline
+answer above the results.
 
-Queries and selection are owned by `launcher_input`; ranking by `launcher_model`;
-recents persist through `launcher_recents::FileRecentStore`; the right-hand Quick
-Look pane is rendered from `launcher_preview`; the palette comes from
+The command set includes the **real installed applications** scanned from
+`/Applications` and `~/.local/share/applications` (via `launcher_filesystem`);
+12 demo commands and clipboard-history paste commands fill out the list.
+Queries and selection are owned by `launcher_input`; ranking by `launcher_model`
+with `launcher_frecency` boosting frequently/recently used commands; recents
+persist through `launcher_recents::FileRecentStore`; the right-hand Quick Look
+pane is rendered from `launcher_preview`; the palette comes from
 `launcher_theme::raycast_dark()`.
 
 ## Safe-by-default execution
@@ -46,13 +54,16 @@ This keeps E2E and demos safe; set the env var for real use.
 - `tools/launcher_e2e.py` — X11/Linux (`DISPLAY=:99`, `xdotool` + ImageMagick).
 - `tools/launcher_e2e_mac.py` — native macOS (AppleScript + `screencapture`).
 
-Both scripts drive the real window and **assert frame changes inside the window**,
-not just that the key-sending command exited 0, so a dead keyboard yields FAIL.
+Both scripts drive the real window and **assert honesty**: the query step must
+paint new pixels, later keys must reach the engine (via `AME_DEBUG_KEYS=1` on
+Linux), frame captures are PID-scoped to avoid stale windows, and the scripts
+wait for software-rendered redraws. A dead keyboard yields FAIL.
 
 ## Honest residual
 
-- No global OS hotkey / tray / single-instance IPC (pure models only).
-- Quick Look shows model metadata, not real file contents or URL fetches.
-- Theme translucency is declared but `CardStyled` paints opaque fills.
-- Startup keyboard focus depends on the native window becoming the OS key window;
-  on macOS this required an explicit `focus_window()` at map time.
+- The global hotkey is macOS-only; Windows/Linux global monitors are not wired.
+- OS clipboard is a mock backend in the demo; real clipboard capture needs a host.
+- Quick Look shows command metadata (human-facing), not real file bytes or URL fetches.
+- Theme translucency/glass blur is declared but `CardStyled` paints opaque fills.
+- Startup keyboard focus needs the native window to become the OS key window;
+  mapped-time `focus_window()` and keyboard-triggered redraws were added to fix it.

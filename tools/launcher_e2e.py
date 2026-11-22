@@ -46,6 +46,11 @@ STEPS = [
     ("down", "xdotool key Down", "03_down.png"),
     ("enter", "xdotool key Return", "04_enter.png"),
     ("escape", "xdotool key Escape", "05_escape.png"),
+    # Escape (first stage) clears the query; then type a calculation so the
+    # inline answer line paints a new frame. Pure typing avoids modifier keys,
+    # which Ame's focus-free fallback intentionally ignores.
+    ("calc", "xdotool key Escape; xdotool type --delay 60 '2+2'", "06_calc.png"),
+    ("clipboard", "xdotool key Escape; xdotool type --delay 60 'clipboard:'", "07_clipboard.png"),
 ]
 
 
@@ -176,10 +181,14 @@ def changed_pixels(runner: Runner, a: str, b: str) -> int:
         return -1
     rc, out, err = runner.run(f"compare -metric AE {shlex.quote(a)} {shlex.quote(b)} null: 2>&1")
     # ImageMagick writes the AE count to stderr and exits 1 when frames differ.
+    # Depending on the build the count can be integral ("45893") or fractional
+    # ("29470.8"); accept both instead of dropping every fractional result.
     text = (out + " " + err).strip().split()
     for token in text:
-        if token.isdigit():
-            return int(token)
+        try:
+            return int(float(token))
+        except ValueError:
+            continue
     return -1 if rc == 0 else 0
 
 
@@ -264,12 +273,12 @@ def main() -> int:
                 # the query step additionally proves it was PAINTED.
                 _, lc, _ = runner.run(f"grep -c AME_DEBUG_KEYS {log} 2>/dev/null || true")
                 delivered = int(lc.strip() or 0) if lc.strip().isdigit() else 0
-                if label == "query":
+                if label in ("query", "calc", "clipboard"):
                     diff = changed_pixels(runner, open_frame, frame) if open_frame else -1
                     if diff < 0:
-                        print("[PASS] query: frame-diff unavailable", flush=True)
+                        print(f"[PASS] {label}: frame-diff unavailable", flush=True)
                     else:
-                        results.check("query: window pixels changed", diff >= 400, f"diff={diff}")
+                        results.check(f"{label}: window pixels changed", diff >= 400, f"diff={diff}")
                 if not args.smoke and action:
                     results.check(f"{label}: key reached engine", delivered > keys_before[0],
                                   f"events={delivered - keys_before[0]}")
