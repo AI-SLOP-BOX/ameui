@@ -166,6 +166,9 @@ fn inferred_label(kind: &ViewKind) -> String {
             .map_or_else(String::new, |option| option.label.clone()),
         ViewKind::Badge { text, .. } => text.clone(),
         ViewKind::Accordion { header, .. } => header.clone(),
+        // A selectable row has no `label` field; its stable key is the name
+        // screen readers (and semantic_tree) already expose.
+        ViewKind::SelectionItem { key, .. } => key.clone(),
         _ => String::new(),
     }
 }
