@@ -214,6 +214,8 @@ pub use state_types::*;
 pub(crate) mod backdrop_blur;
 #[path = "widgets/bounds.rs"]
 pub(crate) mod bounds;
+#[path = "widgets/magnetic.rs"]
+pub(crate) mod magnetic;
 /// Find the innermost named cursor under `(x, y)` and return its name.
 /// Union-find style: innermost match wins (pushed later → skipped first by
 /// reverse iteration).
@@ -534,6 +536,11 @@ pub struct WidgetRenderer {
     inspector_visible_rows: Vec<crate::view::NodePath>,
     active_scroll_paths: Vec<crate::view::NodePath>,
     scale_factor: f32,
+    /// REQ-463: current declarative zoom scale consulted by ZoomLOD branches.
+    zoom_lod_scale: f32,
+    /// ZoomLOD node identities whose detail branch was hidden on the last
+    /// full paint; hit-test queries skip buttons under these paths.
+    zoom_lod_hidden_details: Vec<crate::view::NodePath>,
     viewport_insets: crate::view::EdgeInsets,
     followup_redraw_requested: bool,
     text_wrap_width: f32,
