@@ -226,6 +226,7 @@ impl WidgetRenderer {
         {
             scene.append(&self.cached_scene, None);
             self.draw_pointer_drag_ghost(scene, viewport);
+            self.draw_row_reorder_indicator(scene);
             return Ok(());
         }
         if !tree_unchanged {
@@ -531,6 +532,7 @@ impl WidgetRenderer {
         self.draw_toast_overlay(scene, viewport, theme);
         self.draw_notification_center(scene, viewport, theme);
         self.draw_pointer_drag_ghost(scene, viewport);
+        self.draw_row_reorder_indicator(scene);
         self.cached_scene = widget_scene;
         self.scene_cache_valid = true;
         self.last_painted_tree = Some(tree.clone());

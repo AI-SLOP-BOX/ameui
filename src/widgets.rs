@@ -216,6 +216,8 @@ pub(crate) mod backdrop_blur;
 pub(crate) mod bounds;
 #[path = "widgets/magnetic.rs"]
 pub(crate) mod magnetic;
+#[path = "widgets/table_reorder.rs"]
+pub(crate) mod table_reorder;
 /// Find the innermost named cursor under `(x, y)` and return its name.
 /// Union-find style: innermost match wins (pushed later → skipped first by
 /// reverse iteration).
@@ -459,6 +461,8 @@ pub struct WidgetRenderer {
     canvas_scene_cache: HashMap<String, (crate::app::CanvasBounds, vello::Scene)>,
     canvas_scenes_reused: usize,
     selection_bounds: Vec<SelectionBounds>,
+    /// REQ-503: live row-reorder drag state.
+    row_reorder: Option<crate::widgets::table_reorder::RowReorderDrag>,
     table_cell_bounds: Vec<TableCellBounds>,
     table_virtual_list_paths: HashSet<crate::view::NodePath>,
     table_cell_paths: HashSet<crate::view::NodePath>,

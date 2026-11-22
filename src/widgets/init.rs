@@ -92,6 +92,7 @@ impl Default for WidgetRenderer {
             canvas_scene_cache: HashMap::new(),
             canvas_scenes_reused: 0,
             selection_bounds: Vec::new(),
+            row_reorder: None,
             table_cell_bounds: Vec::new(),
             table_virtual_list_paths: HashSet::new(),
             table_cell_paths: HashSet::new(),

@@ -1,0 +1,81 @@
+//! REQ-503: dragging a table row reports (from, to) and exposes an insertion
+//! indicator while the gesture is active.
+
+use super::*;
+
+const SOURCE: &str = r#"
+app RowReorderProbe {
+  window { title: "R" size: 480, 300 min_size: 400, 200 }
+  theme dark;
+  record Row { id: Int; name: String; selected: Bool; }
+  bind rows: List<Row> = [
+    { id: 1, name: "One", selected: false },
+    { id: 2, name: "Two", selected: false },
+    { id: 3, name: "Three", selected: false }
+  ];
+  action select_row;
+  view {
+    Table(rows, key: id, height: 200, row_height: 40, selected: selected, select_action: select_row) {
+      Column(name, "Name")
+    }
+  }
+}
+"#;
+
+fn renderer_with_rows() -> WidgetRenderer {
+    let runtime = crate::lang::compile("req503_rows.ame", SOURCE).expect("compiles");
+    let tree = runtime.view_tree().expect("view tree builds");
+    let context = StateContext::default();
+    let mut states = context.view_state_store();
+    let mut renderer = WidgetRenderer::new();
+    renderer
+        .draw(
+            &mut vello::Scene::new(),
+            &tree,
+            crate::app::Viewport {
+                width: 480,
+                height: 300,
+            },
+            &mut states,
+            &Theme::dark(),
+            1.0,
+        )
+        .expect("table paints");
+    assert_eq!(renderer.selection_bounds.len(), 3, "three painted rows");
+    renderer
+}
+
+#[test]
+fn row_drag_reports_from_and_to_indices() {
+    let mut renderer = renderer_with_rows();
+    let first_y = renderer.selection_bounds[0].y + 1.0;
+    assert!(renderer.begin_row_reorder(10.0, first_y));
+
+    let last = renderer.selection_bounds.last().expect("row exists");
+    let drop_y = last.y + last.height - 2.0;
+    assert_eq!(renderer.update_row_reorder(10.0, drop_y), Some(3));
+    assert_eq!(renderer.end_row_reorder(), Some((0, 3)));
+
+    assert!(renderer.row_reorder_indicator().is_none());
+    assert_eq!(
+        crate::table_reorder::moved_order(0, 3, 3),
+        Some(vec![1, 2, 0])
+    );
+}
+
+#[test]
+fn drop_indicator_follows_the_drag() {
+    let mut renderer = renderer_with_rows();
+    let first_y = renderer.selection_bounds[0].y + 1.0;
+    renderer.begin_row_reorder(10.0, first_y);
+    renderer.update_row_reorder(10.0, renderer.selection_bounds[1].y + 2.0);
+
+    let indicator = renderer
+        .row_reorder_indicator()
+        .expect("indicator while dragging");
+    let expected_y = renderer.selection_bounds[0].y + renderer.selection_bounds[0].height;
+    assert!(
+        (indicator.1 - expected_y).abs() < 0.001,
+        "indicator must sit at the insertion boundary: {indicator:?}"
+    );
+}

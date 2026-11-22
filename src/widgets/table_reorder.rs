@@ -1,0 +1,84 @@
+//! REQ-503: renderer-side row reorder drag state using painted row bounds.
+
+use super::*;
+
+/// Live state of a row-reorder drag gesture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RowReorderDrag {
+    pub from: usize,
+    pub to: usize,
+}
+
+impl WidgetRenderer {
+    fn painted_rows(&self) -> Vec<(f32, f32)> {
+        let mut rows: Vec<(f32, f32)> = self
+            .selection_bounds
+            .iter()
+            .map(|bounds| (bounds.y, bounds.height))
+            .collect();
+        rows.sort_by(|left, right| left.0.total_cmp(&right.0));
+        rows
+    }
+
+    /// Begin a reorder drag from the row under `(x, y)`.
+    pub fn begin_row_reorder(&mut self, x: f32, y: f32) -> bool {
+        let rows = self.painted_rows();
+        let Some(from) = crate::table_reorder::row_at(y, &rows) else {
+            return false;
+        };
+        self.row_reorder = Some(RowReorderDrag { from, to: from });
+        let _ = x;
+        true
+    }
+
+    /// Update the drop index while dragging; returns the current drop index.
+    pub fn update_row_reorder(&mut self, _x: f32, y: f32) -> Option<usize> {
+        let rows = self.painted_rows();
+        let to = crate::table_reorder::drop_index(y, &rows);
+        if let Some(drag) = self.row_reorder.as_mut() {
+            drag.to = to;
+        }
+        self.row_reorder.map(|drag| drag.to)
+    }
+
+    /// End the gesture, returning `(from, to)` for the host to notify.
+    pub fn end_row_reorder(&mut self) -> Option<(usize, usize)> {
+        self.row_reorder.take().map(|drag| (drag.from, drag.to))
+    }
+
+    /// Horizontal span and Y of the insertion indicator for the active drag,
+    /// ready to be painted as a thin line.
+    pub fn row_reorder_indicator(&self) -> Option<(f32, f32, f32)> {
+        let drag = self.row_reorder?;
+        let rows = self.painted_rows();
+        let y = crate::table_reorder::indicator_y(&rows, drag.to);
+        let left = self.selection_bounds.iter().map(|b| b.x).fold(f32::MAX, f32::min);
+        let right = self
+            .selection_bounds
+            .iter()
+            .map(|b| b.x + b.width)
+            .fold(f32::MIN, f32::max);
+        if left > right {
+            return None;
+        }
+        Some((left, y, right))
+    }
+}
+
+impl WidgetRenderer {
+    /// Paint the insertion line for the active row-reorder gesture, if any.
+    pub(crate) fn draw_row_reorder_indicator(&self, scene: &mut vello::Scene) {
+        let Some((left, y, right)) = self.row_reorder_indicator() else {
+            return;
+        };
+        use vello::kurbo::{Affine, Rect};
+        use vello::peniko::{Color, Fill};
+        scene.fill(
+            Fill::NonZero,
+            Affine::IDENTITY,
+            Color::from_rgb8(10, 132, 255),
+            None,
+            &Rect::new(f64::from(left), f64::from(y) - 1.0, f64::from(right), f64::from(y) + 1.0),
+        );
+    }
+}

@@ -343,3 +343,5 @@ mod req463_zoom_lod;
 
 #[path = "tests/req452_magnetic_drag.rs"]
 mod req452_magnetic_drag;
+#[path = "tests/req503_row_reorder.rs"]
+mod req503_row_reorder;

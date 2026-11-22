@@ -66,6 +66,7 @@ pub mod semantic_export;
 pub(crate) mod shortcut_sequence;
 pub mod state;
 pub mod svg;
+pub mod table_reorder;
 pub mod task;
 pub mod testing;
 pub(crate) mod text_measure_gate;
