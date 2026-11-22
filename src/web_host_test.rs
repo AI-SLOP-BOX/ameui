@@ -5,7 +5,7 @@ mod host_page_tests {
     #[test]
     fn host_page_references_the_wasm_exports() {
         let page = include_str!("../web/index.html");
-        for export in ["compile_program", "js_canvas_size", "js_resize_canvas"] {
+        for export in ["WebHost", "js_canvas_size", "js_resize_canvas"] {
             assert!(
                 page.contains(export),
                 "host page must import/call wasm export `{export}`"

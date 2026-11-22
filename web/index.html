@@ -31,7 +31,7 @@
     // This page intentionally stays framework-free: the host only compiles a
     // .ame program, sizes the canvas to the device pixel ratio, and reports
     // status. Painting/WebGPU present is wired in the Rust runner.
-    import init, { compile_program, js_canvas_size, js_resize_canvas } from './pkg/ame_ui.js';
+    import init, { WebHost, js_canvas_size, js_resize_canvas } from './pkg/ame_ui.js';
 
     const status = document.getElementById('status');
     const source = document.getElementById('source');
@@ -50,8 +50,8 @@
       window.addEventListener('resize', fit);
       document.getElementById('run').addEventListener('click', () => {
         try {
-          const name = compile_program('web_demo.ame', source.value);
-          status.textContent = `compiled ${name}`;
+          host = new WebHost('web_demo.ame', source.value, window.devicePixelRatio || 1);
+          status.textContent = 'compiled — ready for WebGPU present';
         } catch (e) {
           status.textContent = `error: ${e}`;
         }

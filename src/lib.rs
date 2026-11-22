@@ -15,6 +15,11 @@ pub(crate) mod color;
 pub mod command;
 pub mod core;
 pub mod docking;
+// REQ-385: DOM event mapping is consumed by the wasm browser runner; on native
+// targets only its unit tests exercise it, so silence dead_code there.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+#[path = "dom_event_map.rs"]
+pub(crate) mod dom_event_map;
 pub(crate) mod drag_machine;
 pub mod event;
 pub(crate) mod exit_retention_machine;

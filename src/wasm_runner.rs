@@ -47,6 +47,83 @@ pub fn js_resize_canvas(
     vec![w, h]
 }
 
+/// Browser host that owns a compiled runtime and dispatches DOM events to it.
+///
+/// The DOM side creates one `WebHost` from `.ame` source, then routes canvas
+/// pointer/wheel/key events into its methods. Painting/WebGPU present is a
+/// separate slice; this host owns the input half of the runner.
+#[wasm_bindgen]
+pub struct WebHost {
+    runtime: crate::lang::AmeRuntime,
+    dpr: f64,
+}
+
+#[wasm_bindgen]
+impl WebHost {
+    /// Compile an app and create a host. Returns an error string on failure.
+    #[wasm_bindgen(constructor)]
+    pub fn new(name: &str, source: &str, dpr: f64) -> Result<WebHost, JsValue> {
+        let runtime =
+            crate::lang::compile(name, source).map_err(|d| JsValue::from_str(&format!("{d:?}")))?;
+        let dpr = if dpr.is_finite() && dpr > 0.0 {
+            dpr
+        } else {
+            1.0
+        };
+        Ok(WebHost { runtime, dpr })
+    }
+
+    fn dispatch(&mut self, event: crate::event::AmeEvent) {
+        use crate::app::App;
+        self.runtime.on_event(&event);
+    }
+
+    /// Convert DOM client coords to logical canvas coords using the rect origin.
+    pub fn to_logical(&self, client_x: f64, client_y: f64, rect_x: f64, rect_y: f64) -> Vec<f64> {
+        let (x, y) =
+            crate::dom_event_map::dom_to_logical(client_x, client_y, rect_x, rect_y, self.dpr);
+        vec![x, y]
+    }
+
+    /// Dispatch a pointer down/up (DOM button number, logical x/y, pressed).
+    pub fn pointer(&mut self, button: i16, x: f64, y: f64, pressed: bool) {
+        use crate::dom_event_map::{dom_pointer_down, dom_pointer_up};
+        let event = if pressed {
+            dom_pointer_down(button, x, y)
+        } else {
+            dom_pointer_up(button, x, y)
+        };
+        self.dispatch(event);
+    }
+
+    /// Dispatch a pointer move (logical x/y).
+    pub fn pointer_move(&mut self, x: f64, y: f64) {
+        use crate::dom_event_map::dom_pointer_move;
+        self.dispatch(dom_pointer_move(x, y));
+    }
+
+    /// Dispatch a wheel event (logical deltas).
+    pub fn wheel(&mut self, delta_x: f64, delta_y: f64) {
+        use crate::dom_event_map::dom_wheel;
+        self.dispatch(dom_wheel(delta_x, delta_y));
+    }
+
+    /// Dispatch a key event with DOM primitives.
+    pub fn key(
+        &mut self,
+        key: &str,
+        pressed: bool,
+        repeat: bool,
+        shift: bool,
+        ctrl: bool,
+        alt: bool,
+        meta: bool,
+    ) {
+        use crate::dom_event_map::dom_key;
+        self.dispatch(dom_key(key, pressed, repeat, shift, ctrl, alt, meta));
+    }
+}
+
 /// Resize a canvas to the given logical size, honoring the device pixel ratio
 /// supplied by the host page. Returns the physical `(width, height)` used.
 /// Pure resize math (Rust-side).
