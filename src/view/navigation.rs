@@ -1,5 +1,56 @@
 use super::*;
 
+/// Caption painted in place of the leading/middle items when a breadcrumb is
+/// elided. It is always the first child of the breadcrumb HStack and is hidden
+/// by the renderer while every item fits.
+pub(crate) const BREADCRUMB_ELLIPSIS: &str = "…";
+/// Separator between two breadcrumb items.
+pub(crate) const BREADCRUMB_SEPARATOR: &str = "/";
+
+/// Pure, width-aware breadcrumb elision policy (REQ-480).
+///
+/// Returns the item indices that should remain visible for the measured item
+/// widths and the width available to the breadcrumb container. The last item
+/// (the current page) is always retained. Earlier items are kept from the
+/// front for as long as they fit alongside a reserved ellipsis + separator
+/// budget; everything between the last kept leading item and the current page
+/// is omitted and represented by a leading ellipsis. When `available` is large
+/// enough for the whole trail, every index is returned unchanged.
+///
+/// This is deliberately a pure function so the policy can be pinned without a
+/// renderer; the renderer wires it to the measured parent width in
+/// `WidgetRenderer::finalize_responsive_branches`.
+pub fn breadcrumb_visible_indices(item_widths: &[f32], available: f32) -> Vec<usize> {
+    let count = item_widths.len();
+    if count <= 1 {
+        return (0..count).collect();
+    }
+    // Separator + gap allowance between adjacent visible items.
+    const GAP: f32 = 24.0;
+    // Extra allowance for the leading ellipsis and its separator when eliding.
+    const ELLIPSIS: f32 = 24.0;
+
+    let last = count - 1;
+    let total: f32 = item_widths.iter().sum::<f32>() + GAP * (count - 1) as f32;
+    if total <= available {
+        return (0..count).collect();
+    }
+
+    let mut budget = (available - item_widths[last] - ELLIPSIS - GAP).max(0.0);
+    let mut visible = Vec::new();
+    for (index, &width) in item_widths[..last].iter().enumerate() {
+        let cost = width + GAP;
+        if budget >= cost {
+            budget -= cost;
+            visible.push(index);
+        } else {
+            break;
+        }
+    }
+    visible.push(last);
+    visible
+}
+
 /// One breadcrumb destination. `target` is returned as the button action value.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BreadcrumbItem {
@@ -26,10 +77,13 @@ pub fn Breadcrumb(
     let items = items.into_iter().collect::<Vec<_>>();
     let action_id = action_id.into();
     let last = items.len().saturating_sub(1);
-    let mut children = Vec::with_capacity(items.len().saturating_mul(2));
+    let mut children = Vec::with_capacity(items.len().saturating_mul(2) + 1);
+    // Leading ellipsis. The renderer hides it while every item fits and shows
+    // it in place of the omitted leading/middle items on a narrow parent.
+    children.push(View::Caption(BREADCRUMB_ELLIPSIS.to_owned()));
     for (index, item) in items.into_iter().enumerate() {
         if index > 0 {
-            children.push(View::Caption("/".to_owned()));
+            children.push(View::Caption(BREADCRUMB_SEPARATOR.to_owned()));
         }
         if index == last {
             children.push(View::Text(item.label));

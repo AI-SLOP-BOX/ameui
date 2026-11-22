@@ -10,6 +10,85 @@ impl WidgetRenderer {
         layout: &mut LayoutTree,
     ) -> Result<bool, String> {
         let mut changed = false;
+
+        // REQ-480: a Breadcrumb lowers to an accessible HStack whose first child
+        // is a leading ellipsis and whose remaining children alternate item /
+        // separator. Elide the leading and middle items when the parent gives
+        // the trail less width than its content needs, using the same
+        // post-layout width the Responsive branches already read.
+        if node.accessibility.as_ref().and_then(|a| a.name.as_deref()) == Some("Breadcrumb")
+            && matches!(node.kind, ViewKind::HStack)
+            && let Some(breadcrumb_layout) = self.layout_nodes.get(&node.id).copied()
+        {
+            let available = layout.layout(breadcrumb_layout)?.size.width;
+            let is_ellipsis = |child: &ViewNode| {
+                matches!(&child.kind, ViewKind::Caption(text)
+                    if text == crate::view::BREADCRUMB_ELLIPSIS)
+            };
+            let is_separator = |child: &ViewNode| {
+                matches!(&child.kind, ViewKind::Caption(text)
+                    if text == crate::view::BREADCRUMB_SEPARATOR)
+            };
+
+            // Child positions of the real items (everything except the leading
+            // ellipsis and the "/" separators), in trail order.
+            let item_children: Vec<usize> = node
+                .children
+                .iter()
+                .enumerate()
+                .filter(|(_, child)| !is_ellipsis(child) && !is_separator(child))
+                .map(|(index, _)| index)
+                .collect();
+            let item_widths: Vec<f32> = item_children
+                .iter()
+                .map(|&index| {
+                    self.layout_nodes
+                        .get(&node.children[index].id)
+                        .copied()
+                        .and_then(|n| layout.layout(n).ok())
+                        .map_or(0.0, |box_| box_.size.width)
+                })
+                .collect();
+
+            let visible = crate::view::breadcrumb_visible_indices(&item_widths, available);
+            let eliding = visible.len() < item_children.len();
+            let mut visible_items = vec![false; item_children.len()];
+            for &item in &visible {
+                visible_items[item] = true;
+            }
+            let last_item = item_children.len().saturating_sub(1);
+
+            for (child_index, child) in node.children.iter().enumerate() {
+                let show = if is_ellipsis(child) {
+                    eliding
+                } else if is_separator(child) {
+                    // Keep a separator only between two consecutive visible
+                    // items, or (while eliding) directly before the retained
+                    // current page so the trail reads "… / Settings".
+                    let left = item_children.iter().position(|&i| i + 1 == child_index);
+                    let right = item_children.iter().position(|&i| child_index == i + 1);
+                    let between_visible = matches!((left, right), (Some(l), Some(r))
+                        if visible_items[l] && visible_items[r]);
+                    let before_last = eliding && right == Some(last_item);
+                    between_visible || before_last
+                } else {
+                    item_children
+                        .iter()
+                        .position(|&i| i == child_index)
+                        .is_some_and(|i| visible_items[i])
+                };
+                let Some(child_layout) = self.layout_nodes.get(&child.id).copied() else {
+                    continue;
+                };
+                let display = if show {
+                    taffy::style::Display::Flex
+                } else {
+                    taffy::style::Display::None
+                };
+                changed |= layout.set_display(child_layout, display)?;
+            }
+        }
+
         if let ViewKind::AdaptiveGrid { spec } = &node.kind
             && let Some(grid_layout) = self.layout_nodes.get(&node.id).copied()
         {
