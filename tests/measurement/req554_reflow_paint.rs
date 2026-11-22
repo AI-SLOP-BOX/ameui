@@ -199,7 +199,7 @@ fn req554_interpolated_reflow_paint_y_moves_monotonically() {
         assert_eq!(
             plan.position_of(&small_key, t).map(|point| point.y),
             Some(expected_small),
-            "t={t}: plan endpoint for the smaller run must be the final layout target"
+            "t={t}: plan sample for the smaller run must use the final layout target as new endpoint"
         );
         ys.push(painted_small);
     }
