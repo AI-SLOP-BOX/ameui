@@ -295,7 +295,9 @@ fn run() -> Result<(), String> {
                     .invoke_action(action)
                     .map_err(|error| error.to_string())?;
             }
-            let tree = runtime.view_tree().map_err(|error| error.to_string())?;
+            let mut tree = runtime.view_tree().map_err(|error| error.to_string())?;
+            // REQ-497: diagnostics must not leak plaintext password values.
+            ame_ui::semantic_export::redact_sensitive_values(&mut tree);
             println!(
                 "{}",
                 serde_json::to_string_pretty(&tree).map_err(|e| e.to_string())?

@@ -17,6 +17,7 @@
 //! for this slice.
 
 use serde_json::{Value, json};
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::view::{AccessibilityRole, ViewId, ViewKind, ViewNode, ViewTree};
 
@@ -312,6 +313,30 @@ pub fn semantic_tree(tree: &ViewTree, scale_factor: f32) -> Value {
     semantic_tree_with_bounds(tree, scale_factor, &|_: ViewId| None)
 }
 
+/// Replace the values of masked password fields with bullets before a tree is
+/// serialized for diagnostics (`amec tree`, log dumps). REQ-497: those output
+/// boundaries must never carry a plaintext `TextField(..., secure: true)`
+/// value, even though the live editor obviously keeps it to render the field.
+///
+/// The mask is grapheme-count based so combining marks and emoji reveal only
+/// their count, matching the AccessKit mask in `widgets::mask_password_value`.
+pub fn redact_sensitive_values(tree: &mut ViewTree) {
+    fn visit(node: &mut ViewNode) {
+        if let ViewKind::TextField {
+            password: true,
+            value,
+            ..
+        } = &mut node.kind
+        {
+            *value = "•".repeat(value.graphemes(true).count());
+        }
+        for child in &mut node.children {
+            visit(child);
+        }
+    }
+    visit(&mut tree.root);
+}
+
 /// Like [`semantic_tree`], but prefer measured logical rectangles returned by
 /// `bounds` for each node; declared geometry is the fallback for nodes the
 /// provider does not know about.
@@ -330,6 +355,47 @@ pub fn semantic_tree_with_bounds(
 mod tests {
     use super::*;
     use crate::view::{AccessibilityRole, ButtonView, View};
+
+    /// REQ-497 pin: a `secure: true` field's live value is plaintext in the
+    /// lowered tree, but the diagnostic export boundary (`amec tree`) and the
+    /// semantic tree must never carry it. Removing `redact_sensitive_values`
+    /// makes the first assertion below fail.
+    #[test]
+    fn secure_field_value_is_redacted_for_diagnostics() {
+        const SOURCE: &str = r#"
+app SecureMaskBase {
+  window { title: "Secure" size: 400, 240 min_size: 240, 140 }
+  bind pw: String = "TopSecret123"
+  view {
+    TextField(pw, "Password", secure: true)
+  }
+}
+"#;
+        let runtime = crate::lang::compile("req497_secure.ame", SOURCE).expect("compiles");
+        let mut tree = runtime.view_tree().expect("view tree builds");
+        let before = serde_json::to_string(&tree).expect("serializes");
+        assert!(
+            before.contains("TopSecret123"),
+            "the live editor keeps the plaintext value"
+        );
+
+        redact_sensitive_values(&mut tree);
+        let after = serde_json::to_string(&tree).expect("serializes");
+        assert!(
+            !after.contains("TopSecret123"),
+            "redacted tree must not leak the plaintext password"
+        );
+        assert!(
+            after.contains("•••••••••••"),
+            "password value must be replaced with one bullet per grapheme"
+        );
+
+        let semantic = semantic_tree(&tree, 1.0).to_string();
+        assert!(
+            !semantic.contains("TopSecret123"),
+            "semantic tree must not leak the plaintext password"
+        );
+    }
 
     fn tree() -> ViewTree {
         View::VStack(vec![
