@@ -46,11 +46,11 @@ STEPS = [
     ("down", "xdotool key Down", "03_down.png"),
     ("enter", "xdotool key Return", "04_enter.png"),
     ("escape", "xdotool key Escape", "05_escape.png"),
-    # Escape (first stage) clears the query; then type a calculation so the
-    # inline answer line paints a new frame. Pure typing avoids modifier keys,
-    # which Ame's focus-free fallback intentionally ignores.
-    ("calc", "xdotool key Escape; xdotool type --delay 60 '2+2'", "06_calc.png"),
-    ("clipboard", "xdotool key Escape; xdotool type --delay 60 'clipboard:'", "07_clipboard.png"),
+    # Clear the field deterministically with Backspace (Escape's query-clear
+    # is two-stage and may leave text), then type so the inline answer line is
+    # genuinely exercised. Pure typing avoids modifiers Ame ignores.
+    ("calc", "xdotool key --repeat 20 --delay 20 BackSpace; xdotool type --delay 60 '2+2'", "06_calc.png"),
+    ("clipboard", "xdotool key --repeat 20 --delay 20 BackSpace; xdotool type --delay 60 'clipboard:'", "07_clipboard.png"),
 ]
 
 

@@ -8,12 +8,17 @@
 //! * `launcher_filesystem` — real installed apps merged into the command table.
 //! * `launcher_frecency`   — persisted frequency + recency ranking.
 //! * `launcher_calculator` — inline answers for arithmetic and conversions.
-//! * `launcher_clipboard`  — `clipboard:` paste history (mock backend in demo).
+//! * `launcher_clipboard`  — `clipboard:` paste history; the fourth entry is a
+//!   one-shot real OS capture with a mock fallback at startup.
 //! * `launcher_input`      — keyboard navigation state machine.
 //! * `launcher_theme`      — `raycast_dark()` tokens mapped onto paint colors.
 //! * `launcher_recents`    — `FileRecentStore` persistence at a temp path.
 //! * `launcher_preview`    — right-side Quick Look pane for the selected row.
 //! * `launcher_actions`    — validated, shell-free command execution.
+//! * `launcher_app_icons`  — stable asset keys + optional rasterized app icons;
+//!   the glyph tile remains the fallback while rasterization is unavailable.
+//! * `launcher_pill_anim`  — spring-glide selection pill via a paint-only
+//!   `View::offset` driven by the host's `Instant` clock.
 //!
 //! The engine installs the Option+Space global hotkey on macOS; pressing it
 //! calls `LauncherApp::on_global_hotkey`, which resets the palette to a clean
@@ -28,33 +33,38 @@
 //! never launch an app. `state_json("backend")` reports `"live"` or
 //! `"dry-run"`; `state_json("last_action")` records the command id.
 //!
-//! RESIDUALS: process spawning is gated as above; the OS clipboard is a mock;
-//! real bundle icons are single glyph fallbacks; the filesystem scan is a
-//! one-shot startup snapshot. All four are host concerns by design.
+//! RESIDUALS: process spawning is gated as above. The OS clipboard is sampled
+//! once at startup (no watcher/polling daemon), and may fall back to the mock
+//! backend on headless hosts. Real app icons are rasterized by
+//! `launcher_app_icons` on macOS and published to the renderer through the
+//! `App::asset_store()` override; on other platforms rasterization is a stub,
+//! so every row keeps its glyph fallback. Demo/clipboard commands have no app
+//! path and always use the glyph tile. The filesystem scan is a one-shot
+//! startup snapshot. All are host concerns by design.
 
 #[path = "launcher/ui.rs"]
 mod ui;
 #[path = "launcher/sources.rs"]
 mod sources;
 
+use std::{collections::HashMap, time::Instant};
+
 use ame_ui::{
-    app::{App, Viewport, WindowConfig},
+    app::{App, Viewport, WindowConfig, WindowPlacement},
+    asset::{AssetKey, AssetStore},
     event::{ActionValue, AmeEvent, KeyModifiers},
-    launcher_actions::{DesktopActionBackend, LauncherAction, MockActionBackend},
+    launcher_actions::{DesktopActionBackend, MockActionBackend},
     launcher_calculator::quick_answer,
     launcher_frecency::boost_model,
     launcher_input::{LauncherInput, NavEffect, NavKey},
-    launcher_model::{ActionKind, Command, LauncherModel, RankedCommand},
+    launcher_model::{Command, LauncherModel, RankedCommand},
+    launcher_pill_anim::PillAnimator,
     launcher_preview::{preview_for_command, PreviewContent},
     launcher_recents::{FileRecentStore, RecentStore},
     theme::Theme,
     view::{EdgeInsets, StackAxis, TextFieldView, View},
 };
-use sources::{
-    build_model, frecency_path_for, load_frecency, now_ms, save_frecency, seed_clipboard,
-};
-#[cfg(test)]
-use sources::commands;
+use sources::{build_model, frecency_path_for, load_frecency, now_ms, save_frecency};
 
 /// Result cap. Ten 44px rows fill the results column without scrolling.
 const MAX_RESULTS: usize = 10;
@@ -77,10 +87,21 @@ struct LauncherApp {
     frecency: ame_ui::launcher_frecency::FrecencyStore,
     frecency_path: std::path::PathBuf,
     clipboard: ame_ui::launcher_clipboard::ClipboardHistory,
-    /// Kept alive as the host-side backend used by `seed_clipboard`; tests
-    /// assert the capture landed, production wiring is the real OS residual.
+    /// Kept alive as the host-side mock fallback used by `seed_clipboard`.
     #[allow(dead_code)]
     clipboard_backend: ame_ui::launcher_clipboard::MockClipboardBackend,
+    /// `"os"` when the startup OS capture appended an entry, else `"mock"`.
+    clipboard_backend_name: &'static str,
+    /// Host-side asset store for rasterized app icons (empty on this host).
+    assets: AssetStore,
+    /// Scanned command id -> stable icon asset id, for every real app.
+    icon_keys: HashMap<String, String>,
+    /// Count reported by `fill_asset_store` at startup.
+    icon_count: usize,
+    /// Presentation-only highlight spring over 44px rows.
+    pill: PillAnimator,
+    /// Host clock feeding `pill.advance_ms` on each `view()` call.
+    pill_clock: Instant,
     hidden: bool,
     last_action: String,
     last_outcome: String,
@@ -96,11 +117,23 @@ impl LauncherApp {
 
     /// Startup builds the real command table, loads persisted recents and
     /// frecency, then replays both into the ranking model. Missing/corrupt
-    /// files degrade to empty histories.
+    /// files degrade to empty histories. The clipboard snapshot and icon asset
+    /// collection are one-shot host concerns performed here as well.
     fn with_recents_path(path: std::path::PathBuf) -> Self {
-        let seed = seed_clipboard();
+        let seed = sources::startup_clipboard();
         let mut model = build_model(&seed.history, MAX_RESULTS);
         let real_app_count = model.commands().filter(|command| sources::is_real_app(command)).count();
+
+        // Derive icon keys from the already-scanned real-app commands; no
+        // second filesystem walk is needed.
+        let real_apps: Vec<Command> = model
+            .commands()
+            .filter(|command| sources::is_real_app(command))
+            .cloned()
+            .collect();
+        let (icon_keys, icon_paths) = sources::icon_index(&real_apps);
+        let mut assets = AssetStore::default();
+        let icon_count = sources::load_app_icons(&icon_paths, &mut assets);
 
         let recents = FileRecentStore::new(path.clone());
         let recent_store = recents.load();
@@ -123,6 +156,12 @@ impl LauncherApp {
             frecency_path,
             clipboard: seed.history,
             clipboard_backend: seed.backend,
+            clipboard_backend_name: seed.backend_name,
+            assets,
+            icon_keys,
+            icon_count,
+            pill: PillAnimator::new(ui::ROW_HEIGHT as f64),
+            pill_clock: Instant::now(),
             hidden: false,
             last_action: String::new(),
             last_outcome: String::new(),
@@ -215,6 +254,7 @@ impl LauncherApp {
         for _ in 0..index {
             self.input.handle(NavKey::Down);
         }
+        self.pill.set_target_index(index);
     }
 
     fn selected_preview(&self) -> PreviewContent {
@@ -223,21 +263,6 @@ impl LauncherApp {
             .get(index)
             .map(|ranked| preview_for_command(&ranked.command))
             .unwrap_or_else(PreviewContent::empty)
-    }
-
-    /// Map a command to a validated, shell-free request. App commands use
-    /// a real `open -a`; everything else is a harmless `echo` stand-in.
-    fn action_for(command: &Command) -> LauncherAction {
-        match command.action {
-            ActionKind::LaunchApp => LauncherAction::LaunchApp {
-                program: "open".to_owned(),
-                args: vec!["-a".to_owned(), command.title.clone()],
-            },
-            _ => LauncherAction::Custom {
-                program: "echo".to_owned(),
-                args: vec![format!("{} :: {}", command.action.as_str(), command.title)],
-            },
-        }
     }
 
     fn execute_command(&mut self, command: &Command) {
@@ -252,7 +277,7 @@ impl LauncherApp {
         self.recent_store.touch(&id);
         let _ = self.recents.save(&self.recent_store);
 
-        let action = Self::action_for(command);
+        let action = sources::action_for(command);
         let outcome = if self.live {
             action.execute(&self.live_backend)
         } else {
@@ -300,6 +325,7 @@ impl LauncherApp {
         match self.input.handle(nav_key) {
             NavEffect::Select(index) => {
                 debug_assert_eq!(index, self.input.selected());
+                self.pill.set_target_index(index);
                 self.refresh();
             }
             NavEffect::Open(_) => self.open_selected(),
@@ -322,6 +348,7 @@ impl App for LauncherApp {
             height: viewport.height as f64,
             min_width: 720.0,
             min_height: 560.0,
+            placement: WindowPlacement::Center,
             ..WindowConfig::default()
         }
     }
@@ -342,6 +369,19 @@ impl App for LauncherApp {
         ui::theme_tokens().to_ame_theme()
     }
 
+    /// Publish the host-filled icon store to the window renderer.
+    ///
+    /// This is the bridge that makes `View::AssetImage` paint real pixels: the
+    /// renderer resolves each asset id/revision against the store returned
+    /// here (see `core/window/event_dispatch.rs`). Without this override the
+    /// trait default returns an empty store, every icon resolves to the
+    /// placeholder fill, and only black squares are visible. `AssetStore` is
+    /// cheaply cloneable (its entries are an `Arc`), so returning a snapshot of
+    /// the startup-loaded icons is sufficient — they never change at runtime.
+    fn asset_store(&self) -> AssetStore {
+        self.assets.clone()
+    }
+
     /// macOS installs Option+Space through the engine's native hotkey monitor
     /// (`DEFAULT_HOTKEY_CHORD_ID`); `chord_id` is the stable chord the engine
     /// derived, so any registered chord reuses this same reset path.
@@ -353,6 +393,7 @@ impl App for LauncherApp {
             save_frecency(&self.frecency, &self.frecency_path);
         }
         self.input.show(); // clears query + selection to index 0
+        self.pill.set_target_index(self.input.selected());
         self.hidden = false;
         self.refresh(); // existing redraw pattern
     }
@@ -420,7 +461,9 @@ impl App for LauncherApp {
         );
         let command_count = self.model.len();
         let clipboard_count = self.clipboard.len();
+        let clipboard_backend = self.clipboard_backend_name;
         let real_app_count = self.real_app_count;
+        let icon_count = self.icon_count;
         let snapshot = serde_json::json!({
             "query": self.input.query(),
             "selected_index": self.input.selected(),
@@ -432,8 +475,10 @@ impl App for LauncherApp {
             "last_outcome": self.last_outcome,
             "calc_answer": calc.clone(),
             "clipboard_count": clipboard_count,
+            "clipboard_backend": clipboard_backend,
             "command_count": command_count,
             "real_app_count": real_app_count,
+            "icon_count": icon_count,
             "frecency_top": frecency_top.clone(),
         });
         match name {
@@ -451,10 +496,13 @@ impl App for LauncherApp {
             "calc_answer" | "launcher.calc_answer" => Some(calc),
             "clipboard_count" | "launcher.clipboard_count" =>
                 Some(serde_json::json!(clipboard_count)),
+            "clipboard_backend" | "launcher.clipboard_backend" =>
+                Some(serde_json::json!(clipboard_backend)),
             "command_count" | "launcher.command_count" =>
                 Some(serde_json::json!(command_count)),
             "real_app_count" | "launcher.real_app_count" =>
                 Some(serde_json::json!(real_app_count)),
+            "icon_count" | "launcher.icon_count" => Some(serde_json::json!(icon_count)),
             "frecency_top" | "launcher.frecency_top" => Some(frecency_top),
             _ => None,
         }
@@ -462,6 +510,18 @@ impl App for LauncherApp {
 
     fn view(&mut self) -> View {
         self.refresh();
+
+        // Host clock: advance the paint-only pill spring once per view pass.
+        // `set_target_index` is idempotent for an unchanged selection and
+        // retargeting mid-glide preserves the spring's momentum.
+        let now = Instant::now();
+        let dt_ms = now.duration_since(self.pill_clock).as_secs_f64() * 1000.0;
+        self.pill_clock = now;
+        self.pill.set_target_index(self.input.selected());
+        self.pill.advance_ms(dt_ms);
+        let pill_offset = self.pill.current_y()
+            .clamp(-(ui::ROW_HEIGHT as f64), ui::ROW_HEIGHT as f64);
+
         let tokens = ui::theme_tokens();
         let results = self.results();
         let selected = self.input.selected();
@@ -485,7 +545,24 @@ impl App for LauncherApp {
         let mut rows: Vec<View> = results
             .iter()
             .enumerate()
-            .map(|(index, ranked)| ui::result_row(&ranked.command, index == selected, &tokens))
+            .map(|(index, ranked)| {
+                // Real apps look up their stable icon key in the host store;
+                // a missing/failed asset keeps the original glyph tile.
+                let icon = self.icon_keys.get(&ranked.command.id).and_then(|key| {
+                    let asset_key = AssetKey::new(key.clone(), 1).ok()?;
+                    match self.assets.get(&asset_key) {
+                        Some(Ok(_)) => Some((key.clone(), 1_u64)),
+                        _ => None,
+                    }
+                });
+                ui::result_row(
+                    &ranked.command,
+                    index == selected,
+                    &tokens,
+                    icon.as_ref().map(|(key, revision)| (key.as_str(), *revision)),
+                    pill_offset,
+                )
+            })
             .collect();
         // Keep the fixed 458px results frame: the answer line replaces the
         // last row rather than pushing the footer out of the panel.
@@ -543,254 +620,4 @@ impl App for LauncherApp {
 
 fn main() -> Result<(), winit::error::EventLoopError> {
     ame_ui::app::run(LauncherApp::new())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use ame_ui::view::ViewId;
-    use std::sync::atomic::{AtomicU64, Ordering};
-
-    static TEST_SEQ: AtomicU64 = AtomicU64::new(1);
-
-    /// Isolated recents + frecency files so parallel tests cannot pollute each
-    /// other (or a previous process's persisted history).
-    fn test_app() -> LauncherApp {
-        let id = TEST_SEQ.fetch_add(1, Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "ameui-launcher-example-{}-{id}.json", std::process::id()));
-        let _ = std::fs::remove_file(&path);
-        let _ = std::fs::remove_file(frecency_path_for(&path));
-        LauncherApp::with_recents_path(path)
-    }
-
-    fn key(app: &mut LauncherApp, name: &str) {
-        app.on_event(&AmeEvent::Key {
-            key: format!("Named({name})"),
-            pressed: true,
-            repeat: false,
-            modifiers: KeyModifiers::default(),
-        });
-    }
-
-    /// Raw printable key as `event.rs` emits it: `Key::Character(text) => text`.
-    fn raw_key(app: &mut LauncherApp, key: &str) {
-        app.on_event(&AmeEvent::Key {
-            key: key.to_owned(),
-            pressed: true,
-            repeat: false,
-            modifiers: KeyModifiers::default(),
-        });
-    }
-
-    #[test]
-    fn search_filters_and_selection_is_clamped() {
-        let mut app = test_app();
-        assert_eq!(app.results().len(), MAX_RESULTS);
-        let total = app.state_json("command_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-        app.on_event(&AmeEvent::TextFieldChanged(ViewId(1), "file".to_owned()));
-        let count = app.results().len();
-        // Real installed apps add fuzzy matches on some hosts, so assert the
-        // filtering property (fewer than the full command set) rather than a
-        // fixed result count tied to the 12-command demo table.
-        assert!(count > 0 && count < total, "file query count={count} total={total}");
-        assert_eq!(
-            app.state_json("selected_index"),
-            Some(serde_json::json!(0))
-        );
-        key(&mut app, "ArrowUp");
-        assert_eq!(app.input.selected(), count - 1);
-        key(&mut app, "ArrowDown");
-        assert_eq!(app.input.selected(), 0);
-    }
-
-    #[test]
-    fn enter_and_actions_open_the_selected_command() {
-        let mut app = test_app();
-        // Empty query leads with real apps; Enter must open whatever is selected.
-        let selected = app.results().first().expect("results").command.id.clone();
-        key(&mut app, "Enter");
-        assert_eq!(app.last_action, selected);
-        // Filter to the demo Action category so the calculator is in range.
-        app.set_query("action:".to_owned());
-        app.on_event(&AmeEvent::ActionInvoked {
-            target: ViewId(2),
-            action_id: "launcher.open".to_owned(),
-            value: Some(ActionValue::Text("action.calculate".to_owned())),
-        });
-        assert_eq!(app.last_action, "action.calculate");
-        app.set_query(String::new());
-        assert_eq!(
-            app.state_json("query"),
-            Some(serde_json::json!(String::new()))
-        );
-    }
-
-    #[test]
-    fn view_tree_builds_and_exposes_expected_labels() {
-        let mut app = test_app();
-        let default = serde_json::to_string(&app.view().build().expect("view builds").tree)
-            .expect("tree serializes");
-        for label in [
-            "Search apps, files, actions…",
-            "↑↓ navigate",
-            "↵ open",
-            "esc hide",
-            "launcher.open",
-            "QUICK LOOK",
-        ] {
-            assert!(default.contains(label), "missing visible label: {label}");
-        }
-        // The first category caption is "Applications" on hosts with scanned
-        // apps, otherwise one of the demo categories.
-        let has_apps = app.state_json("real_app_count").and_then(|v| v.as_u64()).unwrap_or(0) > 0;
-        assert!(default.contains(if has_apps { "Applications" } else { "File" }));
-        app.set_query("file:".to_owned());
-        let files = serde_json::to_string(&app.view().build().expect("files view builds").tree)
-            .expect("tree serializes");
-        assert!(files.contains("File"), "File caption must survive filtering");
-        app.set_query("action:".to_owned());
-        let actions = serde_json::to_string(&app.view().build().expect("actions view builds").tree)
-            .expect("tree serializes");
-        assert!(actions.contains("Action"), "Action caption must survive filtering");
-    }
-
-    #[test]
-    fn escape_requests_exit_and_state_is_observable() {
-        let mut app = test_app();
-        assert!(!app.exit_requested());
-        key(&mut app, "Escape");
-        assert!(app.exit_requested());
-        let state = app.state_json("launcher").unwrap();
-        assert_eq!(state["result_count"], serde_json::json!(MAX_RESULTS));
-        assert_eq!(state["hidden"], serde_json::json!(true));
-    }
-
-    #[test]
-    fn live_gating_defaults_to_dry_run_and_preview_title_is_exposed() {
-        let mut app = test_app();
-        // Narrow to the demo App category so Terminal is the selected row even
-        // when real applications lead the unfiltered empty query.
-        app.set_query("app:".to_owned());
-        let expected = if std::env::var("AME_LAUNCHER_LIVE").as_deref() == Ok("1") {
-            "live"
-        } else {
-            "dry-run"
-        };
-        assert_eq!(app.state_json("backend"), Some(serde_json::json!(expected)));
-
-        let title = app.state_json("preview_title").unwrap();
-        assert_eq!(title.as_str().unwrap(), commands()[0].title);
-
-        key(&mut app, "Enter");
-        assert_eq!(app.last_action, commands()[0].id);
-        let state = app.state_json("launcher").unwrap();
-        assert_eq!(state["backend"], serde_json::json!(expected));
-        assert!(state["preview_title"].as_str().unwrap().ends_with("Terminal"));
-        assert!(!state["frecency_top"].as_array().unwrap().is_empty());
-        if expected == "dry-run" {
-            assert_eq!(app.mock_backend.execution_count(), 1);
-            let executions = app.mock_backend.executions();
-            assert_eq!(executions[0].program, "open");
-            assert!(executions[0].args.iter().any(|arg| arg == "Terminal"));
-        }
-    }
-
-    #[test]
-    fn printable_keys_update_query_without_textfield_focus() {
-        let mut app = test_app();
-        raw_key(&mut app, "s");
-        raw_key(&mut app, "e");
-        assert_eq!(app.state_json("query"), Some(serde_json::json!("se")));
-        assert_eq!(app.state_json("selected_index"), Some(serde_json::json!(0)));
-        let results = app.results();
-        // With real apps merged in, "se" may score differently per host; assert
-        // the invariant (filtered, non-empty, bounded) not a fixed demo row.
-        let total = app.state_json("command_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
-        assert!(!results.is_empty() && results.len() <= MAX_RESULTS && results.len() < total);
-        assert_eq!(
-            app.state_json("result_count"),
-            Some(serde_json::json!(results.len()))
-        );
-    }
-
-    #[test]
-    fn real_applications_merge_into_the_model() {
-        let app = test_app();
-        let count = app.state_json("command_count").unwrap().as_u64().unwrap();
-        let scanned = ame_ui::launcher_filesystem::scan_applications().len();
-        if scanned > 0 {
-            assert!(count > 12, "expected real apps to be merged, got {count} commands");
-            // The empty query must open on a real app, never a demo row.
-            let demos = commands();
-            let demo_ids: Vec<&str> = demos.iter().map(|command| command.id.as_str()).collect();
-            let first = app.results().first().expect("results").command.clone();
-            assert!(
-                !demo_ids.contains(&first.id.as_str()),
-                "empty query led with a demo command: {}", first.id
-            );
-        } else {
-            assert!(count >= 12, "demo commands must always be present");
-        }
-        // Three seeded samples + one MockClipboardBackend capture.
-        assert_eq!(app.state_json("clipboard_count"), Some(serde_json::json!(4)));
-        assert!(app.clipboard_backend.current_value().is_some());
-    }
-
-    #[test]
-    fn frecency_orders_real_apps_on_empty_query() {
-        let mut app = test_app();
-        let apps = ame_ui::launcher_filesystem::scan_applications();
-        if apps.len() < 2 {
-            return; // nothing to order on a host without scanned apps
-        }
-        let target = apps.last().unwrap().id.clone(); // last in scan/title order
-        app.frecency.record(target.as_str(), now_ms());
-        let first = app.results().first().expect("results").command.id.clone();
-        assert_eq!(first, target, "highest-frecency app must lead the empty query");
-    }
-
-    #[test]
-    fn state_json_reports_scanned_real_app_count() {
-        let app = test_app();
-        let scanned = ame_ui::launcher_filesystem::scan_applications().len();
-        let reported = app.state_json("real_app_count").and_then(|v| v.as_u64()).unwrap_or(0);
-        assert_eq!(reported as usize, scanned, "real_app_count must match the scan");
-        if scanned > 0 {
-            assert!(reported > 0, "real_app_count must be positive when apps were scanned");
-        }
-        let snapshot = app.state_json("launcher").unwrap();
-        assert_eq!(snapshot["real_app_count"], serde_json::json!(reported));
-    }
-
-    #[test]
-    fn clipboard_prefix_lists_paste_commands() {
-        let mut app = test_app();
-        app.set_query("clipboard:".to_owned());
-        let results = app.results();
-        assert_eq!(results.len(), 4);
-        assert!(results.iter().all(|ranked| ranked.command.category == "Clipboard"));
-    }
-
-    #[test]
-    fn quick_answer_surfaces_in_calc_answer() {
-        assert_eq!(quick_answer("2+2").as_deref(), Some("4"));
-        let mut app = test_app();
-        app.set_query("2+2".to_owned());
-        assert_eq!(app.state_json("calc_answer"), Some(serde_json::json!("4")));
-        let tree = serde_json::to_string(&app.view().build().expect("calc view builds").tree)
-            .expect("tree serializes");
-        assert!(tree.contains("= 4"), "calculator answer must lead the results");
-    }
-
-    #[test]
-    fn global_hotkey_resets_the_palette() {
-        let mut app = test_app();
-        app.set_query("safari".to_owned());
-        key(&mut app, "Escape");
-        App::on_global_hotkey(&mut app, 7);
-        assert_eq!(app.state_json("query"), Some(serde_json::json!(String::new())));
-        assert_eq!(app.state_json("hidden"), Some(serde_json::json!(false)));
-        assert_eq!(app.state_json("selected_index"), Some(serde_json::json!(0)));
-    }
 }

@@ -8,7 +8,7 @@ use ame_ui::{
     launcher_model::Command,
     launcher_preview::PreviewContent,
     launcher_theme::{LauncherTheme, ResolvedTheme, Rgba},
-    view::{ButtonView, EdgeInsets, StackAxis, View},
+    view::{AssetImageWithFit, ButtonView, EdgeInsets, ImageFit, StackAxis, View},
 };
 
 /// Row geometry. Subtitles get their own line inside ~44px, so they never
@@ -47,11 +47,29 @@ pub(crate) fn calc_line(answer: &str, tokens: &ResolvedTheme) -> View {
     .frame(Some(RESULT_COLUMN_WIDTH), Some(28))
 }
 
-/// A single 44px result row: accent glyph tile, title + subtitle on separate
+/// A single 44px result row: accent icon tile, title + subtitle on separate
 /// lines, and a full (never truncated) category caption on the right.
-pub(crate) fn result_row(command: &Command, selected: bool, tokens: &ResolvedTheme) -> View {
+///
+/// `icon` is `(asset_id, revision)` for a real rasterized app icon; `None`
+/// keeps the original glyph tile. `pill_offset` is the selection highlight's
+/// target-relative spring offset in logical pixels. It is applied with
+/// `View::offset` (paint/hit-test only, layout slot unchanged) and clamped to
+/// one row height so the glide stays subtle and never moves a sibling row.
+pub(crate) fn result_row(
+    command: &Command,
+    selected: bool,
+    tokens: &ResolvedTheme,
+    icon: Option<(&str, u64)>,
+    pill_offset: f64,
+) -> View {
+    let icon_content = match icon {
+        Some((asset_id, revision)) => AssetImageWithFit(
+            asset_id, revision, 30, 30, ImageFit::Contain,
+        ),
+        None => View::Center(vec![View::Text(command.icon.to_string()).font_size(17)]),
+    };
     let icon = quiet_surface(
-        vec![View::Center(vec![View::Text(command.icon.to_string()).font_size(17)])],
+        vec![icon_content],
         &hex(tokens.accent), &hex(tokens.accent), tokens.pill_radius,
     ).frame(Some(30), Some(30));
 
@@ -82,13 +100,22 @@ pub(crate) fn result_row(command: &Command, selected: bool, tokens: &ResolvedThe
     } else {
         (hex(tokens.panel), hex(tokens.border))
     };
-    quiet_surface(
+    let row = quiet_surface(
         vec![button.frame(None, Some(ROW_HEIGHT - 2))],
         &background,
         &border,
         tokens.pill_radius,
     )
-    .frame(None, Some(ROW_HEIGHT))
+    .frame(None, Some(ROW_HEIGHT));
+
+    // Presentation-only highlight glide: no layout change, so all 44px row
+    // geometry, search-field colors and the Quick Look pane stay intact.
+    let offset = pill_offset.clamp(-(ROW_HEIGHT as f64), ROW_HEIGHT as f64).round() as i32;
+    if selected && offset != 0 {
+        row.offset(0, offset)
+    } else {
+        row
+    }
 }
 
 /// Right-hand Quick Look pane, built from `launcher_preview`'s bounded model.

@@ -252,9 +252,18 @@ pub mod launcher_actions;
 pub mod launcher_preview;
 pub mod launcher_recents;
 pub mod launcher_filesystem;
+pub mod launcher_app_icons;
 pub mod launcher_frecency;
 pub mod launcher_calculator;
 pub mod launcher_clipboard;
+// OS clipboard host seam for launcher history: real arboard-backed
+// ClipboardBackend + snapshot-on-demand capture (wasm falls back to a stub).
+pub mod launcher_clipboard_host;
+// [pill-glide-bridge] Host-side spring bridge that turns arrow-key row indices
+// into a ~0.08 s gliding selection-pill Y offset (PillAnimator + FramePill)
+// over interaction_feedback::SelectionPill; the launcher's Vello paint and the
+// live event-loop clock stay host-owned.
+pub mod launcher_pill_anim;
 
 pub mod layout;
 // REQ-557 pure layout-direction bridge: binds rtl_layout direction to painted

@@ -422,6 +422,7 @@ pub fn emit_rust_app_skeleton(
     main_rs.push_str("            transparent: false,\n");
     main_rs.push_str("            always_on_top: false,\n");
     main_rs.push_str("            default_cursor: None,\n");
+    main_rs.push_str("            placement: ame_ui::app::WindowPlacement::Current,\n");
     main_rs.push_str("        }\n    }\n\n");
     main_rs.push_str("    fn view(&mut self) -> ame_ui::view::View {\n");
     main_rs.push_str("        static_view()\n    }\n}\n\n");

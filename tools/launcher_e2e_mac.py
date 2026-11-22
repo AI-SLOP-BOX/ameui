@@ -42,6 +42,7 @@ KEY_DOWN = 125
 KEY_UP = 126
 KEY_RETURN = 36
 KEY_ESCAPE = 53
+KEY_DELETE = 51  # macOS Backspace
 
 
 def sh(script: str, timeout: int = 15) -> tuple[int, str, str]:
@@ -183,7 +184,13 @@ def main() -> int:
         check("launcher process started", alive(pid), f"pid={pid}")
         time.sleep(2.5)
         check("focus launcher window", focus(pid))
-        time.sleep(0.4)
+        # AppKit activates the process asynchronously; a short wait raced and
+        # made frontmost_is_launcher() flaky after center placement moved the
+        # window. Give it time, then re-assert focus once before checking.
+        time.sleep(1.0)
+        if not frontmost_is_launcher():
+            focus(pid)
+            time.sleep(0.6)
         check("launcher is frontmost", frontmost_is_launcher())
 
         bounds = window_bounds(pid)
@@ -212,14 +219,21 @@ def main() -> int:
             step("escape changes screen", lambda: keycode(KEY_ESCAPE), "05_escape.png", 100)
             # Escape's first stage clears the query; then a calculation and a
             # category prefix must each repaint the result/Quick Look panes.
+            # Escape's query-clear is two-stage and may leave the previous
+            # text in the field; clear deterministically with Backspace before
+            # each new query so the answer line is genuinely exercised.
+            def clear_query() -> None:
+                for _ in range(16):
+                    keycode(KEY_DELETE)
+
             step(
                 "calculation paints answer",
-                lambda: (keycode(KEY_ESCAPE), keystroke("2+2"))[1],
+                lambda: (clear_query(), keystroke("2+2"))[1],
                 "06_calc.png", 400,
             )
             step(
                 "clipboard prefix paints history",
-                lambda: (keycode(KEY_ESCAPE), keystroke("clipboard:"))[1],
+                lambda: (clear_query(), keystroke("clipboard:"))[1],
                 "07_clipboard.png", 400,
             )
 
@@ -231,8 +245,26 @@ def main() -> int:
             cmd = "montage " + " ".join(shlex.quote(f) for f in frames)
             cmd += f" -tile 2x -geometry +4+4 -background '#202020' {MONTAGE}"
             check("montage written", sh(cmd, timeout=40)[0] == 0 and Path(MONTAGE).exists())
+        elif _HAS_PIL:
+            # ImageMagick is often absent on macOS; Pillow is already used for
+            # the honesty checks, so build the review montage with it.
+            try:
+                thumbs = []
+                for f in frames:
+                    im = Image.open(f).convert("RGB")
+                    im.thumbnail((480, 300))
+                    thumbs.append(im.copy())
+                cols = 2
+                rows = (len(thumbs) + cols - 1) // cols
+                sheet = Image.new("RGB", (cols * 490, rows * 310), (32, 32, 32))
+                for i, im in enumerate(thumbs):
+                    sheet.paste(im, ((i % cols) * 490 + 5, (i // cols) * 310 + 5))
+                sheet.save(MONTAGE)
+                check("montage written (Pillow)", Path(MONTAGE).exists())
+            except Exception as exc:  # noqa: BLE001
+                check("montage written (Pillow)", False, str(exc))
         else:
-            print("[PASS] montage skipped (ImageMagick not installed)", flush=True)
+            print("[PASS] montage skipped (no ImageMagick / Pillow)", flush=True)
     except Exception as exc:  # noqa: BLE001
         check("e2e ran without exception", False, str(exc))
     finally:

@@ -118,6 +118,11 @@ pub struct WindowConfig {
     /// Name of a registered custom cursor (`AmeApplication::register_custom_cursor`)
     /// to use as the default pointer cursor for this window. `None` keeps the OS default.
     pub default_cursor: Option<String>,
+    /// Initial native placement applied once, right after the window is sized.
+    /// Defaults to [`WindowPlacement::Current`] so existing apps keep whatever
+    /// position the window manager chooses. Set [`WindowPlacement::Center`] for
+    /// Spotlight-style launchers that should appear centered on the current monitor.
+    pub placement: WindowPlacement,
 }
 
 /// A native placement preset for a runtime window configuration.
@@ -125,6 +130,9 @@ pub struct WindowConfig {
 pub enum WindowPlacement {
     /// Keep the current native window position.
     Current,
+    /// Center the window within the available work area of the monitor it is
+    /// currently on. Ideal for Spotlight-style launchers.
+    Center,
     /// Move to the bottom-right of the current display, with a small margin.
     BottomRight,
     /// Restore the position saved before the last floating placement.
@@ -323,6 +331,7 @@ impl Default for WindowConfig {
             transparent: false,
             always_on_top: false,
             default_cursor: None,
+            placement: WindowPlacement::Current,
         }
     }
 }

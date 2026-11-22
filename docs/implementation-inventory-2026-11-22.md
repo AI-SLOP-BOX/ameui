@@ -203,3 +203,43 @@ rAF loop unverified; `keep_alive` persist restore on real hardware; host-level
 `set_binding` autosave/restore; `.ame` DSL modifiers for several wired renderer paths;
 real resource-store implementations (Application Support / XDG / localStorage); and
 `AssetDecodePool` cancel API for REQ-526 (row not retired).
+
+---
+
+# 2026-11-23 セッション追加: Raycast 風常駐ランチャー（AmeUI 実アプリ）
+
+`examples/launcher.rs` を「作って終わり」のデモから、毎日使えるネイティブランチャーへ昇格させた。
+中心は `src/launcher_*.rs` の純粋モジュール群を実配線すること。
+
+## 実装したもの
+- **ランチャー本体**: 820x640・中央配置（`WindowPlacement::Center`）・暗色 Raycast パレット。
+  実インストールアプリを `/Applications` と `~/.local/share/applications` から走査し、
+  空クエリでは frecency 順に実アプリを先頭表示。fuzzy 検索・カテゴリ prefix
+  (`file:`/`action:`/`app:`/`clipboard:`)、インライン電卓・単位変換、
+  Quick Look（人間向け説明、生メタデータなし）、選択ピルのバネ追従。
+- **新規モジュール**: `launcher_filesystem`（実アプリ走査）、`launcher_frecency`
+  （7 日半減期の使用履歴スコア＋JSON 永続）、`launcher_calculator`（`eval` なしの
+  安全な電卓＋単位変換）、`launcher_clipboard`（機密edited 対応履歴）、
+  `launcher_clipboard_host`（arboard による実 OS クリップボード、headless は fail-soft）、
+  `launcher_app_icons`（NSWorkspace による実 16bit RGBA アイコン抽出＋PNG アセット化）、
+  `launcher_pill_anim`（選択ピルのスプリング位置→paint オフセット）、
+  `launcher_actions/preview/theme/input/model/recents`（前回セッション）。
+- **エンジン配線**: macOS の OS-global Option+Space（`native_hotkey`, NSEvent global
+  monitor）→ `App::on_global_hotkey`、起動時 `focus_window()`、
+  キー/テキスト入力後の確実な再描画要求、`AME_DEBUG_KEYS=1` の in-band 配送トレース。
+- **E2E の正直化**: Linux（X11）と macOS（AppleScript）の両スクリプトで、
+  キー送信コマンドの成功ではなく「ウィンドウ内の実フレーム変化」と
+  「engine へのキー到達」を検証。X11 の PID 厳密ウィンドウ特定、
+  ソフトウェアレンダリングの再描画待ち、AE 小数値パースに対応。
+
+## 検証（Linux ホスト）
+- `--lib` 1760 / `--test measurement` 190 / `--test codegen_cli` 18 green。
+- `wasm32-unknown-unknown --lib` warning 0、`--all-targets` warning 0、800 行違反 0。
+- macOS E2E・Linux E2E ともにクエリ／電卓／クリップボードの全ステップ PASS。
+
+## Honest residual
+- グローバルホットキーは macOS のみ（Windows/Linux の OS monitor 未実装）。
+- アイコンは macOS NSWorkspace のみ（Linux `.desktop` / Windows はグリフォールバック）。
+- OS クリップボードは起動時 1 回スナップショット（監視デーモンなし、headless は mock に退避）。
+- `-live` 実行は `AME_LAUNCHER_LIVE=1` の opt-in（既定は dry-run、E2E は一切プロセスを起動しない）。
+- ガラス / 半透明は `CardStyled` が不透明塗りのため視覚に出ていない。

@@ -382,6 +382,7 @@ impl Parser {
             transparent: transparent.unwrap_or(false),
             always_on_top: always_on_top.unwrap_or(false),
             default_cursor,
+            placement: crate::app::WindowPlacement::Current,
         })
     }
 
