@@ -14,6 +14,12 @@ pub(crate) struct ButtonBounds {
     pub(crate) selection_key: Option<String>,
     pub(crate) action_id: Option<String>,
     pub(crate) action_value: Option<String>,
+    /// REQ-445: paint tone, used to identify the selected tab (primary) among
+    /// the sibling buttons a `.ame` `Tabs` row lowers to.
+    pub(crate) tone: ButtonTone,
+    /// REQ-445: explicit selection flag for buttons that use a selection group
+    /// instead of the primary tone to mark the active tab.
+    pub(crate) selected: bool,
     pub(crate) x: f32,
     pub(crate) y: f32,
     pub(crate) width: f32,

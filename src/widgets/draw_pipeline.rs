@@ -434,6 +434,11 @@ impl WidgetRenderer {
             shell_box.location.y + top_offset,
             canvas,
         )?;
+        // REQ-445: derive the selected tab from the freshly painted buttons and
+        // draw its eased indicator pill into this frame's widget scene. Must
+        // happen before the scene is cached so the cached frame carries the
+        // settled pill too.
+        self.paint_tab_indicators(&mut widget_scene, theme);
         self.draw_open_select_menu(
             &mut widget_scene,
             theme,

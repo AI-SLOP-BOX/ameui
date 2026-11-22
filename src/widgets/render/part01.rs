@@ -248,6 +248,8 @@ impl WidgetRenderer {
                     selection_key: None,
                     action_id: action_id.clone(),
                     action_value: None,
+                    tone: ButtonTone::Primary,
+                    selected: false,
                     x,
                     y,
                     width: bounds.size.width,

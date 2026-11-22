@@ -1,0 +1,251 @@
+//! Matched-geometry tab-indicator glide (REQ-445).
+//!
+//! A `.ame` `Tabs` row lowers to a horizontal stack of `Button`s: the selected
+//! tab uses the primary tone, the others the secondary tone. There is no
+//! dedicated indicator node, so the renderer derives the indicator geometry
+//! from the painted buttons and eases a thin pill from the previously selected
+//! tab's rectangle to the new one's.
+//!
+//! The motion follows the REQ-456 caret template: it is sampled from the
+//! renderer's animation clock, retargets from the currently painted rect when a
+//! selection changes mid-glide, and jumps straight to the target under reduced
+//! motion.
+
+use super::*;
+use crate::widgets::caret_motion::CaretMotion;
+
+/// Length of one tab-switch glide. Exposed as a constant so a future `.ame`
+/// modifier can override it without touching the interpolation code.
+pub(crate) const TAB_INDICATOR_DURATION_MS: u64 = 180;
+/// Height of the painted underline pill.
+const TAB_INDICATOR_HEIGHT: f32 = 3.0;
+/// Gap between the tab row's bottom edge and the pill.
+const TAB_INDICATOR_GAP: f32 = 2.0;
+
+/// The eased `(x, width)` of one tab row's indicator, plus the stable selected
+/// key used to detect the next selection change.
+#[derive(Clone)]
+pub(crate) struct TabIndicatorMotion {
+    x: CaretMotion,
+    width: CaretMotion,
+    /// Instant at which the active segment started.
+    started: Instant,
+    /// Effective segment length; zero under reduced motion.
+    duration_ms: u64,
+    /// `action_value` of the button currently owning the indicator.
+    target_key: String,
+    /// Vertical placement of the pill (from the row's bottom edge).
+    y: f32,
+    height: f32,
+    /// Whether the last paint landed on `target_key`. Keeps native repaints
+    /// alive through the settling frame, then stops.
+    painted_settled: bool,
+}
+
+impl TabIndicatorMotion {
+    /// A motion parked exactly on a tab's rectangle (the first paint of a row
+    /// never glides from the origin).
+    fn settled(x: f32, width: f32, y: f32, target_key: String, duration_ms: u64) -> Self {
+        let mut x_motion = CaretMotion::new();
+        x_motion.retarget(x, x, 0, duration_ms);
+        let mut width_motion = CaretMotion::new();
+        width_motion.retarget(width, width, 0, duration_ms);
+        Self {
+            x: x_motion,
+            width: width_motion,
+            started: Instant::now(),
+            duration_ms,
+            target_key,
+            y,
+            height: TAB_INDICATOR_HEIGHT,
+            painted_settled: true,
+        }
+    }
+
+    fn elapsed_ms(&self, now: Instant) -> u64 {
+        now.saturating_duration_since(self.started).as_millis() as u64
+    }
+
+    /// The rectangle the current frame paints, sampled at `now`.
+    fn sample(&self, now: Instant) -> [f32; 4] {
+        let elapsed = self.elapsed_ms(now);
+        [
+            self.x.sample(elapsed),
+            self.y,
+            self.width.sample(elapsed),
+            self.height,
+        ]
+    }
+
+    fn is_settled(&self, now: Instant) -> bool {
+        let elapsed = self.elapsed_ms(now);
+        self.x.is_settled(elapsed) && self.width.is_settled(elapsed)
+    }
+}
+
+/// Stable per-row key. Sibling buttons share every identity segment but their
+/// own last one, so the parent path identifies the tab row even when the
+/// tab buttons themselves are rebuilt with fresh `ViewId`s.
+fn tab_group_key(identity: &crate::view::NodePath) -> String {
+    let parent = &identity.segments[..identity.segments.len().saturating_sub(1)];
+    format!("{parent:?}")
+}
+
+impl WidgetRenderer {
+    /// Derive tab rows from the buttons painted this frame, update each row's
+    /// eased indicator rect, and paint the pill into the widget scene.
+    ///
+    /// A row qualifies when it has at least two horizontally aligned, enabled
+    /// buttons with distinct non-empty `action_value`s and a primary-toned (or
+    /// explicitly selected) member. That is the exact shape `.ame` `Tabs`
+    /// lowering emits, while avoiding a false positive on an unrelated
+    /// "Cancel / OK" stack of buttons.
+    pub(crate) fn paint_tab_indicators(&mut self, scene: &mut Scene, theme: &Theme) {
+        if self.preserve_interaction_metadata {
+            return;
+        }
+        let mut candidates: HashMap<String, Vec<&ButtonBounds>> = HashMap::new();
+        for bounds in &self.button_bounds {
+            if bounds.disabled || bounds.action_value.as_deref().map_or(true, str::is_empty) {
+                continue;
+            }
+            candidates
+                .entry(tab_group_key(&bounds.identity))
+                .or_default()
+                .push(bounds);
+        }
+
+        let mut live = HashSet::new();
+        for (key, mut members) in candidates {
+            if members.len() < 2 {
+                continue;
+            }
+            // The lowering uses a horizontal stack: every tab shares a y.
+            let row_y = members[0].y;
+            if members.iter().any(|button| (button.y - row_y).abs() > 1.0) {
+                continue;
+            }
+            let mut values = HashSet::new();
+            if !members
+                .iter()
+                .all(|button| values.insert(button.action_value.as_deref().unwrap_or_default()))
+            {
+                continue;
+            }
+            members.sort_by(|a, b| a.x.total_cmp(&b.x));
+            let Some(selected) = members
+                .iter()
+                .find(|button| button.tone == ButtonTone::Primary || button.selected)
+            else {
+                continue;
+            };
+            live.insert(key.clone());
+
+            let target_x = selected.x;
+            let target_width = selected.width;
+            let row_bottom = members
+                .iter()
+                .map(|button| button.y + button.height)
+                .fold(f32::NEG_INFINITY, f32::max);
+            let target_y = row_bottom + TAB_INDICATOR_GAP;
+            let target_key = selected
+                .action_value
+                .clone()
+                .expect("tab buttons carry an action value");
+            let now = self.animation_now();
+            let duration_ms = if self.reduced_motion {
+                0
+            } else {
+                TAB_INDICATOR_DURATION_MS
+            };
+
+            let motion = self.tab_indicator_motions.entry(key).or_insert_with(|| {
+                TabIndicatorMotion::settled(
+                    target_x,
+                    target_width,
+                    target_y,
+                    target_key.clone(),
+                    duration_ms,
+                )
+            });
+            let retarget = motion.target_key != target_key
+                || motion.x.position().to_bits() != target_x.to_bits()
+                || motion.width.position().to_bits() != target_width.to_bits()
+                || (motion.y - target_y).abs() > 0.5
+                || motion.duration_ms != duration_ms;
+            if retarget {
+                // Continue from the rect the previous frame painted so a fast
+                // double switch never snaps back to a stale tab.
+                let [current_x, _, current_width, _] = motion.sample(now);
+                let mut x = CaretMotion::new();
+                x.retarget(current_x, target_x, 0, duration_ms);
+                let mut width = CaretMotion::new();
+                width.retarget(current_width, target_width, 0, duration_ms);
+                *motion = TabIndicatorMotion {
+                    x,
+                    width,
+                    started: now,
+                    duration_ms,
+                    target_key,
+                    y: target_y,
+                    height: TAB_INDICATOR_HEIGHT,
+                    painted_settled: false,
+                };
+            }
+            let rect = motion.sample(now);
+            let settled = motion.is_settled(now) || rect[0].to_bits() == target_x.to_bits();
+            motion.painted_settled = settled;
+            if !settled {
+                self.followup_redraw_requested = true;
+            }
+
+            let pill = RoundedRect::new(
+                f64::from(rect[0]),
+                f64::from(rect[1]),
+                f64::from(rect[0] + rect[2]),
+                f64::from(rect[1] + rect[3]),
+                f64::from(rect[3] * 0.5),
+            );
+            scene.fill(Fill::NonZero, Affine::IDENTITY, theme.accent, None, &pill);
+        }
+        self.tab_indicator_motions
+            .retain(|key, _| live.contains(key));
+    }
+
+    /// Rect of the tab indicator belonging to the row that contains `id`,
+    /// sampled at the renderer's current animation clock.
+    #[doc(hidden)]
+    pub fn painted_tab_indicator(&self, id: ViewId) -> Option<[f32; 4]> {
+        let bounds = self.button_bounds.iter().find(|bounds| bounds.id == id)?;
+        let motion = self
+            .tab_indicator_motions
+            .get(&tab_group_key(&bounds.identity))?;
+        Some(motion.sample(self.animation_now()))
+    }
+
+    /// Whether any tab row still has an indicator glide to finish.
+    pub(crate) fn tab_indicator_motion_is_active(&self) -> bool {
+        self.tab_indicator_motions
+            .values()
+            .any(|motion| !motion.painted_settled)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The pure interpolation slice: at the midpoint the eased x and width are
+    /// both strictly between the old and the new tab's geometry.
+    #[test]
+    fn midpoint_geometry_is_between_old_and_new_tab() {
+        let mut x = CaretMotion::new();
+        x.retarget(10.0, 90.0, 0, 100);
+        let mut width = CaretMotion::new();
+        width.retarget(40.0, 80.0, 0, 100);
+        assert_eq!(x.sample(50), 50.0);
+        assert_eq!(width.sample(50), 60.0);
+        assert_eq!(x.sample(100), 90.0);
+        assert_eq!(width.sample(100), 80.0);
+    }
+}

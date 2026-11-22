@@ -198,6 +198,8 @@ impl WidgetRenderer {
                         selection_key: selection_key.clone(),
                         action_id: action_id.clone(),
                         action_value: action_value.clone(),
+                        tone: *tone,
+                        selected: *selected,
                         x,
                         y,
                         width: bounds.size.width,

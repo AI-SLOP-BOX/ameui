@@ -49,6 +49,7 @@ impl Default for WidgetRenderer {
             active_hover_actions: HashMap::new(),
             pending_hover_actions: Vec::new(),
             card_hover_tweens: HashMap::new(),
+            tab_indicator_motions: HashMap::new(),
             hovered_rating_values: HashMap::new(),
             rating_drag_group: None,
             rating_drag_value: None,

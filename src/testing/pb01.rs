@@ -258,6 +258,14 @@ impl<A: App> UiTestHarness<A> {
         self.renderer.painted_caret_x(id)
     }
 
+    /// REQ-445: rectangle of the tab indicator painted for the tab row that
+    /// contains `id`, sampled at the harness's current animation clock.
+    /// Returns `None` when that button is not part of a painted tab row.
+    #[doc(hidden)]
+    pub fn painted_tab_indicator(&self, id: ViewId) -> Option<[f32; 4]> {
+        self.renderer.painted_tab_indicator(id)
+    }
+
     /// REQ-440: effective painted corner radius of a card in the most recent
     /// frame, used to pin concentric child radii through the real paint path.
     #[doc(hidden)]

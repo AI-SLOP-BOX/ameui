@@ -317,6 +317,9 @@ pub(crate) mod spring_interrupt;
 // consume the pure helpers today.
 #[path = "widgets/stagger.rs"]
 pub(crate) mod stagger;
+// REQ-445: renderer-side matched-geometry glide for a `.ame` Tabs indicator.
+#[path = "widgets/tab_indicator.rs"]
+pub(crate) mod tab_indicator;
 #[path = "widgets/toast_overlay.rs"]
 pub(crate) mod toast_overlay;
 #[path = "widgets/zoom_lod.rs"]
@@ -472,6 +475,9 @@ pub struct WidgetRenderer {
     scale_tweens: HashMap<crate::view::NodePath, SplitPaneTween>,
     frame_tweens: HashMap<crate::view::NodePath, FrameTween>,
     layout_motion_tweens: HashMap<crate::view::NodePath, layout_motion::LayoutMotionTween>,
+    /// REQ-445: one eased tab indicator per tab row, keyed by the parent
+    /// identity path of the lowered tab buttons.
+    tab_indicator_motions: HashMap<String, tab_indicator::TabIndicatorMotion>,
     /// Layout tweens for nodes that left the current tree mid-animation,
     /// retained with a grace horizon so a windowed virtual list can re-insert
     /// the same stable row and keep its velocity instead of restarting from
