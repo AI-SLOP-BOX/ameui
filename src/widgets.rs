@@ -9,8 +9,7 @@ use std::{
     },
 };
 
-/// Quiet default for plain `View::Card`: no hover/selection-color flood.
-/// Apps that want feedback opt in via `CardStyled.hover_strength`.
+/// Quiet default: plain Cards avoid a hover/selection-color flood.
 pub const DEFAULT_CARD_HOVER_STRENGTH: f32 = 0.0;
 // wasm32 browser host disables the threaded asset-decode pool, so `Mutex` is
 // only referenced by native builds (REQ-385).
@@ -372,6 +371,11 @@ pub mod anim_paint;
 // model, both consumed by the headless measurement pin.
 #[path = "widgets/render/knob.rs"]
 pub mod knob_render;
+// Raycast-style launcher result-row paint adapter: squircle selection pill,
+// accent icon tile, two text tiers, category chip and shortcut hint. Public so
+// the headless offscreen pin rasterizes the same function as the paint path.
+#[path = "widgets/render/launcher_row.rs"]
+pub mod launcher_row;
 #[path = "widgets/knob_interaction.rs"]
 pub mod knob_interaction;
 #[path = "widgets/text_edit.rs"]
@@ -389,7 +393,6 @@ pub struct WidgetRenderer {
     parley_layout_cx: parley::LayoutContext<[u8; 4]>,
     button_bounds: Vec<ButtonBounds>,
     card_bounds: Vec<CardBounds>,
-    /// REQ-440: ancestor `(radius, padding)` stack for concentric child radii.
     concentric_parents: Vec<(f32, f32)>,
     button_hit_index: ButtonHitIndex,
     text_field_hit_index: RectHitIndex,
@@ -427,12 +430,11 @@ pub struct WidgetRenderer {
     hovered_rating_values: HashMap<crate::view::NodePath, u8>,
     rating_drag_group: Option<crate::view::NodePath>,
     rating_drag_value: Option<u8>,
-    /// Shift-held slider scrub sensitivity (REQ-400).
+    /// Shift-held slider scrub sensitivity.
     slider_fine_scrub: bool,
     machines: crate::interaction_fsm::InteractionMachines,
-    /// Shared tooltip warmup state (REQ-446).
+    /// Tooltip warmup state.
     tooltip_warmup: Option<tooltip::TooltipWarmup>,
-    /// Painted tooltip bounds (REQ-446).
     painted_tooltip_rect_value: Option<[f32; 4]>,
     overlay_dismiss_bounds: Vec<OverlayDismissBounds>,
     gesture_surface_bounds: Vec<GestureSurfaceBounds>,
@@ -450,7 +452,6 @@ pub struct WidgetRenderer {
     stepper_bounds: Vec<StepperBounds>,
     timeline_bounds: Vec<TimelineBounds>,
     active_timeline: Option<(crate::view::NodePath, TimelineDragMode)>,
-    /// Last timeline press for marker double-click detection.
     last_timeline_press: Option<(Instant, f64, f64, crate::view::NodePath)>,
     date_picker_bounds: Vec<DatePickerBounds>,
     accordion_bounds: Vec<AccordionBounds>,
@@ -460,7 +461,6 @@ pub struct WidgetRenderer {
     palette_bounds: Vec<CommandPaletteBounds>,
     font_picker_bounds: Vec<FontPickerBounds>,
     gradient_picker_bounds: Vec<GradientPickerBounds>,
-    /// Active gradient drag: stop index being moved.
     active_gradient_drag: Option<(crate::view::NodePath, usize)>,
     curve_editor_bounds: Vec<CurveEditorBounds>,
     /// Curve-editor easing preset buttons (`menu::click_curve_preset`).

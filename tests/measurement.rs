@@ -284,6 +284,12 @@ mod req449_inner_shadow;
 mod req519_ink_e2e;
 #[path = "measurement/req521_launcher_cycle.rs"]
 mod req521_launcher_cycle;
+#[path = "measurement/req_launcher_theme.rs"]
+mod req_launcher_theme;
+#[path = "measurement/req_launcher_model.rs"]
+mod req_launcher_model;
+#[path = "measurement/req_launcher_input.rs"]
+mod req_launcher_input;
 #[path = "measurement/req527_table_bar_inset.rs"]
 mod req527_table_bar_inset;
 #[path = "measurement/req531_tabular.rs"]
@@ -310,3 +316,5 @@ mod req562_shape_effects;
 mod req_quiet_card_default;
 #[path = "measurement/req_virtual_filter_panic.rs"]
 mod req_virtual_filter_panic;
+#[path = "measurement/req_launcher_row.rs"]
+mod req_launcher_row;

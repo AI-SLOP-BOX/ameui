@@ -236,6 +236,18 @@ pub mod lang;
 // guard and a 120fps filter-frame report into one headless-pin-able cycle.
 // No window/OS/GPU/clock wiring here; hosts drive the pure state machine.
 pub mod launcher_cycle;
+// Pure search/ranking policy for a Raycast-style palette: command records,
+// fuzzy/prefix/keyword scoring, recency boosting, category filter and result
+// cap. No window/hotkey/paint/clock/persistence wiring; hosts drive `search`.
+pub mod launcher_model;
+// Pure Raycast-style launcher keyboard model: selected index + query + result
+// count, wrap/clamp navigation, two-stage Escape and a deterministic NavEffect.
+// No winit/widget/IME/paint wiring; hosts decode keys into `NavKey` themselves.
+pub mod launcher_input;
+// Raycast-grade visual theme presets: one declarative LauncherTheme folds a
+// dark translucent palette, radii, shadow, glass blur and density, resolved
+// into serializable Theme-like tokens. Pure slice: no paint/View/DSL wiring.
+pub mod launcher_theme;
 pub mod layout;
 // REQ-557 pure layout-direction bridge: binds rtl_layout direction to painted
 // Rect bounds for physical edges/alignment/hit-test, reuses magnetic_snap for
