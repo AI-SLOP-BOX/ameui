@@ -18,17 +18,23 @@ use vello::peniko::Color;
 // ---------------------------------------------------------------------------
 pub const CANVAS_W: u32 = 620;
 pub const CANVAS_H: u32 = 1082;
-pub const PANEL_X: u32 = 10;
+// Horizontal geometry derived from the reference PNG by pixel measurement:
+// panel fills the full 620px canvas, left pills start at x=15 and end at 288
+// (273px wide), the right column starts at 319 and is ~286px wide. Earlier
+// values (panel 600 inset by 10, pad 20, pill 285) left the right column only
+// 243px — visibly narrower than the reference, which the user flagged as
+// "widths don't line up". These constants make every row share the same edges.
+pub const PANEL_X: u32 = 0;
 pub const PANEL_Y: u32 = 20;
-pub const PANEL_W: u32 = 600;
+pub const PANEL_W: u32 = 620;
 pub const PANEL_H: u32 = 1000;
-pub const PANEL_PAD: u32 = 20;
-pub const INNER_W: u32 = 540;
-pub const PILL_X: u32 = PANEL_X + PANEL_PAD; // 30
+pub const PANEL_PAD: u32 = 15;
+pub const INNER_W: u32 = 590;
+pub const PILL_X: u32 = PANEL_X + PANEL_PAD; // 15
 pub const ROW_H: u32 = 130;
 pub const MEDIA_H: u32 = 240; // ~2x pill height
-pub const GAP: u32 = 12;
-pub const PILL_W: u32 = 285;
+pub const GAP: u32 = 31;
+pub const PILL_W: u32 = 273;
 pub const CHIP_SIZE: u32 = 66;
 pub const GLYPH_SIZE: u32 = 30;
 pub const ROUND_SIZE: u32 = 110;
