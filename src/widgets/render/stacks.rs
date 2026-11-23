@@ -443,13 +443,19 @@ impl WidgetRenderer {
                         );
                     }
                     if border_enabled {
-                        scene.fill(
-                            Fill::NonZero,
-                            Affine::IDENTITY,
-                            border_color,
-                            None,
-                            &border_shape,
-                        );
+                        // Fill ONLY the rim. Painting the whole border_shape
+                        // first would leave an opaque plate under the inset
+                        // background, so a translucent `#RRGGBBAA` fill would
+                        // blend against that plate instead of the real scene
+                        // behind the card — the panel would look opaque even
+                        // though its alpha reached `scene.fill`. Concatenating
+                        // the two closed paths and filling EvenOdd cancels the
+                        // interior (winding 2) and paints only the 1px frame
+                        // (winding 1), pixel-identical to the old fill+inset
+                        // for opaque cards but transparent in the middle.
+                        let mut rim = border_shape.clone();
+                        rim.extend(card.elements().iter().copied());
+                        scene.fill(Fill::EvenOdd, Affine::IDENTITY, border_color, None, &rim);
                     }
                     scene.fill(Fill::NonZero, Affine::IDENTITY, background, None, &card);
                     // REQ-449: the inset shadow darkens pixels just inside the

@@ -179,6 +179,7 @@ impl WidgetRenderer {
                 role: None,
                 target: None,
                 letter_spacing: (letter_spacing != 0.0).then_some(letter_spacing.round() as i16),
+                letter_spacing_milli: None,
                 font_family: None,
                 font_scale_per_mille: None,
                 font_feature: None,

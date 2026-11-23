@@ -3,16 +3,69 @@
 
 use super::*;
 
+/// Parse a card colour token. Both `#RRGGBB` (opaque, the original contract)
+/// and `#RRGGBBAA` (explicit alpha) are accepted. The returned `Color` is
+/// handed straight to `scene.fill`, so the alpha byte really composites over
+/// whatever was painted behind the card — that is what makes a translucent
+/// Control-Center-style panel possible. Malformed tokens fail closed to `None`
+/// and the callers fall back to the opaque theme colour.
 fn card_hover_color(value: Option<&str>) -> Option<Color> {
     let hex = value?.strip_prefix('#')?;
-    if hex.len() != 6 || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    if !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return None;
     }
-    Some(Color::from_rgb8(
-        u8::from_str_radix(&hex[0..2], 16).ok()?,
-        u8::from_str_radix(&hex[2..4], 16).ok()?,
-        u8::from_str_radix(&hex[4..6], 16).ok()?,
-    ))
+    let byte = |range: std::ops::Range<usize>| u8::from_str_radix(&hex[range], 16).ok();
+    match hex.len() {
+        6 => Some(Color::from_rgb8(byte(0..2)?, byte(2..4)?, byte(4..6)?)),
+        8 => Some(Color::from_rgba8(
+            byte(0..2)?,
+            byte(2..4)?,
+            byte(4..6)?,
+            byte(6..8)?,
+        )),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod card_color_tests {
+    use super::*;
+
+    #[test]
+    fn six_digit_colour_is_opaque() {
+        let rgba = card_hover_color(Some("#112233")).expect("6-digit token parses").to_rgba8();
+        assert_eq!((rgba.r, rgba.g, rgba.b, rgba.a), (0x11, 0x22, 0x33, 255));
+    }
+
+    #[test]
+    fn eight_digit_colour_keeps_alpha() {
+        let rgba = card_hover_color(Some("#11223380")).expect("8-digit token parses").to_rgba8();
+        assert_eq!((rgba.r, rgba.g, rgba.b), (0x11, 0x22, 0x33));
+        assert!(
+            (i32::from(rgba.a) - 128).abs() <= 1,
+            "alpha byte must survive parsing, got {}",
+            rgba.a
+        );
+        let quarter = card_hover_color(Some("#10182040")).expect("40 token parses").to_rgba8();
+        assert!(
+            (i32::from(quarter.a) - 64).abs() <= 1,
+            "alpha byte 0x40 must stay 64/255, not 255: got {}",
+            quarter.a
+        );
+        let almost = card_hover_color(Some("#0f1011cc")).expect("cc token parses").to_rgba8();
+        assert!((i32::from(almost.a) - 204).abs() <= 1, "cc alpha, got {}", almost.a);
+    }
+
+    #[test]
+    fn hostile_colour_tokens_fail_closed() {
+        for bad in ["", "#", "#1122338", "#112233800", "#11223g", "11223380", "##112233"] {
+            assert!(
+                card_hover_color(Some(bad)).is_none(),
+                "hostile token {bad:?} must fail closed"
+            );
+        }
+        assert!(card_hover_color(None).is_none());
+    }
 }
 
 fn markdown_font_size(spans: &[TextSpan], theme: &Theme) -> f32 {

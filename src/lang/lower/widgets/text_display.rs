@@ -158,6 +158,7 @@ pub(super) fn lower_text_display(
                 role,
                 target: None,
                 letter_spacing,
+                letter_spacing_milli: None,
                 font_family,
                 font_scale_per_mille: None,
                 font_feature: None,

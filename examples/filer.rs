@@ -9,9 +9,12 @@
 
 #[path = "filer/sources.rs"]
 mod sources;
+#[path = "filer/actions.rs"]
+mod actions;
 #[path = "filer/ui.rs"]
 mod ui;
 
+use actions::{Clipboard, PendingOp};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -72,47 +75,51 @@ pub struct FilerControllers {
     pub thumb_count: State<usize>,
     pub thumb_paths: State<HashMap<String, PathBuf>>,
     pub modifiers: State<KeyModifiers>,
+    pub last_action: State<String>,
+    pub pending_op: State<PendingOp>,
+    pub action_buf: State<String>,
+    pub clipboard: State<Option<Clipboard>>,
     live: bool,
 }
 
 /// Result of generating thumbnails for one directory: the store, the reverse
 /// map from stable asset id back to path, and the number of inserted assets.
+/// Row thumbnails and the preview share the renderer's four-job decode pool.
+/// When a large directory queues dozens of row decodes, the preview's rev-1
+/// leaf is starved and stays a flat placeholder forever. Only a small prefix
+/// of rows gets a decoded asset; every other row uses the always-painting text
+/// glyph fallback. Preview art is seeded for every entry, so selecting any row
+/// has full-size bytes available without waiting for a decode slot.
+const ROW_THUMB_BUDGET: usize = 8;
+
 fn build_assets(entries: &[FileEntry]) -> (AssetStore, HashMap<String, PathBuf>, usize) {
-    let paths: Vec<PathBuf> = entries
-        .iter()
-        .take(sources::MAX_THUMBNAILS)
-        .map(|entry| entry.path.clone())
-        .collect();
-    // Pass the host's authoritative kinds so a directory gets the folder glyph
-    // and kind tint instead of the extensionless "Other" placeholder.
-    let kinds: Vec<FileKind> = entries
-        .iter()
-        .take(sources::MAX_THUMBNAILS)
-        .map(|entry| entry.kind)
-        .collect();
+    let all: Vec<&FileEntry> = entries.iter().take(sources::MAX_THUMBNAILS).collect();
     let mut store = AssetStore::default();
-    let count = fill_thumb_store_with_kinds(&paths, &kinds, &mut store, &THUMB_SPEC);
-    // Pre-seed the preview revision with the same vector art so Quick Look
-    // never flashes an empty gray placeholder; ensure_asset can still replace
-    // it with a full-resolution PNG once the engine requests that key.
-    for path in &paths {
-        let Ok(row_key) = AssetKey::new(thumb_key(path, 0), 0) else { continue };
-        let Some(preview_data) = store
-            .get(&row_key)
-            .and_then(|entry| entry.as_ref().ok().cloned())
-        else {
-            continue;
-        };
-        if let Ok(key) = AssetKey::new(thumb_key(path, 1), 1) {
-            store.insert(key, Ok(preview_data));
-        }
-    }
     let mut reverse = HashMap::new();
-    for path in paths {
-        // rev 0 is the small row thumb; rev 1 is generated on demand at the
-        // larger preview size when the engine emits AssetRequested.
-        reverse.insert(thumb_key(&path, 0), path.clone());
-        reverse.insert(thumb_key(&path, 1), path);
+
+    // Preview revision (rev 1) — generated at PREVIEW size, not a copy of the
+    // 96px row asset. The preview node asks for exactly `thumb_key(path, 1)`
+    // at revision 1, so this key must always exist with real, full-size art.
+    for entry in &all {
+        let data = thumbnail_for_image(&entry.path, &PREVIEW_SPEC)
+            .and_then(|bytes| AssetData::new(AssetMime::Png, bytes).ok())
+            .or_else(|| {
+                AssetData::new(AssetMime::Svg, svg_placeholder(entry.kind, PREVIEW_SPEC.max_px)).ok()
+            });
+        let Some(data) = data else { continue };
+        let Ok(key) = AssetKey::new(thumb_key(&entry.path, 1), 1) else { continue };
+        store.insert(key, Ok(data));
+        reverse.insert(thumb_key(&entry.path, 1), entry.path.clone());
+    }
+
+    // Row thumbnails (rev 0) for a bounded prefix. Passing the host's kinds
+    // keeps folders on the folder glyph and teal tile instead of the generic
+    // extensionless placeholder.
+    let row_paths: Vec<PathBuf> = all.iter().take(ROW_THUMB_BUDGET).map(|e| e.path.clone()).collect();
+    let row_kinds: Vec<FileKind> = all.iter().take(ROW_THUMB_BUDGET).map(|e| e.kind).collect();
+    let count = fill_thumb_store_with_kinds(&row_paths, &row_kinds, &mut store, &THUMB_SPEC);
+    for path in row_paths {
+        reverse.insert(thumb_key(&path, 0), path);
     }
     (store, reverse, count)
 }
@@ -284,7 +291,7 @@ pub struct FilerApp {
 }
 
 fn create_app(context: &StateContext) -> FilerApp {
-    let dir = sources::initial_directory();
+    let dir = actions::start_dir();
     let mut entries = sources::read_entries(&dir);
     sort_entries(&mut entries, SortMode::default());
     let (assets, thumb_paths, thumbnail_count) = build_assets(&entries);
@@ -301,6 +308,10 @@ fn create_app(context: &StateContext) -> FilerApp {
         thumb_count: context.state(thumbnail_count),
         thumb_paths: context.state(thumb_paths),
         modifiers: context.state(KeyModifiers::default()),
+        last_action: context.state(String::new()),
+        pending_op: context.state(PendingOp::None),
+        action_buf: context.state(String::new()),
+        clipboard: context.state(None),
         live: sources::live_backend(),
     };
     FilerApp {
@@ -413,6 +424,9 @@ impl App for FilerApp {
     }
 
     fn on_event(&mut self, event: &AmeEvent) {
+        if actions::intercept(&self.ctl, event) {
+            return;
+        }
         match event {
             AmeEvent::Key {
                 key,
@@ -490,6 +504,8 @@ impl App for FilerApp {
             "query": self.ctl.query.get(),
             "show_hidden": self.ctl.show_hidden.get(),
             "last_open": self.ctl.last_open.get(),
+            "last_action": self.ctl.last_action.get(),
+            "pending_op": self.ctl.pending_op.get().as_str(),
             "backend": if self.ctl.live { "live" } else { "dry-run" },
             "thumbnail_count": self.ctl.thumb_count.get(),
             "can_back": self.ctl.history.get().can_back(),
@@ -704,6 +720,44 @@ mod tests {
         assert!(tokens.is_valid(), "resolved theme must be readable");
         assert!((tokens.panel_radius - 14.0).abs() < 0.01);
         assert!(ame_ui::visual_gate::shipped_design_passes());
+    }
+
+    #[test]
+    fn preview_revision_asset_is_preseeded_at_preview_size() {
+        let context = StateContext::default();
+        let mut app = create_app(&context);
+        let dir = scratch("preview-asset");
+        std::fs::write(dir.join("a.txt"), b"hello").unwrap();
+        std::fs::create_dir(dir.join("z_folder")).unwrap();
+        app.ctl.history.set(FilerHistory::new(dir.clone()));
+        app.ctl.refresh_entries();
+
+        // The preview node asks for exactly this key (id = thumb_key(path, 1),
+        // revision = 1); it must be present with full-size, non-empty bytes.
+        let snap = app.snapshot();
+        let preview = snap.preview.expect("preview for the focused row");
+        let id = preview.thumb.expect("preview thumb id");
+        let key = AssetKey::new(id.clone(), 1).expect("valid preview key");
+        let store = app.ctl.assets.get();
+        let data = store.get(&key).and_then(|entry| entry.as_ref().ok()).expect("rev-1 asset");
+        assert!(data.bytes.len() > 100, "preview SVG/PNG must carry real art");
+        let markup = String::from_utf8_lossy(&data.bytes);
+        assert!(
+            markup.contains(&format!("width='{}'", PREVIEW_SPEC.max_px))
+                && markup.contains(&format!("height='{}'", PREVIEW_SPEC.max_px)),
+            "preview art must be generated at preview size, not a 96px copy: {markup:.120}"
+        );
+        assert!(matches!(data.mime, AssetMime::Svg | AssetMime::Png));
+        // Every visible entry gets its own full-size preview asset.
+        for entry in app.ctl.entries.get() {
+            let key = AssetKey::new(thumb_key(&entry.path, 1), 1).unwrap();
+            assert!(store.get(&key).is_some(), "missing preview asset for {}", entry.name);
+        }
+        // The rendered tree actually contains the AssetImage node at 232x168.
+        let tree = app.view().build().expect("view builds").tree;
+        let serialized = serde_json::to_string(&tree).unwrap();
+        assert!(serialized.contains(&id), "preview AssetImage node must reference the preseeded id");
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]

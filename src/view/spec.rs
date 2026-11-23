@@ -219,6 +219,12 @@ pub struct TextSpan {
     /// Extra logical pixels between adjacent glyphs in this span.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub letter_spacing: Option<i16>,
+    /// Fractional tracking in 1/1000 logical px: `-50` is -0.05px, `-600` is
+    /// -0.6px. Whole-pixel `letter_spacing` wins when both are set, so older
+    /// trees keep their exact shaping. Use [`tracking_for_font_size`] to pick
+    /// a Linear-style value for a given font size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_spacing_milli: Option<i16>,
     /// Optional registered or system font family for this span.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
@@ -298,9 +304,73 @@ pub enum ImageFit {
     Fill,
 }
 
+/// Linear-style typographic tracking ramp, returned in 1/1000 logical px.
+///
+/// Large display type is tightened hard (`80px -> -3000` = -3.0px) and the
+/// ramp relaxes toward body sizes (`16px -> -50` = -0.05px), staying at zero
+/// for small body/caption/button tiers. The 13px eyebrow is the one positive,
+/// taxonomy-style tier (`+400` = +0.4px). Values between anchors interpolate
+/// linearly, so the result is deterministic and monotonic over 14..=80px.
+///
+/// Hostile inputs are finite-checked and clamped to `12..=80`; non-finite
+/// input returns 0 rather than propagating NaN into the text shaper.
+pub fn tracking_for_font_size(font_size: f32) -> i16 {
+    if !font_size.is_finite() {
+        return 0;
+    }
+    // Eyebrow taxonomy: the sole positive value in an otherwise negative ramp.
+    if (font_size - 13.0).abs() < 0.25 {
+        return 400;
+    }
+    // (size px, tracking in milli-px). The top anchor 80px is handled below
+    // so the ramp stays monotonic all the way to the clamp.
+    const ANCHORS: [(f32, i16); 9] = [
+        (12.0, 0),
+        (14.0, 0),
+        (16.0, -50),
+        (18.0, -100),
+        (20.0, -200),
+        (22.0, -400),
+        (28.0, -600),
+        (40.0, -1000),
+        (56.0, -1800),
+    ];
+    const TOP_SIZE: f32 = 80.0;
+    const TOP_TRACKING: i16 = -3000;
+
+    let size = font_size.clamp(12.0, TOP_SIZE);
+    if size >= TOP_SIZE {
+        return TOP_TRACKING;
+    }
+    for pair in ANCHORS.windows(2) {
+        let (lo_size, lo) = pair[0];
+        let (hi_size, hi) = pair[1];
+        if size <= hi_size {
+            let t = ((size - lo_size) / (hi_size - lo_size)).clamp(0.0, 1.0);
+            return (lo as f32 + (hi - lo) as f32 * t).round() as i16;
+        }
+    }
+    TOP_TRACKING
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linear_tracking_ramp_matches_spec() {
+        assert_eq!(tracking_for_font_size(80.0), -3000);
+        assert_eq!(tracking_for_font_size(56.0), -1800);
+        assert_eq!(tracking_for_font_size(40.0), -1000);
+        assert_eq!(tracking_for_font_size(28.0), -600);
+        assert_eq!(tracking_for_font_size(22.0), -400);
+        assert_eq!(tracking_for_font_size(20.0), -200);
+        assert_eq!(tracking_for_font_size(18.0), -100);
+        assert_eq!(tracking_for_font_size(16.0), -50);
+        assert_eq!(tracking_for_font_size(14.0), 0);
+        assert_eq!(tracking_for_font_size(13.0), 400);
+        assert_eq!(tracking_for_font_size(12.0), 0);
+    }
 
     #[test]
     fn linear_easing_is_identity() {

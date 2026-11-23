@@ -314,6 +314,8 @@ mod req_filer_thumbnails;
 mod req_filer_row;
 #[path = "measurement/req_backdrop_visual.rs"]
 mod req_backdrop_visual;
+#[path = "measurement/req_backdrop_native.rs"]
+mod req_backdrop_native;
 #[path = "measurement/req_filer_model.rs"]
 mod req_filer_model;
 #[path = "measurement/req_visual_gate.rs"]
@@ -324,3 +326,11 @@ mod req_ime_visual;
 mod req_theme_palette;
 #[path = "measurement/req_icon_set.rs"]
 mod req_icon_set;
+#[path = "measurement/req_text_tracking.rs"]
+mod req_text_tracking;
+#[path = "measurement/req_palette.rs"]
+mod req_palette;
+#[path = "measurement/req_translucent_card.rs"]
+mod req_translucent_card;
+#[path = "measurement/req_filer_actions.rs"]
+mod req_filer_actions;

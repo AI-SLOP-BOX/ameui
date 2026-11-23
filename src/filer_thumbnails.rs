@@ -180,23 +180,23 @@ pub type ThumbKind = FileKind;
 fn glyph(kind: FileKind) -> &'static str {
     match kind {
         FileKind::Image => concat!(
-            "<rect x='3' y='5' width='18' height='14' rx='2' fill='none' stroke='#c8c8d0' stroke-width='1.8'/>",
+            "<rect x='3' y='5' width='18' height='14' rx='2' fill='none' stroke='#c8c8d0' stroke-width='2.2'/>",
             "<circle cx='8' cy='10' r='1.8' fill='#e4e4e7'/>",
             "<path d='M4 18 L10 12 L14 16 L17 13 L20 18 Z' fill='#e4e4e7'/>",
         ),
         FileKind::Video => concat!(
-            "<rect x='2.5' y='5' width='19' height='14' rx='2.5' fill='none' stroke='#c8c8d0' stroke-width='1.8'/>",
+            "<rect x='2.5' y='5' width='19' height='14' rx='2.5' fill='none' stroke='#c8c8d0' stroke-width='2.2'/>",
             "<path d='M10 9 L16 12 L10 15 Z' fill='#e4e4e7'/>",
         ),
         FileKind::Audio => concat!(
-            "<ellipse cx='7.5' cy='16' rx='3' ry='2' fill='#e4e4e7'/>",
-            "<rect x='10' y='6' width='1.8' height='10' fill='#e4e4e7'/>",
-            "<path d='M11.8 7.5 Q16 8.5 16 11.5' fill='none' stroke='#c8c8d0' stroke-width='1.8' stroke-linecap='round'/>",
+            "<ellipse cx='9' cy='16' rx='3.2' ry='2.2' fill='#e4e4e7'/>",
+            "<rect x='11.5' y='6' width='2' height='10' fill='#e4e4e7'/>",
+            "<path d='M13.5 7.5 Q17.5 8.5 17.5 11.5' fill='none' stroke='#c8c8d0' stroke-width='2.2' stroke-linecap='round'/>",
         ),
         FileKind::Directory => "<path d='M2 6 h7 l2 2 h11 v11 H2 Z' fill='#e4e4e7'/>",
         FileKind::Document => concat!(
             "<path d='M6 2 h8 l4 4 v16 H6 Z' fill='#e4e4e7'/>",
-            "<path d='M14 2 v4 h4' fill='none' stroke='#67676f' stroke-width='1'/>",
+            "<path d='M14 2 v4 h4' fill='none' stroke='#67676f' stroke-width='2'/>",
         ),
         FileKind::Archive => concat!(
             "<rect x='3' y='4' width='18' height='4' rx='1' fill='#e4e4e7'/>",
@@ -204,16 +204,16 @@ fn glyph(kind: FileKind) -> &'static str {
             "<rect x='3' y='16' width='18' height='4' rx='1' fill='#e4e4e7'/>",
         ),
         FileKind::Code => concat!(
-            "<path d='M9 7 L4 12 L9 17' fill='none' stroke='#c8c8d0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/>",
-            "<path d='M15 7 L20 12 L15 17' fill='none' stroke='#c8c8d0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/>",
+            "<path d='M9 7 L4 12 L9 17' fill='none' stroke='#c8c8d0' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/>",
+            "<path d='M15 7 L20 12 L15 17' fill='none' stroke='#c8c8d0' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/>",
         ),
         FileKind::Executable => concat!(
-            "<circle cx='12' cy='12' r='9' fill='none' stroke='#c8c8d0' stroke-width='1.8'/>",
+            "<circle cx='12' cy='12' r='9' fill='none' stroke='#c8c8d0' stroke-width='2.2'/>",
             "<path d='M10 8 L16 12 L10 16 Z' fill='#e4e4e7'/>",
         ),
         FileKind::Other => concat!(
-            "<path d='M6 2 h8 l4 4 v16 H6 Z' fill='none' stroke='#c8c8d0' stroke-width='1.8' stroke-linejoin='round'/>",
-            "<path d='M14 2 v4 h4' fill='none' stroke='#c8c8d0' stroke-width='1.8' stroke-linejoin='round'/>",
+            "<path d='M6 2 h8 l4 4 v16 H6 Z' fill='none' stroke='#c8c8d0' stroke-width='2.2' stroke-linejoin='round'/>",
+            "<path d='M14 2 v4 h4' fill='none' stroke='#c8c8d0' stroke-width='2.2' stroke-linejoin='round'/>",
         ),
     }
 }
@@ -236,7 +236,12 @@ fn tile_tint(kind: FileKind) -> &'static str {
 }
 
 /// Deterministic SVG silhouette placeholder with the filer's exact 1px hairline
-/// and a light offset shadow, matching Kaze's `ThumbFrame` treatment.
+/// and a light edge shadow, matching Kaze's `ThumbFrame` treatment.
+///
+/// The tile rect fills the whole `0 0 24 24` viewBox and the border is inset by
+/// half a pixel on every side, so there is no asymmetric empty margin. The glyph
+/// group carries no transform: the paths in [`glyph`] already sit on the 24x24
+/// grid, so adding a translate/scale would only shrink and off-centre the icon.
 ///
 /// `size` is clamped into 1..=1024 so a hostile caller cannot emit a gigantic
 /// SVG or a zero-sized one. The returned bytes are always valid UTF-8.
@@ -244,11 +249,11 @@ pub fn svg_placeholder(kind: FileKind, size: u32) -> Vec<u8> {
     let size = size.clamp(MIN_MAX_PX, MAX_SVG_PX);
     let markup = format!(
         "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24' shape-rendering='geometricPrecision'>\
-<rect x='1' y='2' width='21' height='21' rx='3' fill='rgba(0,0,0,0.16)'/>\
-<rect x='2' y='3' width='21' height='21' rx='3' fill='rgba(0,0,0,0.10)'/>\
-<rect x='0' y='0' width='21' height='21' rx='3' fill='{}'/>\
-<g transform='translate(0.8 0.8) scale(0.9)'>{}</g>\
-<rect x='0.5' y='0.5' width='21' height='21' rx='3' fill='none' stroke='rgba(255,255,255,0.15)' stroke-width='1'/>\
+<rect x='0' y='0' width='24' height='24' rx='4' fill='rgba(0,0,0,0.16)'/>\
+<rect x='0' y='0' width='24' height='24' rx='4' fill='rgba(0,0,0,0.10)'/>\
+<rect x='0' y='0' width='24' height='24' rx='4' fill='{}'/>\
+<g>{}</g>\
+<rect x='0.5' y='0.5' width='23' height='23' rx='3.5' fill='none' stroke='rgba(255,255,255,0.15)' stroke-width='1'/>\
 </svg>",
         tile_tint(kind),
         glyph(kind)

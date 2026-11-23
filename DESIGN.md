@@ -159,3 +159,43 @@ They are a *reference*, not literals to scatter through components (V2):
 Linear's own redesign principles, which we adopt: fewer blue-tinted neutrals
 (more neutral/timeless), hierarchy through brightness not size, hairline-thin
 borders, a 4-step surface ladder, and contrast as a first-class input.
+
+## Reference: Raycast's interaction design (command-palette basis)
+
+The `examples/palette.rs` flagship (Ame Command) follows Raycast's published
+design rules from *"A fresh look and feel"* (raycast.com/blog, 2022-07-19) —
+an external, proven reference, not our own apps:
+
+- **Bigger search bar** — the search field is the centre of the experience;
+  it is visually dominant and set apart from the results below.
+- **Bigger result icons** — leading icons in result rows are enlarged (~40px)
+  so the list can be scanned quickly; outlined glyphs with a **bolder stroke
+  width** and consistent corner radii feel balanced and timeless. (This is why
+  `src/icons.rs` uses a 2.05px stroke on the 24×24 grid, not a hairline.)
+- **Bottom action bar** — `⌘K` reveals contextual actions; the left side shows
+  the active command / toast, the right side shows actions with their keyboard
+  shortcuts, so shortcuts are discoverable.
+- **Compact Mode** — a focused mode that blends away secondary chrome for
+  users who live in the type-and-enter flow.
+
+Raycast's three principles — *fast, simple, delightful* — are the target for
+the palette's interaction and motion, with the shared `#5e6ad2` accent from
+the Linear ladder kept as the only chromatic accent.
+
+### 2026 update — "The New Raycast" (raycast.com/blog, 2026-05-14)
+
+The ground-up 2026 rebuild adds three rules relevant to a daily-usable Ame
+Command:
+
+- **Liquid Glass, used tastefully** — translucency must enhance the *function*
+  of a launcher (depth, focus, hierarchy), never decorate. A blurred panel that
+  merely changes color is not glass; the backdrop must remain perceptible.
+- **Root Search with a real index** — files, folders and contacts appear beside
+  commands in one search field, ranked by a fast index ("the thing you're
+  looking for is usually just one or two letters away"). Our fuzzy `search()`
+  ranks commands + files in one list to match this.
+- **Tags for scale** — hundreds of snippets/commands stay manageable with tags;
+  our `Command.category` sections are the first step toward that.
+
+Ame UI deliberately does not ship system-wide dictation, cloud sync, or AI
+models; those are Raycast platform features, not native-runtime capabilities.

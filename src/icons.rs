@@ -410,7 +410,7 @@ pub fn svg(name: &str, size: u32) -> Option<String> {
     let (_, paths) = PATHS.iter().find(|(candidate, _)| *candidate == name)?;
     let size = clamp_size(size);
     Some(format!(
-        "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'><g fill='none' stroke='#d7dadd' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>"
+        "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'><g fill='none' stroke='#d7dadd' stroke-width='2.05' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>"
     ))
 }
 
@@ -428,7 +428,7 @@ pub fn svg_with_color(name: &str, size: u32, color: &str) -> Result<String, Stri
     let size = clamp_size(size);
     let paths = replace_hex_literals(paths, color);
     Ok(format!(
-        "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'><g fill='none' stroke='{color}' stroke-width='1.65' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>"
+        "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'><g fill='none' stroke='{color}' stroke-width='2.05' stroke-linecap='round' stroke-linejoin='round'>{paths}</g></svg>"
     ))
 }
 

@@ -471,6 +471,7 @@ impl WidgetRenderer {
                         role: None,
                         target: None,
                         letter_spacing: None,
+                        letter_spacing_milli: None,
                         font_family: Some(family.clone()),
                         font_scale_per_mille: None,
                         font_feature: None,

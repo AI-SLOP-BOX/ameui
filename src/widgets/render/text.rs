@@ -105,6 +105,7 @@ impl WidgetRenderer {
             role: None,
             target: None,
             letter_spacing: None,
+            letter_spacing_milli: None,
             font_family: None,
             font_scale_per_mille: None,
             font_feature: None,
@@ -151,6 +152,7 @@ impl WidgetRenderer {
             role: None,
             target: None,
             letter_spacing: None,
+            letter_spacing_milli: None,
             font_family: None,
             font_scale_per_mille: None,
             font_feature: None,
@@ -194,6 +196,7 @@ impl WidgetRenderer {
             role: None,
             target: None,
             letter_spacing: None,
+            letter_spacing_milli: None,
             font_family: None,
             font_scale_per_mille: None,
             font_feature: None,
@@ -293,6 +296,7 @@ impl WidgetRenderer {
             role: None,
             target: None,
             letter_spacing: None,
+            letter_spacing_milli: None,
             font_family: None,
             font_scale_per_mille: None,
             font_feature: None,
@@ -341,6 +345,18 @@ impl WidgetRenderer {
             .map(|profile| font_profile_spans(spans, profile));
         let spans = profiled_spans.as_deref().unwrap_or(spans);
         let mut signature = markdown_cache_signature(spans);
+        // `markdown_cache_signature` only keys whole-pixel tracking. Milli
+        // tracking must also split both the raster and the shaping buffer, or
+        // two spans differing only by -0.6px would reuse the first one's ink.
+        if spans.iter().any(|span| span.letter_spacing_milli.is_some()) {
+            signature.push_str("|milli:");
+            for span in spans {
+                signature.push_str(&format!(
+                    "{},",
+                    span.letter_spacing_milli.unwrap_or(0)
+                ));
+            }
+        }
         if let Some(font) = self.font_family.as_deref() {
             signature.push_str("|font:");
             signature.push_str(font);
@@ -428,8 +444,16 @@ impl WidgetRenderer {
             scale_factor: f32,
             font_size: f32,
         ) -> Attrs<'a> {
+            // Whole-pixel tracking keeps priority so existing trees shape
+            // byte-for-byte; otherwise fall back to sub-pixel milli tracking.
+            let spacing = span
+                .letter_spacing
+                .map(|v| v as f32)
+                .or_else(|| span.letter_spacing_milli.map(|v| v as f32 / 1000.0))
+                .unwrap_or(0.0)
+                * scale_factor;
             let mut attrs = ui_font_attrs_with(span.font_family.as_deref().or(fallback_family))
-                .letter_spacing(span.letter_spacing.unwrap_or(0) as f32 * scale_factor);
+                .letter_spacing(spacing);
             // REQ-442: pass `tnum` through to the shaper so a font that exposes
             // the feature paints equal-advance digits. Width normalization in
             // the measure path keeps columns stable even when it does not.

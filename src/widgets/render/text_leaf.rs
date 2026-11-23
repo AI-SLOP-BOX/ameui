@@ -167,6 +167,14 @@ impl WidgetRenderer {
                             role: None,
                             target: None,
                             letter_spacing: None,
+                            // Linear's optical tracking: headlines tighten
+                            // (~-0.6px at 20px), body stays near-neutral
+                            // (~-0.05px), captions/eyebrows open slightly.
+                            // This is the difference between "just recoloured"
+                            // and a display face that reads as crafted.
+                            letter_spacing_milli: Some(
+                                crate::view::tracking_for_font_size(font_size),
+                            ),
                             font_family: None,
                             font_scale_per_mille: None,
                             font_feature: None,

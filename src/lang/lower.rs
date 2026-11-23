@@ -53,6 +53,7 @@ fn push_markdown_span(
         role: None,
         target,
         letter_spacing: None,
+        letter_spacing_milli: None,
         font_family: None,
         font_scale_per_mille: None,
         font_feature: None,

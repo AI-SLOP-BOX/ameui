@@ -488,9 +488,7 @@ impl<A: App> AmeApplication<A> {
                     let mut logical_scene = vello::Scene::new();
                     let assets = self.app.asset_store();
                     let mut canvas_record_ms = 0.0;
-                    // Backdrop-blur capture pass (REQ-273): paint behind the
-                    // panels into a scratch scene, blur each panel's region,
-                    // then register the images for the paint pass to composite.
+                    // Backdrop-blur capture (REQ-273): paint behind panels, blur, register.
                     let (
                         draw_result,
                         canvas_texture_draws,
@@ -538,6 +536,8 @@ impl<A: App> AmeApplication<A> {
                                 let scale = scale_factor.max(1.0);
                                 let mut physical = vello::Scene::new();
                                 physical.append(&scratch, Some(vello::kurbo::Affine::scale(scale)));
+                                // A patch-free capture collapses Vello's atlas and blanks text.
+                                crate::widgets::backdrop_blur::preserve_image_atlas(&mut physical);
                                 let physical_w = (viewport.width as f64 * scale).ceil().max(1.0) as u32;
                                 let physical_h = (viewport.height as f64 * scale).ceil().max(1.0) as u32;
                                 if let Ok(image) = crate::widgets::render_scene_offscreen(

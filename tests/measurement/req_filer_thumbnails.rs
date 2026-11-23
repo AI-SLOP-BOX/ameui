@@ -288,3 +288,63 @@ fn missing_paths_soft_fail_into_svg_placeholders() {
         assert_eq!(data.mime, AssetMime::Svg);
     }
 }
+// -- SVG visual-centering pins (fixture-first, `SvgRasterizer` offscreen rig) ---
+fn placeholder(kind: ThumbKind) -> String {
+    String::from_utf8(filer_thumbnails::svg_placeholder(kind, 64)).expect("utf8 svg")
+}
+#[test]
+fn svg_tile_fills_viewbox_and_border_is_centred() {
+    for kind in [ThumbKind::Image, ThumbKind::Directory, ThumbKind::Archive] {
+        let svg = placeholder(kind);
+        assert!(svg.contains("<rect x='0' y='0' width='24' height='24'"), "full-bleed tile: {svg}");
+        assert!(svg.contains("<rect x='0.5' y='0.5' width='23' height='23'"), "centred border: {svg}");
+        assert!(!svg.contains("width='21'"), "no 21px tile remains: {svg}");
+    }
+}
+#[test]
+fn svg_glyph_group_has_no_shrinking_transform() {
+    for kind in [ThumbKind::Image, ThumbKind::Code, ThumbKind::Directory] {
+        let svg = placeholder(kind);
+        assert!(svg.contains("<g>") && !svg.contains("<g transform"), "transform-free group: {svg}");
+        assert!(!svg.contains("translate(0.8") && !svg.contains("scale(0.9)"), "no offset/shrink: {svg}");
+    }
+}
+#[test]
+fn svg_glyph_strokes_are_bold_and_fills_bright() {
+    for kind in [ThumbKind::Image, ThumbKind::Video, ThumbKind::Code, ThumbKind::Other] {
+        let g = placeholder(kind);
+        let g = g.split("<g>").nth(1).unwrap().split("</g>").next().unwrap();
+        assert!(!g.contains("stroke-width='1.8'") && !g.contains("stroke-width='1'"), "bold: {g}");
+        assert!(g.contains("stroke-width='2"), "bold stroke present: {g}");
+        assert!(g.contains("#e4e4e7") || g.contains("#c8c8d0"), "bright glyph: {g}");
+    }
+}
+/// Bright-pixel ink bbox of a 64px offscreen raster: (centre_x, centre_y, area).
+fn ink_bbox(svg: &str) -> (f64, f64, usize) {
+    let mut raster = ame_ui::svg::SvgRasterizer::default();
+    let img = raster.rasterize(svg, 64, 64, ame_ui::view::ImageFit::Fill).expect("raster");
+    let px = img.data.data();
+    let (mut l, mut t, mut r, mut b, mut area) = (64u32, 64u32, 0u32, 0u32, 0usize);
+    for y in 0..64u32 { for x in 0..64u32 {
+        let i = ((y * 64 + x) * 4) as usize;
+        if (px[i] as u32 + px[i+1] as u32 + px[i+2] as u32) / 3 > 120 {
+            area += 1; l = l.min(x); t = t.min(y); r = r.max(x); b = b.max(y); }
+    }}
+    ((l + r) as f64 / 2.0, (t + b) as f64 / 2.0, area)
+}
+#[test]
+fn svg_placeholder_ink_is_centred_large_and_detects_offset() {
+    for kind in [ThumbKind::Image, ThumbKind::Video, ThumbKind::Audio, ThumbKind::Directory,
+                 ThumbKind::Document, ThumbKind::Archive, ThumbKind::Code,
+                 ThumbKind::Executable, ThumbKind::Other] {
+        let (cx, cy, area) = ink_bbox(&placeholder(kind));
+        assert!((cx-32.0).abs() <= 2.0 && (cy-32.0).abs() <= 2.0, "{kind:?} centre ({cx},{cy})");
+        let min_area = if kind == ThumbKind::Audio { 350 } else { 500 };
+        assert!(area >= min_area, "{kind:?} ink area {area}");
+        println!("AFTER {kind:?}: centre ({cx:.1},{cy:.1}) area {area}");
+    }
+    // Fixture-first control: an off-centre glyph must FAIL the same measurement.
+    let (cx, _, _) = ink_bbox(&placeholder(ThumbKind::Directory).replace("<g>", "<g transform='translate(6 0)'>"));
+    assert!((cx - 32.0).abs() > 2.0, "off-centre fixture must be detected: {cx}");
+    println!("OFFSET fixture centre ({cx:.1},32.0) — correctly rejected");
+}

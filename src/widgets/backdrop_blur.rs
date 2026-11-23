@@ -188,3 +188,35 @@ pub(crate) fn blur_panel_regions(
     }
     images
 }
+
+/// Keeps Vello's persistent image atlas alive while rendering a capture scene.
+///
+/// Vello's resolver takes a `resolve_solid_paths_only` fast path when a scene
+/// has no draw patches. That path returns a zero-sized `Images` descriptor, so
+/// `render_to_texture` frees and recreates the renderer's persistent image-atlas
+/// texture at 1×1. The resolver's CPU cache still marks the frame's text
+/// `ImageData` as resident and clean, so the next main pass never re-uploads
+/// them: every glyph goes blank while vector shapes (cards, borders, icon
+/// strokes) keep painting — exactly the native backdrop-blur symptom.
+///
+/// A capture scene can be patch-free when the whole subtree (including all
+/// text) lives inside the skipped blur panel. Drawing a harmless 1×1 fully
+/// transparent image guarantees a non-empty patch stream, so the atlas proxy
+/// keeps its size and the cached glyph images stay resident across passes.
+pub(crate) fn preserve_image_atlas(scene: &mut vello::Scene) {
+    use vello::peniko::{Blob, ImageAlphaType, ImageBrush, ImageData, ImageFormat};
+    static KEEPALIVE: std::sync::OnceLock<ImageData> = std::sync::OnceLock::new();
+    let image = KEEPALIVE.get_or_init(|| ImageData {
+        data: Blob::new(std::sync::Arc::new(vec![0u8; 4].into_boxed_slice())),
+        format: ImageFormat::Rgba8,
+        alpha_type: ImageAlphaType::Alpha,
+        width: 1,
+        height: 1,
+    });
+    // Far outside the viewport and fully transparent: never visible, but it
+    // still registers an image patch so the atlas is preserved.
+    scene.draw_image(
+        &ImageBrush::new(image.clone()),
+        vello::kurbo::Affine::translate((-1024.0, -1024.0)),
+    );
+}

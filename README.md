@@ -88,6 +88,26 @@ and haptic event contracts.
 cargo run
 ```
 
+## Flagship daily-use apps
+
+The two first-class examples are the ones to judge Ame UI by — ordinary
+consumers of the same native runtime, with honest end-to-end tests:
+
+- **`cargo run --example filer`** — Ame Filer, a real filesystem browser with
+  search, sort, selection, breadcrumb navigation, thumbnails/preview, and
+  copy/move/rename/delete actions. Its behavior is driven by real key events
+  (no injected state) and covered by `tools/filer_e2e.py`,
+  `tools/filer_visual_e2e.py` (real pixels), and `tools/filer_actions_e2e.py`.
+- **`cargo run --example palette`** — Ame Command, a Raycast-grade command
+  palette (big search bar, scanned icon chips, bottom action bar, Compact
+  Mode). It follows the external design rules recorded in
+  [DESIGN.md](DESIGN.md) and is covered by `tools/palette_e2e.py`.
+
+Both use the shared Linear-derived dark/light token ladder (single `#5e6ad2`
+accent), optical negative tracking, and the 153-glyph built-in icon set. Run
+them on a desktop to inspect the native interface; on the Linux CI host they
+are verified with `DISPLAY=:99`, `xdotool`, and ImageMagick frame diffs.
+
 Run the general-purpose settings/search consumer separately with
 `cargo run --example control_center`. It includes real section filtering,
 controlled setting toggles, a light/dark appearance switch, and a scrollable

@@ -87,6 +87,7 @@ impl App for TnumProbe {
             // on *any* font, including a monospace CI font. The tnum path must
             // normalize it away for an all-digit run.
             letter_spacing: Some(self.spacing),
+            letter_spacing_milli: None,
             font_family: None,
             font_scale_per_mille: None,
             font_feature: self.feature.map(str::to_owned),

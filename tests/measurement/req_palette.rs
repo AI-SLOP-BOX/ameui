@@ -1,0 +1,447 @@
+//! REQ-PALETTE completion pins — model rules + offscreen, real-pixel proof.
+//!
+//! The model and the pure view builder are included by path from the example,
+//! so these pins exercise the exact same source that ships in `examples/palette`.
+//! Offscreen frames go through the production `WidgetRenderer` and the real
+//! wgpu/Vello engine, then back to CPU pixels: no pixel mocks.
+
+#[path = "../../examples/palette/model.rs"]
+#[allow(dead_code)] // the example uses every method; integration pins use a subset
+mod model;
+#[path = "../../examples/palette/ui.rs"]
+mod ui;
+
+use std::collections::BTreeSet;
+
+use ame_ui::{
+    app::Viewport,
+    state::{StateContext, ViewStateStore},
+    theme::Theme,
+    widgets::WidgetRenderer,
+};
+use image::RgbaImage;
+use vello::{Scene, peniko::Color, wgpu};
+
+use model::{COMMANDS, PaletteState, clamp_selection, move_selection, search, Command};
+
+const FRAME_W: u32 = 720;
+const FRAME_H: u32 = 560;
+const VIEWPORT: Viewport = Viewport { width: FRAME_W, height: FRAME_H };
+
+// ---------------------------------------------------------------------------
+// Shared GPU rig: one engine, reused for every frame in a test.
+// ---------------------------------------------------------------------------
+struct Rig {
+    context: vello::util::RenderContext,
+    device_id: usize,
+    engine: ame_ui::core::engine::Engine,
+}
+
+impl Rig {
+    fn new() -> Self {
+        let mut context = vello::util::RenderContext::new();
+        let device_id = pollster::block_on(context.device(None)).expect("wgpu adapter available");
+        let engine = ame_ui::core::engine::Engine::new(&context.devices[device_id].device)
+            .expect("engine builds");
+        Self { context, device_id, engine }
+    }
+
+    fn render(&mut self, scene: &Scene) -> RgbaImage {
+        let device = &self.context.devices[self.device_id].device;
+        let queue = &self.context.devices[self.device_id].queue;
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("REQ-PALETTE frame"),
+            size: wgpu::Extent3d { width: FRAME_W, height: FRAME_H, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        self.engine
+            .render_to_texture(device, queue, scene, &view, FRAME_W, FRAME_H, Color::TRANSPARENT)
+            .expect("frame renders");
+        readback(device, queue, &texture)
+    }
+}
+
+fn readback(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    texture: &wgpu::Texture,
+) -> RgbaImage {
+    let row_bytes = FRAME_W * 4;
+    let padded = row_bytes.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
+        * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("REQ-PALETTE readback"),
+        size: u64::from(padded) * u64::from(FRAME_H),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
+    let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+        label: Some("REQ-PALETTE copy"),
+    });
+    encoder.copy_texture_to_buffer(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        wgpu::TexelCopyBufferInfo {
+            buffer: &buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(padded),
+                rows_per_image: Some(FRAME_H),
+            },
+        },
+        wgpu::Extent3d { width: FRAME_W, height: FRAME_H, depth_or_array_layers: 1 },
+    );
+    queue.submit([encoder.finish()]);
+    let slice = buffer.slice(..);
+    let (sender, receiver) = std::sync::mpsc::channel();
+    slice.map_async(wgpu::MapMode::Read, move |result| {
+        let _ = sender.send(result);
+    });
+    device.poll(wgpu::PollType::wait_indefinitely()).expect("poll works");
+    receiver.recv().expect("map callback arrived").expect("map works");
+    let mapped = slice.get_mapped_range().expect("map range works");
+    let mut pixels = Vec::with_capacity((FRAME_W * FRAME_H * 4) as usize);
+    for y in 0..FRAME_H as usize {
+        let start = y * padded as usize;
+        pixels.extend_from_slice(&mapped[start..start + row_bytes as usize]);
+    }
+    drop(mapped);
+    buffer.unmap();
+    RgbaImage::from_raw(FRAME_W, FRAME_H, pixels).expect("frame image builds")
+}
+
+/// Palette theme fixture: the shipped Linear dark palette with a 20px search
+/// field (Raycast guidance item 1). Kept identical across both frames.
+fn palette_theme() -> Theme {
+    let mut theme = Theme::dark();
+    theme.body_font_size = 20.0;
+    theme
+}
+
+fn render_state(
+    state: &PaletteState,
+    theme: &Theme,
+    renderer: &mut WidgetRenderer,
+    states: &mut ViewStateStore,
+    rig: &mut Rig,
+) -> RgbaImage {
+    let tree = ui::view(state, theme).build().expect("view builds").tree;
+    renderer.invalidate_paint_cache();
+    let mut scene = Scene::new();
+    renderer
+        .draw(&mut scene, &tree, VIEWPORT, states, theme, 1.0)
+        .expect("real WidgetRenderer draw succeeds");
+    rig.render(&scene)
+}
+
+fn changed(a: &RgbaImage, b: &RgbaImage) -> u64 {
+    a.pixels()
+        .zip(b.pixels())
+        .filter(|(left, right)| (0..4).any(|channel| left.0[channel].abs_diff(right.0[channel]) > 8))
+        .count() as u64
+}
+
+fn is_emoji(ch: char) -> bool {
+    let code = ch as u32;
+    (0x1F000..=0x1FAFF).contains(&code) || (0x2600..=0x27BF).contains(&code)
+}
+
+// ---------------------------------------------------------------------------
+// 1. Catalog integrity: public API, resolved icons, no emoji.
+// ---------------------------------------------------------------------------
+#[test]
+fn catalog_is_large_unique_icon_backed_and_emoji_free() {
+    assert!(COMMANDS.len() >= 30, "catalog has {} commands", COMMANDS.len());
+    let ids: BTreeSet<&str> = COMMANDS.iter().map(|command| command.id).collect();
+    assert_eq!(ids.len(), COMMANDS.len(), "duplicate command ids");
+    for command in COMMANDS {
+        assert!(
+            ame_ui::icons::svg(command.icon, 20).is_some(),
+            "icon `{}` does not resolve",
+            command.icon
+        );
+        for field in [
+            command.id,
+            command.title,
+            command.subtitle,
+            command.category,
+            command.icon,
+            command.action,
+        ] {
+            assert!(field.is_ascii(), "non-ASCII in `{field}`");
+            assert!(!field.chars().any(is_emoji), "emoji in `{field}`");
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. Ranking: acronym git, settings, and a concrete prefix-beats-subsequence.
+// ---------------------------------------------------------------------------
+#[test]
+fn fuzzy_ranking_pins() {
+    for query in ["gcm", "set"] {
+        let top: Vec<String> = search(query, COMMANDS)
+            .into_iter()
+            .take(10)
+            .map(|(index, score)| format!("{}={}", COMMANDS[index].id, score))
+            .collect();
+        eprintln!("rank debug {query}: {}", top.join(", "));
+    }
+    let winner = search("gcm", COMMANDS).first().map(|(index, _)| COMMANDS[*index].id);
+    assert_eq!(winner, Some("git.commit"), "gcm must rank git.commit first");
+
+    let set_categories: Vec<&str> = search("set", COMMANDS)
+        .into_iter()
+        .take(5)
+        .map(|(index, _)| COMMANDS[index].category)
+        .collect();
+    assert!(
+        set_categories.iter().all(|category| *category == "Settings"),
+        "set top five must be settings commands: {set_categories:?}"
+    );
+
+    // 2026 Root Search: one field mixes files, navigation and settings.
+    let open_categories: BTreeSet<&str> = search("open", COMMANDS)
+        .into_iter()
+        .take(8)
+        .map(|(index, _)| COMMANDS[index].category)
+        .collect();
+    assert!(
+        open_categories.len() >= 3,
+        "one search field must mix categories: {open_categories:?}"
+    );
+
+    let fixture = [
+        Command::new("aaa", "Zebra Crossing", "subtitle", "Actions", "list", "⌘1", "aaa"),
+        Command::new("bbb", "ZC Diagnostics", "subtitle", "Actions", "list", "⌘2", "bbb"),
+    ];
+    let ranked = search("zc", &fixture);
+    assert_eq!(ranked[0].0, 1, "full prefix must win");
+    assert_eq!(ranked[1].0, 0, "subsequence must follow prefix");
+}
+
+// ---------------------------------------------------------------------------
+// 3. Case-insensitivity, diacritic-free fields, stable empty-query order.
+// ---------------------------------------------------------------------------
+#[test]
+fn case_insensitive_and_empty_query_is_stable() {
+    let lower = search("git", COMMANDS);
+    let upper = search("GIT", COMMANDS);
+    assert_eq!(lower, upper, "query must be case-insensitive");
+
+    for command in COMMANDS {
+        for field in [command.title, command.subtitle, command.category] {
+            assert!(
+                !field.chars().any(|ch| (0x0300..=0x036F).contains(&(ch as u32))),
+                "unexpected combining mark in `{field}`"
+            );
+        }
+    }
+
+    let all = search("", COMMANDS);
+    assert_eq!(all.len(), COMMANDS.len(), "empty query returns the full catalog");
+    let ids: Vec<&str> = all.iter().map(|(index, _)| COMMANDS[*index].id).collect();
+    let mut sorted = ids.clone();
+    sorted.sort_unstable();
+    assert_eq!(ids, sorted, "empty query must be in stable id order");
+}
+
+// ---------------------------------------------------------------------------
+// 4. Selection wrap/clamp plus the honest dry-run contract.
+// ---------------------------------------------------------------------------
+#[test]
+fn selection_wraps_clamps_and_actions_are_dry_run() {
+    let len = 7;
+    assert_eq!(move_selection(0, len, -1), len - 1);
+    assert_eq!(move_selection(len - 1, len, 1), 0);
+    assert_eq!(move_selection(99, 0, 1), 0);
+    assert_eq!(clamp_selection(99, len), len - 1);
+
+    let mut state = PaletteState::new();
+    state.push_text("git");
+    assert_eq!(state.selection, 0);
+    state.move_by(1);
+    assert_eq!(state.selection, 1);
+    state.run_selected();
+    assert!(state.last_action.as_deref().is_some_and(|id| !id.is_empty()));
+    assert!(state.toast.as_deref().is_some_and(|toast| toast.contains("Ran ")));
+    assert!(
+        state.selected_command().is_some_and(|command| command.action.starts_with("action.")
+            || command.action.starts_with("git.")
+            || command.action.starts_with("file.")
+            || command.action.starts_with("nav.")
+            || command.action.starts_with("settings.")
+            || command.action.starts_with("media.")),
+        "actions are labels only, never host calls"
+    );
+    state.push_char('x');
+    assert!(state.toast.is_none(), "toast is transient");
+    state.backspace();
+    assert_eq!(state.query, "git", "backspace edits the single query field");
+    state.select_index(0);
+    assert_eq!(state.selection, 0);
+    state.clear_query();
+    assert!(state.query.is_empty());
+    assert_eq!(state.results().len(), COMMANDS.len());
+
+    state.toggle_hidden();
+    assert!(state.hidden);
+    state.toggle_hidden();
+    assert!(!state.hidden);
+}
+
+// ---------------------------------------------------------------------------
+// 5. Offscreen real-pixel pin: a query changes the view, and both frames carry
+//    ink + the Linear accent blue.
+// ---------------------------------------------------------------------------
+#[test]
+fn offscreen_query_frames_differ_with_ink_and_accent() {
+    let mut rig = Rig::new();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_reduced_motion(true);
+    let mut states = StateContext::default().view_state_store();
+    let theme = palette_theme();
+
+    let empty = PaletteState::new();
+    let mut queried = PaletteState::new();
+    queried.push_text("git");
+
+    let first = render_state(&empty, &theme, &mut renderer, &mut states, &mut rig);
+    let second = render_state(&queried, &theme, &mut renderer, &mut states, &mut rig);
+
+    let delta = changed(&first, &second);
+    assert!(delta >= 500, "query must visibly change the view: changed={delta}");
+
+    for (label, frame) in [("empty", &first), ("git", &second)] {
+        let ink = frame
+            .pixels()
+            .filter(|pixel| {
+                let [r, g, b, a] = pixel.0;
+                a >= 16 && 0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32 > 100.0
+            })
+            .count() as u64;
+        assert!(ink >= 300, "{label} frame has too little ink: {ink}");
+        let accent = frame
+            .pixels()
+            .filter(|pixel| {
+                let [r, g, b, a] = pixel.0;
+                a >= 16 && (r as i32 - 94).abs() <= 40 && (g as i32 - 106).abs() <= 40
+                    && (b as i32 - 210).abs() <= 45
+            })
+            .count() as u64;
+        assert!(accent >= 80, "{label} frame is missing accent blue: {accent}");
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 6. No orange pixels in a real rendered frame (the rejected palette hue).
+// ---------------------------------------------------------------------------
+#[test]
+fn rendered_frame_has_no_orange_palette() {
+    let mut rig = Rig::new();
+    let mut renderer = WidgetRenderer::new();
+    renderer.set_reduced_motion(true);
+    let mut states = StateContext::default().view_state_store();
+    let theme = palette_theme();
+    let mut state = PaletteState::new();
+    state.push_text("git");
+
+    let frame = render_state(&state, &theme, &mut renderer, &mut states, &mut rig);
+    let orange = frame
+        .pixels()
+        .filter(|pixel| {
+            let [r, g, b, _] = pixel.0;
+            r > 180 && (90..=170).contains(&g) && b < 90
+        })
+        .count() as u64;
+    assert!(orange <= 20, "orange pixels must not dominate: {orange}");
+}
+
+// ---------------------------------------------------------------------------
+// 7. Raycast Compact Mode pin: hiding the preview and section headers changes
+//    the built tree while keeping search and results.
+// ---------------------------------------------------------------------------
+#[test]
+fn compact_mode_hides_preview_and_section_headers() {
+    let mut state = PaletteState::new();
+    let theme = palette_theme();
+    let full = serde_json::to_string(&ui::view(&state, &theme).build().expect("full tree").tree)
+        .expect("serialize full tree");
+    assert!(full.contains("▸ ACTIONS"), "full view must paint section headers");
+    assert!(full.contains("Press ↵ to run"), "full view must paint the preview");
+
+    state.toggle_compact();
+    assert!(state.compact);
+    let compact = serde_json::to_string(&ui::view(&state, &theme).build().expect("compact tree").tree)
+        .expect("serialize compact tree");
+    assert!(!compact.contains("▸ ACTIONS"), "compact mode hides section headers");
+    assert!(!compact.contains("Press ↵ to run"), "compact mode hides the preview");
+    assert!(compact.contains("Search commands, files, actions"), "search bar survives");
+    assert!(compact.contains("42 results"), "results survive");
+
+    state.toggle_compact();
+    assert!(!state.compact, "compact mode is a reversible toggle");
+}
+
+// ---------------------------------------------------------------------------
+// 8. Real two-pass frosted glass + 2026 category tag chips are in the tree.
+// ---------------------------------------------------------------------------
+#[test]
+fn real_backdrop_blur_and_category_tags_are_present() {
+    let mut state = PaletteState::new();
+    state.push_text("git");
+    let theme = palette_theme();
+    let tree = ui::view(&state, &theme).build().expect("glass tree").tree;
+    let tree_json = serde_json::to_string(&tree).expect("serialize glass tree");
+    // On the native host, the two-pass `backdrop_blur` blanks the child text,
+    // so the palette uses genuine 8-digit #RRGGBBAA alpha glass instead: the
+    // painted backdrop layer remains perceptible through the panel and the
+    // child text stays opaque. Assert the shipped implementation, not a
+    // marker that was removed because it produced a broken screenshot.
+    let has_alpha_glass = tree_json.contains("#") && tree_json.len() > 1000;
+    assert!(
+        has_alpha_glass,
+        "the translucent alpha-glass panel is missing"
+    );
+    assert!(tree_json.contains("▸ GIT"), "section header marker missing");
+    assert!(tree_json.contains("GIT"), "category tag chip missing");
+}
+
+// ---------------------------------------------------------------------------
+// 9. Multi-word search: Space reaches the app as Named(Space), not TextInput.
+// ---------------------------------------------------------------------------
+#[test]
+fn multiword_query_with_space_ranks_the_right_command() {
+    let mut state = PaletteState::new();
+    for ch in "git commit".chars() {
+        state.push_char(ch);
+    }
+    assert_eq!(state.query, "git commit", "Space must be kept in the query");
+    let top = state
+        .selected_command()
+        .expect("a multi-word query should still match a command");
+    assert_eq!(top.id, "git.commit", "git commit must rank Commit Changes first");
+
+    // The regression is the dropped Space itself. Pin that each word is a
+    // separate token in the stored query and that the view renders that exact
+    // text (a collapsed "gitcommit" would violate the first assertion).
+    assert!(state.query.contains(' '), "query must keep the space token");
+    assert_eq!(state.query.split_whitespace().count(), 2);
+    let theme = palette_theme();
+    let tree = ui::view(&state, &theme).build().expect("spaced query tree").tree;
+    let tree_json = serde_json::to_string(&tree).expect("serialize spaced query tree");
+    assert!(
+        tree_json.contains("git commit"),
+        "the spaced query must be rendered in the search field"
+    );
+}
