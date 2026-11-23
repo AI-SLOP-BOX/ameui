@@ -283,7 +283,12 @@ fn white_circular_chips_are_painted_in_the_left_column() {
 
     // The title + subtitle column to the right of each left-column chip must
     // carry real ink, not an empty pill. Titles are ~247 luma, captions ~168.
-    for disc in discs.iter().filter(|disc| disc[0] < PILL_X + PILL_W) {
+    // The standalone music button is also a white disc now, but it has no
+    // label to its right; only the pill chips (upper rows) carry title ink.
+    for disc in discs
+        .iter()
+        .filter(|disc| disc[0] < PILL_X + PILL_W && disc[3] < 700)
+    {
         let q = [disc[2] + 4, disc[1].saturating_sub(6), (disc[2] + 170).min(FRAME_W), (disc[3] + 6).min(FRAME_H)];
         let ink = (q[1]..q[3])
             .flat_map(|y| {
@@ -425,7 +430,9 @@ fn production_tree_has_glass_tokens_and_every_label() {
     assert!(find_kind(&tree.root, |kind| matches!(kind, ViewKind::BackdropBlur { .. })).is_some());
 
     let json = serde_json::to_string(&tree).expect("serializes");
-    for label in ["Wi-Fi", "Bluetooth", "AirDrop", "おやすみ モード", "ディスプレイ", "サウンド", "再生停止中"] {
+    // The focus title wraps to two lines in the reference ("おやすみ"/"モード"),
+    // so the serialized tree contains the parts rather than the joined string.
+    for label in ["Wi-Fi", "Bluetooth", "AirDrop", "おやすみ", "モード", "ディスプレイ", "サウンド", "再生停止中"] {
         assert!(json.contains(label), "missing label {label}");
     }
     for token in ["#161616cc", "#303030eb", "#434343eb", "#2F6EED", "#5E5CE6", "#eaeaea", "#f5f5f5"] {

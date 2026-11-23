@@ -193,12 +193,52 @@ pub fn moon_glyph() -> String {
 }
 
 pub fn sun_glyph(size: u32) -> String {
-    svg_at(
-        "<circle cx='12' cy='12' r='4.1'/>
-         <path d='M12 1.9v3.1M12 19v3.1M1.9 12h3.1M19 12h3.1M4.9 4.9 7.1 7.1M16.9 16.9l2.2 2.2M19.1 4.9 16.9 7.1M7.1 16.9l-2.2 2.2'/>",
-        INK,
-        2.5,
-        size,
+    // Reference brightness icons: a small filled core, eight short rays and a
+    // faint outer halo — denser than the old thin 8-ray outline.
+    format!(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'>\
+<g fill='none' stroke='#f7f7f7' stroke-width='2.1' stroke-linecap='round'>\
+<circle cx='12' cy='12' r='3.4' fill='#f7f7f7' stroke='none'/>\
+<path d='M12 2.2v3M12 18.8v3M2.2 12h3M18.8 12h3M5.1 5.1l2.1 2.1M16.8 16.8l2.1 2.1M18.9 5.1l-2.1 2.1M7.2 16.8l-2.1 2.1'/>\
+</g></svg>"
+    )
+}
+
+/// macOS appearance toggle: a filled black disc with a white crescent cut out
+/// of its left side, painted inside the white chip by the caller.
+pub fn contrast_glyph() -> String {
+    // macOS appearance toggle: a black disc with a broad white crescent on
+    // its LEFT half. The crescent is a full half-disc (not a thin sliver), so
+    // it reads clearly at a glance like the reference screenshot.
+    format!(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='{GLYPH_SIZE}' height='{GLYPH_SIZE}' viewBox='0 0 24 24'>\
+<circle cx='12' cy='12' r='9.4' fill='#0b0b0d' stroke='none'/>\
+<path d='M12 2.9a9.1 9.1 0 1 0 0 18.2V2.9z' fill='#ffffff' stroke='none'/>\
+</svg>"
+    )
+}
+
+/// Wallet/card tile: a white rounded card with a grey magnetic stripe, shown
+/// inside the muted round button in the focus row.
+pub fn card_glyph() -> String {
+    format!(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='{GLYPH_SIZE}' height='{GLYPH_SIZE}' viewBox='0 0 24 24'>\
+<rect x='3.4' y='6.2' width='17.2' height='11.6' rx='2.6' fill='#f4f4f5' stroke='none'/>\
+<rect x='3.4' y='8.6' width='17.2' height='2.6' fill='#7d7d82' stroke='none'/>\
+<rect x='6.2' y='13.6' width='5.2' height='1.8' rx='0.9' fill='#a1a1a6' stroke='none'/>\
+</svg>"
+    )
+}
+
+/// Moon crescent used by the focus pill, with the two small stars from the
+/// reference artwork.
+pub fn moon_stars_glyph() -> String {
+    format!(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='{GLYPH_SIZE}' height='{GLYPH_SIZE}' viewBox='0 0 24 24'>\
+<path d='M20.6 15.2A8.9 8.9 0 0 1 8.8 3.4a8.9 8.9 0 1 0 11.8 11.8z' fill='#5E5CE6' stroke='none'/>\
+<circle cx='18.6' cy='5.4' r='1.15' fill='#5E5CE6' stroke='none'/>\
+<circle cx='15.3' cy='3.6' r='0.7' fill='#5E5CE6' stroke='none'/>\
+</svg>"
     )
 }
 

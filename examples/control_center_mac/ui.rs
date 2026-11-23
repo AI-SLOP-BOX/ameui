@@ -5,17 +5,16 @@
 //! read a clock, the filesystem, or a live `App`.
 
 use ame_ui::view::{
-    ButtonView, Center, Caption, CrossAlignment, IconTextRow, Spacer, StackAxis, Text, TextWeight,
-    View,
+    ButtonView, Center, Caption, CrossAlignment, Spacer, StackAxis, Text, TextWeight, View,
 };
 
 use super::theme::{
     ART, ART_GLYPH, BLUE, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, GLYPH_SIZE, HAIRLINE, INNER_W, INK,
     FOCUS_W, MEDIA_GLASS, MEDIA_H, MUTED, PILL_GLASS, PILL_W, PANEL_GLASS, PANEL_H, PANEL_LINE, PANEL_PAD,
     PANEL_W, PANEL_Y, ROUND_SIZE, ROW_H, TRACK_BG, TRACK_FILL, airdrop_glyph,
-    airplay_glyph, bluetooth_glyph, copy_glyph, list_glyph, moon_glyph, music_glyph, pause_glyph,
-    play_glyph, skip_back_glyph, skip_forward_glyph, speaker_glyph, sun_glyph,
-    wifi_glyph,
+    airplay_glyph, bluetooth_glyph, card_glyph, contrast_glyph, copy_glyph, list_glyph,
+    moon_stars_glyph, music_glyph, pause_glyph, play_glyph, skip_back_glyph, skip_forward_glyph,
+    speaker_glyph, sun_glyph, wifi_glyph,
 };
 
 // Fixed track widths keep the slider fill pixel-exact and easy to pin.
@@ -236,17 +235,27 @@ fn connectivity_pill(
     state: &CcState,
 ) -> View {
     let focused = state.focused() == id;
-    // Standard AmeUI primitive: the new `IconTextRow` lays the white SVG chip
-    // and the title/caption column side by side with NO hand-computed width.
-    // Previously this needed a magic `frame(PILL_W - CHIP_SIZE - 24)` because a
-    // `grow(1)` text column collapsed to zero inside shrink-to-fit content;
-    // the layout engine now gives a growing column its intrinsic width, so the
-    // common "icon + text" row is literally this one call.
-    let mut row = IconTextRow(chip(source), title).subtitle(subtitle[0]);
-    if !subtitle[1].is_empty() {
-        row = row.subtitle(subtitle[1]);
+    // Reference typography is larger than IconTextRow's fixed 15/11px: the
+    // focus title wraps to two lines ("おやすみ" / "モード") with an "オン"
+    // caption below, matching the screenshot. A `title` containing '\n' is
+    // rendered as separate lines; the fixed-width text column keeps glyphs
+    // inside the pill instead of overflowing.
+    let mut lines: Vec<View> = title
+        .split('\n')
+        .map(|part| Text(part.to_owned()).font_size(18).weight(TextWeight::Bold))
+        .collect();
+    if !subtitle[0].is_empty() {
+        lines.push(Caption(subtitle[0].to_owned()).font_size(13));
     }
-    let content: View = row.into();
+    if !subtitle[1].is_empty() {
+        lines.push(Caption(subtitle[1].to_owned()).font_size(13));
+    }
+    let text_w = width.saturating_sub(CHIP_SIZE + 25 + 18);
+    let content = stack(
+        StackAxis::Horizontal,
+        12,
+        vec![chip(source), stack(StackAxis::Vertical, 2, lines).frame(Some(text_w), None)],
+    );
     actionable(
         id_to_action(id),
         title,
@@ -273,12 +282,22 @@ fn id_to_action(id: &str) -> &'static str {
 }
 
 /// Round icon-only button (list / copy / AirPlay / music).
-fn round_button(id: &'static str, label: &str, source: String, size: u32, state: &CcState) -> View {
+/// `glyph` is the SVG draw size: the appearance toggle needs a large disc so
+/// its white crescent reads, while list/copy stay at the compact 30px.
+fn round_button(
+    id: &'static str,
+    label: &str,
+    source: String,
+    size: u32,
+    glyph: u32,
+    fill: &str,
+    state: &CcState,
+) -> View {
     let focused = state.focused() == id;
     let content = Center(vec![View::Svg {
         source,
-        width: 30,
-        height: 30,
+        width: glyph,
+        height: glyph,
         fit: ame_ui::view::ImageFit::Contain,
         primary: None,
         secondary: None,
@@ -286,7 +305,7 @@ fn round_button(id: &'static str, label: &str, source: String, size: u32, state:
     actionable(
         id_to_action(id),
         label,
-        surface(vec![content], Some(PILL_GLASS), Some(if focused { "#ffffff" } else { HAIRLINE }), (size / 2) as f32, 0, 0)
+        surface(vec![content], Some(fill), Some(if focused { "#ffffff" } else { HAIRLINE }), (size / 2) as f32, 0, 0)
             .frame(Some(size), Some(size)),
     )
     .frame(Some(size), Some(size))
@@ -300,8 +319,15 @@ fn music_round_button(state: &CcState) -> View {
         "cc.music.play",
         "Music",
         surface(
-            vec![Center(vec![chip(music_glyph(BLUE, 26))])],
-            Some(PILL_GLASS),
+            vec![Center(vec![View::Svg {
+                source: music_glyph(BLUE, GLYPH_SIZE),
+                width: GLYPH_SIZE,
+                height: GLYPH_SIZE,
+                fit: ame_ui::view::ImageFit::Contain,
+                primary: None,
+                secondary: None,
+            }])],
+            Some(CHIP),
             Some(if focused { "#ffffff" } else { HAIRLINE }),
             (ROUND_SIZE / 2) as f32,
             0,
@@ -459,11 +485,15 @@ fn slider_row(
         .flatten()
         .collect(),
     );
+    // Reference: the label sits at the top of the pill and the slider track
+    // is bottom-aligned. A Spacer absorbs the free vertical space so the track
+    // stays near the lower edge instead of floating in the middle.
     let content = stack(
         StackAxis::Vertical,
-        10,
+        4,
         vec![
             stack(StackAxis::Horizontal, 0, vec![bold(title, 15), Spacer()]),
+            Spacer(),
             slider,
         ],
     );
@@ -499,11 +529,13 @@ fn display_row(state: &CcState) -> View {
             },
         ],
     );
+    // Bottom-align the track like the reference (see slider_row).
     let content = stack(
         StackAxis::Vertical,
-        10,
+        4,
         vec![
             stack(StackAxis::Horizontal, 0, vec![bold("ディスプレイ", 15), Spacer()]),
+            Spacer(),
             slider,
         ],
     );
@@ -539,8 +571,8 @@ pub fn view(state: &CcState) -> View {
         StackAxis::Horizontal,
         GAP,
         vec![
-            round_button("list", "List", list_glyph(INK, 30), ROUND_SIZE, state),
-            round_button("copy", "Copy", copy_glyph(INK, 30), ROUND_SIZE, state),
+            round_button("list", "List", list_glyph(INK, 30), ROUND_SIZE, 30, PILL_GLASS, state),
+            round_button("copy", "Copy", copy_glyph(INK, 30), ROUND_SIZE, 30, PILL_GLASS, state),
         ],
     )])
     .grow(1);
@@ -566,17 +598,17 @@ pub fn view(state: &CcState) -> View {
                 StackAxis::Horizontal,
                 GAP,
                 vec![
-                    round_button("dark", "Dark mode", sun_glyph(26), ROUND_SIZE, state),
-                    round_button("card", "Card", list_glyph(INK, 30), ROUND_SIZE, state),
+                    round_button("dark", "Dark mode", contrast_glyph(), ROUND_SIZE, GLYPH_SIZE + 14, CHIP, state),
+                    round_button("card", "Card", card_glyph(), ROUND_SIZE, GLYPH_SIZE + 8, ART, state),
                 ],
             )])
             .grow(1),
-            connectivity_pill("focus", "おやすみ モード", ["オン", ""], moon_glyph(), FOCUS_W, state),
+            connectivity_pill("focus", "おやすみ\nモード", ["オン", ""], moon_stars_glyph(), FOCUS_W, state),
         ],
     )
     .frame(Some(INNER_W), Some(ROW_H));
 
-    let output = round_button("output", "AirPlay", airplay_glyph(INK, 26), 44, state);
+    let output = round_button("output", "AirPlay", airplay_glyph(INK, 26), 44, 26, PILL_GLASS, state);
     let row_d = display_row(state);
     let row_e = slider_row("volume", "サウンド", state.volume, SOUND_TRACK_W, state, Some(output));
     let row_f = Center(vec![music_round_button(state)]).frame(Some(INNER_W), Some(ROW_H));
