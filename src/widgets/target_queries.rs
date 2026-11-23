@@ -39,7 +39,7 @@ impl WidgetRenderer {
         );
         // One keyboard step is one rendered ruler subdivision, or a whole major
         // bar/tick with the coarse modifier.
-        let (_, min_major_px) = self.timeline_ruler_metrics();
+        let (_, min_major_px) = self.timeline_ruler_metrics_for_axis(&bounds_axis);
         let (major, minor) = match bounds_axis {
             crate::view::TimelineTimeAxis::Beats {
                 bpm,

@@ -148,6 +148,20 @@ impl WidgetRenderer {
         (label_width, (f64::from(label_width) + 24.0).max(64.0))
     }
 
+    /// Beat-domain rulers show short bar numbers rather than timecode, so
+    /// their labels remain readable at a denser four-bar cadence.
+    pub(crate) fn timeline_ruler_metrics_for_axis(
+        &mut self,
+        axis: &crate::view::TimelineTimeAxis,
+    ) -> (f32, f64) {
+        let (label_width, spacing) = self.timeline_ruler_metrics();
+        if matches!(axis, crate::view::TimelineTimeAxis::BeatsDomain { .. }) {
+            (label_width, 48.0)
+        } else {
+            (label_width, spacing)
+        }
+    }
+
     pub(crate) fn measure_text_spaced(
         &mut self,
         text: &str,

@@ -109,7 +109,7 @@ impl WidgetRenderer {
 
         // Ruler tick spacing and labels.
         let label_font = self.theme.caption_font_size;
-        let (label_width, min_major_px) = self.timeline_ruler_metrics();
+        let (label_width, min_major_px) = self.timeline_ruler_metrics_for_axis(axis);
 
         match axis {
             crate::view::TimelineTimeAxis::Beats {
