@@ -5,7 +5,7 @@
 //! read a clock, the filesystem, or a live `App`.
 
 use ame_ui::view::{
-    ButtonView, Center, Caption, CrossAlignment, Spacer, StackAxis, Text, TextWeight,
+    ButtonView, Center, Caption, CrossAlignment, IconTextRow, Spacer, StackAxis, Text, TextWeight,
     View,
 };
 
@@ -233,21 +233,17 @@ fn connectivity_pill(
     state: &CcState,
 ) -> View {
     let focused = state.focused() == id;
-    let mut lines = vec![bold(title, 15), caption(subtitle[0], 11)];
+    // Standard AmeUI primitive: the new `IconTextRow` lays the white SVG chip
+    // and the title/caption column side by side with NO hand-computed width.
+    // Previously this needed a magic `frame(PILL_W - CHIP_SIZE - 24)` because a
+    // `grow(1)` text column collapsed to zero inside shrink-to-fit content;
+    // the layout engine now gives a growing column its intrinsic width, so the
+    // common "icon + text" row is literally this one call.
+    let mut row = IconTextRow(chip(source), title).subtitle(subtitle[0]);
     if !subtitle[1].is_empty() {
-        lines.push(caption(subtitle[1], 11));
+        row = row.subtitle(subtitle[1]);
     }
-    let content = stack(
-        StackAxis::Horizontal,
-        0,
-        vec![
-            chip(source),
-            // Explicit width: `grow(1)` collapses to zero inside the
-            // shrink-to-fit content of a ButtonView, which silently drops the
-            // labels. A fixed column keeps every title/subtitle painted.
-            stack(StackAxis::Vertical, 3, lines).frame(Some(PILL_W - CHIP_SIZE - 24), None),
-        ],
-    );
+    let content: View = row.into();
     actionable(
         id_to_action(id),
         title,

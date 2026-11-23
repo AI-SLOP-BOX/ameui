@@ -1,8 +1,11 @@
 use super::*;
 
+mod icon_text_row;
 mod part01;
 mod part02;
 mod part03;
+
+pub use icon_text_row::{IconTextRow, IconTextRowIcon, IconTextRowView};
 
 #[allow(non_snake_case)]
 pub fn VStack(children: impl IntoIterator<Item = View>) -> View {

@@ -334,8 +334,48 @@ impl LayoutTree {
         self.tree.remove(node).map(|_| ()).map_err(Into::into)
     }
 
+    /// Gives horizontal flex-grow items a content-based flex basis.
+    ///
+    /// A `Grow` wrapper is built with `flex_basis: 0` and `min_size.width: 0`.
+    /// That is correct for distributing a *definite* parent width, but when the
+    /// row is measured intrinsically (shrink-to-fit: a `Center`, a `Button`
+    /// payload, a card with an auto-width child) Taffy sees a zero basis and a
+    /// zero minimum, so the item contributes 0px to the row's max-content
+    /// width. The row then keeps that 0px slot and the growing column is
+    /// invisible even though a wider frame exists further up the tree.
+    ///
+    /// `flex-basis: auto` keeps the same settled size whenever free space is
+    /// available (`content + free_share` == `free_share` with a zero basis),
+    /// but it lets the intrinsic pass see the column's real content width.
+    /// Only the exact `Grow` signature is rewritten; vertical grow, table
+    /// tracks, split panes and percent-basis items are left untouched.
+    fn promote_intrinsic_grow_basis(&mut self, root: NodeId) -> Result<(), LayoutError> {
+        let mut stack = vec![root];
+        let mut candidates = Vec::new();
+        while let Some(node) = stack.pop() {
+            let style = self.tree.style(node).map_err(LayoutError::from)?;
+            let is_horizontal_grow = style.flex_grow > 0.0
+                && style.flex_direction == taffy::FlexDirection::Row
+                && style.flex_basis == length(0.0)
+                && style.min_size.width == taffy::style::LengthPercentageAuto::length(0.0);
+            if is_horizontal_grow {
+                candidates.push(node);
+            }
+            stack.extend(self.tree.children(node).map_err(LayoutError::from)?);
+        }
+        for node in candidates {
+            let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+            style.flex_basis = taffy::style::Dimension::auto();
+            self.tree
+                .set_style(node, style)
+                .map_err(LayoutError::from)?;
+        }
+        Ok(())
+    }
+
     /// Computes a root layout constrained to the given viewport dimensions.
     pub fn compute(&mut self, root: NodeId, width: f32, height: f32) -> Result<(), LayoutError> {
+        self.promote_intrinsic_grow_basis(root)?;
         self.tree
             .compute_layout(
                 root,

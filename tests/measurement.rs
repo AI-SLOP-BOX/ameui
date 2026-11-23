@@ -338,3 +338,5 @@ mod req_filer_actions;
 mod req_global_hotkey;
 #[path = "measurement/req_control_center_mac.rs"]
 mod req_control_center_mac;
+#[path = "measurement/req_icon_text_row.rs"]
+mod req_icon_text_row;
