@@ -13,6 +13,7 @@ use ame_ui::{
 };
 use vello::peniko::Color;
 
+use super::calc::CalcResult;
 use super::model::{Command, FileHit, PaletteState, ScoredHit, Section, COMMANDS};
 
 const WINDOW_W: u32 = 720;
@@ -248,11 +249,58 @@ fn file_row_view(
     .frame(None, Some(52))
 }
 
+/// Sigma-style chip for an inline answer — a text glyph, no emoji or new icon.
+fn calc_chip(selected: bool, theme: &Theme) -> View {
+    let glyph = Text("Σ").font_size(22).weight(TextWeight::Semibold).accent();
+    let fill = blend(theme.accent, theme.surface, if selected { 0.26 } else { 0.18 });
+    let ring = blend(theme.accent, theme.surface, if selected { 0.58 } else { 0.40 });
+    surface(vec![glyph], Some(fill), Some(ring), 9.0, 0, 0).frame(Some(48), Some(48))
+}
+
+/// Inline answer row: expression as caption, the value large and accented.
+fn calc_row_view(rank: usize, calc: &CalcResult, selected: bool, theme: &Theme) -> View {
+    let mut content = vec![
+        calc_chip(selected, theme),
+        VStack(vec![
+            Text(calc.value.clone()).font_size(20).weight(TextWeight::Semibold).accent(),
+            HStack(vec![Caption(calc.expression.clone()).font_size(11), tag_chip("CALC", theme)]),
+        ])
+        .grow(1),
+        keycap("↵", "copy", theme),
+    ];
+    if selected {
+        let bar = surface(
+            vec![Caption(" ".to_owned())],
+            Some(hex(theme.accent)),
+            None,
+            0.0,
+            0,
+            0,
+        )
+        .frame(Some(3), Some(40));
+        content.insert(0, bar);
+    }
+    let button = ButtonView::new(calc.value.clone())
+        .ghost()
+        .action_id(format!("palette.row.{rank}"))
+        .content(HStack(content));
+    surface(
+        vec![button.into()],
+        if selected { Some(blend(theme.accent, theme.surface, 0.18)) } else { None },
+        None,
+        8.0,
+        if selected { 5 } else { 6 },
+        6,
+    )
+    .frame(None, Some(52))
+}
+
 /// Mixed Root Search rows. `Section::Files` gets a real `FILES` header; inside
 /// the command group the original category headers are preserved verbatim.
 fn result_rows(
     hits: &[ScoredHit],
     files: &[FileHit],
+    calc: Option<&CalcResult>,
     selection: usize,
     compact: bool,
     theme: &Theme,
@@ -265,6 +313,11 @@ fn result_rows(
             views.push(section_header(group, theme));
         }
         match hit.section {
+            Section::Calc => {
+                if let Some(calc) = calc {
+                    views.push(calc_row_view(rank, calc, rank == selection, theme));
+                }
+            }
             Section::Recent => {
                 if let Some(file) = hit.file.and_then(|index| files.get(index)) {
                     views.push(file_row_view(rank, file, rank == selection, theme, true));
@@ -425,6 +478,34 @@ fn file_preview_view(file: &FileHit, can_forget: bool, theme: &Theme) -> View {
     .frame(Some(240), None)
 }
 
+/// Preview for an inline answer: expression -> value and an honest copy hint.
+fn calc_preview_view(calc: &CalcResult, theme: &Theme) -> View {
+    let children = vec![
+        Caption("PREVIEW").font_size(11).weight(TextWeight::Semibold),
+        calc_chip(true, theme).frame(Some(76), Some(76)),
+        Caption("RESULT").font_size(11),
+        // 18px keeps the optical negative tracking mild (-0.1px at this size);
+        // at 22px (-0.4px) the monospace '6' and '8' of a value like "168"
+        // collide into a "B"-shaped glyph and the result becomes unreadable.
+        Text(calc.value.clone()).font_size(18).weight(TextWeight::Semibold).accent(),
+        hairline_view(theme),
+        meta_row("Expression", &calc.expression, theme),
+        meta_row("Kind", "Inline calc · static rates", theme),
+        Spacer(),
+        Caption("Press Enter to copy result").font_size(11),
+        ButtonView::new("Copy result").primary().action_id("palette.run").into(),
+    ];
+    surface(
+        vec![VStack(children)],
+        Some(blend(theme.surface, theme.background, 0.5)),
+        Some(hairline(theme)),
+        14.0,
+        14,
+        10,
+    )
+    .frame(Some(240), None)
+}
+
 /// A keycap that is also a real button, wired to a palette action id.
 fn action_keycap(key: &str, label: &str, action: &str, theme: &Theme) -> View {
     ButtonView::new(key.to_owned())
@@ -443,6 +524,7 @@ fn action_bar(state: &PaletteState, theme: &Theme, files: &[FileHit]) -> View {
             .and_then(|index| files.get(index))
             .map(|file| file.name.as_str())
             .unwrap_or("Ame Command"),
+        Some(hit) if hit.section == Section::Calc => "Copy result",
         Some(hit) => hit
             .command
             .and_then(|index| COMMANDS.get(index))
@@ -457,12 +539,15 @@ fn action_bar(state: &PaletteState, theme: &Theme, files: &[FileHit]) -> View {
         Text(title).font_size(12).weight(TextWeight::Semibold),
         Caption(format!("  ·  {toast}")).font_size(11),
     ]);
-    let compact_label = if state.compact { "compact on" } else { "compact" };
+    // Raycast's action bar keeps keycap labels terse. Six verbose labels
+    // overflowed the 720px bar and got clipped to "naviga…"/"comp…", so use
+    // short verbs that fit without truncation.
+    let compact_label = if state.compact { "on" } else { "compact" };
     let hide_label = if state.hidden { "reopen" } else { "hide" };
     let right = HStack(vec![
-        keycap("↑↓", "navigate", theme),
+        keycap("↑↓", "nav", theme),
         keycap("↵", "run", theme),
-        action_keycap("⌥⌘C", "copy path", "palette.copy_path", theme),
+        action_keycap("⌥⌘C", "copy", "palette.copy_path", theme),
         keycap("⌃⇧C", compact_label, theme),
         keycap("⌘K", hide_label, theme),
         keycap("esc", "clear", theme),
@@ -545,7 +630,7 @@ pub fn view(state: &PaletteState, theme: &Theme, files: &[FileHit]) -> View {
         return closed_view(theme);
     }
     let hits = state.hits();
-    let rows = result_rows(&hits, files, state.selection, state.compact, theme);
+    let rows = result_rows(&hits, files, state.calc.as_ref(), state.selection, state.compact, theme);
     let list = if rows.is_empty() {
         Center(vec![Caption("No commands match your search.").font_size(12)])
             .frame(None, Some(386))
@@ -572,6 +657,9 @@ pub fn view(state: &PaletteState, theme: &Theme, files: &[FileHit]) -> View {
                     let can_forget = state.recent.iter().any(|entry| entry.path == file.path);
                     file_preview_view(file, can_forget, theme)
                 }),
+            Some(hit) if hit.section == Section::Calc => {
+                state.calc.as_ref().map(|calc| calc_preview_view(calc, theme))
+            }
             Some(hit) => hit
                 .command
                 .and_then(|index| COMMANDS.get(index))

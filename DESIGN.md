@@ -205,6 +205,15 @@ Command:
   ranks commands + files in one list to match this.
 - **Tags for scale** — hundreds of snippets/commands stay manageable with tags;
   our `Command.category` sections are the first step toward that.
+- **Recently Used / learning from use** — the more you use a launcher, the
+  faster it should get: a file opened a few times rises to the top on a 1–2
+  letter query. Our `note_use()` bump-and-front index plus the saturating
+  `recent_bonus()` and a top `RECENT` section implement this, with a "Forget"
+  control so the user stays in charge.
+- **Summonable from anywhere** — a launcher is only daily-usable if a global
+  chord brings it up without leaving the current app. Linux uses an X11
+  `XGrabKey` monitor (Ctrl+Space); macOS uses the Option+Space AppKit global
+  monitor. Both dispatch through the same `App::on_global_hotkey` hook.
 
 Ame UI deliberately does not ship system-wide dictation, cloud sync, or AI
 models; those are Raycast platform features, not native-runtime capabilities.

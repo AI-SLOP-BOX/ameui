@@ -1,13 +1,10 @@
-//! Pure model for Ame Command. No host I/O, no `App`, no engine calls.
-//!
-//! This module is compiled twice: once by `examples/palette.rs` and once by the
-//! offscreen measurement pin (`tests/measurement/req_palette.rs`). It therefore
-//! depends only on `std`, keeping every rule deterministic and testable.
+//! Pure model for Ame Command: no host I/O, no `App`, no engine calls.
+//! Compiled by both the example and the offscreen pin; depends only on `std`.
 
 use std::path::{Path, PathBuf};
+use super::calc::{self, CalcResult};
 
-/// One entry in the command catalog. All fields are static so the catalog can
-/// live in read-only memory and be shared by value across both build targets.
+/// One static command-catalog entry, shareable by value across both targets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Command {
     pub id: &'static str,
@@ -34,9 +31,7 @@ impl Command {
     }
 }
 
-/// Upper bound on a single index. A palette must never walk an entire disk:
-/// 2000 entries is plenty for a daily-use root search and keeps every caller
-/// (view, ranking, pins) cheap and deterministic.
+/// Index cap: 2000 entries keeps every caller cheap and deterministic.
 pub const MAX_INDEXED_FILES: usize = 2000;
 
 /// Upper bound on remembered opens: 50 keeps ranking cheap and deterministic.
@@ -79,10 +74,7 @@ fn sort_hits(mut hits: Vec<FileHit>) -> Vec<FileHit> {
     hits
 }
 
-/// Bounded recursive directory walk. Hidden names (`.git`, `.ame-trash`,
-/// `.DS_Store`, …) and symlinks are skipped; unreadable directories are simply
-/// ignored. Breadth-first with sorted children and a final path sort makes the
-/// result deterministic. A hostile/nonexistent root yields an empty index.
+/// Bounded recursive walk: hidden names/symlinks skipped, sorted, deterministic.
 pub fn index_dir(root: &Path) -> Vec<FileHit> {
     let mut hits = Vec::new();
     let mut queue = std::collections::VecDeque::new();
@@ -176,8 +168,7 @@ pub static COMMANDS: &[Command] = &[
     Command::new("media.lock", "Lock Screen", "Lock the current session", "Media", "lock", "⌘⇧L", "media.lock"),
 ];
 
-/// Score a query against one field. Tiers, best first: exact, full prefix,
-/// word-boundary prefix, subsequence. Returns `None` for no match.
+/// Field score tiers (best first): exact, prefix, word boundary, subsequence.
 fn field_score(query: &str, field: &str) -> Option<i32> {
     if query.is_empty() || field.is_empty() {
         return None;
@@ -231,10 +222,8 @@ fn field_score(query: &str, field: &str) -> Option<i32> {
     Some((230 - (first as i32).min(60) - (span / 3).min(80)).max(40))
 }
 
-/// Acronym tier: every query letter lands on a *word start*, matched greedily
-/// across successive starts (so "gcm" finds the 'm' of "message", not the
-/// non-start 'm' of "commit"). This decisively outranks a short plain
-/// subsequence but never outranks a real prefix.
+/// Acronym tier: query letters land on word starts ("gcm" -> git.commit),
+/// outranking plain subsequences but never a real prefix.
 fn initials_score(query: &str, hay: &str, starts: &[usize]) -> Option<i32> {
     let wanted: Vec<char> = query.chars().collect();
     let mut cursor = 0usize;
@@ -285,12 +274,9 @@ fn command_score(query: &str, command: &Command) -> i32 {
         .max(weighted(command.category, 5))
 }
 
-/// Root Search: files, folders, commands, settings and media all compete in
-/// ONE field with one ranking — there are no per-category search boxes and no
-/// hidden filters. A missing query letter excludes a candidate outright.
-///
-/// Return `(index, score)` pairs, best first. Empty query keeps the catalog's
-/// stable id order; ties use a deterministic shorter-id-then-lexicographic key.
+/// Root Search: one field, no hidden filters; a missing query letter excludes a
+/// candidate. Returns `(index, score)` best first; empty query keeps stable id order
+/// and ties use a deterministic shorter-id-then-lexicographic key.
 pub fn search(query: &str, commands: &[Command]) -> Vec<(usize, i32)> {
     let query = query.trim().to_ascii_lowercase();
     let query = query.as_str();
@@ -323,6 +309,8 @@ pub fn search(query: &str, commands: &[Command]) -> Vec<(usize, i32)> {
 /// same ranked list instead of living in a separate search box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Section {
+    /// Inline calculation answer; always the very first row for a math query.
+    Calc,
     /// Recently opened files, shown above everything else for a non-empty
     /// query. Declared first so its header always leads the result list.
     Recent,
@@ -330,9 +318,7 @@ pub enum Section {
     Files,
 }
 
-/// One ranked result from [`search_with_files`]. `command` indexes the catalog,
-/// `file` indexes the `files` slice passed to `search_with_files`; exactly one
-/// of the two is `Some`.
+/// One ranked result: `command` indexes the catalog, `file` the files slice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScoredHit {
     pub section: Section,
@@ -345,6 +331,7 @@ impl ScoredHit {
     /// Section header text: command categories as before, `FILES` for files.
     pub fn group_label<'a>(&self, commands: &'a [Command]) -> &'a str {
         match self.section {
+            Section::Calc => "Calc",
             Section::Recent => "Recent",
             Section::Files => "Files",
             Section::Commands => self
@@ -366,11 +353,9 @@ pub fn recent_bonus(uses: u32) -> i32 {
     (uses.saturating_sub(1).min(4) as i32) * 60
 }
 
-/// Raycast Root Search: files and commands share one ranked field (1.2x name
-/// weight for files). Empty queries keep the 42-command catalog in stable id
-/// order. `recent` adds [`recent_bonus`] to a known file's name score so a
-/// familiar file outranks an equally fuzzy fresh hit; an empty slice is exactly
-/// the old `search_with_files` behaviour.
+/// Raycast Root Search: files and commands share one ranked field; `recent`
+/// adds [`recent_bonus`] to a known file's score. Empty slices keep the old
+/// `search_with_files` behaviour.
 pub fn search_with_context(
     query: &str,
     commands: &[Command],
@@ -444,8 +429,7 @@ pub fn clamp_selection(current: usize, len: usize) -> usize {
     if len == 0 { 0 } else { current.min(len - 1) }
 }
 
-/// Wrap-at-edges selection movement. Up from 0 lands on the last row and down
-/// from the last row returns to 0, like Spotlight / Raycast.
+/// Wrap-at-edges selection movement, like Spotlight / Raycast.
 pub fn move_selection(current: usize, len: usize, delta: isize) -> usize {
     if len == 0 { return 0; }
     let width = len as isize;
@@ -476,6 +460,8 @@ pub struct PaletteState {
     pub last_kind: Option<String>,
     /// Transient footer toast: cleared on the next query edit or navigation.
     pub toast: Option<String>,
+    /// Inline calc/conversion answer, refreshed on every query change.
+    pub calc: Option<CalcResult>,
 }
 
 impl Default for PaletteState {
@@ -498,6 +484,7 @@ impl PaletteState {
             last_path: None,
             last_kind: None,
             toast: None,
+            calc: None,
         }
     }
 
@@ -520,13 +507,25 @@ impl PaletteState {
         search(&self.query, COMMANDS)
     }
 
-    /// Commands and files in one ranking; matching recent files lead as their
-    /// own section (max 3). Empty query/recent is byte-for-byte the old order.
+    /// Commands and files in one ranking; up to 3 matching recent files lead.
+    /// Prepend the single calc answer above every other section, including Recent.
+    fn with_calc(&self, mut hits: Vec<ScoredHit>) -> Vec<ScoredHit> {
+        if self.calc.is_some() {
+            hits.insert(0, ScoredHit {
+                section: Section::Calc,
+                score: i32::MAX,
+                command: None,
+                file: None,
+            });
+        }
+        hits
+    }
+
     pub fn hits(&self) -> Vec<ScoredHit> {
         let mut ranked = search_with_context(&self.query, COMMANDS, &self.files, &self.recent);
         let query = self.query.trim().to_ascii_lowercase();
         if query.is_empty() || self.recent.is_empty() {
-            return ranked;
+            return self.with_calc(ranked);
         }
         let mut recent_rows: Vec<ScoredHit> = Vec::new();
         let mut shown: Vec<PathBuf> = Vec::new();
@@ -549,16 +548,15 @@ impl PaletteState {
             shown.push(entry.path.clone());
         }
         if recent_rows.is_empty() {
-            return ranked;
+            return self.with_calc(ranked);
         }
         ranked.retain(|hit| hit.file.and_then(|i| self.files.get(i))
             .is_none_or(|file| !shown.iter().any(|path| *path == file.path)));
         recent_rows.extend(ranked);
-        recent_rows
+        self.with_calc(recent_rows)
     }
 
-    /// Remember a real file open: bump its use count and move it to the front.
-    /// Unknown paths are inserted with one use. Bounded at [`MAX_RECENT`].
+    /// Remember a real open: bump uses and move to front, bounded at [`MAX_RECENT`].
     pub fn note_use(&mut self, path: &Path) {
         if let Some(index) = self.recent.iter().position(|entry| entry.path == path) {
             let uses = self.recent[index].uses.saturating_add(1);
@@ -581,11 +579,14 @@ impl PaletteState {
         true
     }
 
-    /// First row's path (or catalog id), mirrored as `top_hit` to the host.
+    /// First row's path, catalog id, or calc answer, mirrored as `top_hit`.
     #[allow(dead_code)] // exposed to the host example; pin-only in this target
     pub fn top_hit(&self) -> Option<String> {
         let hits = self.hits();
         let hit = hits.first()?;
+        if hit.section == Section::Calc {
+            return self.calc.as_ref().map(|calc| calc.value.clone());
+        }
         if let Some(index) = hit.file {
             self.files.get(index).map(|file| file.path.to_string_lossy().into_owned())
         } else {
@@ -612,8 +613,7 @@ impl PaletteState {
             .map(|file| file.path.to_string_lossy().into_owned());
     }
 
-    /// Record the outcome of a *real* dispatched action. The host calls this
-    /// after the clipboard/open/navigation side effect, never before.
+    /// Record a *real* dispatched action, after its side effect.
     pub fn record_action(
         &mut self,
         action: &str,
@@ -636,10 +636,8 @@ impl PaletteState {
     }
 
     pub fn push_text(&mut self, text: &str) {
-        // X11 can deliver named keys (Delete, Escape, arrows) as TextInput
-        // containing control characters. Appending them raw renders as a tofu
-        // box and corrupts the query (e.g. Escape left "git\u{1b}", so the
-        // next typed text concatenated into "git\u{1b}git commit").
+        // X11 can deliver named keys as TextInput control chars; appending
+        // them raw corrupts the query (e.g. "git\u{1b}git commit").
         let clean: String = text.chars().filter(|ch| !ch.is_control()).collect();
         if clean.is_empty() {
             return;
@@ -660,9 +658,8 @@ impl PaletteState {
         self.after_query_change();
     }
 
-    /// Replace the whole query — used when the focused TextField reports the
-    /// full edited value via `palette.search.changed`, so mid-string typing,
-    /// paste and IME commits all update the ranking correctly.
+    /// Replace the whole query (focused TextField's `palette.search.changed`):
+    /// mid-string typing, paste and IME commits all re-rank correctly.
     pub fn set_query(&mut self, query: String) {
         let clean: String = query.chars().filter(|ch| !ch.is_control()).collect();
         if self.query != clean {
@@ -674,6 +671,7 @@ impl PaletteState {
     fn after_query_change(&mut self) {
         self.selection = 0;
         self.toast = None;
+        self.calc = calc::evaluate(&self.query);
         self.sync_selection_path();
     }
 

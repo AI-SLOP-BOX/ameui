@@ -199,3 +199,27 @@ fn markup_has_no_emoji_gradient_or_external_refs() {
         }
     }
 }
+
+// -- pin 8: the standard set never carries the rejected orange brand hue -------
+
+/// The user rejected orange for AmeUI's standard look ("オレンジとかアホやしな").
+/// Palette accents inside glyphs must use the single shared Linear lavender-blue
+/// (#5e6ad2), never a stray orange. This guards both the shipped `svg()` output
+/// and the colour-replacement variants from reintroducing it.
+#[test]
+fn standard_icons_never_contain_orange() {
+    for name in all_names() {
+        let plain = svg(name, PROBE_SIZE).expect("renders");
+        for orange in ["#ff8a36", "#E98245", "#f68e20", "#eb9339", "#d95f1b"] {
+            assert!(
+                !plain.to_ascii_lowercase().contains(&orange.to_ascii_lowercase()),
+                "{name} still carries the rejected orange {orange}"
+            );
+        }
+        let tinted = svg_with_color(name, PROBE_SIZE, "#12AB9F").expect("tinted renders");
+        assert!(
+            !tinted.to_ascii_lowercase().contains("ff8a36"),
+            "tint failed to replace an orange palette literal in {name}"
+        );
+    }
+}

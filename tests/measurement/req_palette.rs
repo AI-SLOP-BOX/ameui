@@ -1,10 +1,9 @@
 //! REQ-PALETTE completion pins — model rules + offscreen, real-pixel proof.
-//!
-//! The model and the pure view builder are included by path from the example,
-//! so these pins exercise the exact same source that ships in `examples/palette`.
-//! Offscreen frames go through the production `WidgetRenderer` and the real
-//! wgpu/Vello engine, then back to CPU pixels: no pixel mocks.
+//! Model/view/calc are included by path from the example; frames go through the
+//! production WidgetRenderer and real wgpu/Vello engine, never pixel mocks.
 
+#[path = "../../examples/palette/calc.rs"]
+mod calc;
 #[path = "../../examples/palette/model.rs"]
 #[allow(dead_code)] // the example uses every method; integration pins use a subset
 mod model;
@@ -124,8 +123,7 @@ fn readback(
     RgbaImage::from_raw(FRAME_W, FRAME_H, pixels).expect("frame image builds")
 }
 
-/// Palette theme fixture: the shipped Linear dark palette with a 20px search
-/// field (Raycast guidance item 1). Kept identical across both frames.
+/// Palette theme fixture: shipped Linear dark palette, 20px search field.
 fn palette_theme() -> Theme {
     let mut theme = Theme::dark();
     theme.body_font_size = 20.0;
@@ -717,4 +715,82 @@ fn recent_section_renders_at_top_and_forget_clears_it() {
         state.hits().iter().all(|hit| hit.section != Section::Recent),
         "forgotten file no longer leads the list"
     );
+}
+
+// ---------------------------------------------------------------------------
+// 19-24. Inline calculation / conversion: pure calc.rs API + model/UI wiring.
+// ---------------------------------------------------------------------------
+#[test]
+fn calc_arithmetic_precedence_unary_and_percent() {
+    let value = |query: &str| calc::evaluate(query).expect("arithmetic").value;
+    assert_eq!(value("24*7"), "168");
+    assert_eq!(value("(2+3)*4"), "20");
+    assert_eq!(value("10/4"), "2.5");
+    assert_eq!(value("2+3*4"), "14", "multiplication precedes addition");
+    assert_eq!(value("-2+5"), "3");
+    assert_eq!(value("-(2+3)*2"), "-10");
+    assert_eq!(value("50%"), "0.5");
+    assert_eq!(calc::evaluate("24*7").unwrap().expression, "24*7");
+}
+
+#[test]
+fn calc_conversions_are_pinned_honest_approximations() {
+    let value = |query: &str| calc::evaluate(query).expect("conversion").value;
+    assert_eq!(value("100 usd to jpy"), "14800");
+    assert_eq!(value("32 c to f"), "89.6");
+    assert_eq!(value("10 km to mi"), "6.213712");
+    assert_eq!(value("1 hour to min"), "60");
+    assert_eq!(value("5 gb to mb"), "5120");
+    assert_eq!(value("14800 jpy to usd"), "100", "symmetric");
+    assert_eq!(value("212 f to c"), "100");
+}
+
+#[test]
+fn calc_rejects_unsafe_ambiguous_empty_long_and_deep() {
+    for query in ["", "   ", "git commit", "1;2", "2**3", "(1+2", "1+2)", "1..2", "42", "1 km to gb"] {
+        assert!(calc::evaluate(query).is_none(), "must reject {query:?}");
+    }
+    let long = format!("1+{}", "1+".repeat(40));
+    assert!(calc::evaluate(&long).is_none(), "over 64 chars rejected");
+    let deep = format!("{}{}{}", "(".repeat(20), "1+1", ")".repeat(20));
+    assert!(calc::evaluate(&deep).is_none(), "nesting over 16 rejected");
+    assert_eq!(calc::display_value("24*7").as_deref(), Some("168"));
+}
+
+#[test]
+fn calc_divide_by_zero_is_honest() {
+    for query in ["1/0", "0/0", "5/(2-2)", "10/(3-3)*2"] {
+        assert!(calc::evaluate(query).is_none(), "no Infinity/NaN for {query:?}");
+    }
+    assert_eq!(calc::evaluate("8/2").unwrap().value, "4");
+}
+
+#[test]
+fn calc_hit_leads_hits_and_copy_records_the_value() {
+    let mut state = PaletteState::new();
+    state.push_text("git");
+    assert!(state.hits().iter().all(|hit| hit.section != Section::Calc));
+    assert_eq!(state.calc, None);
+
+    state.set_query("24*7".to_owned());
+    let hits = state.hits();
+    assert_eq!(hits.first().map(|hit| hit.section), Some(Section::Calc));
+    assert_eq!(hits.iter().filter(|hit| hit.section == Section::Calc).count(), 1);
+    assert_eq!(state.top_hit().as_deref(), Some("168"));
+    assert_eq!(state.selected_hit().map(|hit| hit.section), Some(Section::Calc));
+
+    state.record_action("palette.calc_copy", Some("168".to_owned()), "clipboard", "Copied 168".to_owned());
+    assert_eq!(state.last_kind.as_deref(), Some("clipboard"));
+    assert_eq!(state.last_path.as_deref(), Some("168"));
+}
+
+#[test]
+fn calc_row_and_preview_render_in_the_real_tree() {
+    let mut state = PaletteState::new();
+    state.push_text("24*7");
+    let tree = ui::view(&state, &palette_theme(), &[]).build().expect("calc tree").tree;
+    let json = serde_json::to_string(&tree).expect("serialize calc tree");
+    assert!(json.contains("▸ CALC"), "CALC header missing");
+    assert!(json.contains("168"), "answer value missing");
+    assert!(json.contains("Press Enter to copy result"), "copy hint missing");
 }

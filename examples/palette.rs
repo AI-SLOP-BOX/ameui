@@ -14,6 +14,8 @@
 //! `last_kind`, and mirrored once to stderr as `AME_PALETTE_STATE:` so the
 //! Python E2E can read the same state without any app-side test hook.
 
+#[path = "palette/calc.rs"]
+mod calc;
 #[path = "palette/model.rs"]
 mod model;
 #[path = "palette/ui.rs"]
@@ -63,12 +65,13 @@ fn debug_state(state: &model::PaletteState) {
         return;
     }
     eprintln!(
-        "AME_PALETTE_STATE: last_action={} last_kind={} last_path={} top_hit={} recent_count={}",
+        "AME_PALETTE_STATE: last_action={} last_kind={} last_path={} top_hit={} recent_count={} calc_value={}",
         state.last_action.as_deref().unwrap_or("-"),
         state.last_kind.as_deref().unwrap_or("-"),
         state.last_path.as_deref().unwrap_or("-"),
         state.top_hit().as_deref().unwrap_or("-"),
         state.recent.len(),
+        state.calc.as_ref().map(|calc| calc.value.as_str()).unwrap_or("-"),
     );
 }
 
@@ -218,6 +221,14 @@ impl PaletteApp {
                     });
                 }
             }
+            // Inline answer: Enter copies the value through the SAME real
+            // clipboard path as Copy Path, so cross-process readback proves it.
+            model::Section::Calc => {
+                let value = self.ctl.get().calc.as_ref().map(|calc| calc.value.clone());
+                if let Some(value) = value {
+                    self.copy_text(value, "palette.calc_copy");
+                }
+            }
             model::Section::Commands => {
                 let Some(index) = hit.command else { return };
                 let command = model::COMMANDS[index];
@@ -305,6 +316,7 @@ impl App for PaletteApp {
             "toast": state.toast,
             "top_hit": state.top_hit(),
             "recent_count": state.recent.len(),
+            "calc_value": state.calc.as_ref().map(|calc| calc.value.as_str()),
         }))
     }
 

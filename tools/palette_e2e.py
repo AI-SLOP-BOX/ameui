@@ -7,7 +7,9 @@ captured with ImageMagick `import -window`, and repaint is measured with
 `compare -metric AE`. The key trace proves each key reached the engine *after*
 dispatch (the app itself logs one line per handled key with the same prefix).
 Extra checks read real pixels: accent blue exists, no orange dominates, and the
-CSD corner is rounded.
+CSD corner is rounded. The original phase also types `24*7`, proves the CALC
+answer `168` leads via the state trace, presses Enter, and reads the clipboard
+back with the standalone readback binary.
 
 Glass note: the palette uses the production two-pass `View::backdrop_blur` over
 a real backdrop layer. A blurred panel that merely changes colour is not glass,
@@ -64,6 +66,10 @@ STEPS = [
     ("arrow down", "xdotool key Down", "03_down.png", 80),
     ("enter", "xdotool key Return", "04_enter.png", 80),
     ("escape", "xdotool key Escape", "05_escape.png", 80),
+    # Inline calculation: 24*7 must paint a CALC row whose answer hits 168.
+    ("type calc", "xdotool type --delay 60 '24*7'", "05c_calc.png", 300),
+    ("enter calc", "xdotool key Return", "05d_calc_enter.png", 80),
+    ("clear after calc", "xdotool key Escape", "05e_clear.png", 80),
     # Multi-word search: Space arrives as a Named(Space) Key, not TextInput.
     # A regression that drops it collapses "git commit" to "gitcommit".
     ("type multiword", "xdotool type --delay 60 'git commit'", "05b_multiword.png", 300),
@@ -266,6 +272,32 @@ def main() -> int:
                     f"{label}: keys reached engine",
                     delivered > 0,
                     f"AME_DEBUG_KEYS lines +{delivered}",
+                )
+            if not args.smoke and label == "type calc":
+                top = last_state_field(runner, LOG, "top_hit")
+                calc_value = last_state_field(runner, LOG, "calc_value")
+                results.check(
+                    "calc top_hit is the answer 168",
+                    top == "168",
+                    f"top_hit={top} calc_value={calc_value}",
+                )
+            if not args.smoke and label == "enter calc":
+                kind = last_state_field(runner, LOG, "last_kind")
+                results.check(
+                    "calc enter last_kind == clipboard",
+                    kind == "clipboard",
+                    f"last_kind={kind}",
+                )
+                results.check(
+                    "clipboard readback binary present (calc)",
+                    runner.ok(f"test -x {q(args.readback_binary)}"),
+                    args.readback_binary,
+                )
+                _, calc_readback, calc_err = runner.run(f"{q(args.readback_binary)}", timeout=30)
+                results.check(
+                    "clipboard_readback prints 168",
+                    calc_readback.strip() == "168",
+                    f"got={calc_readback.strip()!r} err={calc_err!r}",
                 )
 
         results.check("process alive", runner.ok(f"kill -0 {pid}"))
