@@ -390,6 +390,8 @@ impl FilerApp {
             can_forward: self.ctl.history.with(|history| history.can_forward()),
             last_open: self.ctl.last_open.get(),
             live: self.ctl.live,
+            last_action: self.ctl.last_action.get(),
+            pending_op: self.ctl.pending_op.get().as_str(),
         }
     }
 }

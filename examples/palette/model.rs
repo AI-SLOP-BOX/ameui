@@ -4,6 +4,8 @@
 //! offscreen measurement pin (`tests/measurement/req_palette.rs`). It therefore
 //! depends only on `std`, keeping every rule deterministic and testable.
 
+use std::path::{Path, PathBuf};
+
 /// One entry in the command catalog. All fields are static so the catalog can
 /// live in read-only memory and be shared by value across both build targets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +32,85 @@ impl Command {
     ) -> Self {
         Self { id, title, subtitle, category, icon, shortcut, action }
     }
+}
+
+/// Upper bound on a single index. A palette must never walk an entire disk:
+/// 2000 entries is plenty for a daily-use root search and keeps every caller
+/// (view, ranking, pins) cheap and deterministic.
+pub const MAX_INDEXED_FILES: usize = 2000;
+
+/// A real on-disk entry found by [`index_dir`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileHit {
+    pub path: PathBuf,
+    pub name: String,
+    pub is_dir: bool,
+    pub icon: &'static str,
+}
+
+/// Built-in icon chosen by kind/extension (all names resolve in `ame_ui::icons`).
+fn icon_for(name: &str, is_dir: bool) -> &'static str {
+    if is_dir {
+        return "folder";
+    }
+    let ext = name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase());
+    match ext.as_deref() {
+        Some("md" | "txt" | "log" | "rst") => "file_text",
+        Some("rs" | "py" | "js" | "ts" | "json" | "toml" | "c" | "h" | "sh") => "file_code",
+        Some("png" | "jpg" | "jpeg" | "gif" | "webp" | "svg") => "image",
+        Some("zip" | "tar" | "gz" | "7z") => "file_archive",
+        Some("db" | "sqlite" | "sqlite3") => "database",
+        Some("csv" | "xls" | "xlsx") => "table",
+        _ => "file",
+    }
+}
+
+fn sort_hits(mut hits: Vec<FileHit>) -> Vec<FileHit> {
+    hits.sort_by(|left, right| left.path.cmp(&right.path));
+    hits
+}
+
+/// Bounded recursive directory walk. Hidden names (`.git`, `.ame-trash`,
+/// `.DS_Store`, …) and symlinks are skipped; unreadable directories are simply
+/// ignored. Breadth-first with sorted children and a final path sort makes the
+/// result deterministic. A hostile/nonexistent root yields an empty index.
+pub fn index_dir(root: &Path) -> Vec<FileHit> {
+    let mut hits = Vec::new();
+    let mut queue = std::collections::VecDeque::new();
+    queue.push_back(root.to_path_buf());
+    while let Some(dir) = queue.pop_front() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut children: Vec<PathBuf> =
+            entries.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect();
+        children.sort();
+        for path in children {
+            let Some(name) = path.file_name().and_then(|name| name.to_str()).map(str::to_owned)
+            else {
+                continue;
+            };
+            if name.starts_with('.') {
+                continue;
+            }
+            let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+                continue;
+            };
+            if metadata.file_type().is_symlink() {
+                continue;
+            }
+            let is_dir = metadata.is_dir();
+            let icon = icon_for(&name, is_dir);
+            if is_dir {
+                queue.push_back(path.clone());
+            }
+            hits.push(FileHit { path, name, is_dir, icon });
+            if hits.len() >= MAX_INDEXED_FILES {
+                return sort_hits(hits);
+            }
+        }
+    }
+    sort_hits(hits)
 }
 
 /// 42 realistic commands. Icons are chosen from the built-in set and are all
@@ -228,6 +309,105 @@ pub fn search(query: &str, commands: &[Command]) -> Vec<(usize, i32)> {
     ranked
 }
 
+/// Which top-level result group a hit belongs to. `Files` is the new Root
+/// Search group: real files compete with the fictional command catalog in the
+/// same ranked list instead of living in a separate search box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Section {
+    Commands,
+    Files,
+}
+
+/// One ranked result from [`search_with_files`]. `command` indexes the catalog,
+/// `file` indexes the `files` slice passed to `search_with_files`; exactly one
+/// of the two is `Some`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScoredHit {
+    pub section: Section,
+    pub score: i32,
+    pub command: Option<usize>,
+    pub file: Option<usize>,
+}
+
+impl ScoredHit {
+    /// Section header text: command categories as before, `FILES` for files.
+    pub fn group_label<'a>(&self, commands: &'a [Command]) -> &'a str {
+        match self.section {
+            Section::Files => "Files",
+            Section::Commands => self
+                .command
+                .and_then(|index| commands.get(index))
+                .map(|command| command.category)
+                .unwrap_or("Commands"),
+        }
+    }
+}
+
+fn command_order(left: usize, right: usize, commands: &[Command]) -> std::cmp::Ordering {
+    commands[left]
+        .id
+        .len()
+        .cmp(&commands[right].id.len())
+        .then_with(|| commands[left].id.cmp(commands[right].id))
+}
+
+/// Raycast Root Search: real file names and commands share one ranked field.
+/// File names get a modest 1.2x name weight so a real `alpha-readme.txt` beats
+/// a command whose title merely mentions "README", but an exact command title
+/// still wins. At most 8 files are shown. Empty queries keep the original
+/// 42-command catalog in stable order (file hits require a non-empty query).
+pub fn search_with_files(query: &str, commands: &[Command], files: &[FileHit]) -> Vec<ScoredHit> {
+    let mut hits: Vec<ScoredHit> = search(query, commands)
+        .into_iter()
+        .map(|(command, score)| ScoredHit {
+            section: Section::Commands,
+            score,
+            command: Some(command),
+            file: None,
+        })
+        .collect();
+    let query = query.trim().to_ascii_lowercase();
+    if !query.is_empty() {
+        let mut ranked: Vec<(usize, i32)> = files
+            .iter()
+            .enumerate()
+            .filter_map(|(index, file)| {
+                let score = field_score(&query, &file.name)? * 12 / 10;
+                (score > 0).then_some((index, score))
+            })
+            .collect();
+        ranked.sort_by(|&(left, left_score), &(right, right_score)| {
+            left_score
+                .cmp(&right_score)
+                .then_with(|| files[left].path.cmp(&files[right].path))
+        });
+        ranked.truncate(8);
+        hits.extend(ranked.into_iter().map(|(file, score)| ScoredHit {
+            section: Section::Files,
+            score,
+            command: None,
+            file: Some(file),
+        }));
+    }
+    hits.sort_by(|left, right| {
+        right
+            .score
+            .cmp(&left.score)
+            .then_with(|| left.section.cmp(&right.section))
+            .then_with(|| match (left.section, right.section) {
+                (Section::Commands, Section::Commands) => {
+                    command_order(left.command.unwrap(), right.command.unwrap(), commands)
+                }
+                (Section::Files, Section::Files) => {
+                    files[left.file.unwrap()].path.cmp(&files[right.file.unwrap()].path)
+                }
+                // Commands precede files on an exact score tie.
+                _ => left.section.cmp(&right.section),
+            })
+    });
+    hits
+}
+
 /// Clamp an arbitrary index into `0..len`.
 pub fn clamp_selection(current: usize, len: usize) -> usize {
     if len == 0 { 0 } else { current.min(len - 1) }
@@ -252,7 +432,17 @@ pub struct PaletteState {
     pub hidden: bool,
     /// ctrl+shift+C: Raycast-style Compact Mode (no preview, no section headers).
     pub compact: bool,
+    /// Real on-disk index for `AME_PALETTE_ROOT` (empty in the pure pins).
+    pub files: Vec<FileHit>,
+    /// Directory the index was built from (drilled-into folders update it).
+    pub root: Option<PathBuf>,
     pub last_action: Option<String>,
+    /// Path of the selected file row, or the path touched by the last action.
+    /// This is the `last_path` exposed through `App::state_json("palette")`.
+    pub last_path: Option<String>,
+    /// Kind of the last *executed* action: clipboard/clipboard-error/open/
+    /// navigate/dry-run.
+    pub last_kind: Option<String>,
     /// Transient footer toast: cleared on the next query edit or navigation.
     pub toast: Option<String>,
 }
@@ -270,20 +460,74 @@ impl PaletteState {
             selection: 0,
             hidden: false,
             compact: false,
+            files: Vec::new(),
+            root: None,
             last_action: None,
+            last_path: None,
+            last_kind: None,
             toast: None,
         }
     }
 
-    /// Ranked `(catalog index, score)` pairs for the current query.
+    /// Install the one-time index built by the host from `AME_PALETTE_ROOT`.
+    pub fn with_files(mut self, files: Vec<FileHit>, root: Option<PathBuf>) -> Self {
+        self.set_files(files, root);
+        self
+    }
+
+    pub fn set_files(&mut self, files: Vec<FileHit>, root: Option<PathBuf>) {
+        self.files = files;
+        self.root = root;
+        self.selection = 0;
+        self.sync_selection_path();
+    }
+
+    /// Ranked `(catalog index, score)` pairs for the current query. Kept
+    /// unchanged: the pure measurement pins rely on this command-only view.
+    #[allow(dead_code)] // pin-only API in the example binary; used by req_palette
     pub fn results(&self) -> Vec<(usize, i32)> {
         search(&self.query, COMMANDS)
     }
 
+    /// Root Search hits: commands and real files in one deterministic ranking.
+    pub fn hits(&self) -> Vec<ScoredHit> {
+        search_with_files(&self.query, COMMANDS, &self.files)
+    }
+
+    pub fn selected_hit(&self) -> Option<ScoredHit> {
+        self.hits().get(self.selection).cloned()
+    }
+
+    #[allow(dead_code)] // pin-only API in the example binary; used by req_palette
     pub fn selected_command(&self) -> Option<&'static Command> {
         self.results()
             .get(self.selection)
             .map(|(index, _)| &COMMANDS[*index])
+    }
+
+    /// `last_path` mirrors whatever row Enter would act on right now. This is
+    /// an honest read of the current selection, not a fabricated action.
+    fn sync_selection_path(&mut self) {
+        self.last_path = self
+            .selected_hit()
+            .and_then(|hit| hit.file)
+            .and_then(|index| self.files.get(index))
+            .map(|file| file.path.to_string_lossy().into_owned());
+    }
+
+    /// Record the outcome of a *real* dispatched action. The host calls this
+    /// after the clipboard/open/navigation side effect, never before.
+    pub fn record_action(
+        &mut self,
+        action: &str,
+        path: Option<String>,
+        kind: &str,
+        toast: String,
+    ) {
+        self.last_action = Some(action.to_owned());
+        self.last_path = path;
+        self.last_kind = Some(kind.to_owned());
+        self.toast = Some(toast);
     }
 
     pub fn push_char(&mut self, ch: char) {
@@ -333,24 +577,31 @@ impl PaletteState {
     fn after_query_change(&mut self) {
         self.selection = 0;
         self.toast = None;
+        self.sync_selection_path();
     }
 
     pub fn move_by(&mut self, delta: isize) {
-        let len = self.results().len();
+        let len = self.hits().len();
         self.selection = move_selection(self.selection, len, delta);
         self.toast = None;
+        self.sync_selection_path();
     }
 
     pub fn select_index(&mut self, index: usize) {
-        let len = self.results().len();
+        let len = self.hits().len();
         self.selection = clamp_selection(index, len);
         self.toast = None;
+        self.sync_selection_path();
     }
 
-    /// Dry run only: records the action id and a footer toast. No OS side effects.
+    /// Legacy dry run kept for the pure pins: records the action id and a
+    /// footer toast, no OS side effects. The live app uses the host-side
+    /// `PaletteApp::run_live` instead and calls `record_action` afterwards.
+    #[allow(dead_code)] // pin-only API in the example binary; used by req_palette
     pub fn run_selected(&mut self) {
         if let Some(command) = self.selected_command() {
             self.last_action = Some(command.id.to_owned());
+            self.last_kind = Some("dry-run".to_owned());
             self.toast = Some(format!("Ran {} · {}", command.title, command.shortcut));
         }
     }
@@ -363,9 +614,9 @@ impl PaletteState {
         self.compact = !self.compact;
     }
 
-    /// Result-count caption text used by the search bar.
+    /// Result-count caption text used by the search bar (commands + files).
     pub fn result_count_label(&self) -> String {
-        let count = self.results().len();
+        let count = self.hits().len();
         format!("{count} result{}", if count == 1 { "" } else { "s" })
     }
 }
@@ -400,5 +651,50 @@ mod tests {
         assert_eq!(move_selection(4, len, 1), 0);
         assert_eq!(clamp_selection(99, len), 4);
         assert_eq!(move_selection(7, 0, 1), 0);
+    }
+
+    struct TempFixture(std::path::PathBuf);
+
+    impl TempFixture {
+        fn new() -> Self {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos();
+            let path = std::env::temp_dir().join(format!(
+                "ame_palette_model_{}_{nanos}",
+                std::process::id()
+            ));
+            std::fs::create_dir_all(&path).expect("fixture");
+            std::fs::write(path.join("alpha-readme.txt"), b"alpha").expect("file");
+            std::fs::write(path.join("beta-notes.md"), b"beta").expect("file");
+            Self(path)
+        }
+    }
+
+    impl Drop for TempFixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn selection_mirrors_selected_real_path_and_records_actions() {
+        let fixture = TempFixture::new();
+        let files = index_dir(&fixture.0);
+        let mut state = PaletteState::new().with_files(files, Some(fixture.0.clone()));
+        state.push_text("readme");
+        assert_eq!(state.selected_hit().map(|hit| hit.section), Some(Section::Files));
+        let expected = fixture.0.join("alpha-readme.txt").to_string_lossy().into_owned();
+        assert_eq!(state.last_path.as_deref(), Some(expected.as_str()));
+        state.record_action(
+            "palette.open",
+            Some(expected.clone()),
+            "open",
+            "Opened alpha-readme.txt".to_owned(),
+        );
+        assert_eq!(state.last_kind.as_deref(), Some("open"));
+        assert_eq!(state.last_action.as_deref(), Some("palette.open"));
+        assert!(state.toast.as_deref().is_some_and(|toast| toast.contains("Opened")));
     }
 }

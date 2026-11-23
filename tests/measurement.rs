@@ -334,3 +334,5 @@ mod req_palette;
 mod req_translucent_card;
 #[path = "measurement/req_filer_actions.rs"]
 mod req_filer_actions;
+#[path = "measurement/req_global_hotkey.rs"]
+mod req_global_hotkey;

@@ -13,7 +13,7 @@ use ame_ui::{
 };
 use vello::peniko::Color;
 
-use super::model::{Command, PaletteState, COMMANDS};
+use super::model::{Command, FileHit, PaletteState, ScoredHit, Section, COMMANDS};
 
 const WINDOW_W: u32 = 720;
 const WINDOW_H: u32 = 560;
@@ -193,17 +193,79 @@ fn row_view(rank: usize, command: &Command, selected: bool, theme: &Theme) -> Vi
     .frame(None, Some(52))
 }
 
-fn result_rows(results: &[(usize, i32)], selection: usize, compact: bool, theme: &Theme) -> Vec<View> {
+/// A real file/folder row. Same Raycast geometry as a command row, but the
+/// subtitle is the on-disk path and the keycap promises a real open.
+fn file_row_view(rank: usize, file: &FileHit, selected: bool, theme: &Theme) -> View {
+    let mut content = vec![
+        icon_chip(file.icon, 40, theme, selected),
+        VStack(vec![
+            Text(file.name.clone()).font_size(15).weight(TextWeight::Semibold),
+            Caption(file.path.to_string_lossy().into_owned()).font_size(11),
+        ])
+        .grow(1),
+        keycap("↵", if file.is_dir { "enter" } else { "open" }, theme),
+    ];
+    if selected {
+        let bar = surface(
+            vec![Caption(" ".to_owned())],
+            Some(hex(theme.accent)),
+            None,
+            0.0,
+            0,
+            0,
+        )
+        .frame(Some(3), Some(40));
+        content.insert(0, bar);
+    }
+    let button = ButtonView::new(file.name.clone())
+        .ghost()
+        .action_id(format!("palette.row.{rank}"))
+        .content(HStack(content));
+    surface(
+        vec![button.into()],
+        if selected {
+            Some(blend(theme.accent, theme.surface, 0.18))
+        } else {
+            None
+        },
+        None,
+        8.0,
+        if selected { 5 } else { 6 },
+        6,
+    )
+    .frame(None, Some(52))
+}
+
+/// Mixed Root Search rows. `Section::Files` gets a real `FILES` header; inside
+/// the command group the original category headers are preserved verbatim.
+fn result_rows(
+    hits: &[ScoredHit],
+    files: &[FileHit],
+    selection: usize,
+    compact: bool,
+    theme: &Theme,
+) -> Vec<View> {
     let mut views = Vec::new();
-    for (rank, &(index, _)) in results.iter().enumerate() {
-        let category = COMMANDS[index].category;
-        let new_group = rank == 0 || COMMANDS[results[rank - 1].0].category != category;
+    for (rank, hit) in hits.iter().enumerate() {
+        let group = hit.group_label(COMMANDS);
+        let new_group = rank == 0 || hits[rank - 1].group_label(COMMANDS) != group;
         if new_group && !compact {
-            views.push(section_header(category, theme));
+            views.push(section_header(group, theme));
         }
-        views.push(row_view(rank, &COMMANDS[index], rank == selection, theme));
-        let last_in_group = rank + 1 == results.len()
-            || COMMANDS[results[rank + 1].0].category != category;
+        match hit.section {
+            Section::Commands => {
+                if let Some(index) = hit.command {
+                    views.push(row_view(rank, &COMMANDS[index], rank == selection, theme));
+                }
+            }
+            Section::Files => {
+                if let Some(file) = hit.file.and_then(|index| files.get(index)) {
+                    views.push(file_row_view(rank, file, rank == selection, theme));
+                }
+            }
+        }
+        let last_in_group =
+            rank + 1 == hits.len() || hits[rank + 1].group_label(COMMANDS) != group;
         if !last_in_group {
             views.push(hairline_view(theme));
         }
@@ -305,13 +367,58 @@ fn preview_view(command: Option<&Command>, theme: &Theme) -> View {
     .frame(Some(240), None)
 }
 
+/// Preview for a real file row: the on-disk path and an honest "open" promise.
+fn file_preview_view(file: &FileHit, theme: &Theme) -> View {
+    let kind = if file.is_dir { "Directory" } else { "File" };
+    let children = vec![
+        Caption("PREVIEW").font_size(11).weight(TextWeight::Semibold),
+        icon_chip(file.icon, 64, theme, true).frame(Some(76), Some(76)),
+        Text(file.name.clone()).font_size(18).weight(TextWeight::Semibold),
+        Caption(file.path.to_string_lossy().into_owned()).font_size(12),
+        hairline_view(theme),
+        meta_row("Kind", kind, theme),
+        meta_row("Shortcut", "↵", theme),
+        meta_row("Status", "Real file · Enter to act", theme),
+        Spacer(),
+        Caption("Press ↵ to open / enter").font_size(11),
+        ButtonView::new("Open").primary().action_id("palette.run").into(),
+    ];
+    surface(
+        vec![VStack(children)],
+        Some(blend(theme.surface, theme.background, 0.5)),
+        Some(hairline(theme)),
+        14.0,
+        14,
+        10,
+    )
+    .frame(Some(240), None)
+}
+
+/// A keycap that is also a real button, wired to a palette action id.
+fn action_keycap(key: &str, label: &str, action: &str, theme: &Theme) -> View {
+    ButtonView::new(key.to_owned())
+        .ghost()
+        .action_id(action)
+        .content(keycap(key, label, theme))
+        .into()
+}
+
 /// Raycast guidance item 3: a real bottom action bar, not a generic hint strip.
 /// Left = navigation title + toast. Right = contextual actions with shortcuts.
-fn action_bar(state: &PaletteState, theme: &Theme) -> View {
-    let title = state
-        .selected_command()
-        .map(|command| command.title)
-        .unwrap_or("Ame Command");
+fn action_bar(state: &PaletteState, theme: &Theme, files: &[FileHit]) -> View {
+    let title = match state.selected_hit() {
+        Some(hit) if hit.section == Section::Files => hit
+            .file
+            .and_then(|index| files.get(index))
+            .map(|file| file.name.as_str())
+            .unwrap_or("Ame Command"),
+        Some(hit) => hit
+            .command
+            .and_then(|index| COMMANDS.get(index))
+            .map(|command| command.title)
+            .unwrap_or("Ame Command"),
+        None => "Ame Command",
+    };
     let toast = state.toast.as_deref().unwrap_or("Ready · ↑↓ navigate");
     // Single line: the 44px bar has only ~20px of content height after padding,
     // so a two-line VStack clipped the toast and made Enter produce no repaint.
@@ -324,6 +431,7 @@ fn action_bar(state: &PaletteState, theme: &Theme) -> View {
     let right = HStack(vec![
         keycap("↑↓", "navigate", theme),
         keycap("↵", "run", theme),
+        action_keycap("⌥⌘C", "copy path", "palette.copy_path", theme),
         keycap("⌃⇧C", compact_label, theme),
         keycap("⌘K", hide_label, theme),
         keycap("esc", "clear", theme),
@@ -398,14 +506,15 @@ fn closed_view(theme: &Theme) -> View {
     .frame(Some(WINDOW_W), Some(WINDOW_H))
 }
 
-/// Build the whole palette. Pure: identical state + theme always yield the
-/// same tree, which is what makes offscreen pixel pins meaningful.
-pub fn view(state: &PaletteState, theme: &Theme) -> View {
+/// Build the whole palette. Pure: identical state + theme + files always yield
+/// the same tree, which is what makes offscreen pixel pins meaningful. The
+/// index is passed in (never read here) so this remains a pure view builder.
+pub fn view(state: &PaletteState, theme: &Theme, files: &[FileHit]) -> View {
     if state.hidden {
         return closed_view(theme);
     }
-    let results = state.results();
-    let rows = result_rows(&results, state.selection, state.compact, theme);
+    let hits = state.hits();
+    let rows = result_rows(&hits, files, state.selection, state.compact, theme);
     let list = if rows.is_empty() {
         Center(vec![Caption("No commands match your search.").font_size(12)])
             .frame(None, Some(386))
@@ -424,10 +533,22 @@ pub fn view(state: &PaletteState, theme: &Theme) -> View {
         // Compact Mode: preview pane and section headers are both removed.
         list_panel.grow(1)
     } else {
+        let preview = match state.selected_hit() {
+            Some(hit) if hit.section == Section::Files => hit
+                .file
+                .and_then(|index| files.get(index))
+                .map(|file| file_preview_view(file, theme)),
+            Some(hit) => hit
+                .command
+                .and_then(|index| COMMANDS.get(index))
+                .map(|command| preview_view(Some(command), theme)),
+            None => None,
+        }
+        .unwrap_or_else(|| preview_view(None, theme));
         HStack(vec![
             list_panel.grow(1),
             vertical_divider(theme),
-            preview_view(state.selected_command(), theme),
+            preview,
         ])
         .grow(1)
     };
@@ -436,7 +557,7 @@ pub fn view(state: &PaletteState, theme: &Theme) -> View {
         hairline_view(theme),
         body,
         hairline_view(theme),
-        action_bar(state, theme),
+        action_bar(state, theme, files),
     ])
     .frame(Some(WINDOW_W), Some(WINDOW_H));
     // Genuine frosted glass: an 8-digit #RRGGBBAA card fill composites the

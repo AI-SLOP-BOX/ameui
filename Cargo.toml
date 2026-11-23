@@ -102,6 +102,14 @@ winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "
 [target.'cfg(target_os = "linux")'.dependencies]
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen", "wayland-csd-adwaita"] }
 tray-icon = { version = "0.26.1", default-features = false, features = ["ksni"] }
+# REQ-576: X11 global hotkey (XGrabKey) on a dedicated connection. Already
+# locked as a transitive dep of winit 0.30.13; declared directly so our code can
+# use it. No extra features are required: the pure-Rust `RustConnection` and the
+# core XPROTO requests (grab_key / get_keyboard_mapping) are always available.
+# `default-features = false` avoids pulling libxcb/dlopen just for this use.
+# NOTE: x11rb 0.13.x has no feature named "x11"; "xkb" is only needed for the
+# XKB extension, which this implementation does not use.
+x11rb = { version = "0.13.2", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 winit = { version = "0.30.13", default-features = false, features = ["rwh_06"] }

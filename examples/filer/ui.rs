@@ -68,6 +68,11 @@ pub struct FilerUi {
     pub can_forward: bool,
     pub last_open: Option<String>,
     pub live: bool,
+    /// Result of the last real file operation (copy/move/rename/trash/new
+    /// folder), shown in the footer so the user can see an action took effect.
+    pub last_action: String,
+    /// Active clipboard/modal operation label (`none`, `copy`, `cut`, ...).
+    pub pending_op: &'static str,
 }
 
 /// `#RRGGBB` for the token colors consumed by `CardStyled` / `ButtonView`.
@@ -461,6 +466,15 @@ pub fn build_view(ui: FilerUi, ctl: FilerControllers, theme: ResolvedTheme) -> V
                 ui.selected_count, ui.result_count
             ))
             .font_size(12),
+            // Real-operation feedback: without this, copy/paste/rename/trash
+            // only changed debug JSON and the user could not tell the action
+            // took effect — a daily-use blocker.
+            View::Caption(if ui.last_action.is_empty() {
+                format!("operation: {}", ui.pending_op)
+            } else {
+                ui.last_action.clone()
+            })
+            .font_size(11),
             keycap("↑↓", "navigate", &theme),
             keycap("↵", "open", &theme),
             keycap("⌫", "back", &theme),

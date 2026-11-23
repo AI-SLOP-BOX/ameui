@@ -190,6 +190,15 @@ Command:
 - **Liquid Glass, used tastefully** — translucency must enhance the *function*
   of a launcher (depth, focus, hierarchy), never decorate. A blurred panel that
   merely changes color is not glass; the backdrop must remain perceptible.
+  Ame UI implements this with the production two-pass `View::backdrop_blur`:
+  a capture pass rasterizes the scene behind the panel, a CPU box-blur diffuses
+  only that region, and the paint pass composites it under an 8-digit
+  `#RRGGBBAA` card fill. The native path once blanked all child text because
+  Vello freed its image atlas to 1×1 on a patch-free capture scene while
+  cosmic-text glyphs stayed marked resident; `preserve_image_atlas()` now keeps
+  the atlas alive (pinned by `req_backdrop_native.rs`). This is the difference
+  between "just changing the colour" and glass that actually frosts its
+  backdrop — never degrade to an opaque fill to hide a renderer bug.
 - **Root Search with a real index** — files, folders and contacts appear beside
   commands in one search field, ranked by a fast index ("the thing you're
   looking for is usually just one or two letters away"). Our fuzzy `search()`

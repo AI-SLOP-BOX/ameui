@@ -3,16 +3,23 @@
 //! Ame Command — a Raycast-grade command palette built only with AmeUI.
 //!
 //! `model.rs` owns ranking and state transitions, `ui.rs` is a pure view
-//! builder. This file is the host boundary: window, theme, key dispatch and the
-//! one allowed `AME_DEBUG_KEYS` diagnostic (emitted after real dispatch).
-//! Running a command is an honest dry run: it records an action id and a toast,
-//! never touching the filesystem or spawning a process.
+//! builder. This file is the host boundary: window, theme, key dispatch, the
+//! one-time real file index, and real side effects on Enter / copy-path.
+//!
+//! Honesty contract: the 42 catalog commands are fictional, so running one
+//! (except Copy Path) is still a labelled dry run. Real files found under
+//! `AME_PALETTE_ROOT` are NOT fictional — Enter opens a file, enters a folder
+//! (re-indexing), and Copy Path writes to the OS clipboard. Every dispatch is
+//! recorded in `state_json("palette")` as `last_action` / `last_path` /
+//! `last_kind`, and mirrored once to stderr as `AME_PALETTE_STATE:` so the
+//! Python E2E can read the same state without any app-side test hook.
 
 #[path = "palette/model.rs"]
 mod model;
 #[path = "palette/ui.rs"]
 mod ui;
 
+use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use ame_ui::{
@@ -32,9 +39,46 @@ fn debug_key(detail: &str) {
     eprintln!("AME_DEBUG_KEYS: palette handled {detail}");
 }
 
+/// Honest "open attempted" marker. `open_live` only proves a spawn happened;
+/// on a host without `xdg-open` nothing visually opens, so the E2E asserts this
+/// line plus `last_kind=open` and never claims a visual open.
+fn debug_open(path: &std::path::Path, spawned: bool) {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    if !*ENABLED.get_or_init(|| std::env::var_os("AME_DEBUG_KEYS").is_some()) {
+        return;
+    }
+    eprintln!(
+        "AME_PALETTE_OPEN: attempted={} spawned={spawned}",
+        path.to_string_lossy()
+    );
+}
+
+/// Serialized subset of `App::state_json("palette")`, emitted after real
+/// dispatch. A Python/xdotool driver has no in-process route to `state_json`,
+/// so stderr is the honest transport: the values come from the *same* state
+/// handle that powers `state_json`, not from a separate test-only counter.
+fn debug_state(state: &model::PaletteState) {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    if !*ENABLED.get_or_init(|| std::env::var_os("AME_DEBUG_KEYS").is_some()) {
+        return;
+    }
+    eprintln!(
+        "AME_PALETTE_STATE: last_action={} last_kind={} last_path={}",
+        state.last_action.as_deref().unwrap_or("-"),
+        state.last_kind.as_deref().unwrap_or("-"),
+        state.last_path.as_deref().unwrap_or("-"),
+    );
+}
+
 pub struct PaletteApp {
     ctl: State<model::PaletteState>,
     theme: Theme,
+    /// Kept alive for the whole process: on X11 the clipboard owner is tied to
+    /// the `arboard::Clipboard` instance. Dropping it right after `write_text`
+    /// (as a temporary would) releases the selection, so a later read from
+    /// another process sees "clipboard has no text". Holding it here makes the
+    /// real Copy Path action survive for the E2E cross-process readback.
+    clipboard: Option<ame_ui::Clipboard>,
 }
 
 fn create_app(context: &StateContext) -> PaletteApp {
@@ -43,9 +87,17 @@ fn create_app(context: &StateContext) -> PaletteApp {
     // at `body_font_size`, so lift it to ~20px without touching row captions.
     theme.body_font_size = 20.0;
     theme.panel_radius = 16.0;
+    // One bounded index at startup. Hidden dirs and symlinks are skipped in
+    // the model; AME_PALETTE_ROOT selects what to index (default: cwd).
+    let root = std::env::var_os("AME_PALETTE_ROOT")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let files = model::index_dir(&root);
+    let state = model::PaletteState::new().with_files(files, Some(root));
     PaletteApp {
-        ctl: context.state(model::PaletteState::new()),
+        ctl: context.state(state),
         theme,
+        clipboard: ame_ui::Clipboard::new().ok(),
     }
 }
 
@@ -54,6 +106,128 @@ impl PaletteApp {
         let mut state = self.ctl.get();
         change(&mut state);
         self.ctl.set(state);
+    }
+
+    /// Best-effort native open, returns `true` only if a process was spawned.
+    /// A missing `xdg-open` is reported (never claimed as a visual open).
+    fn open_live(path: &std::path::Path) -> bool {
+        let spawned = if cfg!(target_os = "macos") {
+            std::process::Command::new("open").arg(path).spawn()
+        } else if cfg!(target_os = "windows") {
+            std::process::Command::new("explorer.exe").arg(path).spawn()
+        } else {
+            std::process::Command::new("xdg-open").arg(path).spawn()
+        };
+        match spawned {
+            Ok(_) => true,
+            Err(error) => {
+                eprintln!("ame palette: could not open {}: {error}", path.display());
+                false
+            }
+        }
+    }
+
+    /// Real clipboard write. Errors become a toast; nothing is unwrapped.
+    fn copy_text(&mut self, text: String, action: &str) {
+        let (kind, toast) = match self.clipboard.as_mut() {
+            Some(clipboard) => match clipboard.write_text(text.clone()) {
+                Ok(()) => ("clipboard", format!("Copied {text}")),
+                Err(error) => ("clipboard-error", format!("Copy failed: {error}")),
+            },
+            None => (
+                "clipboard-error",
+                "Copy failed: no clipboard service".to_owned(),
+            ),
+        };
+        self.mutate(|state| state.record_action(action, Some(text), kind, toast));
+    }
+
+    /// Copy the selected row's path: a file yields its full path, a command
+    /// yields its title. Also reachable via ⌘C (action `palette.copy_path`).
+    fn copy_path_live(&mut self) {
+        let (text, action) = {
+            let state = self.ctl.get();
+            match state.selected_hit() {
+                Some(hit) if hit.section == model::Section::Files => hit
+                    .file
+                    .and_then(|index| state.files.get(index))
+                    .map(|file| (file.path.to_string_lossy().into_owned(), "palette.copy_path"))
+                    .unwrap_or_else(|| ("Copy Path".to_owned(), "palette.copy_path")),
+                Some(hit) => hit
+                    .command
+                    .and_then(|index| model::COMMANDS.get(index))
+                    .map(|command| (command.title.to_owned(), command.id))
+                    .unwrap_or_else(|| ("Copy Path".to_owned(), "palette.copy_path")),
+                None => ("Copy Path".to_owned(), "palette.copy_path"),
+            }
+        };
+        self.copy_text(text, action);
+    }
+
+    /// Resolve the selected Root Search hit and perform a REAL action:
+    /// directories drill in and re-index, files are opened, the one real
+    /// command (Copy Path) writes the clipboard, the rest stay honest dry runs.
+    fn run_live(&mut self) {
+        let Some(hit) = self.ctl.get().selected_hit() else {
+            return;
+        };
+        match hit.section {
+            model::Section::Files => {
+                let Some(index) = hit.file else { return };
+                let Some(file) = self.ctl.get().files.get(index).cloned() else {
+                    return;
+                };
+                let path = file.path.to_string_lossy().into_owned();
+                if file.is_dir {
+                    let root = file.path.clone();
+                    let files = model::index_dir(&root);
+                    self.mutate(|state| {
+                        state.set_files(files, Some(root.clone()));
+                        state.query.clear();
+                        state.selection = 0;
+                        state.last_path = Some(path.clone());
+                        state.record_action(
+                            "palette.navigate",
+                            Some(path.clone()),
+                            "navigate",
+                            format!("Entered {}", file.name),
+                        );
+                    });
+                } else {
+                    let opened = Self::open_live(&file.path);
+                    debug_open(&file.path, opened);
+                    let toast = if opened {
+                        format!("Opened {}", file.name)
+                    } else {
+                        format!("Open requested · no handler for {}", file.name)
+                    };
+                    self.mutate(|state| {
+                        state.record_action(
+                            "palette.open",
+                            Some(path.clone()),
+                            "open",
+                            toast.clone(),
+                        );
+                    });
+                }
+            }
+            model::Section::Commands => {
+                let Some(index) = hit.command else { return };
+                let command = model::COMMANDS[index];
+                if command.id == "app.copy_path" || command.id == "action.copy_path" {
+                    self.copy_text(command.title.to_owned(), command.id);
+                } else {
+                    self.mutate(|state| {
+                        state.record_action(
+                            command.id,
+                            None,
+                            "dry-run",
+                            format!("Ran {} · {} (dry run)", command.title, command.shortcut),
+                        );
+                    });
+                }
+            }
+        }
     }
 }
 
@@ -82,6 +256,23 @@ impl App for PaletteApp {
         self.theme
     }
 
+    fn state_json(&self, name: &str) -> Option<serde_json::Value> {
+        if name != "palette" {
+            return None;
+        }
+        let state = self.ctl.get();
+        Some(serde_json::json!({
+            "root": state.root.as_ref().map(|root| root.to_string_lossy()),
+            "file_count": state.files.len(),
+            "query": state.query,
+            "selection": state.selection,
+            "last_action": state.last_action,
+            "last_path": state.last_path,
+            "last_kind": state.last_kind,
+            "toast": state.toast,
+        }))
+    }
+
     fn on_event(&mut self, event: &AmeEvent) {
         match event {
             AmeEvent::Key {
@@ -91,38 +282,55 @@ impl App for PaletteApp {
                 ..
             } => {
                 let lower = key.to_ascii_lowercase();
-                self.mutate(|state| match key.as_str() {
-                    "Named(ArrowDown)" => state.move_by(1),
-                    "Named(ArrowUp)" => state.move_by(-1),
-                    "Named(Enter)" => state.run_selected(),
-                    "Named(Escape)" => state.clear_query(),
-                    "Named(Backspace)" => state.backspace(),
-                    // Space arrives as a named Key (not TextInput) when the
-                    // text field has focus. Without this, multi-word queries
-                    // like "git commit" collapse to "gitcommit".
-                    "Named(Space)" => state.push_char(' '),
-                    chord if lower == "k"
-                        && (modifiers.control || modifiers.super_key)
-                        && !modifiers.alt =>
-                    {
-                        let _ = chord;
-                        state.toggle_hidden();
-                    }
-                    chord if lower == "c" && modifiers.control && modifiers.shift => {
-                        let _ = chord;
-                        state.toggle_compact();
-                    }
-                    other if other.chars().count() == 1
-                        && !modifiers.control
-                        && !modifiers.super_key
-                        && !modifiers.alt =>
-                    {
-                        if let Some(ch) = other.chars().next().filter(|ch| !ch.is_control()) {
-                            state.push_char(ch);
+                // Real side effects are dispatched here, outside the pure
+                // `mutate` closure so they cannot re-borrow the state handle.
+                // Plain ⌘C is swallowed by the engine's focused-text-field
+                // clipboard handler (it copies the search selection instead).
+                // ⌥⌘C reaches the app on every platform and runs the same
+                // `palette.copy_path` action as the clickable action-bar chip.
+                let live_copy = lower == "c"
+                    && key.chars().count() == 1
+                    && !modifiers.shift
+                    && ((modifiers.alt && (modifiers.control || modifiers.super_key))
+                        || (modifiers.control && !modifiers.super_key && !modifiers.alt));
+                let live_run = key == "Named(Enter)";
+                if live_copy {
+                    self.copy_path_live();
+                } else if live_run {
+                    self.run_live();
+                } else {
+                    self.mutate(|state| match key.as_str() {
+                        "Named(ArrowDown)" => state.move_by(1),
+                        "Named(ArrowUp)" => state.move_by(-1),
+                        "Named(Escape)" => state.clear_query(),
+                        "Named(Backspace)" => state.backspace(),
+                        // Space arrives as a named Key (not TextInput) when the
+                        // text field has focus. Without this, multi-word queries
+                        // like "git commit" collapse to "gitcommit".
+                        "Named(Space)" => state.push_char(' '),
+                        chord if lower == "k"
+                            && (modifiers.control || modifiers.super_key)
+                            && !modifiers.alt =>
+                        {
+                            let _ = chord;
+                            state.toggle_hidden();
                         }
-                    }
-                    _ => {}
-                });
+                        chord if lower == "c" && modifiers.control && modifiers.shift => {
+                            let _ = chord;
+                            state.toggle_compact();
+                        }
+                        other if other.chars().count() == 1
+                            && !modifiers.control
+                            && !modifiers.super_key
+                            && !modifiers.alt =>
+                        {
+                            if let Some(ch) = other.chars().next().filter(|ch| !ch.is_control()) {
+                                state.push_char(ch);
+                            }
+                        }
+                        _ => {}
+                    });
+                }
                 debug_key(&format!(
                     "key={key:?} ctrl={} super={} alt={} shift={}",
                     modifiers.control, modifiers.super_key, modifiers.alt, modifiers.shift
@@ -165,27 +373,56 @@ impl App for PaletteApp {
                 }
             }
             AmeEvent::ActionInvoked { action_id, .. } => {
-                if action_id == "palette.submit" || action_id == "palette.run" {
-                    self.mutate(|state| state.run_selected());
-                } else if action_id == "palette.clear" {
-                    self.mutate(|state| state.clear_query());
-                } else if action_id == "palette.toggle_hidden" {
-                    self.mutate(|state| state.toggle_hidden());
-                } else if action_id == "palette.toggle_compact" {
-                    self.mutate(|state| state.toggle_compact());
-                } else if let Some(rank) = action_id
-                    .strip_prefix("palette.row.")
-                    .and_then(|tail| tail.parse::<usize>().ok())
-                {
-                    self.mutate(|state| state.select_index(rank));
+                match action_id.as_str() {
+                    "palette.submit" | "palette.run" => self.run_live(),
+                    "palette.copy_path" => self.copy_path_live(),
+                    "palette.clear" => self.mutate(|state| state.clear_query()),
+                    "palette.toggle_hidden" => self.mutate(|state| state.toggle_hidden()),
+                    "palette.toggle_compact" => self.mutate(|state| state.toggle_compact()),
+                    other => {
+                        if let Some(rank) = other
+                            .strip_prefix("palette.row.")
+                            .and_then(|tail| tail.parse::<usize>().ok())
+                        {
+                            self.mutate(|state| state.select_index(rank));
+                        }
+                    }
                 }
+                debug_key(&format!("action={action_id}"));
             }
             _ => {}
+        }
+        // Same state that `state_json` serializes, mirrored after dispatch.
+        debug_state(&self.ctl.get());
+    }
+
+    fn on_global_hotkey(&mut self, chord_id: u32) {
+        use ame_ui::core::window::native_hotkey::{
+            DEFAULT_HOTKEY_CHORD_ID, LINUX_HOTKEY_CHORD_ID,
+        };
+        if chord_id == LINUX_HOTKEY_CHORD_ID || chord_id == DEFAULT_HOTKEY_CHORD_ID {
+            // Ctrl+Space (Linux) / Option+Space (macOS) summons the palette
+            // from any application — the Spotlight/Raycast interaction core.
+            self.mutate(|state| {
+                state.hidden = !state.hidden;
+                state.record_action(
+                    "palette.global_hotkey",
+                    None,
+                    "hotkey",
+                    if state.hidden {
+                        "Palette hidden · hotkey to summon".to_owned()
+                    } else {
+                        "Palette summoned".to_owned()
+                    },
+                );
+            });
+            eprintln!("AME_PALETTE_HOTKEY: chord={chord_id}");
         }
     }
 
     fn view(&mut self) -> View {
-        ui::view(&self.ctl.get(), &self.theme)
+        let state = self.ctl.get();
+        ui::view(&state, &self.theme, &state.files)
     }
 }
 

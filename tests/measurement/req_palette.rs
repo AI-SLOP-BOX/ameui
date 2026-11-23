@@ -22,7 +22,10 @@ use ame_ui::{
 use image::RgbaImage;
 use vello::{Scene, peniko::Color, wgpu};
 
-use model::{COMMANDS, PaletteState, clamp_selection, move_selection, search, Command};
+use model::{
+    COMMANDS, Command, PaletteState, Section, clamp_selection, index_dir, move_selection, search,
+    search_with_files,
+};
 
 const FRAME_W: u32 = 720;
 const FRAME_H: u32 = 560;
@@ -135,7 +138,7 @@ fn render_state(
     states: &mut ViewStateStore,
     rig: &mut Rig,
 ) -> RgbaImage {
-    let tree = ui::view(state, theme).build().expect("view builds").tree;
+    let tree = ui::view(state, theme, &[]).build().expect("view builds").tree;
     renderer.invalidate_paint_cache();
     let mut scene = Scene::new();
     renderer
@@ -375,14 +378,14 @@ fn rendered_frame_has_no_orange_palette() {
 fn compact_mode_hides_preview_and_section_headers() {
     let mut state = PaletteState::new();
     let theme = palette_theme();
-    let full = serde_json::to_string(&ui::view(&state, &theme).build().expect("full tree").tree)
+    let full = serde_json::to_string(&ui::view(&state, &theme, &[]).build().expect("full tree").tree)
         .expect("serialize full tree");
     assert!(full.contains("▸ ACTIONS"), "full view must paint section headers");
     assert!(full.contains("Press ↵ to run"), "full view must paint the preview");
 
     state.toggle_compact();
     assert!(state.compact);
-    let compact = serde_json::to_string(&ui::view(&state, &theme).build().expect("compact tree").tree)
+    let compact = serde_json::to_string(&ui::view(&state, &theme, &[]).build().expect("compact tree").tree)
         .expect("serialize compact tree");
     assert!(!compact.contains("▸ ACTIONS"), "compact mode hides section headers");
     assert!(!compact.contains("Press ↵ to run"), "compact mode hides the preview");
@@ -401,7 +404,7 @@ fn real_backdrop_blur_and_category_tags_are_present() {
     let mut state = PaletteState::new();
     state.push_text("git");
     let theme = palette_theme();
-    let tree = ui::view(&state, &theme).build().expect("glass tree").tree;
+    let tree = ui::view(&state, &theme, &[]).build().expect("glass tree").tree;
     let tree_json = serde_json::to_string(&tree).expect("serialize glass tree");
     // On the native host, the two-pass `backdrop_blur` blanks the child text,
     // so the palette uses genuine 8-digit #RRGGBBAA alpha glass instead: the
@@ -438,10 +441,151 @@ fn multiword_query_with_space_ranks_the_right_command() {
     assert!(state.query.contains(' '), "query must keep the space token");
     assert_eq!(state.query.split_whitespace().count(), 2);
     let theme = palette_theme();
-    let tree = ui::view(&state, &theme).build().expect("spaced query tree").tree;
+    let tree = ui::view(&state, &theme, &[]).build().expect("spaced query tree").tree;
     let tree_json = serde_json::to_string(&tree).expect("serialize spaced query tree");
     assert!(
         tree_json.contains("git commit"),
         "the spaced query must be rendered in the search field"
     );
+}
+
+// ---------------------------------------------------------------------------
+// 10-14. REAL file index + Root Search pins. Every fixture is created under
+//        std::env::temp_dir with a unique name and removed on drop.
+// ---------------------------------------------------------------------------
+struct TempRoot {
+    path: std::path::PathBuf,
+}
+
+impl TempRoot {
+    fn new(tag: &str) -> Self {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("clock after epoch")
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!(
+            "ame_palette_{tag}_{}_{nanos}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&path).expect("temp fixture root");
+        Self { path }
+    }
+
+    fn write(&self, relative: &str) -> std::path::PathBuf {
+        let target = self.path.join(relative);
+        std::fs::create_dir_all(target.parent().expect("fixture parent")).expect("fixture parent");
+        std::fs::write(&target, b"fixture content\n").expect("fixture file");
+        target
+    }
+}
+
+impl Drop for TempRoot {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+#[test]
+fn index_dir_finds_known_files_skips_hidden_and_symlinks() {
+    let root = TempRoot::new("index");
+    root.write("alpha-readme.txt");
+    root.write("beta-notes.md");
+    root.write("gamma-dir/nested.txt");
+    root.write(".git/config");
+    root.write(".ame-trash/trashed.txt");
+    root.write(".hidden.txt");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink("alpha-readme.txt", root.path.join("linked.txt"))
+        .expect("symlink fixture");
+
+    let hits = index_dir(&root.path);
+    let paths: Vec<String> = hits
+        .iter()
+        .map(|hit| hit.path.to_string_lossy().into_owned())
+        .collect();
+    assert!(paths.iter().any(|path| path.ends_with("alpha-readme.txt")), "{paths:?}");
+    assert!(paths.iter().any(|path| path.ends_with("beta-notes.md")), "{paths:?}");
+    assert!(paths.iter().any(|path| path.ends_with("nested.txt")), "{paths:?}");
+    assert!(
+        hits.iter().any(|hit| hit.is_dir && hit.name == "gamma-dir"),
+        "directory rows must be indexed: {hits:?}"
+    );
+    assert!(
+        paths.iter().all(|path| !path.contains(".git")
+            && !path.contains(".ame-trash")
+            && !path.ends_with(".hidden.txt")),
+        "hidden entries leaked into the index: {paths:?}"
+    );
+    assert!(
+        paths.iter().all(|path| !path.ends_with("linked.txt")),
+        "symlinks must be skipped: {paths:?}"
+    );
+    assert_eq!(hits, index_dir(&root.path), "index_dir must be deterministic");
+}
+
+#[test]
+fn index_dir_is_bounded_to_2000_entries() {
+    let root = TempRoot::new("cap");
+    for index in 0..2005 {
+        root.write(&format!("file-{index:04}.txt"));
+    }
+    let hits = index_dir(&root.path);
+    assert_eq!(hits.len(), model::MAX_INDEXED_FILES, "index must be bounded");
+    assert!(hits.len() <= 2000);
+}
+
+#[test]
+fn search_with_files_ranks_a_real_file_with_its_real_path() {
+    let root = TempRoot::new("readme");
+    let readme = root.write("alpha-readme.txt");
+    root.write("beta-notes.md");
+    let files = index_dir(&root.path);
+
+    let hits = search_with_files("readme", COMMANDS, &files);
+    assert_eq!(hits.first().map(|hit| hit.section), Some(Section::Files));
+    let hit = &hits[0];
+    let file = &files[hit.file.expect("file hit carries an index")];
+    assert_eq!(file.path, readme, "the hit must carry the real on-disk path");
+    assert!(file.path.is_file(), "the path must exist on disk");
+    assert!(
+        hits.iter().filter(|hit| hit.section == Section::Files).count() <= 8,
+        "file hits are capped at ~8"
+    );
+}
+
+#[test]
+fn file_rank_is_deterministic_and_mixed_with_commands() {
+    let root = TempRoot::new("mixed");
+    root.write("open-sesame.txt");
+    let files = index_dir(&root.path);
+    let hits = search_with_files("open", COMMANDS, &files);
+    assert!(hits.iter().any(|hit| hit.section == Section::Commands));
+    assert!(hits.iter().any(|hit| hit.section == Section::Files));
+    let signature = |ranked: &[model::ScoredHit]| {
+        ranked
+            .iter()
+            .map(|hit| (hit.section, hit.score, hit.command, hit.file))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(signature(&hits), signature(&search_with_files("open", COMMANDS, &files)));
+
+    let mut state = PaletteState::new().with_files(files.clone(), Some(root.path.clone()));
+    state.push_text("open");
+    let tree = ui::view(&state, &palette_theme(), &files)
+        .build()
+        .expect("mixed file/command tree")
+        .tree;
+    let tree_json = serde_json::to_string(&tree).expect("serialize mixed tree");
+    assert!(tree_json.contains("▸ FILES"), "files must get a real section header");
+    assert!(tree_json.contains("open-sesame.txt"), "the real path must be rendered");
+}
+
+#[test]
+fn hostile_root_returns_empty_index_without_panic() {
+    let hostile = std::path::Path::new("/definitely/not/a/real/ame-palette-root-42");
+    assert!(index_dir(hostile).is_empty(), "nonexistent root must index nothing");
+    let state = PaletteState::new().with_files(Vec::new(), Some(hostile.to_path_buf()));
+    let hits = search_with_files("readme", COMMANDS, &state.files);
+    assert!(hits.iter().all(|hit| hit.section == Section::Commands));
+    assert_eq!(state.hits().len(), COMMANDS.len(), "empty query keeps the catalog intact");
 }

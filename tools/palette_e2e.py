@@ -15,12 +15,27 @@ so this script also crops the panel region and checks it is NOT blank/flat —
 the backdrop must remain perceptible. If the blur blanks the window on the
 target host, that check fails honestly and the app keeps an opaque fallback.
 
+REAL actions note: after the original steps a unique fixture is created and the
+palette is relaunched with `AME_PALETTE_ROOT=<fixture>`. A Python/xdotool driver
+has no in-process route to `App::state_json`, so the app mirrors the *same*
+state fields to stderr as `AME_PALETTE_STATE: last_action=… last_kind=…
+last_path=…` (gated by `AME_DEBUG_KEYS`, emitted after real dispatch). Every
+assertion below reads that line, an `AME_PALETTE_OPEN:` marker, or an external
+side effect — never a test-only app hook. The clipboard is proven by running the
+standalone `examples/clipboard_readback` binary after ⌥⌘C. Plain ⌘C is
+consumed by the engine's focused-text-field copy handler, so the E2E uses the
+alt-modified chord that reaches `palette.copy_path` on every platform.
+
 Usage:
-    DISPLAY=:99 python3 tools/palette_e2e.py --local --binary ./target/debug/examples/palette
-    python3 tools/palette_e2e.py --ssh --host aislopbox@192.168.0.21
+    DISPLAY=:99 python3 tools/palette_e2e.py --local \
+        --binary ./target/debug/examples/palette \
+        --readback-binary ./target/debug/examples/clipboard_readback
+    python3 tools/palette_e2e.py --ssh --host aislopbox@192.168.0.21 \
+        --binary /path/on/host/palette --readback-binary /path/on/host/clipboard_readback
 
 stdout lines are [PASS]/[FAIL]/[INFO]; final line is PALETTE_E2E: PASS|FAIL.
-Exit 0 on PASS, 1 on FAIL. Montage: /tmp/palette_e2e.png (on the target host).
+Exit 0 on PASS, 1 on FAIL. Montages: /tmp/palette_e2e.png and the real-action
+phase at /tmp/palette_real_e2e.png (on the target host).
 """
 
 from __future__ import annotations
@@ -38,7 +53,9 @@ DEFAULT_BINARY = str(REPO / "target" / "debug" / "examples" / "palette")
 DEFAULT_HOST = "aislopbox@192.168.0.21"
 DEFAULT_DISPLAY = ":99"
 MONTAGE = "/tmp/palette_e2e.png"
+REAL_MONTAGE = "/tmp/palette_real_e2e.png"
 LOG = "/tmp/palette_e2e.log"
+REAL_LOG = "/tmp/palette_real_e2e.log"
 
 # (label, xdotool action, frame filename, minimum changed pixels vs previous)
 STEPS = [
@@ -111,8 +128,33 @@ def changed_pixels(runner: Runner, a: str, b: str) -> int:
 
 
 def key_events(runner: Runner) -> int:
-    _, out, _ = runner.run(f"grep -c AME_DEBUG_KEYS {LOG} 2>/dev/null || true")
+    return key_events_in(runner, LOG)
+
+
+def key_events_in(runner: Runner, log: str) -> int:
+    _, out, _ = runner.run(f"grep -c AME_DEBUG_KEYS {shlex.quote(log)} 2>/dev/null || true")
     return int(out.strip() or 0) if out.strip().isdigit() else 0
+
+
+def log_lines(runner: Runner, log: str, marker: str) -> list[str]:
+    """Real stderr lines containing `marker` (no synthetic injection)."""
+    _, out, _ = runner.run(
+        f"grep -F {shlex.quote(marker)} {shlex.quote(log)} 2>/dev/null || true"
+    )
+    return [line for line in out.splitlines() if line.strip()]
+
+
+def last_state_field(runner: Runner, log: str, field: str) -> str:
+    """Last value of a field from the app's serialized state trace."""
+    lines = log_lines(runner, log, "AME_PALETTE_STATE:")
+    if not lines:
+        return ""
+    match = re.search(rf"(?:^| ){re.escape(field)}=([^ ]+)", lines[-1])
+    return match.group(1) if match else ""
+
+
+def q(value: str) -> str:
+    return shlex.quote(value)
 
 
 HIST_LINE = re.compile(r"^\s*(\d+):\s*\(\s*(\d+),\s*(\d+),\s*(\d+)(?:\s*,\s*(\d+))?\)")
@@ -148,6 +190,11 @@ def main() -> int:
     ap.add_argument("--host", default=DEFAULT_HOST)
     ap.add_argument("--display", default=DEFAULT_DISPLAY)
     ap.add_argument("--binary", default=DEFAULT_BINARY)
+    ap.add_argument(
+        "--readback-binary",
+        default=str(REPO / "target" / "debug" / "examples" / "clipboard_readback"),
+        help="standalone clipboard_readback diagnostic on the target host",
+    )
     ap.add_argument("--smoke", action="store_true", help="capture the open frame only")
     args = ap.parse_args()
     # --ssh is explicit; --local and the default both drive the local host.
@@ -292,6 +339,160 @@ def main() -> int:
                 f"most common={flat_pct:.1f}% (<97%)",
             )
             results.info("frame under test", frame)
+
+        if not args.smoke:
+            # ---- REAL file index + real actions ------------------------------
+            results.check(
+                "clipboard readback binary present",
+                runner.ok(f"test -x {q(args.readback_binary)}"),
+                args.readback_binary,
+            )
+            _, fixture_out, fixture_err = runner.run("mktemp -d /tmp/palette_real_e2e.XXXXXX")
+            fixture = fixture_out.strip()
+            if not fixture:
+                raise RuntimeError(f"no real fixture dir (err={fixture_err!r})")
+            results.check(
+                "real fixture created",
+                runner.ok(
+                    f"mkdir -p {q(fixture + '/gamma-dir')} "
+                    f"&& printf 'alpha' > {q(fixture + '/alpha-readme.txt')} "
+                    f"&& printf 'beta' > {q(fixture + '/beta-notes.md')}"
+                ),
+                fixture,
+            )
+
+            # Stop the demo instance, then relaunch with a real index root.
+            runner.ok(f"kill -TERM {pid} 2>/dev/null || true")
+            pid = None
+            time.sleep(1.0)
+            runner.ok(f"rm -f {REAL_LOG}")
+            _, launch, launch_err = runner.run(
+                f"AME_DEBUG_KEYS=1 AME_PALETTE_ROOT={q(fixture)} "
+                f"nohup {q(args.binary)} >{REAL_LOG} 2>&1 </dev/null & echo __PID__=$!"
+            )
+            match = re.search(r"__PID__=(\d+)", launch)
+            if not match:
+                raise RuntimeError(f"no real pid (out={launch!r} err={launch_err!r})")
+            pid = int(match.group(1))
+            results.check(
+                "relaunched with AME_PALETTE_ROOT",
+                runner.ok(f"kill -0 {pid}"),
+                f"pid={pid}",
+            )
+
+            real_wid = None
+            for _ in range(150):
+                _, wout, _ = runner.run(f"xdotool search --onlyvisible --pid {pid} 2>/dev/null")
+                ids = [token for token in wout.split() if token.isdigit()]
+                if not ids:
+                    _, wout, _ = runner.run(
+                        "xdotool search --onlyvisible --name 'Ame Command' 2>/dev/null"
+                    )
+                    ids = [token for token in wout.split() if token.isdigit()]
+                if ids:
+                    real_wid = ids[0]
+                    break
+                time.sleep(0.3)
+            results.check("real window appeared", real_wid is not None, f"wid={real_wid}")
+            if real_wid is None:
+                raise RuntimeError("no real window")
+
+            real_frames: list[str] = []
+            previous_real: str | None = None
+
+            def real_step(label: str, action: str, filename: str, minimum: int) -> None:
+                nonlocal previous_real
+                runner.ok(f"xdotool windowactivate --sync {real_wid} 2>/dev/null || true")
+                runner.ok(f"xdotool windowfocus {real_wid} 2>/dev/null || true")
+                runner.ok(f"xdotool windowraise {real_wid} 2>/dev/null || true")
+                time.sleep(0.6)
+                before = key_events_in(runner, REAL_LOG)
+                if action:
+                    runner.ok(action)
+                time.sleep(1.6)
+                path = f"/tmp/palette_real_{filename}"
+                grabbed = any(
+                    runner.ok(f"import -silent -window {real_wid} {q(path)}", timeout=40)
+                    for _ in range(3)
+                )
+                if not grabbed:
+                    raise RuntimeError(f"screenshot failed: {path}")
+                real_frames.append(path)
+                if previous_real is not None:
+                    diff = changed_pixels(runner, previous_real, path)
+                    results.check(
+                        f"{label}: repaint", diff >= minimum, f"diff={diff} (>= {minimum})"
+                    )
+                previous_real = path
+                if action:
+                    delivered = key_events_in(runner, REAL_LOG) - before
+                    results.check(
+                        f"{label}: keys reached engine",
+                        delivered > 0,
+                        f"AME_DEBUG_KEYS lines +{delivered}",
+                    )
+
+            real_step("open indexed root", "", "01_root.png", 0)
+            real_step("type readme", "xdotool type --delay 60 'readme'", "02_readme.png", 80)
+            state_lines = log_lines(runner, REAL_LOG, "AME_PALETTE_STATE:")
+            results.check(
+                "state trace emitted after real dispatch",
+                bool(state_lines),
+                state_lines[-1] if state_lines else "no AME_PALETTE_STATE line",
+            )
+            selected_path = last_state_field(runner, REAL_LOG, "last_path")
+            results.check(
+                "state_json.last_path selects the real file",
+                "alpha-readme.txt" in selected_path,
+                f"last_path={selected_path}",
+            )
+
+            real_step("enter on file", "xdotool key Return", "03_open.png", 80)
+            kind = last_state_field(runner, REAL_LOG, "last_kind")
+            results.check("state_json.last_kind == open", kind == "open", f"last_kind={kind}")
+            open_lines = log_lines(runner, REAL_LOG, "AME_PALETTE_OPEN:")
+            results.check(
+                "real open attempted (honest marker)",
+                any("alpha-readme.txt" in line for line in open_lines),
+                open_lines[-1] if open_lines else "no AME_PALETTE_OPEN line",
+            )
+
+            real_step(
+                "copy path (ctrl+alt+c)", "xdotool key ctrl+alt+c", "04_copy.png", 80
+            )
+            _, readback, readback_err = runner.run(f"{q(args.readback_binary)}", timeout=30)
+            expected = f"{fixture}/alpha-readme.txt"
+            results.check(
+                "clipboard_readback prints the real path",
+                readback.strip() == expected,
+                f"expected={expected!r} got={readback.strip()!r} err={readback_err!r}",
+            )
+            copy_kind = last_state_field(runner, REAL_LOG, "last_kind")
+            results.check(
+                "state_json.last_kind == clipboard",
+                copy_kind == "clipboard",
+                f"last_kind={copy_kind}",
+            )
+
+            results.check("real process alive", runner.ok(f"kill -0 {pid}"))
+            _, real_log_text, _ = runner.run(f"cat {REAL_LOG} 2>/dev/null")
+            results.check(
+                "real phase no crash",
+                not any(word in real_log_text.lower() for word in ("panicked", "segfault")),
+                real_log_text[-200:],
+            )
+            if real_frames:
+                real_cmd = "montage " + " ".join(q(f) for f in real_frames)
+                real_cmd += (
+                    f" -tile 2x -geometry +4+4 -background '#202020' {q(REAL_MONTAGE)}"
+                )
+                results.check(
+                    "real montage written",
+                    runner.ok(real_cmd, timeout=60)
+                    and runner.ok(f"test -s {q(REAL_MONTAGE)}"),
+                    REAL_MONTAGE,
+                )
+            results.info("fixture retained for inspection", fixture)
 
         if frames:
             cmd = "montage " + " ".join(shlex.quote(f) for f in frames)

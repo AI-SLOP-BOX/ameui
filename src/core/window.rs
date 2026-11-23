@@ -134,8 +134,9 @@ pub(crate) enum RuntimeEvent {
         tilt: Option<[f32; 2]>,
     },
     /// An OS-global hotkey chord was pressed. Produced by
-    /// `native_hotkey::NativeHotkeyMonitor` on macOS; other targets never
-    /// construct it, but the variant stays available for the shared handler.
+    /// `native_hotkey::NativeHotkeyMonitor` on macOS (AppKit monitor) and
+    /// Linux (X11 `XGrabKey`); other targets never construct it, but the
+    /// variant stays available for the shared handler.
     #[allow(dead_code)]
     GlobalHotkey { chord_id: u32 },
 }
@@ -714,6 +715,13 @@ pub(crate) fn run_on_event_loop<A: App + 'static>(
     let app = app_factory(&state_context);
     let view_state = state_context.view_state_store();
     let mut application = AmeApplication::new(app, state_context, view_state);
+    // REQ-576: Linux/X11 has no `resumed`-time install hook (that path is
+    // macOS-only), so grab Ctrl+Space here on a dedicated X connection. The
+    // monitor lives to the end of this scope; its Drop ungrabs the key.
+    #[cfg(target_os = "linux")]
+    let mut hotkey_monitor = None;
+    #[cfg(target_os = "linux")]
+    native_hotkey::ensure_default_monitor(&mut hotkey_monitor, proxy.clone());
     application.set_event_loop_proxy(proxy);
     event_loop.run_app(&mut application)
 }
@@ -730,7 +738,10 @@ mod event_dispatch;
 mod event_handler;
 mod event_keys;
 mod event_pointer;
-mod native_hotkey;
+/// REQ-576: public pure chord encoding/matcher plus the OS-global monitor.
+/// Exposed so hosts and offscreen pins can exercise the platform-independent
+/// logic without a live display server.
+pub mod native_hotkey;
 #[cfg(target_os = "macos")]
 mod native_stylus;
 mod pointer;
