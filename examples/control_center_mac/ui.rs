@@ -11,7 +11,7 @@ use ame_ui::view::{
 
 use super::theme::{
     ART, ART_GLYPH, BLUE, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, GLYPH_SIZE, HAIRLINE, INNER_W, INK,
-    MEDIA_GLASS, MEDIA_H, MUTED, PILL_GLASS, PILL_W, PANEL_GLASS, PANEL_H, PANEL_LINE, PANEL_PAD,
+    FOCUS_W, MEDIA_GLASS, MEDIA_H, MUTED, PILL_GLASS, PILL_W, PANEL_GLASS, PANEL_H, PANEL_LINE, PANEL_PAD,
     PANEL_W, ROUND_SIZE, ROW_H, TRACK_BG, TRACK_FILL, airdrop_glyph,
     airplay_glyph, bluetooth_glyph, copy_glyph, list_glyph, moon_glyph, music_glyph, pause_glyph,
     play_glyph, skip_back_glyph, skip_forward_glyph, speaker_glyph, sun_glyph,
@@ -230,6 +230,7 @@ fn connectivity_pill(
     title: &str,
     subtitle: [&str; 2],
     source: String,
+    width: u32,
     state: &CcState,
 ) -> View {
     let focused = state.focused() == id;
@@ -247,9 +248,9 @@ fn connectivity_pill(
     actionable(
         id_to_action(id),
         title,
-        tile(vec![content], PILL_W, ROW_H, PILL_GLASS, focused),
+        tile(vec![content], width, ROW_H, PILL_GLASS, focused),
     )
-    .frame(Some(PILL_W), Some(ROW_H))
+    .frame(Some(width), Some(ROW_H))
 }
 
 fn id_to_action(id: &str) -> &'static str {
@@ -517,7 +518,7 @@ pub fn view(state: &CcState) -> View {
         StackAxis::Horizontal,
         GAP,
         vec![
-            connectivity_pill("wifi", "Wi-Fi", ["ctc-", "a-717946"], wifi_glyph(), state)
+            connectivity_pill("wifi", "Wi-Fi", ["ctc-", "a-717946"], wifi_glyph(), PILL_W, state)
                 .offset(0, ((MEDIA_H - ROW_H) / 2) as i32),
             media_tile(state),
         ],
@@ -537,7 +538,7 @@ pub fn view(state: &CcState) -> View {
         StackAxis::Horizontal,
         GAP,
         vec![
-            connectivity_pill("bluetooth", "Bluetooth", ["オン", ""], bluetooth_glyph(), state),
+            connectivity_pill("bluetooth", "Bluetooth", ["オン", ""], bluetooth_glyph(), PILL_W, state),
             round_pair,
         ],
     )
@@ -547,8 +548,10 @@ pub fn view(state: &CcState) -> View {
         StackAxis::Horizontal,
         GAP,
         vec![
-            connectivity_pill("airdrop", "AirDrop", ["すべての人", ""], airdrop_glyph(), state),
-            connectivity_pill("focus", "おやすみ モード", ["オン", ""], moon_glyph(), state).grow(1),
+            connectivity_pill("airdrop", "AirDrop", ["すべての人", ""], airdrop_glyph(), PILL_W, state),
+            // FOCUS_W (237px) is the reference width for the right pill; using
+            // PILL_W + grow(1) here left a dark halo from the size mismatch.
+            connectivity_pill("focus", "おやすみ モード", ["オン", ""], moon_glyph(), FOCUS_W, state),
         ],
     )
     .frame(Some(INNER_W), Some(ROW_H));

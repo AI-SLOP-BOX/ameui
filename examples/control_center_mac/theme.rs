@@ -29,7 +29,16 @@ pub const PANEL_Y: u32 = 20;
 pub const PANEL_W: u32 = 620;
 pub const PANEL_H: u32 = 1000;
 pub const PANEL_PAD: u32 = 15;
-pub const INNER_W: u32 = 590;
+// Reference inner content spans x=15..556 = 541px: 273px left pill + 31px gap
+// + 237px right column. INNER_W=590 (an earlier over-widening) pushed the
+// right column to x=605, 47px past the reference — the "widths don't line up"
+// the user flagged. 541 makes every row's right edge land on 556.
+pub const INNER_W: u32 = 541;
+// The focus pill in row C is narrower than the left pills in the reference:
+// x=319..556 = 237px, i.e. INNER_W - PILL_W - GAP. Using `.grow(1)` there made
+// the outer ButtonView fill 237px while its inner tile stayed 273px, leaving a
+// dark halo from the mismatched surfaces.
+pub const FOCUS_W: u32 = INNER_W - PILL_W - GAP;
 pub const PILL_X: u32 = PANEL_X + PANEL_PAD; // 15
 pub const ROW_H: u32 = 130;
 pub const MEDIA_H: u32 = 240; // ~2x pill height
