@@ -25,9 +25,11 @@ pub const CANVAS_H: u32 = 1082;
 // 243px — visibly narrower than the reference, which the user flagged as
 // "widths don't line up". These constants make every row share the same edges.
 pub const PANEL_X: u32 = 0;
-pub const PANEL_Y: u32 = 20;
+pub const PANEL_Y: u32 = 11;
 pub const PANEL_W: u32 = 620;
-pub const PANEL_H: u32 = 1000;
+// Reference panel fills the canvas vertically (y~0..1082). The old 1000px
+// panel centred with a 41px offset pushed every row ~31px below the reference.
+pub const PANEL_H: u32 = CANVAS_H;
 pub const PANEL_PAD: u32 = 15;
 // Reference inner content spans x=15..556 = 541px: 273px left pill + 31px gap
 // + 237px right column. INNER_W=590 (an earlier over-widening) pushed the
@@ -41,8 +43,13 @@ pub const INNER_W: u32 = 541;
 pub const FOCUS_W: u32 = INNER_W - PILL_W - GAP;
 pub const PILL_X: u32 = PANEL_X + PANEL_PAD; // 15
 pub const ROW_H: u32 = 130;
-pub const MEDIA_H: u32 = 240; // ~2x pill height
-pub const GAP: u32 = 31;
+// Reference: Wi-Fi and Bluetooth pills stack in the LEFT column (centres
+// 152px apart), while the media tile occupies the RIGHT column spanning both
+// pill rows (y~22..297 = 275px). So the first block's height is two pill rows
+// plus one gap; the two pills live inside a left-hand VStack, not two global
+// rows. GAP=22 gives the reference 152px centre pitch.
+pub const GAP: u32 = 22;
+pub const MEDIA_H: u32 = ROW_H * 2 + GAP;
 pub const PILL_W: u32 = 273;
 pub const CHIP_SIZE: u32 = 66;
 pub const GLYPH_SIZE: u32 = 30;

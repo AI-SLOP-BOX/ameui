@@ -516,16 +516,22 @@ fn display_row(state: &CcState) -> View {
 // ---------------------------------------------------------------------------
 /// Builds the exact six-row layout. Pure: no side effects, no state handles.
 pub fn view(state: &CcState) -> View {
+    // Reference layout: Wi-Fi and Bluetooth pills STACK in the left column
+    // (centres 152px apart), while the media tile occupies the right column
+    // for both rows. Previously Bluetooth was a separate global row, leaving
+    // a 304px gap and pushing every later row far below the reference.
+    let left_stack = stack(
+        StackAxis::Vertical,
+        GAP,
+        vec![
+            connectivity_pill("wifi", "Wi-Fi", ["ctc-", "a-717946"], wifi_glyph(), PILL_W, state),
+            connectivity_pill("bluetooth", "Bluetooth", ["オン", ""], bluetooth_glyph(), PILL_W, state),
+        ],
+    );
     let row_a = stack(
         StackAxis::Horizontal,
         GAP,
-        vec![
-            // Reference: the Wi-Fi pill is TOP-aligned with the media tile
-            // (chip centre y~83), not vertically centred in the taller tile.
-            // The old `(MEDIA_H - ROW_H)/2` offset pushed it ~55px too low.
-            connectivity_pill("wifi", "Wi-Fi", ["ctc-", "a-717946"], wifi_glyph(), PILL_W, state),
-            media_tile(state),
-        ],
+        vec![left_stack, media_tile(state)],
     )
     .frame(Some(INNER_W), Some(MEDIA_H));
 
@@ -538,23 +544,33 @@ pub fn view(state: &CcState) -> View {
         ],
     )])
     .grow(1);
+    // Reference row 2: AirDrop pill on the left, the two round list/copy
+    // buttons on the right.
     let row_b = stack(
         StackAxis::Horizontal,
         GAP,
         vec![
-            connectivity_pill("bluetooth", "Bluetooth", ["オン", ""], bluetooth_glyph(), PILL_W, state),
+            connectivity_pill("airdrop", "AirDrop", ["すべての人", ""], airdrop_glyph(), PILL_W, state),
             round_pair,
         ],
     )
     .frame(Some(INNER_W), Some(ROW_H));
 
+    // Reference row 3: two round buttons (dark-mode toggle + card) on the
+    // left, the focus pill on the right.
     let row_c = stack(
         StackAxis::Horizontal,
         GAP,
         vec![
-            connectivity_pill("airdrop", "AirDrop", ["すべての人", ""], airdrop_glyph(), PILL_W, state),
-            // FOCUS_W (237px) is the reference width for the right pill; using
-            // PILL_W + grow(1) here left a dark halo from the size mismatch.
+            Center(vec![stack(
+                StackAxis::Horizontal,
+                GAP,
+                vec![
+                    round_button("dark", "Dark mode", sun_glyph(26), ROUND_SIZE, state),
+                    round_button("card", "Card", list_glyph(INK, 30), ROUND_SIZE, state),
+                ],
+            )])
+            .grow(1),
             connectivity_pill("focus", "おやすみ モード", ["オン", ""], moon_glyph(), FOCUS_W, state),
         ],
     )
