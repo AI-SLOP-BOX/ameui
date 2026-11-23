@@ -336,3 +336,5 @@ mod req_translucent_card;
 mod req_filer_actions;
 #[path = "measurement/req_global_hotkey.rs"]
 mod req_global_hotkey;
+#[path = "measurement/req_control_center_mac.rs"]
+mod req_control_center_mac;

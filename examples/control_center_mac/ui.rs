@@ -1,0 +1,592 @@
+//! Pure view builders for the macOS Control Center recreation.
+//!
+//! `view(&CcState)` is deterministic: same state -> same tree -> same pixels.
+//! The offscreen pixel pins include this file directly, so nothing here may
+//! read a clock, the filesystem, or a live `App`.
+
+use ame_ui::view::{
+    ButtonView, Center, Caption, CrossAlignment, Spacer, StackAxis, Text, TextWeight,
+    View,
+};
+
+use super::theme::{
+    ART, ART_GLYPH, BLUE, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, HAIRLINE, INNER_W, INK,
+    MEDIA_GLASS, MEDIA_H, MUTED, PILL_GLASS, PILL_W, PANEL_GLASS, PANEL_H, PANEL_LINE, PANEL_PAD,
+    PANEL_W, ROUND_SIZE, ROW_H, TRACK_BG, TRACK_FILL, airdrop_glyph,
+    airplay_glyph, bluetooth_glyph, copy_glyph, list_glyph, moon_glyph, music_glyph, pause_glyph,
+    play_glyph, skip_back_glyph, skip_forward_glyph, speaker_glyph, sun_glyph,
+    wifi_glyph,
+};
+
+// Fixed track widths keep the slider fill pixel-exact and easy to pin.
+const TRACK_H: u32 = 24;
+const DISPLAY_TRACK_W: u32 = 436;
+const SOUND_TRACK_W: u32 = 380;
+const SLIDER_GAP: u32 = 12;
+
+/// Keyboard focus order, matching the visual top-to-bottom, left-to-right flow.
+pub const FOCUS_ORDER: [&str; 11] = [
+    "wifi",
+    "media",
+    "bluetooth",
+    "list",
+    "copy",
+    "airdrop",
+    "focus",
+    "brightness",
+    "volume",
+    "output",
+    "music",
+];
+
+/// All state that can change a rendered pixel. Kept here (not in `main.rs`) so
+/// the measurement pins can build two states through the exact same function
+/// the application uses.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CcState {
+    pub wifi: bool,
+    pub bluetooth: bool,
+    pub airdrop: bool,
+    pub focus: bool,
+    pub playing: bool,
+    pub brightness: f32,
+    pub volume: f32,
+    pub focus_index: usize,
+}
+
+impl Default for CcState {
+    fn default() -> Self {
+        Self {
+            wifi: true,
+            bluetooth: true,
+            airdrop: true,
+            focus: true,
+            playing: false,
+            brightness: 0.60,
+            volume: 0.25,
+            focus_index: 0,
+        }
+    }
+}
+
+// The host uses every method; pixel pins only build views from a fixture.
+#[allow(dead_code)]
+impl CcState {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Control currently owning keyboard focus, e.g. `"brightness"`.
+    pub fn focused(&self) -> &'static str {
+        FOCUS_ORDER[self.focus_index.min(FOCUS_ORDER.len() - 1)]
+    }
+
+    pub fn move_focus(&mut self, delta: isize) {
+        let len = FOCUS_ORDER.len() as isize;
+        self.focus_index = ((self.focus_index as isize + delta).rem_euclid(len)) as usize;
+    }
+
+    pub fn focus_id(&mut self, id: &str) {
+        if let Some(index) = FOCUS_ORDER.iter().position(|candidate| *candidate == id) {
+            self.focus_index = index;
+        }
+    }
+
+    /// Real state transition for a named control. Returns the action label so
+    /// the host can mirror it to stderr under `AME_DEBUG_KEYS`.
+    pub fn toggle(&mut self, id: &str) -> Option<String> {
+        self.focus_id(id);
+        match id {
+            "wifi" => {
+                self.wifi = !self.wifi;
+                Some(format!("wifi={}", self.wifi))
+            }
+            "bluetooth" => {
+                self.bluetooth = !self.bluetooth;
+                Some(format!("bluetooth={}", self.bluetooth))
+            }
+            "airdrop" => {
+                self.airdrop = !self.airdrop;
+                Some(format!("airdrop={}", self.airdrop))
+            }
+            "focus" => {
+                self.focus = !self.focus;
+                Some(format!("focus={}", self.focus))
+            }
+            "media" | "music" => {
+                self.playing = !self.playing;
+                Some(format!("playing={}", self.playing))
+            }
+            "brightness" => {
+                self.nudge("brightness", 0.10);
+                Some(format!("brightness={:.2}", self.brightness))
+            }
+            "volume" => {
+                self.nudge("volume", 0.10);
+                Some(format!("volume={:.2}", self.volume))
+            }
+            "list" | "copy" | "output" => Some(format!("{id} pressed")),
+            _ => None,
+        }
+    }
+
+    pub fn nudge(&mut self, id: &str, delta: f32) {
+        if id == "brightness" {
+            self.focus_id(id);
+            self.brightness = (self.brightness + delta).clamp(0.0, 1.0);
+        } else if id == "volume" {
+            self.focus_id(id);
+            self.volume = (self.volume + delta).clamp(0.0, 1.0);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Small view helpers.
+// ---------------------------------------------------------------------------
+/// A surface with exact inset/spacing control (CardStyled is the engine's
+/// painter for a rounded, hairline-bordered rectangle).
+fn surface(
+    children: Vec<View>,
+    background: Option<&str>,
+    border: Option<&str>,
+    radius: f32,
+    padding: u32,
+    spacing: u32,
+) -> View {
+    let has_border = border.is_some();
+    View::CardStyled {
+        children,
+        padding: Some(padding),
+        spacing: Some(spacing),
+        hover_color: None,
+        hover_border_color: None,
+        hover_duration_ms: None,
+        hover_easing: None,
+        hover_elevation: Some(0.0),
+        hover_strength: Some(0.0),
+        hover_scale: None,
+        background_color: background.map(str::to_owned),
+        border_color: border.map(str::to_owned),
+        radius: Some(radius),
+        border: Some(has_border),
+        corner_smoothing: None,
+        shadows: None,
+    }
+}
+
+fn stack(axis: StackAxis, spacing: u32, children: Vec<View>) -> View {
+    View::Stack { axis, spacing, children }
+}
+
+fn bold(text: &str, size: u32) -> View {
+    Text(text.to_owned()).font_size(size).weight(TextWeight::Bold)
+}
+
+fn caption(text: &str, size: u32) -> View {
+    Caption(text.to_owned()).font_size(size)
+}
+
+/// A pure white, perfectly circular 56px chip containing a centred 26px bold
+/// glyph. `Center` guarantees the optical centring the reference demands.
+fn chip(source: String) -> View {
+    surface(
+        vec![Center(vec![View::Svg {
+            source,
+            width: 26,
+            height: 26,
+            fit: ame_ui::view::ImageFit::Contain,
+            primary: None,
+            secondary: None,
+        }])],
+        Some(CHIP),
+        None,
+        (CHIP_SIZE / 2) as f32,
+        0,
+        0,
+    )
+    .frame(Some(CHIP_SIZE), Some(CHIP_SIZE))
+}
+
+/// Tappable tile with the bright ~1px hairline. Focus replaces the outline
+/// with pure white so real keyboard navigation is visible in a PNG.
+fn tile(children: Vec<View>, width: u32, height: u32, fill: &str, focused: bool) -> View {
+    let border = if focused { "#ffffff" } else { HAIRLINE };
+    surface(children, Some(fill), Some(border), (height / 2) as f32, 12, 0)
+        .frame(Some(width), Some(height))
+}
+
+fn actionable(id: &'static str, label: &str, content: View) -> View {
+    ButtonView::new(label.to_owned())
+        .ghost()
+        .action_id(id)
+        .content(content)
+        .into()
+}
+
+/// Standard wide pill: white chip at left, title + optional two-line subtitle.
+fn connectivity_pill(
+    id: &'static str,
+    title: &str,
+    subtitle: [&str; 2],
+    source: String,
+    state: &CcState,
+) -> View {
+    let focused = state.focused() == id;
+    let mut lines = vec![bold(title, 15), caption(subtitle[0], 11)];
+    if !subtitle[1].is_empty() {
+        lines.push(caption(subtitle[1], 11));
+    }
+    let content = stack(
+        StackAxis::Horizontal,
+        0,
+        vec![
+            chip(source),
+            // Explicit width: `grow(1)` collapses to zero inside the
+            // shrink-to-fit content of a ButtonView, which silently drops the
+            // labels. A fixed column keeps every title/subtitle painted.
+            stack(StackAxis::Vertical, 3, lines).frame(Some(PILL_W - CHIP_SIZE - 24), None),
+        ],
+    );
+    actionable(
+        id_to_action(id),
+        title,
+        tile(vec![content], PILL_W, ROW_H, PILL_GLASS, focused),
+    )
+    .frame(Some(PILL_W), Some(ROW_H))
+}
+
+fn id_to_action(id: &str) -> &'static str {
+    match id {
+        "wifi" => "cc.toggle.wifi",
+        "bluetooth" => "cc.toggle.bluetooth",
+        "airdrop" => "cc.toggle.airdrop",
+        "focus" => "cc.toggle.focus",
+        "media" => "cc.media.play",
+        "music" => "cc.music.play",
+        "list" => "cc.list",
+        "copy" => "cc.copy",
+        "output" => "cc.output",
+        "brightness" => "cc.brightness",
+        "volume" => "cc.volume",
+        _ => "cc.none",
+    }
+}
+
+/// Round icon-only button (list / copy / AirPlay / music).
+fn round_button(id: &'static str, label: &str, source: String, size: u32, state: &CcState) -> View {
+    let focused = state.focused() == id;
+    let content = Center(vec![View::Svg {
+        source,
+        width: 30,
+        height: 30,
+        fit: ame_ui::view::ImageFit::Contain,
+        primary: None,
+        secondary: None,
+    }]);
+    actionable(
+        id_to_action(id),
+        label,
+        surface(vec![content], Some(PILL_GLASS), Some(if focused { "#ffffff" } else { HAIRLINE }), (size / 2) as f32, 0, 0)
+            .frame(Some(size), Some(size)),
+    )
+    .frame(Some(size), Some(size))
+}
+
+/// The bottom round button: a white 56px circular chip with a bold blue note.
+fn music_round_button(state: &CcState) -> View {
+    let id = "music";
+    let focused = state.focused() == id;
+    actionable(
+        "cc.music.play",
+        "Music",
+        surface(
+            vec![Center(vec![chip(music_glyph(BLUE, 26))])],
+            Some(PILL_GLASS),
+            Some(if focused { "#ffffff" } else { HAIRLINE }),
+            (ROUND_SIZE / 2) as f32,
+            0,
+            0,
+        )
+        .frame(Some(ROUND_SIZE), Some(ROUND_SIZE)),
+    )
+    .frame(Some(ROUND_SIZE), Some(ROUND_SIZE))
+}
+
+/// The large rounded media square: artwork, status label and transport row.
+fn media_tile(state: &CcState) -> View {
+    let focused = state.focused() == "media";
+    let art = surface(
+        vec![Center(vec![View::Svg {
+            source: music_glyph(ART_GLYPH, 44),
+            width: 44,
+            height: 44,
+            fit: ame_ui::view::ImageFit::Contain,
+            primary: None,
+            secondary: None,
+        }])],
+        Some(ART),
+        None,
+        12.0,
+        0,
+        0,
+    )
+    .frame(Some(100), Some(100));
+
+    let transport = stack(
+        StackAxis::Horizontal,
+        18,
+        vec![
+            transport_button("cc.media.prev", "Previous", skip_back_glyph(MUTED, 30)),
+            transport_button(
+                "cc.media.play",
+                "Play or pause",
+                if state.playing { pause_glyph(MUTED, 32) } else { play_glyph(MUTED, 32) },
+            ),
+            transport_button("cc.media.next", "Next", skip_forward_glyph(MUTED, 30)),
+        ],
+    );
+
+    let content = stack(
+        StackAxis::Vertical,
+        6,
+        vec![art, caption("再生停止中", 13), transport],
+    )
+    .align(CrossAlignment::Center);
+
+    surface(
+        vec![content],
+        Some(MEDIA_GLASS),
+        Some(if focused { "#ffffff" } else { HAIRLINE }),
+        24.0,
+        14,
+        0,
+    )
+    .frame(None, Some(MEDIA_H))
+    .grow(1)
+}
+
+fn transport_button(id: &'static str, label: &str, source: String) -> View {
+    actionable(
+        id,
+        label,
+        Center(vec![View::Svg {
+            source,
+            width: 32,
+            height: 32,
+            fit: ame_ui::view::ImageFit::Contain,
+            primary: None,
+            secondary: None,
+        }]),
+    )
+    .frame(Some(44), Some(44))
+}
+
+/// Painted wallpaper approximation: a dark base plus broad tinted blobs. The
+/// native two-pass `backdrop_blur` actually diffuses these behind the panel.
+fn backdrop_layer() -> View {
+    let base = surface(vec![], Some("#161616"), None, 28.0, 0, 0)
+        .frame(Some(CANVAS_W), Some(CANVAS_H));
+    let blue = surface(vec![], Some("#2F6EED33"), None, 190.0, 0, 0)
+        .frame(Some(460), Some(400))
+        .offset(-150, -240);
+    let purple = surface(vec![], Some("#5E5CE62e"), None, 200.0, 0, 0)
+        .frame(Some(420), Some(420))
+        .offset(240, 430);
+    let steel = surface(vec![], Some("#3a4d6b28"), None, 180.0, 0, 0)
+        .frame(Some(500), Some(380))
+        .offset(-220, 560);
+    View::ZStack(vec![base, blue, purple, steel]).frame(Some(CANVAS_W), Some(CANVAS_H))
+}
+
+/// Two-layer slider: an unfilled grey track with a white filled portion whose
+/// pixel width is a direct function of state. The whole row is one action.
+fn slider_track(value: f32, width: u32) -> View {
+    let ratio = value.clamp(0.0, 1.0);
+    let filled = ((width as f32 * ratio).round() as u32).min(width).max(10);
+    let background = View::surface_styled(vec![], Some(TRACK_BG.to_owned()), None, Some((TRACK_H / 2) as f32), Some(false))
+        .frame(Some(width), Some(TRACK_H));
+    let foreground = stack(
+        StackAxis::Horizontal,
+        0,
+        vec![
+            View::surface_styled(vec![], Some(TRACK_FILL.to_owned()), None, Some((TRACK_H / 2) as f32), Some(false))
+                .frame(Some(filled), Some(TRACK_H)),
+            Spacer(),
+        ],
+    )
+    .frame(Some(width), Some(TRACK_H));
+    View::ZStack(vec![background, foreground]).frame(Some(width), Some(TRACK_H))
+}
+
+fn slider_row(
+    id: &'static str,
+    title: &str,
+    value: f32,
+    track_width: u32,
+    state: &CcState,
+    output: Option<View>,
+) -> View {
+    let focused = state.focused() == id;
+    let mut right: Vec<View> = vec![
+        View::Svg {
+            source: speaker_glyph(36),
+            width: 36,
+            height: 36,
+            fit: ame_ui::view::ImageFit::Contain,
+            primary: None,
+            secondary: None,
+        },
+    ];
+    if let Some(button) = output {
+        right.push(button);
+    }
+    let slider = stack(
+        StackAxis::Horizontal,
+        SLIDER_GAP,
+        [
+            vec![View::Svg {
+                source: speaker_glyph(20),
+                width: 20,
+                height: 20,
+                fit: ame_ui::view::ImageFit::Contain,
+                primary: None,
+                secondary: None,
+            }],
+            vec![slider_track(value, track_width).frame(Some(track_width), Some(TRACK_H))],
+            right,
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+    );
+    let content = stack(
+        StackAxis::Vertical,
+        10,
+        vec![
+            stack(StackAxis::Horizontal, 0, vec![bold(title, 15), Spacer()]),
+            slider,
+        ],
+    );
+    actionable(id_to_action(id), title, tile(vec![content], INNER_W, ROW_H, PILL_GLASS, focused))
+        .frame(Some(INNER_W), Some(ROW_H))
+}
+
+/// Display row uses suns instead of speakers on the track ends.
+fn display_row(state: &CcState) -> View {
+    let id = "brightness";
+    let focused = state.focused() == id;
+    let slider = stack(
+        StackAxis::Horizontal,
+        SLIDER_GAP,
+        vec![
+            View::Svg {
+                source: sun_glyph(20),
+                width: 20,
+                height: 20,
+                fit: ame_ui::view::ImageFit::Contain,
+                primary: None,
+                secondary: None,
+            },
+            slider_track(state.brightness, DISPLAY_TRACK_W)
+                .frame(Some(DISPLAY_TRACK_W), Some(TRACK_H)),
+            View::Svg {
+                source: sun_glyph(36),
+                width: 36,
+                height: 36,
+                fit: ame_ui::view::ImageFit::Contain,
+                primary: None,
+                secondary: None,
+            },
+        ],
+    );
+    let content = stack(
+        StackAxis::Vertical,
+        10,
+        vec![
+            stack(StackAxis::Horizontal, 0, vec![bold("ディスプレイ", 15), Spacer()]),
+            slider,
+        ],
+    );
+    actionable("cc.brightness", "ディスプレイ", tile(vec![content], INNER_W, ROW_H, PILL_GLASS, focused))
+        .frame(Some(INNER_W), Some(ROW_H))
+}
+
+// ---------------------------------------------------------------------------
+// Whole Control Center.
+// ---------------------------------------------------------------------------
+/// Builds the exact six-row layout. Pure: no side effects, no state handles.
+pub fn view(state: &CcState) -> View {
+    let row_a = stack(
+        StackAxis::Horizontal,
+        GAP,
+        vec![
+            connectivity_pill("wifi", "Wi-Fi", ["ctc-", "a-717946"], wifi_glyph(), state)
+                .offset(0, ((MEDIA_H - ROW_H) / 2) as i32),
+            media_tile(state),
+        ],
+    )
+    .frame(Some(INNER_W), Some(MEDIA_H));
+
+    let round_pair = Center(vec![stack(
+        StackAxis::Horizontal,
+        GAP,
+        vec![
+            round_button("list", "List", list_glyph(INK, 30), ROUND_SIZE, state),
+            round_button("copy", "Copy", copy_glyph(INK, 30), ROUND_SIZE, state),
+        ],
+    )])
+    .grow(1);
+    let row_b = stack(
+        StackAxis::Horizontal,
+        GAP,
+        vec![
+            connectivity_pill("bluetooth", "Bluetooth", ["オン", ""], bluetooth_glyph(), state),
+            round_pair,
+        ],
+    )
+    .frame(Some(INNER_W), Some(ROW_H));
+
+    let row_c = stack(
+        StackAxis::Horizontal,
+        GAP,
+        vec![
+            connectivity_pill("airdrop", "AirDrop", ["すべての人", ""], airdrop_glyph(), state),
+            connectivity_pill("focus", "おやすみ モード", ["オン", ""], moon_glyph(), state).grow(1),
+        ],
+    )
+    .frame(Some(INNER_W), Some(ROW_H));
+
+    let output = round_button("output", "AirPlay", airplay_glyph(INK, 26), 44, state);
+    let row_d = display_row(state);
+    let row_e = slider_row("volume", "サウンド", state.volume, SOUND_TRACK_W, state, Some(output));
+    let row_f = Center(vec![music_round_button(state)]).frame(Some(INNER_W), Some(ROW_H));
+
+    let content = stack(StackAxis::Vertical, GAP, vec![row_a, row_b, row_c, row_d, row_e, row_f]);
+    // IMPORTANT: the glass background is a sibling of the content, not its
+    // parent. A CardStyled parent applies REQ-440 concentric child radii
+    // (parent radius minus padding), which would flatten every nested 56px
+    // white chip into a square. A ZStack keeps each surface's own radius.
+    let panel_background = View::surface_styled(
+        vec![],
+        Some(PANEL_GLASS.to_owned()),
+        Some(PANEL_LINE.to_owned()),
+        Some(28.0),
+        Some(true),
+    )
+    .frame(Some(PANEL_W), Some(PANEL_H));
+    let padded_content = content.padding_insets(ame_ui::view::EdgeInsets {
+        left: PANEL_PAD,
+        right: PANEL_PAD,
+        top: PANEL_PAD,
+        bottom: PANEL_PAD,
+    });
+    let panel = View::ZStack(vec![panel_background, padded_content])
+        .frame(Some(PANEL_W), Some(PANEL_H))
+        // ZStack top-aligns absolutely-filled children; centre the 1000px glass
+        // panel within the 1082px reference canvas so the bottom rows (sound
+        // slider + music button) are no longer clipped.
+        .offset(0, ((CANVAS_H - PANEL_H) / 2) as i32);
+    View::ZStack(vec![backdrop_layer(), View::backdrop_blur(28, panel)])
+        .frame(Some(CANVAS_W), Some(CANVAS_H))
+}

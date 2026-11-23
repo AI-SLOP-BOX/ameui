@@ -4,6 +4,11 @@
 //! screenshot (see the task brief): #161616 canvas, #303030 pill interiors,
 //! #434343 media tile, pure-white chips, #2F6EED blue glyphs, #5E5CE6 moon,
 //! #EAEAEA hairlines and a white slider fill. No orange appears anywhere.
+//!
+//! Some tokens are consumed by the offscreen measurement pins rather than by
+//! the runtime view, so the whole token module is intentionally `dead_code`
+//! clean from the example crate's point of view.
+#![allow(dead_code)]
 
 use ame_ui::Theme;
 use vello::peniko::Color;
@@ -14,15 +19,15 @@ use vello::peniko::Color;
 pub const CANVAS_W: u32 = 620;
 pub const CANVAS_H: u32 = 1082;
 pub const PANEL_X: u32 = 10;
-pub const PANEL_Y: u32 = 111;
+pub const PANEL_Y: u32 = 20;
 pub const PANEL_W: u32 = 600;
-pub const PANEL_H: u32 = 860;
+pub const PANEL_H: u32 = 1000;
 pub const PANEL_PAD: u32 = 20;
-pub const INNER_W: u32 = 580;
+pub const INNER_W: u32 = 540;
 pub const PILL_X: u32 = PANEL_X + PANEL_PAD; // 30
-pub const ROW_H: u32 = 110;
-pub const MEDIA_H: u32 = 220; // ~2x pill height
-pub const GAP: u32 = 10;
+pub const ROW_H: u32 = 130;
+pub const MEDIA_H: u32 = 240; // ~2x pill height
+pub const GAP: u32 = 12;
 pub const PILL_W: u32 = 285;
 pub const CHIP_SIZE: u32 = 56;
 pub const GLYPH_SIZE: u32 = 26;

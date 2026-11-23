@@ -108,6 +108,22 @@ accent), optical negative tracking, and the 153-glyph built-in icon set. Run
 them on a desktop to inspect the native interface; on the Linux CI host they
 are verified with `DISPLAY=:99`, `xdotool`, and ImageMagick frame diffs.
 
+Ame Command additionally ranks **real files** beside commands (Root Search),
+**remembers recently used files** so a 1–2 letter query finds them fast, offers
+an **inline calculator/conversion** (`24*7` → 168, `100 usd to jpy`), writes the
+**OS clipboard** on Copy Path, and is summoned from any app with **Ctrl+Space**
+(X11) / Option+Space (macOS). Its E2E (`tools/palette_e2e.py`) proves each of
+those with real key delivery, repaint diffs, and a cross-process clipboard
+readback — never synthetic injection or app-side hooks.
+
+The pixel-faithful macOS Control Center recreation is
+`cargo run --example control_center_mac` — white circular icon chips with bold
+blue/purple glyphs, bright hairline-outlined pills, real two-pass frosted glass,
+and live sliders/toggles. `tools/control_center_mac_e2e.py` verifies its real
+pixels (white chips, blue pigment, hairlines, no orange, repaint on toggle),
+and `tools/standard_visual_e2e.py` guards the pure-default `Theme::default()`
+look against orange regressions.
+
 Run the general-purpose settings/search consumer separately with
 `cargo run --example control_center`. It includes real section filtering,
 controlled setting toggles, a light/dark appearance switch, and a scrollable

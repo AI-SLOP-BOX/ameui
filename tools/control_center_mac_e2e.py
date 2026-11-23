@@ -33,7 +33,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 DEFAULT_BINARY = str(REPO / "target" / "debug" / "examples" / "control_center_mac")
 DEFAULT_HOST = "aislopbox@192.168.0.21"
-DISPLAY = ":99"
+DEFAULT_DISPLAY = ":103"  # 1400x1200 Xvfb so the 620x1082 reference window fits
 LOG = "/tmp/control_center_mac_e2e.log"
 OPEN_FRAME = "/tmp/control_center_mac_open.png"
 TOGGLE_FRAME = "/tmp/control_center_mac_toggle.png"
@@ -42,11 +42,12 @@ HIST_LINE = re.compile(r"^\s*(\d+):\s*\(\s*(\d+),\s*(\d+),\s*(\d+)(?:\s*,\s*(\d+
 
 
 class Runner:
-    def __init__(self, host: str | None) -> None:
+    def __init__(self, host: str | None, display: str) -> None:
         self.host = host
+        self.display = display
 
     def _argv(self, script: str) -> list[str]:
-        script = f"export DISPLAY={shlex.quote(DISPLAY)}; {script}"
+        script = f"export DISPLAY={shlex.quote(self.display)}; {script}"
         if self.host:
             return [
                 "ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=12",
@@ -104,8 +105,9 @@ def main() -> int:
     ap.add_argument("--ssh", action="store_true")
     ap.add_argument("--host", default=DEFAULT_HOST)
     ap.add_argument("--binary", default=DEFAULT_BINARY)
+    ap.add_argument("--display", default=DEFAULT_DISPLAY)
     args = ap.parse_args()
-    runner = Runner(args.host if args.ssh else None)
+    runner = Runner(args.host if args.ssh else None, args.display)
     results = Results()
 
     for tool in ("xdotool", "import", "convert", "compare"):
