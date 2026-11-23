@@ -1,7 +1,11 @@
 //! Semantic color palettes shared by the built-in renderer.
 //!
-//! The standard dark palette ([`Theme::dark`]) is derived from the **Linear
-//! design system**, not from any of our own projects. Attribution:
+//! Both built-in palettes are derived from the **Linear design system**, not
+//! from any of our own projects. [`Theme::dark`] uses Linear's near-black token
+//! ladder; [`Theme::light`] uses Linear's *inverse* tokens — a near-white
+//! canvas, surfaces one step down in brightness, light hairlines — and the
+//! **same** lavender-blue accent `#5e6ad2`, since Linear keeps one brand hue
+//! across modes. Attribution:
 //!
 //! - Linear's redesign write-ups, "How we redesigned the Linear UI (part II)"
 //!   (2024-03-28, <https://linear.app/blog/how-we-redesigned-the-linear-ui>)
@@ -15,8 +19,14 @@
 //!   `#18191a` / `#191a1b`, Hairline `#23252a`, Hairline Strong `#34343a`,
 //!   Tertiary `#3e3e44`, Ink `#f7f8f8`, muted `#8a8f98`, and the restrained
 //!   lavender-blue accent `#5e6ad2`.
+//! - Linear's published light / inverse tokens (`DESIGN.md` and the product
+//!   light theme): inverse-canvas `#ffffff`, inverse-surface-1 `#f5f6f6`,
+//!   surface 2 `#f6f7f7` / `#e6e8eb`, light hairline `#e2e4e9`, focus/input
+//!   border `#c9cdd6`, ink `#111318`, ink-tertiary `#62666d`, muted `#8a8f98`,
+//!   and the one shared accent `#5e6ad2` (white text on it is 4.70:1 AA).
 //!
-//! No pure `#000`/`#fff` literals, no brand orange, no loud macOS blue.
+//! The dark ladder avoids pure `#000`; the light inverse-canvas is intentionally
+//! near-white `#ffffff`. Neither mode uses a brand orange or a loud macOS blue.
 
 use vello::peniko::Color;
 
@@ -100,43 +110,50 @@ impl Theme {
     }
 
     /// Calm, light palette for productivity apps and the Ame starter app.
+    ///
+    /// Linear's inverse tokens: a near-white canvas with surfaces one step
+    /// down in brightness, light hairlines, and the **same** lavender-blue
+    /// accent as [`Theme::dark`] (Linear keeps one brand hue across modes).
+    /// Typography and padding are intentionally unchanged from the previous
+    /// light palette — only colour and radii are re-tokenized.
     pub const fn light() -> Self {
         Self {
             density: UiDensity::Standard,
+            // Same 12/6/6 radius ladder as dark for cross-mode consistency.
             panel_radius: 12.0,
             panel_padding_x: 24.0,
             panel_padding_y: 18.0,
-            control_radius: 8.0,
-            input_radius: 8.0,
+            control_radius: 6.0,
+            input_radius: 6.0,
+            // Existing typography: deliberately untouched.
             body_font_size: 16.0,
             title_font_size: 28.0,
             caption_font_size: 13.0,
-            // REQ-528: neutral grays + system blue replace the old warm
-            // orange/teal defaults so general-purpose apps stay quiet.
-            background: Color::from_rgb8(246, 246, 248),
-            surface: Color::from_rgb8(255, 255, 255),
-            surface_border: Color::from_rgb8(225, 226, 230),
-            text: Color::from_rgb8(28, 30, 36),
-            secondary_text: Color::from_rgb8(92, 96, 104),
-            placeholder_text: Color::from_rgb8(132, 136, 144),
-            accent: Color::from_rgb8(0, 102, 220),
-            accent_hover: Color::from_rgb8(0, 88, 192),
-            accent_pressed: Color::from_rgb8(0, 72, 160),
-            accent_text: Color::from_rgb8(255, 255, 255),
-            secondary_button: Color::from_rgb8(238, 240, 244),
-            secondary_button_hover: Color::from_rgb8(226, 230, 238),
-            secondary_button_pressed: Color::from_rgb8(212, 218, 228),
-            secondary_button_text: Color::from_rgb8(38, 48, 66),
-            destructive_button: Color::from_rgb8(250, 239, 232),
-            destructive_button_hover: Color::from_rgb8(243, 222, 210),
-            destructive_button_pressed: Color::from_rgb8(233, 204, 188),
-            destructive_text: Color::from_rgb8(160, 77, 54),
-            disabled_button: Color::from_rgb8(235, 235, 238),
-            disabled_text: Color::from_rgb8(148, 150, 156),
-            input_background: Color::from_rgb8(255, 255, 255),
-            input_border: Color::from_rgb8(212, 214, 220),
-            selection: Color::from_rgba8(0, 102, 220, 60),
-            focus_ring: Color::from_rgb8(0, 102, 220),
+            // Linear inverse tokens: near-white canvas, faintly tinted surfaces.
+            background: Color::from_rgb8(255, 255, 255), // #ffffff inverse-canvas
+            surface: Color::from_rgb8(245, 246, 246),    // #f5f6f6 inverse-surface-1
+            surface_border: Color::from_rgb8(226, 228, 233), // #e2e4e9 light hairline
+            text: Color::from_rgb8(17, 19, 24),          // #111318 ink on light
+            secondary_text: Color::from_rgb8(98, 102, 109), // #62666d ink-tertiary
+            placeholder_text: Color::from_rgb8(138, 143, 152), // #8a8f98 muted
+            accent: Color::from_rgb8(94, 106, 210),      // #5e6ad2 shared Linear accent
+            accent_hover: Color::from_rgb8(130, 143, 255), // #828fff
+            accent_pressed: Color::from_rgb8(94, 105, 209), // #5e69d1
+            accent_text: Color::from_rgb8(255, 255, 255), // white on #5e6ad2 is 4.70:1 AA
+            secondary_button: Color::from_rgb8(246, 247, 247), // #f6f7f7 surface 2
+            secondary_button_hover: Color::from_rgb8(230, 232, 235), // #e6e8eb surface 2 strong
+            secondary_button_pressed: Color::from_rgb8(201, 205, 214), // #c9cdd6
+            secondary_button_text: Color::from_rgb8(40, 42, 48), // #282a30
+            destructive_button: Color::from_rgb8(253, 236, 238), // #fdecee faint red wash
+            destructive_button_hover: Color::from_rgb8(251, 220, 224), // #fbdce0
+            destructive_button_pressed: Color::from_rgb8(247, 201, 207), // #f7c9cf
+            destructive_text: Color::from_rgb8(243, 78, 82), // #f34e52 Linear Negative
+            disabled_button: Color::from_rgb8(245, 246, 246), // #f5f6f6
+            disabled_text: Color::from_rgb8(138, 143, 152), // #8a8f98 muted
+            input_background: Color::from_rgb8(255, 255, 255), // #ffffff on canvas
+            input_border: Color::from_rgb8(201, 205, 214), // #c9cdd6 focus/input border
+            selection: Color::from_rgba8(94, 106, 210, 70), // accent hue, harmonized
+            focus_ring: Color::from_rgb8(94, 106, 210), // #5e6ad2
         }
     }
 
@@ -243,11 +260,11 @@ impl Default for Theme {
 mod default_palette_tests {
     use super::*;
 
-    /// REQ-528 + Linear-derived dark palette: the shipped dark palette is a
-    /// tinted near-black neutral ladder with one restrained lavender-blue
-    /// accent; light stays unchanged. Brand oranges remain available via
-    /// `orange_soft()` and `.with_accent(...)`, so this only pins the shipped
-    /// defaults.
+    /// REQ-528 + Linear-derived palettes: dark is a tinted near-black neutral
+    /// ladder and light is its inverse-token near-white counterpart, both with
+    /// the one restrained lavender-blue accent. Brand oranges remain available
+    /// via `orange_soft()` and `.with_accent(...)`, so this only pins the
+    /// shipped defaults.
     #[test]
     fn default_themes_use_tinted_surfaces_and_linear_accent() {
         for theme in [Theme::dark(), Theme::light()] {

@@ -1,4 +1,11 @@
-//! Standard dark theme palette pins — derived from the Linear design system.
+//! Standard theme palette pins — derived from the Linear design system.
+//!
+//! [`Theme::dark`] is pinned against Linear's near-black token ladder;
+//! [`Theme::light`] is pinned against Linear's *inverse* tokens (near-white
+//! canvas, recessed surfaces, light hairlines) and must share the **same**
+//! lavender-blue accent `#5e6ad2`, because Linear uses one brand hue across
+//! modes. The old light palette's loud `#0066dc` and flat `#f6f6f8` gray are
+//! kept only as *fixtures* that must fail these checks.
 //!
 //! Attribution and provenance:
 //!
@@ -15,11 +22,17 @@
 //!   `#191a1b`, Hairline `#23252a`, Hairline Strong `#34343a`, Tertiary
 //!   `#3e3e44`, Ink `#f7f8f8`, muted `#8a8f98`, secondary `#d0d6e0`, and the
 //!   restrained lavender-blue accent `#5e6ad2`.
+//! - Linear's published light / inverse tokens (`DESIGN.md` and the product
+//!   light theme): inverse-canvas `#ffffff`, inverse-surface-1 `#f5f6f6`,
+//!   surface 2 `#f6f7f7` / `#e6e8eb`, light hairline `#e2e4e9`, focus/input
+//!   border `#c9cdd6`, ink `#111318`, ink-tertiary `#62666d`, muted `#8a8f98`,
+//!   and the one shared accent `#5e6ad2` (white text on it is 4.70:1 AA).
 //!
 //! Nothing here is derived from our own projects. Every assertion uses the
 //! public [`Theme`] API plus the public OKLCH helpers; no paint path, engine or
-//! glass/backdrop behaviour is involved. The rejected macOS blue `#0a84ff`
-//! and neutral grays are kept only as *fixtures* that must fail these checks.
+//! glass/backdrop behaviour is involved. The rejected macOS blue `#0a84ff`,
+//! the old light system blue `#0066dc`, and neutral grays are kept only as
+//! *fixtures* that must fail these checks.
 
 use ame_ui::{
     oklch::{contrast_ratio, relative_luminance, srgb_to_oklch},
@@ -29,6 +42,10 @@ use vello::peniko::Color;
 
 /// Rejected old accent: loud macOS blue. Fixture only — never shipped.
 const LOUD_BLUE: Color = Color::from_rgb8(10, 132, 255); // #0a84ff
+
+/// Rejected old *light* accent: loud macOS-style system blue, retired when
+/// light mode moved to Linear's inverse tokens. Fixture only — never shipped.
+const OLD_LIGHT_BLUE: Color = Color::from_rgb8(0, 102, 220); // #0066dc
 
 /// OKLCH chroma ceiling for a "restrained" accent. Linear's `#5e6ad2`
 /// measures ~0.159, the rejected `#0a84ff` ~0.206, so 0.18 accepts the
@@ -230,4 +247,113 @@ fn dark_linear_surface_ladder_is_tinted_and_hierarchical() {
     let surface = relative_luminance(rgb_f32(theme.surface));
     let border = relative_luminance(rgb_f32(theme.surface_border));
     assert!(bg < surface && surface < border, "{bg} < {surface} < {border}");
+}
+
+// ---------------------------------------------------------------------------
+// LIGHT MODE — Linear inverse tokens, sharing dark's single brand accent.
+// ---------------------------------------------------------------------------
+
+// (a) One brand hue across modes: light accent == dark accent, never #0066dc.
+#[test]
+fn light_accent_is_the_single_shared_linear_brand_hue() {
+    let dark = Theme::dark();
+    let light = Theme::light();
+    assert_eq!(
+        light.accent, dark.accent,
+        "Linear keeps one accent across modes: light must equal dark"
+    );
+    assert_eq!(rgb8(light.accent), [94, 106, 210], "brand accent is #5e6ad2");
+    assert_ne!(
+        rgb8(light.accent),
+        [0, 102, 220],
+        "the old loud #0066dc must not ship in light mode"
+    );
+
+    // Fixture sanity: #0066dc is too saturated and ~17° off the brand hue, so
+    // it is rejected by both the restraint and hue-family checks below.
+    let old_chroma = chroma(OLD_LIGHT_BLUE);
+    assert!(
+        old_chroma >= LOUD_CHROMA_THRESHOLD,
+        "fixture sanity: #0066dc must be too loud ({old_chroma:.3})"
+    );
+    let brand_hue = srgb_to_oklch(rgb_f32(light.accent))[2];
+    let old_hue = srgb_to_oklch(rgb_f32(OLD_LIGHT_BLUE))[2];
+    assert!(
+        (brand_hue - old_hue).abs() > 10.0,
+        "fixture sanity: #0066dc hue must differ from the brand hue"
+    );
+}
+
+// (b) Near-white tinted inverse-canvas, not the old flat gray #f6f6f8.
+#[test]
+fn light_background_is_near_white_inverse_canvas() {
+    let theme = Theme::light();
+    let [r, g, b] = rgb8(theme.background);
+    assert!(
+        r >= 245 && g >= 245 && b >= 245,
+        "inverse-canvas must be near-white: {r},{g},{b}"
+    );
+    assert!(b >= r, "faint cool tint, never a warm gray: {r},{g},{b}");
+    assert_ne!(
+        [r, g, b],
+        [246, 246, 248],
+        "not the old flat gray #f6f6f8"
+    );
+    // Inverse tokens: the canvas sits brighter than the recessed card surface.
+    let bg = relative_luminance(rgb_f32(theme.background));
+    let surface = relative_luminance(rgb_f32(theme.surface));
+    assert!(
+        surface < bg,
+        "inverse-surface-1 sits below the canvas: {surface} < {bg}"
+    );
+}
+
+// (c) WCAG AA on the near-white canvas, via the shared helper.
+#[test]
+fn light_text_and_secondary_meet_aa_contrast_on_near_white() {
+    let theme = Theme::light();
+    let bg = rgb_f32(theme.background);
+    let text = contrast_ratio(bg, rgb_f32(theme.text));
+    let secondary = contrast_ratio(bg, rgb_f32(theme.secondary_text));
+    assert!(text >= 4.5, "ink on inverse-canvas: {text:.2}");
+    assert!(
+        secondary >= 4.5,
+        "ink-tertiary on inverse-canvas: {secondary:.2}"
+    );
+    assert!(text > secondary, "hierarchy comes from brightness");
+}
+
+// (d) Hover / pressed / focus / selection stay in dark's accent hue family.
+#[test]
+fn light_accent_states_are_harmonized_with_dark() {
+    let dark = Theme::dark();
+    let light = Theme::light();
+    let brand_hue = srgb_to_oklch(rgb_f32(dark.accent))[2];
+    for (name, state) in [
+        ("accent", light.accent),
+        ("hover", light.accent_hover),
+        ("pressed", light.accent_pressed),
+        ("focus", light.focus_ring),
+    ] {
+        assert!(is_lavender_blue(state), "{name} must stay lavender-blue");
+        assert!(
+            chroma(state) < LOUD_CHROMA_THRESHOLD,
+            "{name} must stay below the loud-blue chroma ceiling"
+        );
+        let hue = srgb_to_oklch(rgb_f32(state))[2];
+        let raw = (hue - brand_hue).abs();
+        let delta = raw.min(360.0 - raw);
+        assert!(
+            delta <= 5.0,
+            "{name} hue drifted {delta:.1}° from the shared accent"
+        );
+    }
+    let [r, g, b, a] = light.selection.to_rgba8().to_u8_array();
+    assert_eq!([r, g, b], rgb8(light.accent), "selection is the accent hue");
+    assert!(a > 0 && a < 255, "selection must be translucent: {a}");
+
+    let pressed = relative_luminance(rgb_f32(light.accent_pressed));
+    let rest = relative_luminance(rgb_f32(light.accent));
+    let hover = relative_luminance(rgb_f32(light.accent_hover));
+    assert!(pressed < rest && rest < hover, "{pressed} < {rest} < {hover}");
 }
