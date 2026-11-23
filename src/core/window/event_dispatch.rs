@@ -488,11 +488,9 @@ impl<A: App> AmeApplication<A> {
                     let mut logical_scene = vello::Scene::new();
                     let assets = self.app.asset_store();
                     let mut canvas_record_ms = 0.0;
-                    // Backdrop-blur capture pass (REQ-273): when the tree has
-                    // frosted panels, paint everything behind them without the
-                    // panels into a scratch scene first, read it back, blur
-                    // each panel's region, and register the images for the
-                    // paint pass to composite.
+                    // Backdrop-blur capture pass (REQ-273): paint behind the
+                    // panels into a scratch scene, blur each panel's region,
+                    // then register the images for the paint pass to composite.
                     let (
                         draw_result,
                         canvas_texture_draws,
@@ -501,6 +499,8 @@ impl<A: App> AmeApplication<A> {
                     ) = {
                         let device_handle = &self.context.devices[surface.dev_id];
                         if crate::widgets::tree_contains_backdrop_blur(tree) {
+                            // Force a full capture paint: the cache fast path would replay the composite.
+                            self.widgets.invalidate_paint_cache();
                             let mut scratch = vello::Scene::new();
                             self.widgets.set_backdrop_skip_pass(true);
                             let mut capture_record_ms = 0.0;
@@ -538,10 +538,8 @@ impl<A: App> AmeApplication<A> {
                                 let scale = scale_factor.max(1.0);
                                 let mut physical = vello::Scene::new();
                                 physical.append(&scratch, Some(vello::kurbo::Affine::scale(scale)));
-                                let physical_w =
-                                    (viewport.width as f64 * scale).ceil().max(1.0) as u32;
-                                let physical_h =
-                                    (viewport.height as f64 * scale).ceil().max(1.0) as u32;
+                                let physical_w = (viewport.width as f64 * scale).ceil().max(1.0) as u32;
+                                let physical_h = (viewport.height as f64 * scale).ceil().max(1.0) as u32;
                                 if let Ok(image) = crate::widgets::render_scene_offscreen(
                                     &device_handle.device,
                                     &device_handle.queue,
@@ -561,6 +559,8 @@ impl<A: App> AmeApplication<A> {
                                     self.widgets.set_backdrop_blur_images(images);
                                 }
                             }
+                            // The scratch capture is cached; force the composite to repaint the panels.
+                            self.widgets.invalidate_paint_cache();
                         }
                         let mut canvas_context = CanvasContext::new(
                             &device_handle.device,

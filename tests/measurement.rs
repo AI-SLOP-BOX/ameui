@@ -312,9 +312,13 @@ mod req_virtual_filter_panic;
 mod req_filer_thumbnails;
 #[path = "measurement/req_filer_row.rs"]
 mod req_filer_row;
+#[path = "measurement/req_backdrop_visual.rs"]
+mod req_backdrop_visual;
 #[path = "measurement/req_filer_model.rs"]
 mod req_filer_model;
 #[path = "measurement/req_visual_gate.rs"]
 mod req_visual_gate;
 #[path = "measurement/req_ime_visual.rs"]
 mod req_ime_visual;
+#[path = "measurement/req_theme_palette.rs"]
+mod req_theme_palette;

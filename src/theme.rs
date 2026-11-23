@@ -1,4 +1,22 @@
 //! Semantic color palettes shared by the built-in renderer.
+//!
+//! The standard dark palette ([`Theme::dark`]) is derived from the **Linear
+//! design system**, not from any of our own projects. Attribution:
+//!
+//! - Linear's redesign write-ups, "How we redesigned the Linear UI (part II)"
+//!   (2024-03-28, <https://linear.app/blog/how-we-redesigned-the-linear-ui>)
+//!   and "A calmer interface for a product in motion" (2026-03-12,
+//!   <https://linear.app/now/behind-the-latest-design-refresh>): limit the
+//!   blue "chrome" in the neutral calculations, generate surfaces in LCH with
+//!   a contrast input, and let supporting UI recede so hierarchy comes from
+//!   brightness rather than size or saturation.
+//! - The measured token ladder transcribed into `DESIGN.md` (V1–V4):
+//!   Canvas/Void `#08090a`, Carbon `#0f1011`, Surface 2–4 `#141516` /
+//!   `#18191a` / `#191a1b`, Hairline `#23252a`, Hairline Strong `#34343a`,
+//!   Tertiary `#3e3e44`, Ink `#f7f8f8`, muted `#8a8f98`, and the restrained
+//!   lavender-blue accent `#5e6ad2`.
+//!
+//! No pure `#000`/`#fff` literals, no brand orange, no loud macOS blue.
 
 use vello::peniko::Color;
 
@@ -122,43 +140,52 @@ impl Theme {
         }
     }
 
-    /// A restrained dark palette with the same semantic contrast hierarchy.
+    /// A restrained dark palette derived from Linear's design-system tokens.
+    ///
+    /// The neutral ladder is near-black with only a faint blue tint (Linear's
+    /// "less chrome in the neutrals" rule) and hierarchy comes from brightness:
+    /// Canvas Void `#08090a` → Carbon `#0f1011` → hairline `#23252a` → Ink
+    /// `#f7f8f8`. Hairline-thin borders and a four-step surface ladder carry
+    /// depth; the single accent is Linear's lavender-blue `#5e6ad2`, quieter
+    /// than the rejected macOS `#0a84ff` and never a brand orange. Shells are
+    /// softly rounded (12px) while controls stay at 6px.
     pub const fn dark() -> Self {
         Self {
             density: UiDensity::Standard,
-            panel_radius: 6.0,
+            panel_radius: 12.0,
             panel_padding_x: 20.0,
             panel_padding_y: 16.0,
-            control_radius: 4.0,
-            input_radius: 4.0,
+            control_radius: 6.0,
+            input_radius: 6.0,
             body_font_size: 13.0,
             title_font_size: 20.0,
             caption_font_size: 11.0,
-            // REQ-528: neutral charcoal + macOS system blue.
-            background: Color::from_rgb8(30, 30, 30),
-            surface: Color::from_rgb8(38, 38, 38),
-            surface_border: Color::from_rgb8(58, 58, 58),
-            text: Color::from_rgb8(240, 240, 242),
-            secondary_text: Color::from_rgb8(160, 162, 168),
-            placeholder_text: Color::from_rgb8(128, 132, 140),
-            accent: Color::from_rgb8(10, 132, 255),
-            accent_hover: Color::from_rgb8(51, 158, 255),
-            accent_pressed: Color::from_rgb8(0, 102, 204),
-            accent_text: Color::from_rgb8(255, 255, 255),
-            secondary_button: Color::from_rgb8(48, 48, 50),
-            secondary_button_hover: Color::from_rgb8(60, 60, 64),
-            secondary_button_pressed: Color::from_rgb8(70, 70, 76),
-            secondary_button_text: Color::from_rgb8(232, 233, 236),
-            destructive_button: Color::from_rgb8(64, 43, 37),
-            destructive_button_hover: Color::from_rgb8(84, 54, 45),
-            destructive_button_pressed: Color::from_rgb8(98, 62, 50),
-            destructive_text: Color::from_rgb8(247, 177, 148),
-            disabled_button: Color::from_rgb8(42, 42, 44),
-            disabled_text: Color::from_rgb8(130, 132, 138),
-            input_background: Color::from_rgb8(28, 28, 30),
-            input_border: Color::from_rgb8(60, 60, 64),
-            selection: Color::from_rgba8(10, 132, 255, 70),
-            focus_ring: Color::from_rgb8(10, 132, 255),
+            // Linear token ladder: tinted near-black neutrals, never #000.
+            background: Color::from_rgb8(8, 9, 10),       // #08090a Canvas/Void
+            surface: Color::from_rgb8(15, 16, 17),       // #0f1011 Carbon / Surface 1
+            surface_border: Color::from_rgb8(35, 37, 42), // #23252a Hairline
+            text: Color::from_rgb8(247, 248, 248),       // #f7f8f8 Ink
+            secondary_text: Color::from_rgb8(208, 214, 224), // #d0d6e0 secondary
+            placeholder_text: Color::from_rgb8(138, 143, 152), // #8a8f98 muted
+            accent: Color::from_rgb8(94, 106, 210),      // #5e6ad2 Linear accent
+            accent_hover: Color::from_rgb8(111, 123, 221), // #6f7bdd
+            accent_pressed: Color::from_rgb8(77, 88, 184), // #4d58b8
+            accent_text: Color::from_rgb8(255, 255, 255), // white on #5e6ad2 is 4.7:1
+            secondary_button: Color::from_rgb8(25, 26, 27), // #191a1b Surface 4
+            secondary_button_hover: Color::from_rgb8(35, 37, 42), // #23252a Hairline
+            secondary_button_pressed: Color::from_rgb8(62, 62, 68), // #3e3e44 Tertiary
+            secondary_button_text: Color::from_rgb8(208, 214, 224), // #d0d6e0
+            // Linear Negative #f34e52 as ink over a restrained dark red fill.
+            destructive_button: Color::from_rgb8(59, 35, 38), // #3b2326
+            destructive_button_hover: Color::from_rgb8(77, 45, 49), // #4d2d31
+            destructive_button_pressed: Color::from_rgb8(94, 55, 59), // #5e373b
+            destructive_text: Color::from_rgb8(243, 78, 82), // #f34e52 Negative
+            disabled_button: Color::from_rgb8(20, 21, 22), // #141516 Surface 2
+            disabled_text: Color::from_rgb8(98, 102, 109), // #62666d tertiary
+            input_background: Color::from_rgb8(15, 16, 17), // #0f1011 Carbon
+            input_border: Color::from_rgb8(52, 52, 58),   // #34343a Hairline Strong
+            selection: Color::from_rgba8(94, 106, 210, 70),
+            focus_ring: Color::from_rgb8(94, 106, 210), // #5e6ad2
         }
     }
 
@@ -216,11 +243,13 @@ impl Default for Theme {
 mod default_palette_tests {
     use super::*;
 
-    /// REQ-528: the default palettes must stay neutral charcoal/gray with a
-    /// blue accent. Brand oranges remain available via `orange_soft()` and
-    /// `.with_accent(...)`, so this only pins the shipped defaults.
+    /// REQ-528 + Linear-derived dark palette: the shipped dark palette is a
+    /// tinted near-black neutral ladder with one restrained lavender-blue
+    /// accent; light stays unchanged. Brand oranges remain available via
+    /// `orange_soft()` and `.with_accent(...)`, so this only pins the shipped
+    /// defaults.
     #[test]
-    fn default_themes_use_neutral_surfaces_and_blue_accent() {
+    fn default_themes_use_tinted_surfaces_and_linear_accent() {
         for theme in [Theme::dark(), Theme::light()] {
             let accent = theme.accent;
             // Blue-dominant accent: blue channel clearly exceeds red.
@@ -232,9 +261,16 @@ mod default_palette_tests {
         }
 
         let dark = Theme::dark();
-        assert_eq!(dark.background, Color::from_rgb8(30, 30, 30));
-        assert_eq!(dark.surface, Color::from_rgb8(38, 38, 38));
-        assert_eq!(dark.accent, Color::from_rgb8(10, 132, 255));
+        assert_eq!(dark.background, Color::from_rgb8(8, 9, 10));
+        assert_eq!(dark.surface, Color::from_rgb8(15, 16, 17));
+        assert_eq!(dark.surface_border, Color::from_rgb8(35, 37, 42));
+        assert_eq!(dark.text, Color::from_rgb8(247, 248, 248));
+        assert_eq!(dark.secondary_text, Color::from_rgb8(208, 214, 224));
+        assert_eq!(dark.accent, Color::from_rgb8(94, 106, 210));
+        assert_eq!(dark.input_border, Color::from_rgb8(52, 52, 58));
+        assert_eq!(dark.panel_radius, 12.0);
+        assert_eq!(dark.control_radius, 6.0);
+        assert_eq!(dark.input_radius, 6.0);
         assert_eq!(Theme::orange_soft().accent, Color::from_rgb8(245, 130, 68));
     }
 }

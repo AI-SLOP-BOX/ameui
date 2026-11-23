@@ -1,0 +1,233 @@
+//! Standard dark theme palette pins — derived from the Linear design system.
+//!
+//! Attribution and provenance:
+//!
+//! - "How we redesigned the Linear UI (part II)" (2024-03-28,
+//!   <https://linear.app/blog/how-we-redesigned-the-linear-ui>): generate
+//!   surfaces in LCH with a contrast input, limit the blue "chrome" in the
+//!   neutral calculations, and aim for a neutral, timeless appearance.
+//! - "A calmer interface for a product in motion" (2026-03-12,
+//!   <https://linear.app/now/behind-the-latest-design-refresh>): supporting UI
+//!   recedes, borders are softened, and hue/chroma/lightness are tuned per
+//!   token.
+//! - The measured token ladder transcribed into `DESIGN.md` (V1–V4): Canvas
+//!   Void `#08090a`, Carbon `#0f1011`, surface 2–4 `#141516`/`#18191a`/
+//!   `#191a1b`, Hairline `#23252a`, Hairline Strong `#34343a`, Tertiary
+//!   `#3e3e44`, Ink `#f7f8f8`, muted `#8a8f98`, secondary `#d0d6e0`, and the
+//!   restrained lavender-blue accent `#5e6ad2`.
+//!
+//! Nothing here is derived from our own projects. Every assertion uses the
+//! public [`Theme`] API plus the public OKLCH helpers; no paint path, engine or
+//! glass/backdrop behaviour is involved. The rejected macOS blue `#0a84ff`
+//! and neutral grays are kept only as *fixtures* that must fail these checks.
+
+use ame_ui::{
+    oklch::{contrast_ratio, relative_luminance, srgb_to_oklch},
+    theme::Theme,
+};
+use vello::peniko::Color;
+
+/// Rejected old accent: loud macOS blue. Fixture only — never shipped.
+const LOUD_BLUE: Color = Color::from_rgb8(10, 132, 255); // #0a84ff
+
+/// OKLCH chroma ceiling for a "restrained" accent. Linear's `#5e6ad2`
+/// measures ~0.159, the rejected `#0a84ff` ~0.206, so 0.18 accepts the
+/// shipped lavender-blue while rejecting the loud blue.
+const LOUD_CHROMA_THRESHOLD: f32 = 0.18;
+
+/// Opaque sRGB channels of a theme color.
+fn rgb8(color: Color) -> [u8; 3] {
+    let [r, g, b, _] = color.to_rgba8().to_u8_array();
+    [r, g, b]
+}
+
+/// `[f32; 3]` form consumed by the public OKLCH helpers.
+fn rgb_f32(color: Color) -> [f32; 3] {
+    let [r, g, b] = rgb8(color);
+    [
+        f32::from(r) / 255.0,
+        f32::from(g) / 255.0,
+        f32::from(b) / 255.0,
+    ]
+}
+
+/// Linear's "faint tint, never pure gray/black" rule for neutral surfaces.
+fn is_tinted_neutral(color: Color) -> bool {
+    let [r, g, b] = rgb8(color);
+    r > 0 && b > r && b >= g
+}
+
+/// Perceptual chroma in OKLCH (`C`), used as the restraint metric.
+fn chroma(color: Color) -> f32 {
+    srgb_to_oklch(rgb_f32(color))[1]
+}
+
+/// Is this color in the lavender-blue family of `#5e6ad2`?
+fn is_lavender_blue(color: Color) -> bool {
+    let [r, g, b] = rgb8(color);
+    b > g && g > r && b >= r + 60
+}
+
+// ---------------------------------------------------------------------------
+// Fixtures first: the rejected palettes MUST fail the checks below.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn fixture_old_loud_blue_fails_the_restraint_check() {
+    let loud = chroma(LOUD_BLUE);
+    assert!(
+        loud >= LOUD_CHROMA_THRESHOLD,
+        "fixture sanity: rejected #0a84ff must be too saturated ({loud:.3})"
+    );
+    assert!(
+        !is_lavender_blue(LOUD_BLUE) || loud >= LOUD_CHROMA_THRESHOLD,
+        "loud blue must be rejected by at least one accent check"
+    );
+}
+
+#[test]
+fn fixture_pure_gray_and_pure_black_fail_the_tint_check() {
+    for (name, gray) in [
+        ("old flat gray", Color::from_rgb8(30, 30, 30)),
+        ("pure black", Color::from_rgb8(0, 0, 0)),
+        ("old flat surface", Color::from_rgb8(38, 38, 38)),
+    ] {
+        assert!(
+            !is_tinted_neutral(gray),
+            "{name} must fail the tinted-neutral check"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// (a) Tinted Canvas/Void shell, not a neutral gray or pure black.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn dark_background_is_tinted_near_black_linear_void() {
+    let theme = Theme::dark();
+    let [r, g, b] = rgb8(theme.background);
+    assert!(is_tinted_neutral(theme.background), "bg must be tinted: {r},{g},{b}");
+    assert!(b > r, "blue must exceed red in the shell: {r},{g},{b}");
+    assert!(r > 0, "shell must never be pure #000");
+    assert_eq!([r, g, b], [8, 9, 10], "Linear Canvas/Void is #08090a");
+}
+
+// ---------------------------------------------------------------------------
+// (b) Accent is Linear's restrained lavender-blue, not the loud macOS blue.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn dark_accent_is_linear_lavender_blue_family() {
+    let accent = Theme::dark().accent;
+    assert!(
+        is_lavender_blue(accent),
+        "accent must be lavender-blue family (B > G > R, B-R >= 60): {:?}",
+        rgb8(accent)
+    );
+    assert_ne!(accent, LOUD_BLUE, "the rejected #0a84ff must not ship");
+    assert_eq!(rgb8(accent), [94, 106, 210], "Linear accent is #5e6ad2");
+}
+
+// ---------------------------------------------------------------------------
+// (c) WCAG AA contrast on the shell, via the shared helper.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn dark_text_and_secondary_meet_aa_contrast_on_background() {
+    let theme = Theme::dark();
+    let bg = rgb_f32(theme.background);
+    let text = contrast_ratio(bg, rgb_f32(theme.text));
+    let secondary = contrast_ratio(bg, rgb_f32(theme.secondary_text));
+    assert!(text >= 4.5, "Ink on Canvas/Void: {text:.2}");
+    assert!(secondary >= 4.5, "secondary on Canvas/Void: {secondary:.2}");
+    assert!(text > secondary, "hierarchy must come from brightness");
+}
+
+// ---------------------------------------------------------------------------
+// (d) DESIGN V4 / Linear radii: shell 8..12, controls and inputs 4..10.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn dark_radii_are_in_linear_and_design_v4_band() {
+    let theme = Theme::dark();
+    assert!(
+        (8.0..=12.0).contains(&theme.panel_radius),
+        "panel radius out of band: {}",
+        theme.panel_radius
+    );
+    assert!(
+        (4.0..=10.0).contains(&theme.control_radius),
+        "control radius out of band: {}",
+        theme.control_radius
+    );
+    assert!(
+        (4.0..=10.0).contains(&theme.input_radius),
+        "input radius out of band: {}",
+        theme.input_radius
+    );
+    assert!(theme.panel_radius > theme.control_radius, "shell leads controls");
+    assert_eq!(theme.control_radius, theme.input_radius);
+}
+
+// ---------------------------------------------------------------------------
+// (e) The shipped accent is restrained: below the loud-blue chroma ceiling.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn shipped_accent_is_restrained_below_loud_blue_chroma() {
+    let shipped = chroma(Theme::dark().accent);
+    let loud = chroma(LOUD_BLUE);
+    assert!(
+        shipped < LOUD_CHROMA_THRESHOLD,
+        "#5e6ad2 must be restrained ({shipped:.3} < {LOUD_CHROMA_THRESHOLD})"
+    );
+    assert!(shipped < loud, "shipped accent quieter than #0a84ff");
+}
+
+// Hover / pressed / focus / selection follow the same restrained accent.
+#[test]
+fn dark_accent_states_are_harmonized() {
+    let theme = Theme::dark();
+    for (name, state) in [
+        ("accent", theme.accent),
+        ("hover", theme.accent_hover),
+        ("pressed", theme.accent_pressed),
+        ("focus", theme.focus_ring),
+    ] {
+        assert!(is_lavender_blue(state), "{name} must stay lavender-blue");
+        assert!(
+            chroma(state) < LOUD_CHROMA_THRESHOLD,
+            "{name} must stay below the loud-blue chroma ceiling"
+        );
+    }
+    let [r, g, b, a] = theme.selection.to_rgba8().to_u8_array();
+    assert_eq!([r, g, b], rgb8(theme.accent), "selection is the accent hue");
+    assert!(a > 0 && a < 255, "selection must be translucent: {a}");
+
+    let pressed = relative_luminance(rgb_f32(theme.accent_pressed));
+    let rest = relative_luminance(rgb_f32(theme.accent));
+    let hover = relative_luminance(rgb_f32(theme.accent_hover));
+    assert!(pressed < rest && rest < hover, "{pressed} < {rest} < {hover}");
+}
+
+// Supporting Linear neutrals are tinted and ordered by brightness.
+#[test]
+fn dark_linear_surface_ladder_is_tinted_and_hierarchical() {
+    let theme = Theme::dark();
+    for (name, color) in [
+        ("surface", theme.surface),
+        ("border", theme.surface_border),
+        ("input background", theme.input_background),
+        ("secondary button", theme.secondary_button),
+        ("input border", theme.input_border),
+        ("secondary text", theme.secondary_text),
+        ("muted text", theme.placeholder_text),
+    ] {
+        assert!(is_tinted_neutral(color), "{name} must be a tinted neutral");
+    }
+    let bg = relative_luminance(rgb_f32(theme.background));
+    let surface = relative_luminance(rgb_f32(theme.surface));
+    let border = relative_luminance(rgb_f32(theme.surface_border));
+    assert!(bg < surface && surface < border, "{bg} < {surface} < {border}");
+}

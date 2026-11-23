@@ -130,3 +130,32 @@ never hardcode colors that duplicate a token.
 
 Attribution: the numbered rule structure is adapted from the openwork DESIGN.md
 (different-ai/openwork) and the Stitch DESIGN.md format (google-labs-code/design.md).
+The standard dark theme's colour tokens are derived from Linear's published
+design system (linear.app redesign blog, 2024/2026; measured DESIGN.md), NOT
+from our own apps — use external, proven references over local ones.
+
+## Reference token ladder (Linear dark — the standard-theme basis)
+
+These are the externally-sourced values the default `Theme::dark()` maps onto.
+They are a *reference*, not literals to scatter through components (V2):
+
+| Role | Token | Hex |
+|---|---|---|
+| Canvas / background | Void | `#08090a` |
+| Surface 1 | Carbon | `#0f1011` |
+| Surface 2 | — | `#141516` |
+| Surface 3 | — | `#18191a` |
+| Surface 4 / lifted | — | `#191a1b` |
+| Hairline border | Hairline | `#23252a` |
+| Strong border / focus | Hairline Strong | `#34343a` |
+| Tertiary border | Hairline Tertiary | `#3e3e44` |
+| Primary text | Ink | `#f7f8f8` |
+| Secondary text | — | `#d0d6e0` |
+| Muted text | — | `#8a8f98` |
+| Accent (restrained) | Lavender-blue | `#5e6ad2` |
+| Primary action | Action | `#e5e5e6` (on `#111111`) |
+| Positive / Negative | — | `#83dcdc` / `#f34e52` |
+
+Linear's own redesign principles, which we adopt: fewer blue-tinted neutrals
+(more neutral/timeless), hierarchy through brightness not size, hairline-thin
+borders, a 4-step surface ladder, and contrast as a first-class input.
