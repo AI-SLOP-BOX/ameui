@@ -605,6 +605,36 @@ def main() -> int:
                 f"last_action={exec_action} last_kind={exec_kind}",
             )
 
+            # Palette-internal commands are real too. Typing "recent items" and
+            # pressing Enter must flip the ViewMode to Recent and switch the
+            # visible list — proved by the exec trace and the state field.
+            real_step("clear for recent view", "xdotool key Escape", "09b_recent_clear.png", 0)
+            real_step(
+                "type recent items",
+                "xdotool type --delay 60 'recent items'",
+                "09c_recent_query.png",
+                0,
+            )
+            recent_top = last_state_field(runner, REAL_LOG, "top_hit")
+            results.check(
+                "recent items query selects app.recent",
+                recent_top == "app.recent",
+                f"top_hit={recent_top}",
+            )
+            real_step("enter recent items", "xdotool key Return", "09d_recent_done.png", 0)
+            recent_lines = log_lines(runner, REAL_LOG, "AME_PALETTE_EXEC: app.recent ->")
+            results.check(
+                "app.recent really switched the view",
+                bool(recent_lines) and "showing recent items" in recent_lines[-1],
+                recent_lines[-1] if recent_lines else "no app.recent exec line",
+            )
+            view_mode = last_state_field(runner, REAL_LOG, "view_mode")
+            results.check(
+                "state reports the Recent view mode",
+                view_mode.lower() == "recent",
+                f"view_mode={view_mode}",
+            )
+
             results.check("real process alive", runner.ok(f"kill -0 {pid}"))
             _, real_log_text, _ = runner.run(f"cat {REAL_LOG} 2>/dev/null")
             results.check(

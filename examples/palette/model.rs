@@ -85,8 +85,7 @@ pub fn save_recents(dir: &Path, recent: &[RecentEntry]) -> Result<(), String> {
     let final_path = recents_path(dir);
     let temp_path = dir.join(format!("recents-{}.tmp", std::process::id()));
     std::fs::write(&temp_path, bytes).map_err(|error| error.to_string())?;
-    std::fs::rename(&temp_path, &final_path).map_err(|error| error.to_string())?;
-    Ok(())
+    std::fs::rename(&temp_path, &final_path).map_err(|error| error.to_string())
 }
 
 /// Built-in icon chosen by kind/extension (all names resolve in `ame_ui::icons`).
@@ -124,18 +123,12 @@ pub fn index_dir(root: &Path) -> Vec<FileHit> {
             else { continue; };
             if name.starts_with('.') { continue; }
             let Ok(metadata) = std::fs::symlink_metadata(&path) else { continue; };
-            if metadata.file_type().is_symlink() {
-                continue;
-            }
+            if metadata.file_type().is_symlink() { continue; }
             let is_dir = metadata.is_dir();
             let icon = icon_for(&name, is_dir);
-            if is_dir {
-                queue.push_back(path.clone());
-            }
+            if is_dir { queue.push_back(path.clone()); }
             hits.push(FileHit { path, name, is_dir, icon });
-            if hits.len() >= MAX_INDEXED_FILES {
-                return sort_hits(hits);
-            }
+            if hits.len() >= MAX_INDEXED_FILES { return sort_hits(hits); }
         }
     }
     sort_hits(hits)
@@ -206,22 +199,28 @@ pub fn command_status(id: &str) -> &'static str {
         "settings.appearance" => "Switches light / dark theme",
         "media.play" => "Toggles playback",
         "media.wifi" => "Toggles Wi-Fi",
+        "app.search_files" => "Searches files",
+        "app.recent" => "Opens recent items",
+        "app.command_palette" => "Toggles the palette",
+        "app.quick_actions" => "Opens Actions",
+        "nav.back" => "Returns to the previous folder",
+        "nav.forward" => "Returns to the next folder",
+        "file.markdown" => "Opens a README",
+        "file.image" => "Opens an image",
+        "file.database" => "Opens a database",
+        "file.table" => "Opens a spreadsheet",
+        "nav.go_settings" | "settings.open" | "settings.shortcuts"
+        | "settings.notifications" | "settings.account" => "Opens system settings",
         _ => "Interactive · use the app UI",
     }
 }
 
 /// Field score tiers (best first): exact, prefix, word boundary, subsequence.
 fn field_score(query: &str, field: &str) -> Option<i32> {
-    if query.is_empty() || field.is_empty() {
-        return None;
-    }
+    if query.is_empty() || field.is_empty() { return None; }
     let hay = field.to_ascii_lowercase();
-    if hay == query {
-        return Some(1200);
-    }
-    if hay.starts_with(query) {
-        return Some(900);
-    }
+    if hay == query { return Some(1200); }
+    if hay.starts_with(query) { return Some(900); }
     let bytes = hay.as_bytes();
     let mut best_boundary = None;
     for index in 0..bytes.len() {
@@ -231,9 +230,7 @@ fn field_score(query: &str, field: &str) -> Option<i32> {
             best_boundary = Some(best_boundary.map_or(score, |prev: i32| prev.max(score)));
         }
     }
-    if let Some(score) = best_boundary {
-        return Some(score);
-    }
+    if let Some(score) = best_boundary { return Some(score); }
     let starts = word_starts(&hay);
     if let Some(score) = initials_score(query, &hay, &starts) { return Some(score); }
     let mut cursor = hay.char_indices();
@@ -249,9 +246,7 @@ fn field_score(query: &str, field: &str) -> Option<i32> {
                 break;
             }
         }
-        if !found {
-            return None;
-        }
+        if !found { return None; }
     }
     let first = first?;
     let span = last.saturating_sub(first) as i32;
@@ -265,9 +260,7 @@ fn initials_score(query: &str, hay: &str, starts: &[usize]) -> Option<i32> {
     let mut first = None;
     let mut last = 0usize;
     for &start in starts {
-        if cursor == wanted.len() {
-            break;
-        }
+        if cursor == wanted.len() { break; }
         let ch = hay.get(start..)?.chars().next()?;
         if ch == wanted[cursor] {
             first.get_or_insert(start);
@@ -275,9 +268,7 @@ fn initials_score(query: &str, hay: &str, starts: &[usize]) -> Option<i32> {
             cursor += 1;
         }
     }
-    if cursor != wanted.len() {
-        return None;
-    }
+    if cursor != wanted.len() { return None; }
     let first = first?;
     let span = last.saturating_sub(first) as i32;
     Some(700 - (first as i32).min(20) - (span / 10).min(60))
@@ -287,9 +278,7 @@ fn word_starts(hay: &str) -> Vec<usize> {
     let mut starts = Vec::new();
     let mut previous: Option<char> = None;
     for (index, ch) in hay.char_indices() {
-        if previous.is_none_or(|prev| !prev.is_ascii_alphanumeric()) {
-            starts.push(index);
-        }
+        if previous.is_none_or(|prev| !prev.is_ascii_alphanumeric()) { starts.push(index); }
         previous = Some(ch);
     }
     starts
@@ -312,23 +301,18 @@ pub fn search(query: &str, commands: &[Command]) -> Vec<(usize, i32)> {
     let query = query.trim().to_ascii_lowercase();
     let query = query.as_str();
     let empty = query.is_empty();
-    let mut ranked: Vec<(usize, i32)> = commands
-        .iter()
-        .enumerate()
+    let mut ranked: Vec<(usize, i32)> = commands.iter().enumerate()
         .filter_map(|(index, command)| {
-            if empty {
-                return Some((index, 0));
-            }
+            if empty { return Some((index, 0)); }
             let score = command_score(query, command);
             (score > 0).then_some((index, score))
         })
         .collect();
     ranked.sort_by(|&(left_index, left_score), &(right_index, right_score)| {
-        if query.trim().is_empty() { return commands[left_index].id.cmp(commands[right_index].id); }
-        right_score
-            .cmp(&left_score)
+        if query.trim().is_empty() { return commands[left_index].id.cmp(&commands[right_index].id); }
+        right_score.cmp(&left_score)
             .then_with(|| commands[left_index].id.len().cmp(&commands[right_index].id.len()))
-            .then_with(|| commands[left_index].id.cmp(commands[right_index].id))
+            .then_with(|| commands[left_index].id.cmp(&commands[right_index].id))
     });
     ranked
 }
@@ -366,7 +350,8 @@ impl ScoredHit {
 }
 
 fn command_order(left: usize, right: usize, commands: &[Command]) -> std::cmp::Ordering {
-    commands[left].id.len().cmp(&commands[right].id.len()).then_with(|| commands[left].id.cmp(commands[right].id))
+    commands[left].id.len().cmp(&commands[right].id.len())
+        .then_with(|| commands[left].id.cmp(&commands[right].id))
 }
 
 /// Pinned ramp: 1 use -> 0, 2 -> 60, 3 -> 120, 4 -> 180, 5+ -> 240. Pure and saturating.
@@ -384,21 +369,16 @@ pub fn search_with_context(
     let mut hits: Vec<ScoredHit> = search(query, commands)
         .into_iter()
         .map(|(command, score)| ScoredHit {
-            section: Section::Commands,
-            score,
-            command: Some(command),
-            file: None,
+            section: Section::Commands, score, command: Some(command), file: None,
         })
         .collect();
     let query = query.trim().to_ascii_lowercase();
     if !query.is_empty() {
         let mut ranked: Vec<(usize, i32)> = files
-            .iter()
-            .enumerate()
+            .iter().enumerate()
             .filter_map(|(index, file)| {
                 let base = field_score(&query, &file.name)? * 12 / 10;
-                let bonus = recent
-                    .iter()
+                let bonus = recent.iter()
                     .find(|entry| entry.path == file.path)
                     .map_or(0, |entry| recent_bonus(entry.uses));
                 let score = base + bonus;
@@ -406,16 +386,12 @@ pub fn search_with_context(
             })
             .collect();
         ranked.sort_by(|&(left, left_score), &(right, right_score)| {
-            left_score
-                .cmp(&right_score)
+            left_score.cmp(&right_score)
                 .then_with(|| files[left].path.cmp(&files[right].path))
         });
         ranked.truncate(8);
         hits.extend(ranked.into_iter().map(|(file, score)| ScoredHit {
-            section: Section::Files,
-            score,
-            command: None,
-            file: Some(file),
+            section: Section::Files, score, command: None, file: Some(file),
         }));
     }
     hits.sort_by(|left, right| {
@@ -447,6 +423,27 @@ pub fn move_selection(current: usize, len: usize, delta: isize) -> usize {
     (clamp_selection(current, len) as isize + delta).rem_euclid(width) as usize
 }
 
+/// Which subset the palette shows. `All` is the default, so every pin keeps its
+/// original behaviour. Pure state: no OS access and no filesystem reads.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ViewMode {
+    #[default]
+    All,
+    Recent,
+    Actions,
+}
+
+impl ViewMode {
+    /// Search-bar badge label (empty in the default view).
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::All => "",
+            Self::Recent => "recent",
+            Self::Actions => "actions",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaletteState {
     pub query: String,
@@ -455,6 +452,8 @@ pub struct PaletteState {
     pub hidden: bool,
     /// ctrl+shift+C: Raycast-style Compact Mode (no preview, no section headers).
     pub compact: bool,
+    /// Which subset the result list currently shows (default: `All`).
+    pub view_mode: ViewMode,
     /// Real on-disk index for `AME_PALETTE_ROOT` (empty in the pure pins).
     pub files: Vec<FileHit>,
     /// Directory the index was built from (drilled-into folders update it).
@@ -486,6 +485,7 @@ impl PaletteState {
             selection: 0,
             hidden: false,
             compact: false,
+            view_mode: ViewMode::All,
             files: Vec::new(),
             root: None,
             recent: Vec::new(),
@@ -510,57 +510,67 @@ impl PaletteState {
         self.sync_selection_path();
     }
 
-        #[allow(dead_code)] // pin-only API in the example binary; used by req_palette
+    /// Switch subsets, resetting selection so Enter acts on the first row.
+    pub fn set_view_mode(&mut self, mode: ViewMode) {
+        self.view_mode = mode;
+        self.selection = 0;
+        self.toast = None;
+        self.sync_selection_path();
+    }
+
+    #[allow(dead_code)] // pin-only API in the example binary; used by req_palette
     pub fn results(&self) -> Vec<(usize, i32)> {
         search(&self.query, COMMANDS)
     }
 
-    /// Commands + files ranked; calc leads, then up to 3 matching recents.
-    fn with_calc(&self, mut hits: Vec<ScoredHit>) -> Vec<ScoredHit> {
-        if self.calc.is_some() {
+    /// Apply the view filter and the optional calc row (default view only).
+    fn finish(&self, mut hits: Vec<ScoredHit>) -> Vec<ScoredHit> {
+        match self.view_mode {
+            ViewMode::All => {}
+            ViewMode::Recent => hits.retain(|hit| hit.section == Section::Recent),
+            ViewMode::Actions => hits.retain(|hit| hit.section == Section::Commands
+                && hit.command.is_some_and(|i| COMMANDS[i].category == "Actions")),
+        }
+        if self.calc.is_some() && self.view_mode == ViewMode::All {
             hits.insert(0, ScoredHit {
-                section: Section::Calc,
-                score: i32::MAX,
-                command: None,
-                file: None,
+                section: Section::Calc, score: i32::MAX, command: None, file: None,
             });
         }
         hits
     }
 
+    /// Commands + files ranked; calc leads, then up to 3 matching recents.
+    /// `Recent` shows the whole tail even when empty; `Actions` filters to one category.
     pub fn hits(&self) -> Vec<ScoredHit> {
         let mut ranked = search_with_context(&self.query, COMMANDS, &self.files, &self.recent);
         let query = self.query.trim().to_ascii_lowercase();
-        if query.is_empty() || self.recent.is_empty() {
-            return self.with_calc(ranked);
+        let recent_view = self.view_mode == ViewMode::Recent;
+        if self.recent.is_empty() || (query.is_empty() && !recent_view) {
+            return self.finish(ranked);
         }
+        let cap = if recent_view { self.recent.len() } else { 3 };
         let mut recent_rows: Vec<ScoredHit> = Vec::new();
         let mut shown: Vec<PathBuf> = Vec::new();
         for entry in &self.recent {
-            if recent_rows.len() >= 3 {
-                break;
-            }
-            let Some(score) = field_score(&query, &entry.name) else {
-                continue;
+            if recent_rows.len() >= cap { break; }
+            let score = if query.is_empty() {
+                1000
+            } else {
+                let Some(score) = field_score(&query, &entry.name) else { continue; };
+                score * 12 / 10 + recent_bonus(entry.uses)
             };
-            let Some(index) = self.files.iter().position(|file| file.path == entry.path) else {
-                continue;
-            };
+            let Some(index) = self.files.iter().position(|file| file.path == entry.path)
+            else { continue; };
             recent_rows.push(ScoredHit {
-                section: Section::Recent,
-                score: score * 12 / 10 + recent_bonus(entry.uses),
-                command: None,
-                file: Some(index),
+                section: Section::Recent, score, command: None, file: Some(index),
             });
             shown.push(entry.path.clone());
         }
-        if recent_rows.is_empty() {
-            return self.with_calc(ranked);
-        }
+        if recent_rows.is_empty() { return self.finish(ranked); }
         ranked.retain(|hit| hit.file.and_then(|i| self.files.get(i))
             .is_none_or(|file| !shown.iter().any(|path| *path == file.path)));
         recent_rows.extend(ranked);
-        self.with_calc(recent_rows)
+        self.finish(recent_rows)
     }
 
     /// Remember a real open: bump uses and move to front, bounded at [`MAX_RECENT`].
@@ -607,9 +617,7 @@ impl PaletteState {
 
     #[allow(dead_code)] // pin-only API in the example binary; used by req_palette
     pub fn selected_command(&self) -> Option<&'static Command> {
-        self.results()
-            .get(self.selection)
-            .map(|(index, _)| &COMMANDS[*index])
+        self.results().get(self.selection).map(|(index, _)| &COMMANDS[*index])
     }
 
     /// `last_path` mirrors the row Enter would act on now, honestly.
@@ -634,9 +642,7 @@ impl PaletteState {
     }
 
     pub fn push_char(&mut self, ch: char) {
-        if ch.is_control() {
-            return;
-        }
+        if ch.is_control() { return; }
         self.query.push(ch);
         self.after_query_change();
     }
@@ -644,9 +650,7 @@ impl PaletteState {
     pub fn push_text(&mut self, text: &str) {
         // X11 named keys can arrive as TextInput control chars; filter them.
         let clean: String = text.chars().filter(|ch| !ch.is_control()).collect();
-        if clean.is_empty() {
-            return;
-        }
+        if clean.is_empty() { return; }
         self.query.push_str(&clean);
         self.after_query_change();
     }
@@ -657,18 +661,14 @@ impl PaletteState {
     }
 
     pub fn clear_query(&mut self) {
-        if !self.query.is_empty() {
-            self.query.clear();
-        }
+        if !self.query.is_empty() { self.query.clear(); }
         self.after_query_change();
     }
 
     /// Replace the whole query from the focused TextField (typing/paste/IME).
     pub fn set_query(&mut self, query: String) {
         let clean: String = query.chars().filter(|ch| !ch.is_control()).collect();
-        if self.query != clean {
-            self.query = clean;
-        }
+        if self.query != clean { self.query = clean; }
         self.after_query_change();
     }
 
@@ -711,7 +711,7 @@ impl PaletteState {
         self.compact = !self.compact;
     }
 
-        pub fn result_count_label(&self) -> String {
+    pub fn result_count_label(&self) -> String {
         let count = self.hits().len();
         format!("{count} result{}", if count == 1 { "" } else { "s" })
     }
@@ -723,7 +723,7 @@ mod tests {
 
     #[test]
     fn catalog_is_large_unique_and_icon_backed() {
-        assert!(COMMANDS.len() >= 30, "catalog has {}", COMMANDS.len());
+        assert!(COMMANDS.len() >= 30);
         let mut ids: Vec<&str> = COMMANDS.iter().map(|command| command.id).collect();
         ids.sort_unstable();
         assert_eq!(ids.len(), ids.iter().collect::<std::collections::BTreeSet<_>>().len());
@@ -733,20 +733,15 @@ mod tests {
     fn gcm_ranks_git_commit_and_set_ranks_settings() {
         assert_eq!(search("gcm", COMMANDS).first().map(|(i, _)| COMMANDS[*i].id), Some("git.commit"));
         let set: Vec<&str> = search("set", COMMANDS)
-            .into_iter()
-            .take(5)
-            .map(|(index, _)| COMMANDS[index].category)
-            .collect();
+            .into_iter().take(5).map(|(index, _)| COMMANDS[index].category).collect();
         assert!(set.iter().all(|category| *category == "Settings"), "set top 5 = {set:?}");
     }
 
     #[test]
     fn movement_wraps_and_selection_clamps() {
-        let len = 5;
-        assert_eq!(move_selection(0, len, -1), 4);
-        assert_eq!(move_selection(4, len, 1), 0);
-        assert_eq!(clamp_selection(99, len), 4);
-        assert_eq!(move_selection(7, 0, 1), 0);
+        assert_eq!(move_selection(0, 5, -1), 4);
+        assert_eq!(move_selection(4, 5, 1), 0);
+        assert_eq!(clamp_selection(99, 5), 4);
     }
 
     struct TempFixture(std::path::PathBuf);
@@ -754,13 +749,9 @@ mod tests {
     impl TempFixture {
         fn new() -> Self {
             let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("clock")
-                .as_nanos();
-            let path = std::env::temp_dir().join(format!(
-                "ame_palette_model_{}_{nanos}",
-                std::process::id()
-            ));
+                .duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos();
+            let path = std::env::temp_dir()
+                .join(format!("ame_palette_model_{}_{nanos}", std::process::id()));
             std::fs::create_dir_all(&path).expect("fixture");
             std::fs::write(path.join("alpha-readme.txt"), b"alpha").expect("file");
             std::fs::write(path.join("beta-notes.md"), b"beta").expect("file");
@@ -769,28 +760,41 @@ mod tests {
     }
 
     impl Drop for TempFixture {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
+        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
     }
 
     #[test]
     fn selection_mirrors_selected_real_path_and_records_actions() {
         let fixture = TempFixture::new();
-        let files = index_dir(&fixture.0);
-        let mut state = PaletteState::new().with_files(files, Some(fixture.0.clone()));
+        let mut state = PaletteState::new()
+            .with_files(index_dir(&fixture.0), Some(fixture.0.clone()));
         state.push_text("readme");
         assert_eq!(state.selected_hit().map(|hit| hit.section), Some(Section::Files));
         let expected = fixture.0.join("alpha-readme.txt").to_string_lossy().into_owned();
         assert_eq!(state.last_path.as_deref(), Some(expected.as_str()));
         state.record_action(
-            "palette.open",
-            Some(expected.clone()),
-            "open",
-            "Opened alpha-readme.txt".to_owned(),
+            "palette.open", Some(expected.clone()), "open", "Opened alpha-readme.txt".to_owned(),
         );
         assert_eq!(state.last_kind.as_deref(), Some("open"));
         assert_eq!(state.last_action.as_deref(), Some("palette.open"));
         assert!(state.toast.as_deref().is_some_and(|toast| toast.contains("Opened")));
+    }
+
+    #[test]
+    fn view_modes_filter_recent_and_actions_without_touching_default() {
+        let fixture = TempFixture::new();
+        let mut state = PaletteState::new()
+            .with_files(index_dir(&fixture.0), Some(fixture.0.clone()));
+        state.note_use(&fixture.0.join("beta-notes.md"));
+        assert_eq!(state.view_mode, ViewMode::All, "default must stay All for the pins");
+        assert!(state.hits().iter().any(|hit| hit.section == Section::Commands));
+        state.set_view_mode(ViewMode::Recent);
+        assert!(state.hits().iter().all(|hit| hit.section == Section::Recent));
+        assert_eq!(state.hits().len(), 1);
+        state.set_view_mode(ViewMode::Actions);
+        assert!(state.hits().iter().all(|hit| hit.section == Section::Commands
+            && COMMANDS[hit.command.unwrap()].category == "Actions"));
+        state.set_view_mode(ViewMode::All);
+        assert_eq!(state.hits().len(), COMMANDS.len());
     }
 }

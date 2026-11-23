@@ -1,10 +1,12 @@
 //! Honest command execution for Ame Command.
 //!
 //! The pure classification lives in [`command_outcome`]: it touches no OS and
-//! is safe for the measurement pins to call. [`execute`] adds only real, safe
-//! effects (read-only git, opening folders, index refresh, theme, playback,
-//! Wi-Fi) and returns an explicit, honest failure when the host tool is absent
-//! or the action is deliberately not automated (destructive git, trash, etc.).
+//! is safe for the measurement pins to call. [`execute_in`] adds only real, safe
+//! effects (read-only git, folder/file/settings opens, index refresh, theme,
+//! playback, Wi-Fi) and returns an explicit, honest failure when the host tool
+//! is absent or the action is deliberately not automated (destructive git, etc.).
+//! Palette-internal commands report their real effect here; the host applies
+//! the state change (view mode, hidden flag, directory history) afterwards.
 //!
 //! No shell strings, no panics, bounded output and a short timeout for every
 //! child process. Clipboard writing stays in the host because the OS clipboard
@@ -32,10 +34,22 @@ const CHILD_TIMEOUT: Duration = Duration::from_millis(1500);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Effect {
     GitRead(&'static str),
+    /// Palette-internal: host applies the state change after this returns.
+    SearchFiles,
+    Recent,
+    TogglePalette,
+    QuickActions,
+    NavBack,
+    NavForward,
     OpenHome,
     OpenDesktop,
     OpenRecent,
     Reveal,
+    OpenMarkdown,
+    OpenImage,
+    OpenDatabase,
+    OpenTable,
+    OpenSettings(&'static str),
     Copy,
     Refresh,
     Theme,
@@ -53,10 +67,24 @@ fn effect(id: &str) -> Effect {
         "git.status" => Effect::GitRead("status"),
         "git.log" => Effect::GitRead("log"),
         "git.diff" => Effect::GitRead("diff"),
+        "app.search_files" => Effect::SearchFiles,
+        "app.recent" => Effect::Recent,
+        "app.command_palette" => Effect::TogglePalette,
+        "app.quick_actions" => Effect::QuickActions,
+        "nav.back" => Effect::NavBack,
+        "nav.forward" => Effect::NavForward,
         "nav.go_home" => Effect::OpenHome,
         "nav.go_desktop" => Effect::OpenDesktop,
         "file.open_recent" => Effect::OpenRecent,
         "file.reveal" => Effect::Reveal,
+        "file.markdown" => Effect::OpenMarkdown,
+        "file.image" => Effect::OpenImage,
+        "file.database" => Effect::OpenDatabase,
+        "file.table" => Effect::OpenTable,
+        "nav.go_settings" | "settings.open" => Effect::OpenSettings("Settings"),
+        "settings.shortcuts" => Effect::OpenSettings("Shortcuts settings"),
+        "settings.notifications" => Effect::OpenSettings("Notification settings"),
+        "settings.account" => Effect::OpenSettings("Account settings"),
         "action.copy_path" | "app.copy_path" => Effect::Copy,
         "action.refresh" => Effect::Refresh,
         "settings.appearance" => Effect::Theme,
@@ -87,15 +115,45 @@ pub fn command_outcome(id: &str) -> Outcome {
 }
 
 /// Perform the real effect (or return the honest "unavailable" from the pure
-/// mapping). The host applies host-owned effects after this returns: clipboard
-/// write, live theme swap and installing the refreshed index into the state.
+/// mapping). Uses the process cwd as the search root; the live app calls
+/// [`execute_in`] so file opens respect the drilled-into indexed root.
+#[allow(dead_code)] // cwd-rooted entry point kept for unit tests and library-style callers
 pub fn execute(id: &str) -> Outcome {
+    execute_in(id, None)
+}
+
+/// Perform the real effect, searching `root` when an indexed root is known.
+/// The host applies host-owned effects after this returns: clipboard write,
+/// live theme swap, view-mode/history changes and installing a fresh index.
+pub fn execute_in(id: &str, root: Option<&Path>) -> Outcome {
     match effect(id) {
         Effect::GitRead(which) => git_read(which),
+        // Palette-only effects return the exact summary the host traces with
+        // `AME_PALETTE_EXEC`; the state mutation itself belongs to the host.
+        Effect::SearchFiles => effect_done("searching files (query cleared)"),
+        Effect::Recent => effect_done("showing recent items"),
+        Effect::TogglePalette => effect_done("toggling command palette"),
+        Effect::QuickActions => effect_done("showing Actions"),
+        Effect::NavBack => effect_done("navigating back"),
+        Effect::NavForward => effect_done("navigating forward"),
         Effect::OpenHome => open_folder(home_dir(), "Home"),
         Effect::OpenDesktop => open_folder(desktop_dir(), "Desktop"),
         Effect::OpenRecent => open_recent(),
         Effect::Reveal => reveal(),
+        Effect::OpenMarkdown => open_matching(root, "README", |name| {
+            name.to_ascii_lowercase().starts_with("readme")
+                && name.to_ascii_lowercase().ends_with(".md")
+        }),
+        Effect::OpenImage => open_matching(root, "Image", |name| {
+            extension(name).is_some_and(|ext| matches!(ext, "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg"))
+        }),
+        Effect::OpenDatabase => open_matching(root, "Database", |name| {
+            extension(name).is_some_and(|ext| matches!(ext, "db" | "sqlite" | "sqlite3"))
+        }),
+        Effect::OpenTable => open_matching(root, "Spreadsheet", |name| {
+            extension(name).is_some_and(|ext| matches!(ext, "csv" | "xls" | "xlsx"))
+        }),
+        Effect::OpenSettings(label) => open_folder(settings_dir(), label),
         Effect::Refresh => refresh_index(),
         Effect::Theme => toggle_theme(),
         Effect::PlayPause => play_pause(),
@@ -105,6 +163,14 @@ pub fn execute(id: &str) -> Outcome {
         Effect::Copy | Effect::Unsafe | Effect::Interactive | Effect::Unknown =>
             command_outcome(id),
     }
+}
+
+fn effect_done(summary: &str) -> Outcome {
+    Outcome { ok: true, summary: summary.to_owned() }
+}
+
+fn extension(name: &str) -> Option<&str> {
+    name.rsplit_once('.').map(|(_, ext)| ext).filter(|ext| !ext.is_empty())
 }
 
 /// Mirror of the live app's light/dark choice. Initialised from itself by the
@@ -268,6 +334,53 @@ fn open_folder(path: Option<PathBuf>, label: &str) -> Outcome {
     }
 }
 
+/// Open the first real file of a requested kind under the indexed root. Since
+/// `index_dir` is sorted and bounded, "first" is deterministic; finding none is
+/// an honest failure, never a synthetic success.
+fn open_matching(root: Option<&Path>, label: &str, matches: impl Fn(&str) -> bool) -> Outcome {
+    let dir = root.map(Path::to_path_buf)
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let files = model::index_dir(&dir);
+    let Some(file) = files.iter().find(|file| !file.is_dir && matches(&file.name)) else {
+        return Outcome {
+            ok: false,
+            summary: format!("{label}: no matching file under {}", dir.display()),
+        };
+    };
+    match open_handler(&file.path) {
+        Ok(program) => Outcome {
+            ok: true,
+            summary: format!("{label}: open requested via {program} for {}", file.path.display()),
+        },
+        Err(error) => Outcome { ok: false, summary: format!("{label}: {error}") },
+    }
+}
+
+/// Real OS settings/preferences location. Each platform's cfg arm is the only
+/// one compiled, so an unavailable location becomes an honest `open_folder`
+/// failure rather than a warning or a silent no-op.
+#[cfg(target_os = "macos")]
+fn settings_dir() -> Option<PathBuf> {
+    home_dir().map(|home| home.join("Library/Preferences"))
+}
+
+#[cfg(target_os = "windows")]
+fn settings_dir() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(PathBuf::from)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn settings_dir() -> Option<PathBuf> {
+    let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+    let classic = home_dir().map(|home| home.join(".config"));
+    // Prefer a location that really exists; otherwise hand the first candidate
+    // to `open_folder`, which reports the miss honestly instead of pretending.
+    xdg.clone().filter(|dir| dir.is_dir())
+        .or_else(|| classic.clone().filter(|dir| dir.is_dir()))
+        .or(xdg)
+        .or(classic)
+}
+
 fn most_recent_file() -> Option<PathBuf> {
     model::load_recents(&model::state_dir()).into_iter().next().map(|entry| entry.path)
 }
@@ -385,15 +498,61 @@ mod tests {
             assert_eq!(first.summary, command_outcome(id).summary, "{id} must be pure");
         }
         for id in [
-            "git.commit", "git.push", "git.pull", "git.branch",
-            "action.trash", "file.rename", "action.new_file", "media.lock",
+            "app.search_files", "app.recent", "app.command_palette",
+            "app.quick_actions", "nav.back", "nav.forward",
+            "file.markdown", "file.image", "file.database", "file.table",
+            "nav.go_settings", "settings.open", "settings.shortcuts",
+            "settings.notifications", "settings.account",
+        ] {
+            let outcome = command_outcome(id);
+            assert!(outcome.ok, "{id} should be executable: {}", outcome.summary);
+            assert!(!outcome.summary.contains("Interactive"), "{id} has a stale status");
+            assert_eq!(outcome.summary, model::command_status(id));
+        }
+        for id in [
+            "git.commit", "git.push", "git.pull", "git.branch", "action.trash",
+            "file.rename", "file.archive", "action.new_file", "action.duplicate", "media.lock",
         ] {
             let outcome = command_outcome(id);
             assert!(!outcome.ok, "{id} must never be automated");
             assert_eq!(outcome.summary, MANUAL);
+            assert_eq!(model::command_status(id), "No safe automatic execution");
         }
         assert!(!command_outcome("no.such.command").ok);
-        assert!(command_outcome("settings.shortcuts").summary.contains("Interactive"));
+        assert_eq!(command_outcome("settings.shortcuts").summary, "Opens system settings");
+        // Commands that intentionally remain interactive must keep the label.
+        assert!(command_outcome("action.save_all").summary.contains("Interactive"));
+    }
+
+    #[test]
+    fn internal_commands_report_their_real_effect() {
+        for (id, summary) in [
+            ("app.search_files", "searching files (query cleared)"),
+            ("app.recent", "showing recent items"),
+            ("app.command_palette", "toggling command palette"),
+            ("app.quick_actions", "showing Actions"),
+            ("nav.back", "navigating back"),
+            ("nav.forward", "navigating forward"),
+        ] {
+            let outcome = execute(id);
+            assert!(outcome.ok, "{id}: {}", outcome.summary);
+            assert_eq!(outcome.summary, summary, "{id} trace must name the real effect");
+            assert!(!outcome.summary.contains("Interactive"));
+        }
+    }
+
+    #[test]
+    fn matching_file_opens_are_honest_when_no_file_exists() {
+        // A scratch root with no matching entries must report the miss instead
+        // of claiming a visual open. No OS process is spawned on this path.
+        let root = std::env::temp_dir().join(format!("ame_exec_no_match_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&root);
+        for id in ["file.markdown", "file.image", "file.database", "file.table"] {
+            let outcome = execute_in(id, Some(&root));
+            assert!(!outcome.ok, "{id} must not claim an open without a file");
+            assert!(outcome.summary.contains("no matching file"), "{}", outcome.summary);
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

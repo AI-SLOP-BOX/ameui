@@ -81,13 +81,18 @@ fn debug_exec(id: &str, summary: &str) {
 /// dispatch. A Python/xdotool driver has no in-process route to `state_json`,
 /// so stderr is the honest transport: the values come from the *same* state
 /// handle that powers `state_json`, not from a separate test-only counter.
-fn debug_state(state: &model::PaletteState, persisted: bool) {
+fn debug_state(
+    state: &model::PaletteState,
+    persisted: bool,
+    dir_index: usize,
+    dir_depth: usize,
+) {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     if !*ENABLED.get_or_init(|| std::env::var_os("AME_DEBUG_KEYS").is_some()) {
         return;
     }
     eprintln!(
-        "AME_PALETTE_STATE: last_action={} last_kind={} last_path={} top_hit={} recent_count={} persisted={} calc_value={}",
+        "AME_PALETTE_STATE: last_action={} last_kind={} last_path={} top_hit={} recent_count={} persisted={} calc_value={} view_mode={:?} hidden={} dir_index={} dir_depth={}",
         state.last_action.as_deref().unwrap_or("-"),
         state.last_kind.as_deref().unwrap_or("-"),
         state.last_path.as_deref().unwrap_or("-"),
@@ -95,6 +100,10 @@ fn debug_state(state: &model::PaletteState, persisted: bool) {
         state.recent.len(),
         if persisted { 1 } else { 0 },
         state.calc.as_ref().map(|calc| calc.value.as_str()).unwrap_or("-"),
+        state.view_mode,
+        if state.hidden { 1 } else { 0 },
+        dir_index,
+        dir_depth,
     );
 }
 
@@ -117,7 +126,15 @@ pub struct PaletteApp {
     /// during initial window mapping on X11) — that turned the whole E2E frame
     /// sequence into the closed view. Glamorous auto-hide only after focus.
     ever_focused: bool,
+    /// Directory stack for real Back / Forward. Index 0 is the startup root;
+    /// drilling into a folder truncates the forward tail and pushes the new
+    /// root. Bounded so a long session cannot grow without limit.
+    dir_history: Vec<PathBuf>,
+    dir_index: usize,
 }
+
+/// Upper bound on remembered directory hops (mirrors `MAX_RECENT`'s spirit).
+const MAX_DIR_HISTORY: usize = 64;
 
 fn create_app(context: &StateContext) -> PaletteApp {
     // The light/dark flag lives in exec.rs so the settings.appearance command
@@ -135,7 +152,7 @@ fn create_app(context: &StateContext) -> PaletteApp {
     let recent = model::load_recents(&state_dir);
     let recents_persisted = !recent.is_empty();
     let state = model::PaletteState::new();
-    let mut state = state.with_files(files, Some(root));
+    let mut state = state.with_files(files, Some(root.clone()));
     state.recent = recent;
     PaletteApp {
         ctl: context.state(state),
@@ -144,6 +161,8 @@ fn create_app(context: &StateContext) -> PaletteApp {
         state_dir,
         recents_persisted,
         ever_focused: false,
+        dir_history: vec![root.clone()],
+        dir_index: 0,
     }
 }
 
@@ -187,6 +206,45 @@ impl PaletteApp {
                 false
             }
         }
+    }
+
+    /// Re-index a directory and install it as the live root. Clearing the query
+    /// makes the new folder's contents lead the result list immediately.
+    fn install_root(&mut self, root: PathBuf) {
+        let files = model::index_dir(&root);
+        self.mutate(|state| {
+            state.set_files(files, Some(root));
+            state.clear_query();
+        });
+    }
+
+    /// Pop the directory stack. An empty past is an honest failure, never a
+    /// silent no-op dressed up as a success.
+    fn go_back(&mut self) -> exec::Outcome {
+        if self.dir_index == 0 {
+            return exec::Outcome {
+                ok: false,
+                summary: "Go Back: no earlier location".to_owned(),
+            };
+        }
+        self.dir_index -= 1;
+        let root = self.dir_history[self.dir_index].clone();
+        self.install_root(root.clone());
+        exec::Outcome { ok: true, summary: format!("Went back to {}", root.display()) }
+    }
+
+    /// Push into the directory stack. An empty future is an honest failure.
+    fn go_forward(&mut self) -> exec::Outcome {
+        if self.dir_index + 1 >= self.dir_history.len() {
+            return exec::Outcome {
+                ok: false,
+                summary: "Go Forward: no later location".to_owned(),
+            };
+        }
+        self.dir_index += 1;
+        let root = self.dir_history[self.dir_index].clone();
+        self.install_root(root.clone());
+        exec::Outcome { ok: true, summary: format!("Went forward to {}", root.display()) }
     }
 
     /// Write the current recent tail atomically. I/O failure is logged, never
@@ -260,12 +318,16 @@ impl PaletteApp {
                 let path = file.path.to_string_lossy().into_owned();
                 if file.is_dir {
                     let root = file.path.clone();
-                    let files = model::index_dir(&root);
+                    // Truncate the forward tail, then push the folder we really
+                    // entered, so Back/Forward mirror actual navigation.
+                    self.dir_history.truncate(self.dir_index + 1);
+                    self.dir_history.push(root.clone());
+                    if self.dir_history.len() > MAX_DIR_HISTORY {
+                        self.dir_history.remove(0);
+                    }
+                    self.dir_index = self.dir_history.len() - 1;
+                    self.install_root(root);
                     self.mutate(|state| {
-                        state.set_files(files, Some(root.clone()));
-                        state.query.clear();
-                        state.selection = 0;
-                        state.last_path = Some(path.clone());
                         state.record_action(
                             "palette.navigate",
                             Some(path.clone()),
@@ -309,9 +371,32 @@ impl PaletteApp {
                 let Some(index) = hit.command else { return };
                 let command = model::COMMANDS[index];
                 // One honest entry point for every command. The pure
-                // classification decides what may happen; execute only adds
+                // classification decides what may happen; execute adds only
                 // real, safe effects and honest "unavailable" errors.
-                let outcome = exec::execute(command.id);
+                let root = self.ctl.get().root.clone();
+                let mut outcome = exec::execute_in(command.id, root.as_deref());
+                // Palette-internal effects need the live state handle, so the
+                // host applies them here and may refine the summary (Back /
+                // Forward know whether a history entry actually existed).
+                match command.id {
+                    "app.search_files" => self.mutate(|state| {
+                        state.set_query(String::new());
+                        state.hidden = false;
+                        state.set_view_mode(model::ViewMode::All);
+                    }),
+                    "app.recent" => self.mutate(|state| {
+                        state.set_query(String::new());
+                        state.set_view_mode(model::ViewMode::Recent);
+                    }),
+                    "app.quick_actions" => self.mutate(|state| {
+                        state.set_query(String::new());
+                        state.set_view_mode(model::ViewMode::Actions);
+                    }),
+                    "app.command_palette" => self.mutate(|state| state.toggle_hidden()),
+                    "nav.back" => outcome = self.go_back(),
+                    "nav.forward" => outcome = self.go_forward(),
+                    _ => {}
+                }
                 debug_exec(command.id, &outcome.summary);
                 if command.id == "app.copy_path" || command.id == "action.copy_path" {
                     // The OS clipboard owner must outlive this action, so this
@@ -417,6 +502,10 @@ impl App for PaletteApp {
             "recent_count": state.recent.len(),
             "persisted": self.recents_persisted,
             "calc_value": state.calc.as_ref().map(|calc| calc.value.as_str()),
+            "view_mode": format!("{:?}", state.view_mode),
+            "hidden": state.hidden,
+            "dir_index": self.dir_index,
+            "dir_depth": self.dir_history.len(),
         }))
     }
 
@@ -560,7 +649,12 @@ impl App for PaletteApp {
             _ => {}
         }
         // Same state that `state_json` serializes, mirrored after dispatch.
-        debug_state(&self.ctl.get(), self.recents_persisted);
+        debug_state(
+            &self.ctl.get(),
+            self.recents_persisted,
+            self.dir_index,
+            self.dir_history.len(),
+        );
     }
 
     fn on_global_hotkey(&mut self, chord_id: u32) {

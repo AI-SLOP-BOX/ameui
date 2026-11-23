@@ -370,6 +370,11 @@ fn search_bar(state: &PaletteState, theme: &Theme) -> View {
                 .into(),
         );
     }
+    // A real mode badge: `app.recent` / `app.quick_actions` change what the
+    // list shows, so the filtered view must be visible in the search bar.
+    if !state.view_mode.label().is_empty() {
+        children.push(tag_chip(state.view_mode.label(), theme));
+    }
     children.push(keycap("⌘K", "", theme));
     children.push(
         Caption(state.result_count_label())

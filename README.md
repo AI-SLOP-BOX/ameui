@@ -116,6 +116,17 @@ an **inline calculator/conversion** (`24*7` → 168, `100 usd to jpy`), writes t
 those with real key delivery, repaint diffs, and a cross-process clipboard
 readback — never synthetic injection or app-side hooks.
 
+Catalog commands are **not** a dry-run charade: `examples/palette/exec.rs` really
+runs read-only Git (`git status --short`, `git log --oneline`, `git diff --stat`),
+opens folders / reveals files, re-indexes the working tree, switches the shared
+light/dark theme, and toggles playback / Wi-Fi through the OS. The preview shows
+what pressing each command actually does instead of a blanket "Dry run". Commands
+that would be unsafe or irreversible (commit, push, pull, branch, trash, rename,
+lock) are deliberately **not** executed — the UI says "No safe automatic
+execution — open a terminal" — because a launcher must never silently push or
+delete. Every real execution is mirrored under `AME_DEBUG_KEYS` as
+`AME_PALETTE_EXEC: <id> -> <summary>` so the E2E can prove it happened.
+
 The pixel-faithful macOS Control Center recreation is
 `cargo run --example control_center_mac` — white circular icon chips with bold
 blue/purple glyphs, bright hairline-outlined pills, real two-pass frosted glass,

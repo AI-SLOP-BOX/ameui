@@ -328,8 +328,16 @@ mod req_theme_palette;
 mod req_icon_set;
 #[path = "measurement/req_text_tracking.rs"]
 mod req_text_tracking;
+#[path = "../examples/palette/calc.rs"]
+#[allow(dead_code)]
+mod calc;
+#[path = "../examples/palette/model.rs"]
+#[allow(dead_code)]
+mod model;
 #[path = "measurement/req_palette.rs"]
 mod req_palette;
+#[path = "measurement/req_palette_exec.rs"]
+mod req_palette_exec;
 #[path = "measurement/req_translucent_card.rs"]
 mod req_translucent_card;
 #[path = "measurement/req_filer_actions.rs"]
