@@ -1,14 +1,14 @@
-//! Raycast-grade visual theme presets for the quick-launcher surface.
+//! Raycast-grade visual theme presets for application UI / filer surfaces.
 //!
-//! A launcher panel is a small, glassy, always-on-top surface. Its look is
-//! described here by one [`LauncherTheme`] value that folds the translucent
+//! A filer panel is a small, glassy, always-on-top surface. Its look is
+//! described here by one [`DesignTheme`] value that folds the translucent
 //! palette (panel fill, border, selection pill, accent, primary/muted text),
 //! geometry (radii, shadow, glass blur) and density into a single object.
 //!
-//! [`LauncherTheme::resolve`] turns that declarative config into a fully
+//! [`DesignTheme::resolve`] turns that declarative config into a fully
 //! sanitized, concrete [`ResolvedTheme`] token set. The resolved tokens are
 //! `serde::Serialize` (so they double as a JSON spec via
-//! [`LauncherTheme::resolve_json`]) and [`ResolvedTheme::to_ame_theme`] maps
+//! [`DesignTheme::resolve_json`]) and [`ResolvedTheme::to_ame_theme`] maps
 //! the key tokens onto a real AmeUI [`crate::Theme`].
 //!
 //! Contrast is deliberately measured with the shared
@@ -19,8 +19,8 @@
 //!
 //! This is a pure policy/token slice. There is no Vello paint, `View` variant,
 //! `.ame` DSL node, real backdrop-blur capture or OS window wiring here; hosts
-//! feed the resolved tokens into their own launcher render path. Residuals are
-//! documented in the module docs of [`ResolvedTheme::to_ame_theme`].
+//! feed the resolved tokens into their own application render path. Residuals
+//! are documented in the module docs of [`ResolvedTheme::to_ame_theme`].
 
 use serde::Serialize;
 
@@ -108,15 +108,15 @@ impl Rgba {
     }
 }
 
-/// Launcher control/layout density. Compact tightens inset and radii; Spacious
+/// Application control/layout density. Compact tightens inset and radii; Spacious
 /// opens them up. Text sizes are unchanged so density never hurts readability.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-pub enum LauncherDensity {
+pub enum DesignDensity {
     Compact,
     Spacious,
 }
 
-impl LauncherDensity {
+impl DesignDensity {
     /// Multiplier applied to radii and padding at resolve time.
     pub const fn scale(self) -> f32 {
         match self {
@@ -135,13 +135,13 @@ impl LauncherDensity {
     }
 }
 
-/// Declarative configuration of a launcher panel theme.
+/// Declarative configuration of an application UI panel theme.
 ///
 /// Every numeric field is sanitized by [`Self::resolve`], so hostile values
 /// (NaN/infinity/over-range) are safe to store here. Presets are provided as
 /// associated constructors; hosts may also build a custom theme directly.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LauncherTheme {
+pub struct DesignTheme {
     /// Stable preset name; included in the digest and the resolved spec.
     pub name: &'static str,
     /// Translucent panel background fill.
@@ -165,10 +165,10 @@ pub struct LauncherTheme {
     pub shadow_opacity: f32,
     /// Backdrop glass blur radius in logical pixels.
     pub glass_blur: f32,
-    pub density: LauncherDensity,
+    pub density: DesignDensity,
 }
 
-impl LauncherTheme {
+impl DesignTheme {
     /// macOS Spotlight-like frosted charcoal panel with a system-blue accent.
     pub const fn spotlight_dark() -> Self {
         Self {
@@ -186,7 +186,7 @@ impl LauncherTheme {
             shadow_blur: 32.0,
             shadow_opacity: 0.50,
             glass_blur: 24.0,
-            density: LauncherDensity::Spacious,
+            density: DesignDensity::Spacious,
         }
     }
 
@@ -207,7 +207,7 @@ impl LauncherTheme {
             shadow_blur: 40.0,
             shadow_opacity: 0.55,
             glass_blur: 30.0,
-            density: LauncherDensity::Compact,
+            density: DesignDensity::Compact,
         }
     }
 
@@ -229,7 +229,7 @@ impl LauncherTheme {
             shadow_blur: 0.0,
             shadow_opacity: 0.0,
             glass_blur: 0.0,
-            density: LauncherDensity::Spacious,
+            density: DesignDensity::Spacious,
         }
     }
 
@@ -281,7 +281,7 @@ impl LauncherTheme {
     }
 }
 
-/// Fully sanitized, concrete launcher tokens produced by [`LauncherTheme::resolve`].
+/// Fully sanitized, concrete design tokens produced by [`DesignTheme::resolve`].
 ///
 /// `Serialize` makes this both a token struct and a portable JSON spec.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -303,7 +303,7 @@ pub struct ResolvedTheme {
     pub shadow_blur: f32,
     pub shadow_opacity: f32,
     pub glass_blur: f32,
-    pub density: LauncherDensity,
+    pub density: DesignDensity,
     pub density_scale: f32,
 }
 
@@ -373,7 +373,7 @@ impl ResolvedTheme {
     ///
     /// Residual: the destructive/disabled/secondary-button token families keep
     /// the `Theme::dark()` defaults and are not derived from this preset; there
-    /// is no real backdrop-blur capture, `View::Launcher` variant or `.ame`
+    /// is no real backdrop-blur capture, dedicated `View` variant or `.ame`
     /// modifier, and hosts must wire these tokens into their own paint path.
     pub fn to_ame_theme(&self) -> crate::Theme {
         let rgba = |c: Rgba| {
@@ -386,8 +386,8 @@ impl ResolvedTheme {
         };
         let mut theme = crate::Theme::dark();
         theme.density = match self.density {
-            LauncherDensity::Compact => crate::theme::UiDensity::Compact,
-            LauncherDensity::Spacious => crate::theme::UiDensity::Comfortable,
+            DesignDensity::Compact => crate::theme::UiDensity::Compact,
+            DesignDensity::Spacious => crate::theme::UiDensity::Comfortable,
         };
         theme.panel_radius = self.panel_radius as f64;
         theme.control_radius = self.control_radius as f64;
@@ -410,7 +410,7 @@ impl ResolvedTheme {
     /// Deterministic identity of these resolved tokens.
     pub fn digest(self) -> ThemeDigest {
         let mut h = ThemeHasher::new();
-        h.str("format", "ameui.launcher_theme.v1");
+        h.str("format", "ameui.design_theme.v1");
         h.str("name", self.name);
         h.color("panel", self.panel);
         h.color("border", self.border);
@@ -518,7 +518,7 @@ impl ThemeHasher {
     }
 }
 
-/// 128-bit deterministic identity of a resolved launcher theme.
+/// 128-bit deterministic identity of a resolved design theme.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ThemeDigest([u8; 16]);
 

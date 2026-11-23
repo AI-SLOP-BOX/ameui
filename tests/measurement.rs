@@ -282,14 +282,6 @@ mod req442_baseline_tnum;
 mod req449_inner_shadow;
 #[path = "measurement/req519_ink_e2e.rs"]
 mod req519_ink_e2e;
-#[path = "measurement/req521_launcher_cycle.rs"]
-mod req521_launcher_cycle;
-#[path = "measurement/req_launcher_theme.rs"]
-mod req_launcher_theme;
-#[path = "measurement/req_launcher_model.rs"]
-mod req_launcher_model;
-#[path = "measurement/req_launcher_input.rs"]
-mod req_launcher_input;
 #[path = "measurement/req527_table_bar_inset.rs"]
 mod req527_table_bar_inset;
 #[path = "measurement/req531_tabular.rs"]
@@ -316,17 +308,11 @@ mod req562_shape_effects;
 mod req_quiet_card_default;
 #[path = "measurement/req_virtual_filter_panic.rs"]
 mod req_virtual_filter_panic;
-#[path = "measurement/req_launcher_row.rs"]
-mod req_launcher_row;
-#[path = "measurement/req_launcher_actions.rs"]
-mod req_launcher_actions;
-#[path = "measurement/req_launcher_preview.rs"]
-mod req_launcher_preview;
-#[path = "measurement/req_launcher_recents.rs"]
-mod req_launcher_recents;
-#[path = "measurement/req_launcher_daily_modules.rs"]
-mod req_launcher_daily_modules;
-#[path = "measurement/req_launcher_final_modules.rs"]
-mod req_launcher_final_modules;
+#[path = "measurement/req_filer_thumbnails.rs"]
+mod req_filer_thumbnails;
+#[path = "measurement/req_filer_row.rs"]
+mod req_filer_row;
+#[path = "measurement/req_filer_model.rs"]
+mod req_filer_model;
 #[path = "measurement/req_visual_gate.rs"]
 mod req_visual_gate;

@@ -1,16 +1,17 @@
-//! Pure, deterministic VISUAL QUALITY GATE for the quick-launcher surface.
+//! Pure, deterministic VISUAL QUALITY GATE for application UI / filer surfaces.
 //!
-//! The claim "this launcher beats a default SwiftUI look" is easy to assert and
-//! hard to measure. This slice turns that claim into four independent, numeric
-//! dimensions — spacing-grid discipline, type-hierarchy separation, accent
-//! restraint and measured text contrast — and folds them into one weighted
-//! [`VisualScore`]. Everything is arithmetic over caller-supplied numbers and
-//! the real [`crate::launcher_theme::ResolvedTheme`] tokens; there is no paint,
-//! no screenshot, no clock, no I/O and no global state.
+//! The claim "this application UI beats a default SwiftUI look" is easy to
+//! assert and hard to measure. This slice turns that claim into four
+//! independent, numeric dimensions — spacing-grid discipline, type-hierarchy
+//! separation, accent restraint and measured text contrast — and folds them
+//! into one weighted [`VisualScore`]. Everything is arithmetic over
+//! caller-supplied numbers and the real [`crate::design_theme::ResolvedTheme`]
+//! tokens; there is no paint, no screenshot, no clock, no I/O and no global
+//! state.
 //!
 //! The reference point is a "default SwiftUI-like" configuration: off-grid
 //! paddings, a flat type hierarchy and an accent that floods the surface. The
-//! shipped launcher is assembled in [`launcher_theme_gate`] from the real
+//! shipped application UI is assembled in [`design_theme_gate`] from the real
 //! `raycast_dark` preset; its score is pinned at >= 0.9.
 //!
 //! # HONEST SCOPE / RESIDUAL
@@ -23,12 +24,12 @@
 //! host that ignores the theme can still score 1.0 here. Pixel sampling belongs
 //! in `visual_regression`; host wiring is a separate, later step.
 
-use crate::launcher_theme::{LauncherTheme, MIN_TEXT_CONTRAST, ResolvedTheme};
+use crate::design_theme::{DesignTheme, MIN_TEXT_CONTRAST, ResolvedTheme};
 use crate::oklch::{contrast_ratio, MIN_CONTRAST};
 
 // ---- shared constants -----------------------------------------------------
 
-/// Row height used by the shipped launcher's result list (logical pixels).
+/// Row height used by the shipped application UI's result list (logical pixels).
 /// It is deliberately a multiple of the 4 px spacing grid.
 pub const ROW_HEIGHT: f64 = 44.0;
 /// Panel width used for the shipped accent-area estimate (logical pixels).
@@ -84,7 +85,7 @@ fn nonneg(v: f64) -> f64 {
 
 /// A disciplined spacing quantum plus the paddings/gaps measured against it.
 ///
-/// `base` is the grid in logical pixels (4 in the shipped launcher). `samples`
+/// `base` is the grid in logical pixels (4 in the shipped application UI). `samples`
 /// are the concrete paddings a reviewer cares about; grid discipline is the
 /// fraction of them that land on the grid. An empty sample set means "no
 /// off-grid evidence" and earns full credit. All helpers are finite-safe:
@@ -160,7 +161,7 @@ impl SpacingScale {
 
 // ---- 2. type hierarchy ----------------------------------------------------
 
-/// Font sizes (logical points) that make up the launcher's reading order.
+/// Font sizes (logical points) that make up the application UI's reading order.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TypeHierarchy {
     pub title: f64,
@@ -371,13 +372,13 @@ pub fn score(
     VisualScore { spacing, hierarchy, accent, contrast, total }
 }
 
-// ---- 5. shipped launcher gate --------------------------------------------
+// ---- 5. shipped application-UI gate --------------------------------------
 
 /// Assemble the shipped configuration and score it against the real
 /// `raycast_dark` theme. A 44 px row grid, a 15/14/12 type ladder, one selected
 /// row out of ten on a 470 px panel, and the preset's measured WCAG contrast.
-pub fn launcher_theme_gate() -> VisualScore {
-    let theme = LauncherTheme::raycast_dark().resolve();
+pub fn design_theme_gate() -> VisualScore {
+    let theme = DesignTheme::raycast_dark().resolve();
     let scale = SpacingScale::with_samples(4.0, &[8.0, 16.0, ROW_HEIGHT]);
     let typ = TypeHierarchy::shipped();
     let budget = AccentBudget::from_rows(
@@ -389,9 +390,9 @@ pub fn launcher_theme_gate() -> VisualScore {
     score(&scale, &typ, &budget, &theme)
 }
 
-/// Convenience: does the shipped launcher clear the gate?
-pub fn shipped_launcher_passes() -> bool {
-    launcher_theme_gate().passes()
+/// Convenience: does the shipped application UI clear the gate?
+pub fn shipped_design_passes() -> bool {
+    design_theme_gate().passes()
 }
 
 // ---- pins -----------------------------------------------------------------
@@ -399,7 +400,7 @@ pub fn shipped_launcher_passes() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::launcher_theme::Rgba;
+    use crate::design_theme::Rgba;
 
     // -- spacing (4 pins) ---------------------------------------------------
 
@@ -488,7 +489,7 @@ mod tests {
 
     #[test]
     fn pin_hierarchy_contrast_uses_real_theme() {
-        let theme = LauncherTheme::raycast_dark().resolve();
+        let theme = DesignTheme::raycast_dark().resolve();
         let t = TypeHierarchy::shipped();
         // Fixture control: the real preset's measured contrast clears 4.5.
         assert_eq!(theme.name, "raycast_dark");
@@ -496,10 +497,10 @@ mod tests {
         assert!(theme.muted_contrast() >= MIN_TEXT_CONTRAST);
         assert!(t.contrast_ok(&theme));
 
-        let unreadable = LauncherTheme {
+        let unreadable = DesignTheme {
             text: Rgba::new(0.09, 0.09, 0.11, 1.0),
             muted_text: Rgba::new(0.09, 0.09, 0.11, 1.0),
-            ..LauncherTheme::raycast_dark()
+            ..DesignTheme::raycast_dark()
         }
         .resolve();
         assert!(!t.contrast_ok(&unreadable));
@@ -573,7 +574,7 @@ mod tests {
             SpacingScale::with_samples(4.0, &[8.0, 16.0, ROW_HEIGHT]),
             TypeHierarchy::shipped(),
             AccentBudget::from_rows(10, 1, ROW_HEIGHT, PANEL_WIDTH),
-            LauncherTheme::raycast_dark().resolve(),
+            DesignTheme::raycast_dark().resolve(),
         )
     }
 
@@ -594,7 +595,7 @@ mod tests {
 
     #[test]
     fn pin_score_default_like_config_scores_low() {
-        let theme = LauncherTheme::raycast_dark().resolve();
+        let theme = DesignTheme::raycast_dark().resolve();
         let flat = SpacingScale::with_samples(4.0, &[7.0, 15.0, 10.0]);
         let typ = TypeHierarchy::flat();
         let heavy = AccentBudget::new(4000.0, 8000.0);
@@ -611,7 +612,7 @@ mod tests {
 
     #[test]
     fn pin_score_is_monotonic_in_each_component() {
-        let theme = LauncherTheme::raycast_dark().resolve();
+        let theme = DesignTheme::raycast_dark().resolve();
         let base_scale = SpacingScale::with_samples(4.0, &[7.0]);
         let base_typ = TypeHierarchy::flat();
         let base_budget = AccentBudget::new(2000.0, 8000.0);
@@ -632,7 +633,7 @@ mod tests {
     fn pin_score_finite_safe_on_hostile_inputs() {
         // Fixture control: hostile values really are non-finite.
         assert!(f64::NAN.is_nan() && f64::INFINITY.is_infinite());
-        let theme = LauncherTheme::raycast_dark().resolve();
+        let theme = DesignTheme::raycast_dark().resolve();
         let hostile = score(
             &SpacingScale::with_samples(f64::NAN, &[f64::NAN, f64::INFINITY]),
             &TypeHierarchy { title: f64::NAN, body: f64::INFINITY, caption: f64::NAN, line_height: 0.0 },
@@ -644,11 +645,11 @@ mod tests {
         assert!(!hostile.passes());
     }
 
-    // -- shipped launcher (1 pin) -------------------------------------------
+    // -- shipped application UI (1 pin) -------------------------------------
 
     #[test]
-    fn pin_shipped_launcher_gate_is_above_floor() {
-        let theme = LauncherTheme::raycast_dark().resolve();
+    fn pin_shipped_design_gate_is_above_floor() {
+        let theme = DesignTheme::raycast_dark().resolve();
         // Fixture control: the shipped ingredients are the real ones.
         assert_eq!(theme.name, "raycast_dark");
         assert!(theme.is_valid());
@@ -658,11 +659,11 @@ mod tests {
                 .fraction(),
             0.1
         );
-        let v = launcher_theme_gate();
+        let v = design_theme_gate();
         assert!(v.is_finite());
         assert_eq!((v.spacing, v.hierarchy, v.accent, v.contrast), (1.0, 1.0, 1.0, 1.0));
         assert!(v.total >= PASS_FLOOR);
         assert_eq!(v.total, 1.0);
-        assert!(shipped_launcher_passes());
+        assert!(shipped_design_passes());
     }
 }

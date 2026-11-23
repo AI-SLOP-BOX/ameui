@@ -135,7 +135,7 @@ png = "0.18"
 # by wgpu-core but declared explicitly so the pin survives dependency changes.
 naga = { version = "=30.0.1", features = ["wgsl-in"] }
 
-[[example]]
-name = "launcher"
-path = "examples/launcher.rs"
 
+[[example]]
+name = "filer"
+path = "examples/filer.rs"

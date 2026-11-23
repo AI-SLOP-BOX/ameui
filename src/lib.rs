@@ -90,6 +90,10 @@ pub mod core;
 // the primary handler without starting a second process. Real OS IPC and
 // window-fronting wiring are pending.
 pub mod deep_link;
+// Raycast-grade visual theme presets: one declarative `DesignTheme` folds a
+// dark translucent palette, radii, shadow, glass blur and density into a fully
+// sanitized, serializable token set. Pure slice: no paint/View/DSL wiring.
+pub mod design_theme;
 // REQ-574 pure reusable design tokens + general property transitions: named
 // Color/f32 tokens with live inheritance/alias resolution and time-based
 // interpolation of colour, number and per-corner radius (not just opacity).
@@ -125,6 +129,8 @@ pub mod feature_presets;
 // and a scroll-driven sticky backdrop-blur header policy. No View/event/paint or
 // `.ame` wiring here; only the pure API and its discriminating pins are present.
 pub mod filer_interactions;
+pub mod filer_model;
+pub mod filer_thumbnails;
 // REQ-541 pure fill-available/flex sizing: parent-leftover distribution with
 // min/max bounds and priority, plus a fixed-header + scroll boundary model.
 // Taffy / View / `.ame` DSL wiring is still pending; only the pure API and its
@@ -231,41 +237,6 @@ pub mod runtime_input_bridge;
 pub mod interaction_feedback;
 pub(crate) mod interaction_fsm;
 pub mod lang;
-// REQ-521 pure resident quick-launcher cycle: composes the REQ-517 standby/show
-// resource lifecycle, the REQ-518 focus-independent global hotkey + budget
-// guard and a 120fps filter-frame report into one headless-pin-able cycle.
-// No window/OS/GPU/clock wiring here; hosts drive the pure state machine.
-pub mod launcher_cycle;
-// Pure search/ranking policy for a Raycast-style palette: command records,
-// fuzzy/prefix/keyword scoring, recency boosting, category filter and result
-// cap. No window/hotkey/paint/clock/persistence wiring; hosts drive `search`.
-pub mod launcher_model;
-// Pure Raycast-style launcher keyboard model: selected index + query + result
-// count, wrap/clamp navigation, two-stage Escape and a deterministic NavEffect.
-// No winit/widget/IME/paint wiring; hosts decode keys into `NavKey` themselves.
-pub mod launcher_input;
-// Raycast-grade visual theme presets: one declarative LauncherTheme folds a
-// dark translucent palette, radii, shadow, glass blur and density, resolved
-// into serializable Theme-like tokens. Pure slice: no paint/View/DSL wiring.
-pub mod launcher_theme;
-pub mod launcher_visual_gate;
-pub mod launcher_actions;
-pub mod launcher_preview;
-pub mod launcher_recents;
-pub mod launcher_filesystem;
-pub mod launcher_app_icons;
-pub mod launcher_frecency;
-pub mod launcher_calculator;
-pub mod launcher_clipboard;
-// OS clipboard host seam for launcher history: real arboard-backed
-// ClipboardBackend + snapshot-on-demand capture (wasm falls back to a stub).
-pub mod launcher_clipboard_host;
-// [pill-glide-bridge] Host-side spring bridge that turns arrow-key row indices
-// into a ~0.08 s gliding selection-pill Y offset (PillAnimator + FramePill)
-// over interaction_feedback::SelectionPill; the launcher's Vello paint and the
-// live event-loop clock stay host-owned.
-pub mod launcher_pill_anim;
-
 pub mod layout;
 // REQ-557 pure layout-direction bridge: binds rtl_layout direction to painted
 // Rect bounds for physical edges/alignment/hit-test, reuses magnetic_snap for
@@ -478,6 +449,10 @@ pub mod variable_virtual;
 // reports changed pixels, max channel delta and a bounding box. No GPU capture,
 // PNG baseline I/O or renderer wiring here; hosts feed RGBA bytes in.
 pub mod view;
+// Pure, deterministic design-quality gate: measures spacing-grid discipline,
+// type hierarchy, accent restraint and real WCAG contrast over the resolved
+// design-theme tokens. No paint/screenshot/clock/IO; hosts score their own UI.
+pub mod visual_gate;
 pub mod visual_regression;
 #[cfg(target_arch = "wasm32")]
 #[path = "wasm_runner.rs"]

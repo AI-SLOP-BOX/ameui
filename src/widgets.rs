@@ -371,13 +371,13 @@ pub mod anim_paint;
 // model, both consumed by the headless measurement pin.
 #[path = "widgets/render/knob.rs"]
 pub mod knob_render;
-// Raycast-style launcher result-row paint adapter: squircle selection pill,
-// accent icon tile, two text tiers, category chip and shortcut hint. Public so
-// the headless offscreen pin rasterizes the same function as the paint path.
-#[path = "widgets/render/launcher_row.rs"]
-pub mod launcher_row;
 #[path = "widgets/knob_interaction.rs"]
 pub mod knob_interaction;
+
+/// Filer result-row paint adapter: selection pill, icon tile, text tiers,
+/// category chip and shortcut hint, drawn with Vello.
+#[path = "widgets/render/filer_row.rs"]
+pub mod filer_row;
 #[path = "widgets/text_edit.rs"]
 mod text_edit;
 
