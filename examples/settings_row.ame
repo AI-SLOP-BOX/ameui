@@ -3,7 +3,7 @@ app SettingsRowExample {
 
   bind display_name: String = "Ame";
   bind compact_mode: Bool = false;
-  bind accent_color: String = "#E98245";
+  bind accent_color: String = "#5e6ad2";
   bind quality: Float = 0.8;
   bind cache_gb: Float = 11.2;
   bind scale: Float = 1.0;
@@ -24,7 +24,7 @@ app SettingsRowExample {
         SettingsSection("Interface") {
           SettingsRow("Accent color") {
             ColorSwatches(selected: accent_color) {
-              Swatch("#E98245")
+              Swatch("#5e6ad2")
               Swatch("#5B8DEF")
               Swatch("#43A982")
               Swatch("#D85F75")

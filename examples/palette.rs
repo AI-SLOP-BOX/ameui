@@ -63,10 +63,12 @@ fn debug_state(state: &model::PaletteState) {
         return;
     }
     eprintln!(
-        "AME_PALETTE_STATE: last_action={} last_kind={} last_path={}",
+        "AME_PALETTE_STATE: last_action={} last_kind={} last_path={} top_hit={} recent_count={}",
         state.last_action.as_deref().unwrap_or("-"),
         state.last_kind.as_deref().unwrap_or("-"),
         state.last_path.as_deref().unwrap_or("-"),
+        state.top_hit().as_deref().unwrap_or("-"),
+        state.recent.len(),
     );
 }
 
@@ -148,7 +150,7 @@ impl PaletteApp {
         let (text, action) = {
             let state = self.ctl.get();
             match state.selected_hit() {
-                Some(hit) if hit.section == model::Section::Files => hit
+                Some(hit) if hit.file.is_some() => hit
                     .file
                     .and_then(|index| state.files.get(index))
                     .map(|file| (file.path.to_string_lossy().into_owned(), "palette.copy_path"))
@@ -172,7 +174,9 @@ impl PaletteApp {
             return;
         };
         match hit.section {
-            model::Section::Files => {
+            // A RECENT row is the same real file as its FILES row: Enter opens
+            // it (and re-records the use), it is not a separate fake command.
+            model::Section::Files | model::Section::Recent => {
                 let Some(index) = hit.file else { return };
                 let Some(file) = self.ctl.get().files.get(index).cloned() else {
                     return;
@@ -202,6 +206,9 @@ impl PaletteApp {
                         format!("Open requested · no handler for {}", file.name)
                     };
                     self.mutate(|state| {
+                        // Only a REAL open teaches recency. Dry runs,
+                        // navigation and copy-path never touch this list.
+                        state.note_use(&file.path);
                         state.record_action(
                             "palette.open",
                             Some(path.clone()),
@@ -228,6 +235,32 @@ impl PaletteApp {
                 }
             }
         }
+    }
+
+    /// "Forget" from the file preview: drop the selected path from the recent
+    /// list and report honestly whether it was actually remembered before.
+    fn forget_recent_live(&mut self) {
+        let (path, name) = {
+            let state = self.ctl.get();
+            let Some(hit) = state.selected_hit() else { return };
+            let Some(index) = hit.file else { return };
+            let Some(file) = state.files.get(index) else { return };
+            (file.path.clone(), file.name.clone())
+        };
+        let display = path.to_string_lossy().into_owned();
+        self.mutate(|state| {
+            let removed = state.forget_recent(&path);
+            state.record_action(
+                "palette.forget_recent",
+                Some(display.clone()),
+                if removed { "forget" } else { "forget-miss" },
+                if removed {
+                    format!("Forgot {name}")
+                } else {
+                    format!("{name} was not in recent")
+                },
+            );
+        });
     }
 }
 
@@ -270,6 +303,8 @@ impl App for PaletteApp {
             "last_path": state.last_path,
             "last_kind": state.last_kind,
             "toast": state.toast,
+            "top_hit": state.top_hit(),
+            "recent_count": state.recent.len(),
         }))
     }
 
@@ -376,6 +411,7 @@ impl App for PaletteApp {
                 match action_id.as_str() {
                     "palette.submit" | "palette.run" => self.run_live(),
                     "palette.copy_path" => self.copy_path_live(),
+                    "palette.forget_recent" => self.forget_recent_live(),
                     "palette.clear" => self.mutate(|state| state.clear_query()),
                     "palette.toggle_hidden" => self.mutate(|state| state.toggle_hidden()),
                     "palette.toggle_compact" => self.mutate(|state| state.toggle_compact()),

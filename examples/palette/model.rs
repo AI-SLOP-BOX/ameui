@@ -39,6 +39,9 @@ impl Command {
 /// (view, ranking, pins) cheap and deterministic.
 pub const MAX_INDEXED_FILES: usize = 2000;
 
+/// Upper bound on remembered opens: 50 keeps ranking cheap and deterministic.
+pub const MAX_RECENT: usize = 50;
+
 /// A real on-disk entry found by [`index_dir`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileHit {
@@ -48,11 +51,17 @@ pub struct FileHit {
     pub icon: &'static str,
 }
 
+/// One remembered open; the most recently used entry is always at index 0.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecentEntry {
+    pub path: PathBuf,
+    pub name: String,
+    pub uses: u32,
+}
+
 /// Built-in icon chosen by kind/extension (all names resolve in `ame_ui::icons`).
 fn icon_for(name: &str, is_dir: bool) -> &'static str {
-    if is_dir {
-        return "folder";
-    }
+    if is_dir { return "folder"; }
     let ext = name.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase());
     match ext.as_deref() {
         Some("md" | "txt" | "log" | "rst") => "file_text",
@@ -314,6 +323,9 @@ pub fn search(query: &str, commands: &[Command]) -> Vec<(usize, i32)> {
 /// same ranked list instead of living in a separate search box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Section {
+    /// Recently opened files, shown above everything else for a non-empty
+    /// query. Declared first so its header always leads the result list.
+    Recent,
     Commands,
     Files,
 }
@@ -333,6 +345,7 @@ impl ScoredHit {
     /// Section header text: command categories as before, `FILES` for files.
     pub fn group_label<'a>(&self, commands: &'a [Command]) -> &'a str {
         match self.section {
+            Section::Recent => "Recent",
             Section::Files => "Files",
             Section::Commands => self
                 .command
@@ -344,19 +357,26 @@ impl ScoredHit {
 }
 
 fn command_order(left: usize, right: usize, commands: &[Command]) -> std::cmp::Ordering {
-    commands[left]
-        .id
-        .len()
-        .cmp(&commands[right].id.len())
+    commands[left].id.len().cmp(&commands[right].id.len())
         .then_with(|| commands[left].id.cmp(commands[right].id))
 }
 
-/// Raycast Root Search: real file names and commands share one ranked field.
-/// File names get a modest 1.2x name weight so a real `alpha-readme.txt` beats
-/// a command whose title merely mentions "README", but an exact command title
-/// still wins. At most 8 files are shown. Empty queries keep the original
-/// 42-command catalog in stable order (file hits require a non-empty query).
-pub fn search_with_files(query: &str, commands: &[Command], files: &[FileHit]) -> Vec<ScoredHit> {
+/// Pinned ramp: 1 use -> 0, 2 -> 60, 3 -> 120, 4 -> 180, 5+ -> 240. Pure and saturating.
+pub fn recent_bonus(uses: u32) -> i32 {
+    (uses.saturating_sub(1).min(4) as i32) * 60
+}
+
+/// Raycast Root Search: files and commands share one ranked field (1.2x name
+/// weight for files). Empty queries keep the 42-command catalog in stable id
+/// order. `recent` adds [`recent_bonus`] to a known file's name score so a
+/// familiar file outranks an equally fuzzy fresh hit; an empty slice is exactly
+/// the old `search_with_files` behaviour.
+pub fn search_with_context(
+    query: &str,
+    commands: &[Command],
+    files: &[FileHit],
+    recent: &[RecentEntry],
+) -> Vec<ScoredHit> {
     let mut hits: Vec<ScoredHit> = search(query, commands)
         .into_iter()
         .map(|(command, score)| ScoredHit {
@@ -372,7 +392,12 @@ pub fn search_with_files(query: &str, commands: &[Command], files: &[FileHit]) -
             .iter()
             .enumerate()
             .filter_map(|(index, file)| {
-                let score = field_score(&query, &file.name)? * 12 / 10;
+                let base = field_score(&query, &file.name)? * 12 / 10;
+                let bonus = recent
+                    .iter()
+                    .find(|entry| entry.path == file.path)
+                    .map_or(0, |entry| recent_bonus(entry.uses));
+                let score = base + bonus;
                 (score > 0).then_some((index, score))
             })
             .collect();
@@ -408,6 +433,12 @@ pub fn search_with_files(query: &str, commands: &[Command], files: &[FileHit]) -
     hits
 }
 
+/// Legacy pure entry point: same ranking with no recency, for old pins.
+#[allow(dead_code)] // pin-only API in the example binary; used by req_palette
+pub fn search_with_files(query: &str, commands: &[Command], files: &[FileHit]) -> Vec<ScoredHit> {
+    search_with_context(query, commands, files, &[])
+}
+
 /// Clamp an arbitrary index into `0..len`.
 pub fn clamp_selection(current: usize, len: usize) -> usize {
     if len == 0 { 0 } else { current.min(len - 1) }
@@ -416,9 +447,7 @@ pub fn clamp_selection(current: usize, len: usize) -> usize {
 /// Wrap-at-edges selection movement. Up from 0 lands on the last row and down
 /// from the last row returns to 0, like Spotlight / Raycast.
 pub fn move_selection(current: usize, len: usize, delta: isize) -> usize {
-    if len == 0 {
-        return 0;
-    }
+    if len == 0 { return 0; }
     let width = len as isize;
     (clamp_selection(current, len) as isize + delta).rem_euclid(width) as usize
 }
@@ -436,6 +465,8 @@ pub struct PaletteState {
     pub files: Vec<FileHit>,
     /// Directory the index was built from (drilled-into folders update it).
     pub root: Option<PathBuf>,
+    /// In-memory recently used tail, newest first; never persisted.
+    pub recent: Vec<RecentEntry>,
     pub last_action: Option<String>,
     /// Path of the selected file row, or the path touched by the last action.
     /// This is the `last_path` exposed through `App::state_json("palette")`.
@@ -462,6 +493,7 @@ impl PaletteState {
             compact: false,
             files: Vec::new(),
             root: None,
+            recent: Vec::new(),
             last_action: None,
             last_path: None,
             last_kind: None,
@@ -482,16 +514,83 @@ impl PaletteState {
         self.sync_selection_path();
     }
 
-    /// Ranked `(catalog index, score)` pairs for the current query. Kept
-    /// unchanged: the pure measurement pins rely on this command-only view.
+    /// Command-only ranking for the pure pins, unchanged.
     #[allow(dead_code)] // pin-only API in the example binary; used by req_palette
     pub fn results(&self) -> Vec<(usize, i32)> {
         search(&self.query, COMMANDS)
     }
 
-    /// Root Search hits: commands and real files in one deterministic ranking.
+    /// Commands and files in one ranking; matching recent files lead as their
+    /// own section (max 3). Empty query/recent is byte-for-byte the old order.
     pub fn hits(&self) -> Vec<ScoredHit> {
-        search_with_files(&self.query, COMMANDS, &self.files)
+        let mut ranked = search_with_context(&self.query, COMMANDS, &self.files, &self.recent);
+        let query = self.query.trim().to_ascii_lowercase();
+        if query.is_empty() || self.recent.is_empty() {
+            return ranked;
+        }
+        let mut recent_rows: Vec<ScoredHit> = Vec::new();
+        let mut shown: Vec<PathBuf> = Vec::new();
+        for entry in &self.recent {
+            if recent_rows.len() >= 3 {
+                break;
+            }
+            let Some(score) = field_score(&query, &entry.name) else {
+                continue;
+            };
+            let Some(index) = self.files.iter().position(|file| file.path == entry.path) else {
+                continue;
+            };
+            recent_rows.push(ScoredHit {
+                section: Section::Recent,
+                score: score * 12 / 10 + recent_bonus(entry.uses),
+                command: None,
+                file: Some(index),
+            });
+            shown.push(entry.path.clone());
+        }
+        if recent_rows.is_empty() {
+            return ranked;
+        }
+        ranked.retain(|hit| hit.file.and_then(|i| self.files.get(i))
+            .is_none_or(|file| !shown.iter().any(|path| *path == file.path)));
+        recent_rows.extend(ranked);
+        recent_rows
+    }
+
+    /// Remember a real file open: bump its use count and move it to the front.
+    /// Unknown paths are inserted with one use. Bounded at [`MAX_RECENT`].
+    pub fn note_use(&mut self, path: &Path) {
+        if let Some(index) = self.recent.iter().position(|entry| entry.path == path) {
+            let uses = self.recent[index].uses.saturating_add(1);
+            self.recent[index].uses = uses;
+            let entry = self.recent.remove(index);
+            self.recent.insert(0, entry);
+        } else {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("item").to_owned();
+            self.recent.insert(0, RecentEntry { path: path.to_path_buf(), name, uses: 1 });
+        }
+        self.recent.truncate(MAX_RECENT);
+    }
+
+    /// Drop a remembered path (the preview's "Forget" button).
+    pub fn forget_recent(&mut self, path: &Path) -> bool {
+        let Some(index) = self.recent.iter().position(|entry| entry.path == path) else {
+            return false;
+        };
+        self.recent.remove(index);
+        true
+    }
+
+    /// First row's path (or catalog id), mirrored as `top_hit` to the host.
+    #[allow(dead_code)] // exposed to the host example; pin-only in this target
+    pub fn top_hit(&self) -> Option<String> {
+        let hits = self.hits();
+        let hit = hits.first()?;
+        if let Some(index) = hit.file {
+            self.files.get(index).map(|file| file.path.to_string_lossy().into_owned())
+        } else {
+            hit.command.and_then(|i| COMMANDS.get(i)).map(|command| command.id.to_owned())
+        }
     }
 
     pub fn selected_hit(&self) -> Option<ScoredHit> {
@@ -505,12 +604,10 @@ impl PaletteState {
             .map(|(index, _)| &COMMANDS[*index])
     }
 
-    /// `last_path` mirrors whatever row Enter would act on right now. This is
-    /// an honest read of the current selection, not a fabricated action.
+    /// `last_path` mirrors whatever row Enter would act on right now: an honest
+    /// read of the current selection, not a fabricated action.
     fn sync_selection_path(&mut self) {
-        self.last_path = self
-            .selected_hit()
-            .and_then(|hit| hit.file)
+        self.last_path = self.selected_hit().and_then(|hit| hit.file)
             .and_then(|index| self.files.get(index))
             .map(|file| file.path.to_string_lossy().into_owned());
     }

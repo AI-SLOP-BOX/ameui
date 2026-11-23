@@ -194,12 +194,24 @@ fn row_view(rank: usize, command: &Command, selected: bool, theme: &Theme) -> Vi
 }
 
 /// A real file/folder row. Same Raycast geometry as a command row, but the
-/// subtitle is the on-disk path and the keycap promises a real open.
-fn file_row_view(rank: usize, file: &FileHit, selected: bool, theme: &Theme) -> View {
+/// subtitle is the on-disk path and the keycap promises a real open. `recent`
+/// adds a small accent clock glyph to the title so the RECENT group is legible
+/// without changing row height or alignment.
+fn file_row_view(
+    rank: usize,
+    file: &FileHit,
+    selected: bool,
+    theme: &Theme,
+    recent: bool,
+) -> View {
+    let mut title = vec![Text(file.name.clone()).font_size(15).weight(TextWeight::Semibold)];
+    if recent {
+        title.push(icon_chip("clock", 14, theme, true));
+    }
     let mut content = vec![
         icon_chip(file.icon, 40, theme, selected),
         VStack(vec![
-            Text(file.name.clone()).font_size(15).weight(TextWeight::Semibold),
+            HStack(title),
             Caption(file.path.to_string_lossy().into_owned()).font_size(11),
         ])
         .grow(1),
@@ -253,6 +265,11 @@ fn result_rows(
             views.push(section_header(group, theme));
         }
         match hit.section {
+            Section::Recent => {
+                if let Some(file) = hit.file.and_then(|index| files.get(index)) {
+                    views.push(file_row_view(rank, file, rank == selection, theme, true));
+                }
+            }
             Section::Commands => {
                 if let Some(index) = hit.command {
                     views.push(row_view(rank, &COMMANDS[index], rank == selection, theme));
@@ -260,7 +277,7 @@ fn result_rows(
             }
             Section::Files => {
                 if let Some(file) = hit.file.and_then(|index| files.get(index)) {
-                    views.push(file_row_view(rank, file, rank == selection, theme));
+                    views.push(file_row_view(rank, file, rank == selection, theme, false));
                 }
             }
         }
@@ -368,8 +385,22 @@ fn preview_view(command: Option<&Command>, theme: &Theme) -> View {
 }
 
 /// Preview for a real file row: the on-disk path and an honest "open" promise.
-fn file_preview_view(file: &FileHit, theme: &Theme) -> View {
+/// A remembered file also gets a "Forget" button so recency stays under the
+/// user's control instead of silently accumulating.
+fn file_preview_view(file: &FileHit, can_forget: bool, theme: &Theme) -> View {
     let kind = if file.is_dir { "Directory" } else { "File" };
+    let mut actions: Vec<View> =
+        vec![ButtonView::new("Open").primary().action_id("palette.run").into()];
+    if can_forget {
+        actions.insert(
+            0,
+            ButtonView::new("Forget")
+                .small()
+                .ghost()
+                .action_id("palette.forget_recent")
+                .into(),
+        );
+    }
     let children = vec![
         Caption("PREVIEW").font_size(11).weight(TextWeight::Semibold),
         icon_chip(file.icon, 64, theme, true).frame(Some(76), Some(76)),
@@ -381,7 +412,7 @@ fn file_preview_view(file: &FileHit, theme: &Theme) -> View {
         meta_row("Status", "Real file · Enter to act", theme),
         Spacer(),
         Caption("Press ↵ to open / enter").font_size(11),
-        ButtonView::new("Open").primary().action_id("palette.run").into(),
+        HStack(actions),
     ];
     surface(
         vec![VStack(children)],
@@ -407,7 +438,7 @@ fn action_keycap(key: &str, label: &str, action: &str, theme: &Theme) -> View {
 /// Left = navigation title + toast. Right = contextual actions with shortcuts.
 fn action_bar(state: &PaletteState, theme: &Theme, files: &[FileHit]) -> View {
     let title = match state.selected_hit() {
-        Some(hit) if hit.section == Section::Files => hit
+        Some(hit) if matches!(hit.section, Section::Files | Section::Recent) => hit
             .file
             .and_then(|index| files.get(index))
             .map(|file| file.name.as_str())
@@ -534,10 +565,13 @@ pub fn view(state: &PaletteState, theme: &Theme, files: &[FileHit]) -> View {
         list_panel.grow(1)
     } else {
         let preview = match state.selected_hit() {
-            Some(hit) if hit.section == Section::Files => hit
+            Some(hit) if hit.file.is_some() => hit
                 .file
                 .and_then(|index| files.get(index))
-                .map(|file| file_preview_view(file, theme)),
+                .map(|file| {
+                    let can_forget = state.recent.iter().any(|entry| entry.path == file.path);
+                    file_preview_view(file, can_forget, theme)
+                }),
             Some(hit) => hit
                 .command
                 .and_then(|index| COMMANDS.get(index))

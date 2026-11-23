@@ -19,9 +19,9 @@ REAL actions note: after the original steps a unique fixture is created and the
 palette is relaunched with `AME_PALETTE_ROOT=<fixture>`. A Python/xdotool driver
 has no in-process route to `App::state_json`, so the app mirrors the *same*
 state fields to stderr as `AME_PALETTE_STATE: last_action=… last_kind=…
-last_path=…` (gated by `AME_DEBUG_KEYS`, emitted after real dispatch). Every
-assertion below reads that line, an `AME_PALETTE_OPEN:` marker, or an external
-side effect — never a test-only app hook. The clipboard is proven by running the
+last_path=… top_hit=… recent_count=…` (gated by `AME_DEBUG_KEYS`, emitted after
+real dispatch). Every assertion below reads that line, an `AME_PALETTE_OPEN:`
+marker, or an external side effect — never a test-only app hook. The clipboard is proven by running the
 standalone `examples/clipboard_readback` binary after ⌥⌘C. Plain ⌘C is
 consumed by the engine's focused-text-field copy handler, so the E2E uses the
 alt-modified chord that reaches `palette.copy_path` on every platform.
@@ -472,6 +472,25 @@ def main() -> int:
                 "state_json.last_kind == clipboard",
                 copy_kind == "clipboard",
                 f"last_kind={copy_kind}",
+            )
+
+            # ---- Recently Used ------------------------------------------------
+            # The file was opened once above. Clear the query, type a short
+            # prefix, and prove (from the same in-process state that backs
+            # state_json) that the remembered file now leads the result list.
+            real_step("clear for recent", "xdotool key Escape", "05_clear.png", 80)
+            real_step("type read", "xdotool type --delay 60 'read'", "06_recent.png", 80)
+            top_hit = last_state_field(runner, REAL_LOG, "top_hit")
+            results.check(
+                "recent file is the top hit for a short query",
+                "alpha-readme.txt" in top_hit,
+                f"top_hit={top_hit}",
+            )
+            recent_count = last_state_field(runner, REAL_LOG, "recent_count")
+            results.check(
+                "real open was remembered exactly once",
+                recent_count == "1",
+                f"recent_count={recent_count}",
             )
 
             results.check("real process alive", runner.ok(f"kill -0 {pid}"))

@@ -124,9 +124,10 @@ fn colored_and_tinted_variants_embed_color_and_stay_utf8() {
         assert!(tinted.contains("opacity='0.502'"), "{name} alpha");
         assert_valid_svg(&tinted, PROBE_SIZE);
     }
-    // Palette accents inside a glyph are replaced, not left behind.
+    // Palette accents inside a glyph are replaced, not left behind. The built-in
+    // palette accent is the shared Linear brand hue (#5e6ad2), never orange.
     let eye = svg_with_color("eye", PROBE_SIZE, color).expect("eye renders");
-    assert!(!eye.contains("#ff8a36"), "accent colour must be replaced");
+    assert!(!eye.contains("#5e6ad2"), "accent colour must be replaced");
     // Fully opaque tints do not add an opacity attribute.
     let opaque = svg_tinted("home", PROBE_SIZE, [1, 2, 3, 255]).expect("home renders");
     assert!(!opaque.contains("opacity="), "opaque tint needs no opacity");

@@ -12,6 +12,7 @@ mod model;
 mod ui;
 
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 use ame_ui::{
     app::Viewport,
@@ -23,8 +24,8 @@ use image::RgbaImage;
 use vello::{Scene, peniko::Color, wgpu};
 
 use model::{
-    COMMANDS, Command, PaletteState, Section, clamp_selection, index_dir, move_selection, search,
-    search_with_files,
+    COMMANDS, Command, PaletteState, RecentEntry, Section, clamp_selection, index_dir,
+    move_selection, recent_bonus, search, search_with_context, search_with_files,
 };
 
 const FRAME_W: u32 = 720;
@@ -588,4 +589,132 @@ fn hostile_root_returns_empty_index_without_panic() {
     let hits = search_with_files("readme", COMMANDS, &state.files);
     assert!(hits.iter().all(|hit| hit.section == Section::Commands));
     assert_eq!(state.hits().len(), COMMANDS.len(), "empty query keeps the catalog intact");
+}
+
+// ---------------------------------------------------------------------------
+// 15-17. Recently Used: bounded use counting, pinned bonus ramp, and ranking.
+//        All fixtures are plain paths — no clock or filesystem reads in pins.
+// ---------------------------------------------------------------------------
+#[test]
+fn note_use_bumps_moves_to_front_and_is_bounded_and_deterministic() {
+    let mut state = PaletteState::new();
+    let alpha = PathBuf::from("/fixture/alpha-readme.txt");
+    let beta = PathBuf::from("/fixture/beta-notes.md");
+    assert!(state.recent.is_empty(), "fresh state remembers nothing");
+
+    state.note_use(&alpha);
+    state.note_use(&beta);
+    assert_eq!(state.recent[0].path, beta, "most recent is first");
+    assert_eq!(state.recent[1].path, alpha);
+    assert_eq!(state.recent[0].uses, 1);
+    assert_eq!(state.recent[0].name, "beta-notes.md");
+
+    state.note_use(&alpha);
+    assert_eq!(state.recent[0].path, alpha, "reuse moves to the front");
+    assert_eq!(state.recent[0].uses, 2, "reuse bumps the counter");
+    assert_eq!(state.recent.len(), 2, "no duplicate entries");
+
+    // Two identical histories are byte-for-byte equal: no clock, no I/O.
+    let mut left = PaletteState::new();
+    let mut right = PaletteState::new();
+    for _ in 0..2 {
+        for path in ["/fixture/alpha-readme.txt", "/fixture/beta-notes.md"] {
+            left.note_use(Path::new(path));
+            right.note_use(Path::new(path));
+        }
+    }
+    assert_eq!(left.recent, right.recent, "note_use is deterministic");
+
+    // Cap: 60 distinct paths beyond the current two leave exactly MAX_RECENT,
+    // with the newest still at index 0.
+    for index in 0..60 {
+        state.note_use(Path::new(&format!("/fixture/extra-{index:03}.txt")));
+    }
+    assert_eq!(state.recent.len(), model::MAX_RECENT);
+    assert_eq!(state.recent[0].path, PathBuf::from("/fixture/extra-059.txt"));
+    assert_eq!(state.recent[0].uses, 1);
+    assert!(state.recent.iter().all(|entry| entry.uses >= 1));
+}
+
+#[test]
+fn recent_bonus_ramp_is_pinned_and_saturates() {
+    assert_eq!(recent_bonus(0), 0);
+    assert_eq!(recent_bonus(1), 0, "a single use is not a boost");
+    assert_eq!(recent_bonus(2), 60);
+    assert_eq!(recent_bonus(3), 120);
+    assert_eq!(recent_bonus(4), 180);
+    assert_eq!(recent_bonus(5), 240);
+    assert_eq!(recent_bonus(u32::MAX), 240, "huge counters must not wrap");
+}
+
+#[test]
+fn search_with_context_promotes_recent_file_and_keeps_empty_query_stable() {
+    let root = TempRoot::new("recent-rank");
+    root.write("alpha-readme.txt");
+    let familiar = root.write("omega-readme.txt");
+    let files = index_dir(&root.path);
+
+    let first_file = |hits: &[model::ScoredHit]| -> PathBuf {
+        let index = hits.iter().find(|hit| hit.file.is_some()).expect("file hit").file.unwrap();
+        files[index].path.clone()
+    };
+    let signature = |hits: &[model::ScoredHit]| {
+        hits.iter().map(|hit| (hit.section, hit.score, hit.command, hit.file)).collect::<Vec<_>>()
+    };
+
+    let plain = search_with_files("readme", COMMANDS, &files);
+    let empty_recent = search_with_context("readme", COMMANDS, &files, &[]);
+    assert_eq!(signature(&plain), signature(&empty_recent), "empty recent == old ranking");
+    // alpha and omega have equal name scores; path order breaks the tie.
+    assert_eq!(first_file(&plain), root.path.join("alpha-readme.txt"));
+
+    let recent = vec![RecentEntry {
+        path: familiar.clone(),
+        name: "omega-readme.txt".to_owned(),
+        uses: 3,
+    }];
+    let ranked = search_with_context("readme", COMMANDS, &files, &recent);
+    assert_eq!(first_file(&ranked), familiar, "recent file outranks a fuzzy-equal fresh hit");
+    let omega_index = files.iter().position(|file| file.path == familiar).expect("omega indexed");
+    let boosted = ranked.iter().find(|hit| hit.file == Some(omega_index)).unwrap().score;
+    let unboosted = plain.iter().find(|hit| hit.file == Some(omega_index)).unwrap().score;
+    assert_eq!(boosted - unboosted, recent_bonus(3), "exactly the pinned bonus is added");
+
+    // Empty query has no file hits, so recency can never reorder the catalog.
+    let empty = search_with_context("", COMMANDS, &files, &recent);
+    assert_eq!(signature(&empty), signature(&search_with_files("", COMMANDS, &files)));
+    assert_eq!(empty.len(), COMMANDS.len());
+}
+
+// ---------------------------------------------------------------------------
+// 18. RECENT section + Forget affordance are real, rendered, and reversible.
+// ---------------------------------------------------------------------------
+#[test]
+fn recent_section_renders_at_top_and_forget_clears_it() {
+    assert!(ame_ui::icons::svg("clock", 14).is_some(), "clock icon must resolve");
+    let root = TempRoot::new("recent-ui");
+    let readme = root.write("alpha-readme.txt");
+    let files = index_dir(&root.path);
+    let mut state = PaletteState::new().with_files(files, Some(root.path.clone()));
+    state.note_use(&readme);
+    state.push_text("read");
+
+    let hits = state.hits();
+    assert_eq!(hits.first().map(|hit| hit.section), Some(Section::Recent));
+    assert_eq!(hits.iter().filter(|hit| hit.section == Section::Recent).count(), 1);
+    assert_eq!(state.top_hit().as_deref(), Some(readme.to_string_lossy().as_ref()));
+
+    let tree = ui::view(&state, &palette_theme(), &state.files).build().expect("recent tree").tree;
+    let tree_json = serde_json::to_string(&tree).expect("serialize recent tree");
+    assert!(tree_json.contains("▸ RECENT"), "RECENT header must lead the list");
+    assert!(tree_json.contains("alpha-readme.txt"), "recent row renders the real path");
+    assert!(tree_json.contains("Forget"), "the Forget affordance must be clickable");
+
+    assert!(state.forget_recent(&readme));
+    assert!(state.recent.is_empty());
+    assert!(!state.forget_recent(&readme), "a second forget is an honest miss");
+    assert!(
+        state.hits().iter().all(|hit| hit.section != Section::Recent),
+        "forgotten file no longer leads the list"
+    );
 }
