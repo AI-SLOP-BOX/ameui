@@ -9,7 +9,7 @@ use ame_ui::view::{
 };
 
 use super::theme::{
-    ART, ART_GLYPH, BLUE, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, GLYPH_SIZE, HAIRLINE, INNER_W, INK,
+    ART, BLUE, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, GLYPH_SIZE, HAIRLINE, INNER_W, INK,
     FOCUS_W, MEDIA_GLASS, MEDIA_H, MUTED, PILL_GLASS, PILL_W, PANEL_GLASS, PANEL_H, PANEL_LINE, PANEL_PAD,
     PANEL_W, PANEL_Y, ROUND_SIZE, ROW_H, TRACK_BG, TRACK_FILL, airdrop_glyph,
     airplay_glyph, bluetooth_glyph, card_glyph, contrast_glyph, copy_glyph, list_glyph,
@@ -18,7 +18,10 @@ use super::theme::{
 };
 
 // Fixed track widths keep the slider fill pixel-exact and easy to pin.
-const TRACK_H: u32 = 24;
+/// Reference measurement: the painted slider fill is 8px tall (y=708..715 in
+/// the 620x1082 screenshot), not a chunky 24px bar. The end icons are much
+/// taller than the track, exactly as in the reference.
+const TRACK_H: u32 = 8;
 const DISPLAY_TRACK_W: u32 = 436;
 const SOUND_TRACK_W: u32 = 380;
 const SLIDER_GAP: u32 = 12;
@@ -53,7 +56,7 @@ pub struct CcState {
     pub focus_index: usize,
     /// The machine's real active Wi-Fi SSID, read once at startup by
     /// `os::active_ssid()`. `None` means "could not be read" — the pill then
-    /// shows the honest "Not connected" caption, never a hardcoded SSID.
+    /// shows the honest "接続なし" caption, never a hardcoded SSID.
     pub ssid: Option<String>,
     /// Honest outcome of the most recent press, e.g. `"volume=0.30 ok"` or
     /// `"wifi=off err: nmcli ... : <short>"`. Also records `n/a` for the
@@ -380,22 +383,10 @@ fn music_round_button(state: &CcState) -> View {
 /// The large rounded media square: artwork, status label and transport row.
 fn media_tile(state: &CcState) -> View {
     let focused = state.focused() == "media";
-    let art = surface(
-        vec![Center(vec![View::Svg {
-            source: music_glyph(ART_GLYPH, 44),
-            width: 44,
-            height: 44,
-            fit: ame_ui::view::ImageFit::Contain,
-            primary: None,
-            secondary: None,
-        }])],
-        Some(ART),
-        None,
-        12.0,
-        0,
-        0,
-    )
-    .frame(Some(100), Some(100));
+    // Reference reproduction: the album-art slot is a plain grey rounded
+    // square with NO glyph inside. The earlier music note was invented and
+    // does not appear in the user's macOS screenshot.
+    let art = surface(vec![], Some(ART), None, 14.0, 0, 0).frame(Some(78), Some(78));
 
     let transport = stack(
         StackAxis::Horizontal,
@@ -468,13 +459,17 @@ fn backdrop_layer() -> View {
 fn slider_track(value: f32, width: u32) -> View {
     let ratio = value.clamp(0.0, 1.0);
     let filled = ((width as f32 * ratio).round() as u32).min(width).max(10);
-    let background = View::surface_styled(vec![], Some(TRACK_BG.to_owned()), None, Some((TRACK_H / 2) as f32), Some(false))
+    // Use the local `surface()` helper with an explicit padding of 0. The raw
+    // `View::surface_styled` leaves padding as None, and the layout engine then
+    // applies theme.panel_padding_y (16px top + 16px bottom), turning an 8px
+    // track into a 40px bar. This was the actual cause of the chunky slider.
+    let background = surface(vec![], Some(TRACK_BG), None, (TRACK_H / 2) as f32, 0, 0)
         .frame(Some(width), Some(TRACK_H));
     let foreground = stack(
         StackAxis::Horizontal,
         0,
         vec![
-            View::surface_styled(vec![], Some(TRACK_FILL.to_owned()), None, Some((TRACK_H / 2) as f32), Some(false))
+            surface(vec![], Some(TRACK_FILL), None, (TRACK_H / 2) as f32, 0, 0)
                 .frame(Some(filled), Some(TRACK_H)),
             Spacer(),
         ],
@@ -594,7 +589,7 @@ fn ssid_captions(state: &CcState) -> [&str; 2] {
     }
     const MAX_PER_LINE: usize = 18;
     let Some(raw) = state.ssid.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
-        return ["Not connected", ""];
+        return ["接続なし", ""];
     };
     if raw.chars().count() <= MAX_PER_LINE {
         return [raw, ""];

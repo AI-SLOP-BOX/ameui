@@ -385,6 +385,39 @@ fn rendered_frame_has_no_orange_pixels() {
 }
 
 // ---------------------------------------------------------------------------
+// PIN (e2): the slider fill must be as thin as the reference (8px). The raw
+// `View::surface_styled` constructor leaves padding as None, which the layout
+// engine fills with theme.panel_padding_y (16px top + 16px bottom), inflating
+// an 8px track into a 40px bar. The production code uses `surface(..., 0, 0)`.
+// ---------------------------------------------------------------------------
+#[test]
+fn slider_track_matches_reference_thickness() {
+    let mut rig = Rig::new();
+    let mut renderer = WidgetRenderer::new();
+    let theme = theme::app_theme();
+    let mut states = StateContext::default().view_state_store();
+    let frame = render_state(&CcState::new(), &theme, &mut renderer, &mut states, &mut rig);
+
+    let mut thickest = 0u32;
+    for x in (PILL_X + 100)..(PILL_X + 280) {
+        let mut run = 0u32;
+        for y in 735..765u32 {
+            let [r, g, b, _] = frame.get_pixel(x, y).0;
+            if r >= 235 && g >= 235 && b >= 235 {
+                run += 1;
+                thickest = thickest.max(run);
+            } else {
+                run = 0;
+            }
+        }
+    }
+    assert!(
+        (6..=12).contains(&thickest),
+        "slider fill must be ~8px like the reference, got {thickest}px"
+    );
+}
+
+// ---------------------------------------------------------------------------
 // PIN (e): the state -> view pure function makes the slider fill move real
 // pixels; a toggle changes the frame as well.
 // ---------------------------------------------------------------------------
@@ -549,7 +582,7 @@ fn action_to_os_command_mapping_is_pinned() {
 fn wifi_caption_is_real_ssid_and_airdrop_is_not_a_button() {
     let offline = CcState::new();
     let offline_json = serde_json::to_string(&ui::view(&offline).build().unwrap().tree).unwrap();
-    assert!(offline_json.contains("Not connected"), "missing SSID must read honestly");
+    assert!(offline_json.contains("接続なし"), "missing SSID must read honestly");
     assert!(!offline_json.contains("ctc-"), "reference SSID leaked into the Wi-Fi pill");
     assert!(!offline_json.contains("a-717946"), "reference SSID leaked into the Wi-Fi pill");
     assert!(!offline_json.contains("cc.toggle.airdrop"), "AirDrop must not expose a fake toggle");
@@ -561,7 +594,7 @@ fn wifi_caption_is_real_ssid_and_airdrop_is_not_a_button() {
     let online_json = serde_json::to_string(&ui::view(&online).build().unwrap().tree).unwrap();
     assert!(online_json.contains("Coffee Shop Guest"), "real SSID first line missing");
     assert!(online_json.contains("Network Long Name"), "real SSID second line missing");
-    assert!(!online_json.contains("Not connected"));
+    assert!(!online_json.contains("接続なし"));
     assert_eq!(online.to_json()["ssid"], "Coffee Shop Guest Network Long Name");
 
     let mut disabled = CcState::new();

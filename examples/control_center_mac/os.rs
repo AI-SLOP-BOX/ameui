@@ -93,7 +93,7 @@ pub fn command_for(action: &str, value: &str) -> Option<OsCommand> {
 
 /// Read the machine's REAL active Wi-Fi SSID. Never returns a hardcoded or
 /// reference-image value: when nothing can be read it returns `None`, and the
-/// UI shows an honest "Not connected" caption instead.
+/// UI shows an honest "接続なし" caption instead.
 ///
 /// Linux: `nmcli -t -f active,ssid dev wifi`, then `iwgetid -r` as fallback.
 /// macOS: `networksetup -getairportnetwork en0`.

@@ -344,7 +344,7 @@ mod tests {
         for label in ["Wi-Fi", "Bluetooth", "AirDrop", "おやすみ", "モード", "ディスプレイ", "サウンド", "再生停止中"] {
             assert!(json.contains(label), "missing label {label}");
         }
-        assert!(json.contains("Not connected"), "no SSID must read honestly");
+        assert!(json.contains("接続なし"), "no SSID must read honestly");
         assert!(!json.contains("ctc-") && !json.contains("a-717946"), "reference SSID leaked");
         assert!(!json.contains("cc.toggle.airdrop"), "AirDrop must not be a button");
         assert!(
