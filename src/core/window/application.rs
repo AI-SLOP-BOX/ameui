@@ -420,27 +420,13 @@ impl<A: App> AmeApplication<A> {
             return Ok(());
         }
 
-        let mut config = self.app.window_config();
-        // Automatically adapt window size to active display work area so developers
-        // don't have to manually adjust sizes per monitor.
-        let monitor = event_loop
-            .primary_monitor()
-            .or_else(|| event_loop.available_monitors().next());
-        if let Some(monitor) = monitor {
-            let scale = valid_scale_factor(monitor.scale_factor());
-            let mon_phys = monitor.size();
-            let mon_width = (f64::from(mon_phys.width) / scale).max(320.0);
-            let mon_height = (f64::from(mon_phys.height) / scale).max(240.0);
-            // Allow up to ~94% of screen width and ~88% of screen height (leaving room for menu bar/dock/taskbars)
-            let max_w = (mon_width * 0.94).floor();
-            let max_h = (mon_height * 0.88).floor();
-            if config.width > max_w {
-                config.width = max_w;
-            }
-            if config.height > max_h {
-                config.height = max_h;
-            }
-        }
+        // Honour the app's explicit `window_config` size. A previous version
+        // silently clamped width/height to 94%/88% of the monitor, which broke
+        // any app that requested a specific canvas (e.g. a 620x1082 reference
+        // panel became 620x1056 on a 1200px-tall Xvfb). The OS / window manager
+        // already constrains windows that genuinely do not fit, so pre-emptive
+        // shrinking only surprises developers and mis-sizes the render surface.
+        let config = self.app.window_config();
         self.window_config = Some(config.clone());
         let window = Arc::new(
             event_loop
