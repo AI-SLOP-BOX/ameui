@@ -12,7 +12,7 @@ use ame_ui::view::{
 use super::theme::{
     ART, ART_GLYPH, BLUE, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, GLYPH_SIZE, HAIRLINE, INNER_W, INK,
     FOCUS_W, MEDIA_GLASS, MEDIA_H, MUTED, PILL_GLASS, PILL_W, PANEL_GLASS, PANEL_H, PANEL_LINE, PANEL_PAD,
-    PANEL_W, ROUND_SIZE, ROW_H, TRACK_BG, TRACK_FILL, airdrop_glyph,
+    PANEL_W, PANEL_Y, ROUND_SIZE, ROW_H, TRACK_BG, TRACK_FILL, airdrop_glyph,
     airplay_glyph, bluetooth_glyph, copy_glyph, list_glyph, moon_glyph, music_glyph, pause_glyph,
     play_glyph, skip_back_glyph, skip_forward_glyph, speaker_glyph, sun_glyph,
     wifi_glyph,
@@ -594,11 +594,15 @@ pub fn view(state: &CcState) -> View {
         Some(true),
     )
     .frame(Some(PANEL_W), Some(PANEL_H));
+    // Reference chip centres are [83,235,387] but the raw layout produced
+    // [72,224,376] — a uniform 11px shift. PANEL_Y is that measured offset;
+    // add it to the top inset and subtract from the bottom so the content's
+    // total height (and thus every row's spacing) is unchanged.
     let padded_content = content.padding_insets(ame_ui::view::EdgeInsets {
         left: PANEL_PAD,
         right: PANEL_PAD,
-        top: PANEL_PAD,
-        bottom: PANEL_PAD,
+        top: PANEL_PAD + PANEL_Y,
+        bottom: PANEL_PAD.saturating_sub(PANEL_Y),
     });
     let panel = View::ZStack(vec![panel_background, padded_content])
         .frame(Some(PANEL_W), Some(PANEL_H))
