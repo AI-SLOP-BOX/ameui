@@ -25,7 +25,7 @@ use ame_ui::{
         SortMode, filter_and_sort, format_size, sort_entries,
     },
     filer_thumbnails::{
-        fill_thumb_store, svg_placeholder, thumb_key, thumbnail_for_image, ThumbSpec,
+        fill_thumb_store_with_kinds, svg_placeholder, thumb_key, thumbnail_for_image, ThumbSpec,
     },
     theme::Theme,
     view::View,
@@ -83,8 +83,30 @@ fn build_assets(entries: &[FileEntry]) -> (AssetStore, HashMap<String, PathBuf>,
         .take(sources::MAX_THUMBNAILS)
         .map(|entry| entry.path.clone())
         .collect();
+    // Pass the host's authoritative kinds so a directory gets the folder glyph
+    // and kind tint instead of the extensionless "Other" placeholder.
+    let kinds: Vec<FileKind> = entries
+        .iter()
+        .take(sources::MAX_THUMBNAILS)
+        .map(|entry| entry.kind)
+        .collect();
     let mut store = AssetStore::default();
-    let count = fill_thumb_store(&paths, &mut store, &THUMB_SPEC);
+    let count = fill_thumb_store_with_kinds(&paths, &kinds, &mut store, &THUMB_SPEC);
+    // Pre-seed the preview revision with the same vector art so Quick Look
+    // never flashes an empty gray placeholder; ensure_asset can still replace
+    // it with a full-resolution PNG once the engine requests that key.
+    for path in &paths {
+        let Ok(row_key) = AssetKey::new(thumb_key(path, 0), 0) else { continue };
+        let Some(preview_data) = store
+            .get(&row_key)
+            .and_then(|entry| entry.as_ref().ok().cloned())
+        else {
+            continue;
+        };
+        if let Ok(key) = AssetKey::new(thumb_key(path, 1), 1) {
+            store.insert(key, Ok(preview_data));
+        }
+    }
     let mut reverse = HashMap::new();
     for path in paths {
         // rev 0 is the small row thumb; rev 1 is generated on demand at the
@@ -410,7 +432,34 @@ impl App for FilerApp {
                         self.ctl.query.set(String::new());
                         self.ctl.selection.set(FilerSelection::new());
                     }
+                    // Focus-free typing: printable keys arrive as either a raw
+                    // single-character Key (ctrl/alt chord-free) or TextInput.
+                    // The widget dispatcher consumes TextInput when no field
+                    // has focus, so read printable Key chars directly here.
+                    other if other.chars().count() == 1
+                        && !modifiers.control && !modifiers.super_key && !modifiers.alt =>
+                    {
+                        if let Some(ch) = other.chars().next().filter(|ch| !ch.is_control()) {
+                            let mut query = self.ctl.query.get();
+                            query.push(ch);
+                            self.ctl.query.set(query);
+                            self.ctl.selection.set(FilerSelection::new());
+                        }
+                    }
                     _ => {}
+                }
+            }
+            AmeEvent::TextInput(text) | AmeEvent::ImeCommit(text) => {
+                let mut query = self.ctl.query.get();
+                query.push_str(text);
+                self.ctl.query.set(query);
+                self.ctl.selection.set(FilerSelection::new());
+            }
+            AmeEvent::ActionInvoked { action_id, value, .. }
+                if action_id == "filer.search.changed" =>
+            {
+                if let Some(ame_ui::event::ActionValue::Text(text)) = value {
+                    self.ctl.query.set(text.clone());
                 }
             }
             AmeEvent::Key { modifiers, .. } => self.ctl.modifiers.set(*modifiers),
@@ -436,11 +485,28 @@ impl App for FilerApp {
             "selected_index": self.ctl.focused.get(),
             "selected_count": self.ctl.selection.get().selected_count(),
             "sort_column": format!("{:?}", self.ctl.sort.get().column),
+            "sort_ascending": self.ctl.sort.get().ascending,
+            "directories_first": self.ctl.sort.get().directories_first,
             "query": self.ctl.query.get(),
             "show_hidden": self.ctl.show_hidden.get(),
             "last_open": self.ctl.last_open.get(),
             "backend": if self.ctl.live { "live" } else { "dry-run" },
             "thumbnail_count": self.ctl.thumb_count.get(),
+            "can_back": self.ctl.history.get().can_back(),
+            "can_forward": self.ctl.history.get().can_forward(),
+            "focused_name": self
+                .ctl
+                .visible()
+                .get(self.ctl.focused.get())
+                .map(|entry| entry.name.clone()),
+            "selected_paths": self
+                .ctl
+                .selection
+                .get()
+                .selected
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect::<Vec<_>>(),
         }))
     }
 

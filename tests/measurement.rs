@@ -316,3 +316,5 @@ mod req_filer_row;
 mod req_filer_model;
 #[path = "measurement/req_visual_gate.rs"]
 mod req_visual_gate;
+#[path = "measurement/req_ime_visual.rs"]
+mod req_ime_visual;

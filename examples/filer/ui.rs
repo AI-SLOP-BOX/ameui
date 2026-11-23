@@ -81,13 +81,32 @@ fn hex(color: Rgba) -> String {
     )
 }
 
+/// Blend `fg` over `bg` at `alpha` and return a `#RRGGBB` string. `surface_styled`
+/// only accepts opaque hex, so translucent hairlines/tints are pre-composited.
+fn blend(fg: Rgba, bg: Rgba, alpha: f32) -> String {
+    let a = alpha.clamp(0.0, 1.0);
+    let mix = |front: f32, back: f32| front * a + back * (1.0 - a);
+    hex(Rgba::new(
+        mix(fg.r, bg.r),
+        mix(fg.g, bg.g),
+        mix(fg.b, bg.b),
+        1.0,
+    ))
+}
+
+/// Low-alpha white hairline: ~7% white over the panel reads as a divider, not
+/// a bright gray border.
+fn hairline(theme: &ResolvedTheme) -> String {
+    blend(Rgba::new(1.0, 1.0, 1.0, 1.0), theme.panel, 0.07)
+}
+
 /// Opaque, layered surface: a quiet panel with a hairline border. No
 /// `View::backdrop_blur` — it blanks the view on the current host.
 fn panel(children: Vec<View>, theme: &ResolvedTheme, radius: f32) -> View {
     View::surface_styled(
         children,
         Some(hex(theme.panel)),
-        Some(hex(theme.border)),
+        Some(hairline(theme)),
         Some(radius),
         Some(true),
     )
@@ -112,6 +131,31 @@ fn keycap(key: &str, label: &str, theme: &ResolvedTheme) -> View {
     }
 }
 
+/// Thumbnail tile surface with **zero** inner padding. `surface_styled`
+/// inherits the theme's 16px panel padding (13px at Compact density), which
+/// squeezes a 36px glyph into a ~10px strip; the explicit card keeps the
+/// hairline border and full-size icon treatment intact.
+fn tile_surface(children: Vec<View>, theme: &ResolvedTheme) -> View {
+    View::CardStyled {
+        children,
+        padding: Some(0),
+        spacing: Some(0),
+        hover_color: None,
+        hover_border_color: None,
+        hover_duration_ms: None,
+        hover_easing: None,
+        hover_elevation: None,
+        hover_strength: None,
+        hover_scale: None,
+        background_color: Some(hex(theme.panel)),
+        border_color: Some(hairline(theme)),
+        radius: Some(6.0),
+        border: Some(true),
+        corner_smoothing: None,
+        shadows: None,
+    }
+}
+
 /// A 1px-hairline, lightly-shadowed thumbnail tile with glyph fallback.
 fn thumb_frame(
     asset: Option<String>,
@@ -122,16 +166,15 @@ fn thumb_frame(
 ) -> View {
     let image = match asset {
         Some(id) => AssetImageWithFit(id, revision, size, size, ImageFit::Cover),
-        None => View::Text(kind.glyph().to_string()).font_size((size / 2).max(8)),
+        None => View::Text(kind.glyph().to_string()).font_size((size * 2 / 3).max(12)),
     };
-    panel(
+    tile_surface(
         vec![View::Opacity {
-            opacity: 0.9,
+            opacity: 1.0,
             animation: None,
             child: Box::new(image),
         }],
         theme,
-        6.0,
     )
     .soft_shadow(SoftShadowSpec::new([0.0, 2.0], 5.0, 44, 7.0, 16))
     .frame(Some(size), Some(size))
@@ -173,13 +216,20 @@ fn breadcrumb_view(ui: &FilerUi, ctl: &FilerControllers, theme: &ResolvedTheme) 
                 move |_| ctl.navigate(path.clone())
             });
         let button = if last {
-            button.primary()
+            // Current-segment pill: a tinted fill and hairline from the theme accent,
+            // with the ghost label left white for readable contrast.
+            View::surface_styled(
+                [button.ghost().into()],
+                Some(blend(theme.accent, theme.panel, 0.14)),
+                Some(blend(theme.accent, theme.panel, 0.38)),
+                Some(theme.pill_radius),
+                Some(true),
+            )
         } else {
-            button.ghost()
+            button.ghost().into()
         };
-        children.push(button.into());
+        children.push(button);
     }
-    let _ = theme;
     View::AlignedStack {
         axis: StackAxis::Horizontal,
         spacing: 4,
@@ -209,7 +259,7 @@ fn row_view(row: RowView, ctl: FilerControllers, theme: &ResolvedTheme) -> View 
             axis: StackAxis::Vertical,
             spacing: 2,
             children: vec![
-                View::Text(name.clone()).font_size(14),
+                View::Text(name.clone()).font_size(15),
                 View::Caption(extension).font_size(11),
             ],
         },

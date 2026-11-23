@@ -161,9 +161,7 @@ impl WidgetRenderer {
                     });
                 }
                 let font_size = theme.body_font_size;
-                // REQ-415: keep the label inside the checkbox's (possibly
-                // parent-clamped) bounds instead of painting its full
-                // unwrapped width over an adjacent widget.
+                // Keep the label inside the checkbox bounds.
                 let label_width = (bounds.size.width - 30.0).max(1.0);
                 let fitted = self.fit_text_with_overflow(
                     label,
@@ -207,9 +205,7 @@ impl WidgetRenderer {
                 let password = matches!(&node.kind, ViewKind::TextField { password: true, .. });
                 let invalid = matches!(&node.kind, ViewKind::TextField { invalid: true, .. });
                 let disabled = matches!(&node.kind, ViewKind::TextField { disabled: true, .. });
-                // REQ-488: read-only fields still take focus for selection and
-                // copying, but the editor reports them as non-editable so no
-                // key/IME path can mutate the controlled value.
+                // Read-only fields focus for selection but stay non-editable.
                 let read_only = matches!(
                     &node.kind,
                     ViewKind::TextField {
@@ -445,9 +441,7 @@ impl WidgetRenderer {
                         settled_now = current.motion.is_settled(elapsed)
                             || sampled.to_bits() == caret_x.to_bits();
                     });
-                    // Persist whether this frame landed on the target so the
-                    // harness/native pump knows when to stop repainting. Avoid
-                    // re-invalidating the app on frames where it did not flip.
+                    // Persist landing so the pump knows when to stop.
                     let settled_changed = editor.with(|state| {
                         state
                             .caret_paint_motion
@@ -677,9 +671,12 @@ impl WidgetRenderer {
                         - horizontal_scroll;
                     let end_x =
                         start_x + self.measure_text(&editor_value.preedit, editor_font_size).0;
-                    let line_y = y + if multiline {
-                        12.0 + preedit_layout
-                            .map_or(composition_line as f32 * editor_line_height, |p| p.1)
+                    // `single_line_top` already includes `y`; only the
+                    // multiline case below is relative and needs `+ y`.
+                    let line_y = if multiline {
+                        y + 12.0
+                            + preedit_layout
+                                .map_or(composition_line as f32 * editor_line_height, |p| p.1)
                             - vertical_scroll
                     } else {
                         single_line_top
@@ -700,8 +697,11 @@ impl WidgetRenderer {
                 }
                 if focused && self.caret_visible {
                     let caret_x = painted_caret_x;
-                    let caret_y = y + if multiline {
-                        12.0 + caret_layout.map_or(caret_line as f32 * editor_line_height, |p| p.1)
+                    // `single_line_top` already includes `y` (see above).
+                    let caret_y = if multiline {
+                        y + 12.0
+                            + caret_layout
+                                .map_or(caret_line as f32 * editor_line_height, |p| p.1)
                             - vertical_scroll
                     } else {
                         single_line_top

@@ -174,45 +174,64 @@ pub fn thumbnail_for_image(path: &Path, spec: &ThumbSpec) -> Option<Vec<u8>> {
 pub type ThumbKind = FileKind;
 
 /// Silhouette markup drawn in a 24x24 viewBox. All shapes stay inside the
-/// 0..24 square so the surrounding frame/border is never clipped.
+/// 0..24 square so the surrounding frame/border is never clipped. Fills are
+/// bright (`#e4e4e7`) and outlines light (`#c8c8d0`) so a small 36px tile still
+/// reads as a distinct icon instead of a gray smudge on the black panel.
 fn glyph(kind: FileKind) -> &'static str {
     match kind {
         FileKind::Image => concat!(
-            "<rect x='3' y='5' width='18' height='14' rx='2' fill='none' stroke='#a1a1aa' stroke-width='1.6'/>",
-            "<circle cx='8' cy='10' r='1.6' fill='#a1a1aa'/>",
-            "<path d='M4 18 L10 12 L14 16 L17 13 L20 18 Z' fill='#a1a1aa'/>",
+            "<rect x='3' y='5' width='18' height='14' rx='2' fill='none' stroke='#c8c8d0' stroke-width='1.8'/>",
+            "<circle cx='8' cy='10' r='1.8' fill='#e4e4e7'/>",
+            "<path d='M4 18 L10 12 L14 16 L17 13 L20 18 Z' fill='#e4e4e7'/>",
         ),
         FileKind::Video => concat!(
-            "<rect x='2.5' y='5' width='19' height='14' rx='2.5' fill='none' stroke='#a1a1aa' stroke-width='1.6'/>",
-            "<path d='M10 9 L16 12 L10 15 Z' fill='#a1a1aa'/>",
+            "<rect x='2.5' y='5' width='19' height='14' rx='2.5' fill='none' stroke='#c8c8d0' stroke-width='1.8'/>",
+            "<path d='M10 9 L16 12 L10 15 Z' fill='#e4e4e7'/>",
         ),
         FileKind::Audio => concat!(
-            "<ellipse cx='7.5' cy='16' rx='3' ry='2' fill='#a1a1aa'/>",
-            "<rect x='10' y='6' width='1.8' height='10' fill='#a1a1aa'/>",
-            "<path d='M11.8 7.5 Q16 8.5 16 11.5' fill='none' stroke='#a1a1aa' stroke-width='1.6' stroke-linecap='round'/>",
+            "<ellipse cx='7.5' cy='16' rx='3' ry='2' fill='#e4e4e7'/>",
+            "<rect x='10' y='6' width='1.8' height='10' fill='#e4e4e7'/>",
+            "<path d='M11.8 7.5 Q16 8.5 16 11.5' fill='none' stroke='#c8c8d0' stroke-width='1.8' stroke-linecap='round'/>",
         ),
-        FileKind::Directory => "<path d='M2 6 h7 l2 2 h11 v11 H2 Z' fill='#a1a1aa'/>",
+        FileKind::Directory => "<path d='M2 6 h7 l2 2 h11 v11 H2 Z' fill='#e4e4e7'/>",
         FileKind::Document => concat!(
-            "<path d='M6 2 h8 l4 4 v16 H6 Z' fill='#a1a1aa'/>",
-            "<path d='M14 2 v4 h4' fill='none' stroke='#3f3f46' stroke-width='1'/>",
+            "<path d='M6 2 h8 l4 4 v16 H6 Z' fill='#e4e4e7'/>",
+            "<path d='M14 2 v4 h4' fill='none' stroke='#67676f' stroke-width='1'/>",
         ),
         FileKind::Archive => concat!(
-            "<rect x='3' y='4' width='18' height='4' rx='1' fill='#a1a1aa'/>",
-            "<rect x='3' y='10' width='18' height='4' rx='1' fill='#a1a1aa'/>",
-            "<rect x='3' y='16' width='18' height='4' rx='1' fill='#a1a1aa'/>",
+            "<rect x='3' y='4' width='18' height='4' rx='1' fill='#e4e4e7'/>",
+            "<rect x='3' y='10' width='18' height='4' rx='1' fill='#e4e4e7'/>",
+            "<rect x='3' y='16' width='18' height='4' rx='1' fill='#e4e4e7'/>",
         ),
         FileKind::Code => concat!(
-            "<path d='M9 7 L4 12 L9 17' fill='none' stroke='#a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>",
-            "<path d='M15 7 L20 12 L15 17' fill='none' stroke='#a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>",
+            "<path d='M9 7 L4 12 L9 17' fill='none' stroke='#c8c8d0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/>",
+            "<path d='M15 7 L20 12 L15 17' fill='none' stroke='#c8c8d0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/>",
         ),
         FileKind::Executable => concat!(
-            "<circle cx='12' cy='12' r='9' fill='none' stroke='#a1a1aa' stroke-width='1.6'/>",
-            "<path d='M10 8 L16 12 L10 16 Z' fill='#a1a1aa'/>",
+            "<circle cx='12' cy='12' r='9' fill='none' stroke='#c8c8d0' stroke-width='1.8'/>",
+            "<path d='M10 8 L16 12 L10 16 Z' fill='#e4e4e7'/>",
         ),
         FileKind::Other => concat!(
-            "<path d='M6 2 h8 l4 4 v16 H6 Z' fill='none' stroke='#a1a1aa' stroke-width='1.6' stroke-linejoin='round'/>",
-            "<path d='M14 2 v4 h4' fill='none' stroke='#a1a1aa' stroke-width='1.6' stroke-linejoin='round'/>",
+            "<path d='M6 2 h8 l4 4 v16 H6 Z' fill='none' stroke='#c8c8d0' stroke-width='1.8' stroke-linejoin='round'/>",
+            "<path d='M14 2 v4 h4' fill='none' stroke='#c8c8d0' stroke-width='1.8' stroke-linejoin='round'/>",
         ),
+    }
+}
+
+/// Restrained per-kind tile tint. The colors are deliberately dark (they sit
+/// behind a bright glyph) with restrained per-kind tints: teal for folders,
+/// blue for images, violet for video, rose for audio, slate for documents.
+fn tile_tint(kind: FileKind) -> &'static str {
+    match kind {
+        FileKind::Directory => "#14201f",
+        FileKind::Image => "#101f2e",
+        FileKind::Video => "#1b1630",
+        FileKind::Audio => "#2a1420",
+        FileKind::Document => "#1a1d24",
+        FileKind::Archive => "#1c1c22",
+        FileKind::Code => "#10221e",
+        FileKind::Executable => "#261217",
+        FileKind::Other => "#1a1a20",
     }
 }
 
@@ -227,10 +246,11 @@ pub fn svg_placeholder(kind: FileKind, size: u32) -> Vec<u8> {
         "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24' shape-rendering='geometricPrecision'>\
 <rect x='1' y='2' width='21' height='21' rx='3' fill='rgba(0,0,0,0.16)'/>\
 <rect x='2' y='3' width='21' height='21' rx='3' fill='rgba(0,0,0,0.10)'/>\
-<rect x='0' y='0' width='21' height='21' rx='3' fill='#1c1c1e'/>\
-<g transform='translate(1.5 1.5) scale(0.75)'>{}</g>\
+<rect x='0' y='0' width='21' height='21' rx='3' fill='{}'/>\
+<g transform='translate(0.8 0.8) scale(0.9)'>{}</g>\
 <rect x='0.5' y='0.5' width='21' height='21' rx='3' fill='none' stroke='rgba(255,255,255,0.15)' stroke-width='1'/>\
 </svg>",
+        tile_tint(kind),
         glyph(kind)
     );
     markup.into_bytes()
@@ -243,13 +263,32 @@ pub fn svg_placeholder(kind: FileKind, size: u32) -> Vec<u8> {
 /// soft: a bad path is skipped, not propagated, and the return value is the
 /// exact number of assets inserted.
 pub fn fill_thumb_store(paths: &[PathBuf], store: &mut AssetStore, spec: &ThumbSpec) -> usize {
+    fill_thumb_store_with_kinds(paths, &[], store, spec)
+}
+
+/// Like [`fill_thumb_store`], but lets the host supply the authoritative
+/// [`FileKind`] for each path. A pure path cannot tell a directory from an
+/// extensionless file, so hosts with a directory listing should pass its kinds
+/// through here: folders keep the folder glyph and teal tile tint instead of
+/// degrading to the generic "Other" placeholder. Missing kinds fall back to
+/// extension sniffing, so callers may pass a shorter slice safely.
+pub fn fill_thumb_store_with_kinds(
+    paths: &[PathBuf],
+    kinds: &[FileKind],
+    store: &mut AssetStore,
+    spec: &ThumbSpec,
+) -> usize {
     let spec = spec.sanitized();
     let mut inserted = 0usize;
-    for path in paths {
+    for (index, path) in paths.iter().enumerate() {
+        let kind = kinds
+            .get(index)
+            .copied()
+            .unwrap_or_else(|| FileKind::from_path(path));
         let data = thumbnail_for_image(path, &spec)
             .and_then(|bytes| AssetData::new(AssetMime::Png, bytes).ok())
             .or_else(|| {
-                let placeholder = svg_placeholder(FileKind::from_path(path), spec.max_px);
+                let placeholder = svg_placeholder(kind, spec.max_px);
                 AssetData::new(AssetMime::Svg, placeholder).ok()
             });
         let Some(data) = data else { continue };

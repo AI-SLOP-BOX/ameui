@@ -1,0 +1,132 @@
+# DESIGN.md — How Ame UI surfaces are designed
+
+Agents read this before building or reviewing ANY user-facing surface in Ame UI
+(the native `examples/*` apps, `.ame` declarative screens, widgets, dialogs,
+menus, and the Inspector). This is adapted from a production design system used
+by a shipped desktop app; the numbered rules are binding unless a written
+residual in the relevant doc explains the deviation.
+
+We design for people who hand an app a real job (find a file, edit a project,
+review a queue). They are *perpetual intermediates*: make the common path fast
+and obvious; keep advanced options discoverable but quiet.
+
+## Principles
+
+- **P1 · Show state, don't explain the UI.** A surface reports what is true
+  ("52 files", "Blocked by permissions", "Opened 2 min ago") instead of
+  describing itself. Delete sentences that explain the interface.
+- **P2 · Title *or* description, never both.** A panel, card, row, or dialog
+  gets one. Detail belongs in a tooltip, an expandable row, or nowhere.
+- **P3 · Progressive disclosure.** Default surface = the decision the user is
+  here to make. Advanced/rare/diagnostic detail sits behind a labeled collapsed
+  row. Never flood the first viewport with internals.
+- **P4 · Presence with a lock beats absence.** If a capability is unavailable,
+  keep the control visible, mark it blocked, say why and who can change it.
+- **P5 · Reuse before you build.** Use existing Ame `View` primitives and
+  paint helpers; do not hand-roll focus/keyboard/ARIA behavior. A new control
+  that duplicates an existing primitive is a defect.
+- **P6 · Density from data, not prose.** Linear/Vercel-dense: rows, values,
+  chips, state. Tight desktop density (12–16px padding) chosen once and held.
+- **P7 · One focal element per screen.** Name it before building; make it win
+  through weight, contrast, or whitespace. Demote everything else.
+- **P8 · Undo over confirm.** Confirm only destructive/external actions
+  (delete, move to trash, send). Everything else is reversible in place.
+- **P9 · Consent names action, data and risk.** A confirmation says exactly
+  what will happen, to what, and what is reversible — in one state line.
+- **P10 · Evidence or it didn't ship.** Changed UI needs a real-size screenshot
+  in the change record. No screenshot, no review. (See `tools/filer_visual_e2e.py`.)
+- **P11 · Continuity over lifecycle.** A user action produces the object they
+  asked for; internal steps are not UI states. Keep the object and layout on
+  screen while work continues. "Preparing…"/"Loading…" interstitials built
+  from implementation steps are defects.
+
+## Structure
+
+- **S1** Flat, not boxed: no card-in-card, no bordered tile inside a bordered
+  tile. Group with whitespace and a single hairline.
+- **S2** Settings and lists are compact rows: label left, current state right,
+  at most one trailing action. Rows 40–48px, hairline dividers.
+- **S3** Expandable rows use a disclosure chevron that rotates 90°. Open by
+  default only when the content *is* the answer.
+- **S5** Nothing auto-navigates or steals focus because a tool produced
+  something. Offer an inline action instead.
+- **S6** One action, one home: keyboard, palette, and visible control invoke
+  the same command. Show chords for frequent actions (`⏎`, `⌘⏎`, `esc`).
+- **S7** Floating surfaces (menus, popovers, pickers) anchor to their trigger,
+  flip to the side with room, cap to the available viewport, scroll internally
+  only when needed, close on outside press and `esc`, and return focus.
+
+## Copy
+
+- **C1** Verb-first, outcome-specific labels ("Save changes", "Move to trash"),
+  never "Submit"/"OK"/"Click here".
+- **C2** An action keeps its name through the flow: "Move" → "Moved".
+- **C3** Name things by what people control, not how the system works: never
+  expose ids, JSON, or internal tokens to end users.
+- **C5** Blocked is not an error: neutral ink + a lock; red only for failures.
+- **C6** Errors and empty states give direction (what happened + next action).
+  Empty states invite; errors never blame.
+- **C7** Sentence case. No ALL-CAPS eyebrow labels; no decorative middle-dot
+  meta strings; no "→" appended to buttons.
+
+## States
+
+Every data-bearing surface designs these states where they apply: loading
+(layout-matching skeleton, not "Loading…" text), empty, error, blocked/locked,
+offline/"couldn't verify" (last known state + when confirmed), and success.
+Never rely on model text alone to communicate system status.
+
+## Visual system
+
+Tokens live in the theme (`src/theme.rs`, `src/design_theme.rs`). Use them;
+never hardcode colors that duplicate a token.
+
+- **V1 · Type.** System stack, 13px/1.5 body, 0.8125rem small, mono for paths,
+  ids and chips. Hierarchy comes from weight + opacity (600 / 500 / 400) at
+  the same size BEFORE it comes from size. Headings ≤ 20px with slight negative
+  tracking.
+- **V2 · Color.** Tinted neutrals only — never `#000`/`#fff` literals in
+  components. A single restrained brand accent marks the minority that needs
+  attention; a normal state is neutral. For the dark filer: the shipped cool
+  teal accent (`#5CB8B3`-class), slate neutrals, no warm flood.
+- **V3 · Depth.** Hairlines as low-alpha `rgba`; lifted surfaces use a layered
+  soft shadow, never a solid border plus a shadow. One depth strategy per
+  surface.
+- **V4 · Radius.** 0.45rem (≈7px) scale for controls, 14–16px for shells,
+  20–24px for windows. Nested elements use concentric radii (inner = outer −
+  padding).
+- **V5 · Icons.** Consistent 16px stroke glyphs or real file-type SVG marks;
+  no emoji as functional icons. Generic icons only in navigation/toolbars;
+  a real file/service shows its own mark. No sparkle/wand/magic "AI" icons.
+- **V6 · Motion.** 120–200ms ease-out, no bounce/elastic, no entrance
+  animation on high-frequency surfaces (rows, menus, palette). Exit faster
+  than enter. Respect reduced motion.
+- **V7 · Anti-patterns (auto-flagged).** Purple/blue gradients, glassmorphism,
+  identical card grids, uniform rounding on everything, gray text on colored
+  backgrounds, decorative badge/chip soup, ALL-CAPS eyebrows.
+
+## Filer-specific application
+
+- The selected row is the single focal element (P7): a restrained teal-accent
+  hairline pill, never a flood. One 3px accent bar on the leading edge.
+- Rows are dense and scannable (S2/V1): name + secondary line left, tabular
+  size/modified right; category/kind as a quiet trailing chip.
+- Thumbnails are real per-kind SVG marks (V5), never empty gray squares; when
+  no thumbnail exists, show the kind glyph, not a blank tile.
+- The preview pane reports state (P1): kind, size, modified, path — no
+  explanatory prose. No title *and* description (P2).
+- The footer shows counts + chords, not help sentences (C1/S6).
+
+## Before opening a UI change
+
+- [ ] Real-size screenshot of the new/changed UI, including a non-happy state (P10).
+- [ ] Every new control reuses a `View` primitive or justifies why not (P5).
+- [ ] No surface has both a title and a description (P2).
+- [ ] No explanatory sentences in the default viewport (P1).
+- [ ] Blocked/locked states visible with reason and owner (P4/C5).
+- [ ] Tokens only; no hex/px literals duplicating a token (V2–V4).
+- [ ] Motion within V6; focus ring visible; reduced-motion respected.
+- [ ] Async flows keep the object and layout in place; no interstitial (P11).
+
+Attribution: the numbered rule structure is adapted from the openwork DESIGN.md
+(different-ai/openwork) and the Stitch DESIGN.md format (google-labs-code/design.md).
