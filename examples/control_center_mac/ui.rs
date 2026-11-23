@@ -518,8 +518,10 @@ pub fn view(state: &CcState) -> View {
         StackAxis::Horizontal,
         GAP,
         vec![
-            connectivity_pill("wifi", "Wi-Fi", ["ctc-", "a-717946"], wifi_glyph(), PILL_W, state)
-                .offset(0, ((MEDIA_H - ROW_H) / 2) as i32),
+            // Reference: the Wi-Fi pill is TOP-aligned with the media tile
+            // (chip centre y~83), not vertically centred in the taller tile.
+            // The old `(MEDIA_H - ROW_H)/2` offset pushed it ~55px too low.
+            connectivity_pill("wifi", "Wi-Fi", ["ctc-", "a-717946"], wifi_glyph(), PILL_W, state),
             media_tile(state),
         ],
     )
