@@ -24,13 +24,14 @@ const SOUND_TRACK_W: u32 = 380;
 const SLIDER_GAP: u32 = 12;
 
 /// Keyboard focus order, matching the visual top-to-bottom, left-to-right flow.
-pub const FOCUS_ORDER: [&str; 11] = [
+/// AirDrop is deliberately absent: it is a static status chip with no OS
+/// control, so it can never take focus or pretend to be pressable.
+pub const FOCUS_ORDER: [&str; 10] = [
     "wifi",
     "media",
     "bluetooth",
     "list",
     "copy",
-    "airdrop",
     "focus",
     "brightness",
     "volume",
@@ -45,12 +46,19 @@ pub const FOCUS_ORDER: [&str; 11] = [
 pub struct CcState {
     pub wifi: bool,
     pub bluetooth: bool,
-    pub airdrop: bool,
     pub focus: bool,
     pub playing: bool,
     pub brightness: f32,
     pub volume: f32,
     pub focus_index: usize,
+    /// The machine's real active Wi-Fi SSID, read once at startup by
+    /// `os::active_ssid()`. `None` means "could not be read" — the pill then
+    /// shows the honest "Not connected" caption, never a hardcoded SSID.
+    pub ssid: Option<String>,
+    /// Honest outcome of the most recent press, e.g. `"volume=0.30 ok"` or
+    /// `"wifi=off err: nmcli ... : <short>"`. Also records `n/a` for the
+    /// decorative status buttons that have no OS control at all.
+    pub last_os: Option<String>,
 }
 
 impl Default for CcState {
@@ -58,12 +66,13 @@ impl Default for CcState {
         Self {
             wifi: true,
             bluetooth: true,
-            airdrop: true,
             focus: true,
             playing: false,
             brightness: 0.60,
             volume: 0.25,
             focus_index: 0,
+            ssid: None,
+            last_os: None,
         }
     }
 }
@@ -73,6 +82,24 @@ impl Default for CcState {
 impl CcState {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Pure serialization used by `App::state_json` and by the measurement
+    /// pins. Reads only this value — no clock, filesystem or OS access — so the
+    /// pins can prove `last_os` is surfaced without a live app.
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({
+            "wifi": self.wifi,
+            "bluetooth": self.bluetooth,
+            "focus": self.focus,
+            "playing": self.playing,
+            "brightness": self.brightness,
+            "volume": self.volume,
+            "focus_index": self.focus_index,
+            "focused": self.focused(),
+            "ssid": self.ssid,
+            "last_os": self.last_os,
+        })
     }
 
     /// Control currently owning keyboard focus, e.g. `"brightness"`.
@@ -103,10 +130,6 @@ impl CcState {
             "bluetooth" => {
                 self.bluetooth = !self.bluetooth;
                 Some(format!("bluetooth={}", self.bluetooth))
-            }
-            "airdrop" => {
-                self.airdrop = !self.airdrop;
-                Some(format!("airdrop={}", self.airdrop))
             }
             "focus" => {
                 self.focus = !self.focus;
@@ -225,16 +248,10 @@ fn actionable(id: &'static str, label: &str, content: View) -> View {
         .into()
 }
 
-/// Standard wide pill: white chip at left, title + optional two-line subtitle.
-fn connectivity_pill(
-    id: &'static str,
-    title: &str,
-    subtitle: [&str; 2],
-    source: String,
-    width: u32,
-    state: &CcState,
-) -> View {
-    let focused = state.focused() == id;
+/// Inner paint of a wide pill: white chip at left, title + up to two captions.
+/// Shared by the interactive pills and the non-interactive status chip so the
+/// pixels stay identical while the action semantics differ.
+fn pill_content(title: &str, subtitle: [&str; 2], source: String, width: u32) -> View {
     // Reference typography is larger than IconTextRow's fixed 15/11px: the
     // focus title wraps to two lines ("おやすみ" / "モード") with an "オン"
     // caption below, matching the screenshot. A `title` containing '\n' is
@@ -251,24 +268,46 @@ fn connectivity_pill(
         lines.push(Caption(subtitle[1].to_owned()).font_size(13));
     }
     let text_w = width.saturating_sub(CHIP_SIZE + 25 + 18);
-    let content = stack(
+    stack(
         StackAxis::Horizontal,
         12,
         vec![chip(source), stack(StackAxis::Vertical, 2, lines).frame(Some(text_w), None)],
-    );
+    )
+}
+
+/// Standard wide, TAPPABLE pill. Every caller here issues a real OS call with
+/// the new value (or an explicit honest "no OS control" note for status-only
+/// buttons) and is mirrored to `last_os` by the host.
+fn connectivity_pill(
+    id: &'static str,
+    title: &str,
+    subtitle: [&str; 2],
+    source: String,
+    width: u32,
+    state: &CcState,
+) -> View {
+    let focused = state.focused() == id;
     actionable(
         id_to_action(id),
         title,
-        tile(vec![content], width, ROW_H, PILL_GLASS, focused, 25),
+        tile(vec![pill_content(title, subtitle, source, width)], width, ROW_H, PILL_GLASS, focused, 25),
     )
     .frame(Some(width), Some(ROW_H))
+}
+
+/// A pill that is deliberately NOT a button: same paint as a connectivity
+/// pill, but no `ButtonView`, no action id and no focus ring. Used for AirDrop
+/// because there is no stable OS API for it — a fake toggle would lie to the
+/// user, so pressing it is impossible by construction.
+fn status_pill(title: &str, subtitle: [&str; 2], source: String, width: u32) -> View {
+    tile(vec![pill_content(title, subtitle, source, width)], width, ROW_H, PILL_GLASS, false, 25)
+        .frame(Some(width), Some(ROW_H))
 }
 
 fn id_to_action(id: &str) -> &'static str {
     match id {
         "wifi" => "cc.toggle.wifi",
         "bluetooth" => "cc.toggle.bluetooth",
-        "airdrop" => "cc.toggle.airdrop",
         "focus" => "cc.toggle.focus",
         "media" => "cc.media.play",
         "music" => "cc.music.play",
@@ -544,6 +583,49 @@ fn display_row(state: &CcState) -> View {
 }
 
 // ---------------------------------------------------------------------------
+// Wi-Fi caption from the machine's REAL SSID (never a reference-image value).
+// ---------------------------------------------------------------------------
+/// Turn the OS-provided SSID into at most two short caption lines. Pure: it
+/// only slices the string it is given. No SSID (or Wi-Fi switched off in the
+/// UI) yields an explicitly honest caption, never invented network data.
+fn ssid_captions(state: &CcState) -> [&str; 2] {
+    if !state.wifi {
+        return ["オフ", ""];
+    }
+    const MAX_PER_LINE: usize = 18;
+    let Some(raw) = state.ssid.as_deref().map(str::trim).filter(|s| !s.is_empty()) else {
+        return ["Not connected", ""];
+    };
+    if raw.chars().count() <= MAX_PER_LINE {
+        return [raw, ""];
+    }
+    // Prefer breaking on a space near the middle so SSIDs like "Coffee Shop
+    // Guest" wrap naturally; otherwise make a byte-safe midpoint split.
+    let midpoint = raw.chars().count() / 2;
+    let mut best_space: Option<(usize, usize)> = None;
+    for (byte_index, character) in raw.char_indices() {
+        if character == ' ' {
+            let char_index = raw[..byte_index].chars().count();
+            let distance = char_index.abs_diff(midpoint);
+            if best_space.is_none_or(|(_, best)| distance < best) {
+                best_space = Some((byte_index, distance));
+            }
+        }
+    }
+    let split = best_space
+        .map(|(byte_index, _)| byte_index)
+        .or_else(|| raw.char_indices().nth(midpoint).map(|(byte_index, _)| byte_index))
+        .unwrap_or(raw.len());
+    let (first, second) = raw.split_at(split);
+    let second = second.trim();
+    if second.is_empty() {
+        [raw, ""]
+    } else {
+        [first.trim_end(), second]
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Whole Control Center.
 // ---------------------------------------------------------------------------
 /// Builds the exact six-row layout. Pure: no side effects, no state handles.
@@ -556,7 +638,7 @@ pub fn view(state: &CcState) -> View {
         StackAxis::Vertical,
         GAP,
         vec![
-            connectivity_pill("wifi", "Wi-Fi", ["ctc-", "a-717946"], wifi_glyph(), PILL_W, state),
+            connectivity_pill("wifi", "Wi-Fi", ssid_captions(state), wifi_glyph(), PILL_W, state),
             connectivity_pill("bluetooth", "Bluetooth", ["オン", ""], bluetooth_glyph(), PILL_W, state),
         ],
     );
@@ -576,13 +658,14 @@ pub fn view(state: &CcState) -> View {
         ],
     )])
     .grow(1);
-    // Reference row 2: AirDrop pill on the left, the two round list/copy
-    // buttons on the right.
+    // Reference row 2: AirDrop is a STATIC status chip, not a button. There is
+    // no stable OS API to toggle AirDrop, so an interactive pill would flip a
+    // boolean and pretend to change the machine. Its caption says so plainly.
     let row_b = stack(
         StackAxis::Horizontal,
         GAP,
         vec![
-            connectivity_pill("airdrop", "AirDrop", ["すべての人", ""], airdrop_glyph(), PILL_W, state),
+            status_pill("AirDrop", ["OS連携なし", ""], airdrop_glyph(), PILL_W),
             round_pair,
         ],
     )

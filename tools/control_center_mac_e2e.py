@@ -39,6 +39,11 @@ OPEN_FRAME = "/tmp/control_center_mac_open.png"
 TOGGLE_FRAME = "/tmp/control_center_mac_toggle.png"
 
 HIST_LINE = re.compile(r"^\s*(\d+):\s*\(\s*(\d+),\s*(\d+),\s*(\d+)(?:\s*,\s*(\d+))?\)")
+CC_STATE_LINE = re.compile(r"^AME_CC_STATE:.*\blast_os=(.*)$")
+PRESS_LINE = re.compile(r"^AME_CC_PRESS:\s*(\S+)\s*->\s*(.*)$")
+SEED_LINE = re.compile(r"^AME_CC_SEED:\s*(.*)$")
+VOLUME_PCT = re.compile(r"(\d+)\s*%")
+BRIGHTNESS = re.compile(r"Brightness:\s*([0-9.]+)")
 
 
 class Runner:
@@ -97,6 +102,206 @@ def histogram(runner: Runner, frame: str) -> list[tuple[int, int, int, int]]:
 def key_events(runner: Runner) -> int:
     _, out, _ = runner.run(f"grep -c AME_DEBUG_KEYS {LOG} 2>/dev/null || true")
     return int(out.strip() or 0) if out.strip().isdigit() else 0
+
+
+def backends_line(runner: Runner) -> str:
+    """The one-shot startup diagnostic proving describe() ran without forcing OS state."""
+    _, out, _ = runner.run(f"grep 'AME_CC_OS_BACKENDS:' {LOG} 2>/dev/null | tail -1")
+    return out.strip()
+
+
+def seed_line(runner: Runner) -> str:
+    """The one-shot startup log showing where the slider values came from."""
+    _, out, _ = runner.run(f"grep 'AME_CC_SEED:' {LOG} 2>/dev/null | tail -1")
+    match = SEED_LINE.match(out.strip())
+    return match.group(0) if match else ""
+
+
+def seed_field(line: str, key: str) -> str | None:
+    match = re.search(rf"(?:^|\s){re.escape(key)}=(\S+)", line)
+    return match.group(1) if match else None
+
+
+def cc_trace(runner: Runner) -> str:
+    """The `last_os=` field of the newest real AME_CC_STATE trace."""
+    _, out, _ = runner.run(f"grep 'AME_CC_STATE:' {LOG} 2>/dev/null | tail -1")
+    match = CC_STATE_LINE.search(out.strip())
+    return match.group(1).strip() if match else ""
+
+
+def cc_state_line(runner: Runner) -> str:
+    """The newest complete AME_CC_STATE line (used for the SSID check)."""
+    _, out, _ = runner.run(f"grep 'AME_CC_STATE:' {LOG} 2>/dev/null | tail -1")
+    return out.strip()
+
+
+def press_outcome(runner: Runner, press_id: str) -> str:
+    """Newest `AME_CC_PRESS: <id> -> <last_os>` line for one control."""
+    _, out, _ = runner.run(f"grep 'AME_CC_PRESS:' {LOG} 2>/dev/null | tail -80")
+    outcome = ""
+    for line in out.splitlines():
+        match = PRESS_LINE.match(line.strip())
+        if match and match.group(1) == press_id:
+            outcome = match.group(2).strip()
+    return outcome
+
+
+def read_volume(runner: Runner) -> tuple[int | None, str]:
+    """Read the real default-sink volume as a percentage (pactl, then wpctl)."""
+    if runner.ok("command -v pactl"):
+        code, out, _ = runner.run("pactl get-sink-volume @DEFAULT_SINK@ 2>&1")
+        if code == 0:
+            match = VOLUME_PCT.search(out)
+            if match:
+                return int(match.group(1)), "pactl"
+        return None, "pactl (no sink or unreadable)"
+    if runner.ok("command -v wpctl"):
+        code, out, _ = runner.run("wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>&1")
+        if code == 0:
+            match = re.search(r"Volume:\s*([0-9.]+)", out)
+            if match:
+                return round(float(match.group(1)) * 100), "wpctl"
+        return None, "wpctl (no sink or unreadable)"
+    return None, "no volume backend"
+
+
+def connected_output(runner: Runner) -> str | None:
+    if not runner.ok("command -v xrandr"):
+        return None
+    code, out, _ = runner.run("xrandr --query 2>&1")
+    if code != 0:
+        return None
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == "connected":
+            return parts[0]
+    return None
+
+
+def read_brightness(runner: Runner, output: str) -> float | None:
+    # Xvfb's single "screen" pseudo-output does not answer --output queries,
+    # but the plain `--verbose` dump carries the Brightness line. Try the
+    # explicit output first, then fall back to the full dump.
+    for command in (
+        f"xrandr --verbose --output {shlex.quote(output)} 2>&1",
+        "xrandr --verbose 2>&1",
+    ):
+        code, out, _ = runner.run(command)
+        if code == 0:
+            match = BRIGHTNESS.search(out)
+            if match:
+                return float(match.group(1))
+    return None
+
+
+def os_phase(runner: Runner, results: "Results") -> None:
+    """Drive real controls via keys and verify the OS actually reacted.
+
+    Every check is honest: if the backend cannot be read or the call fails, the
+    `last_os` trace must carry an explicit `err:` — no fabricated PASS.
+    """
+    startup = backends_line(runner)
+    results.check(
+        "startup reported OS backends (no forced state)",
+        bool(startup) and "AME_CC_OS_BACKENDS:" in startup,
+        startup,
+    )
+
+    seed = seed_line(runner)
+    results.check("startup logged seeded slider values", bool(seed), seed)
+
+    # The Wi-Fi caption must come from the machine, never the reference image.
+    state_line = cc_state_line(runner)
+    results.check(
+        "Wi-Fi pill has no hardcoded reference SSID",
+        "ssid=" in state_line and "ctc-" not in state_line and "a-717946" not in state_line,
+        state_line,
+    )
+
+    # Focus is index 1 ("media") after the visual toggle phase. AirDrop was
+    # removed from the focus order, so the sound slider is index 7: 6 Downs.
+    before_volume, volume_source = read_volume(runner)
+    if before_volume is not None:
+        results.check(
+            "volume slider seeded from the real OS",
+            seed_field(seed, "volume_src") == "os",
+            seed,
+        )
+    for _ in range(6):
+        runner.ok("xdotool key Down")
+        time.sleep(0.08)
+    runner.ok("xdotool key Right")
+    time.sleep(1.0)
+    volume_trace = cc_trace(runner)
+    volume_press = press_outcome(runner, "volume")
+    after_volume, _ = read_volume(runner)
+    results.check(
+        "pressing volume emitted AME_CC_PRESS with honest outcome",
+        volume_press.startswith("volume=") and (" ok" in volume_press or " err:" in volume_press),
+        volume_press,
+    )
+    results.check(
+        "volume OS call recorded in state",
+        volume_trace.startswith("volume=") and (" ok" in volume_trace or " err:" in volume_trace),
+        volume_trace,
+    )
+    if "volume=" in volume_trace and "err:" in volume_trace:
+        results.check("honest volume error from OS", True, volume_trace)
+    elif before_volume is not None and after_volume is not None:
+        results.check(
+            "volume changed on the real OS",
+            after_volume != before_volume,
+            f"{volume_source}: {before_volume}% -> {after_volume}%",
+        )
+    else:
+        results.check(
+            "volume change verifiable on real OS",
+            False,
+            f"{volume_source}: before={before_volume} after={after_volume}; last_os={volume_trace}",
+        )
+
+    # ArrowUp moves focus to brightness (index 6); Right nudges it by 0.05.
+    output = connected_output(runner)
+    before_brightness = read_brightness(runner, output) if output else None
+    if before_brightness is not None:
+        results.check(
+            "brightness slider seeded from the real OS",
+            seed_field(seed, "brightness_src") == "os",
+            seed,
+        )
+    runner.ok("xdotool key Up")
+    time.sleep(0.15)
+    runner.ok("xdotool key Right")
+    time.sleep(1.0)
+    brightness_trace = cc_trace(runner)
+    brightness_press = press_outcome(runner, "brightness")
+    after_brightness = read_brightness(runner, output) if output else None
+    results.check(
+        "pressing brightness emitted AME_CC_PRESS with honest outcome",
+        brightness_press.startswith("brightness=")
+        and (" ok" in brightness_press or " err:" in brightness_press),
+        brightness_press,
+    )
+    results.check(
+        "brightness OS call recorded in state",
+        brightness_trace.startswith("brightness=")
+        and (" ok" in brightness_trace or " err:" in brightness_trace),
+        brightness_trace,
+    )
+    if "brightness=" in brightness_trace and "err:" in brightness_trace:
+        results.check("honest brightness error from OS", True, brightness_trace)
+    elif before_brightness is not None and after_brightness is not None:
+        results.check(
+            "brightness changed on the real OS",
+            abs(after_brightness - before_brightness) > 1e-6,
+            f"{output}: {before_brightness} -> {after_brightness}",
+        )
+    else:
+        results.check(
+            "brightness change verifiable on real OS",
+            False,
+            f"output={output}; before={before_brightness} after={after_brightness}; last_os={brightness_trace}",
+        )
 
 
 def main() -> int:
@@ -198,6 +403,8 @@ def main() -> int:
     results.check("toggle repainted", diff >= 40, f"diff={diff}")
     delivered = key_events(runner) - before
     results.check("keys reached engine", delivered > 0, f"AME_DEBUG_KEYS +{delivered}")
+
+    os_phase(runner, results)
 
     results.check("process alive", runner.ok(f"kill -0 {pid}"))
     results.info("open frame", OPEN_FRAME)

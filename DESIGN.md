@@ -217,3 +217,20 @@ Command:
 
 Ame UI deliberately does not ship system-wide dictation, cloud sync, or AI
 models; those are Raycast platform features, not native-runtime capabilities.
+
+## Two distinct flagship screens — do not conflate them
+
+These are separate apps with separate references and must not be mixed up in
+reports or docs:
+
+- **`examples/palette.rs` (Ame Command)** is a Raycast/Spotlight-style *command
+  palette*: a search field, ranked command/file results, a bottom action bar,
+  global hotkey, and a dry-run/shortcut-driven interaction model. Its external
+  references are Raycast's published design posts.
+- **`examples/control_center_mac.rs`** is a recreation of the **macOS Control
+  Center**: white circular icon chips, media tile, connectivity pills, sliders
+  and round toggles. It is NOT Spotlight and NOT a command palette. Its
+  reference is the user's macOS screenshot, measured in real pixels.
+
+The user explicitly corrected a report that called the Control Center work
+"Spotlight reproduction" — keep the two distinct in all future notes.

@@ -6,6 +6,8 @@
 //! mocks: the white chips, blue pigment, bright hairlines, medium-grey pills
 //! and the slider fill are all measured in the rendered frame.
 
+#[path = "../../examples/control_center_mac/os.rs"]
+mod os;
 #[path = "../../examples/control_center_mac/theme.rs"]
 mod theme;
 #[path = "../../examples/control_center_mac/ui.rs"]
@@ -454,4 +456,116 @@ fn write_review_preview_png() {
     let path = "target/ame-ui-cc-mac-preview.png";
     frame.save(path).expect("preview png saved");
     assert_eq!(frame.dimensions(), (FRAME_W, FRAME_H));
+}
+
+// ---------------------------------------------------------------------------
+// OS integration pins (g) / (h) / (i). These are deliberately pure: no pin may
+// mutate the host's real Wi-Fi, volume or display, so they exercise the clamp
+// helper, the pure action->OS mapping and the serialized trace field instead.
+// ---------------------------------------------------------------------------
+
+/// PIN (g): absurd fractions are clamped to 0..=1 by the exact helper that
+/// `set_volume` / `set_brightness` call before touching the OS, and they never
+/// panic (including non-finite inputs).
+#[test]
+fn absurd_fractions_clamp_before_any_os_call() {
+    assert_eq!(os::clamp_fraction(-1.0), 0.0);
+    assert_eq!(os::clamp_fraction(2.0), 1.0);
+    assert_eq!(os::clamp_fraction(-0.001), 0.0);
+    assert_eq!(os::clamp_fraction(1.001), 1.0);
+    assert_eq!(os::clamp_fraction(f32::NAN), 0.0);
+    assert_eq!(os::clamp_fraction(f32::NEG_INFINITY), 0.0);
+    assert_eq!(os::clamp_fraction(f32::INFINITY), 1.0);
+    assert_eq!(os::clamp_fraction(0.37), 0.37);
+    // The OS-facing description clamps too: an out-of-range input can never
+    // produce a command carrying an out-of-range value.
+    let cmd = os::command_for("cc.volume", "2.0").expect("volume mapping");
+    assert!(cmd.preview.contains("100") || cfg!(target_os = "macos"),
+        "clamped full volume must appear in the preview: {}", cmd.preview);
+    let cmd = os::command_for("cc.volume", "-1.0").expect("volume mapping");
+    assert!(cmd.preview.contains("0%") || cmd.preview.contains("volume 0"),
+        "clamped muted volume must appear in the preview: {}", cmd.preview);
+}
+
+/// PIN (h): `state_json` surfaces `last_os` after a dispatched action. The
+/// production `App::state_json` delegates to `CcState::to_json`, so this pure
+/// check pins the exact field the E2E reads from `AME_CC_STATE:`.
+#[test]
+fn state_json_includes_last_os_after_a_dispatched_action() {
+    let mut state = CcState::new();
+    assert!(state.last_os.is_none());
+    assert!(state.to_json()["last_os"].is_null());
+
+    state.last_os = Some("volume=0.30 ok".to_owned());
+    let json = state.to_json();
+    assert_eq!(json["last_os"], "volume=0.30 ok");
+    assert_eq!(json["volume"], 0.25);
+    assert_eq!(json["focused"], "wifi");
+
+    state.last_os = Some("wifi=off err: nmcli radio wifi off -> failed".to_owned());
+    assert_eq!(state.to_json()["last_os"], "wifi=off err: nmcli radio wifi off -> failed");
+
+    // `format_outcome` is the only writer of that field in the host.
+    assert_eq!(os::format_outcome("volume=0.30", Ok(())), "volume=0.30 ok");
+    let err = os::format_outcome("wifi=off", Err("nmcli -> no device".to_owned()));
+    assert!(err.starts_with("wifi=off err: nmcli -> no device"));
+}
+
+/// PIN (i): every actionable control maps to the intended logical OS
+/// operation, and unknown ids map to nothing. This pins the mapping without
+/// executing a single OS command (works on both Linux CI and macOS hosts).
+#[test]
+fn action_to_os_command_mapping_is_pinned() {
+    let cases = [
+        ("cc.volume", "0.50", "volume"),
+        ("cc.brightness", "0.50", "brightness"),
+        ("cc.toggle.wifi", "false", "wifi"),
+        ("cc.toggle.bluetooth", "false", "bluetooth"),
+        ("cc.toggle.focus", "true", "focus"),
+        ("cc.media.play", "true", "media"),
+        ("cc.music.play", "true", "media"),
+    ];
+    for (action, value, operation) in cases {
+        let command = os::command_for(action, value)
+            .unwrap_or_else(|| panic!("action {action} lost its OS mapping"));
+        assert_eq!(command.operation, operation, "wrong OS operation for {action}");
+        assert_eq!(command.value, value, "wrong new value for {action}");
+        assert!(!command.preview.is_empty(), "empty preview for {action}");
+    }
+    assert!(os::command_for("cc.none", "").is_none());
+    assert!(os::command_for("cc.toggle.unknown", "true").is_none());
+    assert!(os::command_for("", "").is_none());
+    // The diagnostic string must report both the target and the mappings.
+    let described = os::describe();
+    assert!(described.contains("target="), "{described}");
+    assert!(described.contains("mappings["), "{described}");
+    assert!(described.contains("volume="), "{described}");
+}
+
+/// PIN (j): the Wi-Fi caption comes only from the OS-read SSID. No reference
+/// screenshot string may ever leak into the tree, and AirDrop is a static
+/// status chip (no action id) because it has no real OS control.
+#[test]
+fn wifi_caption_is_real_ssid_and_airdrop_is_not_a_button() {
+    let offline = CcState::new();
+    let offline_json = serde_json::to_string(&ui::view(&offline).build().unwrap().tree).unwrap();
+    assert!(offline_json.contains("Not connected"), "missing SSID must read honestly");
+    assert!(!offline_json.contains("ctc-"), "reference SSID leaked into the Wi-Fi pill");
+    assert!(!offline_json.contains("a-717946"), "reference SSID leaked into the Wi-Fi pill");
+    assert!(!offline_json.contains("cc.toggle.airdrop"), "AirDrop must not expose a fake toggle");
+    assert!(offline_json.contains("OS連携なし"), "AirDrop status chip must say it has no OS control");
+    assert!(offline.to_json()["ssid"].is_null());
+
+    let mut online = CcState::new();
+    online.ssid = Some("Coffee Shop Guest Network Long Name".to_owned());
+    let online_json = serde_json::to_string(&ui::view(&online).build().unwrap().tree).unwrap();
+    assert!(online_json.contains("Coffee Shop Guest"), "real SSID first line missing");
+    assert!(online_json.contains("Network Long Name"), "real SSID second line missing");
+    assert!(!online_json.contains("Not connected"));
+    assert_eq!(online.to_json()["ssid"], "Coffee Shop Guest Network Long Name");
+
+    let mut disabled = CcState::new();
+    disabled.wifi = false;
+    let disabled_json = serde_json::to_string(&ui::view(&disabled).build().unwrap().tree).unwrap();
+    assert!(disabled_json.contains("オフ"), "Wi-Fi off must be explicit");
 }

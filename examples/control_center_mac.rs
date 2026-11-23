@@ -8,6 +8,8 @@
 //! the E2E driver. Under `AME_DEBUG_KEYS` every real dispatch is mirrored to
 //! stderr as `AME_DEBUG_KEYS:` / `AME_CC_STATE:` — no synthetic test hooks.
 
+#[path = "control_center_mac/os.rs"]
+mod os;
 #[path = "control_center_mac/theme.rs"]
 mod theme;
 #[path = "control_center_mac/ui.rs"]
@@ -36,17 +38,89 @@ fn debug_key(detail: &str) {
 fn debug_state(state: &ui::CcState) {
     if debug_enabled() {
         eprintln!(
-            "AME_CC_STATE: wifi={} bluetooth={} airdrop={} focus={} playing={} brightness={:.2} volume={:.2} focus_index={} focused={}",
+            "AME_CC_STATE: wifi={} bluetooth={} focus={} playing={} brightness={:.2} volume={:.2} focus_index={} focused={} ssid={} last_os={}",
             state.wifi,
             state.bluetooth,
-            state.airdrop,
             state.focus,
             state.playing,
             state.brightness,
             state.volume,
             state.focus_index,
             state.focused(),
+            state.ssid.as_deref().unwrap_or("none"),
+            state.last_os.as_deref().unwrap_or("-"),
         );
+    }
+}
+
+/// Logical control an action/key targets. AirDrop is intentionally absent: it
+/// is a static status chip with no button and no OS API. The remaining round
+/// status buttons keep focus but report an explicit "no OS control" outcome.
+#[derive(Clone, Copy)]
+enum Cc {
+    Wifi,
+    Bluetooth,
+    Focus,
+    Media,
+    Brightness,
+    Volume,
+    Other,
+}
+
+impl Cc {
+    /// Accepts both action ids (`cc.toggle.wifi`) and control names (`wifi`).
+    fn from_id(id: &str) -> Self {
+        match id {
+            "wifi" | "cc.toggle.wifi" => Self::Wifi,
+            "bluetooth" | "cc.toggle.bluetooth" => Self::Bluetooth,
+            "focus" | "cc.toggle.focus" => Self::Focus,
+            "media" | "music" | "cc.media.play" | "cc.music.play" => Self::Media,
+            "brightness" | "cc.brightness" => Self::Brightness,
+            "volume" | "cc.volume" => Self::Volume,
+            _ => Self::Other,
+        }
+    }
+
+    fn name_or<'a>(self, fallback: &'a str) -> &'a str {
+        match self {
+            Self::Wifi => "wifi",
+            Self::Bluetooth => "bluetooth",
+            Self::Focus => "focus",
+            Self::Media => "media",
+            Self::Brightness => "brightness",
+            Self::Volume => "volume",
+            Self::Other => fallback,
+        }
+    }
+}
+
+/// Inspect the NEW state and issue the matching real OS call with that value.
+/// Returns `None` only for decorative controls with no OS analogue.
+fn os_effect(control: Cc, state: &ui::CcState) -> Option<(String, Result<(), String>)> {
+    // Unit builds exercise pure state transitions only; never mutate the host
+    // OS from a test process. The real binary (cfg(not(test))) is unaffected,
+    // and the E2E driver reads its real OS outcomes from AME_CC_STATE.
+    #[cfg(test)]
+    {
+        let _ = (control, state);
+        return None;
+    }
+    #[cfg(not(test))]
+    match control {
+        Cc::Wifi => Some((format!("wifi={}", state.wifi), os::set_wifi(state.wifi))),
+        Cc::Bluetooth => {
+            Some((format!("bluetooth={}", state.bluetooth), os::set_bluetooth(state.bluetooth)))
+        }
+        Cc::Focus => Some((format!("focus={}", state.focus), os::set_focus(state.focus))),
+        Cc::Media => {
+            Some((format!("playing={}", state.playing), os::set_media_playing(state.playing)))
+        }
+        Cc::Brightness => Some((
+            format!("brightness={:.2}", state.brightness),
+            os::set_brightness(state.brightness),
+        )),
+        Cc::Volume => Some((format!("volume={:.2}", state.volume), os::set_volume(state.volume))),
+        Cc::Other => None,
     }
 }
 
@@ -55,58 +129,65 @@ pub struct ControlCenterMacApp {
 }
 
 impl ControlCenterMacApp {
-    fn mutate(&mut self, change: impl FnOnce(&mut ui::CcState)) {
+    /// Mutate state, apply the matching OS control with the NEW value, record
+    /// an honest outcome, then log `AME_CC_PRESS` immediately after the real
+    /// OS call. `control == None` means pure keyboard navigation, which must
+    /// not overwrite the last control's result with a bogus "n/a".
+    fn apply(&mut self, press_id: &str, control: Option<Cc>, change: impl FnOnce(&mut ui::CcState)) {
         let mut state = self.ctl.get();
         change(&mut state);
+        if let Some(control) = control {
+            state.last_os = Some(match os_effect(control, &state) {
+                Some((label, result)) => os::format_outcome(&label, result),
+                None => format!("{press_id} n/a: no OS call (status-only control or unit-test build)"),
+            });
+        }
+        let outcome = state.last_os.clone().unwrap_or_else(|| "-".to_owned());
         self.ctl.set(state);
+        if debug_enabled() {
+            eprintln!("AME_CC_PRESS: {press_id} -> {outcome}");
+        }
     }
 
     fn dispatch_action(&mut self, id: &str) {
-        let control = match id {
-            "cc.toggle.wifi" => "wifi",
-            "cc.toggle.bluetooth" => "bluetooth",
-            "cc.toggle.airdrop" => "airdrop",
-            "cc.toggle.focus" => "focus",
-            "cc.media.play" => "media",
-            "cc.music.play" => "music",
-            "cc.brightness" => {
-                self.mutate(|state| state.nudge("brightness", 0.10));
-                return;
-            }
-            "cc.volume" => {
-                self.mutate(|state| state.nudge("volume", 0.10));
-                return;
-            }
-            other => other,
-        };
-        self.mutate(|state| {
-            state.toggle(control);
-        });
+        let control = Cc::from_id(id);
+        let press_id = control.name_or(id);
+        match control {
+            Cc::Brightness => self.apply(press_id, Some(control), |state| {
+                state.nudge("brightness", 0.10);
+            }),
+            Cc::Volume => self.apply(press_id, Some(control), |state| {
+                state.nudge("volume", 0.10);
+            }),
+            _ => self.apply(press_id, Some(control), |state| {
+                state.toggle(control.name_or(id));
+            }),
+        }
     }
 
     fn dispatch_key(&mut self, key: &str) {
+        let focused = self.ctl.get().focused();
         match key {
-            "Named(ArrowUp)" | "Named(Tab)" => self.mutate(|state| state.move_focus(-1)),
-            "Named(ArrowDown)" => self.mutate(|state| state.move_focus(1)),
-            "Named(ArrowLeft)" => self.mutate(|state| {
-                let focused = state.focused();
+            "Named(ArrowUp)" | "Named(Tab)" => {
+                self.apply("nav:up", None, |state| state.move_focus(-1));
+            }
+            "Named(ArrowDown)" => {
+                self.apply("nav:down", None, |state| state.move_focus(1));
+            }
+            "Named(ArrowLeft)" | "Named(ArrowRight)" => {
+                let delta = if key == "Named(ArrowLeft)" { -0.05 } else { 0.05 };
                 if focused == "brightness" || focused == "volume" {
-                    state.nudge(focused, -0.05);
+                    self.apply(focused, Some(Cc::from_id(focused)), |state| {
+                        state.nudge(focused, delta);
+                    });
                 } else {
-                    state.move_focus(-1);
+                    let step = if delta < 0.0 { -1 } else { 1 };
+                    let nav = if delta < 0.0 { "nav:left" } else { "nav:right" };
+                    self.apply(nav, None, |state| state.move_focus(step));
                 }
-            }),
-            "Named(ArrowRight)" => self.mutate(|state| {
-                let focused = state.focused();
-                if focused == "brightness" || focused == "volume" {
-                    state.nudge(focused, 0.05);
-                } else {
-                    state.move_focus(1);
-                }
-            }),
+            }
             "Named(Enter)" | "Named(Space)" => {
-                let focused = self.ctl.get().focused();
-                self.mutate(|state| {
+                self.apply(focused, Some(Cc::from_id(focused)), |state| {
                     state.toggle(focused);
                 });
             }
@@ -117,7 +198,44 @@ impl ControlCenterMacApp {
 }
 
 fn create_app(context: &StateContext) -> ControlCenterMacApp {
-    ControlCenterMacApp { ctl: context.state(ui::CcState::new()) }
+    // Read-only, time-bounded OS queries at startup. Nothing is forced and no
+    // GUI is launched. Seeding the sliders is essential: a hardcoded 0.25 /
+    // 0.60 would make the first press write a STALE value over the machine's
+    // real 30% / 0.65, so the slider lies and the OS does not actually move.
+    #[cfg(not(test))]
+    let state = {
+        let mut state = ui::CcState::new();
+        state.ssid = os::active_ssid();
+        let volume_source = match os::read_volume() {
+            Some(volume) => {
+                state.volume = volume;
+                "os"
+            }
+            None => "default",
+        };
+        let brightness_source = match os::read_brightness() {
+            Some(brightness) => {
+                state.brightness = brightness;
+                "os"
+            }
+            None => "default",
+        };
+        if debug_enabled() {
+            eprintln!(
+                "AME_CC_SEED: volume={:.2} volume_src={} brightness={:.2} brightness_src={} ssid={}",
+                state.volume,
+                volume_source,
+                state.brightness,
+                brightness_source,
+                state.ssid.as_deref().unwrap_or("none"),
+            );
+        }
+        state
+    };
+    // Unit builds stay deterministic: no OS tool is consulted.
+    #[cfg(test)]
+    let state = ui::CcState::new();
+    ControlCenterMacApp { ctl: context.state(state) }
 }
 
 impl App for ControlCenterMacApp {
@@ -150,18 +268,7 @@ impl App for ControlCenterMacApp {
         if name != "control_center_mac" {
             return None;
         }
-        let state = self.ctl.get();
-        Some(serde_json::json!({
-            "wifi": state.wifi,
-            "bluetooth": state.bluetooth,
-            "airdrop": state.airdrop,
-            "focus": state.focus,
-            "playing": state.playing,
-            "brightness": state.brightness,
-            "volume": state.volume,
-            "focus_index": state.focus_index,
-            "focused": state.focused(),
-        }))
+        Some(self.ctl.get().to_json())
     }
 
     fn on_event(&mut self, event: &AmeEvent) {
@@ -182,12 +289,22 @@ impl App for ControlCenterMacApp {
 }
 
 fn main() -> Result<(), winit::error::EventLoopError> {
+    // Diagnostics only. No OS state is forced at startup: the OS is touched
+    // exclusively by real user actions, so the user's current setup is kept.
+    if debug_enabled() {
+        eprintln!("AME_CC_OS_BACKENDS: {}", os::describe());
+    }
     run_with(create_app)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ame_ui::view::{ViewKind, ViewNode};
+
+    fn contains_kind(node: &ViewNode, want: fn(&ViewKind) -> bool) -> bool {
+        want(&node.kind) || node.children.iter().any(|child| contains_kind(child, want))
+    }
 
     #[test]
     fn state_json_reports_every_toggle_and_slider() {
@@ -196,10 +313,10 @@ mod tests {
         let json = app.state_json("control_center_mac").expect("named state");
         assert_eq!(json["wifi"], true);
         assert_eq!(json["bluetooth"], true);
-        assert_eq!(json["airdrop"], true);
         assert_eq!(json["focus"], true);
-        assert_eq!(json["brightness"], 0.60);
-        assert_eq!(json["volume"], 0.25);
+        assert!((json["brightness"].as_f64().unwrap() - 0.60).abs() < 1e-5);
+        assert!((json["volume"].as_f64().unwrap() - 0.25).abs() < 1e-5);
+        assert!(json["ssid"].is_null(), "no fabricated SSID in a unit-test build");
         assert!(app.state_json("other").is_none());
     }
 
@@ -209,12 +326,13 @@ mod tests {
         let mut app = create_app(&context);
         app.dispatch_action("cc.toggle.wifi");
         assert_eq!(app.state_json("control_center_mac").unwrap()["wifi"], false);
-        app.dispatch_action("cc.brightness");
-        assert!(app.state_json("control_center_mac").unwrap()["brightness"].as_f64().unwrap() > 0.60);
         app.dispatch_key("Named(ArrowDown)");
         assert_eq!(app.state_json("control_center_mac").unwrap()["focused"], "media");
         app.dispatch_key("Named(Space)");
         assert_eq!(app.state_json("control_center_mac").unwrap()["playing"], true);
+        app.dispatch_action("cc.brightness");
+        assert!(app.state_json("control_center_mac").unwrap()["brightness"].as_f64().unwrap() > 0.60);
+        assert!(app.state_json("control_center_mac").unwrap()["last_os"].is_string());
     }
 
     #[test]
@@ -223,10 +341,16 @@ mod tests {
         let mut app = create_app(&context);
         let tree = app.view().build().expect("control center view builds").tree;
         let json = serde_json::to_string(&tree).expect("serializes");
-        for label in ["Wi-Fi", "Bluetooth", "AirDrop", "おやすみ モード", "ディスプレイ", "サウンド", "再生停止中"] {
+        for label in ["Wi-Fi", "Bluetooth", "AirDrop", "おやすみ", "モード", "ディスプレイ", "サウンド", "再生停止中"] {
             assert!(json.contains(label), "missing label {label}");
         }
-        assert!(json.contains("BackdropBlur"), "real two-pass frosted glass missing");
+        assert!(json.contains("Not connected"), "no SSID must read honestly");
+        assert!(!json.contains("ctc-") && !json.contains("a-717946"), "reference SSID leaked");
+        assert!(!json.contains("cc.toggle.airdrop"), "AirDrop must not be a button");
+        assert!(
+            contains_kind(&tree.root, |kind| matches!(kind, ViewKind::BackdropBlur { .. })),
+            "real two-pass frosted glass missing"
+        );
         assert!(json.contains("#2F6EED"), "blue chip pigment missing");
     }
 }
