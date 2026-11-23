@@ -264,14 +264,22 @@ fn white_circular_chips_are_painted_in_the_left_column() {
         "expected >=3 near-white circular chips in the left column, got {}: {discs:?}",
         discs.len()
     );
+    // Reference white chips measure ~64px in the user's screenshot; the exact
+    // disc is CHIP_SIZE minus the 1px hairline and antialiasing, so derive the
+    // tolerance from the shipped constant instead of hard-coding 56.
+    let chip_min = CHIP_SIZE.saturating_sub(6);
+    let chip_max = CHIP_SIZE + 2;
     let round_chips = discs
         .iter()
         .filter(|disc| {
             let side = disc[2] - disc[0];
-            (50..=60).contains(&side)
+            (chip_min..=chip_max).contains(&side)
         })
         .count();
-    assert!(round_chips >= 3, "expected >=3 ~56px chips, got {round_chips}: {discs:?}");
+    assert!(
+        round_chips >= 3,
+        "expected >=3 ~{CHIP_SIZE}px chips, got {round_chips}: {discs:?}"
+    );
 
     // The title + subtitle column to the right of each left-column chip must
     // carry real ink, not an empty pill. Titles are ~247 luma, captions ~168.

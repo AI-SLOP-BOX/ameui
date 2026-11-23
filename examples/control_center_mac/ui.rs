@@ -10,7 +10,7 @@ use ame_ui::view::{
 };
 
 use super::theme::{
-    ART, ART_GLYPH, BLUE, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, HAIRLINE, INNER_W, INK,
+    ART, ART_GLYPH, BLUE, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, GLYPH_SIZE, HAIRLINE, INNER_W, INK,
     MEDIA_GLASS, MEDIA_H, MUTED, PILL_GLASS, PILL_W, PANEL_GLASS, PANEL_H, PANEL_LINE, PANEL_PAD,
     PANEL_W, ROUND_SIZE, ROW_H, TRACK_BG, TRACK_FILL, airdrop_glyph,
     airplay_glyph, bluetooth_glyph, copy_glyph, list_glyph, moon_glyph, music_glyph, pause_glyph,
@@ -187,14 +187,14 @@ fn caption(text: &str, size: u32) -> View {
     Caption(text.to_owned()).font_size(size)
 }
 
-/// A pure white, perfectly circular 56px chip containing a centred 26px bold
-/// glyph. `Center` guarantees the optical centring the reference demands.
+/// A pure white, perfectly circular chip containing a centred bold glyph.
+/// `Center` guarantees the optical centring the reference demands.
 fn chip(source: String) -> View {
     surface(
         vec![Center(vec![View::Svg {
             source,
-            width: 26,
-            height: 26,
+            width: GLYPH_SIZE,
+            height: GLYPH_SIZE,
             fit: ame_ui::view::ImageFit::Contain,
             primary: None,
             secondary: None,

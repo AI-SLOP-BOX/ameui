@@ -29,8 +29,8 @@ pub const ROW_H: u32 = 130;
 pub const MEDIA_H: u32 = 240; // ~2x pill height
 pub const GAP: u32 = 12;
 pub const PILL_W: u32 = 285;
-pub const CHIP_SIZE: u32 = 56;
-pub const GLYPH_SIZE: u32 = 26;
+pub const CHIP_SIZE: u32 = 66;
+pub const GLYPH_SIZE: u32 = 30;
 pub const ROUND_SIZE: u32 = 110;
 
 pub const ROW_A_Y: u32 = PANEL_Y + PANEL_PAD; // 131
