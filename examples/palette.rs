@@ -6,16 +6,21 @@
 //! builder. This file is the host boundary: window, theme, key dispatch, the
 //! one-time real file index, and real side effects on Enter / copy-path.
 //!
-//! Honesty contract: the 42 catalog commands are fictional, so running one
-//! (except Copy Path) is still a labelled dry run. Real files found under
-//! `AME_PALETTE_ROOT` are NOT fictional — Enter opens a file, enters a folder
-//! (re-indexing), and Copy Path writes to the OS clipboard. Every dispatch is
+//! Honesty contract: catalog commands now go through `exec.rs`. Read-only git,
+//! folder opens, reveal, re-index, theme, playback and Wi-Fi really run (or
+//! report an honest "unavailable"); destructive/irreversible commands report
+//! "no safe automatic execution — open a terminal" instead of pretending.
+//! Real files found under `AME_PALETTE_ROOT` are still real — Enter opens a
+//! file, enters a folder (re-indexing), and Copy Path writes the OS clipboard.
+//! Every dispatch is
 //! recorded in `state_json("palette")` as `last_action` / `last_path` /
 //! `last_kind`, and mirrored once to stderr as `AME_PALETTE_STATE:` so the
 //! Python E2E can read the same state without any app-side test hook.
 
 #[path = "palette/calc.rs"]
 mod calc;
+#[path = "palette/exec.rs"]
+mod exec;
 #[path = "palette/model.rs"]
 mod model;
 #[path = "palette/ui.rs"]
@@ -53,6 +58,23 @@ fn debug_open(path: &std::path::Path, spawned: bool) {
         "AME_PALETTE_OPEN: attempted={} spawned={spawned}",
         path.to_string_lossy()
     );
+}
+
+/// One line per command execution, written immediately after `exec::execute`
+/// with the *same summary* fed into `last_action`'s toast. A driver can prove
+/// the command really ran without any synthetic app-side test hook.
+fn debug_exec(id: &str, summary: &str) {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    if !*ENABLED.get_or_init(|| std::env::var_os("AME_DEBUG_KEYS").is_some()) {
+        return;
+    }
+    let one_line = summary
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" | ");
+    eprintln!("AME_PALETTE_EXEC: {id} -> {one_line}");
 }
 
 /// Serialized subset of `App::state_json("palette")`, emitted after real
@@ -98,11 +120,9 @@ pub struct PaletteApp {
 }
 
 fn create_app(context: &StateContext) -> PaletteApp {
-    let mut theme = Theme::dark();
-    // Raycast: the search field is the centre of the UI. TextFieldView paints
-    // at `body_font_size`, so lift it to ~20px without touching row captions.
-    theme.body_font_size = 20.0;
-    theme.panel_radius = 16.0;
+    // The light/dark flag lives in exec.rs so the settings.appearance command
+    // can flip it and the host can apply the SAME value to the live Theme.
+    let theme = PaletteApp::make_theme(exec::is_light());
     // One bounded index at startup. Hidden dirs and symlinks are skipped in
     // the model; AME_PALETTE_ROOT selects what to index (default: cwd).
     let root = std::env::var_os("AME_PALETTE_ROOT")
@@ -128,6 +148,22 @@ fn create_app(context: &StateContext) -> PaletteApp {
 }
 
 impl PaletteApp {
+    /// Raycast: the search field is the centre of the UI. TextFieldView paints
+    /// at `body_font_size`, so lift it to ~20px without touching row captions.
+    fn make_theme(light: bool) -> Theme {
+        let mut theme = if light { Theme::light() } else { Theme::dark() };
+        theme.body_font_size = 20.0;
+        theme.panel_radius = 16.0;
+        theme
+    }
+
+    /// Apply the theme flag that `exec::execute("settings.appearance")` just
+    /// flipped. This is a real, immediately visible repaint, not a toast.
+    fn apply_theme(&mut self, light: bool) {
+        self.theme = Self::make_theme(light);
+        debug_key(&format!("theme -> {}", if light { "light" } else { "dark" }));
+    }
+
     fn mutate(&self, change: impl FnOnce(&mut model::PaletteState)) {
         let mut state = self.ctl.get();
         change(&mut state);
@@ -207,8 +243,8 @@ impl PaletteApp {
     }
 
     /// Resolve the selected Root Search hit and perform a REAL action:
-    /// directories drill in and re-index, files are opened, the one real
-    /// command (Copy Path) writes the clipboard, the rest stay honest dry runs.
+    /// directories drill in and re-index, files are opened, Copy Path writes
+    /// the clipboard, and every catalog command goes through `exec::execute`.
     fn run_live(&mut self) {
         let Some(hit) = self.ctl.get().selected_hit() else {
             return;
@@ -272,17 +308,38 @@ impl PaletteApp {
             model::Section::Commands => {
                 let Some(index) = hit.command else { return };
                 let command = model::COMMANDS[index];
+                // One honest entry point for every command. The pure
+                // classification decides what may happen; execute only adds
+                // real, safe effects and honest "unavailable" errors.
+                let outcome = exec::execute(command.id);
+                debug_exec(command.id, &outcome.summary);
                 if command.id == "app.copy_path" || command.id == "action.copy_path" {
+                    // The OS clipboard owner must outlive this action, so this
+                    // effect stays in the host and keeps its "clipboard" kind.
                     self.copy_text(command.title.to_owned(), command.id);
                 } else {
-                    self.mutate(|state| {
-                        state.record_action(
-                            command.id,
-                            None,
-                            "dry-run",
-                            format!("Ran {} · {} (dry run)", command.title, command.shortcut),
-                        );
-                    });
+                    let kind = if outcome.ok { "exec" } else { "unavailable" };
+                    let summary = outcome.summary;
+                    if outcome.ok && command.id == "settings.appearance" {
+                        // exec.rs flipped the shared flag; the host applies it
+                        // to the live Theme so the change is actually visible.
+                        self.apply_theme(exec::is_light());
+                    }
+                    if outcome.ok && command.id == "action.refresh" {
+                        // exec already re-indexed the cwd; install the same
+                        // bounded index into the state the view reads.
+                        let root =
+                            std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+                        let files = model::index_dir(&root);
+                        self.mutate(|state| {
+                            state.set_files(files, Some(root));
+                            state.record_action(command.id, None, kind, summary);
+                        });
+                    } else {
+                        self.mutate(|state| {
+                            state.record_action(command.id, None, kind, summary);
+                        });
+                    }
                 }
             }
         }
@@ -473,15 +530,11 @@ impl App for PaletteApp {
             // it back. Only `hidden` changes — the App API has no native hide.
             AmeEvent::Focused(false) if self.ever_focused => {
                 if !self.ctl.get().hidden {
-                    self.mutate(|state| {
-                        state.hidden = true;
-                        state.record_action(
-                            "palette.blur_hide",
-                            None,
-                            "blur",
-                            "Palette hidden · focus lost".to_owned(),
-                        );
-                    });
+                    // Auto-hide is a window concern, not a user command. Do NOT
+                    // call record_action here: a blur caused by opening a real
+                    // file would overwrite the meaningful `last_kind` (open /
+                    // exec / clipboard) and make real actions look like a blur.
+                    self.mutate(|state| state.hidden = true);
                     debug_key("focus-lost → hidden");
                 }
             }

@@ -13,7 +13,7 @@ pub struct Command {
     pub category: &'static str,
     pub icon: &'static str,
     pub shortcut: &'static str,
-    /// Dry-run action label. Nothing here ever touches the filesystem.
+    /// Ranking label only. Execution is decided by `exec.rs`, never by this field.
     pub action: &'static str,
 }
 
@@ -71,14 +71,9 @@ fn recents_path(dir: &Path) -> PathBuf {
 
 /// Load recents; missing/corrupt/unreadable files return an empty list, never panic.
 pub fn load_recents(dir: &Path) -> Vec<RecentEntry> {
-    let Ok(bytes) = std::fs::read(recents_path(dir)) else {
-        return Vec::new();
-    };
+    let Ok(bytes) = std::fs::read(recents_path(dir)) else { return Vec::new(); };
     serde_json::from_slice::<Vec<RecentEntry>>(&bytes)
-        .unwrap_or_default()
-        .into_iter()
-        .take(MAX_RECENT)
-        .collect()
+        .unwrap_or_default().into_iter().take(MAX_RECENT).collect()
 }
 
 /// Atomically write recents (temp + rename), capped at [`MAX_RECENT`] in order.
@@ -120,23 +115,15 @@ pub fn index_dir(root: &Path) -> Vec<FileHit> {
     let mut queue = std::collections::VecDeque::new();
     queue.push_back(root.to_path_buf());
     while let Some(dir) = queue.pop_front() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue; };
         let mut children: Vec<PathBuf> =
             entries.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect();
         children.sort();
         for path in children {
             let Some(name) = path.file_name().and_then(|name| name.to_str()).map(str::to_owned)
-            else {
-                continue;
-            };
-            if name.starts_with('.') {
-                continue;
-            }
-            let Ok(metadata) = std::fs::symlink_metadata(&path) else {
-                continue;
-            };
+            else { continue; };
+            if name.starts_with('.') { continue; }
+            let Ok(metadata) = std::fs::symlink_metadata(&path) else { continue; };
             if metadata.file_type().is_symlink() {
                 continue;
             }
@@ -200,6 +187,29 @@ pub static COMMANDS: &[Command] = &[
     Command::new("media.lock", "Lock Screen", "Lock the current session", "Media", "lock", "⌘⇧L", "media.lock"),
 ];
 
+/// Honest, dependency-free status label for a catalog command. The pure view
+/// builder and the measurement pins both include this file, so the label never
+/// depends on a live OS and never promises an effect `exec.rs` won't perform.
+pub fn command_status(id: &str) -> &'static str {
+    match id {
+        "git.status" => "Runs git status (read-only)",
+        "git.log" => "Runs git log (read-only)",
+        "git.diff" => "Runs git diff --stat (read-only)",
+        "git.commit" | "git.push" | "git.pull" | "git.branch"
+        | "action.trash" | "file.rename" | "file.archive"
+        | "action.new_file" | "action.duplicate" | "media.lock" =>
+            "No safe automatic execution",
+        "nav.go_home" | "nav.go_desktop" => "Opens a real folder",
+        "file.reveal" | "file.open_recent" => "Opens the recent file / folder",
+        "action.copy_path" | "app.copy_path" => "Copies to the clipboard",
+        "action.refresh" => "Re-indexes this folder",
+        "settings.appearance" => "Switches light / dark theme",
+        "media.play" => "Toggles playback",
+        "media.wifi" => "Toggles Wi-Fi",
+        _ => "Interactive · use the app UI",
+    }
+}
+
 /// Field score tiers (best first): exact, prefix, word boundary, subsequence.
 fn field_score(query: &str, field: &str) -> Option<i32> {
     if query.is_empty() || field.is_empty() {
@@ -216,11 +226,7 @@ fn field_score(query: &str, field: &str) -> Option<i32> {
     let mut best_boundary = None;
     for index in 0..bytes.len() {
         let boundary = index == 0 || !bytes[index - 1].is_ascii_alphanumeric();
-        if boundary
-            && hay
-                .get(index..)
-                .is_some_and(|tail| tail.starts_with(query))
-        {
+        if boundary && hay.get(index..).is_some_and(|tail| tail.starts_with(query)) {
             let score = 740 - (index as i32).min(200);
             best_boundary = Some(best_boundary.map_or(score, |prev: i32| prev.max(score)));
         }
@@ -229,9 +235,7 @@ fn field_score(query: &str, field: &str) -> Option<i32> {
         return Some(score);
     }
     let starts = word_starts(&hay);
-    if let Some(score) = initials_score(query, &hay, &starts) {
-        return Some(score);
-    }
+    if let Some(score) = initials_score(query, &hay, &starts) { return Some(score); }
     let mut cursor = hay.char_indices();
     let mut first = None;
     let mut last = 0usize;
@@ -320,9 +324,7 @@ pub fn search(query: &str, commands: &[Command]) -> Vec<(usize, i32)> {
         })
         .collect();
     ranked.sort_by(|&(left_index, left_score), &(right_index, right_score)| {
-        if query.trim().is_empty() {
-            return commands[left_index].id.cmp(commands[right_index].id);
-        }
+        if query.trim().is_empty() { return commands[left_index].id.cmp(commands[right_index].id); }
         right_score
             .cmp(&left_score)
             .then_with(|| commands[left_index].id.len().cmp(&commands[right_index].id.len()))
@@ -357,11 +359,8 @@ impl ScoredHit {
             Section::Calc => "Calc",
             Section::Recent => "Recent",
             Section::Files => "Files",
-            Section::Commands => self
-                .command
-                .and_then(|index| commands.get(index))
-                .map(|command| command.category)
-                .unwrap_or("Commands"),
+            Section::Commands => self.command.and_then(|i| commands.get(i))
+                .map(|command| command.category).unwrap_or("Commands"),
         }
     }
 }
@@ -465,7 +464,8 @@ pub struct PaletteState {
     pub last_action: Option<String>,
     /// Selected/touched path, exposed as `last_path` in `state_json`.
     pub last_path: Option<String>,
-    /// Kind of the last executed action: clipboard/open/navigate/dry-run.
+    /// Kind of the last action: clipboard/open/navigate/exec/unavailable
+    /// (plus `dry-run` from the legacy pure pin path).
     pub last_kind: Option<String>,
     /// Transient footer toast: cleared on the next query edit or navigation.
     pub toast: Option<String>,

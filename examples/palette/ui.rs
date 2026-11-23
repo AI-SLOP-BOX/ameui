@@ -14,7 +14,7 @@ use ame_ui::{
 use vello::peniko::Color;
 
 use super::calc::CalcResult;
-use super::model::{Command, FileHit, PaletteState, ScoredHit, Section, COMMANDS};
+use super::model::{command_status, Command, FileHit, PaletteState, ScoredHit, Section, COMMANDS};
 
 const WINDOW_W: u32 = 720;
 const WINDOW_H: u32 = 560;
@@ -410,7 +410,10 @@ fn preview_view(command: Option<&Command>, theme: &Theme) -> View {
             children.push(hairline_view(theme));
             children.push(meta_row("Category", command.category, theme));
             children.push(meta_row("Shortcut", command.shortcut, theme));
-            children.push(meta_row("Status", "Dry run · no side effects", theme));
+            // Honest per-command status from the pure model mapping: a command
+            // that really runs never claims to be a dry run, and a deliberately
+            // unautomatable one says so before Enter is pressed.
+            children.push(meta_row("Status", command_status(command.id), theme));
             children.push(Spacer());
             children.push(Caption("Press ↵ to run").font_size(11));
             children.push(

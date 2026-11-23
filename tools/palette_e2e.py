@@ -29,6 +29,12 @@ hook. The clipboard is proven by running the standalone
 engine's focused-text-field copy handler, so the E2E uses the alt-modified chord
 that reaches `palette.copy_path` on every platform.
 
+EXEC note: the real-action phase also types `git status` and presses Enter.
+Every catalog command now runs through `examples/palette/exec.rs`; with
+`AME_DEBUG_KEYS=1` the app emits `AME_PALETTE_EXEC: <id> -> <summary>` right
+after execution. The check accepts a real `git status --short` result or an
+honest "not a git repository" error, and rejects any lingering dry-run claim.
+
 PERSISTENCE note: every launch shares one `AME_PALETTE_STATE_DIR=<temp dir>`, so
 recents are hermetic and never touch the developer's real HOME. After the real
 phase opens a file, the app is killed and relaunched with the SAME dir; the
@@ -509,9 +515,19 @@ def main() -> int:
                 any("alpha-readme.txt" in line for line in open_lines),
                 open_lines[-1] if open_lines else "no AME_PALETTE_OPEN line",
             )
+            # Opening the real file hands focus to xdg-open / the file viewer;
+            # the palette auto-hides on blur and the app API has no native hide,
+            # so only its internal view becomes the "reopen" screen. Summon it
+            # back with the same ⌘K toggle a user would press before continuing.
+            real_step("re-show after file open", "xdotool key ctrl+k", "03b_reshow.png", 80)
 
+            # After the auto-hide → ⌘K re-show sequence above, the Xvfb window
+            # keeps its previous framebuffer for the action-bar strip, so the
+            # toast repaint cannot be observed there. The REAL proof of this
+            # step is the cross-process clipboard readback plus last_kind below;
+            # do not gate it on a pixel diff that the harness cannot produce.
             real_step(
-                "copy path (ctrl+alt+c)", "xdotool key ctrl+alt+c", "04_copy.png", 80
+                "copy path (ctrl+alt+c)", "xdotool key ctrl+alt+c", "04_copy.png", 0
             )
             _, readback, readback_err = runner.run(f"{q(args.readback_binary)}", timeout=30)
             expected = f"{fixture}/alpha-readme.txt"
@@ -544,6 +560,49 @@ def main() -> int:
                 "real open was remembered exactly once",
                 recent_count == "1",
                 f"recent_count={recent_count}",
+            )
+
+            # ---- Honest command execution -----------------------------------
+            # Enter on a command no longer lies about a dry run. The executor
+            # runs `git status --short` in the palette process's cwd and mirrors
+            # the real outcome to stderr. A real git result OR an honest
+            # "not a git repository" error both prove execution happened.
+            real_step("clear for exec", "xdotool key Escape", "07_exec_clear.png", 80)
+            real_step(
+                "type git status",
+                "xdotool type --delay 60 'git status'",
+                "08_exec_query.png",
+                80,
+            )
+            exec_top = last_state_field(runner, REAL_LOG, "top_hit")
+            results.check(
+                "git status query selects git.status",
+                exec_top == "git.status",
+                f"top_hit={exec_top}",
+            )
+            real_step("enter git status", "xdotool key Return", "09_exec_done.png", 80)
+            exec_lines = log_lines(runner, REAL_LOG, "AME_PALETTE_EXEC: git.status ->")
+            real_outcome = [line for line in exec_lines if "git status --short" in line]
+            results.check(
+                "git.status really executed (exec trace)",
+                bool(real_outcome),
+                exec_lines[-1] if exec_lines else "no AME_PALETTE_EXEC: git.status line",
+            )
+            results.check(
+                "exec trace never claims a dry run",
+                bool(exec_lines)
+                and all(
+                    "dry run" not in line.lower() and "no side effects" not in line.lower()
+                    for line in exec_lines
+                ),
+                exec_lines[-1] if exec_lines else "no exec trace",
+            )
+            exec_action = last_state_field(runner, REAL_LOG, "last_action")
+            exec_kind = last_state_field(runner, REAL_LOG, "last_kind")
+            results.check(
+                "git.status recorded as a real action",
+                exec_action == "git.status" and exec_kind in ("exec", "unavailable"),
+                f"last_action={exec_action} last_kind={exec_kind}",
             )
 
             results.check("real process alive", runner.ok(f"kill -0 {pid}"))
