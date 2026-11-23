@@ -749,6 +749,36 @@ def main() -> int:
             )
             results.info("persistence state dir retained", state_dir)
 
+            # 'Save all app state' really flushes recents + bookmarks + state.json.
+            # Run it in the relaunched process (ViewMode::All) because the
+            # earlier real phase ended in ViewMode::Recent, which hides commands.
+            runner.ok(f"xdotool windowactivate --sync {persist_wid} 2>/dev/null || true")
+            runner.ok(f"xdotool windowfocus {persist_wid} 2>/dev/null || true")
+            time.sleep(0.4)
+            runner.ok("xdotool key Escape")
+            time.sleep(0.3)
+            runner.ok("xdotool type --delay 60 'save all'")
+            time.sleep(1.2)
+            save_top = last_state_field(runner, PERSIST_LOG, "top_hit")
+            results.check(
+                "save all query selects action.save_all",
+                save_top == "action.save_all",
+                f"top_hit={save_top}",
+            )
+            runner.ok("xdotool key Return")
+            time.sleep(0.8)
+            save_lines = log_lines(runner, PERSIST_LOG, "AME_PALETTE_EXEC: action.save_all ->")
+            results.check(
+                "action.save_all really wrote state to disk",
+                bool(save_lines) and "saved" in save_lines[-1] and "recents" in save_lines[-1],
+                save_lines[-1] if save_lines else "no action.save_all exec line",
+            )
+            results.check(
+                "save all wrote state.json into the state dir",
+                runner.ok(f"test -s {q(state_dir + '/state.json')}"),
+                state_dir,
+            )
+
         if frames:
             cmd = "montage " + " ".join(shlex.quote(f) for f in frames)
             cmd += f" -tile 3x -geometry +4+4 -background '#202020' {MONTAGE}"

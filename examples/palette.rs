@@ -92,7 +92,7 @@ fn debug_state(
         return;
     }
     eprintln!(
-        "AME_PALETTE_STATE: last_action={} last_kind={} last_path={} top_hit={} recent_count={} persisted={} calc_value={} view_mode={:?} hidden={} dir_index={} dir_depth={}",
+        "AME_PALETTE_STATE: last_action={} last_kind={} last_path={} top_hit={} recent_count={} persisted={} calc_value={} view_mode={:?} hidden={} dir_index={} dir_depth={} bookmark_count={}",
         state.last_action.as_deref().unwrap_or("-"),
         state.last_kind.as_deref().unwrap_or("-"),
         state.last_path.as_deref().unwrap_or("-"),
@@ -104,6 +104,7 @@ fn debug_state(
         if state.hidden { 1 } else { 0 },
         dir_index,
         dir_depth,
+        state.bookmarks.len(),
     );
 }
 
@@ -151,9 +152,12 @@ fn create_app(context: &StateContext) -> PaletteApp {
     let state_dir = model::state_dir();
     let recent = model::load_recents(&state_dir);
     let recents_persisted = !recent.is_empty();
+    // Bookmarks survive restarts through the same state dir (bookmarks.json).
+    let bookmarks = model::load_bookmarks(&state_dir);
     let state = model::PaletteState::new();
     let mut state = state.with_files(files, Some(root.clone()));
     state.recent = recent;
+    state.bookmarks = bookmarks;
     PaletteApp {
         ctl: context.state(state),
         theme,
@@ -359,6 +363,36 @@ impl PaletteApp {
                     self.persist_recents();
                 }
             }
+            // A BOOKMARK row is the saved folder itself: Enter drills into it
+            // and re-indexes, with the same real history semantics as a file
+            // row. A stale bookmark reports an honest miss, never a fake open.
+            model::Section::Bookmarks => {
+                let Some(index) = hit.bookmark else { return };
+                let Some(path) = self.ctl.get().bookmarks.get(index).cloned() else {
+                    return;
+                };
+                if !path.is_dir() {
+                    self.mutate(|state| state.record_action(
+                        "palette.bookmark_open",
+                        Some(path.to_string_lossy().into_owned()),
+                        "unavailable",
+                        format!("Bookmark target is gone: {}", path.display()),
+                    ));
+                    return;
+                }
+                self.dir_history.truncate(self.dir_index + 1);
+                self.dir_history.push(path.clone());
+                if self.dir_history.len() > MAX_DIR_HISTORY {
+                    self.dir_history.remove(0);
+                }
+                self.dir_index = self.dir_history.len() - 1;
+                self.install_root(path.clone());
+                let display = path.to_string_lossy().into_owned();
+                self.mutate(|state| state.record_action(
+                    "palette.bookmark_open", Some(display), "navigate",
+                    format!("Entered bookmark {}", path.display()),
+                ));
+            }
             // Inline answer: Enter copies the value through the SAME real
             // clipboard path as Copy Path, so cross-process readback proves it.
             model::Section::Calc => {
@@ -378,6 +412,7 @@ impl PaletteApp {
                 // Palette-internal effects need the live state handle, so the
                 // host applies them here and may refine the summary (Back /
                 // Forward know whether a history entry actually existed).
+                let mut host_handled = false;
                 match command.id {
                     "app.search_files" => self.mutate(|state| {
                         state.set_query(String::new());
@@ -393,6 +428,51 @@ impl PaletteApp {
                         state.set_view_mode(model::ViewMode::Actions);
                     }),
                     "app.command_palette" => self.mutate(|state| state.toggle_hidden()),
+                    "nav.bookmark" => {
+                        // exec already wrote bookmarks.json; mirror the saved
+                        // root in live state and show the browsable view.
+                        host_handled = true;
+                        if outcome.ok {
+                            let path = root.clone().unwrap_or_else(|| PathBuf::from("."));
+                            let summary = outcome.summary.clone();
+                            self.mutate(|state| {
+                                state.note_bookmark(&path);
+                                // Clear the search that selected this command
+                                // ("add bookmark" would filter out the new row).
+                                state.set_query(String::new());
+                                state.set_view_mode(model::ViewMode::Bookmarks);
+                                state.record_action(
+                                    "nav.bookmark",
+                                    Some(path.to_string_lossy().into_owned()),
+                                    "bookmark",
+                                    summary,
+                                );
+                            });
+                        } else {
+                            let summary = outcome.summary.clone();
+                            self.mutate(|state| state.record_action(
+                                "nav.bookmark", None, "unavailable", summary,
+                            ));
+                        }
+                    }
+                    "action.save_all" => {
+                        // No document model exists: flush the in-memory state
+                        // the app actually owns, right now, to all three files.
+                        host_handled = true;
+                        let state = self.ctl.get();
+                        let recent = state.recent.clone();
+                        let bookmarks = state.bookmarks.clone();
+                        let mode = format!("{:?}", state.view_mode);
+                        outcome = exec::save_all_state(
+                            &self.state_dir, &recent, &bookmarks, &mode,
+                        );
+                        if outcome.ok {
+                            self.recents_persisted = true;
+                        }
+                        let kind = if outcome.ok { "save" } else { "unavailable" };
+                        let summary = outcome.summary.clone();
+                        self.mutate(|state| state.record_action(command.id, None, kind, summary));
+                    }
                     "nav.back" => outcome = self.go_back(),
                     "nav.forward" => outcome = self.go_forward(),
                     _ => {}
@@ -402,7 +482,7 @@ impl PaletteApp {
                     // The OS clipboard owner must outlive this action, so this
                     // effect stays in the host and keeps its "clipboard" kind.
                     self.copy_text(command.title.to_owned(), command.id);
-                } else {
+                } else if !host_handled {
                     let kind = if outcome.ok { "exec" } else { "unavailable" };
                     let summary = outcome.summary;
                     if outcome.ok && command.id == "settings.appearance" {
@@ -500,6 +580,7 @@ impl App for PaletteApp {
             "toast": state.toast,
             "top_hit": state.top_hit(),
             "recent_count": state.recent.len(),
+            "bookmark_count": state.bookmarks.len(),
             "persisted": self.recents_persisted,
             "calc_value": state.calc.as_ref().map(|calc| calc.value.as_str()),
             "view_mode": format!("{:?}", state.view_mode),
@@ -635,6 +716,23 @@ impl App for PaletteApp {
                     "palette.clear" => self.mutate(|state| state.clear_query()),
                     "palette.toggle_hidden" => self.mutate(|state| state.toggle_hidden()),
                     "palette.toggle_compact" => self.mutate(|state| state.toggle_compact()),
+                    "palette.bookmarks" => self.mutate(|state| {
+                        let enter = state.view_mode != model::ViewMode::Bookmarks;
+                        state.set_query(String::new());
+                        state.set_view_mode(if enter {
+                            model::ViewMode::Bookmarks
+                        } else {
+                            model::ViewMode::All
+                        });
+                        state.record_action(
+                            "palette.bookmarks", None, "navigate",
+                            if enter {
+                                format!("Bookmarks · {} saved", state.bookmarks.len())
+                            } else {
+                                "Back to all results".to_owned()
+                            },
+                        );
+                    }),
                     other => {
                         if let Some(rank) = other
                             .strip_prefix("palette.row.")

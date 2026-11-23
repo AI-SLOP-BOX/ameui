@@ -13,6 +13,8 @@ use ame_ui::{
 };
 use vello::peniko::Color;
 
+use std::path::{Path, PathBuf};
+
 use super::calc::CalcResult;
 use super::model::{command_status, Command, FileHit, PaletteState, ScoredHit, Section, COMMANDS};
 
@@ -300,6 +302,7 @@ fn calc_row_view(rank: usize, calc: &CalcResult, selected: bool, theme: &Theme) 
 fn result_rows(
     hits: &[ScoredHit],
     files: &[FileHit],
+    bookmarks: &[PathBuf],
     calc: Option<&CalcResult>,
     selection: usize,
     compact: bool,
@@ -321,6 +324,18 @@ fn result_rows(
             Section::Recent => {
                 if let Some(file) = hit.file.and_then(|index| files.get(index)) {
                     views.push(file_row_view(rank, file, rank == selection, theme, true));
+                }
+            }
+            Section::Bookmarks => {
+                // A bookmark is a real saved folder: render it with the same
+                // honest on-disk path row as a directory, under BOOKMARKS.
+                if let Some(path) = hit.bookmark.and_then(|index| bookmarks.get(index)) {
+                    let name = path.file_name().and_then(|n| n.to_str())
+                        .unwrap_or("bookmark").to_owned();
+                    let saved = FileHit {
+                        path: path.clone(), name, is_dir: true, icon: "bookmark_add",
+                    };
+                    views.push(file_row_view(rank, &saved, rank == selection, theme, false));
                 }
             }
             Section::Commands => {
@@ -372,9 +387,19 @@ fn search_bar(state: &PaletteState, theme: &Theme) -> View {
     }
     // A real mode badge: `app.recent` / `app.quick_actions` change what the
     // list shows, so the filtered view must be visible in the search bar.
-    if !state.view_mode.label().is_empty() {
-        children.push(tag_chip(state.view_mode.label(), theme));
+    // Bookmarks are browsable: the chip is a real button that toggles the view,
+    // and the badge flips to a "back to all" control once inside it.
+    let badge = state.view_mode.label();
+    if !badge.is_empty() {
+        children.push(tag_chip(badge, theme));
     }
+    children.push(
+        ButtonView::new(if badge == "bookmarks" { "back to all" } else { "bookmarks" })
+            .small()
+            .ghost()
+            .action_id("palette.bookmarks")
+            .into(),
+    );
     children.push(keycap("⌘K", "", theme));
     children.push(
         Caption(state.result_count_label())
@@ -486,6 +511,33 @@ fn file_preview_view(file: &FileHit, can_forget: bool, theme: &Theme) -> View {
     .frame(Some(240), None)
 }
 
+/// Preview for a persisted bookmark. Enter navigates to the saved folder — a
+/// real effect, not a pretend "open document" that this app has no model for.
+fn bookmark_preview_view(path: &Path, theme: &Theme) -> View {
+    let children = vec![
+        Caption("PREVIEW").font_size(11).weight(TextWeight::Semibold),
+        icon_chip("bookmark_add", 64, theme, true).frame(Some(76), Some(76)),
+        Text("Bookmark").font_size(18).weight(TextWeight::Semibold),
+        Caption(path.to_string_lossy().into_owned()).font_size(12),
+        hairline_view(theme),
+        meta_row("Kind", "Saved folder", theme),
+        meta_row("Shortcut", "↵", theme),
+        meta_row("Status", "Saved · Enter to navigate", theme),
+        Spacer(),
+        Caption("Press ↵ to enter this folder").font_size(11),
+        ButtonView::new("Open folder").primary().action_id("palette.run").into(),
+    ];
+    surface(
+        vec![VStack(children)],
+        Some(blend(theme.surface, theme.background, 0.5)),
+        Some(hairline(theme)),
+        14.0,
+        14,
+        10,
+    )
+    .frame(Some(240), None)
+}
+
 /// Preview for an inline answer: expression -> value and an honest copy hint.
 fn calc_preview_view(calc: &CalcResult, theme: &Theme) -> View {
     let children = vec![
@@ -533,6 +585,7 @@ fn action_bar(state: &PaletteState, theme: &Theme, files: &[FileHit]) -> View {
             .map(|file| file.name.as_str())
             .unwrap_or("Ame Command"),
         Some(hit) if hit.section == Section::Calc => "Copy result",
+        Some(hit) if hit.section == Section::Bookmarks => "Bookmarks",
         Some(hit) => hit
             .command
             .and_then(|index| COMMANDS.get(index))
@@ -638,7 +691,9 @@ pub fn view(state: &PaletteState, theme: &Theme, files: &[FileHit]) -> View {
         return closed_view(theme);
     }
     let hits = state.hits();
-    let rows = result_rows(&hits, files, state.calc.as_ref(), state.selection, state.compact, theme);
+    let rows = result_rows(
+        &hits, files, &state.bookmarks, state.calc.as_ref(), state.selection, state.compact, theme,
+    );
     let list = if rows.is_empty() {
         Center(vec![Caption("No commands match your search.").font_size(12)])
             .frame(None, Some(386))
@@ -668,6 +723,10 @@ pub fn view(state: &PaletteState, theme: &Theme, files: &[FileHit]) -> View {
             Some(hit) if hit.section == Section::Calc => {
                 state.calc.as_ref().map(|calc| calc_preview_view(calc, theme))
             }
+            Some(hit) if hit.section == Section::Bookmarks => hit
+                .bookmark
+                .and_then(|index| state.bookmarks.get(index))
+                .map(|path| bookmark_preview_view(path, theme)),
             Some(hit) => hit
                 .command
                 .and_then(|index| COMMANDS.get(index))

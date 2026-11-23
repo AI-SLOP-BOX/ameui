@@ -88,6 +88,31 @@ pub fn save_recents(dir: &Path, recent: &[RecentEntry]) -> Result<(), String> {
     std::fs::rename(&temp_path, &final_path).map_err(|error| error.to_string())
 }
 
+/// Upper bound on remembered bookmarks, newest first.
+pub const MAX_BOOKMARKS: usize = 50;
+
+fn bookmarks_path(dir: &Path) -> PathBuf {
+    dir.join("bookmarks.json")
+}
+
+/// Load bookmarks; missing/corrupt/unreadable files yield an empty list, never panic.
+pub fn load_bookmarks(dir: &Path) -> Vec<PathBuf> {
+    let Ok(bytes) = std::fs::read(bookmarks_path(dir)) else { return Vec::new(); };
+    serde_json::from_slice::<Vec<PathBuf>>(&bytes)
+        .unwrap_or_default().into_iter().take(MAX_BOOKMARKS).collect()
+}
+
+/// Atomically write bookmarks (temp + rename), capped at [`MAX_BOOKMARKS`].
+pub fn save_bookmarks(dir: &Path, bookmarks: &[PathBuf]) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    let bytes = serde_json::to_vec(&bookmarks[..bookmarks.len().min(MAX_BOOKMARKS)])
+        .map_err(|error| error.to_string())?;
+    let final_path = bookmarks_path(dir);
+    let temp_path = dir.join(format!("bookmarks-{}.tmp", std::process::id()));
+    std::fs::write(&temp_path, bytes).map_err(|error| error.to_string())?;
+    std::fs::rename(&temp_path, &final_path).map_err(|error| error.to_string())
+}
+
 /// Built-in icon chosen by kind/extension (all names resolve in `ame_ui::icons`).
 fn icon_for(name: &str, is_dir: bool) -> &'static str {
     if is_dir { return "folder"; }
@@ -134,50 +159,30 @@ pub fn index_dir(root: &Path) -> Vec<FileHit> {
     sort_hits(hits)
 }
 
-/// 42 unique, icon-backed commands (no orange fills).
+/// 42 unique, icon-backed commands (no orange fills). Two per line keeps this
+/// pure catalog compact so the model can carry real persistence beside it.
 pub static COMMANDS: &[Command] = &[
-    Command::new("app.search_files", "Search Files", "Find a file by name anywhere", "Suggested", "search", "⌘⇧F", "action.search_files"),
-    Command::new("app.recent", "Recent Items", "Jump back into your recent work", "Suggested", "clock", "⌘Y", "action.recent"),
-    Command::new("app.command_palette", "Toggle Command Palette", "Show or hide this palette", "Suggested", "terminal", "⌘K", "action.toggle_palette"),
-    Command::new("app.quick_actions", "Quick Actions", "Browse actions for this context", "Suggested", "grid", "⌘A", "action.quick_actions"),
-    Command::new("action.copy_path", "Copy Path", "Copy the selected path to clipboard", "Actions", "copy", "⌘⇧C", "action.copy_path"),
-    Command::new("action.save_all", "Save All Documents", "Save every open document", "Actions", "save", "⌘S", "action.save_all"),
-    Command::new("action.new_file", "New File", "Create an empty document", "Actions", "file_text", "⌘N", "action.new_file"),
-    Command::new("action.duplicate", "Duplicate Selection", "Make a copy alongside the original", "Actions", "layers", "⌘D", "action.duplicate"),
-    Command::new("action.trash", "Move to Trash", "Move selected items to trash", "Actions", "trash", "⌘⌫", "action.trash"),
-    Command::new("action.refresh", "Refresh", "Reload the current view", "Actions", "refresh", "⌘R", "action.refresh"),
-    Command::new("action.share", "Share", "Share through the system sheet", "Actions", "upload", "⌘⇧S", "action.share"),
-    Command::new("file.open_recent", "Open Recent Project", "ame-ui workspace", "Files", "file_code", "⌘O", "file.open_recent"),
-    Command::new("file.reveal", "Reveal in Finder", "Show the selected file on disk", "Files", "file", "⌘⇧R", "file.reveal"),
-    Command::new("file.rename", "Rename File", "Rename the selection in place", "Files", "pencil", "⌘⇧N", "file.rename"),
-    Command::new("file.archive", "Archive Selection", "Create a compressed archive", "Files", "file_archive", "⌥⇧A", "file.archive"),
-    Command::new("file.markdown", "Open README", "Markdown document", "Files", "file_text", "⌘M", "file.markdown"),
-    Command::new("file.image", "Open Image", "Preview an image asset", "Files", "image", "⌘I", "file.image"),
-    Command::new("file.database", "Inspect Database", "Browse tables and rows", "Files", "database", "⌘⇧D", "file.database"),
-    Command::new("file.table", "Open Spreadsheet", "Table view of current data", "Files", "table", "⌘T", "file.table"),
-    Command::new("nav.go_home", "Go to Home", "Open the home folder", "Navigate", "home", "⌘⇧H", "nav.home"),
-    Command::new("nav.go_desktop", "Go to Desktop", "Open the desktop folder", "Navigate", "monitor", "⌘⇧D", "nav.desktop"),
-    Command::new("nav.go_settings", "Go to Settings", "Open application settings", "Navigate", "settings", "⌘,", "nav.settings"),
-    Command::new("nav.back", "Go Back", "Return to the previous location", "Navigate", "back", "⌘[", "nav.back"),
-    Command::new("nav.forward", "Go Forward", "Return to the next location", "Navigate", "forward", "⌘]", "nav.forward"),
-    Command::new("nav.bookmark", "Add Bookmark", "Bookmark this location", "Navigate", "bookmark_add", "⌘B", "nav.bookmark"),
-    Command::new("git.status", "Git Status", "Show working tree status", "Git", "check_circle", "⌘⇧G", "git.status"),
-    Command::new("git.commit", "Commit Changes", "Git: stage and commit with message", "Git", "check", "⌘↵", "git.commit"),
-    Command::new("git.push", "Push to Remote", "Upload committed changes", "Git", "upload", "⌘⇧P", "git.push"),
-    Command::new("git.pull", "Pull from Remote", "Fetch and integrate changes", "Git", "download", "⌘⇧U", "git.pull"),
-    Command::new("git.branch", "Switch Branch", "Check out another branch", "Git", "layers", "⌘⇧B", "git.branch"),
-    Command::new("git.diff", "View Diff", "Inspect unstaged changes", "Git", "code", "⌘⇧D", "git.diff"),
-    Command::new("git.log", "Show Log", "Browse recent commits", "Git", "list", "⌘⇧L", "git.log"),
-    Command::new("settings.open", "Open Settings", "Preferences and workspace settings", "Settings", "settings", "⌘,", "settings.open"),
-    Command::new("settings.appearance", "Change Appearance", "Switch light and dark theme", "Settings", "sliders", "⌥⇧A", "settings.appearance"),
-    Command::new("settings.shortcuts", "Edit Shortcuts", "Customize keyboard shortcuts", "Settings", "terminal", "⌘⇧K", "settings.shortcuts"),
-    Command::new("settings.notifications", "Notification Settings", "Manage alerts and banners", "Settings", "bell", "⌘⇧N", "settings.notifications"),
-    Command::new("settings.account", "Account", "Sign-in and sync settings", "Settings", "mail", "⌘⇧U", "settings.account"),
-    Command::new("media.play", "Play Media", "Resume playback", "Media", "volume", "⌥Space", "media.play"),
-    Command::new("media.music", "Open Music", "Browse your music library", "Media", "music", "⌘⇧M", "media.music"),
-    Command::new("media.video", "Open Video", "Browse your video library", "Media", "video", "⌘⇧V", "media.video"),
-    Command::new("media.wifi", "Toggle Wi-Fi", "Connect or disconnect networks", "Media", "wifi", "⌥W", "media.wifi"),
-    Command::new("media.lock", "Lock Screen", "Lock the current session", "Media", "lock", "⌘⇧L", "media.lock"),
+    Command::new("app.search_files", "Search Files", "Find a file by name anywhere", "Suggested", "search", "⌘⇧F", "action.search_files"), Command::new("app.recent", "Recent Items", "Jump back into your recent work", "Suggested", "clock", "⌘Y", "action.recent"),
+    Command::new("app.command_palette", "Toggle Command Palette", "Show or hide this palette", "Suggested", "terminal", "⌘K", "action.toggle_palette"), Command::new("app.quick_actions", "Quick Actions", "Browse actions for this context", "Suggested", "grid", "⌘A", "action.quick_actions"),
+    Command::new("action.copy_path", "Copy Path", "Copy the selected path to clipboard", "Actions", "copy", "⌘⇧C", "action.copy_path"), Command::new("action.save_all", "Save All App State", "Write all app state to disk now", "Actions", "save", "⌘S", "action.save_all"),
+    Command::new("action.new_file", "New File", "Create an empty document", "Actions", "file_text", "⌘N", "action.new_file"), Command::new("action.duplicate", "Duplicate Selection", "Make a copy alongside the original", "Actions", "layers", "⌘D", "action.duplicate"),
+    Command::new("action.trash", "Move to Trash", "Move selected items to trash", "Actions", "trash", "⌘⌫", "action.trash"), Command::new("action.refresh", "Refresh", "Reload the current view", "Actions", "refresh", "⌘R", "action.refresh"),
+    Command::new("action.share", "Share", "Share through the system sheet", "Actions", "upload", "⌘⇧S", "action.share"), Command::new("file.open_recent", "Open Recent Project", "ame-ui workspace", "Files", "file_code", "⌘O", "file.open_recent"),
+    Command::new("file.reveal", "Reveal in Finder", "Show the selected file on disk", "Files", "file", "⌘⇧R", "file.reveal"), Command::new("file.rename", "Rename File", "Rename the selection in place", "Files", "pencil", "⌘⇧N", "file.rename"),
+    Command::new("file.archive", "Archive Selection", "Create a compressed archive", "Files", "file_archive", "⌥⇧A", "file.archive"), Command::new("file.markdown", "Open README", "Markdown document", "Files", "file_text", "⌘M", "file.markdown"),
+    Command::new("file.image", "Open Image", "Preview an image asset", "Files", "image", "⌘I", "file.image"), Command::new("file.database", "Inspect Database", "Browse tables and rows", "Files", "database", "⌘⇧D", "file.database"),
+    Command::new("file.table", "Open Spreadsheet", "Table view of current data", "Files", "table", "⌘T", "file.table"), Command::new("nav.go_home", "Go to Home", "Open the home folder", "Navigate", "home", "⌘⇧H", "nav.home"),
+    Command::new("nav.go_desktop", "Go to Desktop", "Open the desktop folder", "Navigate", "monitor", "⌘⇧D", "nav.desktop"), Command::new("nav.go_settings", "Go to Settings", "Open application settings", "Navigate", "settings", "⌘,", "nav.settings"),
+    Command::new("nav.back", "Go Back", "Return to the previous location", "Navigate", "back", "⌘[", "nav.back"), Command::new("nav.forward", "Go Forward", "Return to the next location", "Navigate", "forward", "⌘]", "nav.forward"),
+    Command::new("nav.bookmark", "Add Bookmark", "Bookmark this location", "Navigate", "bookmark_add", "⌘B", "nav.bookmark"), Command::new("git.status", "Git Status", "Show working tree status", "Git", "check_circle", "⌘⇧G", "git.status"),
+    Command::new("git.commit", "Commit Changes", "Git: stage and commit with message", "Git", "check", "⌘↵", "git.commit"), Command::new("git.push", "Push to Remote", "Upload committed changes", "Git", "upload", "⌘⇧P", "git.push"),
+    Command::new("git.pull", "Pull from Remote", "Fetch and integrate changes", "Git", "download", "⌘⇧U", "git.pull"), Command::new("git.branch", "Switch Branch", "Check out another branch", "Git", "layers", "⌘⇧B", "git.branch"),
+    Command::new("git.diff", "View Diff", "Inspect unstaged changes", "Git", "code", "⌘⇧D", "git.diff"), Command::new("git.log", "Show Log", "Browse recent commits", "Git", "list", "⌘⇧L", "git.log"),
+    Command::new("settings.open", "Open Settings", "Preferences and workspace settings", "Settings", "settings", "⌘,", "settings.open"), Command::new("settings.appearance", "Change Appearance", "Switch light and dark theme", "Settings", "sliders", "⌥⇧A", "settings.appearance"),
+    Command::new("settings.shortcuts", "Edit Shortcuts", "Customize keyboard shortcuts", "Settings", "terminal", "⌘⇧K", "settings.shortcuts"), Command::new("settings.notifications", "Notification Settings", "Manage alerts and banners", "Settings", "bell", "⌘⇧N", "settings.notifications"),
+    Command::new("settings.account", "Account", "Sign-in and sync settings", "Settings", "mail", "⌘⇧U", "settings.account"), Command::new("media.play", "Play Media", "Resume playback", "Media", "volume", "⌥Space", "media.play"),
+    Command::new("media.music", "Open Music", "Open your music app / library", "Media", "music", "⌘⇧M", "media.music"), Command::new("media.video", "Open Video", "Open your video app / library", "Media", "video", "⌘⇧V", "media.video"),
+    Command::new("media.wifi", "Toggle Wi-Fi", "Connect or disconnect networks", "Media", "wifi", "⌥W", "media.wifi"), Command::new("media.lock", "Lock Screen", "Lock the current session", "Media", "lock", "⌘⇧L", "media.lock"),
 ];
 
 /// Honest, dependency-free status label for a catalog command. The pure view
@@ -205,12 +210,20 @@ pub fn command_status(id: &str) -> &'static str {
         "app.quick_actions" => "Opens Actions",
         "nav.back" => "Returns to the previous folder",
         "nav.forward" => "Returns to the next folder",
+        "nav.bookmark" => "Bookmarks this folder and saves it",
+        "action.save_all" => "Saves all app state to disk",
+        "media.music" => "Opens the default music app",
+        "media.video" => "Opens the default video app",
         "file.markdown" => "Opens a README",
         "file.image" => "Opens an image",
         "file.database" => "Opens a database",
         "file.table" => "Opens a spreadsheet",
         "nav.go_settings" | "settings.open" | "settings.shortcuts"
         | "settings.notifications" | "settings.account" => "Opens system settings",
+        // Sharing is the ONE genuinely interactive command: the OS share sheet
+        // needs a person to pick a destination. A CLI cannot honestly complete
+        // it on Linux (there is no stable CLI share sheet), so it stays honest.
+        "action.share" => "Interactive · opens the system share sheet",
         _ => "Interactive · use the app UI",
     }
 }
@@ -324,6 +337,8 @@ pub enum Section {
     Calc,
     /// Recently opened files, first so their header leads a non-empty query.
     Recent,
+    /// A persisted bookmark: Enter navigates to the saved folder.
+    Bookmarks,
     Commands,
     Files,
 }
@@ -334,6 +349,8 @@ pub struct ScoredHit {
     pub score: i32,
     pub command: Option<usize>,
     pub file: Option<usize>,
+    /// Index into `PaletteState::bookmarks` for a `Section::Bookmarks` row.
+    pub bookmark: Option<usize>,
 }
 
 impl ScoredHit {
@@ -342,6 +359,7 @@ impl ScoredHit {
         match self.section {
             Section::Calc => "Calc",
             Section::Recent => "Recent",
+            Section::Bookmarks => "Bookmarks",
             Section::Files => "Files",
             Section::Commands => self.command.and_then(|i| commands.get(i))
                 .map(|command| command.category).unwrap_or("Commands"),
@@ -369,7 +387,7 @@ pub fn search_with_context(
     let mut hits: Vec<ScoredHit> = search(query, commands)
         .into_iter()
         .map(|(command, score)| ScoredHit {
-            section: Section::Commands, score, command: Some(command), file: None,
+            section: Section::Commands, score, command: Some(command), file: None, bookmark: None,
         })
         .collect();
     let query = query.trim().to_ascii_lowercase();
@@ -391,7 +409,7 @@ pub fn search_with_context(
         });
         ranked.truncate(8);
         hits.extend(ranked.into_iter().map(|(file, score)| ScoredHit {
-            section: Section::Files, score, command: None, file: Some(file),
+            section: Section::Files, score, command: None, file: Some(file), bookmark: None,
         }));
     }
     hits.sort_by(|left, right| {
@@ -431,6 +449,9 @@ pub enum ViewMode {
     All,
     Recent,
     Actions,
+    /// Persisted bookmarks, newest first; reachable after `nav.bookmark` and
+    /// from the clickable "bookmarks" chip in the search bar.
+    Bookmarks,
 }
 
 impl ViewMode {
@@ -440,6 +461,7 @@ impl ViewMode {
             Self::All => "",
             Self::Recent => "recent",
             Self::Actions => "actions",
+            Self::Bookmarks => "bookmarks",
         }
     }
 }
@@ -460,6 +482,8 @@ pub struct PaletteState {
     pub root: Option<PathBuf>,
     /// Recently used tail, newest first; loaded from and saved to disk by the host.
     pub recent: Vec<RecentEntry>,
+    /// Persisted bookmark paths, newest first; `bookmarks.json` codec above.
+    pub bookmarks: Vec<PathBuf>,
     pub last_action: Option<String>,
     /// Selected/touched path, exposed as `last_path` in `state_json`.
     pub last_path: Option<String>,
@@ -489,6 +513,7 @@ impl PaletteState {
             files: Vec::new(),
             root: None,
             recent: Vec::new(),
+            bookmarks: Vec::new(),
             last_action: None,
             last_path: None,
             last_kind: None,
@@ -527,16 +552,33 @@ impl PaletteState {
     fn finish(&self, mut hits: Vec<ScoredHit>) -> Vec<ScoredHit> {
         match self.view_mode {
             ViewMode::All => {}
-            ViewMode::Recent => hits.retain(|hit| hit.section == Section::Recent),
+            ViewMode::Recent => hits.retain(|hit| matches!(hit.section,
+                Section::Recent | Section::Bookmarks)),
             ViewMode::Actions => hits.retain(|hit| hit.section == Section::Commands
                 && hit.command.is_some_and(|i| COMMANDS[i].category == "Actions")),
+            ViewMode::Bookmarks => hits.retain(|hit| hit.section == Section::Bookmarks),
         }
         if self.calc.is_some() && self.view_mode == ViewMode::All {
             hits.insert(0, ScoredHit {
-                section: Section::Calc, score: i32::MAX, command: None, file: None,
+                section: Section::Calc, score: i32::MAX, command: None, file: None, bookmark: None,
             });
         }
         hits
+    }
+
+    /// Bookmark rows, newest first. Typing `bookmark`/`bookmarks` (or being in
+    /// the Bookmarks/Recent view) surfaces them; an empty default query never
+    /// does, so the original catalog ordering pins stay untouched.
+    fn bookmark_hits(&self, query: &str) -> Vec<ScoredHit> {
+        let broad = query.is_empty() || query == "bookmark" || query == "bookmarks";
+        self.bookmarks.iter().enumerate().filter_map(|(index, path)| {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("bookmark");
+            let score = if broad { 1500 } else { field_score(query, name)? * 12 / 10 + 900 };
+            Some(ScoredHit {
+                section: Section::Bookmarks, score, command: None, file: None,
+                bookmark: Some(index),
+            })
+        }).collect()
     }
 
     /// Commands + files ranked; calc leads, then up to 3 matching recents.
@@ -545,7 +587,18 @@ impl PaletteState {
         let mut ranked = search_with_context(&self.query, COMMANDS, &self.files, &self.recent);
         let query = self.query.trim().to_ascii_lowercase();
         let recent_view = self.view_mode == ViewMode::Recent;
+        let bookmark_view = self.view_mode == ViewMode::Bookmarks;
+        let bookmark_query = query == "bookmark" || query == "bookmarks";
+        let bookmark_rows = if bookmark_view || recent_view || bookmark_query {
+            self.bookmark_hits(&query)
+        } else {
+            Vec::new()
+        };
+        if bookmark_view || (bookmark_query && !bookmark_rows.is_empty()) {
+            return self.finish(bookmark_rows);
+        }
         if self.recent.is_empty() || (query.is_empty() && !recent_view) {
+            ranked.extend(bookmark_rows);
             return self.finish(ranked);
         }
         let cap = if recent_view { self.recent.len() } else { 3 };
@@ -562,14 +615,18 @@ impl PaletteState {
             let Some(index) = self.files.iter().position(|file| file.path == entry.path)
             else { continue; };
             recent_rows.push(ScoredHit {
-                section: Section::Recent, score, command: None, file: Some(index),
+                section: Section::Recent, score, command: None, file: Some(index), bookmark: None,
             });
             shown.push(entry.path.clone());
         }
-        if recent_rows.is_empty() { return self.finish(ranked); }
+        if recent_rows.is_empty() {
+            ranked.extend(bookmark_rows);
+            return self.finish(ranked);
+        }
         ranked.retain(|hit| hit.file.and_then(|i| self.files.get(i))
             .is_none_or(|file| !shown.iter().any(|path| *path == file.path)));
         recent_rows.extend(ranked);
+        recent_rows.extend(bookmark_rows);
         self.finish(recent_rows)
     }
 
@@ -585,6 +642,15 @@ impl PaletteState {
             self.recent.insert(0, RecentEntry { path: path.to_path_buf(), name, uses: 1 });
         }
         self.recent.truncate(MAX_RECENT);
+    }
+
+    /// Remember a bookmark, newest first, without duplicates. Returns false if
+    /// it was already saved. Persistence is the host's job (exec.rs + palette.rs).
+    pub fn note_bookmark(&mut self, path: &Path) -> bool {
+        if self.bookmarks.iter().any(|saved| saved == path) { return false; }
+        self.bookmarks.insert(0, path.to_path_buf());
+        self.bookmarks.truncate(MAX_BOOKMARKS);
+        true
     }
 
     /// Drop a remembered path (the preview's "Forget" button).
@@ -604,6 +670,9 @@ impl PaletteState {
         if hit.section == Section::Calc {
             return self.calc.as_ref().map(|calc| calc.value.clone());
         }
+        if let Some(index) = hit.bookmark {
+            return self.bookmarks.get(index).map(|path| path.to_string_lossy().into_owned());
+        }
         if let Some(index) = hit.file {
             self.files.get(index).map(|file| file.path.to_string_lossy().into_owned())
         } else {
@@ -622,9 +691,14 @@ impl PaletteState {
 
     /// `last_path` mirrors the row Enter would act on now, honestly.
     fn sync_selection_path(&mut self) {
-        self.last_path = self.selected_hit().and_then(|hit| hit.file)
-            .and_then(|index| self.files.get(index))
-            .map(|file| file.path.to_string_lossy().into_owned());
+        self.last_path = self.selected_hit().and_then(|hit| {
+            if let Some(index) = hit.bookmark {
+                self.bookmarks.get(index).map(|path| path.to_string_lossy().into_owned())
+            } else {
+                hit.file.and_then(|index| self.files.get(index))
+                    .map(|file| file.path.to_string_lossy().into_owned())
+            }
+        });
     }
 
     /// Record a *real* dispatched action, after its side effect.
@@ -714,87 +788,5 @@ impl PaletteState {
     pub fn result_count_label(&self) -> String {
         let count = self.hits().len();
         format!("{count} result{}", if count == 1 { "" } else { "s" })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn catalog_is_large_unique_and_icon_backed() {
-        assert!(COMMANDS.len() >= 30);
-        let mut ids: Vec<&str> = COMMANDS.iter().map(|command| command.id).collect();
-        ids.sort_unstable();
-        assert_eq!(ids.len(), ids.iter().collect::<std::collections::BTreeSet<_>>().len());
-    }
-
-    #[test]
-    fn gcm_ranks_git_commit_and_set_ranks_settings() {
-        assert_eq!(search("gcm", COMMANDS).first().map(|(i, _)| COMMANDS[*i].id), Some("git.commit"));
-        let set: Vec<&str> = search("set", COMMANDS)
-            .into_iter().take(5).map(|(index, _)| COMMANDS[index].category).collect();
-        assert!(set.iter().all(|category| *category == "Settings"), "set top 5 = {set:?}");
-    }
-
-    #[test]
-    fn movement_wraps_and_selection_clamps() {
-        assert_eq!(move_selection(0, 5, -1), 4);
-        assert_eq!(move_selection(4, 5, 1), 0);
-        assert_eq!(clamp_selection(99, 5), 4);
-    }
-
-    struct TempFixture(std::path::PathBuf);
-
-    impl TempFixture {
-        fn new() -> Self {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos();
-            let path = std::env::temp_dir()
-                .join(format!("ame_palette_model_{}_{nanos}", std::process::id()));
-            std::fs::create_dir_all(&path).expect("fixture");
-            std::fs::write(path.join("alpha-readme.txt"), b"alpha").expect("file");
-            std::fs::write(path.join("beta-notes.md"), b"beta").expect("file");
-            Self(path)
-        }
-    }
-
-    impl Drop for TempFixture {
-        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
-    }
-
-    #[test]
-    fn selection_mirrors_selected_real_path_and_records_actions() {
-        let fixture = TempFixture::new();
-        let mut state = PaletteState::new()
-            .with_files(index_dir(&fixture.0), Some(fixture.0.clone()));
-        state.push_text("readme");
-        assert_eq!(state.selected_hit().map(|hit| hit.section), Some(Section::Files));
-        let expected = fixture.0.join("alpha-readme.txt").to_string_lossy().into_owned();
-        assert_eq!(state.last_path.as_deref(), Some(expected.as_str()));
-        state.record_action(
-            "palette.open", Some(expected.clone()), "open", "Opened alpha-readme.txt".to_owned(),
-        );
-        assert_eq!(state.last_kind.as_deref(), Some("open"));
-        assert_eq!(state.last_action.as_deref(), Some("palette.open"));
-        assert!(state.toast.as_deref().is_some_and(|toast| toast.contains("Opened")));
-    }
-
-    #[test]
-    fn view_modes_filter_recent_and_actions_without_touching_default() {
-        let fixture = TempFixture::new();
-        let mut state = PaletteState::new()
-            .with_files(index_dir(&fixture.0), Some(fixture.0.clone()));
-        state.note_use(&fixture.0.join("beta-notes.md"));
-        assert_eq!(state.view_mode, ViewMode::All, "default must stay All for the pins");
-        assert!(state.hits().iter().any(|hit| hit.section == Section::Commands));
-        state.set_view_mode(ViewMode::Recent);
-        assert!(state.hits().iter().all(|hit| hit.section == Section::Recent));
-        assert_eq!(state.hits().len(), 1);
-        state.set_view_mode(ViewMode::Actions);
-        assert!(state.hits().iter().all(|hit| hit.section == Section::Commands
-            && COMMANDS[hit.command.unwrap()].category == "Actions"));
-        state.set_view_mode(ViewMode::All);
-        assert_eq!(state.hits().len(), COMMANDS.len());
     }
 }

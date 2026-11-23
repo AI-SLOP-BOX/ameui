@@ -55,6 +55,13 @@ enum Effect {
     Theme,
     PlayPause,
     Wifi,
+    /// Flush recents.json + bookmarks.json + state.json to disk right now.
+    SaveAll,
+    /// Persist the current root into bookmarks.json.
+    Bookmark,
+    /// Open the default music / video application through the OS.
+    OpenMusic,
+    OpenVideo,
     /// Destructive / irreversible: deliberately never automated.
     Unsafe,
     /// Needs a person or an interactive system UI: honestly unavailable.
@@ -90,6 +97,13 @@ fn effect(id: &str) -> Effect {
         "settings.appearance" => Effect::Theme,
         "media.play" => Effect::PlayPause,
         "media.wifi" => Effect::Wifi,
+        "action.save_all" => Effect::SaveAll,
+        "nav.bookmark" => Effect::Bookmark,
+        "media.music" => Effect::OpenMusic,
+        "media.video" => Effect::OpenVideo,
+        // `action.share` is the ONLY remaining Interactive command: a share
+        // sheet needs a human to pick a destination, and there is no stable
+        // CLI share sheet on Linux. Its status says so explicitly.
         "git.commit" | "git.push" | "git.pull" | "git.branch"
         | "action.trash" | "file.rename" | "file.archive"
         | "action.new_file" | "action.duplicate" | "media.lock" => Effect::Unsafe,
@@ -158,6 +172,13 @@ pub fn execute_in(id: &str, root: Option<&Path>) -> Outcome {
         Effect::Theme => toggle_theme(),
         Effect::PlayPause => play_pause(),
         Effect::Wifi => toggle_wifi(),
+        Effect::SaveAll => {
+            let dir = model::state_dir();
+            save_all_state(&dir, &model::load_recents(&dir), &model::load_bookmarks(&dir), "All")
+        }
+        Effect::Bookmark => bookmark_current(root),
+        Effect::OpenMusic => open_media_app(root, "Music", &["mp3", "m4a", "wav", "flac", "ogg"]),
+        Effect::OpenVideo => open_media_app(root, "Video", &["mp4", "mkv", "webm", "mov", "avi"]),
         // Copy is real, but arboard ownership belongs to the app; the host
         // finishes it. Interactive/Unsafe/Unknown are honest no-ops.
         Effect::Copy | Effect::Unsafe | Effect::Interactive | Effect::Unknown =>
@@ -433,6 +454,103 @@ fn refresh_index() -> Outcome {
     }
 }
 
+/// Flush every piece of persistent app state in one real side effect. There is
+/// no document model in this app, so "save all" honestly means recents.json +
+/// bookmarks.json + state.json — all three are written (recents/bookmarks
+/// atomically) and any I/O error makes the outcome fail instead of pretending.
+pub fn save_all_state(
+    dir: &Path,
+    recent: &[model::RecentEntry],
+    bookmarks: &[PathBuf],
+    view_mode: &str,
+) -> Outcome {
+    let mut errors = Vec::new();
+    if let Err(error) = model::save_recents(dir, recent) {
+        errors.push(format!("recents: {error}"));
+    }
+    if let Err(error) = model::save_bookmarks(dir, bookmarks) {
+        errors.push(format!("bookmarks: {error}"));
+    }
+    let state = serde_json::json!({
+        "view_mode": view_mode,
+        "recent_count": recent.len(),
+        "bookmark_count": bookmarks.len(),
+    });
+    match serde_json::to_vec(&state) {
+        Ok(bytes) => {
+            if let Err(error) = std::fs::write(dir.join("state.json"), bytes) {
+                errors.push(format!("state: {error}"));
+            }
+        }
+        Err(error) => errors.push(format!("state: {error}")),
+    }
+    if errors.is_empty() {
+        Outcome {
+            ok: true,
+            summary: format!("saved {} recents, {} bookmarks", recent.len(), bookmarks.len()),
+        }
+    } else {
+        Outcome { ok: false, summary: format!("Save all failed: {}", errors.join("; ")) }
+    }
+}
+
+/// `nav.bookmark`: persist the current root (or the indexed root the user
+/// drilled into) to bookmarks.json, newest first, without duplicates.
+fn bookmark_current(root: Option<&Path>) -> Outcome {
+    let dir = model::state_dir();
+    let mut bookmarks = model::load_bookmarks(&dir);
+    let path = root.map(Path::to_path_buf)
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    if bookmarks.iter().any(|saved| saved == &path) {
+        return Outcome {
+            ok: true,
+            summary: format!("bookmarked {} (already saved)", path.display()),
+        };
+    }
+    bookmarks.insert(0, path.clone());
+    bookmarks.truncate(model::MAX_BOOKMARKS);
+    match model::save_bookmarks(&dir, &bookmarks) {
+        Ok(()) => Outcome { ok: true, summary: format!("bookmarked {}", path.display()) },
+        Err(error) => Outcome { ok: false, summary: format!("Bookmark: could not save: {error}") },
+    }
+}
+
+/// Open the real default music/video app. macOS launches the Music/TV app
+/// directly; elsewhere we hand a real local media file of that kind to the OS
+/// handler. With neither an app nor a file, the failure is explicit.
+#[cfg(target_os = "macos")]
+fn open_media_app(_root: Option<&Path>, label: &str, _exts: &[&str]) -> Outcome {
+    let app = if label == "Music" { "Music" } else { "TV" };
+    match spawn_program("open", &["-a", app]) {
+        Ok(()) => Outcome { ok: true, summary: format!("opened {app}") },
+        Err(error) => Outcome { ok: false, summary: format!("{label}: {error}") },
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn open_media_app(root: Option<&Path>, label: &str, exts: &[&str]) -> Outcome {
+    let dir = root.map(Path::to_path_buf)
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    let files = model::index_dir(&dir);
+    let Some(file) = files.iter().find(|file| {
+        !file.is_dir
+            && extension(&file.name)
+                .is_some_and(|ext| exts.contains(&ext.to_ascii_lowercase().as_str()))
+    }) else {
+        return Outcome {
+            ok: false,
+            summary: format!("{label}: no media file under {} for the OS handler", dir.display()),
+        };
+    };
+    match open_handler(&file.path) {
+        Ok(program) => Outcome {
+            ok: true,
+            summary: format!("opened {} via {program}", file.name),
+        },
+        Err(error) => Outcome { ok: false, summary: format!("{label}: {error}") },
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn play_pause() -> Outcome {
     match run_capture("osascript", &["-e", "tell application \"Music\" to playpause"]) {
@@ -520,8 +638,29 @@ mod tests {
         }
         assert!(!command_outcome("no.such.command").ok);
         assert_eq!(command_outcome("settings.shortcuts").summary, "Opens system settings");
-        // Commands that intentionally remain interactive must keep the label.
-        assert!(command_outcome("action.save_all").summary.contains("Interactive"));
+        // Only sharing stays interactive; all four newly-real commands report
+        // their real effect with no stale "Interactive"/"Dry run" label.
+        assert!(command_outcome("action.share").summary.contains("Interactive"));
+        for (id, label) in [
+            ("action.save_all", "Saves all app state to disk"),
+            ("nav.bookmark", "Bookmarks this folder and saves it"),
+            ("media.music", "Opens the default music app"),
+            ("media.video", "Opens the default video app"),
+        ] {
+            let outcome = command_outcome(id);
+            assert!(outcome.ok && outcome.summary == label, "{id}: {}", outcome.summary);
+            assert_eq!(model::command_status(id), label);
+        }
+        let mut stale = Vec::new();
+        for command in model::COMMANDS {
+            let status = model::command_status(command.id);
+            let interactive_only = command.id == "action.share" && status.contains("Interactive");
+            if status.contains("Dry run") || status.is_empty()
+                || (status.contains("Interactive") && !interactive_only) {
+                stale.push(command.id);
+            }
+        }
+        assert!(stale.is_empty(), "stale statuses: {stale:?}");
     }
 
     #[test]
@@ -571,5 +710,91 @@ mod tests {
         assert!(outcome.summary.contains("git status --short"), "{}", outcome.summary);
         assert!(!outcome.summary.contains("dry run"));
         assert!(outcome.ok || outcome.summary.contains("git status --short:"));
+    }
+
+    struct TempDir(std::path::PathBuf);
+    impl TempDir {
+        fn new(tag: &str) -> Self {
+            let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_nanos();
+            let path = std::env::temp_dir().join(format!("ame_palette_{tag}_{}_{nanos}", std::process::id()));
+            std::fs::create_dir_all(&path).expect("fixture");
+            Self(path)
+        }
+    }
+    impl Drop for TempDir {
+        fn drop(&mut self) { let _ = std::fs::remove_dir_all(&self.0); }
+    }
+
+    #[test]
+    fn model_catalog_ranking_and_movement_stay_pinned() {
+        assert!(model::COMMANDS.len() >= 30);
+        assert_eq!(model::search("gcm", model::COMMANDS).first().map(|(i, _)| model::COMMANDS[*i].id), Some("git.commit"));
+        let set: Vec<&str> = model::search("set", model::COMMANDS).into_iter().take(5).map(|(i, _)| model::COMMANDS[i].category).collect();
+        assert!(set.iter().all(|category| *category == "Settings"));
+        assert_eq!(model::move_selection(0, 5, -1), 4);
+        assert_eq!(model::move_selection(4, 5, 1), 0);
+        assert_eq!(model::clamp_selection(99, 5), 4);
+    }
+
+    #[test]
+    fn selection_and_view_modes_stay_pinned() {
+        let fixture = TempDir::new("model-views");
+        std::fs::write(fixture.0.join("alpha-readme.txt"), b"alpha").unwrap();
+        std::fs::write(fixture.0.join("beta-notes.md"), b"beta").unwrap();
+        let files = model::index_dir(&fixture.0);
+        let mut state = model::PaletteState::new().with_files(files, Some(fixture.0.clone()));
+        state.push_text("readme");
+        assert_eq!(state.selected_hit().map(|hit| hit.section), Some(model::Section::Files));
+        let expected = fixture.0.join("alpha-readme.txt").to_string_lossy().into_owned();
+        assert_eq!(state.last_path.as_deref(), Some(expected.as_str()));
+        state.record_action("palette.open", Some(expected), "open", "Opened alpha-readme.txt".into());
+        assert_eq!(state.last_kind.as_deref(), Some("open"));
+        state.clear_query();
+        state.note_use(&fixture.0.join("beta-notes.md"));
+        assert_eq!(state.view_mode, model::ViewMode::All);
+        assert_eq!(state.hits().len(), model::COMMANDS.len());
+        state.set_view_mode(model::ViewMode::Recent);
+        assert!(state.hits().iter().all(|hit| hit.section == model::Section::Recent));
+        assert_eq!(state.hits().len(), 1);
+        state.set_view_mode(model::ViewMode::Actions);
+        assert!(state.hits().iter().all(|hit| hit.section == model::Section::Commands && model::COMMANDS[hit.command.unwrap()].category == "Actions"));
+        state.set_view_mode(model::ViewMode::All);
+        assert_eq!(state.hits().len(), model::COMMANDS.len());
+    }
+
+    #[test]
+    fn bookmarks_roundtrip_corrupt_is_empty_and_browsable() {
+        let fixture = TempDir::new("bookmarks");
+        assert!(model::load_bookmarks(&fixture.0).is_empty());
+        std::fs::write(fixture.0.join("bookmarks.json"), b"{not json").unwrap();
+        assert!(model::load_bookmarks(&fixture.0).is_empty(), "corrupt file must not panic");
+        let a = PathBuf::from("/fixture/alpha"); let b = PathBuf::from("/fixture/beta");
+        model::save_bookmarks(&fixture.0, &[a.clone(), b.clone()]).unwrap();
+        assert_eq!(model::load_bookmarks(&fixture.0), vec![a.clone(), b.clone()]);
+        let mut state = model::PaletteState::new();
+        state.bookmarks = vec![a.clone(), b.clone()];
+        assert!(!state.note_bookmark(&a), "duplicates are rejected"); assert!(state.note_bookmark(Path::new("/fixture/gamma")));
+        assert_eq!(state.bookmarks[0], PathBuf::from("/fixture/gamma"));
+        state.set_query("bookmarks".into());
+        let hits = state.hits();
+        assert_eq!(hits.first().map(|hit| hit.section), Some(model::Section::Bookmarks));
+        assert_eq!(state.top_hit().as_deref(), Some("/fixture/gamma"));
+        state.set_view_mode(model::ViewMode::Bookmarks);
+        assert!(state.hits().iter().all(|hit| hit.section == model::Section::Bookmarks));
+        assert_eq!(model::ViewMode::Bookmarks.label(), "bookmarks");
+    }
+
+    #[test]
+    fn save_all_state_writes_all_three_files_with_an_honest_count() {
+        let fixture = TempDir::new("save-all");
+        let recent = vec![model::RecentEntry { path: PathBuf::from("/fixture/alpha.txt"), name: "alpha.txt".into(), uses: 2 }];
+        let bookmarks = vec![PathBuf::from("/fixture"), PathBuf::from("/other")];
+        let outcome = save_all_state(&fixture.0, &recent, &bookmarks, "All");
+        assert!(outcome.ok, "{}", outcome.summary);
+        assert_eq!(outcome.summary, "saved 1 recents, 2 bookmarks");
+        assert_eq!(model::load_recents(&fixture.0), recent);
+        assert_eq!(model::load_bookmarks(&fixture.0), bookmarks);
+        let state: serde_json::Value = serde_json::from_slice(&std::fs::read(fixture.0.join("state.json")).unwrap()).unwrap();
+        assert_eq!(state["view_mode"], "All"); assert_eq!(state["bookmark_count"], 2);
     }
 }

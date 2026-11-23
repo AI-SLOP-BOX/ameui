@@ -5,7 +5,7 @@
 #[path = "../../examples/palette/exec.rs"]
 mod exec;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::model::{COMMANDS, PaletteState, Section, ViewMode, command_status};
 
@@ -36,6 +36,10 @@ fn real_commands_no_longer_advertise_interactive_or_dry_run() {
         "media.wifi",
         "action.refresh",
         "action.copy_path",
+        "action.save_all",
+        "nav.bookmark",
+        "media.music",
+        "media.video",
     ];
     for id in real {
         let status = command_status(id);
@@ -73,13 +77,22 @@ fn unsafe_commands_still_refuse_without_pretending() {
 #[test]
 fn every_catalog_command_has_an_honest_status() {
     let mut missing = Vec::new();
+    let mut interactive = Vec::new();
     for command in COMMANDS {
         let status = command_status(command.id);
         if status.is_empty() || status.contains("Dry run") {
             missing.push(command.id);
         }
+        if status.contains("Interactive") {
+            interactive.push(command.id);
+        }
     }
     assert!(missing.is_empty(), "commands without honest status: {missing:?}");
+    assert_eq!(
+        interactive,
+        vec!["action.share"],
+        "only the inherently-interactive share sheet may stay Interactive"
+    );
 }
 
 #[test]
@@ -116,4 +129,22 @@ fn view_mode_filters_hits_without_touching_the_default() {
 
     state.set_view_mode(ViewMode::All);
     assert_eq!(state.hits().len(), all, "returning to All is lossless");
+}
+
+#[test]
+fn bookmarks_roundtrip_and_bookmarks_view() {
+    let dir = std::env::temp_dir().join(format!("ameui-pin-bookmarks-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let want = vec![PathBuf::from("/fixture/alpha"), PathBuf::from("/fixture/beta")];
+    crate::model::save_bookmarks(&dir, &want).unwrap();
+    assert_eq!(crate::model::load_bookmarks(&dir), want);
+
+    let mut state = PaletteState::new();
+    state.bookmarks = want.clone();
+    state.set_view_mode(ViewMode::Bookmarks);
+    let hits = state.hits();
+    assert_eq!(hits.len(), want.len(), "bookmarks view lists every saved path");
+    assert!(hits.iter().all(|hit| hit.section == Section::Bookmarks));
+    let _ = std::fs::remove_dir_all(&dir);
 }
