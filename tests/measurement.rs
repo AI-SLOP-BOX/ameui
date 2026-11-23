@@ -322,3 +322,5 @@ mod req_visual_gate;
 mod req_ime_visual;
 #[path = "measurement/req_theme_palette.rs"]
 mod req_theme_palette;
+#[path = "measurement/req_icon_set.rs"]
+mod req_icon_set;
