@@ -213,13 +213,14 @@ fn caption(text: &str, size: u32) -> View {
 }
 
 /// A pure white, perfectly circular chip containing a centred bold glyph.
-/// `Center` guarantees the optical centring the reference demands.
-fn chip(source: String) -> View {
+/// `Center` guarantees the optical centring the reference demands. The glyph
+/// size is explicit because the focus moon is larger than Wi-Fi / Bluetooth.
+fn chip_sized(source: String, glyph_size: u32) -> View {
     surface(
         vec![Center(vec![View::Svg {
             source,
-            width: GLYPH_SIZE,
-            height: GLYPH_SIZE,
+            width: glyph_size,
+            height: glyph_size,
             fit: ame_ui::view::ImageFit::Contain,
             primary: None,
             secondary: None,
@@ -254,7 +255,7 @@ fn actionable(id: &'static str, label: &str, content: View) -> View {
 /// Inner paint of a wide pill: white chip at left, title + up to two captions.
 /// Shared by the interactive pills and the non-interactive status chip so the
 /// pixels stay identical while the action semantics differ.
-fn pill_content(title: &str, subtitle: [&str; 2], source: String, width: u32) -> View {
+fn pill_content(title: &str, subtitle: [&str; 2], source: String, width: u32, glyph_size: u32) -> View {
     // Reference typography is larger than IconTextRow's fixed 15/11px: the
     // focus title wraps to two lines ("おやすみ" / "モード") with an "オン"
     // caption below, matching the screenshot. A `title` containing '\n' is
@@ -274,7 +275,7 @@ fn pill_content(title: &str, subtitle: [&str; 2], source: String, width: u32) ->
     stack(
         StackAxis::Horizontal,
         12,
-        vec![chip(source), stack(StackAxis::Vertical, 2, lines).frame(Some(text_w), None)],
+        vec![chip_sized(source, glyph_size), stack(StackAxis::Vertical, 2, lines).frame(Some(text_w), None)],
     )
 }
 
@@ -287,13 +288,21 @@ fn connectivity_pill(
     subtitle: [&str; 2],
     source: String,
     width: u32,
+    glyph_size: u32,
     state: &CcState,
 ) -> View {
     let focused = state.focused() == id;
     actionable(
         id_to_action(id),
         title,
-        tile(vec![pill_content(title, subtitle, source, width)], width, ROW_H, PILL_GLASS, focused, 25),
+        tile(
+            vec![pill_content(title, subtitle, source, width, glyph_size)],
+            width,
+            ROW_H,
+            PILL_GLASS,
+            focused,
+            25,
+        ),
     )
     .frame(Some(width), Some(ROW_H))
 }
@@ -303,8 +312,15 @@ fn connectivity_pill(
 /// because there is no stable OS API for it — a fake toggle would lie to the
 /// user, so pressing it is impossible by construction.
 fn status_pill(title: &str, subtitle: [&str; 2], source: String, width: u32) -> View {
-    tile(vec![pill_content(title, subtitle, source, width)], width, ROW_H, PILL_GLASS, false, 25)
-        .frame(Some(width), Some(ROW_H))
+    tile(
+        vec![pill_content(title, subtitle, source, width, GLYPH_SIZE)],
+        width,
+        ROW_H,
+        PILL_GLASS,
+        false,
+        25,
+    )
+    .frame(Some(width), Some(ROW_H))
 }
 
 fn id_to_action(id: &str) -> &'static str {
@@ -633,8 +649,8 @@ pub fn view(state: &CcState) -> View {
         StackAxis::Vertical,
         GAP,
         vec![
-            connectivity_pill("wifi", "Wi-Fi", ssid_captions(state), wifi_glyph(), PILL_W, state),
-            connectivity_pill("bluetooth", "Bluetooth", ["オン", ""], bluetooth_glyph(), PILL_W, state),
+            connectivity_pill("wifi", "Wi-Fi", ssid_captions(state), wifi_glyph(), PILL_W, GLYPH_SIZE, state),
+            connectivity_pill("bluetooth", "Bluetooth", ["オン", ""], bluetooth_glyph(), PILL_W, GLYPH_SIZE, state),
         ],
     );
     let row_a = stack(
@@ -648,8 +664,8 @@ pub fn view(state: &CcState) -> View {
         StackAxis::Horizontal,
         GAP,
         vec![
-            round_button("list", "List", list_glyph(INK, 30), ROUND_SIZE, 30, PILL_GLASS, state),
-            round_button("copy", "Copy", copy_glyph(INK, 30), ROUND_SIZE, 30, PILL_GLASS, state),
+            round_button("list", "List", list_glyph(INK, 54), ROUND_SIZE, 54, PILL_GLASS, state),
+            round_button("copy", "Copy", copy_glyph(INK, 54), ROUND_SIZE, 54, PILL_GLASS, state),
         ],
     )])
     .grow(1);
@@ -660,7 +676,7 @@ pub fn view(state: &CcState) -> View {
         StackAxis::Horizontal,
         GAP,
         vec![
-            status_pill("AirDrop", ["OS連携なし", ""], airdrop_glyph(), PILL_W),
+            status_pill("AirDrop", ["表示のみ", ""], airdrop_glyph(), PILL_W),
             round_pair,
         ],
     )
@@ -677,11 +693,11 @@ pub fn view(state: &CcState) -> View {
                 GAP,
                 vec![
                     round_button("dark", "Dark mode", contrast_glyph(), ROUND_SIZE, GLYPH_SIZE + 14, CHIP, state),
-                    round_button("card", "Card", card_glyph(), ROUND_SIZE, GLYPH_SIZE + 8, ART, state),
+                    round_button("card", "Card", card_glyph(), ROUND_SIZE, GLYPH_SIZE + 30, ART, state),
                 ],
             )])
             .grow(1),
-            connectivity_pill("focus", "おやすみ\nモード", ["オン", ""], moon_stars_glyph(), FOCUS_W, state),
+            connectivity_pill("focus", "おやすみ\nモード", ["オン", ""], moon_stars_glyph(), FOCUS_W, 46, state),
         ],
     )
     .frame(Some(INNER_W), Some(ROW_H));

@@ -204,40 +204,42 @@ pub fn sun_glyph(size: u32) -> String {
     )
 }
 
-/// macOS appearance toggle: a filled black disc with a white crescent cut out
-/// of its left side, painted inside the white chip by the caller.
+/// macOS "Auto" appearance toggle. The reference is a black disc with a white
+/// crescent on its RIGHT side and a small half-white / half-black core, which
+/// signals both light and dark modes. The earlier flat split circle missed the
+/// concentric detail entirely.
 pub fn contrast_glyph() -> String {
-    // macOS appearance toggle: a black disc with a broad white crescent on
-    // its LEFT half. The crescent is a full half-disc (not a thin sliver), so
-    // it reads clearly at a glance like the reference screenshot.
     format!(
         "<svg xmlns='http://www.w3.org/2000/svg' width='{GLYPH_SIZE}' height='{GLYPH_SIZE}' viewBox='0 0 24 24'>\
-<circle cx='12' cy='12' r='9.4' fill='#0b0b0d' stroke='none'/>\
-<path d='M12 2.9a9.1 9.1 0 1 0 0 18.2V2.9z' fill='#ffffff' stroke='none'/>\
+<circle cx='12' cy='12' r='10' fill='#0b0b0d' stroke='none'/>\
+<path d='M12 2a10 10 0 0 1 0 20 7.2 7.2 0 0 0 0-14.4z' fill='#ffffff' stroke='none'/>\
+<circle cx='12' cy='12' r='3.7' fill='#0b0b0d' stroke='none'/>\
+<path d='M12 8.3a3.7 3.7 0 0 0 0 7.4z' fill='#ffffff' stroke='none'/>\
 </svg>"
     )
 }
 
-/// Wallet/card tile: a white rounded card with a grey magnetic stripe, shown
-/// inside the muted round button in the focus row.
+/// Wallet/card tile: a grey OUTLINED rounded card with a darker stripe at the
+/// top and a white bar at the bottom — matching the reference artwork, which
+/// is not a filled white card.
 pub fn card_glyph() -> String {
     format!(
         "<svg xmlns='http://www.w3.org/2000/svg' width='{GLYPH_SIZE}' height='{GLYPH_SIZE}' viewBox='0 0 24 24'>\
-<rect x='3.4' y='6.2' width='17.2' height='11.6' rx='2.6' fill='#f4f4f5' stroke='none'/>\
-<rect x='3.4' y='8.6' width='17.2' height='2.6' fill='#7d7d82' stroke='none'/>\
-<rect x='6.2' y='13.6' width='5.2' height='1.8' rx='0.9' fill='#a1a1a6' stroke='none'/>\
+<rect x='2.4' y='4.4' width='19.2' height='15.2' rx='3.2' fill='none' stroke='#9a9a9a' stroke-width='2.1'/>\
+<path d='M2.4 8.2h19.2' stroke='#6f6f72' stroke-width='1.9'/>\
+<rect x='5.6' y='13.8' width='9.6' height='3.2' rx='1.2' fill='#ffffff' stroke='none'/>\
 </svg>"
     )
 }
 
-/// Moon crescent used by the focus pill, with the two small stars from the
-/// reference artwork.
+/// Focus crescent. The reference is a single large plain purple moon — the
+/// two tiny stars in the earlier version were invented and do not appear in
+/// the macOS screenshot. The path now fills the viewBox so it reads at the
+/// same size as the reference chip artwork.
 pub fn moon_stars_glyph() -> String {
     format!(
         "<svg xmlns='http://www.w3.org/2000/svg' width='{GLYPH_SIZE}' height='{GLYPH_SIZE}' viewBox='0 0 24 24'>\
-<path d='M20.6 15.2A8.9 8.9 0 0 1 8.8 3.4a8.9 8.9 0 1 0 11.8 11.8z' fill='#5E5CE6' stroke='none'/>\
-<circle cx='18.6' cy='5.4' r='1.15' fill='#5E5CE6' stroke='none'/>\
-<circle cx='15.3' cy='3.6' r='0.7' fill='#5E5CE6' stroke='none'/>\
+<path d='M21.6 15.6A10.2 10.2 0 0 1 8.4 2.4 10.2 10.2 0 1 0 21.6 15.6z' fill='#5E5CE6' stroke='none'/>\
 </svg>"
     )
 }
@@ -277,24 +279,27 @@ pub fn skip_forward_glyph(color: &str, size: u32) -> String {
     filled_at("<path d='M5.4 5.1v13.8L15.6 12zM16.3 4.6h2.6v14.8h-2.6z'/>", color, size)
 }
 
+/// Reference: three filled white squares stacked at the left and a grey
+/// rounded-rectangle OUTLINE on the right (not three horizontal lines).
 pub fn list_glyph(color: &str, size: u32) -> String {
-    svg_at(
-        "<circle cx='5' cy='6' r='1.5' fill='#eaeaea' stroke='none'/>
-         <circle cx='5' cy='12' r='1.5' fill='#eaeaea' stroke='none'/>
-         <circle cx='5' cy='18' r='1.5' fill='#eaeaea' stroke='none'/>
-         <path d='M9.5 6h10M9.5 12h10M9.5 18h10'/>",
-        color,
-        2.3,
-        size,
+    let _ = color;
+    format!(
+        "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'>\
+<rect x='2' y='4' width='3.4' height='3.4' rx='0.6' fill='#f7f7f7' stroke='none'/>\
+<rect x='2' y='10.3' width='3.4' height='3.4' rx='0.6' fill='#f7f7f7' stroke='none'/>\
+<rect x='2' y='16.6' width='3.4' height='3.4' rx='0.6' fill='#f7f7f7' stroke='none'/>\
+<rect x='8.4' y='4.6' width='13.2' height='14.8' rx='2.8' fill='none' stroke='#9a9a9a' stroke-width='2.1'/>\
+</svg>"
     )
 }
 
+/// Two overlapping rounded rectangles, drawn at the reference's larger scale.
 pub fn copy_glyph(color: &str, size: u32) -> String {
     svg_at(
-        "<rect x='9.2' y='9.2' width='10.6' height='10.6' rx='2.2'/>
-         <path d='M15.4 6.3V5.2A2.2 2.2 0 0 0 13.2 3H5.2A2.2 2.2 0 0 0 3 5.2v8A2.2 2.2 0 0 0 5.2 15.4h1.1'/>",
+        "<rect x='8.2' y='8.2' width='12.6' height='12.6' rx='2.6'/>
+         <path d='M15.4 4.8V4.2A2.2 2.2 0 0 0 13.2 2H4.2A2.2 2.2 0 0 0 2 4.2v9A2.2 2.2 0 0 0 4.2 15.4h.6'/>",
         color,
-        2.2,
+        2.1,
         size,
     )
 }

@@ -586,7 +586,7 @@ fn wifi_caption_is_real_ssid_and_airdrop_is_not_a_button() {
     assert!(!offline_json.contains("ctc-"), "reference SSID leaked into the Wi-Fi pill");
     assert!(!offline_json.contains("a-717946"), "reference SSID leaked into the Wi-Fi pill");
     assert!(!offline_json.contains("cc.toggle.airdrop"), "AirDrop must not expose a fake toggle");
-    assert!(offline_json.contains("OS連携なし"), "AirDrop status chip must say it has no OS control");
+    assert!(offline_json.contains("表示のみ"), "AirDrop status chip must say it is display-only");
     assert!(offline.to_json()["ssid"].is_null());
 
     let mut online = CcState::new();
