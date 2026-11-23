@@ -143,6 +143,19 @@ def main() -> int:
         print("CONTROL_CENTER_MAC_E2E: FAIL")
         return 1
 
+    # Regression guard for the user's "vertical size is off, that's an AmeUI
+    # problem" report: window_config requests 620x1082 and AmeUI must honour it
+    # verbatim. The old 88%-of-monitor clamp silently produced 620x1056.
+    _, geom, _ = runner.run(f"xdotool getwindowgeometry --shell {wid}")
+    gm = {k: v for k, v in (line.split("=", 1) for line in geom.splitlines() if "=" in line)}
+    win_w = int(gm.get("WIDTH", "0"))
+    win_h = int(gm.get("HEIGHT", "0"))
+    results.check(
+        "window honours explicit 620x1082 size",
+        win_w == 620 and win_h == 1082,
+        f"got {win_w}x{win_h}",
+    )
+
     time.sleep(1.5)
     grabbed = any(runner.ok(f"import -silent -window {wid} {OPEN_FRAME}", timeout=40) for _ in range(3))
     if not results.check("open frame captured", grabbed):
