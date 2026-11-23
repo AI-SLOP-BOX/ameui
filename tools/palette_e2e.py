@@ -21,12 +21,19 @@ REAL actions note: after the original steps a unique fixture is created and the
 palette is relaunched with `AME_PALETTE_ROOT=<fixture>`. A Python/xdotool driver
 has no in-process route to `App::state_json`, so the app mirrors the *same*
 state fields to stderr as `AME_PALETTE_STATE: last_action=… last_kind=…
-last_path=… top_hit=… recent_count=…` (gated by `AME_DEBUG_KEYS`, emitted after
-real dispatch). Every assertion below reads that line, an `AME_PALETTE_OPEN:`
-marker, or an external side effect — never a test-only app hook. The clipboard is proven by running the
-standalone `examples/clipboard_readback` binary after ⌥⌘C. Plain ⌘C is
-consumed by the engine's focused-text-field copy handler, so the E2E uses the
-alt-modified chord that reaches `palette.copy_path` on every platform.
+last_path=… top_hit=… recent_count=… persisted=…` (gated by `AME_DEBUG_KEYS`,
+emitted after real dispatch). Every assertion below reads that line, an
+`AME_PALETTE_OPEN:` marker, or an external side effect — never a test-only app
+hook. The clipboard is proven by running the standalone
+`examples/clipboard_readback` binary after ⌥⌘C. Plain ⌘C is consumed by the
+engine's focused-text-field copy handler, so the E2E uses the alt-modified chord
+that reaches `palette.copy_path` on every platform.
+
+PERSISTENCE note: every launch shares one `AME_PALETTE_STATE_DIR=<temp dir>`, so
+recents are hermetic and never touch the developer's real HOME. After the real
+phase opens a file, the app is killed and relaunched with the SAME dir; the
+final phase asserts `persisted=1`, `recent_count>=1`, and that `top_hit` still
+resolves to the same on-disk path via the stderr state trace.
 
 Usage:
     DISPLAY=:99 python3 tools/palette_e2e.py --local \
@@ -58,6 +65,7 @@ MONTAGE = "/tmp/palette_e2e.png"
 REAL_MONTAGE = "/tmp/palette_real_e2e.png"
 LOG = "/tmp/palette_e2e.log"
 REAL_LOG = "/tmp/palette_real_e2e.log"
+PERSIST_LOG = "/tmp/palette_persist_e2e.log"
 
 # (label, xdotool action, frame filename, minimum changed pixels vs previous)
 STEPS = [
@@ -215,9 +223,18 @@ def main() -> int:
         if not results.check("binary present", runner.ok(f"test -x {shlex.quote(args.binary)}"), args.binary):
             raise RuntimeError("binary missing")
 
+        # One temp state dir for the entire run: recents survive the intentional
+        # relaunch below, and the developer's real HOME is never written.
+        _, state_out, state_err = runner.run("mktemp -d /tmp/palette_state_e2e.XXXXXX")
+        state_dir = state_out.strip()
+        if not state_dir:
+            raise RuntimeError(f"no state dir (err={state_err!r})")
+        results.check("state dir created", runner.ok(f"test -d {q(state_dir)}"), state_dir)
+
         runner.ok(f"rm -f {LOG}")
         _, out, err = runner.run(
-            f"AME_DEBUG_KEYS=1 nohup {shlex.quote(args.binary)} >{LOG} 2>&1 </dev/null & echo __PID__=$!"
+            f"AME_DEBUG_KEYS=1 AME_PALETTE_STATE_DIR={q(state_dir)} "
+            f"nohup {shlex.quote(args.binary)} >{LOG} 2>&1 </dev/null & echo __PID__=$!"
         )
         m = re.search(r"__PID__=(\d+)", out)
         if not m:
@@ -398,8 +415,12 @@ def main() -> int:
             pid = None
             time.sleep(1.0)
             runner.ok(f"rm -f {REAL_LOG}")
+            # Discard any recents the demo phase may have created so the
+            # persistence assertion has exactly one known file to find.
+            runner.ok(f"rm -f {q(state_dir + '/recents.json')}")
             _, launch, launch_err = runner.run(
                 f"AME_DEBUG_KEYS=1 AME_PALETTE_ROOT={q(fixture)} "
+                f"AME_PALETTE_STATE_DIR={q(state_dir)} "
                 f"nohup {q(args.binary)} >{REAL_LOG} 2>&1 </dev/null & echo __PID__=$!"
             )
             match = re.search(r"__PID__=(\d+)", launch)
@@ -544,6 +565,100 @@ def main() -> int:
                     REAL_MONTAGE,
                 )
             results.info("fixture retained for inspection", fixture)
+
+            # ---- Persistence across restarts --------------------------------
+            # The real phase above opened alpha-readme.txt with the shared temp
+            # state dir. Kill it and relaunch with the SAME dir: the recents
+            # must come back from disk, and `top_hit` must still resolve to the
+            # same real path (read from the app's own stderr state trace).
+            results.check(
+                "recents.json written into the state dir",
+                runner.ok(f"test -s {q(state_dir + '/recents.json')}"),
+                state_dir,
+            )
+            runner.ok(f"kill -TERM {pid} 2>/dev/null || true")
+            pid = None
+            time.sleep(1.0)
+            runner.ok(f"rm -f {PERSIST_LOG}")
+            _, relaunch, relaunch_err = runner.run(
+                f"AME_DEBUG_KEYS=1 AME_PALETTE_ROOT={q(fixture)} "
+                f"AME_PALETTE_STATE_DIR={q(state_dir)} "
+                f"nohup {q(args.binary)} >{PERSIST_LOG} 2>&1 </dev/null & echo __PID__=$!"
+            )
+            match = re.search(r"__PID__=(\d+)", relaunch)
+            if not match:
+                raise RuntimeError(
+                    f"no persist pid (out={relaunch!r} err={relaunch_err!r})"
+                )
+            pid = int(match.group(1))
+            results.check(
+                "relaunched with the same AME_PALETTE_STATE_DIR",
+                runner.ok(f"kill -0 {pid}"),
+                f"pid={pid} dir={state_dir}",
+            )
+
+            persist_wid = None
+            for _ in range(150):
+                _, wout, _ = runner.run(f"xdotool search --onlyvisible --pid {pid} 2>/dev/null")
+                ids = [token for token in wout.split() if token.isdigit()]
+                if not ids:
+                    _, wout, _ = runner.run(
+                        "xdotool search --onlyvisible --name 'Ame Command' 2>/dev/null"
+                    )
+                    ids = [token for token in wout.split() if token.isdigit()]
+                if ids:
+                    persist_wid = ids[0]
+                    break
+                time.sleep(0.3)
+            results.check(
+                "persistence window appeared", persist_wid is not None, f"wid={persist_wid}"
+            )
+            if persist_wid is None:
+                raise RuntimeError("no persistence window")
+
+            runner.ok(f"xdotool windowactivate --sync {persist_wid} 2>/dev/null || true")
+            runner.ok(f"xdotool windowfocus {persist_wid} 2>/dev/null || true")
+            runner.ok(f"xdotool windowraise {persist_wid} 2>/dev/null || true")
+            time.sleep(0.6)
+            runner.ok("xdotool type --delay 60 'alpha-readme'")
+            time.sleep(1.6)
+            results.check(
+                "persistence: keys reached engine",
+                key_events_in(runner, PERSIST_LOG) > 0,
+                f"AME_DEBUG_KEYS lines={key_events_in(runner, PERSIST_LOG)}",
+            )
+            state_lines = log_lines(runner, PERSIST_LOG, "AME_PALETTE_STATE:")
+            results.check(
+                "persistence: state trace emitted after relaunch",
+                bool(state_lines),
+                state_lines[-1] if state_lines else "no AME_PALETTE_STATE line",
+            )
+            persisted = last_state_field(runner, PERSIST_LOG, "persisted")
+            results.check(
+                "persistence: recents came from disk",
+                persisted == "1",
+                f"persisted={persisted}",
+            )
+            reloaded = last_state_field(runner, PERSIST_LOG, "recent_count")
+            results.check(
+                "persistence: recent_count >= 1 after restart",
+                reloaded.isdigit() and int(reloaded) >= 1,
+                f"recent_count={reloaded}",
+            )
+            expected_path = f"{fixture}/alpha-readme.txt"
+            top_hit = last_state_field(runner, PERSIST_LOG, "top_hit")
+            results.check(
+                "persistence: top_hit still resolves to the same path",
+                top_hit == expected_path,
+                f"top_hit={top_hit} expected={expected_path}",
+            )
+            _, persist_log_text, _ = runner.run(f"cat {PERSIST_LOG} 2>/dev/null")
+            results.check(
+                "persistence phase no crash",
+                not any(word in persist_log_text.lower() for word in ("panicked", "segfault")),
+                persist_log_text[-200:],
+            )
+            results.info("persistence state dir retained", state_dir)
 
         if frames:
             cmd = "montage " + " ".join(shlex.quote(f) for f in frames)

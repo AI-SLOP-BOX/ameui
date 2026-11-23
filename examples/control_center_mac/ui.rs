@@ -210,9 +210,11 @@ fn chip(source: String) -> View {
 
 /// Tappable tile with the bright ~1px hairline. Focus replaces the outline
 /// with pure white so real keyboard navigation is visible in a PNG.
-fn tile(children: Vec<View>, width: u32, height: u32, fill: &str, focused: bool) -> View {
+/// `pad` is the inner inset; pill rows use ~25px to match the reference chip
+/// x=40 inset, while full-width slider rows keep a tighter 12px.
+fn tile(children: Vec<View>, width: u32, height: u32, fill: &str, focused: bool, pad: u32) -> View {
     let border = if focused { "#ffffff" } else { HAIRLINE };
-    surface(children, Some(fill), Some(border), (height / 2) as f32, 12, 0)
+    surface(children, Some(fill), Some(border), (height / 2) as f32, pad, 0)
         .frame(Some(width), Some(height))
 }
 
@@ -248,7 +250,7 @@ fn connectivity_pill(
     actionable(
         id_to_action(id),
         title,
-        tile(vec![content], width, ROW_H, PILL_GLASS, focused),
+        tile(vec![content], width, ROW_H, PILL_GLASS, focused, 25),
     )
     .frame(Some(width), Some(ROW_H))
 }
@@ -465,7 +467,7 @@ fn slider_row(
             slider,
         ],
     );
-    actionable(id_to_action(id), title, tile(vec![content], INNER_W, ROW_H, PILL_GLASS, focused))
+    actionable(id_to_action(id), title, tile(vec![content], INNER_W, ROW_H, PILL_GLASS, focused, 12))
         .frame(Some(INNER_W), Some(ROW_H))
 }
 
@@ -505,7 +507,7 @@ fn display_row(state: &CcState) -> View {
             slider,
         ],
     );
-    actionable("cc.brightness", "ディスプレイ", tile(vec![content], INNER_W, ROW_H, PILL_GLASS, focused))
+    actionable("cc.brightness", "ディスプレイ", tile(vec![content], INNER_W, ROW_H, PILL_GLASS, focused, 12))
         .frame(Some(INNER_W), Some(ROW_H))
 }
 

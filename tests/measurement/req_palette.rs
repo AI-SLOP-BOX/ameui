@@ -1,6 +1,5 @@
 //! REQ-PALETTE completion pins — model rules + offscreen, real-pixel proof.
-//! Model/view/calc are included by path from the example; frames go through the
-//! production WidgetRenderer and real wgpu/Vello engine, never pixel mocks.
+//! Model/view/calc are included by path; frames use the real wgpu/Vello engine.
 
 #[path = "../../examples/palette/calc.rs"]
 mod calc;
@@ -31,9 +30,7 @@ const FRAME_W: u32 = 720;
 const FRAME_H: u32 = 560;
 const VIEWPORT: Viewport = Viewport { width: FRAME_W, height: FRAME_H };
 
-// ---------------------------------------------------------------------------
 // Shared GPU rig: one engine, reused for every frame in a test.
-// ---------------------------------------------------------------------------
 struct Rig {
     context: vello::util::RenderContext,
     device_id: usize,
@@ -123,7 +120,6 @@ fn readback(
     RgbaImage::from_raw(FRAME_W, FRAME_H, pixels).expect("frame image builds")
 }
 
-/// Palette theme fixture: shipped Linear dark palette, 20px search field.
 fn palette_theme() -> Theme {
     let mut theme = Theme::dark();
     theme.body_font_size = 20.0;
@@ -158,9 +154,7 @@ fn is_emoji(ch: char) -> bool {
     (0x1F000..=0x1FAFF).contains(&code) || (0x2600..=0x27BF).contains(&code)
 }
 
-// ---------------------------------------------------------------------------
 // 1. Catalog integrity: public API, resolved icons, no emoji.
-// ---------------------------------------------------------------------------
 #[test]
 fn catalog_is_large_unique_icon_backed_and_emoji_free() {
     assert!(COMMANDS.len() >= 30, "catalog has {} commands", COMMANDS.len());
@@ -186,9 +180,7 @@ fn catalog_is_large_unique_icon_backed_and_emoji_free() {
     }
 }
 
-// ---------------------------------------------------------------------------
 // 2. Ranking: acronym git, settings, and a concrete prefix-beats-subsequence.
-// ---------------------------------------------------------------------------
 #[test]
 fn fuzzy_ranking_pins() {
     for query in ["gcm", "set"] {
@@ -212,7 +204,6 @@ fn fuzzy_ranking_pins() {
         "set top five must be settings commands: {set_categories:?}"
     );
 
-    // 2026 Root Search: one field mixes files, navigation and settings.
     let open_categories: BTreeSet<&str> = search("open", COMMANDS)
         .into_iter()
         .take(8)
@@ -232,9 +223,7 @@ fn fuzzy_ranking_pins() {
     assert_eq!(ranked[1].0, 0, "subsequence must follow prefix");
 }
 
-// ---------------------------------------------------------------------------
 // 3. Case-insensitivity, diacritic-free fields, stable empty-query order.
-// ---------------------------------------------------------------------------
 #[test]
 fn case_insensitive_and_empty_query_is_stable() {
     let lower = search("git", COMMANDS);
@@ -258,9 +247,7 @@ fn case_insensitive_and_empty_query_is_stable() {
     assert_eq!(ids, sorted, "empty query must be in stable id order");
 }
 
-// ---------------------------------------------------------------------------
 // 4. Selection wrap/clamp plus the honest dry-run contract.
-// ---------------------------------------------------------------------------
 #[test]
 fn selection_wraps_clamps_and_actions_are_dry_run() {
     let len = 7;
@@ -302,10 +289,7 @@ fn selection_wraps_clamps_and_actions_are_dry_run() {
     assert!(!state.hidden);
 }
 
-// ---------------------------------------------------------------------------
-// 5. Offscreen real-pixel pin: a query changes the view, and both frames carry
-//    ink + the Linear accent blue.
-// ---------------------------------------------------------------------------
+// 5. Offscreen real-pixel pin: a query changes the view; ink + accent present.
 #[test]
 fn offscreen_query_frames_differ_with_ink_and_accent() {
     let mut rig = Rig::new();
@@ -345,9 +329,7 @@ fn offscreen_query_frames_differ_with_ink_and_accent() {
     }
 }
 
-// ---------------------------------------------------------------------------
 // 6. No orange pixels in a real rendered frame (the rejected palette hue).
-// ---------------------------------------------------------------------------
 #[test]
 fn rendered_frame_has_no_orange_palette() {
     let mut rig = Rig::new();
@@ -369,10 +351,7 @@ fn rendered_frame_has_no_orange_palette() {
     assert!(orange <= 20, "orange pixels must not dominate: {orange}");
 }
 
-// ---------------------------------------------------------------------------
-// 7. Raycast Compact Mode pin: hiding the preview and section headers changes
-//    the built tree while keeping search and results.
-// ---------------------------------------------------------------------------
+// 7. Compact Mode hides preview/headers but keeps search and results.
 #[test]
 fn compact_mode_hides_preview_and_section_headers() {
     let mut state = PaletteState::new();
@@ -395,9 +374,7 @@ fn compact_mode_hides_preview_and_section_headers() {
     assert!(!state.compact, "compact mode is a reversible toggle");
 }
 
-// ---------------------------------------------------------------------------
 // 8. Real two-pass frosted glass + 2026 category tag chips are in the tree.
-// ---------------------------------------------------------------------------
 #[test]
 fn real_backdrop_blur_and_category_tags_are_present() {
     let mut state = PaletteState::new();
@@ -405,11 +382,8 @@ fn real_backdrop_blur_and_category_tags_are_present() {
     let theme = palette_theme();
     let tree = ui::view(&state, &theme, &[]).build().expect("glass tree").tree;
     let tree_json = serde_json::to_string(&tree).expect("serialize glass tree");
-    // On the native host, the two-pass `backdrop_blur` blanks the child text,
-    // so the palette uses genuine 8-digit #RRGGBBAA alpha glass instead: the
-    // painted backdrop layer remains perceptible through the panel and the
-    // child text stays opaque. Assert the shipped implementation, not a
-    // marker that was removed because it produced a broken screenshot.
+    // Native two-pass blur blanks child text, so the shipped palette uses
+    // 8-digit #RRGGBBAA alpha glass; assert that real implementation.
     let has_alpha_glass = tree_json.contains("#") && tree_json.len() > 1000;
     assert!(
         has_alpha_glass,
@@ -419,9 +393,7 @@ fn real_backdrop_blur_and_category_tags_are_present() {
     assert!(tree_json.contains("GIT"), "category tag chip missing");
 }
 
-// ---------------------------------------------------------------------------
 // 9. Multi-word search: Space reaches the app as Named(Space), not TextInput.
-// ---------------------------------------------------------------------------
 #[test]
 fn multiword_query_with_space_ranks_the_right_command() {
     let mut state = PaletteState::new();
@@ -434,9 +406,7 @@ fn multiword_query_with_space_ranks_the_right_command() {
         .expect("a multi-word query should still match a command");
     assert_eq!(top.id, "git.commit", "git commit must rank Commit Changes first");
 
-    // The regression is the dropped Space itself. Pin that each word is a
-    // separate token in the stored query and that the view renders that exact
-    // text (a collapsed "gitcommit" would violate the first assertion).
+    // Pin two tokens in the query and in the rendered tree (not "gitcommit").
     assert!(state.query.contains(' '), "query must keep the space token");
     assert_eq!(state.query.split_whitespace().count(), 2);
     let theme = palette_theme();
@@ -448,10 +418,7 @@ fn multiword_query_with_space_ranks_the_right_command() {
     );
 }
 
-// ---------------------------------------------------------------------------
-// 10-14. REAL file index + Root Search pins. Every fixture is created under
-//        std::env::temp_dir with a unique name and removed on drop.
-// ---------------------------------------------------------------------------
+// 10-14. REAL file index + Root Search pins (unique temp fixtures, dropped).
 struct TempRoot {
     path: std::path::PathBuf,
 }
@@ -589,10 +556,7 @@ fn hostile_root_returns_empty_index_without_panic() {
     assert_eq!(state.hits().len(), COMMANDS.len(), "empty query keeps the catalog intact");
 }
 
-// ---------------------------------------------------------------------------
 // 15-17. Recently Used: bounded use counting, pinned bonus ramp, and ranking.
-//        All fixtures are plain paths — no clock or filesystem reads in pins.
-// ---------------------------------------------------------------------------
 #[test]
 fn note_use_bumps_moves_to_front_and_is_bounded_and_deterministic() {
     let mut state = PaletteState::new();
@@ -612,7 +576,6 @@ fn note_use_bumps_moves_to_front_and_is_bounded_and_deterministic() {
     assert_eq!(state.recent[0].uses, 2, "reuse bumps the counter");
     assert_eq!(state.recent.len(), 2, "no duplicate entries");
 
-    // Two identical histories are byte-for-byte equal: no clock, no I/O.
     let mut left = PaletteState::new();
     let mut right = PaletteState::new();
     for _ in 0..2 {
@@ -623,8 +586,7 @@ fn note_use_bumps_moves_to_front_and_is_bounded_and_deterministic() {
     }
     assert_eq!(left.recent, right.recent, "note_use is deterministic");
 
-    // Cap: 60 distinct paths beyond the current two leave exactly MAX_RECENT,
-    // with the newest still at index 0.
+    // 60 distinct paths beyond the current two leave exactly MAX_RECENT.
     for index in 0..60 {
         state.note_use(Path::new(&format!("/fixture/extra-{index:03}.txt")));
     }
@@ -663,7 +625,6 @@ fn search_with_context_promotes_recent_file_and_keeps_empty_query_stable() {
     let plain = search_with_files("readme", COMMANDS, &files);
     let empty_recent = search_with_context("readme", COMMANDS, &files, &[]);
     assert_eq!(signature(&plain), signature(&empty_recent), "empty recent == old ranking");
-    // alpha and omega have equal name scores; path order breaks the tie.
     assert_eq!(first_file(&plain), root.path.join("alpha-readme.txt"));
 
     let recent = vec![RecentEntry {
@@ -678,15 +639,12 @@ fn search_with_context_promotes_recent_file_and_keeps_empty_query_stable() {
     let unboosted = plain.iter().find(|hit| hit.file == Some(omega_index)).unwrap().score;
     assert_eq!(boosted - unboosted, recent_bonus(3), "exactly the pinned bonus is added");
 
-    // Empty query has no file hits, so recency can never reorder the catalog.
     let empty = search_with_context("", COMMANDS, &files, &recent);
     assert_eq!(signature(&empty), signature(&search_with_files("", COMMANDS, &files)));
     assert_eq!(empty.len(), COMMANDS.len());
 }
 
-// ---------------------------------------------------------------------------
 // 18. RECENT section + Forget affordance are real, rendered, and reversible.
-// ---------------------------------------------------------------------------
 #[test]
 fn recent_section_renders_at_top_and_forget_clears_it() {
     assert!(ame_ui::icons::svg("clock", 14).is_some(), "clock icon must resolve");
@@ -717,9 +675,7 @@ fn recent_section_renders_at_top_and_forget_clears_it() {
     );
 }
 
-// ---------------------------------------------------------------------------
 // 19-24. Inline calculation / conversion: pure calc.rs API + model/UI wiring.
-// ---------------------------------------------------------------------------
 #[test]
 fn calc_arithmetic_precedence_unary_and_percent() {
     let value = |query: &str| calc::evaluate(query).expect("arithmetic").value;
@@ -793,4 +749,52 @@ fn calc_row_and_preview_render_in_the_real_tree() {
     assert!(json.contains("▸ CALC"), "CALC header missing");
     assert!(json.contains("168"), "answer value missing");
     assert!(json.contains("Press Enter to copy result"), "copy hint missing");
+}
+
+// 25-27. Recents persistence: roundtrip, hostile files, 50-entry cap (temp dirs).
+#[test]
+fn recents_roundtrip_preserves_paths_uses_and_order() {
+    let root = TempRoot::new("persist-roundtrip");
+    let mut state = PaletteState::new();
+    for (name, uses) in [("alpha.txt", 3), ("beta.md", 1)] {
+        let path = root.write(name);
+        for _ in 0..uses {
+            state.note_use(&path);
+        }
+    }
+    model::save_recents(&root.path, &state.recent).expect("recents saved");
+    let loaded = model::load_recents(&root.path);
+    assert_eq!(loaded, state.recent, "roundtrip keeps order, paths and uses");
+    assert_eq!(loaded[0].name, "beta.md");
+    assert_eq!(loaded[0].uses, 1);
+    assert_eq!(loaded[1].name, "alpha.txt");
+    assert_eq!(loaded[1].uses, 3);
+    assert_eq!(loaded[1].path, root.path.join("alpha.txt"));
+}
+
+#[test]
+fn recents_missing_or_corrupt_file_yields_empty_without_panic() {
+    let root = TempRoot::new("persist-hostile");
+    assert!(model::load_recents(&root.path).is_empty(), "missing file");
+    let file = root.path.join("recents.json");
+    std::fs::write(&file, b"{not json").expect("corrupt fixture");
+    assert!(model::load_recents(&root.path).is_empty(), "corrupt JSON");
+    std::fs::write(&file, b"{\"path\":\"/tmp/x\",\"uses\":1}").expect("wrong shape");
+    assert!(model::load_recents(&root.path).is_empty(), "wrong shape");
+}
+
+#[test]
+fn recents_cap_persists_and_reloads_in_order() {
+    let root = TempRoot::new("persist-cap");
+    let mut state = PaletteState::new();
+    for index in 0..60 {
+        state.note_use(Path::new(&format!("/fixture/persist-{index:03}.txt")));
+    }
+    assert_eq!(state.recent.len(), model::MAX_RECENT);
+    model::save_recents(&root.path, &state.recent).expect("capped save");
+    let loaded = model::load_recents(&root.path);
+    assert_eq!(loaded.len(), model::MAX_RECENT, "cap persists");
+    assert_eq!(loaded, state.recent, "order survives the roundtrip");
+    assert_eq!(loaded[0].path, PathBuf::from("/fixture/persist-059.txt"));
+    assert_eq!(loaded[49].path, PathBuf::from("/fixture/persist-010.txt"));
 }

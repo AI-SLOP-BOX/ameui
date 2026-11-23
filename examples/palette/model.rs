@@ -1,10 +1,10 @@
-//! Pure model for Ame Command: no host I/O, no `App`, no engine calls.
-//! Compiled by both the example and the offscreen pin; depends only on `std`.
+//! Pure model for Ame Command: ranking/state, plus the recents file codec.
+//! Compiled by both the example and the offscreen pin; only std + serde_json.
 
 use std::path::{Path, PathBuf};
+use serde::{Deserialize, Serialize};
 use super::calc::{self, CalcResult};
 
-/// One static command-catalog entry, shareable by value across both targets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Command {
     pub id: &'static str,
@@ -46,12 +46,52 @@ pub struct FileHit {
     pub icon: &'static str,
 }
 
-/// One remembered open; the most recently used entry is always at index 0.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// One remembered open; most recently used is always at index 0. Serde derives
+/// make this the on-disk DTO too, so no parallel type can drift from the model.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecentEntry {
     pub path: PathBuf,
     pub name: String,
     pub uses: u32,
+}
+
+/// Directory for recents: `AME_PALETTE_STATE_DIR`, else XDG state, else HOME.
+/// The env override keeps E2E fixture runs out of the developer's real home.
+pub fn state_dir() -> PathBuf {
+    std::env::var_os("AME_PALETTE_STATE_DIR")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("XDG_STATE_HOME").map(|d| PathBuf::from(d).join("ame-command")))
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share/ame-command")))
+        .unwrap_or_else(|| PathBuf::from(".local/share/ame-command"))
+}
+
+fn recents_path(dir: &Path) -> PathBuf {
+    dir.join("recents.json")
+}
+
+/// Load recents; missing/corrupt/unreadable files return an empty list, never panic.
+pub fn load_recents(dir: &Path) -> Vec<RecentEntry> {
+    let Ok(bytes) = std::fs::read(recents_path(dir)) else {
+        return Vec::new();
+    };
+    serde_json::from_slice::<Vec<RecentEntry>>(&bytes)
+        .unwrap_or_default()
+        .into_iter()
+        .take(MAX_RECENT)
+        .collect()
+}
+
+/// Atomically write recents (temp + rename), capped at [`MAX_RECENT`] in order.
+/// I/O errors are returned as text; every caller ignores them gracefully.
+pub fn save_recents(dir: &Path, recent: &[RecentEntry]) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
+    let bytes = serde_json::to_vec(&recent[..recent.len().min(MAX_RECENT)])
+        .map_err(|error| error.to_string())?;
+    let final_path = recents_path(dir);
+    let temp_path = dir.join(format!("recents-{}.tmp", std::process::id()));
+    std::fs::write(&temp_path, bytes).map_err(|error| error.to_string())?;
+    std::fs::rename(&temp_path, &final_path).map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 /// Built-in icon chosen by kind/extension (all names resolve in `ame_ui::icons`).
@@ -114,15 +154,12 @@ pub fn index_dir(root: &Path) -> Vec<FileHit> {
     sort_hits(hits)
 }
 
-/// 42 realistic commands. Icons are chosen from the built-in set and are all
-/// free of hard-coded orange fills; every id is unique.
+/// 42 unique, icon-backed commands (no orange fills).
 pub static COMMANDS: &[Command] = &[
-    // -- Suggested -----------------------------------------------------------
     Command::new("app.search_files", "Search Files", "Find a file by name anywhere", "Suggested", "search", "⌘⇧F", "action.search_files"),
     Command::new("app.recent", "Recent Items", "Jump back into your recent work", "Suggested", "clock", "⌘Y", "action.recent"),
     Command::new("app.command_palette", "Toggle Command Palette", "Show or hide this palette", "Suggested", "terminal", "⌘K", "action.toggle_palette"),
     Command::new("app.quick_actions", "Quick Actions", "Browse actions for this context", "Suggested", "grid", "⌘A", "action.quick_actions"),
-    // -- Actions -------------------------------------------------------------
     Command::new("action.copy_path", "Copy Path", "Copy the selected path to clipboard", "Actions", "copy", "⌘⇧C", "action.copy_path"),
     Command::new("action.save_all", "Save All Documents", "Save every open document", "Actions", "save", "⌘S", "action.save_all"),
     Command::new("action.new_file", "New File", "Create an empty document", "Actions", "file_text", "⌘N", "action.new_file"),
@@ -130,7 +167,6 @@ pub static COMMANDS: &[Command] = &[
     Command::new("action.trash", "Move to Trash", "Move selected items to trash", "Actions", "trash", "⌘⌫", "action.trash"),
     Command::new("action.refresh", "Refresh", "Reload the current view", "Actions", "refresh", "⌘R", "action.refresh"),
     Command::new("action.share", "Share", "Share through the system sheet", "Actions", "upload", "⌘⇧S", "action.share"),
-    // -- Files ---------------------------------------------------------------
     Command::new("file.open_recent", "Open Recent Project", "ame-ui workspace", "Files", "file_code", "⌘O", "file.open_recent"),
     Command::new("file.reveal", "Reveal in Finder", "Show the selected file on disk", "Files", "file", "⌘⇧R", "file.reveal"),
     Command::new("file.rename", "Rename File", "Rename the selection in place", "Files", "pencil", "⌘⇧N", "file.rename"),
@@ -139,14 +175,12 @@ pub static COMMANDS: &[Command] = &[
     Command::new("file.image", "Open Image", "Preview an image asset", "Files", "image", "⌘I", "file.image"),
     Command::new("file.database", "Inspect Database", "Browse tables and rows", "Files", "database", "⌘⇧D", "file.database"),
     Command::new("file.table", "Open Spreadsheet", "Table view of current data", "Files", "table", "⌘T", "file.table"),
-    // -- Navigate ------------------------------------------------------------
     Command::new("nav.go_home", "Go to Home", "Open the home folder", "Navigate", "home", "⌘⇧H", "nav.home"),
     Command::new("nav.go_desktop", "Go to Desktop", "Open the desktop folder", "Navigate", "monitor", "⌘⇧D", "nav.desktop"),
     Command::new("nav.go_settings", "Go to Settings", "Open application settings", "Navigate", "settings", "⌘,", "nav.settings"),
     Command::new("nav.back", "Go Back", "Return to the previous location", "Navigate", "back", "⌘[", "nav.back"),
     Command::new("nav.forward", "Go Forward", "Return to the next location", "Navigate", "forward", "⌘]", "nav.forward"),
     Command::new("nav.bookmark", "Add Bookmark", "Bookmark this location", "Navigate", "bookmark_add", "⌘B", "nav.bookmark"),
-    // -- Git -----------------------------------------------------------------
     Command::new("git.status", "Git Status", "Show working tree status", "Git", "check_circle", "⌘⇧G", "git.status"),
     Command::new("git.commit", "Commit Changes", "Git: stage and commit with message", "Git", "check", "⌘↵", "git.commit"),
     Command::new("git.push", "Push to Remote", "Upload committed changes", "Git", "upload", "⌘⇧P", "git.push"),
@@ -154,13 +188,11 @@ pub static COMMANDS: &[Command] = &[
     Command::new("git.branch", "Switch Branch", "Check out another branch", "Git", "layers", "⌘⇧B", "git.branch"),
     Command::new("git.diff", "View Diff", "Inspect unstaged changes", "Git", "code", "⌘⇧D", "git.diff"),
     Command::new("git.log", "Show Log", "Browse recent commits", "Git", "list", "⌘⇧L", "git.log"),
-    // -- Settings ------------------------------------------------------------
     Command::new("settings.open", "Open Settings", "Preferences and workspace settings", "Settings", "settings", "⌘,", "settings.open"),
     Command::new("settings.appearance", "Change Appearance", "Switch light and dark theme", "Settings", "sliders", "⌥⇧A", "settings.appearance"),
     Command::new("settings.shortcuts", "Edit Shortcuts", "Customize keyboard shortcuts", "Settings", "terminal", "⌘⇧K", "settings.shortcuts"),
     Command::new("settings.notifications", "Notification Settings", "Manage alerts and banners", "Settings", "bell", "⌘⇧N", "settings.notifications"),
     Command::new("settings.account", "Account", "Sign-in and sync settings", "Settings", "mail", "⌘⇧U", "settings.account"),
-    // -- Media ---------------------------------------------------------------
     Command::new("media.play", "Play Media", "Resume playback", "Media", "volume", "⌥Space", "media.play"),
     Command::new("media.music", "Open Music", "Browse your music library", "Media", "music", "⌘⇧M", "media.music"),
     Command::new("media.video", "Open Video", "Browse your video library", "Media", "video", "⌘⇧V", "media.video"),
@@ -222,8 +254,7 @@ fn field_score(query: &str, field: &str) -> Option<i32> {
     Some((230 - (first as i32).min(60) - (span / 3).min(80)).max(40))
 }
 
-/// Acronym tier: query letters land on word starts ("gcm" -> git.commit),
-/// outranking plain subsequences but never a real prefix.
+/// Acronym tier: word-start initials outrank subsequences, never prefixes.
 fn initials_score(query: &str, hay: &str, starts: &[usize]) -> Option<i32> {
     let wanted: Vec<char> = query.chars().collect();
     let mut cursor = 0usize;
@@ -248,7 +279,6 @@ fn initials_score(query: &str, hay: &str, starts: &[usize]) -> Option<i32> {
     Some(700 - (first as i32).min(20) - (span / 10).min(60))
 }
 
-/// Byte offsets that begin a word (used for the acronym tier above).
 fn word_starts(hay: &str) -> Vec<usize> {
     let mut starts = Vec::new();
     let mut previous: Option<char> = None;
@@ -261,8 +291,7 @@ fn word_starts(hay: &str) -> Vec<usize> {
     starts
 }
 
-/// Weighted best-field score. Title outranks subtitle; the stable id is a
-/// useful acronym field ("gcm" -> `git.commit`) at a slightly lower weight.
+/// Weighted best-field score: title > id > subtitle > action > category.
 fn command_score(query: &str, command: &Command) -> i32 {
     let weighted = |field: &str, numerator: i32| {
         field_score(query, field).map(|score| score * numerator / 10).unwrap_or(0)
@@ -274,9 +303,7 @@ fn command_score(query: &str, command: &Command) -> i32 {
         .max(weighted(command.category, 5))
 }
 
-/// Root Search: one field, no hidden filters; a missing query letter excludes a
-/// candidate. Returns `(index, score)` best first; empty query keeps stable id order
-/// and ties use a deterministic shorter-id-then-lexicographic key.
+/// Root Search: a missing query letter excludes; empty keeps stable id order.
 pub fn search(query: &str, commands: &[Command]) -> Vec<(usize, i32)> {
     let query = query.trim().to_ascii_lowercase();
     let query = query.as_str();
@@ -304,21 +331,17 @@ pub fn search(query: &str, commands: &[Command]) -> Vec<(usize, i32)> {
     ranked
 }
 
-/// Which top-level result group a hit belongs to. `Files` is the new Root
-/// Search group: real files compete with the fictional command catalog in the
-/// same ranked list instead of living in a separate search box.
+/// Result group: real files compete with commands in one ranked list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Section {
     /// Inline calculation answer; always the very first row for a math query.
     Calc,
-    /// Recently opened files, shown above everything else for a non-empty
-    /// query. Declared first so its header always leads the result list.
+    /// Recently opened files, first so their header leads a non-empty query.
     Recent,
     Commands,
     Files,
 }
 
-/// One ranked result: `command` indexes the catalog, `file` the files slice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScoredHit {
     pub section: Section,
@@ -344,8 +367,7 @@ impl ScoredHit {
 }
 
 fn command_order(left: usize, right: usize, commands: &[Command]) -> std::cmp::Ordering {
-    commands[left].id.len().cmp(&commands[right].id.len())
-        .then_with(|| commands[left].id.cmp(commands[right].id))
+    commands[left].id.len().cmp(&commands[right].id.len()).then_with(|| commands[left].id.cmp(commands[right].id))
 }
 
 /// Pinned ramp: 1 use -> 0, 2 -> 60, 3 -> 120, 4 -> 180, 5+ -> 240. Pure and saturating.
@@ -353,9 +375,7 @@ pub fn recent_bonus(uses: u32) -> i32 {
     (uses.saturating_sub(1).min(4) as i32) * 60
 }
 
-/// Raycast Root Search: files and commands share one ranked field; `recent`
-/// adds [`recent_bonus`] to a known file's score. Empty slices keep the old
-/// `search_with_files` behaviour.
+/// Files + commands share one field; `recent` adds [`recent_bonus`].
 pub fn search_with_context(
     query: &str,
     commands: &[Command],
@@ -400,25 +420,18 @@ pub fn search_with_context(
         }));
     }
     hits.sort_by(|left, right| {
-        right
-            .score
-            .cmp(&left.score)
-            .then_with(|| left.section.cmp(&right.section))
+        right.score.cmp(&left.score).then_with(|| left.section.cmp(&right.section))
             .then_with(|| match (left.section, right.section) {
-                (Section::Commands, Section::Commands) => {
-                    command_order(left.command.unwrap(), right.command.unwrap(), commands)
-                }
-                (Section::Files, Section::Files) => {
-                    files[left.file.unwrap()].path.cmp(&files[right.file.unwrap()].path)
-                }
-                // Commands precede files on an exact score tie.
-                _ => left.section.cmp(&right.section),
+                (Section::Commands, Section::Commands) =>
+                    command_order(left.command.unwrap(), right.command.unwrap(), commands),
+                (Section::Files, Section::Files) =>
+                    files[left.file.unwrap()].path.cmp(&files[right.file.unwrap()].path),
+                _ => left.section.cmp(&right.section), // commands before files on a tie
             })
     });
     hits
 }
 
-/// Legacy pure entry point: same ranking with no recency, for old pins.
 #[allow(dead_code)] // pin-only API in the example binary; used by req_palette
 pub fn search_with_files(query: &str, commands: &[Command], files: &[FileHit]) -> Vec<ScoredHit> {
     search_with_context(query, commands, files, &[])
@@ -429,14 +442,12 @@ pub fn clamp_selection(current: usize, len: usize) -> usize {
     if len == 0 { 0 } else { current.min(len - 1) }
 }
 
-/// Wrap-at-edges selection movement, like Spotlight / Raycast.
 pub fn move_selection(current: usize, len: usize, delta: isize) -> usize {
     if len == 0 { return 0; }
     let width = len as isize;
     (clamp_selection(current, len) as isize + delta).rem_euclid(width) as usize
 }
 
-/// Everything the pure view builder needs, owned and cloneable.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PaletteState {
     pub query: String,
@@ -449,14 +460,12 @@ pub struct PaletteState {
     pub files: Vec<FileHit>,
     /// Directory the index was built from (drilled-into folders update it).
     pub root: Option<PathBuf>,
-    /// In-memory recently used tail, newest first; never persisted.
+    /// Recently used tail, newest first; loaded from and saved to disk by the host.
     pub recent: Vec<RecentEntry>,
     pub last_action: Option<String>,
-    /// Path of the selected file row, or the path touched by the last action.
-    /// This is the `last_path` exposed through `App::state_json("palette")`.
+    /// Selected/touched path, exposed as `last_path` in `state_json`.
     pub last_path: Option<String>,
-    /// Kind of the last *executed* action: clipboard/clipboard-error/open/
-    /// navigate/dry-run.
+    /// Kind of the last executed action: clipboard/open/navigate/dry-run.
     pub last_kind: Option<String>,
     /// Transient footer toast: cleared on the next query edit or navigation.
     pub toast: Option<String>,
@@ -501,14 +510,12 @@ impl PaletteState {
         self.sync_selection_path();
     }
 
-    /// Command-only ranking for the pure pins, unchanged.
-    #[allow(dead_code)] // pin-only API in the example binary; used by req_palette
+        #[allow(dead_code)] // pin-only API in the example binary; used by req_palette
     pub fn results(&self) -> Vec<(usize, i32)> {
         search(&self.query, COMMANDS)
     }
 
-    /// Commands and files in one ranking; up to 3 matching recent files lead.
-    /// Prepend the single calc answer above every other section, including Recent.
+    /// Commands + files ranked; calc leads, then up to 3 matching recents.
     fn with_calc(&self, mut hits: Vec<ScoredHit>) -> Vec<ScoredHit> {
         if self.calc.is_some() {
             hits.insert(0, ScoredHit {
@@ -605,8 +612,7 @@ impl PaletteState {
             .map(|(index, _)| &COMMANDS[*index])
     }
 
-    /// `last_path` mirrors whatever row Enter would act on right now: an honest
-    /// read of the current selection, not a fabricated action.
+    /// `last_path` mirrors the row Enter would act on now, honestly.
     fn sync_selection_path(&mut self) {
         self.last_path = self.selected_hit().and_then(|hit| hit.file)
             .and_then(|index| self.files.get(index))
@@ -636,8 +642,7 @@ impl PaletteState {
     }
 
     pub fn push_text(&mut self, text: &str) {
-        // X11 can deliver named keys as TextInput control chars; appending
-        // them raw corrupts the query (e.g. "git\u{1b}git commit").
+        // X11 named keys can arrive as TextInput control chars; filter them.
         let clean: String = text.chars().filter(|ch| !ch.is_control()).collect();
         if clean.is_empty() {
             return;
@@ -658,8 +663,7 @@ impl PaletteState {
         self.after_query_change();
     }
 
-    /// Replace the whole query (focused TextField's `palette.search.changed`):
-    /// mid-string typing, paste and IME commits all re-rank correctly.
+    /// Replace the whole query from the focused TextField (typing/paste/IME).
     pub fn set_query(&mut self, query: String) {
         let clean: String = query.chars().filter(|ch| !ch.is_control()).collect();
         if self.query != clean {
@@ -689,9 +693,7 @@ impl PaletteState {
         self.sync_selection_path();
     }
 
-    /// Legacy dry run kept for the pure pins: records the action id and a
-    /// footer toast, no OS side effects. The live app uses the host-side
-    /// `PaletteApp::run_live` instead and calls `record_action` afterwards.
+    /// Legacy dry run for pure pins; the live app uses `PaletteApp::run_live`.
     #[allow(dead_code)] // pin-only API in the example binary; used by req_palette
     pub fn run_selected(&mut self) {
         if let Some(command) = self.selected_command() {
@@ -709,8 +711,7 @@ impl PaletteState {
         self.compact = !self.compact;
     }
 
-    /// Result-count caption text used by the search bar (commands + files).
-    pub fn result_count_label(&self) -> String {
+        pub fn result_count_label(&self) -> String {
         let count = self.hits().len();
         format!("{count} result{}", if count == 1 { "" } else { "s" })
     }

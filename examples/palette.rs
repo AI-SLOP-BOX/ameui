@@ -59,18 +59,19 @@ fn debug_open(path: &std::path::Path, spawned: bool) {
 /// dispatch. A Python/xdotool driver has no in-process route to `state_json`,
 /// so stderr is the honest transport: the values come from the *same* state
 /// handle that powers `state_json`, not from a separate test-only counter.
-fn debug_state(state: &model::PaletteState) {
+fn debug_state(state: &model::PaletteState, persisted: bool) {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     if !*ENABLED.get_or_init(|| std::env::var_os("AME_DEBUG_KEYS").is_some()) {
         return;
     }
     eprintln!(
-        "AME_PALETTE_STATE: last_action={} last_kind={} last_path={} top_hit={} recent_count={} calc_value={}",
+        "AME_PALETTE_STATE: last_action={} last_kind={} last_path={} top_hit={} recent_count={} persisted={} calc_value={}",
         state.last_action.as_deref().unwrap_or("-"),
         state.last_kind.as_deref().unwrap_or("-"),
         state.last_path.as_deref().unwrap_or("-"),
         state.top_hit().as_deref().unwrap_or("-"),
         state.recent.len(),
+        if persisted { 1 } else { 0 },
         state.calc.as_ref().map(|calc| calc.value.as_str()).unwrap_or("-"),
     );
 }
@@ -84,6 +85,16 @@ pub struct PaletteApp {
     /// another process sees "clipboard has no text". Holding it here makes the
     /// real Copy Path action survive for the E2E cross-process readback.
     clipboard: Option<ame_ui::Clipboard>,
+    /// Resolved once from `AME_PALETTE_STATE_DIR` / XDG / HOME; every real open
+    /// writes `recents.json` here so a restart remembers the user's work.
+    state_dir: PathBuf,
+    /// Honest mirror of the last load/save: 1 means recents exist on disk.
+    recents_persisted: bool,
+    /// True once a real Focused(true) has arrived. A launcher must not hide on
+    /// a blur that precedes ever being focused (winit delivers Focused(false)
+    /// during initial window mapping on X11) — that turned the whole E2E frame
+    /// sequence into the closed view. Glamorous auto-hide only after focus.
+    ever_focused: bool,
 }
 
 fn create_app(context: &StateContext) -> PaletteApp {
@@ -98,11 +109,21 @@ fn create_app(context: &StateContext) -> PaletteApp {
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
     let files = model::index_dir(&root);
-    let state = model::PaletteState::new().with_files(files, Some(root));
+    // Recents survive restarts. A missing/corrupt file simply yields an empty
+    // list — never a panic — and the first real open recreates it atomically.
+    let state_dir = model::state_dir();
+    let recent = model::load_recents(&state_dir);
+    let recents_persisted = !recent.is_empty();
+    let state = model::PaletteState::new();
+    let mut state = state.with_files(files, Some(root));
+    state.recent = recent;
     PaletteApp {
         ctl: context.state(state),
         theme,
         clipboard: ame_ui::Clipboard::new().ok(),
+        state_dir,
+        recents_persisted,
+        ever_focused: false,
     }
 }
 
@@ -128,6 +149,22 @@ impl PaletteApp {
             Err(error) => {
                 eprintln!("ame palette: could not open {}: {error}", path.display());
                 false
+            }
+        }
+    }
+
+    /// Write the current recent tail atomically. I/O failure is logged, never
+    /// fatal: the in-memory list still works for this session.
+    fn persist_recents(&mut self) {
+        let recent = self.ctl.get().recent.clone();
+        match model::save_recents(&self.state_dir, &recent) {
+            Ok(()) => {
+                self.recents_persisted = true;
+                debug_key(&format!("persisted {} recents", recent.len()));
+            }
+            Err(error) => {
+                self.recents_persisted = false;
+                eprintln!("ame palette: could not persist recents: {error}");
             }
         }
     }
@@ -219,6 +256,9 @@ impl PaletteApp {
                             toast.clone(),
                         );
                     });
+                    // note_use just changed the tail: write it back now so the
+                    // next launch (or a crash) still knows this file.
+                    self.persist_recents();
                 }
             }
             // Inline answer: Enter copies the value through the SAME real
@@ -272,6 +312,8 @@ impl PaletteApp {
                 },
             );
         });
+        // A successful forget must survive a restart too.
+        self.persist_recents();
     }
 }
 
@@ -316,6 +358,7 @@ impl App for PaletteApp {
             "toast": state.toast,
             "top_hit": state.top_hit(),
             "recent_count": state.recent.len(),
+            "persisted": self.recents_persisted,
             "calc_value": state.calc.as_ref().map(|calc| calc.value.as_str()),
         }))
     }
@@ -419,6 +462,29 @@ impl App for PaletteApp {
                     self.mutate(|state| state.set_query(text.clone()));
                 }
             }
+            // A real focus gain arms the launcher-like auto-hide. X11 delivers
+            // Focused(false) during initial window mapping BEFORE any focus
+            // gain; hiding then made every first frame the closed view.
+            AmeEvent::Focused(true) => {
+                self.ever_focused = true;
+            }
+            // Spotlight/Raycast: after the window has actually been focused,
+            // losing focus hides the palette; the global hotkey (or ⌘K) summons
+            // it back. Only `hidden` changes — the App API has no native hide.
+            AmeEvent::Focused(false) if self.ever_focused => {
+                if !self.ctl.get().hidden {
+                    self.mutate(|state| {
+                        state.hidden = true;
+                        state.record_action(
+                            "palette.blur_hide",
+                            None,
+                            "blur",
+                            "Palette hidden · focus lost".to_owned(),
+                        );
+                    });
+                    debug_key("focus-lost → hidden");
+                }
+            }
             AmeEvent::ActionInvoked { action_id, .. } => {
                 match action_id.as_str() {
                     "palette.submit" | "palette.run" => self.run_live(),
@@ -441,7 +507,7 @@ impl App for PaletteApp {
             _ => {}
         }
         // Same state that `state_json` serializes, mirrored after dispatch.
-        debug_state(&self.ctl.get());
+        debug_state(&self.ctl.get(), self.recents_persisted);
     }
 
     fn on_global_hotkey(&mut self, chord_id: u32) {
@@ -450,9 +516,18 @@ impl App for PaletteApp {
         };
         if chord_id == LINUX_HOTKEY_CHORD_ID || chord_id == DEFAULT_HOTKEY_CHORD_ID {
             // Ctrl+Space (Linux) / Option+Space (macOS) summons the palette
-            // from any application — the Spotlight/Raycast interaction core.
+            // from any application. Focus loss already hid it in the common
+            // case, so a summon clears the stale query for a fresh search.
+            // Pressing again while visible toggles it closed (E2E's ⌘K path
+            // stays a separate in-app toggle). The window layer shows+focuses
+            // the native window right after this callback; re-centering the
+            // already-created window is NOT exposed by the App API.
             self.mutate(|state| {
-                state.hidden = !state.hidden;
+                let was_hidden = state.hidden;
+                state.hidden = !was_hidden;
+                if was_hidden {
+                    state.clear_query();
+                }
                 state.record_action(
                     "palette.global_hotkey",
                     None,
@@ -460,7 +535,7 @@ impl App for PaletteApp {
                     if state.hidden {
                         "Palette hidden · hotkey to summon".to_owned()
                     } else {
-                        "Palette summoned".to_owned()
+                        "Palette summoned · search cleared".to_owned()
                     },
                 );
             });
