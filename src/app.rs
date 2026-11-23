@@ -21,7 +21,9 @@ pub use crate::state::{State, StateContext, StateStoreError, ViewStateStore};
 #[path = "app/window_manager.rs"]
 pub(crate) mod window_manager;
 
-pub use window_manager::{WindowCommand, WindowManager};
+pub use window_manager::{
+    PRIMARY_WINDOW_KEY, WindowCommand, WindowManager, center_position, center_position_in,
+};
 
 mod canvas;
 mod canvas_events;

@@ -520,6 +520,15 @@ def main() -> int:
             # so only its internal view becomes the "reopen" screen. Summon it
             # back with the same ⌘K toggle a user would press before continuing.
             real_step("re-show after file open", "xdotool key ctrl+k", "03b_reshow.png", 80)
+            # Summoning the palette must re-center the real native window, just
+            # like Raycast/Spotlight. The framework emits a debug-gated trace
+            # when the Center command is applied to the registered window.
+            center_lines = log_lines(runner, REAL_LOG, "AME_WINDOW_COMMAND: Center ")
+            results.check(
+                "summon re-centered the native window",
+                bool(center_lines) and "applied=true" in center_lines[-1],
+                center_lines[-1] if center_lines else "no AME_WINDOW_COMMAND Center trace",
+            )
 
             # After the auto-hide → ⌘K re-show sequence above, the Xvfb window
             # keeps its previous framebuffer for the action-bar strip, so the

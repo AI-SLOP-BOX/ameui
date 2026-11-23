@@ -30,7 +30,10 @@ use std::path::PathBuf;
 use std::sync::OnceLock;
 
 use ame_ui::{
-    app::{run_with, App, State, StateContext, WindowConfig, WindowPlacement},
+    app::{
+        PRIMARY_WINDOW_KEY, run_with, App, State, StateContext, WindowConfig, WindowPlacement,
+        WindowManager,
+    },
     event::AmeEvent,
     theme::Theme,
     view::View,
@@ -68,12 +71,7 @@ fn debug_exec(id: &str, summary: &str) {
     if !*ENABLED.get_or_init(|| std::env::var_os("AME_DEBUG_KEYS").is_some()) {
         return;
     }
-    let one_line = summary
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .collect::<Vec<_>>()
-        .join(" | ");
+    let one_line = summary.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join(" | ");
     eprintln!("AME_PALETTE_EXEC: {id} -> {one_line}");
 }
 
@@ -127,6 +125,9 @@ pub struct PaletteApp {
     /// during initial window mapping on X11) — that turned the whole E2E frame
     /// sequence into the closed view. Glamorous auto-hide only after focus.
     ever_focused: bool,
+    /// Last frame's visibility, so a summon (hidden → visible) can request a
+    /// native recenter. `view()` runs on the event-loop thread.
+    last_hidden: bool,
     /// Directory stack for real Back / Forward. Index 0 is the startup root;
     /// drilling into a folder truncates the forward tail and pushes the new
     /// root. Bounded so a long session cannot grow without limit.
@@ -165,6 +166,7 @@ fn create_app(context: &StateContext) -> PaletteApp {
         state_dir,
         recents_persisted,
         ever_focused: false,
+        last_hidden: false,
         dir_history: vec![root.clone()],
         dir_index: 0,
     }
@@ -226,10 +228,7 @@ impl PaletteApp {
     /// silent no-op dressed up as a success.
     fn go_back(&mut self) -> exec::Outcome {
         if self.dir_index == 0 {
-            return exec::Outcome {
-                ok: false,
-                summary: "Go Back: no earlier location".to_owned(),
-            };
+            return exec::Outcome { ok: false, summary: "Go Back: no earlier location".to_owned() };
         }
         self.dir_index -= 1;
         let root = self.dir_history[self.dir_index].clone();
@@ -240,10 +239,7 @@ impl PaletteApp {
     /// Push into the directory stack. An empty future is an honest failure.
     fn go_forward(&mut self) -> exec::Outcome {
         if self.dir_index + 1 >= self.dir_history.len() {
-            return exec::Outcome {
-                ok: false,
-                summary: "Go Forward: no later location".to_owned(),
-            };
+            return exec::Outcome { ok: false, summary: "Go Forward: no later location".to_owned() };
         }
         self.dir_index += 1;
         let root = self.dir_history[self.dir_index].clone();
@@ -747,12 +743,7 @@ impl App for PaletteApp {
             _ => {}
         }
         // Same state that `state_json` serializes, mirrored after dispatch.
-        debug_state(
-            &self.ctl.get(),
-            self.recents_persisted,
-            self.dir_index,
-            self.dir_history.len(),
-        );
+        debug_state(&self.ctl.get(), self.recents_persisted, self.dir_index, self.dir_history.len());
     }
 
     fn on_global_hotkey(&mut self, chord_id: u32) {
@@ -790,6 +781,13 @@ impl App for PaletteApp {
 
     fn view(&mut self) -> View {
         let state = self.ctl.get();
+        // Raycast/Spotlight style: every summon re-centers the native window,
+        // even after the user has moved it. This runs on the event-loop thread,
+        // so Ame's registered primary window can be moved with one command.
+        if self.last_hidden && !state.hidden {
+            WindowManager::global().center(PRIMARY_WINDOW_KEY);
+        }
+        self.last_hidden = state.hidden;
         ui::view(&state, &self.theme, &state.files)
     }
 }

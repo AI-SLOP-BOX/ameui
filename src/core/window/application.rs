@@ -433,6 +433,12 @@ impl<A: App> AmeApplication<A> {
                 .create_window(window_attributes(&config).with_visible(false))
                 .map_err(|error| format!("failed to create Ame UI window: {error}"))?,
         );
+        // Make the primary window reachable by the managed window-command API
+        // so launcher-style apps can recenter it after the user moves it.
+        crate::app::WindowManager::register_native_window(
+            crate::app::window_manager::PRIMARY_WINDOW_KEY,
+            Arc::clone(&window),
+        );
         // REQ-529 / CSD: validate the declared spec once at startup and, only
         // for an app that explicitly opted in, install the native transparent
         // window + rounded backing layer. Other apps keep their native chrome.

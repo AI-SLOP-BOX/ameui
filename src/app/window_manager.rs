@@ -1,4 +1,117 @@
-use std::sync::{Arc, RwLock};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock, RwLock},
+};
+use winit::{dpi::PhysicalPosition, window::Window};
+
+/// Key Ame registers for the single native window of an ordinary `run` /
+/// `run_with` application. Multi-window hosts can register their own keys with
+/// [`WindowManager::register_native_window`].
+pub const PRIMARY_WINDOW_KEY: &str = "main";
+
+type NativeWindowRegistry = HashMap<String, Arc<Window>>;
+
+fn native_windows() -> &'static Mutex<NativeWindowRegistry> {
+    static REGISTRY: OnceLock<Mutex<NativeWindowRegistry>> = OnceLock::new();
+    REGISTRY.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+static GLOBAL: OnceLock<WindowManager> = OnceLock::new();
+
+/// Computes the physical position that centers a `window_w x window_h` window
+/// inside a monitor of `monitor_w x monitor_h`, with the monitor origin at
+/// `(0, 0)`. All values are physical pixels.
+///
+/// The result is clamped so the top-left never becomes negative; when the
+/// window is larger than the monitor it collapses to `(0, 0)`. This is the
+/// pure half of [`center_position_in`], kept public so hosts and tests can
+/// verify the math without touching a GUI.
+pub fn center_position(
+    window_w: u32,
+    window_h: u32,
+    monitor_w: u32,
+    monitor_h: u32,
+) -> (i32, i32) {
+    center_position_in(0, 0, monitor_w, monitor_h, window_w, window_h)
+}
+
+/// Full multi-monitor variant of [`center_position`]. The work area may start
+/// at a negative origin (a monitor to the left of the primary one); centering
+/// is relative to that origin, and the window is kept inside the work area
+/// whenever it fits.
+pub fn center_position_in(
+    origin_x: i32,
+    origin_y: i32,
+    monitor_w: u32,
+    monitor_h: u32,
+    window_w: u32,
+    window_h: u32,
+) -> (i32, i32) {
+    fn axis(origin: i32, area: u32, window: u32) -> i32 {
+        let origin = i64::from(origin);
+        let centered = origin + (i64::from(area) - i64::from(window)) / 2;
+        // Never move before the work-area origin; when the window fits, also
+        // never extend past the far edge.
+        centered.max(origin) as i32
+    }
+    (
+        axis(origin_x, monitor_w, window_w),
+        axis(origin_y, monitor_h, window_h),
+    )
+}
+
+/// Applies a window-position command to a concrete winit window. This is the
+/// event-loop side of the managed window-command API: `set_outer_position`
+/// takes physical pixels, exactly what the commands carry.
+///
+/// Returns `false` when a `Center` command cannot query the current monitor.
+/// Other command kinds are handled by the host's window runtime and are not
+/// window-position changes, so they return `false` here.
+pub fn apply_to_window(command: &WindowCommand, window: &Window) -> bool {
+    match command {
+        WindowCommand::MoveToPhysical { x, y, .. } => {
+            window.set_outer_position(PhysicalPosition::new(*x, *y));
+            true
+        }
+        WindowCommand::Center { .. } => {
+            let Some(monitor) = window.current_monitor().or_else(|| window.primary_monitor()) else {
+                return false;
+            };
+            let origin = monitor.position();
+            let area = monitor.size();
+            let outer = window.outer_size();
+            let (x, y) = center_position_in(
+                origin.x, origin.y, area.width, area.height, outer.width, outer.height,
+            );
+            window.set_outer_position(PhysicalPosition::new(x, y));
+            true
+        }
+        _ => false,
+    }
+}
+
+/// Applies a command to the window registered under its key. Exposed so a
+/// host's own multi-window event loop can route commands through the same
+/// implementation Ame uses for its primary window.
+pub fn apply_registered_command(command: WindowCommand) -> bool {
+    let (key, label) = match &command {
+        WindowCommand::MoveToPhysical { key, x, y } => {
+            (key.clone(), format!("MoveToPhysical {key} -> ({x}, {y})"))
+        }
+        WindowCommand::Center { key } => (key.clone(), format!("Center {key}")),
+        _ => return false,
+    };
+    let window = native_windows()
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .get(&key)
+        .cloned();
+    let applied = window.is_some_and(|window| apply_to_window(&command, &window));
+    if std::env::var_os("AME_DEBUG_KEYS").is_some() {
+        eprintln!("AME_WINDOW_COMMAND: {label} applied={applied}");
+    }
+    applied
+}
 
 /// Thread-safe requests for communicating with windows in a managed window
 /// group. Requests are handled on Ame's native event loop.
@@ -19,6 +132,13 @@ pub enum WindowCommand {
     Open(String),
     OpenModalChild { parent: String, key: String },
     OpenAtPhysical { key: String, x: i32, y: i32 },
+    /// Move an already-open window to an explicit physical desktop position.
+    /// Unlike `OpenAtPhysical`, this never opens or focuses a window.
+    MoveToPhysical { key: String, x: i32, y: i32 },
+    /// Recenter an already-open window on the monitor it is currently on.
+    /// The event-loop side queries the real outer size and monitor work area,
+    /// so client-side decoration insets and scale factors are handled there.
+    Center { key: String },
     Close(String),
     SendMessage { key: String, message: String },
 }
@@ -32,6 +152,46 @@ impl WindowManager {
             send: Arc::new(send),
             registry: Arc::default(),
         }
+    }
+
+    /// Process-wide manager for apps that do not install their own managed
+    /// window group (for example launcher-style `run_with` apps). Queued
+    /// position commands are applied to windows registered with
+    /// [`Self::register_native_window`].
+    pub fn global() -> &'static Self {
+        GLOBAL.get_or_init(|| Self::new(apply_registered_command))
+    }
+
+    /// Register a native window under a stable application-defined key.
+    /// Ame calls this for its primary window with [`PRIMARY_WINDOW_KEY`] right
+    /// after creating it; multi-window hosts register their own windows here.
+    pub fn register_native_window(key: impl Into<String>, window: Arc<Window>) {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return;
+        }
+        native_windows()
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .insert(key, window);
+    }
+
+    /// Forget a registered native window (for example after closing it).
+    pub fn unregister_native_window(key: &str) {
+        native_windows()
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .remove(key);
+    }
+
+    /// Look up a registered native window. Kept public so hosts can route
+    /// commands through [`apply_to_window`] themselves when needed.
+    pub fn native_window(key: &str) -> Option<Arc<Window>> {
+        native_windows()
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .get(key)
+            .cloned()
     }
 
     /// Open a window with this stable application-defined key. If it is
@@ -68,6 +228,28 @@ impl WindowManager {
             return false;
         }
         (self.send)(WindowCommand::OpenAtPhysical { key, x, y })
+    }
+
+    /// Move an already-open window to an explicit position in physical pixels.
+    /// Returns false when the key is empty or the request cannot be queued.
+    pub fn move_to_physical(&self, key: impl Into<String>, x: i32, y: i32) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        (self.send)(WindowCommand::MoveToPhysical { key, x, y })
+    }
+
+    /// Recenter an already-open window on the monitor it is currently on. The
+    /// event-loop side reads the live outer size and monitor work area, so
+    /// this works after the user has moved the window. Returns false when the
+    /// key is empty or the request cannot be applied.
+    pub fn center(&self, key: impl Into<String>) -> bool {
+        let key = key.into();
+        if key.trim().is_empty() {
+            return false;
+        }
+        (self.send)(WindowCommand::Center { key })
     }
 
     /// Request a window close. The target app's `on_close_requested` policy is
@@ -156,7 +338,9 @@ impl WindowManager {
 
 #[cfg(test)]
 mod window_manager_tests {
-    use super::{WindowCommand, WindowManager};
+    use super::{
+        PRIMARY_WINDOW_KEY, WindowCommand, WindowManager, center_position, center_position_in,
+    };
     use std::sync::{Arc, Mutex};
 
     #[test]
@@ -192,6 +376,54 @@ mod window_manager_tests {
         assert!(
             matches!(&commands[4], WindowCommand::SendMessage { key, message }
             if key == "inspector" && message == "dock.layout.updated")
+        );
+    }
+
+    #[test]
+    fn manager_emits_explicit_move_and_center_commands() {
+        let commands = Arc::new(Mutex::new(Vec::new()));
+        let target = Arc::clone(&commands);
+        let manager = WindowManager::new(move |command| {
+            target.lock().unwrap().push(command);
+            true
+        });
+
+        assert!(!manager.move_to_physical(" ", 1, 2));
+        assert!(!manager.center(""));
+        assert!(manager.move_to_physical("floating", 120, 80));
+        assert!(manager.center(PRIMARY_WINDOW_KEY));
+        let commands = commands.lock().unwrap();
+        assert_eq!(commands.len(), 2);
+        assert!(
+            matches!(&commands[0], WindowCommand::MoveToPhysical { key, x: 120, y: 80 }
+            if key == "floating")
+        );
+        assert!(matches!(&commands[1], WindowCommand::Center { key } if key == PRIMARY_WINDOW_KEY));
+    }
+
+    #[test]
+    fn center_position_centers_and_clamps_without_a_gui() {
+        assert_eq!(center_position(400, 300, 1000, 800), (300, 250));
+        // Odd spare space floors rather than overflowing the far edge.
+        assert_eq!(center_position(401, 301, 1000, 801), (299, 250));
+        // Oversized windows collapse to the origin instead of going negative.
+        assert_eq!(center_position(1200, 900, 800, 600), (0, 0));
+        assert_eq!(center_position(0, 0, 0, 0), (0, 0));
+        assert_eq!(center_position(0, 0, 100, 100), (50, 50));
+    }
+
+    #[test]
+    fn center_position_in_honors_multi_monitor_origins() {
+        assert_eq!(center_position_in(100, 50, 900, 700, 300, 200), (400, 300));
+        // A monitor to the left of the primary one has a negative origin.
+        assert_eq!(
+            center_position_in(-1920, 0, 1920, 1080, 960, 540),
+            (-1440, 270)
+        );
+        // Clamping still applies relative to that monitor's origin.
+        assert_eq!(
+            center_position_in(-1920, -200, 1920, 1080, 2400, 1200),
+            (-1920, -200)
         );
     }
 
