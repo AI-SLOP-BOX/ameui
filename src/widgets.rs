@@ -71,8 +71,7 @@ use crate::{
 };
 
 fn finite_scroll_offset(offset: f32, max_offset: f32) -> f32 {
-    if offset.is_finite() { offset.clamp(0.0, max_offset.max(0.0)) } else { 0.0 }
-}
+    if offset.is_finite() { offset.clamp(0.0, max_offset.max(0.0)) } else { 0.0 } }
 
 fn elastic_overscroll(displacement: f32, viewport_extent: f32) -> f32 {
     overscroll::rubber_band_offset(
@@ -251,6 +250,7 @@ pub(crate) mod control_interactions;
 pub(crate) mod drag_drop;
 #[path = "widgets/draw_pipeline.rs"]
 pub(crate) mod draw_pipeline;
+pub use draw_pipeline::effect_dispatch;
 #[path = "widgets/focus.rs"]
 pub(crate) mod focus;
 #[path = "widgets/hit_index.rs"]

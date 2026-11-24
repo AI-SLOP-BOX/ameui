@@ -499,6 +499,7 @@ pub use platform::{
     NativeMessageDialog,
 };
 pub use theme::Theme;
+pub use widgets::effect_dispatch;
 pub use view::{
     AnimationSpec, AppHeroLauncher, Breadcrumb, BreadcrumbItem, Easing, HeroAction, HeroLink,
     MenuBar, MenuBarItem, MenuBarMenu, OpacityView, TableColumn, TextContrast, TextOverflow,

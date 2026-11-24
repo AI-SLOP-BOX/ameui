@@ -1,0 +1,491 @@
+//! REQ-364 / REQ-432 / REQ-552 / REQ-562 — live-pipeline dispatch for the
+//! headless paint adapters.
+//!
+//! The four adapters (`glass_paint`, `gpu_effect_paint`, `shape_effects_paint`,
+//! `path_morph_paint`) already turn pure declarations into Vello scene ops, but
+//! until this module they were only reachable from their own tests and the
+//! offscreen measurement pins. This module is declared from `draw_pipeline`
+//! and gives them a single renderer-facing entry point that runs on a real,
+//! already-laid-out `ViewTree`.
+//!
+//! Design notes:
+//! - [`ViewPaintEffect`] is the payload a host attaches to a node identity.
+//!   It deliberately reuses the adapters' own spec types rather than inventing
+//!   a parallel declaration model.
+//! - [`ViewPaintEffect::adapter`] is a *pure* "which adapter would run" helper.
+//!   It is the pin surface for headless tests: no GPU, no scene, no GUI needed.
+//! - [`paint_effect`] is the single dispatch function that actually calls the
+//!   adapters. The bounds-gated adapters (glass, GPU effect) and malformed
+//!   paths fail closed to a no-op; path-morph / shape-effects paint from their
+//!   own scene-space specs, so the caller skips zero-size targets.
+//!
+//! Residual (reported to the parent): a declarative `ViewKind` (e.g.
+//! `ViewKind::PaintEffect { spec }`) and its `.ame` lowering still live in
+//! files owned by the parent. Until that variant exists, a host opts in by
+//! passing `NodeEffect`s to `WidgetRenderer::draw_with_effects` /
+//! `WidgetRenderer::paint_effect_overlays`.
+
+use vello::{Scene, kurbo::Rect};
+
+use crate::asset::AssetStore;
+use crate::layout::LayoutTree;
+use crate::path_morph::{PathMorph, TrimWindow};
+use crate::state::{StateContext, ViewStateStore};
+use crate::theme::Theme;
+use crate::widgets::{
+    ViewNode, ViewTree, WidgetRenderer,
+    glass_paint::{self, GlassPaint},
+    gpu_effect_paint::{self, GpuEffectKind},
+    path_morph_paint::{self, MorphPaintStyle},
+    shape_effects_paint::{self, ShapeEffects},
+};
+
+/// Which adapter a [`ViewPaintEffect`] dispatches to. This is a pure decision
+/// result; the point is to pin the routing without running a renderer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EffectAdapter {
+    /// `glass_paint::paint_glass` (liquid-glass refraction over a backdrop).
+    Glass,
+    /// `gpu_effect_paint::paint_gpu_effect` (shader / SDF / SDF liquid glass).
+    GpuEffect,
+    /// `shape_effects_paint::paint_shape_effects` (squircle / shadow / morph).
+    ShapeEffects,
+    /// `path_morph_paint::paint_path_morph` (trimmed morphed polyline).
+    PathMorph,
+}
+
+/// Self-contained path-morph paint request, kept separate from [`ShapeEffects`]
+/// so a bare morph stroke can be attached to a node without drawing a base fill.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PathMorphPaint {
+    /// SVG path at `progress = 0`.
+    pub from: String,
+    /// SVG path at `progress = 1`.
+    pub to: String,
+    /// Morph interpolation factor in `0..=1`.
+    pub progress: f32,
+    /// Optional arc-length trim window; `None` draws the whole morphed path.
+    pub trim: Option<TrimWindow>,
+    /// Scene-space placement and stroke style.
+    pub style: MorphPaintStyle,
+}
+
+impl PathMorphPaint {
+    /// Build a whole-path morph with the default stroke style.
+    pub fn new(from: impl Into<String>, to: impl Into<String>, progress: f32) -> Self {
+        Self {
+            from: from.into(),
+            to: to.into(),
+            progress,
+            trim: None,
+            style: MorphPaintStyle::default(),
+        }
+    }
+
+    /// Attach a trim window (`Some(TrimWindow::full())` is equivalent to `None`).
+    pub fn with_trim(mut self, trim: TrimWindow) -> Self {
+        self.trim = Some(trim);
+        self
+    }
+
+    /// Use a custom stroke style.
+    pub fn with_style(mut self, style: MorphPaintStyle) -> Self {
+        self.style = style;
+        self
+    }
+}
+
+/// Renderer-facing effect payload attached to a node identity by the host.
+#[derive(Debug, Clone)]
+pub enum ViewPaintEffect {
+    /// Refracted liquid glass over a recorded RGBA8 backdrop.
+    LiquidGlass(GlassPaint),
+    /// A lowered shader / SDF / SDF-liquid-glass declaration.
+    GpuEffect(GpuEffectKind),
+    /// The composed shape-effects spec (squircle, shadow, mask, morph).
+    ShapeEffects(ShapeEffects),
+    /// A standalone trimmed path-morph stroke.
+    PathMorph(PathMorphPaint),
+}
+
+impl ViewPaintEffect {
+    /// Pure "which adapter would run" decision. Pinnable without any renderer.
+    pub fn adapter(&self) -> EffectAdapter {
+        match self {
+            Self::LiquidGlass(_) => EffectAdapter::Glass,
+            Self::GpuEffect(_) => EffectAdapter::GpuEffect,
+            Self::ShapeEffects(_) => EffectAdapter::ShapeEffects,
+            Self::PathMorph(_) => EffectAdapter::PathMorph,
+        }
+    }
+
+    /// Short stable label for diagnostics and headless pins.
+    pub fn kind_name(&self) -> &'static str {
+        match self.adapter() {
+            EffectAdapter::Glass => "liquid_glass",
+            EffectAdapter::GpuEffect => "gpu_effect",
+            EffectAdapter::ShapeEffects => "shape_effects",
+            EffectAdapter::PathMorph => "path_morph",
+        }
+    }
+}
+
+/// A single effect request: the node identity that carries it and the effect.
+#[derive(Debug, Clone)]
+pub struct NodeEffect {
+    /// Structural identity of the node the effect is attached to.
+    pub target: crate::view::NodePath,
+    /// Effect to paint into that node's bounds.
+    pub effect: ViewPaintEffect,
+}
+
+impl NodeEffect {
+    /// Attach `effect` to `target`.
+    pub fn new(target: crate::view::NodePath, effect: ViewPaintEffect) -> Self {
+        Self { target, effect }
+    }
+}
+
+/// Paint `effect` into `scene`, confined to `bounds`.
+///
+/// This is the *only* place the four adapters are called from the live paint
+/// path. Each adapter keeps its own fail-closed behaviour, so a malformed spec
+/// or an empty / non-finite rect emits no scene operations at all.
+pub fn paint_effect(scene: &mut Scene, bounds: Rect, effect: &ViewPaintEffect) {
+    match effect {
+        ViewPaintEffect::LiquidGlass(spec) => glass_paint::paint_glass(scene, spec, bounds),
+        ViewPaintEffect::GpuEffect(kind) => {
+            gpu_effect_paint::paint_gpu_effect(scene, kind, bounds)
+        }
+        ViewPaintEffect::ShapeEffects(spec) => {
+            shape_effects_paint::paint_shape_effects(scene, bounds, spec)
+        }
+        ViewPaintEffect::PathMorph(spec) => {
+            if let Ok(morph) = PathMorph::new(&spec.from, &spec.to, spec.progress) {
+                path_morph_paint::paint_path_morph(
+                    scene,
+                    &morph,
+                    spec.trim.as_ref(),
+                    &spec.style,
+                );
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sdf::{SdfExpr, SdfShape};
+
+    fn stripes(width: u32, height: u32) -> Vec<u8> {
+        let mut px = vec![0u8; (width * height * 4) as usize];
+        for y in 0..height {
+            for x in 0..width {
+                let idx = ((y * width + x) * 4) as usize;
+                px[idx] = if (x / 4) % 2 == 0 { 230 } else { 40 };
+                px[idx + 1] = (255 * y / height.max(1)) as u8;
+                px[idx + 2] = 90;
+                px[idx + 3] = 255;
+            }
+        }
+        px
+    }
+
+    fn glass() -> ViewPaintEffect {
+        ViewPaintEffect::LiquidGlass(GlassPaint::new(stripes(32, 32), 32, 32))
+    }
+
+    fn gpu() -> ViewPaintEffect {
+        ViewPaintEffect::GpuEffect(GpuEffectKind::from_sdf_expr(&SdfExpr::shape(
+            SdfShape::circle(0.0, 0.0, 0.6),
+        )))
+    }
+
+    fn shape() -> ViewPaintEffect {
+        ViewPaintEffect::ShapeEffects(ShapeEffects::default())
+    }
+
+    fn morph() -> ViewPaintEffect {
+        ViewPaintEffect::PathMorph(PathMorphPaint::new("M 0 0 L 24 0", "M 0 0 L 48 0 L 48 48", 0.5))
+    }
+
+    /// PIN: the pure decision helper discriminates all four adapters and does
+    /// not depend on scene state, bounds or any renderer.
+    #[test]
+    fn adapter_decision_is_pure_and_discriminating() {
+        assert_eq!(glass().adapter(), EffectAdapter::Glass);
+        assert_eq!(gpu().adapter(), EffectAdapter::GpuEffect);
+        assert_eq!(shape().adapter(), EffectAdapter::ShapeEffects);
+        assert_eq!(morph().adapter(), EffectAdapter::PathMorph);
+        assert_eq!(glass().kind_name(), "liquid_glass");
+        assert_eq!(morph().kind_name(), "path_morph");
+    }
+
+    /// PIN: `paint_effect` really calls each adapter — an effect drawn into a
+    /// fresh scene adds at least one recorded draw operation.
+    #[test]
+    fn paint_effect_reaches_every_adapter() {
+        let bounds = Rect::new(8.0, 8.0, 72.0, 72.0);
+        for effect in [glass(), gpu(), shape(), morph()] {
+            let name = effect.kind_name();
+            let mut scene = Scene::new();
+            assert_eq!(scene.encoding().draw_tags.len(), 0, "fresh scene for {name}");
+            paint_effect(&mut scene, bounds, &effect);
+            assert!(
+                scene.encoding().draw_tags.len() > 0,
+                "{name} emitted no scene operations"
+            );
+        }
+    }
+
+    /// PIN: the bounds-gated adapters (glass, GPU effect) are a genuine no-op
+    /// for an empty rect, so a hidden / zero-size target never gets a texture
+    /// painted into it. Path-morph and shape-effects paint in scene space from
+    /// their own specs, so their bounds are advisory rather than a gate.
+    #[test]
+    fn invalid_bounds_are_noops_for_bounds_gated_adapters() {
+        let mut scene = Scene::new();
+        paint_effect(&mut scene, Rect::ZERO, &glass());
+        paint_effect(&mut scene, Rect::ZERO, &gpu());
+        assert_eq!(scene.encoding().draw_tags.len(), 0);
+    }
+}
+
+// --- Renderer entry points -------------------------------------------------
+
+impl WidgetRenderer {
+    /// Paint the requested effects over an already-painted view tree.
+    ///
+    /// Call this after [`Self::draw`] (or any other draw entry point) with a
+    /// `ViewTree` whose layout is still current. Each request's target is
+    /// resolved to the node's absolute layout rect, then routed by
+    /// [`ViewPaintEffect::adapter`] to the matching paint adapter. Requests
+    /// whose target is not mounted (or has no layout this frame) are skipped,
+    /// so this is always a safe no-op for trees with no effects.
+    pub fn paint_effect_overlays(&self, scene: &mut Scene, tree: &ViewTree, effects: &[NodeEffect]) {
+        for request in effects {
+            let Some(bounds) = self.effect_bounds(tree, &request.target) else {
+                continue;
+            };
+            // Zero-size targets are skipped for every adapter, including the
+            // scene-space ones (path morph / shape effects) that do not gate
+            // themselves on the supplied rect.
+            if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
+                continue;
+            }
+            paint_effect(scene, bounds, &request.effect);
+        }
+    }
+
+    /// Full draw entry point that paints the view tree and then applies the
+    /// requested effects on top in the same frame.
+    ///
+    /// The ordinary [`Self::draw`] path is untouched: when `effects` is empty
+    /// this is byte-for-byte the same paint as [`Self::draw_with_assets`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_with_effects(
+        &mut self,
+        scene: &mut Scene,
+        tree: &ViewTree,
+        viewport: crate::app::Viewport,
+        states: &mut ViewStateStore,
+        theme: &Theme,
+        scale_factor: f32,
+        effects: &[NodeEffect],
+    ) -> Result<(), String> {
+        self.draw_with_assets(
+            scene,
+            tree,
+            viewport,
+            states,
+            theme,
+            scale_factor,
+            false,
+            &AssetStore::default(),
+            &StateContext::default(),
+        )?;
+        self.paint_effect_overlays(scene, tree, effects);
+        Ok(())
+    }
+
+    /// Absolute scene rect of the node with identity `target`, computed from
+    /// the retained Taffy layout using the same parent-origin accumulation as
+    /// `paint_node_uncached`. Returns `None` when the node is not mounted or
+    /// carries no layout this frame.
+    fn effect_bounds(&self, tree: &ViewTree, target: &crate::view::NodePath) -> Option<Rect> {
+        let layout = &self.layout_tree;
+        let shell = self.layout_shell?;
+        let shell_box = layout.layout(shell).ok()?;
+        let top_offset = if self.full_bleed { 0.0 } else { 28.0 };
+        self.effect_bounds_walk(
+            &tree.root,
+            layout,
+            shell_box.location.x,
+            shell_box.location.y + top_offset,
+            target,
+        )
+    }
+
+    fn effect_bounds_walk(
+        &self,
+        node: &ViewNode,
+        layout: &LayoutTree,
+        parent_x: f32,
+        parent_y: f32,
+        target: &crate::view::NodePath,
+    ) -> Option<Rect> {
+        let layout_node = *self.layout_nodes.get(&node.id)?;
+        let bounds = layout.layout(layout_node).ok()?;
+        let x = parent_x + bounds.location.x;
+        let y = parent_y + bounds.location.y;
+        if &node.identity == target {
+            return Some(Rect::new(
+                f64::from(x),
+                f64::from(y),
+                f64::from(x + bounds.size.width),
+                f64::from(y + bounds.size.height),
+            ));
+        }
+        for child in &node.children {
+            if let Some(rect) = self.effect_bounds_walk(
+                child,
+                layout,
+                x,
+                y,
+                target,
+            ) {
+                return Some(rect);
+            }
+        }
+        None
+    }
+}
+
+#[cfg(test)]
+mod effect_pipeline_tests {
+    use super::*;
+    use crate::view::View;
+    use vello::peniko::Color;
+
+    fn sample_tree() -> ViewTree {
+        View::Card(vec![View::Text("glass and morph".to_owned())])
+            .build()
+            .expect("tree builds")
+            .tree
+    }
+
+    fn viewport() -> crate::app::Viewport {
+        crate::app::Viewport {
+            width: 480,
+            height: 320,
+        }
+    }
+
+    fn glass_effect() -> ViewPaintEffect {
+        let mut px = vec![0u8; 32 * 32 * 4];
+        for (i, byte) in px.iter_mut().enumerate() {
+            *byte = if i % 4 == 3 { 255 } else { (i % 256) as u8 };
+        }
+        ViewPaintEffect::LiquidGlass(
+            GlassPaint::new(px, 32, 32),
+        )
+    }
+
+    fn morph_effect() -> ViewPaintEffect {
+        ViewPaintEffect::PathMorph(
+            PathMorphPaint::new("M 0 0 L 24 0", "M 0 0 L 48 0 L 48 48", 0.5).with_style(
+                MorphPaintStyle {
+                    origin: (12.0, 12.0),
+                    scale: 2.0,
+                    stroke_width: 4.0,
+                    color: Color::from_rgb8(255, 255, 255),
+                },
+            ),
+        )
+    }
+
+    fn draws_with(effects: &[NodeEffect]) -> usize {
+        let tree = sample_tree();
+        let mut renderer = WidgetRenderer::new();
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut scene = Scene::new();
+        renderer
+            .draw_with_effects(
+                &mut scene,
+                &tree,
+                viewport(),
+                &mut states,
+                &Theme::light(),
+                1.0,
+                effects,
+            )
+            .expect("frame draws");
+        scene.encoding().draw_tags.len()
+    }
+
+    /// PIN: a real view tree with no effects paints exactly like the ordinary
+    /// draw path — the new entry point adds no scene operations by itself.
+    #[test]
+    fn empty_effect_list_matches_plain_draw() {
+        let tree = sample_tree();
+        let mut plain_renderer = WidgetRenderer::new();
+        let context = StateContext::default();
+        let mut plain_states = context.view_state_store();
+        let mut plain_scene = Scene::new();
+        plain_renderer
+            .draw(
+                &mut plain_scene,
+                &tree,
+                viewport(),
+                &mut plain_states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("plain frame draws");
+        assert_eq!(draws_with(&[]), plain_scene.encoding().draw_tags.len());
+    }
+
+    /// PIN: attaching a glass effect to a real Card routes through the glass
+    /// adapter and adds its recorded image draw to the frame.
+    #[test]
+    fn glass_effect_reaches_the_adapter_from_a_real_view_tree() {
+        let tree = sample_tree();
+        let target = tree.root.identity.clone();
+        let baseline = draws_with(&[]);
+        let with_glass = draws_with(&[NodeEffect::new(target, glass_effect())]);
+        assert!(
+            with_glass > baseline,
+            "glass adapter must add scene ops: baseline={baseline} glass={with_glass}"
+        );
+    }
+
+    /// PIN: a path-morph effect attached to the Card's text child routes
+    /// through `paint_path_morph` (a stroke draw op) on a real view tree.
+    #[test]
+    fn path_morph_effect_reaches_the_adapter_from_a_real_view_tree() {
+        let tree = sample_tree();
+        let target = tree.root.children[0].identity.clone();
+        let baseline = draws_with(&[]);
+        let with_morph = draws_with(&[NodeEffect::new(target, morph_effect())]);
+        assert!(
+            with_morph > baseline,
+            "path-morph adapter must add scene ops: baseline={baseline} morph={with_morph}"
+        );
+    }
+
+    /// PIN: the pure decision helper used by the dispatch agrees with the
+    /// effect kind carried through the draw pipeline.
+    #[test]
+    fn dispatch_decision_matches_painted_effect() {
+        assert_eq!(
+            glass_effect().adapter(),
+            EffectAdapter::Glass
+        );
+        assert_eq!(
+            morph_effect().adapter(),
+            EffectAdapter::PathMorph
+        );
+    }
+}

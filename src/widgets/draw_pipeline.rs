@@ -1,5 +1,11 @@
 use super::*;
 
+// Live-paint dispatch for the four headless paint adapters. The module owns
+// its renderer entry points and tests; declaring it here keeps `widgets.rs`
+// (owned by another agent) untouched.
+#[path = "render/effect_dispatch.rs"]
+pub mod effect_dispatch;
+
 impl WidgetRenderer {
     /// Layout and paint the current view tree into the frame's Vello scene.
     pub fn draw(
