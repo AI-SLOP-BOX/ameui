@@ -164,6 +164,8 @@ impl WidgetRenderer {
             | ViewKind::DropTarget { .. }
             | ViewKind::GestureSurface { .. }
             | ViewKind::PaintEffect { .. }
+            | ViewKind::Lottie { .. }
+            | ViewKind::LevelMeter { .. }
             | ViewKind::ContextMenu { .. }
             | ViewKind::SelectionItem { .. }
             | ViewKind::ForEach

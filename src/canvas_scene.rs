@@ -1,0 +1,235 @@
+//! Live canvas item culling / hit testing backed by `canvas_basis` (REQ-542).
+//!
+//! `crate::canvas` owns the 2-D camera (`Camera2D` / `CanvasTransform`) hosts
+//! use for a real canvas slot, while `crate::canvas_basis` owns the pure 1-D
+//! editing-axis algorithms. This module is the seam: it derives a real
+//! [`ViewportTransform`] and [`CoordSpace`] from the camera, then delegates
+//! every visible-range and pointer-hit decision to `canvas_basis` so a real
+//! pointer pick on canvas items uses the same screen-space math as the pure
+//! model — including a pixel tolerance that stays a pixel tolerance under zoom.
+
+use crate::canvas::{CanvasTransform, Point2};
+use crate::canvas_basis::{self, CanvasItem, CoordSpace, Span, ValueRange, ViewportTransform};
+
+/// Camera-derived 1-D mapping of one editing axis, shared by culling and hit
+/// testing so a ruler, content pane and pointer pick cannot drift apart.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SceneMapping {
+    /// Value domain currently covered by the canvas viewport.
+    pub space: CoordSpace,
+    /// Normalized-domain window projected onto the real viewport width.
+    pub view: ViewportTransform,
+}
+
+impl SceneMapping {
+    /// Builds the mapping from a live camera transform.
+    ///
+    /// The domain endpoints are the world values under the left and right
+    /// screen edges on the viewport's horizontal centerline. Because they come
+    /// from the camera's own inverse mapping, `screen_x_at_value` and
+    /// `value_at_screen_x` agree with `CanvasTransform::world_to_screen` /
+    /// `screen_to_world` on that line for any zoom, pan and rotation.
+    pub fn from_camera(camera: CanvasTransform) -> Self {
+        let size = camera.viewport_size();
+        let mid_y = size.y * 0.5;
+        let left = camera.screen_to_world(Point2::new(0.0, mid_y)).x;
+        let right = camera.screen_to_world(Point2::new(size.x, mid_y)).x;
+        let (min, max) = if left.is_finite() && right.is_finite() && right > left {
+            (left, right)
+        } else {
+            (0.0, size.x.max(1.0))
+        };
+        Self {
+            space: CoordSpace::linear(min, max),
+            view: ViewportTransform::new(size.x),
+        }
+    }
+
+    /// Screen pixel -> real world value on this axis.
+    pub fn value_at_screen_x(&self, screen_x: f64) -> f64 {
+        self.view.value_at_screen(screen_x, &self.space)
+    }
+
+    /// Real world value -> screen pixel on this axis.
+    pub fn screen_x_at_value(&self, value: f64) -> f64 {
+        self.view.screen_at_value(value, &self.space)
+    }
+
+    /// World-value window currently visible in the canvas viewport.
+    pub fn visible_range(&self) -> ValueRange {
+        self.view.visible_range(&self.space)
+    }
+}
+
+/// Items whose world span intersects the camera's visible range, in draw order.
+pub fn visible_scene_items<'a, T: Span>(
+    items: &'a [T],
+    mapping: &SceneMapping,
+) -> Vec<&'a T> {
+    canvas_basis::visible_items(items, mapping.visible_range())
+}
+
+/// Topmost item under a real screen-x pixel, resolved by `canvas_basis::hit_test`.
+pub fn hit_test_scene<'a, T: Span>(
+    items: &'a [T],
+    mapping: &SceneMapping,
+    screen_x: f64,
+    tolerance_px: f64,
+) -> Option<&'a T> {
+    canvas_basis::hit_test(items, mapping.view, &mapping.space, screen_x, tolerance_px)
+}
+
+/// A stable-identity scene of 1-D canvas items that can be culled and picked
+/// through the live camera. Hosts own the payload (note number, clip handle,
+/// marker id, ...); this struct only routes geometry through `canvas_basis`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct CanvasScene<T> {
+    items: Vec<CanvasItem<T>>,
+}
+
+impl<T> CanvasScene<T> {
+    pub fn new() -> Self {
+        Self { items: Vec::new() }
+    }
+
+    pub fn with_items(items: Vec<CanvasItem<T>>) -> Self {
+        Self { items }
+    }
+
+    pub fn items(&self) -> &[CanvasItem<T>] {
+        &self.items
+    }
+
+    pub fn push(&mut self, id: u64, start: f64, end: f64, payload: T) {
+        self.items.push(CanvasItem::new(id, start, end, payload));
+    }
+
+    /// Culls this scene against a real camera via `canvas_basis::visible_items`.
+    pub fn visible(&self, camera: CanvasTransform) -> Vec<&CanvasItem<T>> {
+        visible_scene_items(&self.items, &SceneMapping::from_camera(camera))
+    }
+
+    /// Picks the topmost item under a screen pixel via `canvas_basis::hit_test`.
+    pub fn hit_test(
+        &self,
+        camera: CanvasTransform,
+        screen_x: f64,
+        tolerance_px: f64,
+    ) -> Option<&CanvasItem<T>> {
+        hit_test_scene(
+            &self.items,
+            &SceneMapping::from_camera(camera),
+            screen_x,
+            tolerance_px,
+        )
+    }
+
+    /// Stable ID of the item under a screen pixel, for hosts with opaque data.
+    pub fn hit_id(
+        &self,
+        camera: CanvasTransform,
+        screen_x: f64,
+        tolerance_px: f64,
+    ) -> Option<u64> {
+        self.hit_test(camera, screen_x, tolerance_px).map(|item| item.id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::canvas::Camera2D;
+
+    fn close(got: f64, want: f64, label: &str) {
+        assert!((got - want).abs() < 1.0e-6, "{label}: got {got}, want {want}");
+    }
+
+    fn camera() -> CanvasTransform {
+        Camera2D::new(Point2::new(500.0, 0.0), 2.0).transform(800.0, 400.0)
+    }
+
+    fn scene() -> CanvasScene<&'static str> {
+        CanvasScene::with_items(vec![
+            CanvasItem::new(1, 0.0, 100.0, "left"),
+            CanvasItem::new(2, 400.0, 600.0, "middle"),
+            CanvasItem::new(3, 900.0, 1_000.0, "right"),
+        ])
+    }
+
+    #[test]
+    fn real_camera_coordinates_are_mapped_by_viewport_transform() {
+        let transform = camera();
+        let mapping = SceneMapping::from_camera(transform);
+        // Center of a 800px viewport at zoom 2 maps to world x = 500.
+        close(mapping.value_at_screen_x(400.0), 500.0, "screen center value");
+        close(mapping.screen_x_at_value(500.0), 400.0, "world center pixel");
+        close(
+            mapping.screen_x_at_value(400.0),
+            transform.world_to_screen(Point2::new(400.0, 200.0)).x,
+            "camera/mapping agreement",
+        );
+        let range = mapping.visible_range();
+        close(range.start, 300.0, "visible left edge");
+        close(range.end, 700.0, "visible right edge");
+    }
+
+    #[test]
+    fn real_pointer_hit_resolves_through_canvas_basis() {
+        let transform = camera();
+        let scene = scene();
+        let mapping = SceneMapping::from_camera(transform);
+        let middle_px = mapping.screen_x_at_value(500.0);
+
+        // Through the standalone scene API and through the live camera method.
+        assert_eq!(scene.hit_id(transform, middle_px, 0.0), Some(2));
+        assert_eq!(
+            transform
+                .hit_test_scene(scene.items(), middle_px, 0.0)
+                .map(|item| item.id),
+            Some(2)
+        );
+
+        // A pixel tolerance is still a pixel tolerance on the real screen.
+        let edge_px = mapping.screen_x_at_value(600.0);
+        assert_eq!(scene.hit_id(transform, edge_px + 4.0, 4.0), Some(2));
+        assert_eq!(scene.hit_id(transform, edge_px + 5.0, 4.0), None);
+        // A visible gap between two items resolves to no hit.
+        assert_eq!(scene.hit_id(transform, mapping.screen_x_at_value(350.0), 0.0), None);
+    }
+
+    #[test]
+    fn visible_items_use_the_real_camera_range_and_defaults_stay_compatible() {
+        let transform = camera();
+        let scene = CanvasScene::with_items(vec![
+            CanvasItem::new(1, 0.0, 100.0, "off-left"),
+            CanvasItem::new(2, 200.0, 320.0, "straddles"),
+            CanvasItem::new(3, 500.0, 550.0, "inside"),
+            CanvasItem::new(4, 900.0, 1_000.0, "off-right"),
+        ]);
+        let ids: Vec<u64> = transform
+            .visible_scene_items(scene.items())
+            .iter()
+            .map(|item| item.id)
+            .collect();
+        assert_eq!(ids, vec![2, 3]);
+
+        // Anchored zoom keeps the picked value under the same real pixel.
+        let zoomed = transform
+            .zoom_at(Point2::new(400.0, 200.0), 2.0)
+            .transform(800.0, 400.0);
+        let zoom_mapping = SceneMapping::from_camera(zoomed);
+        close(zoom_mapping.value_at_screen_x(400.0), 500.0, "zoom anchor");
+        close(
+            zoom_mapping.screen_x_at_value(zoom_mapping.value_at_screen_x(610.0)),
+            610.0,
+            "screen round-trip after zoom",
+        );
+        assert_eq!(zoomed.hit_test_scene(scene.items(), 400.0, 0.0).map(|i| i.id), Some(3));
+
+        // Default camera keeps a world-origin item pickable at screen center.
+        let default = Camera2D::default().transform(640.0, 480.0);
+        let origin = CanvasScene::with_items(vec![CanvasItem::new(7, 0.0, 0.0, "origin")]);
+        assert_eq!(default.hit_test_scene(origin.items(), 320.0, 0.0).map(|i| i.id), Some(7));
+        assert_eq!(CanvasScene::<u8>::new().items().len(), 0);
+    }
+}

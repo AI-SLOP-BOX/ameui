@@ -250,7 +250,7 @@ pub(crate) mod control_interactions;
 pub(crate) mod drag_drop;
 #[path = "widgets/draw_pipeline.rs"]
 pub(crate) mod draw_pipeline;
-pub use draw_pipeline::effect_dispatch;
+pub use draw_pipeline::{effect_dispatch, media_dispatch};
 #[path = "widgets/focus.rs"]
 pub(crate) mod focus;
 #[path = "widgets/hit_index.rs"]

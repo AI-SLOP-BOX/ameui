@@ -25,3 +25,5 @@ mod grp01;
 mod grp02;
 #[path = "tests/grp03.rs"]
 mod grp03;
+#[path = "tests/grp04.rs"]
+mod grp04;

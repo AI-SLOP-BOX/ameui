@@ -215,6 +215,30 @@ pub(crate) fn build_node(
                 )?],
             )
         }
+        View::Lottie { spec, child } => {
+            spec.validate().map_err(ViewBuildError::InvalidTree)?;
+            (
+                ViewKind::Lottie { spec },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
+        View::LevelMeter { spec, child } => {
+            spec.validate().map_err(ViewBuildError::InvalidTree)?;
+            (
+                ViewKind::LevelMeter { spec },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
         View::GestureSurface {
             pinch,
             pan_x,

@@ -56,6 +56,20 @@ pub(crate) fn validate_widget(
     )? {
         return Ok(());
     }
+    if media::validate_media_call(
+        widget,
+        state_types,
+        actions,
+        host_actions,
+        host_action_types,
+        bindings,
+        components,
+        component_stack,
+        records,
+        collection_types,
+    )? {
+        return Ok(());
+    }
     if containers::validate_containers(
         widget,
         state_types,

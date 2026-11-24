@@ -1,10 +1,10 @@
 use super::*;
 
-// Live-paint dispatch for the four headless paint adapters. The module owns
-// its renderer entry points and tests; declaring it here keeps `widgets.rs`
-// (owned by another agent) untouched.
+// Live-paint dispatch modules; declaring them here keeps `widgets.rs` untouched.
 #[path = "render/effect_dispatch.rs"]
 pub mod effect_dispatch;
+#[path = "render/media_dispatch.rs"]
+pub mod media_dispatch;
 
 impl WidgetRenderer {
     /// Layout and paint the current view tree into the frame's Vello scene.
@@ -549,6 +549,7 @@ impl WidgetRenderer {
         }
         // Paint into `widget_scene` so declarative effects ride along in the cached frame.
         self.paint_declarative_effects(&mut widget_scene, tree);
+        self.paint_declarative_media(&mut widget_scene, tree);
         // Toasts paint on top of the widget tree (window-resident overlay).
         // REQ-382: exit-animation ghosts (`exit_retention`) draw on top of the
         // widget scene too so a closing modal's fading copy stays z-ordered

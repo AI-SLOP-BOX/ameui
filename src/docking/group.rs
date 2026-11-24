@@ -290,7 +290,57 @@ impl DockWorkspaceGroup {
     /// If the native open request cannot be queued, the workspace change is
     /// rolled back when no concurrent layout change has occurred. Returns true
     /// when the source workspace was emptied.
+    ///
+    /// Coordinates are passed through unchanged. Use
+    /// [`Self::detach_panel_to_floating_window_in_viewport`] to have the pure
+    /// `workspace::clamp_rect` model keep the new window on the target monitor.
     pub fn detach_panel_to_floating_window(
+        &self,
+        source_key: &str,
+        floating_key: &str,
+        panel: &str,
+        desktop_x: i32,
+        desktop_y: i32,
+        windows: &crate::app::WindowManager,
+    ) -> Result<bool, DockError> {
+        self.detach_panel_to_floating_window_inner(
+            source_key,
+            floating_key,
+            panel,
+            desktop_x,
+            desktop_y,
+            windows,
+        )
+    }
+
+    /// As [`Self::detach_panel_to_floating_window`], but clamps the drop origin
+    /// into `viewport` first. The window size comes from the panel's real live
+    /// dock rectangle, so the pure `workspace` model drives where the native
+    /// floating window opens after a drop near or past a monitor edge.
+    pub fn detach_panel_to_floating_window_in_viewport(
+        &self,
+        source_key: &str,
+        floating_key: &str,
+        panel: &str,
+        desktop_x: i32,
+        desktop_y: i32,
+        viewport: crate::workspace::Viewport,
+        windows: &crate::app::WindowManager,
+    ) -> Result<bool, DockError> {
+        let source = self
+            .layouts
+            .with(|layouts| layouts.get(source_key).cloned())
+            .ok_or_else(|| DockError::MissingWorkspace(source_key.to_owned()))?;
+        if !source.contains_panel(panel) {
+            return Err(DockError::MissingPanel(panel.to_owned()));
+        }
+        let (x, y) = clamped_floating_origin(&source, panel, desktop_x, desktop_y, viewport);
+        self.detach_panel_to_floating_window_inner(
+            source_key, floating_key, panel, x, y, windows,
+        )
+    }
+
+    fn detach_panel_to_floating_window_inner(
         &self,
         source_key: &str,
         floating_key: &str,

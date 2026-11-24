@@ -199,6 +199,10 @@ fn inferred_role(kind: &ViewKind) -> Option<&'static str> {
         // them as groups makes the effect (and its target) observable in the
         // accessible export instead of silently disappearing from it.
         ViewKind::PaintEffect { .. } => "group",
+        // Animated/decorative media wrappers are groups so their declared
+        // content stays observable in the accessible export.
+        ViewKind::Lottie { .. } => "group",
+        ViewKind::LevelMeter { .. } => "meter",
         _ => return None,
     })
 }
@@ -236,6 +240,10 @@ fn inferred_label(kind: &ViewKind) -> String {
             crate::view::PaintEffectSpec::LiquidGlass { .. } => "Liquid glass".to_owned(),
             crate::view::PaintEffectSpec::PathMorph { .. } => "Path morph".to_owned(),
         },
+        ViewKind::Lottie { .. } => "Lottie animation".to_owned(),
+        ViewKind::LevelMeter { spec } => {
+            format!("Level meter ({} channels)", spec.channels)
+        }
         _ => String::new(),
     }
 }
@@ -500,5 +508,38 @@ app SecureMaskBase {
         assert_eq!(nodes[0]["role"], "group");
         assert_eq!(nodes[0]["label"], "Liquid glass");
         assert_eq!(nodes[1]["label"], "Glass panel");
+    }
+
+    /// Declarative media wrappers export as named nodes ahead of their child,
+    /// so assistive tech can discover both the media and its content.
+    #[test]
+    fn declarative_media_are_exported_as_named_nodes() {
+        let lottie = View::lottie(
+            crate::view::LottieSpec::new(
+                r#"{"fr":30,"ip":0,"op":2,"w":10,"h":10,"layers":[]}"#,
+            ),
+            View::Text("Animation".to_owned()),
+        )
+        .build()
+        .expect("tree builds");
+        let nodes = semantic_tree(&lottie.tree, 1.0);
+        let nodes = nodes.as_array().expect("array");
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(nodes[0]["role"], "group");
+        assert_eq!(nodes[0]["label"], "Lottie animation");
+        assert_eq!(nodes[1]["label"], "Animation");
+
+        let meter = View::level_meter(
+            crate::view::LevelMeterSpec::new(3),
+            View::Text("Meter".to_owned()),
+        )
+        .build()
+        .expect("tree builds");
+        let nodes = semantic_tree(&meter.tree, 1.0);
+        let nodes = nodes.as_array().expect("array");
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(nodes[0]["role"], "meter");
+        assert_eq!(nodes[0]["label"], "Level meter (3 channels)");
+        assert_eq!(nodes[1]["label"], "Meter");
     }
 }

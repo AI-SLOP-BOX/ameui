@@ -2,6 +2,14 @@
 //!
 //! These types are renderer-independent so the same camera can drive Ame's
 //! `Canvas` callback, hit testing, selection, and editor tools.
+//!
+//! The live item culling / pointer pick path lives in [`scene`] and delegates to
+//! `crate::canvas_basis`, so a real camera drives the same deterministic
+//! screen-space decisions as the pure editing-canvas model.
+
+#[path = "canvas_scene.rs"]
+pub mod scene;
+pub use scene::{CanvasScene, SceneMapping};
 
 /// A point or vector in two-dimensional logical coordinates.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -400,6 +408,30 @@ impl CanvasTransform {
         Transform2D {
             coefficients: affine.as_coeffs(),
         }
+    }
+
+    /// Camera-derived 1-D mapping shared by scene culling and hit testing.
+    pub fn scene_mapping(self) -> SceneMapping {
+        SceneMapping::from_camera(self)
+    }
+
+    /// Culls real canvas items to the visible range via `canvas_basis`.
+    pub fn visible_scene_items<'a, T>(
+        self,
+        items: &'a [crate::canvas_basis::CanvasItem<T>],
+    ) -> Vec<&'a crate::canvas_basis::CanvasItem<T>> {
+        scene::visible_scene_items(items, &self.scene_mapping())
+    }
+
+    /// Resolves a real screen-x pixel to the topmost canvas item through
+    /// `canvas_basis::hit_test`, with a pixel-space tolerance.
+    pub fn hit_test_scene<'a, T>(
+        self,
+        items: &'a [crate::canvas_basis::CanvasItem<T>],
+        screen_x: f64,
+        tolerance_px: f64,
+    ) -> Option<&'a crate::canvas_basis::CanvasItem<T>> {
+        scene::hit_test_scene(items, &self.scene_mapping(), screen_x, tolerance_px)
     }
 
     /// Moves the camera by a screen-space drag delta, measured in logical pixels.

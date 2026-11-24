@@ -1,0 +1,25 @@
+app MediaEffectsDemo {
+  window { title: "Ame — Declarative Media" size: 680, 420 min_size: 480, 320 }
+  theme dark;
+
+  view {
+    Padding(24) {
+      VStack(spacing: 16) {
+        Title("Declarative media effects")
+        Caption("Lottie and LevelMeter, requested straight from .ame.")
+
+        Lottie(preset: bounce, progress: 0.6) {
+          Padding(16) { Text("Lottie bounce frame") }
+        }
+
+        Lottie(preset: pulse, frame: 3) {
+          Padding(16) { Text("Lottie pulse frame") }
+        }
+
+        LevelMeter(channels: 2, orientation: horizontal, ticks: 5, levels: "0.4 0.8", now: 100) {
+          Padding(16) { Text("Stereo level meter") }
+        }
+      }
+    }
+  }
+}

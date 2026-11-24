@@ -28,6 +28,8 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::GestureSurface { .. } => "GestureSurface",
         ViewKind::BackdropBlur { .. } => "BackdropBlur",
         ViewKind::PaintEffect { .. } => "PaintEffect",
+        ViewKind::Lottie { .. } => "Lottie",
+        ViewKind::LevelMeter { .. } => "LevelMeter",
         ViewKind::ContextMenu { .. } => "ContextMenu",
         ViewKind::VStack => "VStack",
         ViewKind::HStack => "HStack",

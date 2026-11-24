@@ -216,6 +216,8 @@ impl WidgetRenderer {
             | ViewKind::PointerLighting { .. }
             | ViewKind::BackdropBlur { .. }
             | ViewKind::PaintEffect { .. }
+            | ViewKind::Lottie { .. }
+            | ViewKind::LevelMeter { .. }
             | ViewKind::HoverAction { .. }
             | ViewKind::AccessibleHitArea { .. } => {
                 let children = node

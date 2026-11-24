@@ -12,6 +12,7 @@ use crate::{
 };
 
 mod group;
+mod layout;
 mod view;
 
 /// Serializable topology for a docked workspace.
@@ -142,3 +143,4 @@ mod part01;
 pub use part01::*;
 mod part02;
 pub use part02::*;
+pub use layout::*;

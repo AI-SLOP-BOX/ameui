@@ -154,6 +154,18 @@ pub enum View {
         spec: PaintEffectSpec,
         child: Box<View>,
     },
+    /// Lottie animation declared by a wire-safe spec. The wrapped child paints
+    /// normally; the sampled frame is painted over the wrapper's bounds.
+    Lottie {
+        spec: LottieSpec,
+        child: Box<View>,
+    },
+    /// Multi-channel level meter declared by a wire-safe spec. The wrapped
+    /// child paints normally; the meter geometry is painted over the bounds.
+    LevelMeter {
+        spec: LevelMeterSpec,
+        child: Box<View>,
+    },
     ContextMenu {
         items: Vec<ContextMenuItem>,
         child: Box<View>,

@@ -78,6 +78,8 @@ impl WidgetRenderer {
             | ViewKind::AdaptiveGrid { .. }
             | ViewKind::BackdropBlur { .. }
             | ViewKind::PaintEffect { .. }
+            | ViewKind::Lottie { .. }
+            | ViewKind::LevelMeter { .. }
             | ViewKind::DragSource { .. }
             | ViewKind::DropTarget { .. }
             | ViewKind::GestureSurface { .. }

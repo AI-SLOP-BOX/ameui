@@ -214,6 +214,8 @@ impl ViewTree {
                 | ViewKind::GestureSurface { .. }
                 | ViewKind::BackdropBlur { .. }
                 | ViewKind::PaintEffect { .. }
+                | ViewKind::Lottie { .. }
+                | ViewKind::LevelMeter { .. }
                 | ViewKind::ContextMenu { .. }
                 | ViewKind::SelectionItem { .. } => (true, Some(1)),
                 ViewKind::ForEach | ViewKind::AdaptiveGrid { .. } | ViewKind::KeepAlive { .. } => {
@@ -280,6 +282,8 @@ impl ViewTree {
                     | ViewKind::GestureSurface { .. }
                     | ViewKind::BackdropBlur { .. }
                     | ViewKind::PaintEffect { .. }
+                    | ViewKind::Lottie { .. }
+                    | ViewKind::LevelMeter { .. }
                     | ViewKind::ContextMenu { .. }
                     | ViewKind::SelectionItem { .. }
                     | ViewKind::Shimmer { .. }

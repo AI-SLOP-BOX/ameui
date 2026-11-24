@@ -110,6 +110,8 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         | ViewKind::GestureSurface { .. }
         | ViewKind::BackdropBlur { .. }
         | ViewKind::PaintEffect { .. }
+        | ViewKind::Lottie { .. }
+        | ViewKind::LevelMeter { .. }
         | ViewKind::ContextMenu { .. }
         | ViewKind::SelectionItem { .. }
         | ViewKind::ForEach

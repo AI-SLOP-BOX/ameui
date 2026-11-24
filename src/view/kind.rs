@@ -111,6 +111,16 @@ pub enum ViewKind {
     PaintEffect {
         spec: PaintEffectSpec,
     },
+    /// Declarative Lottie animation: the renderer samples the declared frame
+    /// with the pure evaluator and paints it over the wrapped child's bounds.
+    Lottie {
+        spec: LottieSpec,
+    },
+    /// Declarative multi-channel level meter: the renderer feeds the declared
+    /// levels to the pure evaluator and paints its real channel geometry.
+    LevelMeter {
+        spec: LevelMeterSpec,
+    },
     ContextMenu {
         items: Vec<ContextMenuItem>,
     },
@@ -771,3 +781,9 @@ pub enum ViewKind {
 #[path = "paint_effect.rs"]
 mod paint_effect;
 pub use paint_effect::*;
+#[path = "lottie_view.rs"]
+mod lottie_view;
+pub use lottie_view::*;
+#[path = "level_meter_view.rs"]
+mod level_meter_view;
+pub use level_meter_view::*;
