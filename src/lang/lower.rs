@@ -254,6 +254,9 @@ fn stable_key(value: &Value) -> Result<StableKey, String> {
 #[cfg(test)]
 #[path = "lower/link_target_tests.rs"]
 mod link_target_tests;
+#[cfg(test)]
+#[path = "lower/media_dynamic_tests.rs"]
+mod media_dynamic_tests;
 
 #[allow(clippy::too_many_arguments)]
 #[cfg(test)]

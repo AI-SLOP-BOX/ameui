@@ -73,6 +73,14 @@ pub struct LevelMeterSpec {
     /// Monotonic clock in milliseconds used for peak-hold decisions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<u64>,
+    /// Binding name that drives `levels` (REQ-539). The closure used by
+    /// [`Self::resolve_dynamic`] may return one value for the plain name or
+    /// per-channel values keyed as `"<name>.0"`, `"<name>.1"`, ...
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels_binding: Option<String>,
+    /// Binding name that drives `now` (REQ-539).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now_binding: Option<String>,
 }
 
 impl Default for LevelMeterSpec {
@@ -85,6 +93,8 @@ impl Default for LevelMeterSpec {
             ceiling: default_ceiling(),
             levels: Vec::new(),
             now: None,
+            levels_binding: None,
+            now_binding: None,
         }
     }
 }
@@ -101,6 +111,25 @@ impl LevelMeterSpec {
     /// Supply the raw level of every channel.
     pub fn with_levels(mut self, levels: impl Into<Vec<f32>>) -> Self {
         self.levels = levels.into();
+        self.levels_binding = None;
+        self
+    }
+
+    /// Record a binding that drives `levels` and bake its current values.
+    pub fn with_levels_binding(
+        mut self,
+        name: impl Into<String>,
+        levels: impl Into<Vec<f32>>,
+    ) -> Self {
+        self.levels = levels.into();
+        self.levels_binding = Some(name.into());
+        self
+    }
+
+    /// Record a binding that drives `now` and bake its current value.
+    pub fn with_now_binding(mut self, name: impl Into<String>, now: u64) -> Self {
+        self.now = Some(now);
+        self.now_binding = Some(name.into());
         self
     }
 
@@ -108,6 +137,44 @@ impl LevelMeterSpec {
     pub fn horizontal(mut self) -> Self {
         self.orientation = MeterOrientation::Horizontal;
         self
+    }
+
+    /// Resolve recorded binding references against live values (REQ-539).
+    ///
+    /// For `levels`, per-channel keys `"<name>.0"`, `"<name>.1"`, ... are
+    /// preferred so a mixer can drive several channels from one binding name;
+    /// if none resolve, the plain name supplies a single level. Missing or
+    /// invalid values leave the baked-in literal fallback untouched.
+    pub fn resolve_dynamic(&self, values: &dyn Fn(&str) -> Option<f32>) -> Self {
+        let mut resolved = self.clone();
+        if let Some(name) = &self.levels_binding {
+            let mut levels = Vec::with_capacity(self.channels);
+            for index in 0..self.channels {
+                let key = format!("{name}.{index}");
+                match values(&key) {
+                    Some(value) if value.is_finite() && value >= 0.0 => levels.push(value),
+                    _ => break,
+                }
+            }
+            if levels.is_empty()
+                && let Some(value) = values(name)
+                && value.is_finite()
+                && value >= 0.0
+            {
+                levels.push(value);
+            }
+            if !levels.is_empty() {
+                resolved.levels = levels;
+            }
+        }
+        if let Some(name) = &self.now_binding
+            && let Some(value) = values(name)
+            && value.is_finite()
+            && value >= 0.0
+        {
+            resolved.now = Some(value as u64);
+        }
+        resolved
     }
 
     /// Validate ranges and caller-supplied levels before painting.
@@ -209,5 +276,40 @@ mod tests {
         assert_eq!(spec.levels, vec![0.25, 0.9]);
         assert!(serde_json::to_string(&built.tree).is_ok(), "tree serializes");
         assert_eq!(built.tree.root.children.len(), 1);
+    }
+
+    #[test]
+    fn binding_references_round_trip_and_resolve_per_frame() {
+        // REQ-539: binding names travel on the wire; literals remain fallbacks.
+        let spec = LevelMeterSpec::new(2)
+            .with_levels_binding("meter", vec![0.1, 0.2])
+            .with_now_binding("clock", 100);
+        let json = serde_json::to_string(&spec).expect("serializes");
+        let back: LevelMeterSpec = serde_json::from_str(&json).expect("deserializes");
+        assert_eq!(spec, back);
+        assert!(json.contains("\"levels_binding\":\"meter\""), "{json}");
+        assert!(json.contains("\"now_binding\":\"clock\""), "{json}");
+
+        let live = back.resolve_dynamic(&|name| match name {
+            "meter.0" => Some(0.6),
+            "meter.1" => Some(0.85),
+            "clock" => Some(250.0),
+            _ => None,
+        });
+        assert_eq!(live.levels, vec![0.6, 0.85], "per-channel live levels");
+        assert_eq!(live.now, Some(250), "live clock drives peak hold");
+        assert_eq!(spec.levels, vec![0.1, 0.2], "original keeps fallback");
+
+        // Plain binding name drives a single channel when no indexed keys exist.
+        let single = back.resolve_dynamic(&|name| {
+            if name == "meter" { Some(0.42) } else { None }
+        });
+        assert_eq!(single.levels, vec![0.42]);
+
+        // Missing/invalid values keep the fallbacks.
+        let missing = back.resolve_dynamic(&|_| None);
+        assert_eq!(missing.levels, vec![0.1, 0.2]);
+        assert_eq!(missing.now, Some(100));
+        missing.validate().expect("resolved spec validates");
     }
 }

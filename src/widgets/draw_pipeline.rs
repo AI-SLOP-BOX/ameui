@@ -5,6 +5,10 @@ use super::*;
 pub mod effect_dispatch;
 #[path = "render/media_dispatch.rs"]
 pub mod media_dispatch;
+// Live draw path -> renderer-held animation paint override. Kept in a new file
+// so this module stays within its size budget.
+#[path = "render/anim_active_override.rs"]
+mod anim_active_override;
 
 impl WidgetRenderer {
     /// Layout and paint the current view tree into the frame's Vello scene.
@@ -130,6 +134,29 @@ impl WidgetRenderer {
         state_context: &StateContext,
         canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<(), String> {
+        // A host that owns an animation clock installs its per-frame override
+        // on the renderer; this is the single live draw entry point the
+        // window uses, so the override reaches real Vello output here. `None`
+        // and identity overrides skip the helper entirely and keep the
+        // existing frame byte-for-byte.
+        if let Some(paint_override) = self.active_paint_override {
+            if !paint_override.is_identity() {
+                return anim_active_override::paint_override_pass(
+                    self,
+                    scene,
+                    tree,
+                    viewport,
+                    states,
+                    theme,
+                    scale_factor,
+                    reuse_layout,
+                    assets,
+                    state_context,
+                    canvas,
+                    paint_override,
+                );
+            }
+        }
         // Vanished subtree roots are detected before any work happens so the
         // presence ghost can be painted once per frame until it fades out.
         self.prune_presence_records();
@@ -719,23 +746,14 @@ impl WidgetRenderer {
         scale_factor: f32,
         paint_override: anim_paint::PaintOverride,
     ) -> Result<(), String> {
-        let paint_override = paint_override.sanitized();
-        if paint_override.is_identity() {
-            return self.draw_with_assets(
-                scene,
-                tree,
-                viewport,
-                states,
-                theme,
-                scale_factor,
-                false,
-                &AssetStore::default(),
-                &StateContext::default(),
-            );
-        }
-        let mut subtree = Scene::new();
-        self.draw_with_assets(
-            &mut subtree,
+        // One-shot host API. Delegate to the same bake-and-append helper the
+        // live window path uses, so the two paths cannot drift apart. The
+        // helper suspends any renderer-held override while drawing the plain
+        // subtree, so an explicit call never applies its override twice.
+        let mut no_canvas = NoCanvasDispatch;
+        anim_active_override::paint_override_pass(
+            self,
+            scene,
             tree,
             viewport,
             states,
@@ -744,28 +762,9 @@ impl WidgetRenderer {
             false,
             &AssetStore::default(),
             &StateContext::default(),
-        )?;
-        // A generous clip keeps the translated subtree fully visible; the
-        // caller's own surface bounds decide what ends up on screen.
-        let clip = Rect::new(
-            -4096.0,
-            -4096.0,
-            f64::from(viewport.width) + 4096.0,
-            f64::from(viewport.height) + 4096.0,
-        );
-        scene.push_layer(
-            Fill::NonZero,
-            vello::peniko::BlendMode::default(),
-            paint_override.alpha,
-            Affine::IDENTITY,
-            &clip,
-        );
-        scene.append(
-            &subtree,
-            Some(Affine::translate((0.0, f64::from(paint_override.dy)))),
-        );
-        scene.pop_layer();
-        Ok(())
+            &mut no_canvas,
+            paint_override,
+        )
     }
 
     /// Opt into backdrop-blur capture mode: panels paint nothing (their

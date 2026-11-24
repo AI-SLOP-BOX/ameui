@@ -69,10 +69,8 @@ use crate::{
         TextWeight, ViewId, ViewKind, ViewNode, ViewTree,
     },
 };
-
 fn finite_scroll_offset(offset: f32, max_offset: f32) -> f32 {
     if offset.is_finite() { offset.clamp(0.0, max_offset.max(0.0)) } else { 0.0 } }
-
 fn elastic_overscroll(displacement: f32, viewport_extent: f32) -> f32 {
     overscroll::rubber_band_offset(
         displacement,
@@ -441,6 +439,8 @@ pub struct WidgetRenderer {
     backdrop_blur_bounds: Vec<BackdropBlurBounds>,
     backdrop_blur_images: std::collections::HashMap<ViewId, vello::peniko::ImageData>,
     backdrop_skip_pass: bool,
+    /// Live-draw presentation override; `None` keeps frames unchanged.
+    active_paint_override: Option<anim_paint::PaintOverride>,
     pending_overlay_dismiss: Option<crate::view::NodePath>,
     // Keep one focus checkpoint per visible modal so nested dialogs return
     // focus to their parent, then eventually to the control behind the stack.

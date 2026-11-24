@@ -34,6 +34,15 @@ pub struct LottieSpec {
     /// Normalized `0.0..=1.0` progress used when `frame` is absent.
     #[serde(default = "default_progress")]
     pub progress: f32,
+    /// Binding name that drives `progress` (REQ-539). When present, the
+    /// renderer's per-frame resolver may replace `progress` with the binding's
+    /// current value; lowering already bakes the value at build time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_binding: Option<String>,
+    /// Binding name that drives `frame` (REQ-539). Takes precedence over
+    /// `progress_binding` when both are recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frame_binding: Option<String>,
 }
 
 impl LottieSpec {
@@ -43,20 +52,65 @@ impl LottieSpec {
             document: document.into(),
             frame: None,
             progress: default_progress(),
+            progress_binding: None,
+            frame_binding: None,
         }
     }
 
     /// Sample a specific absolute frame, clamped by the evaluator.
     pub fn with_frame(mut self, frame: f32) -> Self {
         self.frame = Some(frame);
+        self.progress_binding = None;
+        self.frame_binding = None;
         self
     }
 
     /// Sample a normalized progress inside the composition window.
     pub fn with_progress(mut self, progress: f32) -> Self {
         self.frame = None;
+        self.frame_binding = None;
+        self.progress_binding = None;
         self.progress = progress;
         self
+    }
+
+    /// Record a binding that drives `progress` and bake its current value.
+    pub fn with_progress_binding(mut self, name: impl Into<String>, progress: f32) -> Self {
+        self.frame = None;
+        self.frame_binding = None;
+        self.progress = progress;
+        self.progress_binding = Some(name.into());
+        self
+    }
+
+    /// Record a binding that drives `frame` and bake its current value.
+    pub fn with_frame_binding(mut self, name: impl Into<String>, frame: f32) -> Self {
+        self.frame = Some(frame);
+        self.progress_binding = None;
+        self.frame_binding = Some(name.into());
+        self
+    }
+
+    /// Resolve recorded binding references against live values (REQ-539).
+    ///
+    /// The closure is keyed by binding name; a missing or non-finite value
+    /// leaves the baked-in literal fallback untouched. Callers that do not
+    /// rebuild the view tree each frame can call this before painting.
+    pub fn resolve_dynamic(&self, values: &dyn Fn(&str) -> Option<f32>) -> Self {
+        let mut resolved = self.clone();
+        if let Some(name) = &self.progress_binding
+            && let Some(value) = values(name)
+            && value.is_finite()
+        {
+            resolved.progress = value.clamp(0.0, 1.0);
+        }
+        if let Some(name) = &self.frame_binding
+            && let Some(value) = values(name)
+            && value.is_finite()
+        {
+            resolved.frame = Some(value);
+        }
+        resolved
     }
 
     /// Reject malformed declarations before they can reach the renderer.
@@ -156,5 +210,39 @@ mod tests {
         assert_eq!(spec.frame, Some(5.0));
         assert!(serde_json::to_string(&built.tree).is_ok(), "tree serializes");
         assert_eq!(built.tree.root.children.len(), 1);
+    }
+
+    #[test]
+    fn binding_reference_round_trips_and_resolves_per_frame() {
+        // REQ-539: the binding name is recorded, the literal stays as fallback.
+        let spec = LottieSpec::new(document()).with_progress_binding("playhead", 0.25);
+        let json = serde_json::to_string(&spec).expect("spec serializes");
+        let back: LottieSpec = serde_json::from_str(&json).expect("spec deserializes");
+        assert_eq!(spec, back);
+        assert!(json.contains("\"progress_binding\":\"playhead\""), "{json}");
+
+        let live = back.resolve_dynamic(&|name| {
+            if name == "playhead" { Some(0.8) } else { None }
+        });
+        assert_eq!(live.progress, 0.8, "live binding must drive progress");
+        assert_eq!(spec.progress, 0.25, "original spec keeps the fallback");
+        live.validate().expect("resolved spec still validates");
+
+        // Missing binding and out-of-range values fall back / clamp safely.
+        let missing = spec.resolve_dynamic(&|_| None);
+        assert_eq!(missing.progress, 0.25);
+        let clamped = spec.resolve_dynamic(&|_| Some(4.2));
+        assert_eq!(clamped.progress, 1.0);
+    }
+
+    #[test]
+    fn frame_binding_resolves_and_takes_precedence() {
+        let spec = LottieSpec::new(document()).with_frame_binding("frame_no", 3.0);
+        let live = spec.resolve_dynamic(&|name| {
+            if name == "frame_no" { Some(7.0) } else { None }
+        });
+        assert_eq!(live.frame, Some(7.0));
+        assert_eq!(live.frame_binding.as_deref(), Some("frame_no"));
+        assert_eq!(spec.frame, Some(3.0));
     }
 }

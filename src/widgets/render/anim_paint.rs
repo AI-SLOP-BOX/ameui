@@ -121,6 +121,27 @@ pub fn override_from_reflow(plan: &ReflowPlan, key: &ClusterKey, t: f32) -> Pain
 /// fades together. An identity override takes the ordinary draw path, making
 /// its output pixel-identical to `WidgetRenderer::draw`.
 impl WidgetRenderer {
+    /// Install (or replace) the presentation override used by the *live* draw
+    /// path ([`WidgetRenderer::draw_with_assets_and_canvas`] and every wrapper
+    /// that funnels into it, including the window's central frame draw).
+    ///
+    /// A host that owns an animation clock calls this once per frame with the
+    /// result of [`override_from_clock`] or [`override_from_reflow`]. `None`
+    /// (and an identity override) keeps the ordinary, unchanged rendering.
+    pub fn set_paint_override(&mut self, paint_override: Option<PaintOverride>) {
+        self.active_paint_override = paint_override.map(PaintOverride::sanitized);
+    }
+
+    /// Drop the renderer-held override, restoring the default draw path.
+    pub fn clear_paint_override(&mut self) {
+        self.active_paint_override = None;
+    }
+
+    /// The override currently held by the renderer, if any.
+    pub fn active_paint_override(&self) -> Option<PaintOverride> {
+        self.active_paint_override
+    }
+
     /// Host entry point driven by a caller-supplied [`FrameClock`]: sample
     /// `specs` at `clock`, map the frame to a paint override, then draw. No
     /// wall clock is read, so a host can reproduce a frame by passing the
@@ -184,6 +205,8 @@ impl WidgetRenderer {
 mod tests {
     use super::*;
     use crate::scroll_driven::{DrivenEasing, DrivenValue, ScrollProgress};
+    use crate::state::StateContext;
+    use crate::view::View;
 
     fn specs() -> [AnimationSpec; 1] {
         [AnimationSpec::ScrollProgress {
@@ -245,5 +268,96 @@ mod tests {
             PaintOverride::new(24.0, 1.0)
         );
         assert!(override_from_reflow(&plan, &key, 1.0).is_identity());
+    }
+
+    fn sample_tree() -> ViewTree {
+        View::Card(vec![View::Text("animated".to_owned())])
+            .build()
+            .expect("tree builds")
+            .tree
+    }
+
+    fn viewport() -> Viewport {
+        Viewport {
+            width: 480,
+            height: 320,
+        }
+    }
+
+    fn plain_ops() -> (Vec<u32>, u32, u32) {
+        let mut renderer = WidgetRenderer::new();
+        let mut scene = Scene::new();
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        renderer
+            .draw(
+                &mut scene,
+                &sample_tree(),
+                viewport(),
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("plain frame draws");
+        let e = scene.encoding();
+        (e.path_data.clone(), e.n_clips, e.n_paths)
+    }
+
+    fn clock_ops() -> (Vec<u32>, u32, u32) {
+        let mut renderer = WidgetRenderer::new();
+        let mut scene = Scene::new();
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        renderer
+            .draw_with_frame_clock(
+                &mut scene,
+                &sample_tree(),
+                viewport(),
+                &mut states,
+                &Theme::light(),
+                1.0,
+                FrameClock::at(60),
+                &specs(),
+            )
+            .expect("clocked frame draws");
+        let e = scene.encoding();
+        (e.path_data.clone(), e.n_clips, e.n_paths)
+    }
+
+    /// PIN: the clocked host API reaches real Vello ops — this was the dead
+    /// entry point before the live draw path consulted a renderer-held
+    /// override.
+    #[test]
+    fn frame_clock_entry_point_changes_a_real_frame() {
+        assert!(!plain_ops().0.is_empty());
+        assert_ne!(plain_ops(), clock_ops());
+    }
+
+    /// A one-shot explicit draw suspends the renderer-held override, so an
+    /// in-flight animation can never be baked into the scene twice.
+    #[test]
+    fn explicit_override_does_not_double_apply_a_held_override() {
+        let mut renderer = WidgetRenderer::new();
+        renderer.set_paint_override(Some(PaintOverride::new(-12.0, 0.5)));
+        let mut scene = Scene::new();
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        renderer
+            .draw_with_paint_override(
+                &mut scene,
+                &sample_tree(),
+                viewport(),
+                &mut states,
+                &Theme::light(),
+                1.0,
+                PaintOverride::identity(),
+            )
+            .expect("explicit frame draws");
+        let e = scene.encoding();
+        assert_eq!((e.path_data.clone(), e.n_clips, e.n_paths), plain_ops());
+        assert_eq!(
+            renderer.active_paint_override(),
+            Some(PaintOverride::new(-12.0, 0.5))
+        );
     }
 }

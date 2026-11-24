@@ -150,6 +150,7 @@ impl Default for WidgetRenderer {
             backdrop_blur_bounds: Vec::new(),
             backdrop_blur_images: std::collections::HashMap::new(),
             backdrop_skip_pass: false,
+            active_paint_override: None,
             external_file_drag: None,
             keyboard_drag: None,
             open_select: None,

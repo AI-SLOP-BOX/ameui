@@ -1,0 +1,30 @@
+app MediaBindingDemo {
+  window { title: "Ame — Dynamic Media Bindings" size: 680, 420 min_size: 480, 320 }
+  theme dark;
+
+  bind playhead: Float = 0.6;
+  bind frame_no: Int = 3;
+  bind meter_levels: String = "0.35 0.75";
+  bind clock: Int = 220;
+
+  view {
+    Padding(24) {
+      VStack(spacing: 14) {
+        Title("Dynamic media bindings")
+        Caption("Lottie progress/frame and LevelMeter levels/now from bind values.")
+
+        Lottie(preset: bounce, progress: playhead) {
+          Padding(12) { Text("Lottie from bound progress") }
+        }
+
+        Lottie(preset: pulse, frame: frame_no) {
+          Padding(12) { Text("Lottie from bound frame") }
+        }
+
+        LevelMeter(channels: 2, orientation: horizontal, ticks: 5, levels: meter_levels, now: clock) {
+          Padding(12) { Text("Meter from bound levels + clock") }
+        }
+      }
+    }
+  }
+}
