@@ -31,6 +31,7 @@ mod canvas_text;
 #[cfg(test)]
 mod canvas_text_tests;
 mod config;
+pub(crate) mod gpu_ready;
 mod locale;
 mod traits;
 
@@ -47,6 +48,7 @@ pub use config::{
 
 #[doc(inline)]
 pub use config::CustomCursorSpec;
+pub use gpu_ready::{GpuReadyNotifier, notify_gpu_ready};
 pub use locale::{LocaleCatalogs, negotiate_locale, preferred_locales};
 pub use crate::locale_negotiation::{Locale, TranslationCatalog};
 pub use traits::{App, CanvasSlotDispatch, ClosureCanvasDispatch};

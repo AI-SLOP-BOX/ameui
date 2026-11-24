@@ -19,7 +19,11 @@ pub struct CanvasBounds {
 }
 
 /// A GPU texture registered with one Vello renderer for Canvas use.
-/// The source texture is copied GPU-to-GPU into that renderer's atlas when sampled.
+///
+/// SDR (`Rgba8Unorm`) sources are copied GPU-to-GPU into Vello's `Rgba8Unorm`
+/// image atlas when sampled. HDR (`Rgba16Float`) sources are first tone-mapped
+/// by a GPU render pass into an `Rgba8Unorm` staging texture, which is then
+/// copied into that atlas; there is no CPU readback on either path.
 #[derive(Debug)]
 pub struct CanvasTexture {
     image: vello::peniko::ImageData,
@@ -52,9 +56,12 @@ pub enum CanvasTextVAlign {
 
 /// GPU access available while an application records a Canvas slot.
 /// Textures must be created from this context's device to share the renderer.
+///
+/// The device and queue are held as `Arc`s so they can be cloned onto
+/// background worker threads (see [`Self::device_arc`] / [`Self::queue_arc`]
+/// and [`crate::app::App::on_gpu_ready`]).
 pub struct CanvasContext<'a> {
-    device: &'a vello::wgpu::Device,
-    queue: &'a vello::wgpu::Queue,
+    gpu: super::gpu_ready::GpuHandles,
     engine: &'a mut crate::core::engine::Engine,
     theme: &'a crate::theme::Theme,
     texture_draws: Cell<usize>,
@@ -70,13 +77,32 @@ impl<'a> CanvasContext<'a> {
         theme: &'a crate::theme::Theme,
         app_fonts: &[&[u8]],
     ) -> Self {
+        Self::with_arcs(
+            Arc::new(device.clone()),
+            Arc::new(queue.clone()),
+            engine,
+            theme,
+            app_fonts,
+        )
+    }
+
+    /// Build a context from handles the app already owns as `Arc`s, for example
+    /// the pair delivered to [`crate::app::App::on_gpu_ready`]. Every call to
+    /// [`Self::device_arc`] then returns a clone of these same allocations.
+    pub fn with_arcs(
+        device: Arc<vello::wgpu::Device>,
+        queue: Arc<vello::wgpu::Queue>,
+        engine: &'a mut crate::core::engine::Engine,
+        theme: &'a crate::theme::Theme,
+        app_fonts: &[&[u8]],
+    ) -> Self {
         canvas_text_system()
             .lock()
             .expect("canvas text system lock must not be poisoned")
             .ensure_fonts(app_fonts);
+        engine.bind_queue_arc(Arc::clone(&queue));
         Self {
-            device,
-            queue,
+            gpu: super::gpu_ready::GpuHandles::new(device, queue),
             engine,
             theme,
             texture_draws: Cell::new(0),
@@ -282,15 +308,34 @@ impl<'a> CanvasContext<'a> {
 
     /// The same device used by Ame and Vello for this window.
     pub fn device(&self) -> &vello::wgpu::Device {
-        self.device
+        &self.gpu.device
     }
 
     /// The same queue used by Ame and Vello for this window.
     pub fn queue(&self) -> &vello::wgpu::Queue {
-        self.queue
+        &self.gpu.queue
+    }
+
+    /// A clone of the shared device `Arc`, safe to move to a worker thread.
+    /// Repeated calls return clones of the same allocation (`Arc::ptr_eq`).
+    pub fn device_arc(&self) -> Arc<vello::wgpu::Device> {
+        self.gpu.device_arc()
+    }
+
+    /// A clone of the shared queue `Arc`, safe to move to a worker thread.
+    /// Repeated calls return clones of the same allocation (`Arc::ptr_eq`).
+    pub fn queue_arc(&self) -> Arc<vello::wgpu::Queue> {
+        self.gpu.queue_arc()
     }
 
     /// Register a rendered texture for use by this Vello renderer.
+    ///
+    /// Accepts `Rgba8Unorm` (SDR) and `Rgba16Float` (HDR wide range). Vello
+    /// 0.11's image atlas is `Rgba8Unorm` only, so an HDR source is tone-mapped
+    /// on the GPU into an `Rgba8Unorm` staging texture before registration.
+    /// This is a GPU-to-GPU copy with no CPU readback, not a zero-copy atlas
+    /// reference. The source must include `COPY_SRC`; HDR sources must also
+    /// include `TEXTURE_BINDING` so the tone-map pass can sample them.
     pub fn register_texture(
         &mut self,
         texture: vello::wgpu::Texture,
@@ -302,6 +347,10 @@ impl<'a> CanvasContext<'a> {
 
     /// Replace a registered image's backing texture and return its prior
     /// texture for reuse. The dimensions and format must stay the same.
+    ///
+    /// For HDR (`Rgba16Float`) inputs the returned texture is the previous
+    /// `Rgba8Unorm` staging texture, not the previous HDR source; keep a clone
+    /// of the HDR texture on the host side when ping-ponging sources.
     pub fn replace_texture(
         &mut self,
         handle: &CanvasTexture,
@@ -325,7 +374,7 @@ impl<'a> CanvasContext<'a> {
             | vello::wgpu::TextureUsages::RENDER_ATTACHMENT
             | vello::wgpu::TextureUsages::TEXTURE_BINDING
             | extra_usages;
-        self.device.create_texture(&vello::wgpu::TextureDescriptor {
+        self.gpu.device.create_texture(&vello::wgpu::TextureDescriptor {
             label,
             size: vello::wgpu::Extent3d {
                 width: width.max(1),
@@ -336,6 +385,40 @@ impl<'a> CanvasContext<'a> {
             sample_count: 1,
             dimension: vello::wgpu::TextureDimension::D2,
             format: vello::wgpu::TextureFormat::Rgba8Unorm,
+            usage,
+            view_formats: &[],
+        })
+    }
+
+    /// Creates a 2D HDR texture (`Rgba16Float`) for wide-range Canvas content.
+    ///
+    /// Includes `COPY_SRC` and `TEXTURE_BINDING` (required by
+    /// [`Self::register_texture`]'s GPU tone-map pass) plus `RENDER_ATTACHMENT`
+    /// and any extra usages. Register it with `register_texture` to composite
+    /// it into a Vello scene; values above `1.0` are tone-mapped, not clipped
+    /// before the copy.
+    pub fn create_hdr_render_target(
+        &self,
+        width: u32,
+        height: u32,
+        label: Option<&str>,
+        extra_usages: vello::wgpu::TextureUsages,
+    ) -> vello::wgpu::Texture {
+        let usage = vello::wgpu::TextureUsages::COPY_SRC
+            | vello::wgpu::TextureUsages::RENDER_ATTACHMENT
+            | vello::wgpu::TextureUsages::TEXTURE_BINDING
+            | extra_usages;
+        self.gpu.device.create_texture(&vello::wgpu::TextureDescriptor {
+            label,
+            size: vello::wgpu::Extent3d {
+                width: width.max(1),
+                height: height.max(1),
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: vello::wgpu::TextureDimension::D2,
+            format: vello::wgpu::TextureFormat::Rgba16Float,
             usage,
             view_formats: &[],
         })

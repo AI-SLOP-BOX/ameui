@@ -367,7 +367,7 @@ fn compact_mode_hides_preview_and_section_headers() {
         .expect("serialize compact tree");
     assert!(!compact.contains("▸ ACTIONS"), "compact mode hides section headers");
     assert!(!compact.contains("Press ↵ to run"), "compact mode hides the preview");
-    assert!(compact.contains("Search commands, files, actions"), "search bar survives");
+    assert!(compact.contains("ファイルを検索するか、URL を入力"), "search bar survives");
     assert!(compact.contains("42 results"), "results survive");
 
     state.toggle_compact();

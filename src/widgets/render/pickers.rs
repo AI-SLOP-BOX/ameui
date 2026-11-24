@@ -118,6 +118,7 @@ impl WidgetRenderer {
                         min: *min,
                         max: *max,
                         disabled: *disabled,
+                        scrub: None,
                         x,
                         y,
                         width,

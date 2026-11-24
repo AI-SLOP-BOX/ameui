@@ -138,6 +138,10 @@ pub(super) fn lower_pickers(
             action,
             step,
             unit,
+            compact,
+            fine_step,
+            default,
+            precision,
         } => {
             let Some(Value::Float(value)) = states.get(binding) else {
                 return Err(format!("DragValue binding `{binding}` must be Float"));
@@ -155,7 +159,19 @@ pub(super) fn lower_pickers(
             if let Some(unit) = unit {
                 view = view.unit(unit.clone());
             }
-            view.into()
+            // REQ-542: compact-only options are evaluated and checked in a
+            // dedicated helper so this dispatcher stays under 800 lines.
+            super::drag_value_args::apply_compact_args(
+                view,
+                super::drag_value_args::CompactArgs {
+                    compact,
+                    fine_step,
+                    default,
+                    precision,
+                },
+                states,
+            )?
+            .into()
         }
         Widget::NodeGraph {
             nodes,

@@ -5,6 +5,24 @@ pub trait App {
     /// Called when Ame can deliver messages from background work to this app.
     fn on_event_loop_ready(&mut self, _sender: AppEventSender) {}
 
+    /// Receives the shared wgpu device and queue once Ame's GPU is ready.
+    ///
+    /// These are clones of the exact `Arc`s Ame and Vello render with, so an
+    /// app may send them to background worker threads for async compute, video
+    /// decode, or offscreen composition on the same GPU — no `map_read`
+    /// round-trip through CPU memory. Each `Arc` is thread-safe (`Send + Sync`)
+    /// and remains valid for the lifetime of the render device.
+    ///
+    /// Ame calls this exactly once, right after the native surface and the
+    /// Vello engine are initialized. The default is a no-op, so existing apps
+    /// are unaffected.
+    fn on_gpu_ready(
+        &mut self,
+        _device: Arc<vello::wgpu::Device>,
+        _queue: Arc<vello::wgpu::Queue>,
+    ) {
+    }
+
     /// Use the full viewport for app content instead of reserving Ame's
     /// standard desktop chrome insets. This is intended for custom-chrome and
     /// edge-to-edge window designs; native window decorations remain owned by
@@ -340,9 +358,13 @@ pub trait App {
 
     /// Draws host-owned content at a `Canvas("id")` node in tree order.
     /// Ame clips the supplied scene to the visible slot bounds. The context can
-    /// register same-device `Rgba8Unorm` textures for GPU-side composition in
-    /// this Vello scene. Vello copies them into its image atlas; this avoids CPU
-    /// readback but is not zero-copy.
+    /// register same-device `Rgba8Unorm` (SDR) and `Rgba16Float` (HDR) textures
+    /// for GPU-side composition in this Vello scene. It also exposes
+    /// [`crate::app::CanvasContext::device_arc`] /
+    /// [`crate::app::CanvasContext::queue_arc`] for background work. Vello 0.11
+    /// copies registered images into its `Rgba8Unorm` atlas (HDR sources get a
+    /// GPU tone-map copy first); this avoids CPU readback but is not zero-copy
+    /// into the atlas.
     fn draw_canvas(
         &mut self,
         _canvas_id: &str,

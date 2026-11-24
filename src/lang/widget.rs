@@ -420,13 +420,12 @@ pub(crate) enum Widget {
         precision: u8,
         action: String,
     },
+    // REQ-542: compact/fine_step/default/precision are optional expressions.
     DragValue {
-        binding: String,
-        min: f64,
-        max: f64,
-        action: String,
-        step: Option<f64>,
-        unit: Option<String>,
+        binding: String, min: f64, max: f64, action: String,
+        step: Option<f64>, unit: Option<String>,
+        compact: Option<Expr>, fine_step: Option<Expr>,
+        default: Option<Expr>, precision: Option<Expr>,
     },
     NodeGraph {
         nodes: String,

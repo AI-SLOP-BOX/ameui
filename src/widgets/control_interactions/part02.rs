@@ -201,6 +201,14 @@ impl WidgetRenderer {
         self.slider_fine_scrub = fine;
     }
 
+    /// REQ-542: modifier state for the next compact DragValue press. Shift is
+    /// shared with sliders; Alt arms the reset-to-default decision. Native
+    /// window hosts should forward `KeyModifiers` here on pointer-down.
+    pub fn set_drag_value_modifiers(&mut self, shift: bool, alt: bool) {
+        self.slider_fine_scrub = shift;
+        self.drag_value_state.alt = alt;
+    }
+
     pub fn update_slider_drag(&mut self, x: f64, _y: f64) -> Option<(ViewId, f32)> {
         let identity = self.active_slider.as_ref()?;
         let index = self.slider_identity_index.index_of(
@@ -218,6 +226,34 @@ impl WidgetRenderer {
             let point = bounds.paint_transform.inverse() * vello::kurbo::Point::new(x, 0.0);
             (point.x, point.y)
         };
+        // REQ-542: compact boxes scrub relative to pointer-down: every 8px is
+        // one step (Shift selects fine_step). All decisions live in the pure
+        // helpers so a headless pin cannot drift from the native gesture.
+        if let Some(spec) = bounds.scrub {
+            let origin = self
+                .slider_drag_origin
+                .as_ref()
+                .map_or(bounds.value, |(_, value)| *value);
+            let value = crate::view::scrub_value(
+                origin,
+                (local_x - self.drag_value_state.start_x) as f32,
+                crate::view::SCRUB_PX_PER_STEP,
+                &spec,
+                self.slider_fine_scrub,
+                spec.min,
+                spec.max,
+            );
+            self.drag_value_state.changed |= (value - origin).abs() > f32::EPSILON;
+            if (value - bounds.value).abs() <= f32::EPSILON {
+                return None;
+            }
+            let id = bounds.id;
+            bounds.value = value;
+            if let Some(session) = self.slider_undo.get_mut(&id.0) {
+                session.update(value);
+            }
+            return Some((id, value));
+        }
         // REQ-435: progress comes from gesture_scrub's 1:1 distance map rather
         // than a local ad-hoc fraction. `begin_slider_drag` anchored the scrub
         // at the track's left edge, so this is the pointer's absolute offset.
@@ -276,6 +312,11 @@ impl WidgetRenderer {
             &identity,
         )?;
         let bounds = self.slider_bounds.get(index)?;
+        // REQ-542: a plain click (press + release with no scrub travel) on a
+        // compact box opens its numeric text editor with the value selected.
+        let compact_click = bounds.scrub.is_some()
+            && !self.drag_value_state.alt
+            && !self.drag_value_state.changed;
         // REQ-435: the release policy is shared with gesture_scrub. Sliders use
         // a 0.0 commit threshold, so every valid drag decides Commit — the same
         // unconditional commit the slider had before this wiring.
@@ -289,7 +330,12 @@ impl WidgetRenderer {
         {
             session.end();
         }
-        Some((bounds.id, bounds.value))
+        let id = bounds.id;
+        let value = bounds.value;
+        if compact_click {
+            self.focus_compact_drag_value(&identity);
+        }
+        Some((id, value))
     }
 
     pub fn cancel_slider_drag(&mut self) -> Option<(ViewId, f32)> {

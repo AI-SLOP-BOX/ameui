@@ -1,5 +1,17 @@
 use super::*;
 
+#[path = "controls/drag_value_scrub.rs"]
+mod drag_value_scrub;
+#[path = "controls/text_field_metrics.rs"]
+mod text_field_metrics;
+pub use drag_value_scrub::{
+    DragValueScrub, SCRUB_PX_PER_STEP, format_scrub_value, parse_leading_number, parse_scrub_text,
+    quantize_scrub, reset_value, scrub_delta, scrub_step, scrub_value,
+};
+pub use text_field_metrics::{
+    LEADING_ICON_WIDTH, text_field_content_width, text_field_text_x,
+};
+
 /// Displays a controlled, keyboard-focusable checkbox with a change callback.
 #[allow(non_snake_case)]
 pub fn Checkbox(label: impl Into<String>, checked: bool) -> CheckboxView {
@@ -131,6 +143,10 @@ pub struct TextFieldView {
     pub(crate) disabled: bool,
     pub(crate) read_only: bool,
     pub(crate) select_stem: bool,
+    /// REQ-542: when present, this field is also a compact numeric scrub box.
+    pub(crate) scrub: Option<DragValueScrub>,
+    /// Leading icon rendered inside the field, left-aligned with the text.
+    pub(crate) leading_icon: Option<String>,
 }
 
 impl TextFieldView {
@@ -159,7 +175,22 @@ impl TextFieldView {
             disabled: false,
             read_only: false,
             select_stem: false,
+            scrub: None,
+            leading_icon: None,
         }
+    }
+
+    /// Renders a built-in icon inside the field at the left edge and shifts
+    /// the placeholder/value text (and hit testing) to start after it.
+    pub fn leading_icon(mut self, icon: impl Into<String>) -> Self {
+        self.leading_icon = Some(icon.into());
+        self
+    }
+
+    /// REQ-542: marks the field as the visible body of a compact `DragValue`.
+    pub fn scrub(mut self, spec: DragValueScrub) -> Self {
+        self.scrub = Some(spec);
+        self
     }
 
     /// Select the filename stem (up to the last `.`) when this field first
@@ -330,6 +361,10 @@ pub struct SliderView {
 }
 
 /// Numeric text entry and pointer scrubbing presented as one control.
+///
+/// `compact = false` (the default) keeps the classic HStack(TextField, Slider)
+/// tree byte-for-byte. `compact = true` lowers to a single numeric scrub box
+/// with no slider (REQ-542).
 pub struct DragValueView {
     pub(crate) value: f32,
     pub(crate) min: f32,
@@ -338,6 +373,10 @@ pub struct DragValueView {
     pub(crate) unit: Option<String>,
     pub(crate) action_id: Option<String>,
     pub(crate) on_change: Option<Box<dyn FnMut(f32)>>,
+    pub(crate) compact: bool,
+    pub(crate) fine_step: Option<f32>,
+    pub(crate) default_value: Option<f32>,
+    pub(crate) precision: Option<u32>,
 }
 
 /// A controlled single-selection menu. Values are stable IDs; labels are presentation text.
@@ -664,6 +703,10 @@ impl DragValueView {
             unit: None,
             action_id: None,
             on_change: None,
+            compact: false,
+            fine_step: None,
+            default_value: None,
+            precision: None,
         }
     }
 
@@ -692,6 +735,11 @@ impl DragValueView {
 
 impl From<DragValueView> for View {
     fn from(mut field: DragValueView) -> Self {
+        // REQ-542: compact boxes never build a Slider. The legacy path below
+        // is deliberately untouched when `compact` is false.
+        if field.compact {
+            return drag_value_scrub::lower_compact(field);
+        }
         use std::{cell::RefCell, rc::Rc};
 
         let callback = Rc::new(RefCell::new(field.on_change.take()));

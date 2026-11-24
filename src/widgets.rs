@@ -1,5 +1,4 @@
 //! Initial renderer for the built-in declarative widgets.
-
 use crate::wasm_time::Instant;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -8,7 +7,6 @@ use std::{
         mpsc::{self, Receiver, Sender},
     },
 };
-
 /// Quiet default: plain Cards avoid a hover/selection-color flood.
 pub const DEFAULT_CARD_HOVER_STRENGTH: f32 = 0.0;
 // wasm32 browser host disables the threaded asset-decode pool, so `Mutex` is
@@ -430,6 +428,9 @@ pub struct WidgetRenderer {
     rating_drag_value: Option<u8>,
     /// Shift-held slider scrub sensitivity.
     slider_fine_scrub: bool,
+    drag_value_state: crate::widgets::control_interactions::CompactScrubState,
+    /// REQ: leading icons painted inside TextField nodes, keyed by identity.
+    leading_icon_by_identity: HashMap<crate::view::NodePath, String>,
     machines: crate::interaction_fsm::InteractionMachines,
     /// Tooltip warmup state.
     tooltip_warmup: Option<tooltip::TooltipWarmup>,
@@ -656,7 +657,6 @@ pub struct WidgetRenderer {
     paint_depth: u32,
     last_scroll_event: Option<Instant>,
     scroll_axis_lock: Option<ScrollAxisLock>,
-
     last_drag_autoscroll_tick: Option<Instant>,
     last_animation_tick: Option<Instant>,
     // An injected clock keeps animations and delayed tooltip display

@@ -372,6 +372,8 @@ pub(crate) struct SliderBounds {
     pub(crate) min: f32,
     pub(crate) max: f32,
     pub(crate) disabled: bool,
+    /// REQ-542: `Some` marks a compact DragValue's numeric scrub box.
+    pub(crate) scrub: Option<crate::view::DragValueScrub>,
     pub(crate) x: f32,
     pub(crate) y: f32,
     pub(crate) width: f32,

@@ -5,11 +5,14 @@
 //! only the algorithm slice: format selection and a scalar tone-map curve.
 //!
 //! GPU surface negotiation, texture creation, and compositing of wide-range
-//! content are not wired up yet; the types and functions here are the pure
-//! decisions those future call sites will use.
+//! content live in `engine`/`app::canvas`; the types and functions here are the
+//! pure decisions those call sites use. REQ-541 connects the `HdrWide` format
+//! to Canvas texture registration: `Rgba16Float` is accepted and tone-mapped
+//! into Vello's `Rgba8Unorm` atlas on the GPU (no CPU readback).
 
-// The algorithm slice is pinned by unit tests but not yet called from the GPU
-// render path (HDR surface negotiation / compositing wiring is pending).
+// The negotiation/tone-map helpers are still only consumed by unit tests;
+// keep these declarations warning-free while their GPU call sites are wired up
+// incrementally.
 #![allow(dead_code)]
 
 use vello::wgpu;
@@ -34,6 +37,25 @@ pub(crate) fn negotiate_surface_format(cap: SurfaceColorCapability) -> wgpu::Tex
         SurfaceColorCapability::Sdr => wgpu::TextureFormat::Rgba8Unorm,
         SurfaceColorCapability::HdrWide => wgpu::TextureFormat::Rgba16Float,
     }
+}
+
+/// Whether `format` can be registered as a Canvas texture (REQ-541).
+///
+/// `Rgba8Unorm` is the SDR path Vello samples directly; `Rgba16Float` is the
+/// wide-range HDR path Ame tone-maps into Vello's `Rgba8Unorm` atlas on the
+/// GPU. This is a pure decision helper so the policy can be pinned without a
+/// wgpu device.
+pub fn canvas_format_is_supported(format: wgpu::TextureFormat) -> bool {
+    matches!(
+        format,
+        wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba16Float
+    )
+}
+
+/// Whether `format` needs the GPU tone-map copy before Vello can sample it.
+/// Only `Rgba16Float` (HDR wide) does; `Rgba8Unorm` goes straight to the atlas.
+pub fn canvas_format_needs_tone_map(format: wgpu::TextureFormat) -> bool {
+    format == wgpu::TextureFormat::Rgba16Float
 }
 
 /// Map one linear-light channel value into the displayable `[0, 1]` range.
@@ -81,6 +103,33 @@ mod tests {
             negotiate_surface_format(SurfaceColorCapability::Sdr),
             "the two capabilities must not negotiate the same format"
         );
+    }
+
+    #[test]
+    fn canvas_format_policy_accepts_sdr_and_hdr_only() {
+        assert!(canvas_format_is_supported(
+            wgpu::TextureFormat::Rgba8Unorm
+        ));
+        assert!(canvas_format_is_supported(
+            wgpu::TextureFormat::Rgba16Float
+        ));
+        for unsupported in [
+            wgpu::TextureFormat::Rgba8Uint,
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+            wgpu::TextureFormat::Bgra8Unorm,
+            wgpu::TextureFormat::Rgba32Float,
+        ] {
+            assert!(
+                !canvas_format_is_supported(unsupported),
+                "{unsupported:?} must be rejected"
+            );
+        }
+        assert!(!canvas_format_needs_tone_map(
+            wgpu::TextureFormat::Rgba8Unorm
+        ));
+        assert!(canvas_format_needs_tone_map(
+            wgpu::TextureFormat::Rgba16Float
+        ));
     }
 
     #[test]

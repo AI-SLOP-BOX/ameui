@@ -4,3 +4,11 @@ use super::*;
 mod part01;
 #[path = "control_interactions/part02.rs"]
 mod part02;
+
+/// REQ-542: per-gesture state for a compact DragValue scrub box.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct CompactScrubState {
+    pub(crate) start_x: f64,
+    pub(crate) alt: bool,
+    pub(crate) changed: bool,
+}

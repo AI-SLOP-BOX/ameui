@@ -551,6 +551,14 @@ impl<A: App> AmeApplication<A> {
         .map_err(|error| format!("failed to create wgpu surface: {error}"))?;
 
         let device = &self.context.devices[surface.dev_id].device;
+        // REQ-541: notify the app once with shared GPU handles so hosts can run
+        // background GPU work (async decode / offscreen compositing) on the
+        // same device without a CPU readback. Fires once per runtime init.
+        crate::app::notify_gpu_ready(
+            &mut self.app,
+            device,
+            &self.context.devices[surface.dev_id].queue,
+        );
         let engine =
             Engine::new(device).map_err(|error| format!("failed to initialize Vello: {error}"))?;
 

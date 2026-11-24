@@ -327,6 +327,43 @@ impl WidgetRenderer {
                 .is_some_and(|bounds| !bounds.disabled && contains_slider(bounds, x, y))
         })?;
         let target = self.slider_bounds.get(target_index)?.clone();
+        // REQ-542: compact DragValue boxes reuse the slider gesture path but
+        // scrub relative to the pointer-down x with the declared step/fineStep.
+        if let Some(spec) = target.scrub {
+            self.drag_value_state = CompactScrubState {
+                start_x: x,
+                alt: self.drag_value_state.alt,
+                changed: false,
+            };
+            let value = if self.drag_value_state.alt {
+                crate::view::quantize_scrub(
+                    crate::view::reset_value(spec.default_value, spec.min),
+                    spec.min,
+                    spec.max,
+                    spec.step,
+                )
+            } else {
+                target.value
+            };
+            let session = self
+                .slider_undo
+                .entry(target.id.0)
+                .or_insert_with(|| crate::undo_coalesce::DragUndoSession::new(value, 64));
+            if session.is_open() {
+                session.cancel();
+            }
+            session.sync_current(value);
+            let _ = session.begin("DragValue scrub");
+            self.active_slider = Some(target.identity.clone());
+            self.slider_drag_origin = Some((target.identity, value));
+            if let Some(bounds) = self.slider_bounds.get_mut(target_index) {
+                bounds.value = value;
+            }
+            if self.drag_value_state.alt {
+                self.drag_value_state.changed = value != target.value;
+            }
+            return Some((target.id, value));
+        }
         // REQ-435: the track's usable width is the scrub's full travel. The
         // matcher is anchored at the track's left edge (start = 0), so feeding
         // the pointer's absolute offset reproduces the old linear fraction

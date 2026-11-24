@@ -92,6 +92,7 @@ impl crate::widgets::WidgetRenderer {
                 min: model.min() as f32,
                 max: model.max() as f32,
                 disabled: *disabled,
+                scrub: None,
                 x,
                 y,
                 width,

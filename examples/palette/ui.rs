@@ -102,7 +102,10 @@ fn icon_chip(name: &str, size: u32, theme: &Theme, emphasis: bool) -> View {
         if emphasis { 0.20 } else { 0.12 },
     );
     let ring = blend(theme.accent, theme.surface, if emphasis { 0.42 } else { 0.26 });
-    surface(vec![glyph], Some(fill), Some(ring), 9.0, 0, 0)
+    // Center the glyph in the chip. Without Center the card's default
+    // cross-axis alignment pins icons to the leading edge, leaving a visible
+    // empty gap on the right (the user flagged the code/download icons).
+    surface(vec![Center(vec![glyph])], Some(fill), Some(ring), 9.0, 0, 0)
         .frame(Some(size + (size / 5)), Some(size + (size / 5)))
 }
 
@@ -361,12 +364,15 @@ fn result_rows(
 /// Raycast guidance item 1: the search bar is the visual centre of the window.
 fn search_bar(state: &PaletteState, theme: &Theme) -> View {
     let mut children = vec![
-        icon_chip("search", 26, theme, true),
+        // Spotlight-style: the magnifier lives INSIDE the same rounded field
+        // as the text (via TextFieldView::leading_icon), not in a separate
+        // chip to the left — so the icon and placeholder share one baseline.
         View::TextField(
             TextFieldView::new(
                 state.query.clone(),
-                "Search commands, files, actions…",
+                "ファイルを検索するか、URL を入力",
             )
+            .leading_icon("search")
             .change_action_id("palette.search.changed")
             // A focused TextField consumes Enter and emits this submit action
             // instead of a Key event, so Enter must be wired here as well as

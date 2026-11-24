@@ -119,22 +119,44 @@ impl Parser {
                 let action = self.take_ident("drag value change action")?;
                 let mut step = None;
                 let mut unit = None;
+                let mut compact = None;
+                let mut fine_step = None;
+                let mut default_value = None;
+                let mut precision = None;
                 while self.at_symbol(',') {
                     self.advance();
-                    let option = self.take_ident("DragValue option (step or unit)")?;
+                    let option = self.take_ident("DragValue option")?;
+                    self.expect_symbol(':')?;
                     match option.as_str() {
-                        "step" => {
-                            self.expect_symbol(':')?;
+                        "step" if step.is_none() => {
                             step = Some(self.take_f64("drag value step")?);
                         }
-                        "unit" => {
-                            self.expect_symbol(':')?;
+                        "unit" if unit.is_none() => {
                             unit = Some(self.take_string("drag value unit")?);
                         }
-                        _ => {
+                        // REQ-542: compact-only options are expressions; the
+                        // lowering layer validates their types and ranges.
+                        "compact" if compact.is_none() => {
+                            compact = Some(self.parse_expression()?);
+                        }
+                        "fine_step" if fine_step.is_none() => {
+                            fine_step = Some(self.parse_expression()?);
+                        }
+                        "default" if default_value.is_none() => {
+                            default_value = Some(self.parse_expression()?);
+                        }
+                        "precision" if precision.is_none() => {
+                            precision = Some(self.parse_expression()?);
+                        }
+                        "step" | "unit" | "compact" | "fine_step" | "default" | "precision" => {
                             return Err(
-                                self.error_here("DragValue option must be `step` or `unit`")
+                                self.error_here(format!("DragValue option `{option}` is repeated"))
                             );
+                        }
+                        _ => {
+                            return Err(self.error_here(format!(
+                                "unknown DragValue option `{option}` (expected step, unit, compact, fine_step, default or precision)"
+                            )));
                         }
                     }
                 }
@@ -162,6 +184,10 @@ impl Parser {
                     action,
                     step,
                     unit,
+                    compact,
+                    fine_step,
+                    default: default_value,
+                    precision,
                 })
             }
             "NodeGraph" => {

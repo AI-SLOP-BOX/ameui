@@ -149,6 +149,10 @@ pub(super) fn validate_pickers(
             min,
             max,
             action,
+            compact,
+            fine_step,
+            default,
+            precision,
             ..
         } => {
             validate_control_value_path(
@@ -168,6 +172,31 @@ pub(super) fn validate_pickers(
             }
             if !host_actions.contains(action) && !actions.contains_key(action) {
                 return Err(format!("DragValue requires a declared action `{action}`"));
+            }
+            // REQ-542: reject malformed compact-mode options with an honest
+            // diagnostic instead of silently ignoring them at lowering time.
+            if let Some(compact) = compact
+                && check_expression(compact, state_types)? != AmeType::Bool
+            {
+                return Err("DragValue compact expression must be Bool".to_owned());
+            }
+            for (name, expression) in [
+                ("fine_step", fine_step.as_ref()),
+                ("default", default.as_ref()),
+            ] {
+                if let Some(expression) = expression
+                    && !matches!(
+                        check_expression(expression, state_types)?,
+                        AmeType::Float | AmeType::Int
+                    )
+                {
+                    return Err(format!("DragValue {name} expression must be numeric"));
+                }
+            }
+            if let Some(precision) = precision
+                && check_expression(precision, state_types)? != AmeType::Int
+            {
+                return Err("DragValue precision expression must be Int 0..=6".to_owned());
             }
             register_host_action_type(action, AmeType::Float, "DragValue", host_action_types)?;
         }

@@ -764,6 +764,11 @@ pub enum ViewKind {
         /// when the field first takes focus, for inline rename.
         #[serde(default, skip_serializing_if = "is_false")]
         select_stem: bool,
+        /// REQ-542: when present, this field is a compact `DragValue` scrub box.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        scrub: Option<crate::view::DragValueScrub>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        leading_icon: Option<String>,
     },
     TextArea {
         value: String,

@@ -187,6 +187,8 @@ mod media;
 mod paint_effect;
 #[path = "lower/widgets/pickers.rs"]
 mod pickers;
+#[path = "lower/widgets/drag_value_args.rs"]
+mod drag_value_args;
 #[path = "lower/widgets/text_display.rs"]
 mod text_display;
 #[path = "lower/widgets/timeline.rs"]

@@ -2,12 +2,10 @@ use super::*;
 use crate::layout::LayoutBox;
 use crate::widgets::caret_motion::CaretMotion;
 use crate::widgets::state_types::CaretPaintMotion;
-
 /// REQ-456: how long the painted caret bar takes to glide to its new x. The
 /// logical caret position and selection always update on the same frame; only
 /// this paint-time interpolation spans multiple frames.
 const CARET_MOTION_DURATION_MS: u64 = 120;
-
 impl WidgetRenderer {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_input_controls(
@@ -155,7 +153,6 @@ impl WidgetRenderer {
                         is_slider: false,
                         is_split_pane: false,
                         is_drag_source: false,
-
                         is_pagination: false,
                         is_timeline: false,
                     });
@@ -299,7 +296,13 @@ impl WidgetRenderer {
                 let (caret_line, caret_line_start) = line_at_byte(&display_value, caret_index);
                 let editor_font_size = theme.body_font_size;
                 let editor_line_height = editor_font_size * 1.35;
-                let content_width = (bounds.size.width - 24.0).max(1.0);
+                // REQ: leading icon occupies the same rounded field as the
+                // text; reserve its slot for paint, caret and hit mapping.
+                let icon_reserve = super::leading_icon::paint_leading_icon(
+                    self, scene, node, x, y, bounds.size.height, theme,
+                );
+                let text_x = x + 12.0 + icon_reserve;
+                let content_width = (bounds.size.width - 24.0 - icon_reserve).max(1.0);
                 let caret_layout = multiline
                     .then(|| {
                         self.text_area_cursor_position(
@@ -396,7 +399,7 @@ impl WidgetRenderer {
                     } else {
                         CARET_MOTION_DURATION_MS
                     };
-                    let origin_x = x + 12.0 - horizontal_scroll;
+                    let origin_x = text_x - horizontal_scroll;
                     let mut sampled = caret_x;
                     let mut settled_now = true;
                     editor.update(|state| {
@@ -473,9 +476,9 @@ impl WidgetRenderer {
                     theme.text
                 };
                 let clip_rect = Rect::new(
-                    f64::from(x + 12.0),
+                    f64::from(text_x),
                     f64::from(y + if multiline { 12.0 } else { 2.0 }),
-                    f64::from((x + bounds.size.width - 12.0).max(x + 12.0)),
+                    f64::from((x + bounds.size.width - 12.0).max(text_x)),
                     f64::from(y + bounds.size.height - if multiline { 12.0 } else { 2.0 }),
                 );
                 scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
@@ -501,9 +504,9 @@ impl WidgetRenderer {
                                 )
                             {
                                 let rect = Rect::new(
-                                    f64::from(x + 12.0 + start_x),
+                                    f64::from(text_x + start_x),
                                     f64::from(y + 12.0 + line_top - vertical_scroll),
-                                    f64::from(x + 12.0 + start_x + span_width),
+                                    f64::from(text_x + start_x + span_width),
                                     f64::from(y + 12.0 + line_top + line_height - vertical_scroll),
                                 );
                                 scene.fill(
@@ -524,8 +527,8 @@ impl WidgetRenderer {
                             self.measure_text(&left, editor_font_size).0,
                             self.measure_text(&right, editor_font_size).0,
                         );
-                        let start_x = x + 12.0 + visual_selection.0 - horizontal_scroll;
-                        let end_x = x + 12.0 + visual_selection.1 - horizontal_scroll;
+                        let start_x = text_x + visual_selection.0 - horizontal_scroll;
+                        let end_x = text_x + visual_selection.1 - horizontal_scroll;
                         let selection_rect = Rect::new(
                             f64::from(start_x),
                             f64::from(y + (bounds.size.height - editor_line_height) * 0.5),
@@ -551,7 +554,7 @@ impl WidgetRenderer {
                             content_width,
                         );
                         for (start_x, span_width) in spans {
-                            let start_x = x + 12.0 + start_x - horizontal_scroll;
+                            let start_x = text_x + start_x - horizontal_scroll;
                             let end_x = start_x + span_width;
                             let selection_rect = Rect::new(
                                 f64::from(start_x),
@@ -580,7 +583,7 @@ impl WidgetRenderer {
                     self.draw_text_with_scroll(
                         scene,
                         shown,
-                        x + 12.0,
+                        text_x,
                         y + 12.0,
                         bounds.size.width - 24.0,
                         viewport_height,
@@ -593,7 +596,7 @@ impl WidgetRenderer {
                     self.draw_text(
                         scene,
                         shown,
-                        x + 12.0 - horizontal_scroll,
+                        text_x - horizontal_scroll,
                         single_line_top,
                         bounds.size.width
                             - 24.0
@@ -656,8 +659,7 @@ impl WidgetRenderer {
                             )
                         })
                         .flatten();
-                    let start_x = x
-                        + 12.0
+                    let start_x = text_x
                         + preedit_layout.map_or_else(
                             || {
                                 self.measure_text(
@@ -722,6 +724,7 @@ impl WidgetRenderer {
                 }
                 scene.pop_layer();
                 if !self.preserve_interaction_metadata {
+                    super::drag_value::register_scrub_target(self, node, value, x, y, &bounds.size);
                     self.text_field_bounds.push(TextFieldBounds {
                         id: node.id,
                         identity: node.identity.clone(),
@@ -754,7 +757,6 @@ impl WidgetRenderer {
                             is_slider: false,
                             is_split_pane: false,
                             is_drag_source: false,
-
                             is_pagination: false,
                             is_timeline: false,
                         });

@@ -269,6 +269,10 @@ pub(super) mod input_controls;
 pub(super) mod input_controls_switch;
 #[path = "render/pickers.rs"]
 pub(super) mod pickers;
+#[path = "render/drag_value.rs"]
+pub(super) mod drag_value;
+#[path = "render/leading_icon.rs"]
+pub(super) mod leading_icon;
 #[path = "render/scroll.rs"]
 pub(super) mod scroll;
 #[path = "render/stacks.rs"]

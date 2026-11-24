@@ -766,6 +766,8 @@ pub(super) fn build_leaves(
                     debounce_ms: field.debounce_ms,
                     read_only: field.read_only,
                     select_stem: field.select_stem,
+                    scrub: field.scrub,
+                    leading_icon: field.leading_icon,
                 },
                 Vec::new(),
             )

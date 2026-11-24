@@ -288,6 +288,22 @@ impl WidgetRenderer {
     /// numeric entry: focus the adjacent TextField and select its whole
     /// value so the next keystroke replaces it (REQ-400).
     pub(crate) fn focus_drag_value_input(&mut self, x: f64, y: f64) -> bool {
+        // REQ-542: a compact DragValue is its own TextField; there is no
+        // adjacent input to hunt for, so focus the hit scrub target directly.
+        let compact = self
+            .slider_bounds
+            .iter()
+            .find(|bounds| {
+                bounds.scrub.is_some()
+                    && x >= f64::from(bounds.x)
+                    && x <= f64::from(bounds.x + bounds.width)
+                    && y >= f64::from(bounds.y)
+                    && y <= f64::from(bounds.y + bounds.height)
+            })
+            .map(|bounds| bounds.identity.clone());
+        if let Some(identity) = compact {
+            return self.focus_compact_drag_value(&identity);
+        }
         let slider = self.slider_bounds.iter().find(|bounds| {
             x >= f64::from(bounds.x)
                 && x <= f64::from(bounds.x + bounds.width)
@@ -314,6 +330,37 @@ impl WidgetRenderer {
                     .unwrap_or(std::cmp::Ordering::Equal)
             });
         let Some(field) = field.cloned() else {
+            return false;
+        };
+        let center = (
+            f64::from(field.x) + f64::from(field.width) / 2.0,
+            f64::from(field.y) + f64::from(field.height) / 2.0,
+        );
+        if !self.set_focus_at(center.0, center.1) {
+            return false;
+        }
+        let Some(field) = self.focused_field().cloned() else {
+            return false;
+        };
+        let end = field.value.len();
+        field.editor.update(|editor| {
+            editor.anchor = 0;
+            editor.cursor = end;
+            editor.preferred_x = None;
+        });
+        self.invalidate_paint_cache();
+        true
+    }
+
+    /// REQ-542: focus a compact scrub box's own text editor and select all,
+    /// so the next keystroke replaces the displayed numeric value.
+    pub(crate) fn focus_compact_drag_value(&mut self, identity: &crate::view::NodePath) -> bool {
+        let Some(field) = self
+            .text_field_bounds
+            .iter()
+            .find(|field| &field.identity == identity)
+            .cloned()
+        else {
             return false;
         };
         let center = (
@@ -383,8 +430,11 @@ impl WidgetRenderer {
             return self.text_area_cursor_index_at(field, x, y);
         }
         let editor = field.editor.get();
-        let text_x = (x as f32 - field.x - 12.0 + editor.horizontal_scroll).max(0.0);
-        let content_width = (field.width - 24.0).max(1.0);
+        let icon = self.leading_icon_by_identity.get(&field.identity).map(String::as_str);
+        let text_x = (x as f32
+            - crate::view::text_field_text_x(field.x, editor.horizontal_scroll, icon))
+        .max(0.0);
+        let content_width = crate::view::text_field_content_width(field.width, icon);
         // BiDi/RTL-aware click mapping shares the same layout as paint and
         // selection spans; the old prefix-measure path mapped pure-RTL
         // fields onto visual-left-to-right coordinates.

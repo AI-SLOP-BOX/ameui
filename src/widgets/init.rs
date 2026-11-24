@@ -66,6 +66,8 @@ impl Default for WidgetRenderer {
             rating_drag_group: None,
             rating_drag_value: None,
             slider_fine_scrub: false,
+            drag_value_state: crate::widgets::control_interactions::CompactScrubState::default(),
+            leading_icon_by_identity: HashMap::new(),
             machines: crate::interaction_fsm::InteractionMachines::default(),
             tooltip_warmup: None,
             painted_tooltip_rect_value: None,
