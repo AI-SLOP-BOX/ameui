@@ -193,9 +193,17 @@ impl WidgetRenderer {
             let runs = spans
                 .iter()
                 .map(|span| {
+                    // REQ-540: cosmic's letter_spacing is EM, not px (the
+                    // paint path converts the same value in text.rs).
+                    let run_font_size = font_size
+                        * f32::from(span.font_scale_per_mille.unwrap_or(1000))
+                        / 1000.0;
                     let mut attrs =
                         ui_font_attrs_with(span.font_family.as_deref().or(font_family.as_deref()))
-                            .letter_spacing(span.letter_spacing.unwrap_or(0) as f32);
+                            .letter_spacing(super::text::tracking_px_to_em(
+                                span.letter_spacing.unwrap_or(0) as f32,
+                                run_font_size,
+                            ));
                     if let Some(height) = span.font_scale_per_mille {
                         attrs = attrs.metrics(Metrics::new(
                             font_size * f32::from(height) / 1000.0,
@@ -234,7 +242,9 @@ impl WidgetRenderer {
         let font_family = family_override
             .map(str::to_owned)
             .or_else(|| self.font_family.clone());
-        let attrs = ui_font_attrs_with(font_family.as_deref()).letter_spacing(letter_spacing);
+        // REQ-540: `letter_spacing` is in px here; cosmic-text expects EM.
+        let attrs = ui_font_attrs_with(font_family.as_deref())
+            .letter_spacing(super::text::tracking_px_to_em(letter_spacing, font_size));
         let mut buffer = Buffer::new(
             &mut self.font_system,
             Metrics::new(font_size, font_size * 1.35),

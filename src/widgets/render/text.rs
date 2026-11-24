@@ -31,6 +31,23 @@ use vello::peniko::{Blob, Color, ImageBrush, ImageData, ImageFormat};
 /// and punctuation may not begin a wrapped line (REQ-416).
 pub(crate) const KINSOKU_NO_LINE_START: &str = "、。，．：；？！）］｝〉》」』】〕";
 
+/// REQ-540: AmeUI span tracking is in *physical pixels*, but cosmic-text's
+/// `Attrs::letter_spacing` is in *EM*: `shape.rs` adds it to the EM-space
+/// `x_advance` and the layout multiplies by the glyph font size. Passing a
+/// pixel value straight through made 13px kana advance ~18.2px instead of
+/// ~13.4px, so a five-character headline wrapped after three glyphs.
+/// Neutral (zero) tracking stays exactly zero, including for hostile sizes.
+pub(super) fn tracking_px_to_em(spacing_px: f32, font_size_px: f32) -> f32 {
+    if spacing_px == 0.0 || !font_size_px.is_finite() || font_size_px <= 0.0 {
+        return 0.0;
+    }
+    spacing_px / font_size_px
+}
+
+#[cfg(test)]
+#[path = "req540_tests.rs"]
+mod req540_tests;
+
 /// Inserts a U+2060 WORD JOINER before each prohibited line-start character
 /// so UAX #14 line breaking (unicode-linebreak, used by cosmic-text) cannot
 /// place it at the start of a wrapped line. The joiner is zero-width and does
@@ -458,25 +475,12 @@ impl WidgetRenderer {
         ) -> Attrs<'a> {
             // Whole-pixel tracking keeps priority so existing trees shape
             // byte-for-byte; otherwise fall back to sub-pixel milli tracking.
-            let spacing = span
+            let spacing_px = span
                 .letter_spacing
                 .map(|v| v as f32)
                 .or_else(|| span.letter_spacing_milli.map(|v| v as f32 / 1000.0))
                 .unwrap_or(0.0)
                 * scale_factor;
-            let mut attrs = ui_font_attrs_with(span.font_family.as_deref().or(fallback_family))
-                .letter_spacing(spacing);
-            // REQ-442: pass `tnum` through to the shaper so a font that exposes
-            // the feature paints equal-advance digits. Width normalization in
-            // the measure path keeps columns stable even when it does not.
-            // Residual: variable-font axes (`wght` / `wdth`) are not exposed by
-            // this span API, so continuous axis interpolation is not wired;
-            // `font_feature` is an OpenType feature tag, not an axis setter.
-            if span.font_feature.as_deref() == Some("tnum") {
-                let mut features = FontFeatures::new();
-                features.enable(FeatureTag::new(b"tnum"));
-                attrs = attrs.font_features(features);
-            }
             let role_font_size = span.role.map(|role| match role {
                 TextRole::Title => {
                     theme.map_or(font_size, |theme| theme.title_font_size * scale_factor)
@@ -489,6 +493,19 @@ impl WidgetRenderer {
             let run_font_size = role_font_size.unwrap_or(font_size)
                 * f32::from(span.font_scale_per_mille.unwrap_or(1000))
                 / 1000.0;
+            let mut attrs = ui_font_attrs_with(span.font_family.as_deref().or(fallback_family))
+                .letter_spacing(tracking_px_to_em(spacing_px, run_font_size));
+            // REQ-442: pass `tnum` through to the shaper so a font that exposes
+            // the feature paints equal-advance digits. Width normalization in
+            // the measure path keeps columns stable even when it does not.
+            // Residual: variable-font axes (`wght` / `wdth`) are not exposed by
+            // this span API, so continuous axis interpolation is not wired;
+            // `font_feature` is an OpenType feature tag, not an axis setter.
+            if span.font_feature.as_deref() == Some("tnum") {
+                let mut features = FontFeatures::new();
+                features.enable(FeatureTag::new(b"tnum"));
+                attrs = attrs.font_features(features);
+            }
             if span.role.is_some() || span.font_scale_per_mille.is_some() {
                 // Scale glyphs per script while retaining the shared line box,
                 // so mixed Latin/CJK runs stay baseline-aligned.
