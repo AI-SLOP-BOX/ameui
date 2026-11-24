@@ -6,6 +6,12 @@ use super::*;
 #[path = "../../text_style.rs"]
 pub(crate) mod text_style;
 
+// REQ-506: route every paint run through the pure text-engine selection before
+// the ad-hoc font-profile script shaping. Kept as a sibling source file so this
+// renderer stays within the 800-line budget.
+#[path = "../../text_engine_paint.rs"]
+pub(crate) mod text_engine_paint;
+
 use text_style::{
     GradientGeometry, TextPaintStyle, gradient_rgb, outline_radius, shadow_pixel_offset,
 };
@@ -339,6 +345,12 @@ impl WidgetRenderer {
         line_height: Option<f32>,
         paint: Option<&TextPaintStyle>,
     ) {
+        // REQ-506: every paint run first passes through `text_engine` — its
+        // mixed_layout supplies script-aware runs and `select` resolves the one
+        // backend. Mixed Japanese+Latin / RTL runs arrive pre-split at the
+        // engine's byte boundaries; pure LTR-Latin is cloned unchanged.
+        let script_spans = text_engine_paint::script_aware_spans(spans);
+        let spans = script_spans.as_slice();
         let profiled_spans = self
             .font_profile
             .as_ref()

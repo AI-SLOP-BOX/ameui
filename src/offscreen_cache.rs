@@ -23,9 +23,14 @@
 //! used entries until the byte cap is satisfied. Hits, misses, evictions and
 //! invalidations are counted and exposed through [`CacheStats`].
 //!
-//! Honest scope note: real `Engine::render_to_texture` wiring, the
-//! `static {}` -> bake pass, and retained-subtree diff re-baking are pending in
-//! the renderer. This module only pins the cache policy and its invariants.
+//! Honest scope note: the `static {}` -> bake pass and retained-subtree diff
+//! re-baking are still pending in the renderer. The real GPU half of the bake
+//! contract lives in [`render`], which composes this pure policy with the
+//! engine's `render_to_texture` primitive; no wgpu state is added here.
+
+/// Real render-to-texture bridge: owned GPU textures behind this pure cache.
+#[path = "offscreen_render.rs"]
+pub mod render;
 
 use std::collections::HashMap;
 
