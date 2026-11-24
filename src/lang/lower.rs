@@ -181,6 +181,8 @@ mod dynamic;
 mod inputs;
 #[path = "lower/widgets/modifiers.rs"]
 mod modifiers;
+#[path = "lower/paint_effect.rs"]
+mod paint_effect;
 #[path = "lower/widgets/pickers.rs"]
 mod pickers;
 #[path = "lower/widgets/text_display.rs"]
@@ -196,6 +198,11 @@ pub(super) fn lower_widget(
     components: &HashMap<String, Component>,
     component_stack: &mut Vec<String>,
 ) -> Result<View, String> {
+    if let Some(view) =
+        paint_effect::lower_paint_effect(widget, states, components, component_stack)?
+    {
+        return Ok(view);
+    }
     if let Some(view) = containers::lower_containers(widget, states, components, component_stack)? {
         return Ok(view);
     }

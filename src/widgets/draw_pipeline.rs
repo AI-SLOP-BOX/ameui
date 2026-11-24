@@ -547,6 +547,8 @@ impl WidgetRenderer {
         if profile {
             tail_started = Some(Instant::now());
         }
+        // Paint into `widget_scene` so declarative effects ride along in the cached frame.
+        self.paint_declarative_effects(&mut widget_scene, tree);
         // Toasts paint on top of the widget tree (window-resident overlay).
         // REQ-382: exit-animation ghosts (`exit_retention`) draw on top of the
         // widget scene too so a closing modal's fading copy stays z-ordered

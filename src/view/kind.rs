@@ -105,6 +105,12 @@ pub enum ViewKind {
     BackdropBlur {
         radius: u32,
     },
+    /// Declarative paint effect (liquid glass / path morph) applied over the
+    /// wrapped child. The renderer collects these nodes while drawing and
+    /// routes each one to its paint adapter; no host call is required.
+    PaintEffect {
+        spec: PaintEffectSpec,
+    },
     ContextMenu {
         items: Vec<ContextMenuItem>,
     },
@@ -761,3 +767,7 @@ pub enum ViewKind {
         read_only: bool,
     },
 }
+
+#[path = "paint_effect.rs"]
+mod paint_effect;
+pub use paint_effect::*;

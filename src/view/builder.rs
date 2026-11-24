@@ -203,6 +203,18 @@ pub(crate) fn build_node(
                 )?],
             )
         }
+        View::PaintEffect { spec, child } => {
+            spec.validate().map_err(ViewBuildError::InvalidTree)?;
+            (
+                ViewKind::PaintEffect { spec },
+                vec![build_node(
+                    *child,
+                    next_id,
+                    actions,
+                    &identity.child_slot(0),
+                )?],
+            )
+        }
         View::GestureSurface {
             pinch,
             pan_x,

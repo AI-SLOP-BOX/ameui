@@ -163,6 +163,7 @@ impl WidgetRenderer {
             | ViewKind::DragSource { .. }
             | ViewKind::DropTarget { .. }
             | ViewKind::GestureSurface { .. }
+            | ViewKind::PaintEffect { .. }
             | ViewKind::ContextMenu { .. }
             | ViewKind::SelectionItem { .. }
             | ViewKind::ForEach

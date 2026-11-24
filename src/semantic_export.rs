@@ -195,6 +195,10 @@ fn inferred_role(kind: &ViewKind) -> Option<&'static str> {
         ViewKind::GestureSurface { .. } => "gesture",
         ViewKind::Canvas { .. } => "canvas",
         ViewKind::Ledger { .. } => "group",
+        // Paint effects are decorative single-child wrappers, but exposing
+        // them as groups makes the effect (and its target) observable in the
+        // accessible export instead of silently disappearing from it.
+        ViewKind::PaintEffect { .. } => "group",
         _ => return None,
     })
 }
@@ -228,6 +232,10 @@ fn inferred_label(kind: &ViewKind) -> String {
         ViewKind::Badge { text, .. } => text.clone(),
         ViewKind::Accordion { header, .. } => header.clone(),
         ViewKind::Ledger { title, .. } => title.clone(),
+        ViewKind::PaintEffect { spec } => match spec {
+            crate::view::PaintEffectSpec::LiquidGlass { .. } => "Liquid glass".to_owned(),
+            crate::view::PaintEffectSpec::PathMorph { .. } => "Path morph".to_owned(),
+        },
         _ => String::new(),
     }
 }
@@ -468,5 +476,29 @@ app SecureMaskBase {
         let nodes = semantic_tree(&tree(), f32::NAN);
         let nodes = nodes.as_array().expect("array");
         assert_eq!(nodes[2]["bounds"], json!([0.0, 0.0, 30.0, 12.0]));
+    }
+
+    /// A declarative paint-effect wrapper is exported as a named group ahead
+    /// of its child, so assistive tech can discover both the effect and the
+    /// content it decorates.
+    #[test]
+    fn paint_effect_is_exported_as_a_named_group() {
+        let built = View::paint_effect(
+            crate::view::PaintEffectSpec::LiquidGlass {
+                color: "#3366ff".to_owned(),
+                gradient: None,
+                radius: 12.0,
+                blur_radius: 3,
+            },
+            View::Text("Glass panel".to_owned()),
+        )
+        .build()
+        .expect("tree builds");
+        let nodes = semantic_tree(&built.tree, 1.0);
+        let nodes = nodes.as_array().expect("array");
+        assert_eq!(nodes.len(), 2);
+        assert_eq!(nodes[0]["role"], "group");
+        assert_eq!(nodes[0]["label"], "Liquid glass");
+        assert_eq!(nodes[1]["label"], "Glass panel");
     }
 }

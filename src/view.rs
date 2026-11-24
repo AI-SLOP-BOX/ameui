@@ -33,31 +33,6 @@ fn is_default_axis(value: &TimelineTimeAxis) -> bool {
     matches!(value, TimelineTimeAxis::Seconds)
 }
 
-/// Column specification for a virtualized table view.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TableColumn {
-    /// Column title displayed in the sticky header.
-    pub title: String,
-    /// Explicit width in logical pixels. When `None`, column expands to available space.
-    pub width: Option<u32>,
-}
-
-impl TableColumn {
-    /// Creates a column with flexible width.
-    pub fn new(title: impl Into<String>) -> Self {
-        Self {
-            title: title.into(),
-            width: None,
-        }
-    }
-
-    /// Sets an explicit width in logical pixels.
-    pub fn width(mut self, width: u32) -> Self {
-        self.width = Some(width);
-        self
-    }
-}
-
 // The builder consumes this private sentinel and serializes a normal height
 // plus `auto_height`, keeping the special overlay behavior explicit on the wire.
 pub(crate) const OVERLAY_AUTO_SCROLL_HEIGHT: u32 = u32::MAX;
@@ -170,6 +145,13 @@ pub enum View {
     /// the children as a clipped image, followed by children unchanged.
     BackdropBlur {
         radius: u32,
+        child: Box<View>,
+    },
+    /// Declarative paint effect routed to the liquid-glass / path-morph paint
+    /// adapters during drawing. The wrapped child paints normally; the effect
+    /// is applied over the wrapper's bounds.
+    PaintEffect {
+        spec: PaintEffectSpec,
         child: Box<View>,
     },
     ContextMenu {
@@ -793,6 +775,9 @@ mod macros;
 mod modifiers;
 mod navigation;
 mod paths;
+#[path = "view/table_column.rs"]
+mod table_column;
+pub use table_column::*;
 pub(crate) mod registry;
 mod spec;
 mod timeline;

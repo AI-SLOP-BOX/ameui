@@ -19,11 +19,12 @@
 //!   paths fail closed to a no-op; path-morph / shape-effects paint from their
 //!   own scene-space specs, so the caller skips zero-size targets.
 //!
-//! Residual (reported to the parent): a declarative `ViewKind` (e.g.
-//! `ViewKind::PaintEffect { spec }`) and its `.ame` lowering still live in
-//! files owned by the parent. Until that variant exists, a host opts in by
-//! passing `NodeEffect`s to `WidgetRenderer::draw_with_effects` /
-//! `WidgetRenderer::paint_effect_overlays`.
+//! Declarative entry: [`collect_declarative_effects`] walks a built `ViewTree`
+//! and turns every `ViewKind::PaintEffect` node into a `NodeEffect` targeted at
+//! that node's structural identity. The normal draw path calls
+//! [`WidgetRenderer::paint_declarative_effects`] automatically, so an `.ame`
+//! screen paints its effects without any host code. Hosts can still attach
+//! extra effects through `WidgetRenderer::draw_with_effects`.
 
 use vello::{Scene, kurbo::Rect};
 
@@ -146,6 +147,38 @@ impl NodeEffect {
     }
 }
 
+/// Collect the paint-effect requests declared by a built view tree.
+///
+/// Every `ViewKind::PaintEffect` node contributes one request whose target is
+/// the node's own structural identity (assigned by the builder), so the draw
+/// path can resolve it to the node's absolute layout rect. The walk is pure:
+/// no scene, renderer or GPU is involved.
+pub fn collect_declarative_effects(tree: &crate::view::ViewTree) -> Vec<NodeEffect> {
+    fn walk(node: &ViewNode, effects: &mut Vec<NodeEffect>) {
+        if let crate::view::ViewKind::PaintEffect { spec } = &node.kind {
+            effects.push(NodeEffect::new(
+                node.identity.clone(),
+                spec.to_view_paint_effect(),
+            ));
+        }
+        for child in &node.children {
+            walk(child, effects);
+        }
+    }
+    let mut effects = Vec::new();
+    walk(&tree.root, &mut effects);
+    effects
+}
+
+/// Pure adapter decisions for the declarative effects of a built tree, in
+/// document order. Pinnable without any renderer, scene or GUI.
+pub fn declarative_effect_adapters(tree: &crate::view::ViewTree) -> Vec<EffectAdapter> {
+    collect_declarative_effects(tree)
+        .iter()
+        .map(|request| request.effect.adapter())
+        .collect()
+}
+
 /// Paint `effect` into `scene`, confined to `bounds`.
 ///
 /// This is the *only* place the four adapters are called from the live paint
@@ -162,11 +195,17 @@ pub fn paint_effect(scene: &mut Scene, bounds: Rect, effect: &ViewPaintEffect) {
         }
         ViewPaintEffect::PathMorph(spec) => {
             if let Ok(morph) = PathMorph::new(&spec.from, &spec.to, spec.progress) {
+                // A declarative morph is authored in LOCAL path space (0,0 at
+                // the top-left of the node), so anchor it to the node's real
+                // layout rect like the other adapters — otherwise it is painted
+                // at the screen origin regardless of where the view lives.
+                let mut style = spec.style.clone();
+                style.origin = (bounds.x0, bounds.y0);
                 path_morph_paint::paint_path_morph(
                     scene,
                     &morph,
                     spec.trim.as_ref(),
-                    &spec.style,
+                    &style,
                 );
             }
         }
@@ -275,6 +314,16 @@ impl WidgetRenderer {
                 continue;
             }
             paint_effect(scene, bounds, &request.effect);
+        }
+    }
+
+    /// Paint every `ViewKind::PaintEffect` declared by `tree` on top of an
+    /// already-painted view tree. This is the automatic hook used by the normal
+    /// draw path; it is a safe no-op for trees with no declarative effects.
+    pub fn paint_declarative_effects(&self, scene: &mut Scene, tree: &ViewTree) {
+        let effects = collect_declarative_effects(tree);
+        if !effects.is_empty() {
+            self.paint_effect_overlays(scene, tree, &effects);
         }
     }
 
@@ -486,6 +535,73 @@ mod effect_pipeline_tests {
         assert_eq!(
             morph_effect().adapter(),
             EffectAdapter::PathMorph
+        );
+    }
+
+    fn declarative_tree() -> ViewTree {
+        View::paint_effect(
+            crate::view::PaintEffectSpec::LiquidGlass {
+                color: "#3366ff".to_owned(),
+                gradient: None,
+                radius: 16.0,
+                blur_radius: 3,
+            },
+            View::Text("glass panel".to_owned()),
+        )
+        .build()
+        .expect("tree builds")
+        .tree
+    }
+
+    /// PIN: a real View tree carrying the declarative kind yields a NodeEffect
+    /// targeted at the wrapper's identity, and the pure decision helper names
+    /// the adapter without running any renderer.
+    #[test]
+    fn declarative_kind_produces_a_targeted_effect_request() {
+        let tree = declarative_tree();
+        let effects = collect_declarative_effects(&tree);
+        assert_eq!(effects.len(), 1);
+        assert_eq!(effects[0].target, tree.root.identity);
+        assert_eq!(effects[0].effect.adapter(), EffectAdapter::Glass);
+        assert_eq!(declarative_effect_adapters(&tree), vec![EffectAdapter::Glass]);
+    }
+
+    /// PIN: the automatic draw hook paints the declarative effect even when
+    /// the host passes no effects at all — the whole point of closing the
+    /// declarative gap.
+    #[test]
+    fn declarative_effect_paints_without_host_effects() {
+        let tree = declarative_tree();
+        let mut renderer = WidgetRenderer::new();
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut scene = Scene::new();
+        renderer
+            .draw_with_effects(
+                &mut scene,
+                &tree,
+                viewport(),
+                &mut states,
+                &Theme::light(),
+                1.0,
+                &[],
+            )
+            .expect("frame draws");
+        let mut plain_scene = Scene::new();
+        let mut plain_states = context.view_state_store();
+        renderer
+            .draw(
+                &mut plain_scene,
+                &View::Text("glass panel".to_owned()).build().expect("builds").tree,
+                viewport(),
+                &mut plain_states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("plain frame draws");
+        assert!(
+            scene.encoding().draw_tags.len() > plain_scene.encoding().draw_tags.len(),
+            "declarative glass must add scene ops without host effects"
         );
     }
 }

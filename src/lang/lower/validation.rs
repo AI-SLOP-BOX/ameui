@@ -42,6 +42,20 @@ pub(crate) fn validate_widget(
     records: &HashMap<String, HashMap<String, AmeType>>,
     collection_types: &HashMap<String, String>,
 ) -> Result<(), String> {
+    if paint_effect::validate_paint_effect_call(
+        widget,
+        state_types,
+        actions,
+        host_actions,
+        host_action_types,
+        bindings,
+        components,
+        component_stack,
+        records,
+        collection_types,
+    )? {
+        return Ok(());
+    }
     if containers::validate_containers(
         widget,
         state_types,
