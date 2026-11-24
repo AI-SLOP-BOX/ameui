@@ -177,7 +177,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         self.canvas_only_redraw = false;
         match event {
             RuntimeEvent::AppMessage(message) => {
-                self.app.on_event(&AmeEvent::AppMessage(message));
+                self.dispatch_app_message(&message);
                 if let Some(window) = &self.window {
                     window.request_redraw();
                 }

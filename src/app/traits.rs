@@ -1,4 +1,5 @@
 use super::*;
+use crate::deep_link::DeepLink;
 
 pub trait App {
     /// Called when Ame can deliver messages from background work to this app.
@@ -146,6 +147,16 @@ pub trait App {
 
     /// Called for every supported normalized window or input event.
     fn on_event(&mut self, _event: &AmeEvent) {}
+
+    /// Called when an OS-level `ame://...` deep link is opened for this app.
+    /// Ame parses and validates the URL first, then delivers the same payload
+    /// through [`AmeEvent::DeepLink`] via [`App::on_event`] and this callback.
+    /// The default is a no-op so existing apps are unaffected.
+    ///
+    /// Installing the OS URL handler / single-instance listener is the host's
+    /// responsibility; forward raw URLs from that callback on any thread with
+    /// [`crate::app::AppEventSender::send_deep_link`].
+    fn on_deep_link(&mut self, _link: DeepLink) {}
 
     /// Handle an app-wide key binding before widget keyboard navigation.
     /// The window layer calls this only for a fresh key press when no text

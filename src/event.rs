@@ -1,6 +1,8 @@
 //! Normalized input and window events exposed to Ame UI applications.
 
 use serde::{Deserialize, Serialize};
+
+use crate::deep_link::DeepLink;
 use winit::{
     event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
     keyboard::{Key, NamedKey},
@@ -243,6 +245,11 @@ pub enum AmeEvent {
     },
     /// Message delivered from background app work on the native event loop.
     AppMessage(String),
+    /// An OS-level `ame://...` deep link opened for this app. A host installs
+    /// the URL handler / single-instance listener and forwards the raw URL
+    /// with `AppEventSender::send_deep_link`; Ame validates it and emits this
+    /// event alongside `App::on_deep_link` on the native event loop.
+    DeepLink(DeepLink),
     /// A `.ame`-side `toast(...)` call (or a host-side API) proposes a host-
     /// owned toast. Hosts decide presentation; `ToastQueue` is the shared
     /// queue for bounded inbox consumption. `priority` orders the overlay and
@@ -668,6 +675,19 @@ mod tests {
         assert_eq!(encoded["data"]["operation"], "paste");
         assert_eq!(
             serde_json::from_value::<AmeEvent>(encoded).expect("event deserializes"),
+            event
+        );
+    }
+
+    #[test]
+    fn deep_link_event_is_serializable() {
+        let link = crate::deep_link::parse_ame_deep_link("ame://oauth/cb?code=42#done").unwrap();
+        let event = AmeEvent::DeepLink(link.clone());
+        let encoded = serde_json::to_value(&event).expect("deep link event serializes");
+        assert_eq!(encoded["type"], "deep_link");
+        assert_eq!(encoded["data"]["host"], "oauth");
+        assert_eq!(
+            serde_json::from_value::<AmeEvent>(encoded).expect("deep link event deserializes"),
             event
         );
     }

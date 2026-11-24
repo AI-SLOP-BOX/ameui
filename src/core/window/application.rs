@@ -249,6 +249,40 @@ impl<A: App> AmeApplication<A> {
         self.event_loop_proxy = Some(proxy);
     }
 
+    /// Routes an `AppMessage` received on the native event loop. Deep links
+    /// ride this channel from any thread via `AppEventSender::send_deep_link`
+    /// and are decoded before delivery; every other message reaches the app
+    /// unchanged as `AmeEvent::AppMessage`.
+    pub(crate) fn dispatch_app_message(&mut self, message: &str) {
+        if let Some(url) = crate::deep_link::decode_deep_link_message(message) {
+            if let Err(error) = self.dispatch_deep_link(url) {
+                eprintln!("Ame UI ignored an invalid deep link: {error}");
+            }
+        } else {
+            self.app
+                .on_event(&AmeEvent::AppMessage(message.to_owned()));
+        }
+    }
+
+    /// Parse a raw OS-level `ame://...` URL and deliver it to the app.
+    ///
+    /// This is the single delivery point for deep links. Hosts normally reach
+    /// it through `AppEventSender::send_deep_link`, which forwards the URL
+    /// through the native event loop; the method is also called directly when
+    /// already on that thread. Parsing happens first, so a malformed URL
+    /// returns an honest `Err(String)` and is never delivered to the app.
+    pub(crate) fn dispatch_deep_link(&mut self, raw: &str) -> Result<(), String> {
+        let link = crate::deep_link::parse_ame_deep_link(raw)
+            .map_err(|error| format!("invalid deep link: {error}"))?;
+        crate::deep_link::trace_deep_link(&link);
+        self.app.on_event(&AmeEvent::DeepLink(link.clone()));
+        self.app.on_deep_link(link);
+        if let Some(window) = &self.window {
+            window.request_redraw();
+        }
+        Ok(())
+    }
+
     #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     pub(crate) fn install_system_tray(&mut self) -> Result<(), String> {
         use tray_icon::{
@@ -528,5 +562,105 @@ impl<A: App> AmeApplication<A> {
         self.surface = Some(surface);
         self.engine = Some(engine);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod deep_link_dispatch_tests {
+    use super::*;
+    use crate::deep_link::DeepLink;
+
+    #[derive(Default)]
+    struct RecordingApp {
+        event_links: Vec<DeepLink>,
+        callback_links: Vec<DeepLink>,
+        messages: Vec<String>,
+    }
+
+    impl App for RecordingApp {
+        fn on_event(&mut self, event: &AmeEvent) {
+            match event {
+                AmeEvent::DeepLink(link) => self.event_links.push(link.clone()),
+                AmeEvent::AppMessage(message) => self.messages.push(message.clone()),
+                _ => {}
+            }
+        }
+
+        fn on_deep_link(&mut self, link: DeepLink) {
+            self.callback_links.push(link);
+        }
+    }
+
+    fn harness() -> AmeApplication<RecordingApp> {
+        let context = StateContext::default();
+        let view_state = context.view_state_store();
+        AmeApplication::new(RecordingApp::default(), context, view_state)
+    }
+
+    #[test]
+    fn dispatch_deep_link_parses_and_delivers_to_both_callbacks() {
+        let mut app = harness();
+        let raw = "ame://oauth/callback?code=token-42&state=s1#done";
+        app.dispatch_deep_link(raw).expect("valid ame deep link");
+
+        let expected = crate::deep_link::parse_ame_deep_link(raw).unwrap();
+        assert_eq!(app.app.event_links, vec![expected.clone()]);
+        assert_eq!(app.app.callback_links, vec![expected.clone()]);
+        assert_eq!(expected.query_value("code"), Some("token-42"));
+        assert_eq!(expected.query_value("state"), Some("s1"));
+        assert_eq!(expected.fragment.as_deref(), Some("done"));
+    }
+
+    #[test]
+    fn dispatch_deep_link_rejects_malformed_url_without_delivery() {
+        let mut app = harness();
+
+        let error = app
+            .dispatch_deep_link("https://evil.example/callback")
+            .expect_err("wrong scheme must be rejected");
+        assert!(error.contains("wrong URL scheme"), "{error}");
+        assert!(app.app.event_links.is_empty());
+        assert!(app.app.callback_links.is_empty());
+
+        let error = app
+            .dispatch_deep_link("ame://oauth?code=%ZZ")
+            .expect_err("bad percent escape must be rejected");
+        assert!(error.contains("invalid percent-encoding"), "{error}");
+        assert!(app.app.event_links.is_empty());
+        assert!(app.app.callback_links.is_empty());
+    }
+
+    #[test]
+    fn app_event_sender_bridge_reaches_on_deep_link() {
+        use std::sync::{Arc, Mutex};
+
+        let captured = Arc::new(Mutex::new(String::new()));
+        let sink = Arc::clone(&captured);
+        let sender = crate::app::AppEventSender::new(move |message| {
+            *sink.lock().unwrap() = message;
+            true
+        });
+        assert!(sender.send_deep_link("ame://oauth/cb?code=bridge"));
+
+        let mut app = harness();
+        let message = captured.lock().unwrap().clone();
+        app.dispatch_app_message(&message);
+
+        assert_eq!(app.app.event_links.len(), 1);
+        assert_eq!(app.app.callback_links.len(), 1);
+        assert_eq!(
+            app.app.callback_links[0].query_value("code"),
+            Some("bridge")
+        );
+        assert!(app.app.messages.is_empty());
+    }
+
+    #[test]
+    fn dispatch_app_message_passes_ordinary_messages_unchanged() {
+        let mut app = harness();
+        app.dispatch_app_message("hello host");
+        assert_eq!(app.app.messages, vec!["hello host".to_owned()]);
+        assert!(app.app.event_links.is_empty());
+        assert!(app.app.callback_links.is_empty());
     }
 }

@@ -67,6 +67,16 @@ impl AppEventSender {
     pub fn send(&self, message: impl Into<String>) -> bool {
         (self.send)(message.into())
     }
+
+    /// Forwards a raw `ame://...` URL from a host's OS-level URL handler or
+    /// single-instance IPC callback. Safe to call from any thread: the URL is
+    /// routed through the native event loop, parsed there, and delivered to
+    /// [`App::on_deep_link`] and [`AmeEvent::DeepLink`]. Returns false if the
+    /// event loop has already stopped. Malformed URLs are reported on the loop
+    /// as a stderr diagnostic rather than delivered to the app.
+    pub fn send_deep_link(&self, url: &str) -> bool {
+        self.send(crate::deep_link::encode_deep_link_message(url))
+    }
 }
 
 impl std::fmt::Debug for AppEventSender {

@@ -21,10 +21,16 @@
 //! / `CFNotificationCenter` / `RegisterWindowMessage` wiring and the actual
 //! window fronting call are pending; this module pins the protocol only.
 
+use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, fmt, rc::Rc};
 
 /// Default custom URL scheme (`myapp://...`) accepted by [`parse_deep_link`].
 pub const DEFAULT_SCHEME: &str = "myapp";
+
+/// Scheme Ame apps register with the OS (`ame://...`). This is the scheme the
+/// live application event path accepts; [`DEFAULT_SCHEME`] stays available for
+/// hosts that registered the original `myapp` scheme.
+pub const AME_SCHEME: &str = "ame";
 
 /// Why a URL cannot be turned into a [`DeepLink`].
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,7 +121,7 @@ fn percent_decode(input: &str, plus_as_space: bool) -> Result<String, DeepLinkEr
 
 /// A parsed deep link. `raw` keeps the exact incoming string for hosts that
 /// need to log or re-emit it; all other fields are decoded and ready to bind.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DeepLink {
     pub raw: String,
     /// Lowercased scheme (schemes are case-insensitive per RFC 3986).
@@ -147,6 +153,49 @@ impl DeepLink {
             .filter(move |(candidate, _)| candidate == key)
             .map(|(_, value)| value.as_str())
     }
+}
+
+/// Parse an `ame://...` URL using [`AME_SCHEME`]. This is the entry point used
+/// by the live application event path; [`parse_deep_link`] keeps the original
+/// `myapp` default for hosts that registered that scheme.
+pub fn parse_ame_deep_link(url: &str) -> Result<DeepLink, DeepLinkError> {
+    parse_deep_link_for_scheme(url, AME_SCHEME)
+}
+
+/// Private wire prefix used to carry a raw deep-link URL through the existing
+/// `RuntimeEvent::AppMessage` channel. NUL bytes make collisions with ordinary
+/// host messages effectively impossible, so the OS-to-app bridge needs no new
+/// winit user-event variant. The prefix is stripped before parsing, so the
+/// strict control-character check in [`parse_deep_link_for_scheme`] still sees
+/// only the original URL.
+const DEEP_LINK_ENVELOPE: &str = "\0ame.deep_link\0";
+
+/// Wraps a raw URL for transport through `AppEventSender::send_deep_link`.
+pub(crate) fn encode_deep_link_message(url: &str) -> String {
+    format!("{DEEP_LINK_ENVELOPE}{url}")
+}
+
+/// Extracts a raw URL previously wrapped by [`encode_deep_link_message`].
+pub(crate) fn decode_deep_link_message(message: &str) -> Option<&str> {
+    message.strip_prefix(DEEP_LINK_ENVELOPE)
+}
+
+/// Emits the opt-in `AME_DEEP_LINK` trace to stderr. Gated by the same
+/// `AME_DEBUG_KEYS` environment variable as native keyboard tracing, so one
+/// switch enables both diagnostics.
+pub(crate) fn trace_deep_link(link: &DeepLink) {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ENABLED.get_or_init(|| std::env::var_os("AME_DEBUG_KEYS").is_some()) {
+        return;
+    }
+    use std::io::Write;
+    let mut stderr = std::io::stderr().lock();
+    let _ = writeln!(
+        stderr,
+        "AME_DEEP_LINK: raw={:?} scheme={:?} host={:?} path={:?} query={:?} fragment={:?}",
+        link.raw, link.scheme, link.host, link.path, link.query, link.fragment
+    );
+    let _ = stderr.flush();
 }
 
 /// Validate a URL against the default `myapp` scheme without building a link.
@@ -726,5 +775,23 @@ mod tests {
         assert!(seen.borrow().is_empty());
         assert!(broker.forwarded().is_empty());
         assert_eq!(broker.forward_count(), 0);
+    }
+
+    #[test]
+    fn parses_ame_scheme_and_envelope_roundtrips() {
+        let link = parse_ame_deep_link("ame://oauth/callback?code=a%2Bb&state=s#done").unwrap();
+        assert_eq!(link.scheme, "ame");
+        assert_eq!(link.host, "oauth");
+        assert_eq!(link.query_value("code"), Some("a+b"));
+        assert_eq!(link.query_value("state"), Some("s"));
+        assert_eq!(link.fragment.as_deref(), Some("done"));
+        assert!(matches!(
+            parse_ame_deep_link("https://example.com/cb"),
+            Err(DeepLinkError::WrongScheme { .. })
+        ));
+
+        let wire = encode_deep_link_message("ame://oauth/cb?code=1");
+        assert_eq!(decode_deep_link_message(&wire), Some("ame://oauth/cb?code=1"));
+        assert_eq!(decode_deep_link_message("ordinary host message"), None);
     }
 }
