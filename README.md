@@ -127,6 +127,16 @@ execution — open a terminal" — because a launcher must never silently push o
 delete. Every real execution is mirrored under `AME_DEBUG_KEYS` as
 `AME_PALETTE_EXEC: <id> -> <summary>` so the E2E can prove it happened.
 
+Declarative paint effects are reachable straight from `.ame`:
+`examples/paint_effect.ame` requests liquid-glass refraction and a path morph
+with `PaintEffect(kind: glass | morph, ...)` (or the `LiquidGlass` / `PathMorph`
+aliases). The effects are collected from the built `ViewTree`, painted through
+the real glass/morph adapters before the paint cache, and replay on cache hits;
+`cargo run --example render_ame -- examples/paint_effect.ame out.png` renders the
+review PNG. Hosts can also call `ameui::effect_dispatch` /
+`WidgetRenderer::draw_with_effects` directly. See [DESIGN.md](DESIGN.md) for the
+"no dead capability / no dishonest affordance" bar these follow.
+
 The pixel-faithful macOS Control Center recreation is
 `cargo run --example control_center_mac` — white circular icon chips with bold
 blue/purple glyphs, bright hairline-outlined pills, real two-pass frosted glass,
