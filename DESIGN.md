@@ -264,3 +264,11 @@ reachability and honesty in a real hand-off:
 Residuals that cannot be proven in headless CI (e.g. a live ibus/anthy XIM
 session with a stable DBUS bus) are reported as environment limits, never
 faked and never silently dropped.
+
+Similarly, `WidgetRenderer::draw_with_paint_override` (the entry point for
+`fluid_reflow` / `micro_interaction` animation effects) is a **public** host API
+but is not invoked automatically by the normal window draw path — an opt-in
+animation request from the host drives it. That is an explicit design choice
+(overrides change paint for an in-flight transition, so applying them by
+default would alter every frame), not a missing capability: the method and its
+pure `override_from_*` helpers are reachable and pinned.
