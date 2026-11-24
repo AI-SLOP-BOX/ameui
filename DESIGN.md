@@ -234,3 +234,33 @@ reports or docs:
 
 The user explicitly corrected a report that called the Control Center work
 "Spotlight reproduction" — keep the two distinct in all future notes.
+
+## What "ultimate" means (the bar we keep raising)
+
+"君がこれを常用しろと言われて渡されても、困らず全然使えるまで" / "止めるんじゃ
+ねえぞ" — the goal is not a green test suite. Tests prove mechanics; the bar is
+reachability and honesty in a real hand-off:
+
+1. **No dead capability.** If a framework module is implemented and pinned but
+   unreachable from the public API, a demo, or the live render path, that is a
+   defect to wire up — not a feature to leave dormant. Audit `src/lib.rs` vs.
+   external references before claiming completion.
+2. **No dishonest affordance.** Every visible control must say what pressing it
+   does. No blanket "Dry run" on real commands, no fake toggle for a capability
+   with no OS API (mark it blocked and say why — P4), no invented text from a
+   reference screenshot (a real SSID, a fake song title).
+3. **Real OS coupling where it counts.** A palette's commands, a Control Center's
+   sliders/toggles, and the summon/re-center behaviour must touch the real OS
+   (git, clipboard, winit window position, pactl/xrandr/nmcli) or honestly report
+   that the backend is unavailable. The E2E must read the OS back, not a stub.
+4. **Every claim has evidence.** A change ships with a real PNG (cache-busted
+   filename — the review pane caches by path), a real key-delivered E2E, and the
+   exact command output in the change record. Never say "fixed" from a green
+   unit test alone.
+5. **The user's explicit deletions stay deleted.** The old launcher was removed
+   by request; `tests/no_launcher.rs` pins that it never returns. Ame Command
+   (palette) is a separate, requested app.
+
+Residuals that cannot be proven in headless CI (e.g. a live ibus/anthy XIM
+session with a stable DBUS bus) are reported as environment limits, never
+faked and never silently dropped.
