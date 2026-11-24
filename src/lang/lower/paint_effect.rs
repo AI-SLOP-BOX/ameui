@@ -8,6 +8,12 @@
 //! }
 //! LiquidGlass(color: "#88ccff", gradient: "#ffaa33") { ... }
 //! PathMorph(from: "M 0 0 L 24 0", to: "M 0 0 L 48 0", progress: 0.5) { ... }
+//!
+//! GPU / shape effects (new):
+//! Sdf(expr: "circle(0, 0, 0.6)") { ... }
+//! PaintEffect(kind: sdf_glass, expr: "circle(0, 0, 0.7)") { ... }
+//! Shader(wgsl: "@fragment fn main() ...", entrypoint: "main", amp: 0.9, tint: "#3366ff") { ... }
+//! ShapeEffects(decl: "corner_smoothing=0.8; alpha_mask=fade:10|edges:all") { ... }
 //! ```
 //!
 //! The general widget parser already turns these into `Widget::ComponentCall`
@@ -15,11 +21,21 @@
 //! names below are reserved built-ins: lowering and validation intercept them
 //! before the ordinary user-component lookup.
 
+use std::collections::BTreeMap;
+
 use super::*;
-use crate::view::PaintEffectSpec;
+use crate::shader_effect::BuiltinUniform;
+use crate::view::{PaintEffectSpec, parse_hex_rgb};
 
 /// Built-in component names that declare a paint effect.
-const BUILTIN_NAMES: &[&str] = &["PaintEffect", "LiquidGlass", "PathMorph"];
+const BUILTIN_NAMES: &[&str] = &[
+    "PaintEffect",
+    "LiquidGlass",
+    "PathMorph",
+    "Sdf",
+    "Shader",
+    "ShapeEffects",
+];
 
 /// Whether `name` is one of the reserved paint-effect declarations.
 pub(super) fn is_builtin_paint_effect(name: &str) -> bool {
@@ -68,11 +84,14 @@ pub(super) fn spec_from_arguments(
         .or_else(|| argument(arguments, "effect"))
         .and_then(literal_string)
         .unwrap_or_else(|| {
-            if name == "PathMorph" {
-                "morph".to_owned()
-            } else {
-                "glass".to_owned()
+            match name {
+                "PathMorph" => "morph",
+                "Sdf" => "sdf",
+                "Shader" => "shader",
+                "ShapeEffects" => "shape",
+                _ => "glass",
             }
+            .to_owned()
         })
         .to_ascii_lowercase();
 
@@ -111,11 +130,83 @@ pub(super) fn spec_from_arguments(
         };
         spec.validate()?;
         Ok(spec)
+    } else if kind == "sdf" || kind == "sdf_glass" || kind == "sdfglass" {
+        let expr = argument(arguments, "expr")
+            .and_then(literal_string)
+            .ok_or_else(|| {
+                format!("PaintEffect(kind: {kind}) requires an `expr` string")
+            })?;
+        let spec = if kind == "sdf" {
+            PaintEffectSpec::Sdf { expr }
+        } else {
+            PaintEffectSpec::SdfGlass { expr }
+        };
+        spec.validate()?;
+        Ok(spec)
+    } else if kind == "shader" {
+        let wgsl = argument(arguments, "wgsl")
+            .or_else(|| argument(arguments, "source"))
+            .and_then(literal_string)
+            .ok_or_else(|| "PaintEffect(kind: shader) requires a `wgsl` string".to_owned())?;
+        let entrypoint = argument(arguments, "entrypoint")
+            .and_then(literal_string)
+            .unwrap_or_else(|| "main".to_owned());
+        // The DSL exposes the three uniforms the raster recognizes; the
+        // serialized spec supports arbitrary named uniforms for host callers.
+        let mut floats = BTreeMap::new();
+        if argument(arguments, "amp").is_some() {
+            floats.insert(
+                "u_amp".to_owned(),
+                number_argument(arguments, "amp", 0.0)? as f32,
+            );
+        }
+        let mut vectors = BTreeMap::new();
+        if let Some(tint) = argument(arguments, "tint").and_then(literal_string) {
+            let [r, g, b] = parse_hex_rgb(&tint);
+            vectors.insert(
+                "u_tint".to_owned(),
+                vec![r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0],
+            );
+        }
+        if let Some(center) = argument(arguments, "center").and_then(literal_string) {
+            vectors.insert("u_center".to_owned(), number_list(&center, "center")?);
+        }
+        let builtins: BTreeMap<String, BuiltinUniform> = BTreeMap::new();
+        let spec = PaintEffectSpec::Shader {
+            wgsl,
+            entrypoint,
+            floats,
+            vectors,
+            builtins,
+        };
+        spec.validate()?;
+        Ok(spec)
+    } else if kind == "shape" || kind == "shape_effects" {
+        let decl = argument(arguments, "decl")
+            .and_then(literal_string)
+            .unwrap_or_default();
+        let spec = PaintEffectSpec::Shape { decl };
+        spec.validate()?;
+        Ok(spec)
     } else {
         Err(format!(
-            "unknown paint effect kind `{kind}` (expected `glass` or `morph`)"
+            "unknown paint effect kind `{kind}` (expected `glass`, `morph`, `sdf`, `sdf_glass`, `shader` or `shape`)"
         ))
     }
+}
+
+/// Parse a comma-separated list of numeric literals used by uniform vectors.
+fn number_list(text: &str, name: &str) -> Result<Vec<f32>, String> {
+    let parts: Vec<&str> = text.split(',').map(str::trim).collect();
+    parts
+        .into_iter()
+        .map(|part| {
+            part.parse::<f32>()
+                .ok()
+                .filter(|value| value.is_finite())
+                .ok_or_else(|| format!("`{name}` expects finite numbers, got {part:?}"))
+        })
+        .collect()
 }
 
 /// Lower a built-in paint-effect call. Non-built-in widgets are left for the
@@ -279,5 +370,103 @@ app AliasProbe {
                 spec: PaintEffectSpec::LiquidGlass { .. }
             }
         ));
+    }
+
+    fn probe(body: &str) -> Result<crate::view::ViewTree, String> {
+        let source = format!(
+            "app Probe {{\n  window {{ title: \"Probe\" size: 480, 320 min_size: 320, 240 }}\n  view {{\n{body}\n  }}\n}}\n"
+        );
+        crate::lang::compile("paint_effect_probe.ame", &source)
+            .map_err(|diagnostic| diagnostic.message.clone())
+            .and_then(|runtime| runtime.view_tree().map_err(|diagnostic| diagnostic.message.clone()))
+    }
+
+    /// PIN: `Sdf(...)` lowers to a `ViewKind::PaintEffect` whose spec builds a
+    /// real `GpuEffectKind::Sdf` and whose pure adapter decision is GpuEffect.
+    #[test]
+    fn ame_sdf_declaration_lowers_to_gpu_effect() {
+        let tree = probe(r##"    Sdf(expr: "union(circle(-0.4, 0, 0.5), box(0.4, 0, 0.3, 0.3))") { Text("SDF") }"##)
+            .expect("compiles");
+        tree.validate().expect("tree validates");
+        let ViewKind::PaintEffect { spec } = &tree.root.kind else {
+            panic!("expected PaintEffect kind, got {:?}", tree.root.kind);
+        };
+        let PaintEffectSpec::Sdf { expr } = spec else {
+            panic!("expected Sdf spec, got {spec:?}");
+        };
+        assert!(expr.contains("circle"));
+        assert_eq!(spec.gpu_effect_kind().unwrap().kind_name(), "sdf");
+        assert_eq!(
+            declarative_effect_adapters(&tree),
+            vec![EffectAdapter::GpuEffect]
+        );
+    }
+
+    /// PIN: the generic `PaintEffect(kind: ...)` spelling reaches the same GPU
+    /// adapter, including the liquid-glass SDF path.
+    #[test]
+    fn ame_paineffect_kind_sdf_and_sdf_glass_lower() {
+        let tree = probe(r##"    PaintEffect(kind: sdf, expr: "circle(0, 0, 0.6)") { Text("SDF") }"##)
+            .expect("compiles");
+        assert_eq!(
+            declarative_effect_adapters(&tree),
+            vec![EffectAdapter::GpuEffect]
+        );
+        let tree = probe(r##"    PaintEffect(kind: sdf_glass, expr: "circle(0, 0, 0.7)") { Text("Glass") }"##)
+            .expect("compiles");
+        let ViewKind::PaintEffect { spec } = &tree.root.kind else {
+            panic!("expected PaintEffect kind");
+        };
+        assert_eq!(spec.gpu_effect_kind().unwrap().kind_name(), "liquid_glass");
+    }
+
+    /// PIN: a WGSL shader declaration lowers through `from_shader_spec`; the
+    /// DSL uniforms drive the same raster inputs the renderer reads.
+    #[test]
+    fn ame_shader_declaration_lowers_to_gpu_effect() {
+        let tree = probe(
+            r##"    Shader(wgsl: "@fragment fn main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }", entrypoint: "main", amp: 0.9, tint: "#3366ff") { Text("Shader") }"##,
+        )
+        .expect("compiles");
+        let ViewKind::PaintEffect { spec } = &tree.root.kind else {
+            panic!("expected PaintEffect kind, got {:?}", tree.root.kind);
+        };
+        let PaintEffectSpec::Shader { floats, vectors, .. } = spec else {
+            panic!("expected Shader spec, got {spec:?}");
+        };
+        assert_eq!(floats.get("u_amp"), Some(&0.9));
+        assert!(vectors.contains_key("u_tint"));
+        assert_eq!(spec.gpu_effect_kind().unwrap().kind_name(), "shader");
+        assert_eq!(
+            declarative_effect_adapters(&tree),
+            vec![EffectAdapter::GpuEffect]
+        );
+    }
+
+    /// PIN: `ShapeEffects(...)` lowers to a `ViewKind::PaintEffect` routed to
+    /// the shape-effects adapter.
+    #[test]
+    fn ame_shape_effects_declaration_lowers() {
+        let tree = probe(r##"    ShapeEffects(decl: "corner_smoothing=0.8; alpha_mask=fade:10|edges:all") { Text("Shape") }"##)
+            .expect("compiles");
+        let ViewKind::PaintEffect { spec } = &tree.root.kind else {
+            panic!("expected PaintEffect kind, got {:?}", tree.root.kind);
+        };
+        assert!(matches!(spec, PaintEffectSpec::Shape { .. }));
+        assert_eq!(
+            declarative_effect_adapters(&tree),
+            vec![EffectAdapter::ShapeEffects]
+        );
+    }
+
+    /// PIN: invalid declarations fail at check time with a useful diagnostic,
+    /// never reaching a view tree with a broken effect.
+    #[test]
+    fn ame_invalid_gpu_declarations_are_rejected() {
+        assert!(probe(r##"    Sdf(expr: "circle(0, 0)") { Text("bad") }"##).is_err());
+        assert!(probe(r##"    PaintEffect(kind: sdf) { Text("bad") }"##).is_err());
+        assert!(probe(r##"    PaintEffect(kind: nope, color: "#fff") { Text("bad") }"##).is_err());
+        assert!(probe(r##"    Shader(wgsl: "not wgsl", entrypoint: "main") { Text("bad") }"##).is_err());
+        assert!(probe(r##"    ShapeEffects(decl: "unknown=1") { Text("bad") }"##).is_err());
     }
 }

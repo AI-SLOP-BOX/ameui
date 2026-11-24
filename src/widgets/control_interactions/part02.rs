@@ -209,7 +209,11 @@ impl WidgetRenderer {
         self.drag_value_state.alt = alt;
     }
 
-    pub fn update_slider_drag(&mut self, x: f64, _y: f64) -> Option<(ViewId, f32)> {
+    pub fn update_slider_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
+        // REQ-578: captured knob gestures are decided by the rotary model.
+        if crate::widgets::knob_interaction::knob_drag_active() {
+            return self.update_knob_drag(x, y);
+        }
         let identity = self.active_slider.as_ref()?;
         let index = self.slider_identity_index.index_of(
             self.slider_bounds.len(),
@@ -304,6 +308,9 @@ impl WidgetRenderer {
     /// the runtime can deliver one release/commit notification per gesture.
     /// Also fires on cancellation paths; the value is the slider's current one.
     pub fn end_slider_drag(&mut self) -> Option<(ViewId, f32)> {
+        if crate::widgets::knob_interaction::knob_drag_active() {
+            return self.end_knob_drag();
+        }
         let identity = self.active_slider.take()?;
         self.slider_drag_origin = None;
         let index = self.slider_identity_index.index_of(
@@ -314,9 +321,8 @@ impl WidgetRenderer {
         let bounds = self.slider_bounds.get(index)?;
         // REQ-542: a plain click (press + release with no scrub travel) on a
         // compact box opens its numeric text editor with the value selected.
-        let compact_click = bounds.scrub.is_some()
-            && !self.drag_value_state.alt
-            && !self.drag_value_state.changed;
+        let compact_click =
+            bounds.scrub.is_some() && !self.drag_value_state.alt && !self.drag_value_state.changed;
         // REQ-435: the release policy is shared with gesture_scrub. Sliders use
         // a 0.0 commit threshold, so every valid drag decides Commit — the same
         // unconditional commit the slider had before this wiring.
@@ -339,6 +345,9 @@ impl WidgetRenderer {
     }
 
     pub fn cancel_slider_drag(&mut self) -> Option<(ViewId, f32)> {
+        if crate::widgets::knob_interaction::knob_drag_active() {
+            return self.cancel_knob_drag();
+        }
         let (identity, value) = self.slider_drag_origin.take()?;
         self.active_slider = None;
         let index = self.slider_identity_index.index_of(
@@ -472,7 +481,11 @@ impl WidgetRenderer {
 
     /// Test hook: push a sample directly for deterministic flick velocity assertions.
     #[cfg(test)]
-    pub(crate) fn split_pane_push_flick_sample(&mut self, time: crate::wasm_time::Instant, ratio: f32) {
+    pub(crate) fn split_pane_push_flick_sample(
+        &mut self,
+        time: crate::wasm_time::Instant,
+        ratio: f32,
+    ) {
         self.split_pane_flick_samples.push((time, ratio));
     }
 

@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "knob_args.rs"]
+mod knob_args;
+
 pub(super) fn lower_pickers(
     widget: &Widget,
     states: &dyn StateLookup,
@@ -173,6 +176,7 @@ pub(super) fn lower_pickers(
             )?
             .into()
         }
+        Widget::Knob { .. } => knob_args::lower_knob(widget, states)?,
         Widget::NodeGraph {
             nodes,
             on_move,

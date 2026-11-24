@@ -337,6 +337,7 @@ pub fn collect_binding_walk(widget: &Widget, output: &mut BTreeSet<String>) {
         | Widget::DatePicker { binding, .. }
         | Widget::ValueSlider { binding, .. }
         | Widget::DragValue { binding, .. }
+        | Widget::Knob { binding, .. }
         | Widget::Select { binding, .. }
         | Widget::FontPicker { binding, .. }
         | Widget::GradientPicker { binding, .. }

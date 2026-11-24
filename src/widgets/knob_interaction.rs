@@ -7,7 +7,11 @@
 //! Hosts feed pointer samples and key intents in; the measurement pin drives
 //! the exact API the widget will use.
 
-use crate::numeric_control::{NumericValue, UnitSpec, ValueScale};
+use crate::{
+    numeric_control::{NumericValue, UnitSpec, ValueScale},
+    view::NodePath,
+};
+use std::{cell::RefCell, collections::HashMap};
 
 /// Immutable, validated configuration of one knob.
 #[derive(Debug, Clone, PartialEq)]
@@ -58,6 +62,104 @@ impl KnobSpec {
 
 fn finite_or(value: f64, fallback: f64) -> f64 {
     if value.is_finite() { value } else { fallback }
+}
+
+/// Effective keyboard quantum. Non-finite/non-positive steps are ignored; a
+/// modifier selects `fine_step` and falls back to the coarse step when no fine
+/// step was declared. A `0.0` coarse step disables keyboard nudging.
+pub fn knob_step(step: f64, fine_step: f64, fine_modifier: bool) -> f64 {
+    let sanitized = |value: f64| {
+        if value.is_finite() && value > 0.0 {
+            value
+        } else {
+            0.0
+        }
+    };
+    let coarse = sanitized(step);
+    let fine = sanitized(fine_step);
+    if fine_modifier && fine > 0.0 {
+        fine
+    } else {
+        coarse
+    }
+}
+
+/// Pure keyboard decision: current value plus `steps` quanta, snapped onto the
+/// quantum grid to cancel float drift and clamped to `min..=max`. A disabled
+/// (`0.0`) quantum leaves the clamped value untouched. This is the helper the
+/// live keyboard dispatch pins so it cannot drift from the pure model.
+pub fn knob_value_from_delta(
+    current: f64,
+    step: f64,
+    fine_step: f64,
+    steps: i32,
+    fine_modifier: bool,
+    min: f64,
+    max: f64,
+) -> f64 {
+    if !current.is_finite() {
+        return min;
+    }
+    let clamped = current.clamp(min, max);
+    let quantum = knob_step(step, fine_step, fine_modifier);
+    if quantum <= 0.0 {
+        return clamped;
+    }
+    let candidate = clamped + (steps as f64) * quantum;
+    let inverse = 1.0 / quantum;
+    let snapped = if inverse.is_finite() {
+        (candidate * inverse).round() / inverse
+    } else {
+        candidate
+    };
+    if snapped.is_finite() {
+        snapped.clamp(min, max)
+    } else {
+        clamped
+    }
+}
+
+thread_local! {
+    /// Specs registered by `paint_knob`, keyed by stable node identity. The
+    /// renderer has no extra field for per-widget interaction state, so the
+    /// paint side publishes the immutable spec here and the shared slider
+    /// dispatch consumes it.
+    static KNOB_SPECS: RefCell<HashMap<NodePath, KnobSpec>> = RefCell::new(HashMap::new());
+    /// Drag state handed between `begin_*`, `update_*` and `end_*`.
+    static ACTIVE_KNOB: RefCell<Option<(NodePath, KnobInteraction)>> = const { RefCell::new(None) };
+}
+
+/// Publish the spec for a painted knob. Re-painting the same identity replaces
+/// the previous spec so changed bounds/steps never leak into a later gesture.
+pub(crate) fn register_knob_spec(identity: &NodePath, spec: KnobSpec) {
+    KNOB_SPECS.with(|specs| {
+        specs.borrow_mut().insert(identity.clone(), spec);
+    });
+}
+
+/// Look up the spec of a painted knob, if the identity belongs to one.
+pub(crate) fn knob_spec(identity: &NodePath) -> Option<KnobSpec> {
+    KNOB_SPECS.with(|specs| specs.borrow().get(identity).cloned())
+}
+
+pub(crate) fn knob_drag_active() -> bool {
+    ACTIVE_KNOB.with(|active| active.borrow().is_some())
+}
+
+pub(crate) fn take_active_knob() -> Option<(NodePath, KnobInteraction)> {
+    ACTIVE_KNOB.with(|active| active.borrow_mut().take())
+}
+
+pub(crate) fn set_active_knob(active: Option<(NodePath, KnobInteraction)>) {
+    ACTIVE_KNOB.with(|slot| {
+        *slot.borrow_mut() = active;
+    });
+}
+
+#[cfg(test)]
+pub(crate) fn clear_knob_state() {
+    KNOB_SPECS.with(|specs| specs.borrow_mut().clear());
+    ACTIVE_KNOB.with(|active| active.borrow_mut().take());
 }
 
 /// Pure drag mapping: start from the normalized position at press, add the
@@ -175,13 +277,25 @@ impl KnobInteraction {
     /// `Home`/`End` jump to the bounds and `Reset` restores the default.
     /// Returns the stored value.
     pub fn key(&mut self, key: KnobKey, fine_modifier: bool) -> f64 {
-        match key {
-            KnobKey::Up | KnobKey::Right => self.value.fine_tune(1, fine_modifier),
-            KnobKey::Down | KnobKey::Left => self.value.fine_tune(-1, fine_modifier),
-            KnobKey::Home => self.value.set_value(self.value.min()),
-            KnobKey::End => self.value.set_value(self.value.max()),
-            KnobKey::Reset => self.value.reset(),
-        }
+        let steps = match key {
+            KnobKey::Up | KnobKey::Right => 1,
+            KnobKey::Down | KnobKey::Left => -1,
+            KnobKey::Home => return self.value.set_value(self.value.min()),
+            KnobKey::End => return self.value.set_value(self.value.max()),
+            KnobKey::Reset => return self.value.reset(),
+        };
+        // All step math lives in the pin-able helper; the model remains the
+        // single source of truth for clamping and storage.
+        let candidate = knob_value_from_delta(
+            self.value.value(),
+            self.value.step(),
+            self.value.fine_step(),
+            steps,
+            fine_modifier,
+            self.value.min(),
+            self.value.max(),
+        );
+        self.value.set_value(candidate)
     }
 
     /// Stable accessibility snapshot. The name/role/focus key are value-independent.
@@ -224,5 +338,42 @@ mod tests {
         assert_eq!(k.key(KnobKey::End, false), 100.0);
         assert_eq!(k.key(KnobKey::Home, false), 0.0);
         assert_eq!(k.key(KnobKey::Reset, false), 25.0);
+    }
+
+    #[test]
+    fn knob_step_sanitizes_and_selects_fine_quantum() {
+        assert_eq!(knob_step(5.0, 1.0, false), 5.0);
+        assert_eq!(knob_step(5.0, 1.0, true), 1.0);
+        assert_eq!(knob_step(5.0, 0.0, true), 5.0);
+        assert_eq!(knob_step(f64::NAN, -1.0, false), 0.0);
+    }
+
+    #[test]
+    fn knob_value_from_delta_snaps_and_clamps() {
+        assert_eq!(
+            knob_value_from_delta(25.0, 5.0, 1.0, 1, false, 0.0, 100.0),
+            30.0
+        );
+        assert_eq!(
+            knob_value_from_delta(25.0, 5.0, 1.0, 1, true, 0.0, 100.0),
+            26.0
+        );
+        assert_eq!(
+            knob_value_from_delta(99.0, 5.0, 1.0, 1, false, 0.0, 100.0),
+            100.0
+        );
+        assert_eq!(
+            knob_value_from_delta(1.0, 5.0, 1.0, -1, false, 0.0, 100.0),
+            0.0
+        );
+        // Zero/non-finite quantum is a no-op, as in `NumericValue::fine_tune`.
+        assert_eq!(
+            knob_value_from_delta(3.0, 0.0, 0.0, 1, false, 0.0, 10.0),
+            3.0
+        );
+        assert_eq!(
+            knob_value_from_delta(f64::INFINITY, 1.0, 1.0, 1, false, 0.0, 10.0),
+            0.0
+        );
     }
 }

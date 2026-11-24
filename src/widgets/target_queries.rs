@@ -126,6 +126,11 @@ impl WidgetRenderer {
     }
 
     pub fn adjust_focused_slider(&mut self, direction: f32, coarse: bool) -> Option<(ViewId, f32)> {
+        // REQ-578: focused knobs use their declared step/fine-step through the
+        // rotary model; ordinary sliders keep the fraction-of-range math below.
+        if let Some(knob) = self.adjust_focused_knob(direction, coarse) {
+            return Some(knob);
+        }
         let identity = self.focused_slider.as_ref()?;
         let index = self.slider_identity_index.index_of(
             self.slider_bounds.len(),

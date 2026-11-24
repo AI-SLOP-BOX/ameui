@@ -301,6 +301,11 @@ impl WidgetRenderer {
 
     /// Begins dragging the topmost enabled slider under the pointer.
     pub fn begin_slider_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
+        // REQ-578: a painted rotary knob owns the gesture; generic slider
+        // bounds must not scrub it horizontally.
+        if let Some(knob) = self.begin_knob_drag(x, y) {
+            return Some(knob);
+        }
         let slider_indices: Vec<usize> = if self
             .slider_bounds
             .iter()

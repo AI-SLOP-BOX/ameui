@@ -381,6 +381,17 @@ pub(crate) enum Widget {
         default: Option<Expr>,
         precision: Option<Expr>,
     },
+    /// REQ-578: rotary knob. `step`/`default`/`name` are optional DSL options;
+    /// lowering supplies the model defaults when they are absent.
+    Knob {
+        binding: String,
+        min: f64,
+        max: f64,
+        action: String,
+        step: Option<f64>,
+        default: Option<f64>,
+        name: Option<String>,
+    },
     NodeGraph {
         nodes: String,
         on_move: String,

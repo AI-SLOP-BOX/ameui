@@ -370,6 +370,26 @@ impl WidgetRenderer {
                 &[],
                 parent_is_horizontal,
             ),
+            // REQ-next: a rotary knob sizes its dial from laid-out bounds.
+            // Give it a square default footprint so a declarative
+            // `Knob(...)` is visible without a manual `.frame(...)` wrapper.
+            ViewKind::Knob { .. } => self.upsert_layout_node(
+                layout,
+                node,
+                FlexStyle {
+                    size: LayoutSize {
+                        width: length(72.0),
+                        height: length(72.0),
+                    },
+                    min_size: LayoutSize {
+                        width: length(40.0),
+                        height: length(40.0),
+                    },
+                    ..Default::default()
+                },
+                &[],
+                parent_is_horizontal,
+            ),
             ViewKind::Select { .. } => self.upsert_layout_node(
                 layout,
                 node,

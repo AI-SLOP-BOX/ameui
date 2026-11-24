@@ -604,4 +604,52 @@ mod effect_pipeline_tests {
             "declarative glass must add scene ops without host effects"
         );
     }
+
+    /// PIN: a real `.ame`-shaped `ViewKind::PaintEffect` carrying the new SDF
+    /// spec is collected into a `GpuEffect` request and painted by the automatic
+    /// declarative hook — no draw-pipeline change is required.
+    #[test]
+    fn declarative_gpu_effect_reaches_the_adapter_without_host_effects() {
+        let tree = View::sdf_effect("circle(0, 0, 0.6)", View::Text("gpu".to_owned()))
+            .build()
+            .expect("tree builds")
+            .tree;
+        let effects = collect_declarative_effects(&tree);
+        assert_eq!(effects.len(), 1);
+        assert_eq!(effects[0].target, tree.root.identity);
+        assert_eq!(effects[0].effect.adapter(), EffectAdapter::GpuEffect);
+        assert_eq!(declarative_effect_adapters(&tree), vec![EffectAdapter::GpuEffect]);
+
+        let mut renderer = WidgetRenderer::new();
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut scene = Scene::new();
+        renderer
+            .draw_with_effects(
+                &mut scene,
+                &tree,
+                viewport(),
+                &mut states,
+                &Theme::light(),
+                1.0,
+                &[],
+            )
+            .expect("frame draws");
+        let mut plain_scene = Scene::new();
+        let mut plain_states = context.view_state_store();
+        renderer
+            .draw(
+                &mut plain_scene,
+                &View::Text("gpu".to_owned()).build().expect("builds").tree,
+                viewport(),
+                &mut plain_states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("plain frame draws");
+        assert!(
+            scene.encoding().draw_tags.len() > plain_scene.encoding().draw_tags.len(),
+            "declarative GPU effect must add scene ops without host effects"
+        );
+    }
 }

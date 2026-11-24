@@ -239,6 +239,10 @@ fn inferred_label(kind: &ViewKind) -> String {
         ViewKind::PaintEffect { spec } => match spec {
             crate::view::PaintEffectSpec::LiquidGlass { .. } => "Liquid glass".to_owned(),
             crate::view::PaintEffectSpec::PathMorph { .. } => "Path morph".to_owned(),
+            crate::view::PaintEffectSpec::Sdf { .. }
+            | crate::view::PaintEffectSpec::SdfGlass { .. } => "SDF effect".to_owned(),
+            crate::view::PaintEffectSpec::Shader { .. } => "WGSL shader".to_owned(),
+            crate::view::PaintEffectSpec::Shape { .. } => "Shape effects".to_owned(),
         },
         ViewKind::Lottie { .. } => "Lottie animation".to_owned(),
         ViewKind::LevelMeter { spec } => {

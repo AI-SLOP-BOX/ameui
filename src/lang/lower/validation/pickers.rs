@@ -3,6 +3,9 @@
 
 use super::*;
 
+#[path = "knob_args.rs"]
+mod knob_args;
+
 /// Clamp the value fed to a lowered `View::Slider`.
 ///
 /// A stale config value or a host write mid-animation can hand a host-owned
@@ -200,6 +203,14 @@ pub(super) fn validate_pickers(
             }
             register_host_action_type(action, AmeType::Float, "DragValue", host_action_types)?;
         }
+        Widget::Knob { .. } => knob_args::validate_knob(
+            widget,
+            state_types,
+            actions,
+            host_actions,
+            host_action_types,
+            bindings,
+        )?,
         Widget::NodeGraph {
             nodes,
             on_move,

@@ -2,6 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
+#[path = "event/theme.rs"]
+mod theme;
+pub use theme::theme_changed_to_dark;
+
 use crate::deep_link::DeepLink;
 use winit::{
     event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
@@ -582,6 +586,9 @@ pub fn translate_with_modifiers(
         WindowEvent::Ime(Ime::Commit(text)) => AmeEvent::ImeCommit(text.clone()),
         WindowEvent::Ime(Ime::Enabled | Ime::Disabled) => return None,
         WindowEvent::Focused(focused) => AmeEvent::Focused(*focused),
+        WindowEvent::ThemeChanged(theme) => AmeEvent::SystemThemeChanged {
+            dark: theme_changed_to_dark(*theme),
+        },
         WindowEvent::HoveredFile(path) => AmeEvent::FileDragEntered {
             path: path.to_string_lossy().into_owned(),
             x: pointer_position.map(|(x, _)| x),

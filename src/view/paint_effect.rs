@@ -7,10 +7,19 @@
 //! time [`PaintEffectSpec::to_view_paint_effect`] turns it into the adapter's
 //! own spec; nothing here touches a scene, a GPU or the filesystem.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
+use crate::shader_effect::BuiltinUniform;
 use crate::view::View;
 use crate::widgets::effect_dispatch::{EffectAdapter, ViewPaintEffect};
+use crate::widgets::gpu_effect_paint::GpuEffectKind;
+
+#[path = "gpu_effect_spec.rs"]
+mod gpu_effect_spec;
+
+pub use gpu_effect_spec::{build_shader_spec, parse_sdf_expr};
 
 /// Resolution of the procedurally generated glass backdrop. The backdrop is
 /// derived entirely from the declared colors, so no raw bytes ever appear in
@@ -101,6 +110,53 @@ pub enum PaintEffectSpec {
         #[serde(default = "default_stroke_width")]
         stroke_width: f32,
     },
+    /// A declared SDF field rasterized by the GPU-effect adapter. `expr` is a
+    /// compact expression such as `circle(0, 0, 0.6)` or
+    /// `smooth_union(circle(-0.4, 0, 0.5), circle(0.4, 0, 0.5), 0.4)`.
+    Sdf {
+        /// Pure SDF expression, parsed by [`parse_sdf_expr`].
+        expr: String,
+    },
+    /// SDF liquid glass: the SDF boundary drives the pure liquid-glass rim /
+    /// refraction math inside the GPU-effect adapter (WGSL-style path).
+    SdfGlass {
+        /// Pure SDF expression defining the glass boundary.
+        expr: String,
+    },
+    /// A declared WGSL shader lowered by `GpuEffectKind::from_shader_spec`.
+    /// Uniforms are keyed by WGSL identifier; the raster adapter recognizes
+    /// `u_tint`, `u_amp` and `u_center` (falling back to the first captured
+    /// uniform of each shape).
+    Shader {
+        /// Raw WGSL source, preserved byte-for-byte through lowering.
+        wgsl: String,
+        /// Entry function declared in `wgsl` (usually `main`).
+        entrypoint: String,
+        /// Captured scalar uniforms, e.g. `u_amp: 0.9`.
+        #[serde(default)]
+        floats: BTreeMap<String, f32>,
+        /// Captured vector uniforms (2..=4 components), e.g. `u_tint`.
+        #[serde(default)]
+        vectors: BTreeMap<String, Vec<f32>>,
+        /// Renderer built-ins exposed under a WGSL name, e.g. `u_time: time`.
+        #[serde(default)]
+        builtins: BTreeMap<String, BuiltinUniform>,
+    },
+    /// Composed shape effects (squircle, alpha mask, inner shadow, trim) from
+    /// the existing pure declaration string of `shape_effects_paint`.
+    Shape {
+        /// Compact declaration string parsed by `parse_shape_effects_view`.
+        decl: String,
+    },
+}
+
+/// Fail-closed GPU payload for a spec that fails lazy validation: a zero-size
+/// box covers no pixels, so the adapter paints no visible texture. Declarations
+/// that went through `validate()` (including every `.ame` lowering) never land
+/// here — this only protects callers that build a spec programmatically.
+fn inert_gpu_kind() -> GpuEffectKind {
+    use crate::sdf::{SdfExpr, SdfShape};
+    GpuEffectKind::from_sdf_expr(&SdfExpr::shape(SdfShape::box2d(0.0, 0.0, 0.0, 0.0)))
 }
 
 impl PaintEffectSpec {
@@ -138,6 +194,36 @@ impl PaintEffectSpec {
                 }
                 Ok(())
             }
+            Self::Sdf { .. } | Self::SdfGlass { .. } => {
+                self.gpu_effect_kind().map(|_| ())
+            }
+            Self::Shader { .. } => self.gpu_effect_kind().map(|_| ()),
+            Self::Shape { decl } => {
+                crate::widgets::shape_effects_paint::parse_shape_effects_view(decl)
+                    .map(|_| ())
+                    .map_err(|error| format!("shape effects: {error}"))
+            }
+        }
+    }
+
+    /// Build the renderer-facing GPU payload for a GPU-backed variant. Bad
+    /// declarations return the underlying SDF/shader diagnostic instead of a
+    /// partially lowered effect. Non-GPU variants are rejected by design.
+    pub fn gpu_effect_kind(&self) -> Result<GpuEffectKind, String> {
+        match self {
+            Self::Sdf { expr } => Ok(GpuEffectKind::from_sdf_expr(&parse_sdf_expr(expr)?)),
+            Self::SdfGlass { expr } => Ok(GpuEffectKind::liquid_glass(parse_sdf_expr(expr)?)),
+            Self::Shader {
+                wgsl,
+                entrypoint,
+                floats,
+                vectors,
+                builtins,
+            } => {
+                let spec = build_shader_spec(wgsl, entrypoint, floats, vectors, builtins)?;
+                GpuEffectKind::from_shader_spec(&spec)
+            }
+            _ => Err("paint effect is not GPU-backed".to_owned()),
         }
     }
 
@@ -147,6 +233,10 @@ impl PaintEffectSpec {
         match self {
             Self::LiquidGlass { .. } => EffectAdapter::Glass,
             Self::PathMorph { .. } => EffectAdapter::PathMorph,
+            Self::Sdf { .. } | Self::SdfGlass { .. } | Self::Shader { .. } => {
+                EffectAdapter::GpuEffect
+            }
+            Self::Shape { .. } => EffectAdapter::ShapeEffects,
         }
     }
 
@@ -188,6 +278,16 @@ impl PaintEffectSpec {
                     PathMorphPaint::new(from.clone(), to.clone(), progress.clamp(0.0, 1.0))
                         .with_style(style),
                 )
+            }
+            Self::Sdf { .. } | Self::SdfGlass { .. } | Self::Shader { .. } => {
+                ViewPaintEffect::GpuEffect(self.gpu_effect_kind().unwrap_or_else(|_| inert_gpu_kind()))
+            }
+            Self::Shape { decl } => {
+                use crate::widgets::shape_effects_paint::{ShapeEffects, parse_shape_effects_view};
+                let spec = parse_shape_effects_view(decl)
+                    .map(|view| view.lower())
+                    .unwrap_or_else(|_| ShapeEffects::plain(Color::from_rgba8(0, 0, 0, 0)));
+                ViewPaintEffect::ShapeEffects(spec)
             }
         }
     }
@@ -235,6 +335,51 @@ impl View {
             child,
         )
     }
+
+    /// Convenience constructor for a declared SDF field painted by the GPU
+    /// adapter. `expr` uses the compact SDF grammar (e.g. `circle(0, 0, 0.6)`).
+    pub fn sdf_effect(expr: impl Into<String>, child: View) -> Self {
+        Self::paint_effect(
+            PaintEffectSpec::Sdf {
+                expr: expr.into(),
+            },
+            child,
+        )
+    }
+
+    /// Convenience constructor for SDF liquid glass (WGSL-style GPU path).
+    pub fn sdf_glass_effect(expr: impl Into<String>, child: View) -> Self {
+        Self::paint_effect(
+            PaintEffectSpec::SdfGlass {
+                expr: expr.into(),
+            },
+            child,
+        )
+    }
+
+    /// Convenience constructor for a declared WGSL shader effect.
+    pub fn shader_effect(wgsl: impl Into<String>, entrypoint: impl Into<String>, child: View) -> Self {
+        Self::paint_effect(
+            PaintEffectSpec::Shader {
+                wgsl: wgsl.into(),
+                entrypoint: entrypoint.into(),
+                floats: BTreeMap::new(),
+                vectors: BTreeMap::new(),
+                builtins: BTreeMap::new(),
+            },
+            child,
+        )
+    }
+
+    /// Convenience constructor for composed shape effects.
+    pub fn shape_effects(decl: impl Into<String>, child: View) -> Self {
+        Self::paint_effect(
+            PaintEffectSpec::Shape {
+                decl: decl.into(),
+            },
+            child,
+        )
+    }
 }
 
 #[cfg(test)]
@@ -258,6 +403,41 @@ mod tests {
             progress: 0.5,
             color: Some("#ffffff".to_owned()),
             stroke_width: 3.0,
+        }
+    }
+
+    const WGSL: &str =
+        "@fragment fn main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }";
+
+    fn sdf() -> PaintEffectSpec {
+        PaintEffectSpec::Sdf {
+            expr: "union(circle(-0.4, 0, 0.5), box(0.4, 0, 0.3, 0.3))".to_owned(),
+        }
+    }
+
+    fn sdf_glass() -> PaintEffectSpec {
+        PaintEffectSpec::SdfGlass {
+            expr: "circle(0, 0, 0.7)".to_owned(),
+        }
+    }
+
+    fn shader() -> PaintEffectSpec {
+        let mut floats = BTreeMap::new();
+        floats.insert("u_amp".to_owned(), 0.9);
+        let mut vectors = BTreeMap::new();
+        vectors.insert("u_tint".to_owned(), vec![0.2, 0.6, 1.0]);
+        PaintEffectSpec::Shader {
+            wgsl: WGSL.to_owned(),
+            entrypoint: "main".to_owned(),
+            floats,
+            vectors,
+            builtins: BTreeMap::new(),
+        }
+    }
+
+    fn shape() -> PaintEffectSpec {
+        PaintEffectSpec::Shape {
+            decl: "corner_smoothing=0.8; alpha_mask=fade:10|edges:all".to_owned(),
         }
     }
 
@@ -316,6 +496,120 @@ mod tests {
         assert_eq!(
             declarative_effect_adapters(&tree),
             vec![EffectAdapter::PathMorph]
+        );
+    }
+
+    /// PIN (new variants): every GPU / shape spec is serde-safe and round-trips
+    /// through the internally tagged wire form without losing field values.
+    #[test]
+    fn gpu_and_shape_specs_round_trip() {
+        for spec in [sdf(), sdf_glass(), shader(), shape()] {
+            let json = serde_json::to_string(&spec).expect("spec serializes");
+            let back: PaintEffectSpec = serde_json::from_str(&json).expect("spec deserializes");
+            assert_eq!(spec, back, "round trip for {json}");
+        }
+        assert!(serde_json::to_string(&sdf()).unwrap().contains("\"kind\":\"sdf\""));
+        assert!(serde_json::to_string(&shader()).unwrap().contains("\"kind\":\"shader\""));
+    }
+
+    #[test]
+    fn gpu_and_shape_specs_validate_honestly() {
+        assert!(sdf().validate().is_ok());
+        assert!(sdf_glass().validate().is_ok());
+        assert!(shader().validate().is_ok());
+        assert!(shape().validate().is_ok());
+        assert!(PaintEffectSpec::Sdf {
+            expr: "circle(0, 0)".to_owned()
+        }
+        .validate()
+        .is_err());
+        assert!(PaintEffectSpec::SdfGlass {
+            expr: "nope(0)".to_owned()
+        }
+        .validate()
+        .is_err());
+        assert!(PaintEffectSpec::Shader {
+            wgsl: "not wgsl".to_owned(),
+            entrypoint: "main".to_owned(),
+            floats: BTreeMap::new(),
+            vectors: BTreeMap::new(),
+            builtins: BTreeMap::new(),
+        }
+        .validate()
+        .is_err());
+        assert!(PaintEffectSpec::Shape {
+            decl: "unknown=1".to_owned()
+        }
+        .validate()
+        .is_err());
+    }
+
+    /// PIN: the pure adapter decision routes new variants to the GPU / shape
+    /// adapters without allocating a renderer spec.
+    #[test]
+    fn gpu_and_shape_specs_expose_pure_adapter_decisions() {
+        assert_eq!(sdf().effect_adapter(), EffectAdapter::GpuEffect);
+        assert_eq!(sdf_glass().effect_adapter(), EffectAdapter::GpuEffect);
+        assert_eq!(shader().effect_adapter(), EffectAdapter::GpuEffect);
+        assert_eq!(shape().effect_adapter(), EffectAdapter::ShapeEffects);
+    }
+
+    /// PIN: the pure spec really builds the renderer's `GpuEffectKind` through
+    /// `from_sdf_expr` / `liquid_glass` / `from_shader_spec`.
+    #[test]
+    fn gpu_specs_build_the_renderer_payload() {
+        assert_eq!(sdf().gpu_effect_kind().unwrap().kind_name(), "sdf");
+        assert_eq!(
+            sdf_glass().gpu_effect_kind().unwrap().kind_name(),
+            "liquid_glass"
+        );
+        assert_eq!(shader().gpu_effect_kind().unwrap().kind_name(), "shader");
+        assert!(glass().gpu_effect_kind().is_err());
+
+        let effect = sdf().to_view_paint_effect();
+        assert_eq!(effect.adapter(), EffectAdapter::GpuEffect);
+        assert_eq!(effect.kind_name(), "gpu_effect");
+        assert_eq!(
+            shader().to_view_paint_effect().adapter(),
+            EffectAdapter::GpuEffect
+        );
+        assert_eq!(
+            shape().to_view_paint_effect().adapter(),
+            EffectAdapter::ShapeEffects
+        );
+    }
+
+    /// PIN: malformed GPU specs fail closed to an inert effect rather than
+    /// panicking or painting a stale texture.
+    #[test]
+    fn invalid_gpu_spec_fails_closed() {
+        let bad = PaintEffectSpec::Sdf {
+            expr: "circle(0, 0)".to_owned(),
+        };
+        let effect = bad.to_view_paint_effect();
+        assert_eq!(effect.adapter(), EffectAdapter::GpuEffect);
+        assert_eq!(effect.kind_name(), "gpu_effect");
+    }
+
+    /// PIN: a real built tree carrying the new specs produces declarative
+    /// effect requests with the expected adapters, in document order.
+    #[test]
+    fn gpu_and_shape_specs_reach_the_declarative_collector() {
+        let specs = [sdf(), sdf_glass(), shader(), shape()];
+        let mut view = View::Text("leaf".to_owned());
+        for spec in specs.iter().rev() {
+            view = View::paint_effect(spec.clone(), view);
+        }
+        let tree = view.build().expect("tree builds").tree;
+        tree.validate().expect("tree validates");
+        assert_eq!(
+            declarative_effect_adapters(&tree),
+            vec![
+                EffectAdapter::GpuEffect,
+                EffectAdapter::GpuEffect,
+                EffectAdapter::GpuEffect,
+                EffectAdapter::ShapeEffects,
+            ]
         );
     }
 }

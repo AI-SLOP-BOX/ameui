@@ -81,6 +81,7 @@ const WIDGET_NAMES: &[&str] = &[
     "Image",
     "Indent",
     "Keybinding",
+    "Knob",
     "Label",
     "ManagedOverlay",
     "Markdown",
@@ -181,6 +182,11 @@ const WIDGET_SIGNATURES: &[(&str, &[&str], bool)] = &[
     (
         "Stepper",
         &["binding", "min", "max", "step", "action"],
+        false,
+    ),
+    (
+        "Knob",
+        &["binding", "min", "max", "action", "step", "default", "name"],
         false,
     ),
     (
@@ -561,11 +567,9 @@ pub(super) fn parse_option(args: &[String], flag: &str) -> Option<String> {
 // (2) `amec schema`
 // ---------------------------------------------------------------------------
 
-/// `amec schema` -- no source file required; describes the language surface.
-pub fn schema_command(rest: &[String]) -> Result<(), String> {
-    if !rest.is_empty() {
-        return Err(format!("unexpected schema argument `{}`", rest[0]));
-    }
+/// Builds the `amec schema` document. Kept pure so the published widget list
+/// can be pinned by a unit test without capturing stdout.
+fn schema_json() -> Value {
     let widgets = WIDGET_SIGNATURES
         .iter()
         .map(|(name, args, children)| {
@@ -580,7 +584,7 @@ pub fn schema_command(rest: &[String]) -> Result<(), String> {
         .iter()
         .map(|entry| entry.0)
         .collect::<Vec<_>>();
-    let schema = json!({
+    json!({
         "version": 1,
         "description": "Self-description of the Ame CLI/DSL for AI agents.",
         "widgets": widgets,
@@ -598,9 +602,40 @@ pub fn schema_command(rest: &[String]) -> Result<(), String> {
             {"name": "schema", "flags": []},
             {"name": "measure", "flags": ["--list-targets", "--bindings NAME=VALUE"]},
         ],
-    });
-    print_json(&schema);
+    })
+}
+
+/// `amec schema` -- no source file required; describes the language surface.
+pub fn schema_command(rest: &[String]) -> Result<(), String> {
+    if !rest.is_empty() {
+        return Err(format!("unexpected schema argument `{}`", rest[0]));
+    }
+    print_json(&schema_json());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn schema_publishes_knob_name_and_signature() {
+        let schema = schema_json();
+        let names = schema["widget_names"]
+            .as_array()
+            .expect("widget names array");
+        assert!(names.iter().any(|name| name == "Knob"));
+        let widgets = schema["widgets"].as_array().expect("widgets array");
+        let knob = widgets
+            .iter()
+            .find(|entry| entry["name"] == "Knob")
+            .expect("Knob signature");
+        assert_eq!(
+            knob["argument_order"],
+            json!(["binding", "min", "max", "action", "step", "default", "name"])
+        );
+        assert_eq!(knob["children"], json!(false));
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -63,6 +63,7 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "Image",
     "Indent",
     "Keybinding",
+    "Knob",
     "Label",
     "ManagedOverlay",
     "Markdown",

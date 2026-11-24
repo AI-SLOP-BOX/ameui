@@ -43,7 +43,9 @@ impl crate::widgets::WidgetRenderer {
             value,
             min,
             max,
+            step,
             default,
+            name,
             disabled,
             ..
         } = &node.kind
@@ -64,11 +66,23 @@ impl crate::widgets::WidgetRenderer {
             radius,
         );
         let style = KnobStyle {
-            body: if *disabled { theme.disabled_button } else { theme.input_background },
+            body: if *disabled {
+                theme.disabled_button
+            } else {
+                theme.input_background
+            },
             border: theme.input_border,
             track: theme.disabled_button,
-            value: if *disabled { theme.disabled_text } else { theme.accent },
-            pointer: if *disabled { theme.disabled_text } else { theme.text },
+            value: if *disabled {
+                theme.disabled_text
+            } else {
+                theme.accent
+            },
+            pointer: if *disabled {
+                theme.disabled_text
+            } else {
+                theme.text
+            },
             border_width: 2.0,
         };
         paint_knob(scene, &geometry, &style, normalized);
@@ -85,6 +99,15 @@ impl crate::widgets::WidgetRenderer {
             );
         }
         if !self.preserve_interaction_metadata {
+            // Publish the immutable rotary model for the shared slider-style
+            // pointer/keyboard dispatch. The drag range follows the painted
+            // body height so a full 0..=1 sweep matches the visible control.
+            let mut spec =
+                crate::widgets::knob_interaction::KnobSpec::new(name.clone(), *min, *max);
+            spec.step = *step;
+            spec.default = *default;
+            spec.drag_range_px = f64::from(height).max(40.0);
+            crate::widgets::knob_interaction::register_knob_spec(&node.identity, spec);
             self.slider_bounds.push(SliderBounds {
                 id: node.id,
                 identity: node.identity.clone(),
@@ -166,10 +189,7 @@ impl KnobGeometry {
         let radius = finite_or(self.radius, 24.0).abs().max(1.0);
         let clamp_positive = |value: f64, fallback: f64| finite_or(value, fallback).abs().max(0.5);
         Self {
-            center: (
-                finite_or(self.center.0, 0.0),
-                finite_or(self.center.1, 0.0),
-            ),
+            center: (finite_or(self.center.0, 0.0), finite_or(self.center.1, 0.0)),
             radius,
             track_radius: clamp_positive(self.track_radius, radius * 1.24),
             track_width: clamp_positive(self.track_width, radius * 0.14),
@@ -179,7 +199,9 @@ impl KnobGeometry {
                 .abs()
                 .clamp(radius * 0.1, radius * 1.2),
             start_angle: finite_or(self.start_angle, KNOB_MIN_ANGLE),
-            sweep: finite_or(self.sweep, KNOB_SWEEP).abs().clamp(0.0, std::f64::consts::TAU),
+            sweep: finite_or(self.sweep, KNOB_SWEEP)
+                .abs()
+                .clamp(0.0, std::f64::consts::TAU),
             arc_segments: self.arc_segments.clamp(8, 256),
         }
     }
@@ -209,8 +231,16 @@ impl KnobGeometry {
 
     /// Sampled arc from track position `from_t` to `to_t` as a Vello polyline.
     pub fn arc_path(&self, from_t: f64, to_t: f64) -> BezPath {
-        let from = if from_t.is_finite() { from_t.clamp(0.0, 1.0) } else { 0.0 };
-        let to = if to_t.is_finite() { to_t.clamp(0.0, 1.0) } else { 0.0 };
+        let from = if from_t.is_finite() {
+            from_t.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let to = if to_t.is_finite() {
+            to_t.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
         let segments = self.arc_segments.max(1);
         let count = if to >= from {
             ((to - from) * segments as f64).ceil().max(1.0) as usize

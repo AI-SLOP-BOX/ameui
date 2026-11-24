@@ -1,0 +1,31 @@
+app FrameworkReachDemo {
+  window { title: "AmeUI — newly reachable framework features" size: 640, 420 min_size: 480, 320 }
+  theme dark;
+  bind gain: Float = 25.0;
+  action gain_changed;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 16) {
+        Title("Framework reach")
+        Caption("Knob DSL + SDF/Shader paint effects, straight from .ame.")
+
+        HStack(spacing: 20) {
+          Knob(gain, min: 0.0, max: 100.0, action: gain_changed, step: 1.0, default: 25.0, name: "Gain")
+          VStack(spacing: 8) {
+            Caption("Gain knob")
+            Caption("drag vertically / arrow keys")
+          }
+        }
+
+        Sdf(expr: "circle(0, 0, 0.6)") {
+          Padding(16) { Text("SDF circle effect") }
+        }
+
+        PaintEffect(kind: sdf_glass, expr: "union(circle(-0.4, 0, 0.5), circle(0.4, 0, 0.5))") {
+          Padding(16) { Text("SDF glass union") }
+        }
+      }
+    }
+  }
+}

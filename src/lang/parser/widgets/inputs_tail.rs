@@ -190,6 +190,95 @@ impl Parser {
                     precision,
                 })
             }
+            // REQ-578: rotary knob. Syntax mirrors DragValue so a knob can be
+            // declared with the same binding/action conventions:
+            //   Knob(binding, min: 0.0, max: 100.0, action: changed,
+            //        step: 1.0, default: 25.0, name: "Volume")
+            "Knob" => {
+                self.expect_symbol('(')?;
+                let binding = self.take_path("Float binding")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("min")?;
+                self.expect_symbol(':')?;
+                let min = self.take_f64("knob minimum")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("max")?;
+                self.expect_symbol(':')?;
+                let max = self.take_f64("knob maximum")?;
+                self.expect_symbol(',')?;
+                self.expect_keyword("action")?;
+                self.expect_symbol(':')?;
+                let action = self.take_ident("knob change action")?;
+                let mut step = None;
+                let mut default_value = None;
+                let mut name = None;
+                while self.at_symbol(',') {
+                    self.advance();
+                    let option = self.take_ident("Knob option")?;
+                    self.expect_symbol(':')?;
+                    match option.as_str() {
+                        "step" if step.is_none() => {
+                            step = Some(self.take_f64("knob step")?);
+                        }
+                        "default" if default_value.is_none() => {
+                            default_value = Some(self.take_f64("knob default")?);
+                        }
+                        "name" if name.is_none() => {
+                            name = Some(self.take_string("knob name")?);
+                        }
+                        "step" | "default" | "name" => {
+                            return Err(
+                                self.error_here(format!("Knob option `{option}` is repeated"))
+                            );
+                        }
+                        _ => {
+                            return Err(self.error_here(format!(
+                                "unknown Knob option `{option}` (expected step, default or name)"
+                            )));
+                        }
+                    }
+                }
+                self.expect_symbol(')')?;
+                if !min.is_finite()
+                    || !max.is_finite()
+                    || min >= max
+                    || min < -(f32::MAX as f64)
+                    || max > f32::MAX as f64
+                {
+                    return Err(self.error_here(
+                        "Knob requires finite bounds representable as f32, with min < max",
+                    ));
+                }
+                if step.is_some_and(|value| !value.is_finite() || value < 0.0 || value > max - min)
+                {
+                    return Err(self.error_here(
+                        "Knob step must be finite, non-negative, and no larger than max - min",
+                    ));
+                }
+                if default_value
+                    .is_some_and(|value| !value.is_finite() || value < min || value > max)
+                {
+                    return Err(
+                        self.error_here("Knob default must be finite and within [min, max]")
+                    );
+                }
+                if name
+                    .as_ref()
+                    .is_some_and(|value| value.trim().is_empty() || value.chars().count() > 128)
+                {
+                    return Err(self.error_here("Knob name must contain 1-128 characters"));
+                }
+                self.drag_value_actions.insert(action.clone());
+                Ok(Widget::Knob {
+                    binding,
+                    min,
+                    max,
+                    action,
+                    step,
+                    default: default_value,
+                    name,
+                })
+            }
             "NodeGraph" => {
                 self.expect_symbol('(')?;
                 let nodes = self.take_path("node list binding")?;
