@@ -10,7 +10,7 @@ use ame_ui::view::{
 
 use super::theme::{
     ART, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, GLYPH_SIZE, HAIRLINE, INNER_W, INK,
-    FOCUS_W, MEDIA_GLASS, MEDIA_H, MUTED, PILL_GLASS, PILL_W, PANEL_GLASS, PANEL_H, PANEL_LINE, PANEL_PAD,
+    FOCUS_W, MEDIA_GLASS, MEDIA_H, MUTED, PILL, PILL_GLASS, PILL_W, PANEL_GLASS, PANEL_H, PANEL_LINE, PANEL_PAD,
     PANEL_W, PANEL_Y, ROUND_SIZE, ROW_H, TRACK_BG, TRACK_FILL, airdrop_glyph,
     airplay_glyph, bluetooth_glyph, card_glyph, contrast_glyph, copy_glyph, list_glyph,
     moon_stars_glyph, music_glyph, pause_glyph, play_glyph, skip_back_glyph, skip_forward_glyph,
@@ -693,7 +693,7 @@ pub fn view(state: &CcState) -> View {
                 GAP,
                 vec![
                     round_button("dark", "Dark mode", contrast_glyph(), ROUND_SIZE, GLYPH_SIZE + 14, CHIP, state),
-                    round_button("card", "Card", card_glyph(), ROUND_SIZE, GLYPH_SIZE + 30, ART, state),
+                    round_button("card", "Card", card_glyph(), ROUND_SIZE, GLYPH_SIZE + 30, PILL, state),
                 ],
             )])
             .grow(1),
