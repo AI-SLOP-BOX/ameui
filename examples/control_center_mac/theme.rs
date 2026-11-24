@@ -209,12 +209,15 @@ pub fn sun_glyph(size: u32) -> String {
 /// signals both light and dark modes. The earlier flat split circle missed the
 /// concentric detail entirely.
 pub fn contrast_glyph() -> String {
+    // Reference: a black disc with a broad WHITE crescent filling its RIGHT
+    // half, and a small white dot at the centre (the "auto" light/dark icon).
+    // Earlier revisions put the crescent on the left and missed the dot.
     format!(
         "<svg xmlns='http://www.w3.org/2000/svg' width='{GLYPH_SIZE}' height='{GLYPH_SIZE}' viewBox='0 0 24 24'>\
 <circle cx='12' cy='12' r='10' fill='#0b0b0d' stroke='none'/>\
-<path d='M12 2a10 10 0 0 1 0 20 7.2 7.2 0 0 0 0-14.4z' fill='#ffffff' stroke='none'/>\
-<circle cx='12' cy='12' r='3.7' fill='#0b0b0d' stroke='none'/>\
-<path d='M12 8.3a3.7 3.7 0 0 0 0 7.4z' fill='#ffffff' stroke='none'/>\
+<circle cx='15.6' cy='12' r='9.2' fill='#ffffff' stroke='none'/>\
+<circle cx='12' cy='12' r='6.4' fill='#0b0b0d' stroke='none'/>\
+<circle cx='12' cy='12' r='2.6' fill='#ffffff' stroke='none'/>\
 </svg>"
     )
 }
@@ -254,8 +257,16 @@ pub fn speaker_glyph(size: u32) -> String {
 }
 
 pub fn music_glyph(color: &str, size: u32) -> String {
+    // Three filled quavers: a round head + a thin stem, middle one raised.
+    // Built from primitives (circle + rect) because this SVG engine renders
+    // those reliably; complex note paths came out lopsided.
     format!(
-        "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'><g fill='none' stroke='{color}' stroke-width='2.7' stroke-linecap='round' stroke-linejoin='round'><path d='M9.2 17.6V5.1l10.4-1.9v12.4'/><path d='M6.1 15.1a3 3 0 1 0 3.1 3v-3'/><path d='M16.5 13.6a3 3 0 1 0 3.1 3v-3'/></g></svg>"
+        "<svg xmlns='http://www.w3.org/2000/svg' width='{size}' height='{size}' viewBox='0 0 24 24'>\
+<g fill='{color}' stroke='none'>\
+<ellipse cx='5.5' cy='16.8' rx='2.8' ry='2.3'/><rect x='7.9' y='7.4' width='1.7' height='9.4'/>\
+<ellipse cx='12.5' cy='14.4' rx='2.8' ry='2.3'/><rect x='14.9' y='4.2' width='1.7' height='10.2'/>\
+<ellipse cx='19' cy='16.8' rx='2.8' ry='2.3'/><rect x='21.4' y='7.4' width='1.7' height='9.4'/>\
+</g></svg>"
     )
 }
 

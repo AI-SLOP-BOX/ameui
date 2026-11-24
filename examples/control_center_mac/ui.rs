@@ -9,7 +9,7 @@ use ame_ui::view::{
 };
 
 use super::theme::{
-    ART, BLUE, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, GLYPH_SIZE, HAIRLINE, INNER_W, INK,
+    ART, CANVAS_H, CANVAS_W, CHIP, CHIP_SIZE, GAP, GLYPH_SIZE, HAIRLINE, INNER_W, INK,
     FOCUS_W, MEDIA_GLASS, MEDIA_H, MUTED, PILL_GLASS, PILL_W, PANEL_GLASS, PANEL_H, PANEL_LINE, PANEL_PAD,
     PANEL_W, PANEL_Y, ROUND_SIZE, ROW_H, TRACK_BG, TRACK_FILL, airdrop_glyph,
     airplay_glyph, bluetooth_glyph, card_glyph, contrast_glyph, copy_glyph, list_glyph,
@@ -378,14 +378,14 @@ fn music_round_button(state: &CcState) -> View {
         "Music",
         surface(
             vec![Center(vec![View::Svg {
-                source: music_glyph(BLUE, GLYPH_SIZE),
-                width: GLYPH_SIZE,
-                height: GLYPH_SIZE,
+                source: music_glyph("#ffffff", 60),
+                width: 60,
+                height: 60,
                 fit: ame_ui::view::ImageFit::Contain,
                 primary: None,
                 secondary: None,
             }])],
-            Some(CHIP),
+            Some(ART),
             Some(if focused { "#ffffff" } else { HAIRLINE }),
             (ROUND_SIZE / 2) as f32,
             0,
