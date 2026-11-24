@@ -251,6 +251,11 @@ pub fn compile_file_with_options(
 ) -> Result<AmeRuntime, Diagnostic> {
     let path = path.as_ref();
     let edition = manifest::edition_for_source(path)?;
+    // Pure module-path pass: every declared import is canonicalised with
+    // `dsl_modules::resolve_import` and registered in its `ImportGraph`, so a
+    // cycle is a real compile error. Filesystem/sandbox errors stay owned by
+    // the expander below (unresolvable specs simply add no edge here).
+    super::parser::module_graph::validate_file_graph(path)?.verify()?;
     let sandbox_root = options.sandbox_root.as_ref().map(|root| {
         std::fs::canonicalize(root).unwrap_or_else(|_| {
             if root.is_absolute() {

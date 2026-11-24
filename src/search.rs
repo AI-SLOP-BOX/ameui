@@ -241,96 +241,68 @@ mod tests {
 /// bind or the view tree. The typical flow is: TextField emits `query_changed`
 /// on every keystroke → host pushes the query → the next frame/tick calls
 /// `take_due` → the host runs its query path once.
+/// Latest-wins debouncer with quiet-window semantics.
+///
+/// This is a thin compatibility wrapper over the canonical
+/// [`diff_update::SearchDebouncer`] so the two debounce models cannot drift.
+/// The shared model adds `accept` / `flush` / `accepted` / `is_pending` on top
+/// of the same latest-wins quiet-window behaviour this API has always offered.
 #[derive(Debug, Clone)]
-pub struct Debouncer<T> {
-    delay: std::time::Duration,
-    pending: Option<Pending<T>>,
-    sequence: u64,
-}
-
-#[derive(Debug, Clone)]
-struct Pending<T> {
-    value: T,
-    stamp: Instant,
-}
+pub struct Debouncer<T>(crate::diff_update::SearchDebouncer<T>);
 
 impl<T> Debouncer<T> {
     /// Creates a debouncer with the given quiet-window.
     /// `Duration::ZERO` degenerates into a straight-through dispatch.
     pub fn new(delay: std::time::Duration) -> Self {
-        Self {
-            delay,
-            pending: None,
-            sequence: 0,
-        }
+        Self(crate::diff_update::SearchDebouncer::new(delay))
     }
 
     /// Records a new event. The newest value wins; callers starting a new
     /// burst supersede older queued work.
     pub fn push(&mut self, value: T) {
-        self.sequence = self.sequence.saturating_add(1);
-        self.pending = Some(Pending {
-            value,
-            stamp: Instant::now(),
-        });
+        let _ = self.0.push(value);
     }
 
     /// Records an event with an explicit timestamp. Useful in tests and in
     /// hosts driven by an external clock.
     pub fn push_at(&mut self, value: T, at: Instant) {
-        self.sequence = self.sequence.saturating_add(1);
-        self.pending = Some(Pending { value, stamp: at });
+        let _ = self.0.push_at(value, at);
     }
 
     /// Returns a reference to the pending value, or `None` when idle.
     pub fn peek(&self) -> Option<&T> {
-        self.pending.as_ref().map(|pending| &pending.value)
+        self.0.peek()
     }
 
     /// True when `duration` of quiet time has elapsed since the last push
     /// and the host may take the value.
     pub fn take_due(&mut self) -> Option<T> {
-        let due = self.pending.as_ref().is_some_and(|pending| {
-            crate::wasm_time::Instant::now().duration_since(pending.stamp) >= self.delay
-        });
-        if due {
-            self.pending.take().map(|pending| pending.value)
-        } else {
-            None
-        }
+        self.0.accept()
     }
 
     /// Same semantics as `take_due` with an external clock.
     pub fn take_due_at(&mut self, now: Instant) -> Option<T> {
-        let due = self
-            .pending
-            .as_ref()
-            .is_some_and(|pending| now.duration_since(pending.stamp) >= self.delay);
-        if due {
-            self.pending.take().map(|pending| pending.value)
-        } else {
-            None
-        }
+        self.0.accept_at(now)
     }
 
     /// Flushes whatever is pending, regardless of the quiet window.
     pub fn take_now(&mut self) -> Option<T> {
-        self.pending.take().map(|pending| pending.value)
+        self.0.flush()
     }
 
     /// Sequence number of the most recent push; monotonically increasing.
     pub fn sequence(&self) -> u64 {
-        self.sequence
+        self.0.sequence()
     }
 
     /// Quiet window for this debouncer.
     pub fn delay(&self) -> std::time::Duration {
-        self.delay
+        self.0.quiet()
     }
 
     /// Drops the pending value without executing it.
     pub fn cancel(&mut self) -> bool {
-        self.pending.take().is_some()
+        self.0.cancel()
     }
 }
 

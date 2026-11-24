@@ -1,5 +1,7 @@
 //! Thread-safe state values that invalidate the current application on change.
 
+pub mod binding_invalidation;
+
 use std::{
     any::Any,
     cell::{Cell, RefCell},
@@ -234,10 +236,28 @@ impl StateContext {
     where
         T: Clone + PartialEq + Send + 'static,
     {
+        let id = StateId(NEXT_STATE_ID.fetch_add(1, Ordering::Relaxed));
+        binding_invalidation::register_binding_name(id, format!("state#{}", id.get()));
         State {
             value: Arc::new(Mutex::new(value)),
             invalidator: Arc::clone(&self.invalidator),
-            id: StateId(NEXT_STATE_ID.fetch_add(1, Ordering::Relaxed)),
+            id,
+            dependency_tracked: true,
+        }
+    }
+
+    /// Creates a state cell whose binding name is registered up front, so a
+    /// change to it can be matched against tracked view dependencies.
+    pub fn named_state<T>(&self, name: impl Into<String>, value: T) -> State<T>
+    where
+        T: Clone + PartialEq + Send + 'static,
+    {
+        let id = StateId(NEXT_STATE_ID.fetch_add(1, Ordering::Relaxed));
+        binding_invalidation::register_binding_name(id, name);
+        State {
+            value: Arc::new(Mutex::new(value)),
+            invalidator: Arc::clone(&self.invalidator),
+            id,
             dependency_tracked: true,
         }
     }
@@ -390,6 +410,12 @@ impl<T> State<T>
 where
     T: Clone + PartialEq + Send + 'static,
 {
+    /// Stable identity of this binding, used to register its human-readable
+    /// name with the binding-dependency invalidation index.
+    pub fn id(&self) -> StateId {
+        self.id
+    }
+
     pub fn get(&self) -> T {
         record_read(self.id);
         self.value

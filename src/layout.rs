@@ -1,5 +1,7 @@
 //! Flexbox layout tree backed by Taffy.
 
+pub mod named_grid;
+
 use taffy::{
     AvailableSpace, NodeId, Style, TaffyTree,
     geometry::{Point, Size},
@@ -143,6 +145,40 @@ impl LayoutTree {
             current = (children.len() == 1).then(|| children[0]);
         }
         Ok(())
+    }
+
+    /// Pins a retained node to an absolute pixel rectangle inside its parent.
+    ///
+    /// This is the bridge used by [`named_grid`]: a named area resolves to a
+    /// viewport-relative rectangle, and applying it to a real Taffy node makes
+    /// [`Self::layout`] report exactly those pixel bounds. Unlike
+    /// [`Self::set_absolute_fill`], the rectangle is explicit on every axis.
+    pub fn set_absolute_rect(
+        &mut self,
+        node: NodeId,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+    ) -> Result<(), LayoutError> {
+        let mut style = self.tree.style(node).map_err(LayoutError::from)?.clone();
+        style.position = taffy::style::Position::Absolute;
+        style.inset = taffy::geometry::Rect {
+            left: taffy::style::LengthPercentageAuto::length(x.max(0.0)),
+            top: taffy::style::LengthPercentageAuto::length(y.max(0.0)),
+            right: taffy::style::LengthPercentageAuto::auto(),
+            bottom: taffy::style::LengthPercentageAuto::auto(),
+        };
+        style.size = LayoutSize {
+            width: taffy::style::Dimension::length(width.max(0.0)),
+            height: taffy::style::Dimension::length(height.max(0.0)),
+        };
+        style.min_size = LayoutSize {
+            width: length(0.0),
+            height: length(0.0),
+        };
+        style.flex_grow = 0.0;
+        self.tree.set_style(node, style).map_err(Into::into)
     }
 
     /// Assigns a proportional flex basis to a retained child node.

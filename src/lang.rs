@@ -126,6 +126,17 @@ pub fn compile_with_sources_and_edition(
     edition: AmeEdition,
 ) -> Result<AmeRuntime, Diagnostic> {
     let root_name = root_name.into();
+    // Run the shared pure import graph (dsl_modules::resolve_import +
+    // ImportGraph) over the in-memory sources before the legacy expander so
+    // cycles are rejected by the same model that guards compile_file().
+    let modules_for_graph = modules.to_vec();
+    parser::module_graph::validate_sources(&root_name, root_source, |path| {
+        modules_for_graph
+            .iter()
+            .find(|(name, _)| *name == path.as_str())
+            .map(|(_, source)| (*source).to_owned())
+    })?
+    .verify()?;
     let mut imported_lines = Vec::new();
     for (module_name, module_source) in modules {
         for (index, line) in module_source.lines().enumerate() {

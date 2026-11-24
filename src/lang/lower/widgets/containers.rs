@@ -1,5 +1,6 @@
 use super::containers_effects::lower_containers_effects;
 use super::*;
+use crate::view::AccessibilityProperties;
 
 pub(super) fn lower_containers(
     widget: &Widget,
@@ -16,7 +17,30 @@ pub(super) fn lower_containers(
             let (slot, slot_states) = states.slot_binding().ok_or_else(|| {
                 "`slot` is only valid inside a component with children".to_owned()
             })?;
-            lower_widget(slot, slot_states, components, component_stack)?
+            let lowered = lower_widget(slot, slot_states, components, component_stack)?;
+            // Resolve the real caller content through the shared slot model,
+            // then expose its accessible name on the built view node without
+            // changing the tree shape or structural identities.
+            let resolved = crate::lang::parser::component_slots::resolve_slot_use("slot", Some(slot))?;
+            match resolved.get(crate::lang::parser::component_slots::CHILDREN_SLOT) {
+                Some(exposed) if !exposed.a11y_name.is_empty() => {
+                    if matches!(lowered, View::Accessible { .. }) {
+                        lowered
+                    } else {
+                        View::Accessible {
+                            child: Box::new(lowered),
+                            properties: AccessibilityProperties {
+                                role: None,
+                                name: Some(exposed.a11y_name.clone()),
+                                description: None,
+                                live: None,
+                                reading_order: None,
+                            },
+                        }
+                    }
+                }
+                _ => lowered,
+            }
         }
         Widget::Stack {
             axis,

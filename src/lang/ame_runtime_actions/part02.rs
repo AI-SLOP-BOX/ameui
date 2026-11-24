@@ -156,20 +156,21 @@ impl AmeRuntime {
         if self.cached_view_tree.borrow().is_none() {
             return;
         }
+        // Precise per-view refinement (REQ-231/232): only views that declared
+        // a matching dependency are affected. Lowering paths without per-node
+        // dependencies fall back to the flat binding set below, so this can
+        // never miss an invalidation the old code would have performed.
+        let precise_affected = self.affected_views_for_bindings(changed);
         let dependencies = self.view_binding_dependencies.borrow();
-        let affects_view = changed.iter().any(|name| {
-            dependencies.iter().any(|dependency| {
-                dependency == name
-                    || dependency
-                        .strip_prefix(name)
-                        .is_some_and(|suffix| suffix.starts_with('.'))
-                    || name
-                        .strip_prefix(dependency)
-                        .is_some_and(|suffix| suffix.starts_with('.'))
-            })
-        });
+        // One pseudo-view per declared binding keeps the conservative check on
+        // exactly the same nested-field rule via the shared diff_update helper.
+        let declared: Vec<(String, Vec<String>)> = dependencies
+            .iter()
+            .map(|name| (name.clone(), vec![name.clone()]))
+            .collect();
+        let flat_affected = crate::diff_update::affected_views(&declared, changed);
         drop(dependencies);
-        if affects_view {
+        if !precise_affected.is_empty() || !flat_affected.is_empty() {
             self.invalidate_view_tree();
         }
     }
