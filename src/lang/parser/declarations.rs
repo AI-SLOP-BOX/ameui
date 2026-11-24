@@ -286,6 +286,8 @@ impl Parser {
         let mut default_cursor: Option<String> = None;
         let mut locale: Option<String> = None;
         let mut modified_binding: Option<String> = None;
+        let mut safe_area: Option<[u32; 4]> = None;
+        let mut close_action: Option<String> = None;
         while !self.at_symbol('}') {
             let (line, column) = self.location();
             let field = self.take_ident("window setting")?;
@@ -347,8 +349,18 @@ impl Parser {
                 "modified" if modified_binding.is_none() => {
                     modified_binding = Some(self.take_string("modified binding name")?);
                 }
+                "safe_area" if safe_area.is_none() => {
+                    let top = self.take_u32("safe-area top")?;
+                    let right = self.take_u32_after_comma("safe-area right")?;
+                    let bottom = self.take_u32_after_comma("safe-area bottom")?;
+                    let left = self.take_u32_after_comma("safe-area left")?;
+                    safe_area = Some([top, right, bottom, left]);
+                }
+                "close_action" if close_action.is_none() => {
+                    close_action = Some(self.take_string("close-permission binding name")?);
+                }
                 "title" | "size" | "min_size" | "titlebar" | "transparent" | "always_on_top"
-                | "cursor" | "locale" | "modified" => {
+                | "cursor" | "locale" | "modified" | "safe_area" | "close_action" => {
                     return Err(self.error_at(
                         line,
                         column,
@@ -402,6 +414,8 @@ impl Parser {
             placement: crate::app::WindowPlacement::Current,
             locale,
             modified_binding,
+            safe_area,
+            close_action,
         })
     }
 

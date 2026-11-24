@@ -173,6 +173,14 @@ pub struct WindowConfig {
     /// unsaved changes. `AmeRuntime::window_modified()` reports it so the native
     /// title gains a trailing `*`. `None` (default) keeps all apps unchanged.
     pub modified_binding: Option<String>,
+    /// Explicit logical-pixel safe-area insets `[top, right, bottom, left]`.
+    /// Merged with OS safe-area every frame by the runtime. `None` (default)
+    /// leaves existing apps unchanged.
+    pub safe_area: Option<[u32; 4]>,
+    /// Action invoked on a native close request. Returning `false` from the
+    /// action keeps the window alive (e.g. to show a save dialog). `None`
+    /// (default) accepts the close as before.
+    pub close_action: Option<String>,
 }
 
 impl WindowConfig {
@@ -191,6 +199,18 @@ impl WindowConfig {
     /// `AmeRuntime::window_modified()` reads it so the native title shows `*`.
     pub fn modified_binding(mut self, name: impl Into<String>) -> Self {
         self.modified_binding = Some(name.into());
+        self
+    }
+
+    /// Reserve logical-pixel safe-area insets `[top, right, bottom, left]`.
+    pub fn safe_area(mut self, insets: [u32; 4]) -> Self {
+        self.safe_area = Some(insets);
+        self
+    }
+
+    /// Declare the action to run on a native close request.
+    pub fn close_action(mut self, name: impl Into<String>) -> Self {
+        self.close_action = Some(name.into());
         self
     }
 }
@@ -407,6 +427,8 @@ impl Default for WindowConfig {
             placement: WindowPlacement::Current,
             locale: None,
             modified_binding: None,
+            safe_area: None,
+            close_action: None,
         }
     }
 }

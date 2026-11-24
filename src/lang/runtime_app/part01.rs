@@ -20,6 +20,22 @@ impl crate::app::App for AmeRuntime {
         matches!(self.state(name), Some(crate::lang::Value::Bool(true)))
     }
 
+    fn viewport_insets(&self) -> crate::view::EdgeInsets {
+        let Some([top, right, bottom, left]) = self.window.safe_area else {
+            return crate::view::EdgeInsets::default();
+        };
+        crate::view::EdgeInsets { top, right, bottom, left }
+    }
+
+    fn on_close_requested(&mut self) -> bool {
+        let Some(name) = self.window.close_action.as_deref() else {
+            return true;
+        };
+        // The declared binding is the close-permission flag: `false` vetoes
+        // the close so a save dialog can be shown; `true`/missing permits it.
+        !matches!(self.state(name), Some(crate::lang::Value::Bool(false)))
+    }
+
     fn asset_store(&self) -> crate::asset::AssetStore {
         self.assets.clone()
     }

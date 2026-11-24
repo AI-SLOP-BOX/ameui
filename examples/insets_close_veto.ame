@@ -1,0 +1,23 @@
+app InsetsCloseVetoDemo {
+  window {
+    title: "Ame — safe area & close veto"
+    size: 520, 300
+    min_size: 320, 200
+    safe_area: 8, 8, 8, 8
+    close_action: "allow_close"
+    modified: "dirty"
+  }
+  theme dark;
+  state allow_close: Bool = false;
+  state dirty: Bool = true;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 10) {
+        Title("Safe area + close veto")
+        Caption("safe_area reserves 8px on every edge; allow_close=false vetoes close.")
+        Caption("The title gains '*' while dirty is true.")
+      }
+    }
+  }
+}
