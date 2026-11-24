@@ -1,6 +1,10 @@
 use super::widget_misc::WidgetMisc;
 use super::*;
 
+#[cfg(test)]
+#[path = "../reorder_tests.rs"]
+mod reorder_tests;
+
 pub(super) fn lower_modifiers(
     widget: &Widget,
     states: &dyn StateLookup,
@@ -83,6 +87,10 @@ pub(super) fn lower_modifiers(
             accepts,
             preview,
             bind,
+            key,
+            group,
+            selected,
+            insertion,
             child,
         } => {
             let mut accepted = Vec::new();
@@ -105,19 +113,24 @@ pub(super) fn lower_modifiers(
                     accepted.push(category);
                 }
             }
-            let preview_style = match preview.as_deref() {
-                None | Some("") => crate::view::DropPreview::default(),
-                Some("insertion_marker") => crate::view::DropPreview::InsertionMarker,
-                Some("dock") => crate::view::DropPreview::Dock,
-                Some("outline") => crate::view::DropPreview::Outline,
-                Some("highlight") => crate::view::DropPreview::Highlight,
-                Some("ghost") => crate::view::DropPreview::Ghost,
-                Some("none") => crate::view::DropPreview::None,
-                Some(other) => {
-                    return Err(format!(
-                        "unknown DropTarget preview `{other}`; expected insertion_marker, dock, outline, highlight, ghost, or none"
-                    ));
-                }
+            let preview_style = match insertion.as_deref() {
+                // An explicit hierarchy drop hint overrides the default row
+                // insertion marker so the editor paints an inside highlight.
+                Some("inside") => crate::view::DropPreview::Highlight,
+                _ => match preview.as_deref() {
+                    None | Some("") => crate::view::DropPreview::default(),
+                    Some("insertion_marker") => crate::view::DropPreview::InsertionMarker,
+                    Some("dock") => crate::view::DropPreview::Dock,
+                    Some("outline") => crate::view::DropPreview::Outline,
+                    Some("highlight") => crate::view::DropPreview::Highlight,
+                    Some("ghost") => crate::view::DropPreview::Ghost,
+                    Some("none") => crate::view::DropPreview::None,
+                    Some(other) => {
+                        return Err(format!(
+                            "unknown DropTarget preview `{other}`; expected insertion_marker, dock, outline, highlight, ghost, or none"
+                        ));
+                    }
+                },
             };
             let action = match bind {
                 Some(binding) => {
@@ -125,12 +138,32 @@ pub(super) fn lower_modifiers(
                 }
                 None => action.clone(),
             };
-            View::drop_target_for(
-                action,
-                accepted,
-                preview_style,
-                lower_widget(child, states, components, component_stack)?,
-            )
+            let child = lower_widget(child, states, components, component_stack)?;
+            let drop_target = View::drop_target_for(action.clone(), accepted, preview_style, child);
+            // REQ-544: a keyed reorder target is also a real `SelectionItem`
+            // View property, so the stable key, selection group and selected
+            // state survive into the tree for hit testing / headless checks.
+            match key {
+                Some(key) => {
+                    let key_text = match super::evaluate(key, states)? {
+                        Value::String(text) => text,
+                        Value::Int(value) => value.to_string(),
+                        _ => return Err("DropTarget key must be String or Int".to_owned()),
+                    };
+                    let is_selected = match selected {
+                        Some(expr) => match super::evaluate(expr, states)? {
+                            Value::Bool(value) => value,
+                            _ => return Err("DropTarget selected must be Bool".to_owned()),
+                        },
+                        None => false,
+                    };
+                    let group = group
+                        .clone()
+                        .unwrap_or_else(|| format!("ame_reorder_{action}"));
+                    View::selection_item(drop_target, group, key_text, action.clone(), is_selected)
+                }
+                None => drop_target,
+            }
         }
         // REQ-469: delegate to the existing Rust MenuBar API so the DSL gets
         // the same access-key, popup and accessibility behaviour as host code.
@@ -231,7 +264,9 @@ pub(super) fn lower_modifiers(
             let detail = format!(
                 "tooltip text={text} shortcut={} delay_ms={}",
                 shortcut.as_deref().unwrap_or("-"),
-                delay_ms.map(|value| value.to_string()).unwrap_or("-".to_owned())
+                delay_ms
+                    .map(|value| value.to_string())
+                    .unwrap_or("-".to_owned())
             );
             View::accessible(
                 child.cursor(crate::dsl_runtime_parity::TOOLTIP_MARKER),

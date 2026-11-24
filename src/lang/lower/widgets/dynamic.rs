@@ -199,6 +199,8 @@ pub(super) fn lower_dynamic(
             overscan,
             adaptive_grid,
             source_id,
+            selection,
+            select_action,
             body,
         } => {
             let value = states
@@ -295,6 +297,31 @@ pub(super) fn lower_dynamic(
                 .as_ref()
                 .map(|(_, _, _, start, end, _, _)| (*start, *end))
                 .unwrap_or((0, total_count));
+            // REQ-544: the selection binding holds stable keys (scalar or
+            // record fields), so selected state survives virtualization.
+            let selected_keys: std::collections::BTreeSet<String> = match selection {
+                Some(binding) => match states.get(binding) {
+                    Some(Value::List(values)) => values
+                        .iter()
+                        .filter_map(|value| match value {
+                            Value::String(text) => Some(text.clone()),
+                            Value::Int(number) => Some(number.to_string()),
+                            Value::Record(fields) => match fields.get(key_field) {
+                                Some(Value::String(text)) => Some(text.clone()),
+                                Some(Value::Int(number)) => Some(number.to_string()),
+                                _ => None,
+                            },
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => {
+                        return Err(format!(
+                            "ForEach selection binding `{binding}` is not a List"
+                        ));
+                    }
+                },
+                None => std::collections::BTreeSet::new(),
+            };
             let mut rows = Vec::with_capacity(end - start);
             for index in &selected_indices[start..end] {
                 let item = items
@@ -309,11 +336,24 @@ pub(super) fn lower_dynamic(
                     format!("ForEach key field `{key_field}` is missing from an item")
                 })?;
                 let key = stable_key(key_value)?;
+                let key_text = match key_value {
+                    Value::String(text) => text.clone(),
+                    Value::Int(number) => number.to_string(),
+                    _ => return Err("ForEach keys must be String or Int".to_owned()),
+                };
                 let row_states = RecordScope::new(states, item_name, item);
-                rows.push((
-                    key,
-                    lower_widget(body, &row_states, components, component_stack)?,
-                ));
+                let row = lower_widget(body, &row_states, components, component_stack)?;
+                let row = match select_action {
+                    Some(action) => View::selection_item(
+                        row,
+                        source_id.clone(),
+                        key_text.clone(),
+                        action.clone(),
+                        selected_keys.contains(&key_text),
+                    ),
+                    None => row,
+                };
+                rows.push((key, row));
             }
             if let Some((height, row_height, overscan, start, _, grid_spec, window_source_id)) =
                 window

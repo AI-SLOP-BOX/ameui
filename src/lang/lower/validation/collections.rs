@@ -287,6 +287,51 @@ pub(super) fn validate_collections(
             }
         }
 
+        Widget::ForEach {
+            selection,
+            select_action,
+            key_field,
+            ..
+        } => {
+            // REQ-544: `selection: selected_ids` binds the group's selected
+            // stable keys; row clicks dispatch `ActionValue::Selection` to
+            // `select_action`, which the host applies with a SelectionSet.
+            if let Some(binding) = selection {
+                if !bindings.contains(binding)
+                    || state_types.get(binding) != Some(&AmeType::ListRecord)
+                {
+                    return Err(format!(
+                        "ForEach selection binding `{binding}` must be a declared List<Record> binding"
+                    ));
+                }
+                if let (Some(record_name), Some(fields)) = (
+                    collection_types.get(binding),
+                    collection_types
+                        .get(binding)
+                        .and_then(|name| records.get(name)),
+                ) && !fields.contains_key(key_field)
+                {
+                    return Err(format!(
+                        "ForEach selection record `{record_name}` has no key field `{key_field}`"
+                    ));
+                }
+                if select_action.is_none() {
+                    return Err(
+                        "ForEach `selection` requires `select_action: <declared action>`"
+                            .to_owned(),
+                    );
+                }
+            }
+            if let Some(action) = select_action {
+                if !host_actions.contains(action) {
+                    return Err(format!(
+                        "ForEach requires a declared selection action `{action}`"
+                    ));
+                }
+                register_host_action_type(action, AmeType::String, "ForEach", host_action_types)?;
+            }
+            return Ok(false);
+        }
         _ => return Ok(false),
     }
     Ok(true)

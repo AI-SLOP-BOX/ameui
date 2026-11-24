@@ -126,6 +126,17 @@ pub struct CanvasPointerEvent {
     /// True while Space is held with the pointer over a canvas and no text
     /// editor owning keyboard input. Apps can use this for temporary pan tools.
     pub space_pressed: bool,
+    /// Raw relative motion for this locked-drag event, in the pointing
+    /// device's unspecified native units. Non-zero only on locked-drag delta
+    /// events (REQ-543); ordinary hover/press events report `0.0`. Unlike
+    /// `x`/`y` it is never clamped, so it can drive an infinite orbit.
+    pub delta_x: f64,
+    /// See [`Self::delta_x`] for the y component.
+    pub delta_y: f64,
+    /// True for delta events delivered while the canvas holds a
+    /// `CursorGrabMode::Locked` grab. Hosts can use it to distinguish raw
+    /// relative motion from a synthetic absolute hover event.
+    pub locked: bool,
 }
 
 /// The accessibility role of one host-declared canvas content element.

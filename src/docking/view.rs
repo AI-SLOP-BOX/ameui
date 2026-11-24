@@ -64,6 +64,97 @@ impl DockLayout {
     }
 }
 
+/// Builds the declarative `DockWorkspace` view for an inline topology whose
+/// saved serialized layout is still empty (REQ-545 Phase 1).
+///
+/// Tab selection and split ratios are wired to ordinary `.ame` bindings via
+/// the standard implicit binding-update action, so clicks and divider drags
+/// work in `UiTestHarness` / `amec measure` without any serialized layout or
+/// native window. Drag-to-edge docking is provided by [`DockLayout::to_action_view`]
+/// once the layout binding holds a serialized document.
+pub fn dock_binding_action_view(
+    layout: &DockLayout,
+    mut panels: HashMap<String, DockPanel>,
+    active_bindings: &HashMap<String, String>,
+    ratio_bindings: &HashMap<String, String>,
+) -> Result<View, DockError> {
+    layout.validate()?;
+    for panel in panel_ids(&layout.root) {
+        if !panels.contains_key(&panel) {
+            return Err(DockError::MissingPanelView(panel));
+        }
+    }
+    build_binding_node(
+        &layout.root,
+        &mut panels,
+        active_bindings,
+        ratio_bindings,
+    )
+}
+
+fn binding_action_id(binding: &str) -> String {
+    format!("{}{binding}", crate::lang::IMPLICIT_BINDING_ACTION_PREFIX)
+}
+
+fn build_binding_node(
+    node: &DockNode,
+    panels: &mut HashMap<String, DockPanel>,
+    active_bindings: &HashMap<String, String>,
+    ratio_bindings: &HashMap<String, String>,
+) -> Result<View, DockError> {
+    match node {
+        DockNode::Tabs {
+            id,
+            panels: ids,
+            active,
+        } => {
+            let mut tabs = Vec::with_capacity(ids.len());
+            for panel_id in ids {
+                let panel = panels
+                    .get(panel_id)
+                    .ok_or_else(|| DockError::MissingPanelView(panel_id.clone()))?;
+                let mut button = ButtonView::new(panel.title.clone()).small();
+                if let Some(binding) = active_bindings.get(id) {
+                    button = button
+                        .action_id(binding_action_id(binding))
+                        .action_value(panel_id.clone());
+                }
+                let button = if panel_id == active {
+                    button.primary()
+                } else {
+                    button.ghost()
+                };
+                tabs.push(View::Button(button));
+            }
+            let content = panels
+                .remove(active)
+                .ok_or_else(|| DockError::MissingActivePanel {
+                    group: id.clone(),
+                    panel: active.clone(),
+                })?;
+            Ok(View::VStack(vec![
+                View::HStack(tabs),
+                content.content,
+            ]))
+        }
+        DockNode::Split {
+            id,
+            axis,
+            ratio,
+            first,
+            second,
+        } => {
+            let first = build_binding_node(first, panels, active_bindings, ratio_bindings)?;
+            let second = build_binding_node(second, panels, active_bindings, ratio_bindings)?;
+            let mut view = SplitPaneView::new(*axis, super::clamp_dock_ratio(*ratio), first, second);
+            if let Some(binding) = ratio_bindings.get(id) {
+                view = view.action_id(binding_action_id(binding));
+            }
+            Ok(view.into())
+        }
+    }
+}
+
 fn closed_panel_options(
     panels: &HashMap<String, DockPanel>,
     open_panel_ids: &HashSet<String>,

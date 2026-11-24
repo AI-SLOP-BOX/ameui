@@ -1,5 +1,9 @@
 use super::*;
+#[path = "lower/widgets/dock_decl.rs"]
+mod dock_decl;
+pub(crate) use dock_decl::*;
 #[derive(Debug, Clone)]
+#[rustfmt::skip]
 pub(crate) enum Widget {
     AlignGroup(Vec<Widget>),
     Canvas(String),
@@ -50,9 +54,7 @@ pub(crate) enum Widget {
         animation: Option<AnimationSpec>,
         child: Box<Widget>,
     },
-    Liquid {
-        child: Box<Widget>,
-    },
+    Liquid { child: Box<Widget> },
     BackdropBlur {
         radius: u32,
         child: Box<Widget>,
@@ -63,78 +65,28 @@ pub(crate) enum Widget {
         damping_seconds: f64,
         child: Box<Widget>,
     },
-    BorderTracer {
-        speed: f64,
-        child: Box<Widget>,
-    },
-    Reveal {
-        duration_ms: u32,
-        child: Box<Widget>,
-    },
-    Haze {
-        amplitude_rad: f64,
-        frequency_hz: f64,
-        child: Box<Widget>,
-    },
-    Glow {
-        child: Box<Widget>,
-    },
-    Tilt {
-        amplitude_rad: f64,
-        child: Box<Widget>,
-    },
-    Float {
-        amplitude: f64,
-        child: Box<Widget>,
-    },
-    Orbit {
-        revolutions_per_second: f64,
-        child: Box<Widget>,
-    },
-    Radiate {
-        duration_ms: u32,
-        child: Box<Widget>,
-    },
-    Typewriter {
-        chars_per_second: f64,
-        child: Box<Widget>,
-    },
-    MotionBlur {
-        spread: f64,
-        child: Box<Widget>,
-    },
-    PageCurl {
-        peel_deg: f64,
-        child: Box<Widget>,
-    },
-    Chain {
-        frequency_hz: f64,
-        child: Box<Widget>,
-    },
-    Collision {
-        frequency_hz: f64,
-        child: Box<Widget>,
-    },
-    Flocking {
-        child: Box<Widget>,
-    },
-    HeightReveal {
-        duration_ms: u32,
-        child: Box<Widget>,
-    },
-    Minimize {
-        duration_ms: u32,
-        child: Box<Widget>,
-    },
+    BorderTracer { speed: f64, child: Box<Widget> },
+    Reveal { duration_ms: u32, child: Box<Widget> },
+    Haze { amplitude_rad: f64, frequency_hz: f64, child: Box<Widget> },
+    Glow { child: Box<Widget> },
+    Tilt { amplitude_rad: f64, child: Box<Widget> },
+    Float { amplitude: f64, child: Box<Widget> },
+    Orbit { revolutions_per_second: f64, child: Box<Widget> },
+    Radiate { duration_ms: u32, child: Box<Widget> },
+    Typewriter { chars_per_second: f64, child: Box<Widget> },
+    MotionBlur { spread: f64, child: Box<Widget> },
+    PageCurl { peel_deg: f64, child: Box<Widget> },
+    Chain { frequency_hz: f64, child: Box<Widget> },
+    Collision { frequency_hz: f64, child: Box<Widget> },
+    Flocking { child: Box<Widget> },
+    HeightReveal { duration_ms: u32, child: Box<Widget> },
+    Minimize { duration_ms: u32, child: Box<Widget> },
     RollingNumber {
         value: i64,
         duration_ms: u32,
         child: Box<Widget>,
     },
-    ChartLine {
-        duration_ms: u32,
-        child: Box<Widget>,
-    },
+    ChartLine { duration_ms: u32, child: Box<Widget> },
     ProgressMorph {
         duration_ms: u32,
         child: Box<Widget>,
@@ -313,11 +265,7 @@ pub(crate) enum Widget {
         child: Box<Widget>,
     },
     Spacer,
-    Skeleton {
-        width: u32,
-        height: u32,
-        radius: u32,
-    },
+    Skeleton { width: u32, height: u32, radius: u32 },
     Text(String),
     Markdown(String),
     SelectableText(String),
@@ -422,10 +370,16 @@ pub(crate) enum Widget {
     },
     // REQ-542: compact/fine_step/default/precision are optional expressions.
     DragValue {
-        binding: String, min: f64, max: f64, action: String,
-        step: Option<f64>, unit: Option<String>,
-        compact: Option<Expr>, fine_step: Option<Expr>,
-        default: Option<Expr>, precision: Option<Expr>,
+        binding: String,
+        min: f64,
+        max: f64,
+        action: String,
+        step: Option<f64>,
+        unit: Option<String>,
+        compact: Option<Expr>,
+        fine_step: Option<Expr>,
+        default: Option<Expr>,
+        precision: Option<Expr>,
     },
     NodeGraph {
         nodes: String,
@@ -594,6 +548,10 @@ pub(crate) enum Widget {
         overscan: Option<u32>,
         adaptive_grid: Option<AdaptiveGridOptions>,
         source_id: String,
+        /// REQ-544: bound list of selected stable keys (`selection: selected_ids`).
+        selection: Option<String>,
+        /// Host action receiving `ActionValue::Selection` for each row click.
+        select_action: Option<String>,
         body: Box<Widget>,
     },
     Tree {
@@ -649,6 +607,14 @@ pub(crate) enum Widget {
         preview: Option<String>,
         #[allow(dead_code)]
         bind: Option<String>,
+        /// REQ-544: stable key of the target row (lowered to a `SelectionItem`).
+        key: Option<Expr>,
+        /// Selection group the target row belongs to.
+        group: Option<String>,
+        /// Whether the target row is currently selected.
+        selected: Option<Expr>,
+        /// Optional pure insertion hint: before | inside | after.
+        insertion: Option<String>,
         child: Box<Widget>,
     },
     GestureSurface {
@@ -795,5 +761,6 @@ pub(crate) enum Widget {
         title: String,
         child: Box<Widget>,
     },
+    DockWorkspace(Box<DockWorkspaceDecl>),
     Misc(Box<crate::lang::WidgetMisc>),
 }

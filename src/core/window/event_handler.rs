@@ -10,7 +10,6 @@ mod pressure_tests;
 pub(crate) use event_handler_trace::trace_key_event;
 
 use super::*;
-
 impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         let now = Instant::now();
@@ -321,6 +320,7 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
         self.sync_window_title();
     }
 
+    ame_device_event_handler!();
     fn window_event(
         &mut self,
         event_loop: &ActiveEventLoop,

@@ -2,6 +2,9 @@ use super::containers_effects::lower_containers_effects;
 use super::*;
 use crate::view::AccessibilityProperties;
 
+#[path = "dock.rs"]
+pub(crate) mod dock;
+
 pub(super) fn lower_containers(
     widget: &Widget,
     states: &dyn StateLookup,
@@ -179,6 +182,9 @@ pub(super) fn lower_containers(
                 .to_action_view(panels, binding, action)
                 .map(Some)
                 .map_err(|error| format!("DockSpace view build failed: {error}"));
+        }
+        Widget::DockWorkspace(decl) => {
+            return dock::lower_dock_workspace(decl, states, components, component_stack);
         }
         Widget::MultiSplit {
             axis,

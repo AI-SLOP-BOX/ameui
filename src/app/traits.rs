@@ -437,6 +437,39 @@ pub trait App {
         None
     }
 
+    /// Cursor requested for a canvas slot, including named custom cursors.
+    ///
+    /// The default delegates to [`Self::canvas_cursor`] and wraps its icon, so
+    /// apps overriding only the older hook keep their exact behavior. Override
+    /// this hook to return [`CanvasCursorSpec::Named`] with the `name` of a
+    /// cursor registered through [`Self::custom_cursors`] — for example a pen,
+    /// eyedropper, orbit, or roto-brush-size cursor. Unknown names fall back to
+    /// the normal widget cursor; they are not an error.
+    fn canvas_cursor_spec(
+        &self,
+        canvas_id: &str,
+        x: f64,
+        y: f64,
+    ) -> Option<crate::app::CanvasCursorSpec> {
+        self.canvas_cursor(canvas_id, x, y)
+            .map(crate::app::CanvasCursorSpec::Icon)
+    }
+
+    /// Opt a canvas into `CursorGrabMode::Locked` for drags started on it.
+    ///
+    /// When this returns `true` and a pointer button is held on a consumed
+    /// Down event, Ame hides the cursor, grabs it in locked mode, and delivers
+    /// unclamped raw relative motion as [`AmeEvent::PointerLockDelta`] plus
+    /// [`CanvasPointerEvent::delta_x`] / [`CanvasPointerEvent::delta_y`] until
+    /// release. Returning `false` (the default) leaves the existing confined
+    /// drag path for text selection and widget scrubbing untouched.
+    ///
+    /// Ame falls back to `CursorGrabMode::Confined` on platforms that reject
+    /// locked mode; raw deltas are best-effort on that path.
+    fn canvas_pointer_lock_requested(&self, _canvas_id: &str) -> bool {
+        false
+    }
+
     /// Declares a canvas slot's content for screen readers: one entry per
     /// meaningful element (clip, note, marker) with canvas-local logical
     /// bounds. Items become read-only labeled regions in the accessibility
@@ -540,5 +573,74 @@ mod tests {
         let app = LocaleHostApp::new(None);
         assert_eq!(app.resolved_locale(), None);
         assert_eq!(app.theme(), Theme::default());
+    }
+
+    struct CursorHostApp {
+        icon: Option<winit::window::CursorIcon>,
+        named: Option<&'static str>,
+        lock: bool,
+    }
+
+    impl App for CursorHostApp {
+        fn canvas_cursor(&self, _id: &str, _x: f64, _y: f64) -> Option<winit::window::CursorIcon> {
+            self.icon
+        }
+
+        fn canvas_cursor_spec(
+            &self,
+            _id: &str,
+            _x: f64,
+            _y: f64,
+        ) -> Option<crate::app::CanvasCursorSpec> {
+            self.named
+                .map(|name| crate::app::CanvasCursorSpec::Named(name.to_owned()))
+                .or_else(|| {
+                    self.canvas_cursor(_id, _x, _y)
+                        .map(crate::app::CanvasCursorSpec::Icon)
+                })
+        }
+
+        fn canvas_pointer_lock_requested(&self, id: &str) -> bool {
+            self.lock && id == "viewport"
+        }
+    }
+
+    #[test]
+    fn canvas_cursor_spec_default_delegates_to_legacy_canvas_cursor() {
+        struct LegacyOnly(Option<winit::window::CursorIcon>);
+        impl App for LegacyOnly {
+            fn canvas_cursor(
+                &self,
+                _id: &str,
+                _x: f64,
+                _y: f64,
+            ) -> Option<winit::window::CursorIcon> {
+                self.0
+            }
+        }
+        let app = LegacyOnly(Some(winit::window::CursorIcon::Crosshair));
+        assert_eq!(
+            app.canvas_cursor_spec("viewport", 4.0, 5.0),
+            Some(crate::app::CanvasCursorSpec::Icon(
+                winit::window::CursorIcon::Crosshair
+            ))
+        );
+        let app = LegacyOnly(None);
+        assert_eq!(app.canvas_cursor_spec("viewport", 4.0, 5.0), None);
+    }
+
+    #[test]
+    fn canvas_hosts_can_request_named_cursor_and_pointer_lock() {
+        let app = CursorHostApp {
+            icon: None,
+            named: Some("orbit"),
+            lock: true,
+        };
+        assert_eq!(
+            app.canvas_cursor_spec("viewport", 1.0, 2.0),
+            Some(crate::app::CanvasCursorSpec::Named("orbit".to_owned()))
+        );
+        assert!(app.canvas_pointer_lock_requested("viewport"));
+        assert!(!app.canvas_pointer_lock_requested("other"));
     }
 }

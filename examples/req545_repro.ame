@@ -1,0 +1,24 @@
+app Req545DockRepro {
+  window { title: "REQ-545 Declarative Docking" size: 680, 420 min_size: 480, 320 }
+  theme dark;
+
+  view {
+    Padding(12) {
+      DockWorkspace {
+        DockSplit(id: "root", axis: horizontal, ratio: 0.4) {
+          DockPane(scene, "Scene") {
+            Padding(16) { Text("Scene pane") }
+          }
+          DockTabs(id: "side", active: "inspector") {
+            DockPane(inspector, "Inspector") {
+              Padding(16) { Text("Inspector pane") }
+            }
+            DockPane(effects, "Effects") {
+              Padding(16) { Text("Effects pane") }
+            }
+          }
+        }
+      }
+    }
+  }
+}

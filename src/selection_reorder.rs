@@ -1,0 +1,330 @@
+//! Pure multi-selection and reorder-decision helpers (REQ-544).
+//!
+//! These helpers deliberately own no view tree and perform no I/O: hosts and
+//! `.ame` lowering share the same rules, and every rule can be pinned with a
+//! plain unit test. Stable keys are opaque strings so a virtualized list can
+//! keep the same selection across rebuilds and reordering.
+
+use std::collections::BTreeSet;
+
+use crate::event::DropPosition;
+
+/// Where a dragged row lands relative to a target row/hierarchy node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Insertion {
+    /// Draw the line above the target row.
+    Before,
+    /// Draw the hierarchy/inside highlight around the target row.
+    Inside,
+    /// Draw the line below the target row.
+    After,
+}
+
+impl Insertion {
+    /// Converts to the wire-level drop position carried by
+    /// [`crate::event::ActionValue::Drop`].
+    pub const fn drop_position(self) -> DropPosition {
+        match self {
+            Self::Before => DropPosition::Before,
+            Self::Inside => DropPosition::Inside,
+            Self::After => DropPosition::After,
+        }
+    }
+
+    /// Parses the declarative `before | inside | after` spelling.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "before" | "Before" => Some(Self::Before),
+            "inside" | "Inside" => Some(Self::Inside),
+            "after" | "After" => Some(Self::After),
+            _ => None,
+        }
+    }
+
+    /// Stable lowercase spelling used in the declarative DSL.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Before => "before",
+            Self::Inside => "inside",
+            Self::After => "after",
+        }
+    }
+}
+
+/// Vertical hit zones of a reorder drop target, expressed as normalized
+/// fractions of the target's height.
+///
+/// Defaults mirror Ame's existing row drop preview: the outer quarters are
+/// insertion zones and the middle half is the hierarchy (`Inside`) zone.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DropTargetZones {
+    pub before_until: f64,
+    pub after_from: f64,
+    pub allows_inside: bool,
+}
+
+impl Default for DropTargetZones {
+    fn default() -> Self {
+        Self {
+            before_until: 0.25,
+            after_from: 0.75,
+            allows_inside: true,
+        }
+    }
+}
+
+impl DropTargetZones {
+    /// Validates and clamps a declarative zone descriptor. Invalid (NaN or
+    /// reversed) values fall back to the defaults so a malformed host value
+    /// can never produce a nonsensical insertion line.
+    pub fn normalized(self) -> Self {
+        if !self.before_until.is_finite()
+            || !self.after_from.is_finite()
+            || self.before_until < 0.0
+            || self.after_from > 1.0
+            || self.before_until >= self.after_from
+        {
+            return Self::default();
+        }
+        self
+    }
+}
+
+/// Pure insertion decision: `0.25` -> `Before`, `0.5` -> `Inside`,
+/// `0.75` -> `After` with the default zones.
+///
+/// Non-finite fractions are clamped before comparison. Targets that do not
+/// accept hierarchy drops (`allows_inside = false`) split at the midpoint.
+pub fn insertion_for_drop(target: DropTargetZones, y_fraction: f64) -> Insertion {
+    let zones = target.normalized();
+    let y = if y_fraction.is_finite() {
+        y_fraction.clamp(0.0, 1.0)
+    } else {
+        0.5
+    };
+    if zones.allows_inside {
+        if y <= zones.before_until {
+            Insertion::Before
+        } else if y >= zones.after_from {
+            Insertion::After
+        } else {
+            Insertion::Inside
+        }
+    } else if y < 0.5 {
+        Insertion::Before
+    } else {
+        Insertion::After
+    }
+}
+
+/// The contiguous stable keys from `anchor` through `current`, inclusive, in
+/// the caller's row order. Order is independent of the click direction.
+///
+/// Unknown keys produce an empty slice: the caller decides whether to fall
+/// back to a single-row selection (see [`apply_shift_range`]).
+pub fn shift_range<'a>(ordered_keys: &'a [&'a str], anchor: &str, current: &str) -> &'a [&'a str] {
+    let (Some(start), Some(end)) = (
+        ordered_keys.iter().position(|key| *key == anchor),
+        ordered_keys.iter().position(|key| *key == current),
+    ) else {
+        return &[];
+    };
+    if start <= end {
+        &ordered_keys[start..=end]
+    } else {
+        &ordered_keys[end..=start]
+    }
+}
+
+/// Pure Cmd/Ctrl toggle: flip exactly one key, leaving every other key alone.
+pub fn toggle(selected: &BTreeSet<String>, key: &str) -> BTreeSet<String> {
+    let mut next = selected.clone();
+    if !next.remove(key) {
+        next.insert(key.to_owned());
+    }
+    next
+}
+
+/// Whether one key is in a selection set.
+pub fn is_selected(selected: &BTreeSet<String>, key: &str) -> bool {
+    selected.contains(key)
+}
+
+/// Pure Shift-range application: the result is the contiguous range from
+/// `anchor` to `current` (replacing the previous multi-selection).
+///
+/// If either endpoint is no longer in `ordered_keys` (filtered out or
+/// virtualized away), only `current` is selected; a completely unknown
+/// `current` leaves the set unchanged.
+pub fn apply_shift_range(
+    selected: &BTreeSet<String>,
+    ordered_keys: &[&str],
+    anchor: &str,
+    current: &str,
+) -> BTreeSet<String> {
+    let range = shift_range(ordered_keys, anchor, current);
+    if range.is_empty() {
+        if ordered_keys.iter().any(|key| *key == current) {
+            return BTreeSet::from([current.to_owned()]);
+        }
+        return selected.clone();
+    }
+    range.iter().map(|key| (*key).to_owned()).collect()
+}
+
+/// A host-facing selection set with an anchor for Shift ranges.
+///
+/// The free functions above are the pure core; this type is the small stateful
+/// shell used by event-driven hosts. Single-select hosts can ignore it and
+/// keep using [`crate::selection::SelectionModel`] unchanged.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SelectionSet {
+    selected: BTreeSet<String>,
+    anchor: Option<String>,
+}
+
+impl SelectionSet {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn is_selected(&self, key: &str) -> bool {
+        is_selected(&self.selected, key)
+    }
+
+    pub fn contains(&self, key: &str) -> bool {
+        self.is_selected(key)
+    }
+
+    pub fn selected(&self) -> impl Iterator<Item = &str> {
+        self.selected.iter().map(String::as_str)
+    }
+
+    pub fn anchor(&self) -> Option<&str> {
+        self.anchor.as_deref()
+    }
+
+    pub fn len(&self) -> usize {
+        self.selected.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.selected.is_empty()
+    }
+
+    pub fn set_anchor(&mut self, key: impl Into<String>) {
+        self.anchor = Some(key.into());
+    }
+
+    /// Plain click: one row, new anchor.
+    pub fn replace(&mut self, key: impl Into<String>) -> bool {
+        let key = key.into();
+        let changed = self.selected.len() != 1 || !self.selected.contains(&key);
+        self.selected = BTreeSet::from([key.clone()]);
+        self.anchor = Some(key);
+        changed
+    }
+
+    /// Cmd/Ctrl click: flip one row and move the anchor.
+    pub fn toggle(&mut self, key: impl Into<String>) -> bool {
+        let key = key.into();
+        self.selected = toggle(&self.selected, &key);
+        self.anchor = Some(key);
+        true
+    }
+
+    /// Shift click: select `anchor..=current` in the caller's full row order.
+    pub fn apply_shift_range(
+        &mut self,
+        ordered_keys: &[&str],
+        anchor: &str,
+        current: &str,
+    ) -> bool {
+        let next = apply_shift_range(&self.selected, ordered_keys, anchor, current);
+        let changed = next != self.selected;
+        self.selected = next;
+        self.anchor = Some(current.to_owned());
+        changed
+    }
+
+    /// Shift click using this set's stored anchor (falls back to `current`).
+    pub fn extend_to(&mut self, ordered_keys: &[&str], current: &str) -> bool {
+        let anchor = self.anchor.clone().unwrap_or_else(|| current.to_owned());
+        let changed = self.apply_shift_range(ordered_keys, &anchor, current);
+        self.anchor = Some(anchor);
+        changed
+    }
+
+    pub fn clear(&mut self) {
+        self.selected.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROWS: &[&str] = &["l1", "l2", "l3", "l4", "l5"];
+
+    #[test]
+    fn shift_range_selects_the_contiguous_set_in_both_directions() {
+        assert_eq!(shift_range(ROWS, "l2", "l4"), ["l2", "l3", "l4"]);
+        assert_eq!(shift_range(ROWS, "l4", "l2"), ["l2", "l3", "l4"]);
+        assert_eq!(
+            apply_shift_range(&BTreeSet::new(), ROWS, "l2", "l4"),
+            BTreeSet::from(["l2".to_owned(), "l3".to_owned(), "l4".to_owned()])
+        );
+        let mut set = SelectionSet::new();
+        set.replace("l2");
+        assert!(set.apply_shift_range(ROWS, "l2", "l4"));
+        assert_eq!(set.selected().collect::<Vec<_>>(), ["l2", "l3", "l4"]);
+        assert!(set.is_selected("l3"));
+        assert!(!set.is_selected("l5"));
+    }
+
+    #[test]
+    fn cmd_toggle_flips_exactly_one_key() {
+        let mut selected = BTreeSet::from(["l1".to_owned()]);
+        selected = toggle(&selected, "l3");
+        assert!(is_selected(&selected, "l3"));
+        assert_eq!(selected.len(), 2);
+        selected = toggle(&selected, "l1");
+        assert_eq!(selected, BTreeSet::from(["l3".to_owned()]));
+
+        let mut set = SelectionSet::new();
+        set.replace("l1");
+        set.toggle("l3");
+        set.toggle("l1");
+        assert_eq!(set.selected().collect::<Vec<_>>(), ["l3"]);
+        assert_eq!(set.anchor(), Some("l1"));
+    }
+
+    #[test]
+    fn insertion_decision_at_quarter_midpoint_and_three_quarters() {
+        let zones = DropTargetZones::default();
+        assert_eq!(insertion_for_drop(zones, 0.25), Insertion::Before);
+        assert_eq!(insertion_for_drop(zones, 0.5), Insertion::Inside);
+        assert_eq!(insertion_for_drop(zones, 0.75), Insertion::After);
+        assert_eq!(insertion_for_drop(zones, 0.0), Insertion::Before);
+        assert_eq!(insertion_for_drop(zones, 1.0), Insertion::After);
+        assert_eq!(insertion_for_drop(zones, f64::NAN), Insertion::Inside);
+        let no_hierarchy = DropTargetZones {
+            allows_inside: false,
+            ..DropTargetZones::default()
+        };
+        assert_eq!(insertion_for_drop(no_hierarchy, 0.5), Insertion::After);
+        assert_eq!(Insertion::Before.drop_position(), DropPosition::Before);
+        assert_eq!(Insertion::Inside.as_str(), "inside");
+        assert_eq!(Insertion::parse("after"), Some(Insertion::After));
+    }
+
+    #[test]
+    fn lost_anchor_falls_back_to_current_and_unknown_key_is_noop() {
+        let mut set = SelectionSet::new();
+        set.replace("l2");
+        assert!(set.apply_shift_range(&["l1", "l3"], "l2", "l3"));
+        assert_eq!(set.selected().collect::<Vec<_>>(), ["l3"]);
+        assert!(!set.apply_shift_range(ROWS, "l1", "gone"));
+        assert_eq!(set.selected().collect::<Vec<_>>(), ["l3"]);
+    }
+}

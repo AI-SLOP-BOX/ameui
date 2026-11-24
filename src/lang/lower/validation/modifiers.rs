@@ -84,6 +84,10 @@ pub(super) fn validate_modifiers(
             accepts,
             preview,
             bind,
+            key,
+            group,
+            selected,
+            insertion,
             child,
         } => {
             const DROP_CATEGORIES: [&str; 7] = [
@@ -115,6 +119,33 @@ pub(super) fn validate_modifiers(
             {
                 return Err(format!(
                     "unknown DropTarget preview `{preview}`; expected insertion_marker, dock, outline, highlight, ghost, or none"
+                ));
+            }
+            // REQ-544: a reorder target carries a stable row key and may
+            // declare its selection group / selected state declaratively.
+            if let Some(key) = key {
+                let key_type = check_expression(key, state_types)?;
+                if !matches!(key_type, AmeType::String | AmeType::Int) {
+                    return Err("DropTarget `key` must be a String or Int expression".to_owned());
+                }
+            }
+            if let Some(selected) = selected
+                && check_expression(selected, state_types)? != AmeType::Bool
+            {
+                return Err("DropTarget `selected` must be a Bool expression".to_owned());
+            }
+            if let Some(group) = group
+                && !bindings.contains(group)
+            {
+                return Err(format!(
+                    "DropTarget selection group `{group}` is not a declared binding"
+                ));
+            }
+            if let Some(insertion) = insertion
+                && crate::selection::reorder::Insertion::parse(insertion).is_none()
+            {
+                return Err(format!(
+                    "unknown DropTarget insertion position `{insertion}`; expected before, inside, or after"
                 ));
             }
             if let Some(binding) = bind.as_ref() {

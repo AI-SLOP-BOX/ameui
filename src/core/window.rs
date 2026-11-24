@@ -354,6 +354,10 @@ pub(crate) struct CanvasPointerCapture {
     pub(crate) kind: crate::app::CanvasPointerKind,
     pub(crate) last_x: f64,
     pub(crate) last_y: f64,
+    /// Accumulated raw `DeviceEvent::MouseMotion` delta awaiting delivery to
+    /// the app while a canvas holds a locked pointer grab (REQ-543).
+    pub(crate) raw_delta_x: f64,
+    pub(crate) raw_delta_y: f64,
 }
 
 /// Bridges the renderer's canvas slots to the app: draws dirty slots and
@@ -746,11 +750,17 @@ pub mod native_hotkey;
 #[cfg(target_os = "macos")]
 mod native_stylus;
 mod pointer;
+mod pointer_lock_device;
 mod touch;
+
+pub(crate) use pointer_lock_device::ame_device_event_handler;
 
 #[cfg(test)]
 #[path = "window/tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "window/pointer_lock_tests.rs"]
+mod pointer_lock_tests;
 
 /// Headless tests for the platform-independent wait-until deadline conversion.
 /// Kept in this file (separate from the external `tests` module) so the pin

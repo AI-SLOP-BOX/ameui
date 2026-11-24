@@ -83,18 +83,64 @@ impl Parser {
                     child: Box::new(child),
                 })
             }
-            "DropTarget" => {
+            kind @ ("DropTarget" | "ReorderTarget") => {
                 self.expect_symbol('(')?;
                 let mut action = None;
-                let mut accepts = Vec::new();
-                let mut preview = None;
+                let mut accepts = if kind == "ReorderTarget" {
+                    vec!["internal".to_owned()]
+                } else {
+                    Vec::new()
+                };
+                let mut preview = (kind == "ReorderTarget").then(|| "insertion_marker".to_owned());
                 let mut bind = None;
+                let mut key = None;
+                let mut group = None;
+                let mut selected = None;
+                let mut insertion = None;
 
                 while !self.at_symbol(')') {
-                    let key =
-                        self.take_ident("drop target option (action, accepts, preview, bind)")?;
+                    let option = self.take_ident(
+                        "drop target option (action, accepts, preview, bind, key, group, selected, insertion)",
+                    )?;
                     self.expect_symbol(':')?;
-                    match key.as_str() {
+                    match option.as_str() {
+                        "key" => {
+                            if key.replace(self.parse_expression()?).is_some() {
+                                return Err(
+                                    self.error_here("DropTarget property `key` is repeated")
+                                );
+                            }
+                        }
+                        "selected" => {
+                            if selected.replace(self.parse_expression()?).is_some() {
+                                return Err(
+                                    self.error_here("DropTarget property `selected` is repeated")
+                                );
+                            }
+                        }
+                        "group" => {
+                            if group.replace(self.take_ident("selection group")?).is_some() {
+                                return Err(
+                                    self.error_here("DropTarget property `group` is repeated")
+                                );
+                            }
+                        }
+                        "insertion" => {
+                            let value =
+                                self.take_ident("insertion position (before, inside, after)")?;
+                            if crate::selection::reorder::Insertion::parse(&value).is_none() {
+                                return Err(self.error_at(
+                                    line,
+                                    column,
+                                    format!("unknown insertion position `{value}`; expected before, inside, or after"),
+                                ));
+                            }
+                            if insertion.replace(value).is_some() {
+                                return Err(
+                                    self.error_here("DropTarget property `insertion` is repeated")
+                                );
+                            }
+                        }
                         "bind" => {
                             if bind
                                 .replace(self.take_ident("drop payload binding")?)
@@ -131,7 +177,7 @@ impl Parser {
                         }
                         other => {
                             return Err(self.error_here(
-                                format!("unknown drop target option `{other}`; expected `action`, `accepts`, `preview`, or `bind`"),
+                                format!("unknown drop target option `{other}`; expected `action`, `accepts`, `preview`, `bind`, `key`, `group`, `selected`, or `insertion`"),
                             ));
                         }
                     }
@@ -157,6 +203,10 @@ impl Parser {
                     accepts,
                     preview,
                     bind,
+                    key,
+                    group,
+                    selected,
+                    insertion,
                     child: Box::new(child),
                 })
             }
@@ -414,6 +464,178 @@ impl Parser {
             }
             _ => return Ok(None),
         };
-        Ok(Some(widget?))
+        Ok(Some(self.parse_reorder_suffix(widget?)?))
+    }
+
+    /// REQ-544: `.reorderable(action: ..., key: ..., group: ...)`
+    ///
+    /// Parsed here (inside the data widget family) so no generic modifier
+    /// dispatch is needed. On a `ForEach`/`VirtualList` the modifier wraps the
+    /// per-row body in a `ReorderTarget`; on a drop target it fills in the
+    /// reorder options; on any other widget it wraps the subtree directly.
+    pub(super) fn parse_reorder_suffix(&mut self, widget: Widget) -> Result<Widget, Diagnostic> {
+        if !self.at_symbol('.') {
+            return Ok(widget);
+        }
+        let is_reorderable = matches!(
+            self.tokens.get(self.cursor + 1),
+            Some(Token {
+                kind: TokenKind::Ident(name),
+                ..
+            }) if name == "reorderable"
+        );
+        if !is_reorderable {
+            return Ok(widget);
+        }
+        let (line, column) = self.location();
+        self.advance();
+        let _ = self.take_ident("modifier name")?;
+        self.expect_symbol('(')?;
+        let mut action = None;
+        let mut key = None;
+        let mut group = None;
+        let mut selected = None;
+        let mut insertion = None;
+        while !self.at_symbol(')') {
+            let option = self.take_ident("reorderable option")?;
+            self.expect_symbol(':')?;
+            match option.as_str() {
+                "action" => {
+                    if action.replace(self.take_ident("reorder action")?).is_some() {
+                        return Err(self.error_here("`.reorderable()` option `action` is repeated"));
+                    }
+                }
+                "key" => {
+                    if key.replace(self.parse_expression()?).is_some() {
+                        return Err(self.error_here("`.reorderable()` option `key` is repeated"));
+                    }
+                }
+                "group" => {
+                    if group.replace(self.take_ident("selection group")?).is_some() {
+                        return Err(self.error_here("`.reorderable()` option `group` is repeated"));
+                    }
+                }
+                "selected" => {
+                    if selected.replace(self.parse_expression()?).is_some() {
+                        return Err(
+                            self.error_here("`.reorderable()` option `selected` is repeated")
+                        );
+                    }
+                }
+                "insertion" => {
+                    let value = self.take_ident("insertion position (before, inside, after)")?;
+                    if crate::selection::reorder::Insertion::parse(&value).is_none() {
+                        return Err(self.error_at(
+                            line,
+                            column,
+                            format!("unknown insertion position `{value}`; expected before, inside, or after"),
+                        ));
+                    }
+                    if insertion.replace(value).is_some() {
+                        return Err(
+                            self.error_here("`.reorderable()` option `insertion` is repeated")
+                        );
+                    }
+                }
+                other => {
+                    return Err(self.error_here(format!(
+                        "unknown `.reorderable()` option `{other}`; expected action, key, group, selected, or insertion"
+                    )));
+                }
+            }
+            if self.at_symbol(',') {
+                self.advance();
+            } else {
+                break;
+            }
+        }
+        self.expect_symbol(')')?;
+        let action = action
+            .or_else(|| match &widget {
+                Widget::DropTarget { action, .. } if !action.is_empty() => Some(action.clone()),
+                _ => None,
+            })
+            .ok_or_else(|| {
+                self.error_at(line, column, "`.reorderable()` requires `action: <name>`")
+            })?;
+        let key = key.ok_or_else(|| {
+            self.error_at(
+                line,
+                column,
+                "`.reorderable()` requires `key: <stable key expression>`",
+            )
+        })?;
+        let mut widget = widget;
+        if let Widget::DropTarget {
+            action: existing_action,
+            key: existing_key,
+            group: existing_group,
+            selected: existing_selected,
+            insertion: existing_insertion,
+            preview,
+            accepts,
+            ..
+        } = &mut widget
+        {
+            if existing_action.is_empty() {
+                *existing_action = action;
+            }
+            if existing_key.is_none() {
+                *existing_key = Some(key);
+            }
+            if existing_group.is_none() {
+                *existing_group = group;
+            }
+            if existing_selected.is_none() {
+                *existing_selected = selected;
+            }
+            if existing_insertion.is_none() {
+                *existing_insertion = insertion;
+            }
+            if preview.is_none() {
+                *preview = Some("insertion_marker".to_owned());
+            }
+            if accepts.is_empty() {
+                *accepts = vec!["internal".to_owned()];
+            }
+            return Ok(widget);
+        }
+        if let Widget::ForEach { body, .. } | Widget::VirtualList { body, .. } = &mut widget {
+            let inner = std::mem::replace(body.as_mut(), Widget::Spacer);
+            **body = wrap_reorder_target(
+                action,
+                key,
+                group.clone(),
+                selected.clone(),
+                insertion.clone(),
+                inner,
+            );
+            return Ok(widget);
+        }
+        Ok(wrap_reorder_target(
+            action, key, group, selected, insertion, widget,
+        ))
+    }
+}
+
+/// Builds the AST node produced by `.reorderable(...)`.
+fn wrap_reorder_target(
+    action: String,
+    key: Expr,
+    group: Option<String>,
+    selected: Option<Expr>,
+    insertion: Option<String>,
+    child: Widget,
+) -> Widget {
+    Widget::DropTarget {
+        action,
+        accepts: vec!["internal".to_owned()],
+        preview: Some("insertion_marker".to_owned()),
+        bind: None,
+        key: Some(key),
+        group,
+        selected,
+        insertion,
+        child: Box::new(child),
     }
 }

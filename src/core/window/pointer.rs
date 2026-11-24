@@ -20,6 +20,9 @@ impl<A: App> AmeApplication<A> {
                 coalesced_samples: Vec::new(),
                 click_count: 1,
                 space_pressed: self.space_pan_active,
+                delta_x: 0.0,
+                delta_y: 0.0,
+                locked: false,
             },
         );
     }
@@ -155,6 +158,9 @@ impl<A: App> AmeApplication<A> {
                     .collect(),
                 click_count,
                 space_pressed: self.space_pan_active,
+                delta_x: 0.0,
+                delta_y: 0.0,
+                locked: false,
             },
         );
         if phase == crate::app::CanvasPointerPhase::Down {
@@ -173,12 +179,17 @@ impl<A: App> AmeApplication<A> {
             }
         }
         if phase == crate::app::CanvasPointerPhase::Down && consumed {
+            if crate::app::should_lock(self.app.canvas_pointer_lock_requested(&canvas_id), true) {
+                self.lock_pointer_for_drag(&canvas_id, true);
+            }
             self.canvas_pointer_capture = Some(CanvasPointerCapture {
                 canvas_id: canvas_id.to_owned(),
                 pointer_id,
                 kind,
                 last_x: local_x,
                 last_y: local_y,
+                raw_delta_x: 0.0,
+                raw_delta_y: 0.0,
             });
         } else if capture.is_some() {
             if let Some(active) = self.canvas_pointer_capture.as_mut() {
@@ -215,8 +226,18 @@ impl<A: App> AmeApplication<A> {
         if let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) {
             let local_x = x - f64::from(bounds.x);
             let local_y = y - f64::from(bounds.y);
-            if let Some(icon) = self.app.canvas_cursor(canvas_id, local_x, local_y) {
-                return winit::window::Cursor::Icon(icon);
+            match self.app.canvas_cursor_spec(canvas_id, local_x, local_y) {
+                Some(crate::app::CanvasCursorSpec::Icon(icon)) => {
+                    return winit::window::Cursor::Icon(icon);
+                }
+                Some(crate::app::CanvasCursorSpec::Named(name)) => {
+                    if let Some(cursor) = self.custom_cursors.get(&name) {
+                        return winit::window::Cursor::Custom(cursor.clone());
+                    }
+                }
+                // An unknown/unregistered name falls through to the widget
+                // cursor, matching undeclared `window { cursor }` names.
+                _ => {}
             }
         }
         winit::window::Cursor::Icon(self.widgets.cursor_icon_at(x, y))
@@ -526,6 +547,90 @@ impl<A: App> AmeApplication<A> {
                 .is_ok()
         {
             self.native_pointer_confined = true;
+        }
+    }
+
+    /// Engage a locked pointer grab for an opted-in canvas drag (REQ-543).
+    ///
+    /// `Locked` hides the cursor and keeps reporting relative motion past the
+    /// screen edge. Platforms that reject it (or require a focused window)
+    /// fall back to the pre-existing `Confined` grab so the drag still works,
+    /// just without guaranteed raw deltas.
+    pub(crate) fn lock_pointer_for_drag(&mut self, canvas_id: &str, button_held: bool) {
+        if self.native_pointer_confined
+            || !crate::app::should_lock(
+                self.app.canvas_pointer_lock_requested(canvas_id),
+                button_held,
+            )
+        {
+            return;
+        }
+        let Some(window) = &self.window else {
+            return;
+        };
+        if window
+            .set_cursor_grab(winit::window::CursorGrabMode::Locked)
+            .is_ok()
+            || window
+                .set_cursor_grab(winit::window::CursorGrabMode::Confined)
+                .is_ok()
+        {
+            self.native_pointer_confined = true;
+        }
+    }
+
+    /// Routes a native relative mouse delta to the app while a canvas owns a
+    /// locked grab. Without opt-in this is a no-op, so normal pointer motion
+    /// never produces extra events.
+    pub(crate) fn handle_device_mouse_motion(&mut self, delta: (f64, f64)) {
+        if !self.native_pointer_confined || !crate::app::is_finite_delta(delta) {
+            return;
+        }
+        let Some(capture) = self.canvas_pointer_capture.clone() else {
+            return;
+        };
+        if !self.app.canvas_pointer_lock_requested(&capture.canvas_id) {
+            return;
+        }
+        // One host-level event per native sample: raw, never clamped and never
+        // divided by the window's scale factor.
+        if let Some(event) = crate::app::translate_device_mouse_motion(delta) {
+            self.app.on_event(&event);
+        }
+        let (delta_x, delta_y) = crate::app::accumulate_delta(
+            (capture.raw_delta_x, capture.raw_delta_y),
+            delta,
+        );
+        if let Some(active) = self.canvas_pointer_capture.as_mut() {
+            active.raw_delta_x = delta_x;
+            active.raw_delta_y = delta_y;
+        }
+        let consumed = self.app.on_canvas_pointer_event(
+            &capture.canvas_id,
+            crate::app::CanvasPointerEvent {
+                phase: crate::app::CanvasPointerPhase::Moved,
+                kind: capture.kind,
+                pointer_id: capture.pointer_id,
+                x: capture.last_x,
+                y: capture.last_y,
+                button: None,
+                modifiers: self.modifiers,
+                pressure: None,
+                tilt: None,
+                coalesced_samples: Vec::new(),
+                click_count: 1,
+                space_pressed: self.space_pan_active,
+                delta_x,
+                delta_y,
+                locked: true,
+            },
+        );
+        if let Some(active) = self.canvas_pointer_capture.as_mut() {
+            active.raw_delta_x = 0.0;
+            active.raw_delta_y = 0.0;
+        }
+        if consumed && let Some(window) = &self.window {
+            window.request_redraw();
         }
     }
 

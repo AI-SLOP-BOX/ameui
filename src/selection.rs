@@ -10,7 +10,15 @@
 
 use std::collections::BTreeSet;
 
-use crate::event::SelectionMode;
+use crate::event::{ActionValue, SelectionMode};
+
+#[path = "selection_reorder.rs"]
+pub mod reorder;
+
+pub use reorder::{
+    DropTargetZones, Insertion, SelectionSet, apply_shift_range, insertion_for_drop, is_selected,
+    shift_range, toggle,
+};
 
 /// Tracks a set of selected stable row keys for one selection group.
 ///
@@ -113,6 +121,59 @@ impl SelectionModel {
     pub fn clear(&mut self) {
         self.selected.clear();
     }
+
+    /// Applies a real pointer/keyboard `ActionValue::Selection` to this model.
+    /// `ordered_keys` is the group's full row order, including virtualized
+    /// rows the host has materialized out of the tree.
+    ///
+    /// Single-select dispatch (`Replace`) remains the default; `Toggle` and
+    /// `Extend` are only produced when Cmd/Ctrl or Shift is held (see
+    /// [`crate::event::SelectionMode::for_modifiers`]).
+    pub fn apply_action(&mut self, ordered_keys: &[&str], value: &ActionValue) -> bool {
+        let ActionValue::Selection {
+            key,
+            mode,
+            anchor_key,
+            ..
+        } = value
+        else {
+            return false;
+        };
+        if *mode == SelectionMode::Extend
+            && let Some(anchor) = anchor_key
+        {
+            self.anchor = Some(anchor.clone());
+        }
+        self.apply(ordered_keys, *mode, key)
+    }
+
+    /// Declarative multi-select Shift range: replaces the selection with the
+    /// contiguous `anchor..=current` slice. Backed by the pure helper in
+    /// [`reorder::apply_shift_range`].
+    pub fn apply_shift_range(
+        &mut self,
+        ordered_keys: &[&str],
+        anchor: &str,
+        current: &str,
+    ) -> bool {
+        let next = reorder::apply_shift_range(&self.selected, ordered_keys, anchor, current);
+        let changed = next != self.selected;
+        self.selected = next;
+        self.anchor = Some(current.to_owned());
+        changed
+    }
+
+    /// Cmd/Ctrl toggle, delegating to the pure [`reorder::toggle`] helper.
+    pub fn toggle_key(&mut self, key: &str) -> bool {
+        self.selected = reorder::toggle(&self.selected, key);
+        self.anchor = Some(key.to_owned());
+        true
+    }
+
+    /// Whether `key` is selected (same rule as [`reorder::is_selected`]).
+    pub fn is_selected(&self, key: &str) -> bool {
+        reorder::is_selected(&self.selected, key)
+    }
 }
 
 #[cfg(test)]
@@ -202,5 +263,45 @@ mod tests {
         model.apply(ROWS, SelectionMode::Replace, "b");
         assert!(!model.apply(ROWS, SelectionMode::Extend, "zz"));
         assert_eq!(model.selected().collect::<Vec<_>>(), ["b"]);
+    }
+
+    fn selection_value(key: &str, mode: SelectionMode, anchor: Option<&str>) -> ActionValue {
+        ActionValue::Selection {
+            group: "layers".to_owned(),
+            key: key.to_owned(),
+            mode,
+            anchor_key: anchor.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn pointer_events_drive_replace_toggle_and_shift_range() {
+        let mut model = SelectionModel::new();
+        // Plain click selects one row: single-select behaviour is unchanged.
+        assert!(model.apply_action(ROWS, &selection_value("b", SelectionMode::Replace, None)));
+        assert_eq!(model.selected().collect::<Vec<_>>(), ["b"]);
+        // Cmd-click flips an extra row on.
+        assert!(model.apply_action(ROWS, &selection_value("d", SelectionMode::Toggle, None)));
+        assert_eq!(model.selected().collect::<Vec<_>>(), ["b", "d"]);
+        // Shift-click carries the anchor from the pointer dispatch and selects
+        // the full contiguous range, including virtualized rows.
+        assert!(model.apply_action(
+            ROWS,
+            &selection_value("e", SelectionMode::Extend, Some("b"))
+        ));
+        assert_eq!(model.selected().collect::<Vec<_>>(), ["b", "c", "d", "e"]);
+        assert!(model.is_selected("c"));
+        // Unrelated action values are ignored.
+        assert!(!model.apply_action(ROWS, &ActionValue::Text("nope".to_owned())));
+    }
+
+    #[test]
+    fn declarative_shift_range_facade_replaces_the_selection() {
+        let mut model = SelectionModel::new();
+        model.apply(ROWS, SelectionMode::Replace, "a");
+        assert!(model.apply_shift_range(ROWS, "b", "d"));
+        assert_eq!(model.selected().collect::<Vec<_>>(), ["b", "c", "d"]);
+        assert!(model.toggle_key("a"));
+        assert_eq!(model.selected().collect::<Vec<_>>(), ["a", "b", "c", "d"]);
     }
 }

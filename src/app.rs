@@ -26,6 +26,7 @@ pub use window_manager::{
 };
 
 mod canvas;
+mod canvas_cursor;
 mod canvas_events;
 mod canvas_text;
 #[cfg(test)]
@@ -33,9 +34,11 @@ mod canvas_text_tests;
 mod config;
 pub(crate) mod gpu_ready;
 mod locale;
+pub(crate) mod pointer_lock;
 mod traits;
 
 pub use canvas::{CanvasBounds, CanvasContext, CanvasTextVAlign, CanvasTexture};
+pub use canvas_cursor::CanvasCursorSpec;
 pub use canvas_events::{
     CacheMetrics, CanvasAccessibilityItem, CanvasCaret, CanvasGestureEvent, CanvasGestureKind,
     CanvasImeEvent, CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent, CanvasPointerKind,
@@ -50,6 +53,9 @@ pub use config::{
 pub use config::CustomCursorSpec;
 pub use gpu_ready::{GpuReadyNotifier, notify_gpu_ready};
 pub use locale::{LocaleCatalogs, negotiate_locale, preferred_locales};
+pub use pointer_lock::{
+    accumulate_delta, is_finite_delta, should_lock, translate_device_mouse_motion,
+};
 pub use crate::locale_negotiation::{Locale, TranslationCatalog};
 pub use traits::{App, CanvasSlotDispatch, ClosureCanvasDispatch};
 

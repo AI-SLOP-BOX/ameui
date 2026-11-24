@@ -53,6 +53,8 @@ impl Parser {
                 let (mut filter, mut sort_by, mut sort_descending) = (None, None, false);
                 let (mut height, mut row_height, mut overscan) = (None, None, None);
                 let mut adaptive_grid: Option<AdaptiveGridOptions> = None;
+                // REQ-544: Multi-select binding + host action on rows.
+                let (mut selection, mut select_action) = (None, None);
                 while self.at_symbol(',') {
                     self.advance();
                     let (option_line, option_column) = self.location();
@@ -134,6 +136,19 @@ impl Parser {
                                 _ => {}
                             }
                         }
+                        "selection" if selection.is_none() => {
+                            selection = Some(self.take_ident("selection binding")?);
+                        }
+                        "select_action" if select_action.is_none() => {
+                            select_action = Some(self.take_ident("selection action")?);
+                        }
+                        "selection" | "select_action" => {
+                            return Err(self.error_at(
+                                option_line,
+                                option_column,
+                                format!("duplicate ForEach option `{option}`"),
+                            ));
+                        }
                         "height" | "row_height" | "overscan" => {
                             let target = match option.as_str() {
                                 "height" => &mut height,
@@ -191,7 +206,7 @@ impl Parser {
                 self.next_tree_source += 1;
                 let body = self.parse_widget_block()?;
                 self.visible_types = previous_visible_types;
-                Ok(Widget::ForEach {
+                let widget = Widget::ForEach {
                     collection,
                     item_name,
                     key_field,
@@ -203,8 +218,11 @@ impl Parser {
                     overscan,
                     adaptive_grid,
                     source_id,
+                    selection,
+                    select_action,
                     body: Box::new(body),
-                })
+                };
+                Ok(self.parse_reorder_suffix(widget)?)
             }
             "Tree" => {
                 self.expect_symbol('(')?;

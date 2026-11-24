@@ -183,8 +183,11 @@ pub enum ActionValue {
         payload: String,
         position: DropPosition,
     },
-    /// Host-applied selection request. The host owns the complete data set and
-    /// can therefore apply range selection even when rows are virtualized.
+    /// Host-applied selection request (REQ-544). The host owns the complete
+    /// data set and can therefore apply Shift ranges even when rows are
+    /// virtualized. `mode` maps from pointer modifiers (Shift => Extend,
+    /// Cmd/Ctrl => Toggle, plain click => Replace) via
+    /// [`SelectionMode::for_modifiers`]; `anchor_key` is the range origin.
     Selection {
         group: String,
         key: String,
@@ -202,6 +205,25 @@ pub enum SelectionMode {
     Extend,
     /// Clear the whole selection group (empty drag / blank click).
     Clear,
+}
+
+impl SelectionMode {
+    /// Maps a real pointer/key modifier state to [`ActionValue::Selection`]:
+    /// Shift => `Extend` (range from the anchor), Cmd/Ctrl => `Toggle`,
+    /// no primary modifier => `Replace` (unchanged single-select default).
+    /// Shift wins over Cmd, matching `Widgets::selection_action_for_data`.
+    pub const fn for_modifiers(
+        modifiers: KeyModifiers,
+        platform: crate::platform::DesktopPlatform,
+    ) -> Self {
+        if modifiers.shift {
+            Self::Extend
+        } else if platform.is_primary_modifier(modifiers) {
+            Self::Toggle
+        } else {
+            Self::Replace
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -297,6 +319,12 @@ pub enum AmeEvent {
         button: PointerButton,
         x: f64,
         y: f64,
+    },
+    /// Raw relative motion from `DeviceEvent::MouseMotion` while a canvas
+    /// holds a locked grab: unclamped, in device units (REQ-543).
+    PointerLockDelta {
+        delta_x: f64,
+        delta_y: f64,
     },
     /// Native stylus input with optional hardware measurements. Coordinates
     /// and samples are in physical window pixels before event normalization.
@@ -689,6 +717,53 @@ mod tests {
         assert_eq!(
             serde_json::from_value::<AmeEvent>(encoded).expect("deep link event deserializes"),
             event
+        );
+    }
+
+    #[test]
+    fn modifiers_map_to_selection_modes_and_are_serializable() {
+        use crate::platform::DesktopPlatform;
+        assert_eq!(
+            SelectionMode::for_modifiers(KeyModifiers::default(), DesktopPlatform::MacOs),
+            SelectionMode::Replace
+        );
+        assert_eq!(
+            SelectionMode::for_modifiers(KeyModifiers::ctrl(), DesktopPlatform::Linux),
+            SelectionMode::Toggle
+        );
+        let cmd = KeyModifiers {
+            super_key: true,
+            ..KeyModifiers::default()
+        };
+        assert_eq!(
+            SelectionMode::for_modifiers(cmd, DesktopPlatform::MacOs),
+            SelectionMode::Toggle
+        );
+        assert_eq!(
+            SelectionMode::for_modifiers(KeyModifiers::shift(), DesktopPlatform::MacOs),
+            SelectionMode::Extend
+        );
+        let shift_cmd = KeyModifiers {
+            shift: true,
+            super_key: true,
+            ..KeyModifiers::default()
+        };
+        assert_eq!(
+            SelectionMode::for_modifiers(shift_cmd, DesktopPlatform::MacOs),
+            SelectionMode::Extend
+        );
+        let value = ActionValue::Selection {
+            group: "layers".to_owned(),
+            key: "l3".to_owned(),
+            mode: SelectionMode::Extend,
+            anchor_key: Some("l1".to_owned()),
+        };
+        let json = serde_json::to_value(&value).expect("selection value serializes");
+        assert_eq!(json["mode"], "extend");
+        assert_eq!(json["anchor_key"], "l1");
+        assert_eq!(
+            serde_json::from_value::<ActionValue>(json).expect("selection value deserializes"),
+            value
         );
     }
 

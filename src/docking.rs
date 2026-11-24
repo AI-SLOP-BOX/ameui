@@ -11,9 +11,13 @@ use crate::{
     view::{StackAxis, View},
 };
 
+mod geometry;
 mod group;
 mod layout;
 mod view;
+
+pub use geometry::*;
+pub use view::dock_binding_action_view;
 
 /// Serializable topology for a docked workspace.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
