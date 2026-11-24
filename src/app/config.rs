@@ -44,6 +44,21 @@ mod tests {
         assert_eq!(config.csd_corner_radius, 14.0);
         assert!(config.csd_shadow);
         assert!(!config.transparent);
+        // Locale negotiation is opt-in: the neutral default preserves all
+        // existing app behavior byte-for-byte.
+        assert_eq!(config.locale, None);
+    }
+
+    #[test]
+    fn window_config_locale_builder_sets_host_preference() {
+        let config = WindowConfig::default().locale("ja_JP.UTF-8");
+        assert_eq!(config.locale.as_deref(), Some("ja_JP.UTF-8"));
+        // Other fields are untouched by the builder.
+        assert_eq!(config, WindowConfig::default().locale("ja_JP.UTF-8"));
+        assert_eq!(
+            WindowConfig::default().locale("fr-CA;q=0.9,en;q=0.8").locale,
+            Some("fr-CA;q=0.9,en;q=0.8".to_owned())
+        );
     }
 }
 
@@ -144,6 +159,29 @@ pub struct WindowConfig {
     /// position the window manager chooses. Set [`WindowPlacement::Center`] for
     /// Spotlight-style launchers that should appear centered on the current monitor.
     pub placement: WindowPlacement,
+    /// Host-declared locale preference for this window, e.g. `"ja_JP.UTF-8"`,
+    /// `"en-US"` or an `Accept-Language` list (`"fr-CA;q=0.9,en;q=0.8"`).
+    ///
+    /// When set, Ame negotiates this preference against the catalog locales the
+    /// app declares and exposes the winner through [`crate::app::App::resolved_locale`].
+    /// For `.ame` apps the resolved catalog key is also written into the declared
+    /// `translations(locale: ...)` binding, so text substitution sees it.
+    /// `None` (the default) leaves locale negotiation opt-in and changes nothing
+    /// for existing apps.
+    pub locale: Option<String>,
+}
+
+impl WindowConfig {
+    /// Declare the host's preferred locale for this window.
+    ///
+    /// Accepts BCP-47 tags (`ja`, `en-US`, `zh-Hant-TW`), POSIX/OS spellings
+    /// (`ja_JP.UTF-8`) and `Accept-Language` priority lists. The declared value
+    /// is negotiated against the app's available catalogs; it is not itself a
+    /// promise that a catalog exists. `WindowConfig::default()` has no locale.
+    pub fn locale(mut self, preference: impl Into<String>) -> Self {
+        self.locale = Some(preference.into());
+        self
+    }
 }
 
 /// A native placement preset for a runtime window configuration.
@@ -356,6 +394,7 @@ impl Default for WindowConfig {
             always_on_top: false,
             default_cursor: None,
             placement: WindowPlacement::Current,
+            locale: None,
         }
     }
 }

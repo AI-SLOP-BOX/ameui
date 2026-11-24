@@ -45,6 +45,18 @@ impl crate::app::App for AmeRuntime {
         self.theme
     }
 
+    fn available_locales(&self) -> Vec<crate::app::Locale> {
+        self.catalog_locales()
+    }
+
+    fn default_locale(&self) -> crate::app::Locale {
+        self.locale_default()
+    }
+
+    fn resolved_locale(&self) -> Option<crate::app::Locale> {
+        AmeRuntime::resolved_locale(self)
+    }
+
     fn font_family(&self) -> Option<&str> {
         self.font_profile
             .as_ref()
@@ -468,6 +480,18 @@ impl crate::app::App for PreviewApp {
 
     fn theme(&self) -> crate::theme::Theme {
         crate::app::App::theme(&self.runtime)
+    }
+
+    fn available_locales(&self) -> Vec<crate::app::Locale> {
+        crate::app::App::available_locales(&self.runtime)
+    }
+
+    fn default_locale(&self) -> crate::app::Locale {
+        crate::app::App::default_locale(&self.runtime)
+    }
+
+    fn resolved_locale(&self) -> Option<crate::app::Locale> {
+        crate::app::App::resolved_locale(&self.runtime)
     }
 
     fn font_family(&self) -> Option<&str> {

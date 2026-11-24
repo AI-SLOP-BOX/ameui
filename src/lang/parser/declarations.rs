@@ -284,6 +284,7 @@ impl Parser {
         let mut transparent = None;
         let mut always_on_top = None;
         let mut default_cursor: Option<String> = None;
+        let mut locale: Option<String> = None;
         while !self.at_symbol('}') {
             let (line, column) = self.location();
             let field = self.take_ident("window setting")?;
@@ -335,8 +336,15 @@ impl Parser {
                 "always_on_top" if always_on_top.is_none() => {
                     always_on_top = Some(self.take_bool("always_on_top")?);
                 }
+                "locale" if locale.is_none() => {
+                    let tag = self.take_string("locale preference")?;
+                    if crate::app::preferred_locales(Some(&tag)).is_empty() {
+                        return Err(self.error_at(line, column, format!("invalid locale preference `{tag}`")));
+                    }
+                    locale = Some(tag);
+                }
                 "title" | "size" | "min_size" | "titlebar" | "transparent" | "always_on_top"
-                | "cursor" => {
+                | "cursor" | "locale" => {
                     return Err(self.error_at(
                         line,
                         column,
@@ -388,6 +396,7 @@ impl Parser {
             always_on_top: always_on_top.unwrap_or(false),
             default_cursor,
             placement: crate::app::WindowPlacement::Current,
+            locale,
         })
     }
 

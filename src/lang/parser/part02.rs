@@ -554,7 +554,7 @@ impl Parser {
             ),
             None => crate::undo::UndoHistory::new(undoable_initial, undo_limit),
         };
-        Ok(AmeRuntime {
+        let mut runtime = AmeRuntime {
             assets: crate::asset::AssetStore::default(),
             lowering_notes: std::cell::RefCell::new(Vec::new()),
             last_valid_select_ids: std::cell::RefCell::new(HashMap::new()),
@@ -643,6 +643,11 @@ impl Parser {
             task_status_bindings: HashMap::new(),
             task_result_bindings: HashMap::new(),
             source: self.source_name,
-        })
+        };
+        // A host-declared window locale (Rust builder or `.ame` window block)
+        // is negotiated once here so the translations binding starts on the
+        // catalog the app actually has, before its first view tree is lowered.
+        runtime.apply_host_locale();
+        Ok(runtime)
     }
 }

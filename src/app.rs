@@ -31,6 +31,7 @@ mod canvas_text;
 #[cfg(test)]
 mod canvas_text_tests;
 mod config;
+mod locale;
 mod traits;
 
 pub use canvas::{CanvasBounds, CanvasContext, CanvasTextVAlign, CanvasTexture};
@@ -46,6 +47,8 @@ pub use config::{
 
 #[doc(inline)]
 pub use config::CustomCursorSpec;
+pub use locale::{LocaleCatalogs, negotiate_locale, preferred_locales};
+pub use crate::locale_negotiation::{Locale, TranslationCatalog};
 pub use traits::{App, CanvasSlotDispatch, ClosureCanvasDispatch};
 
 /// Thread-safe sender for messages delivered to an app on Ame's native event

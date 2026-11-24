@@ -38,6 +38,38 @@ pub trait App {
         Theme::default()
     }
 
+    /// Catalog locales this app can actually serve, in host priority order.
+    /// Defaults to an empty list so apps without translations are unaffected.
+    /// Hosts normally derive this from the locales of their catalog set.
+    fn available_locales(&self) -> Vec<Locale> {
+        Vec::new()
+    }
+
+    /// Locale used when no host preference matches [`Self::available_locales`].
+    /// `"en"` by default; `.ame` apps use their declared translations fallback.
+    fn default_locale(&self) -> Locale {
+        Locale::parse("en").expect("static default locale tag parses")
+    }
+
+    /// The locale negotiated from the host's declared preference against
+    /// [`Self::available_locales`].
+    ///
+    /// Returns `None` when the host declared no locale in
+    /// [`crate::app::WindowConfig::locale`], so existing apps see no change.
+    /// When a preference exists this is the exact catalog the app/runtime has
+    /// selected, and `on_event`/host code can read it for locale-dependent
+    /// decisions. AmeRuntime additionally writes the resolved catalog key into
+    /// the declared `translations(locale: ...)` binding, so text substitution
+    /// uses the same locale.
+    fn resolved_locale(&self) -> Option<Locale> {
+        let config = self.window_config();
+        crate::app::negotiate_locale(
+            config.locale.as_deref(),
+            &self.available_locales(),
+            self.default_locale(),
+        )
+    }
+
     /// Primary font family used by Ame's built-in widgets.
     /// When `None`, the default system font for the current OS is used
     /// (e.g. "Hiragino Sans" on macOS, "Yu Gothic UI" on Windows, "Noto Sans CJK JP" on Linux).
@@ -431,5 +463,55 @@ pub trait CanvasSlotDispatch {
     fn scene_dirty(&self, canvas_id: &str) -> bool {
         let _ = canvas_id;
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct LocaleHostApp {
+        config: WindowConfig,
+        available: Vec<Locale>,
+    }
+
+    impl LocaleHostApp {
+        fn new(preference: Option<&str>) -> Self {
+            let mut config = WindowConfig::default();
+            config.locale = preference.map(str::to_owned);
+            Self {
+                config,
+                available: ["en", "ja-JP", "fr"]
+                    .iter()
+                    .map(|tag| Locale::parse(tag).expect("test tag parses"))
+                    .collect(),
+            }
+        }
+    }
+
+    impl App for LocaleHostApp {
+        fn window_config(&self) -> WindowConfig {
+            self.config.clone()
+        }
+
+        fn available_locales(&self) -> Vec<Locale> {
+            self.available.clone()
+        }
+    }
+
+    #[test]
+    fn app_resolved_locale_reflects_host_preference() {
+        let app = LocaleHostApp::new(Some("ja_JP.UTF-8"));
+        assert_eq!(app.resolved_locale(), Some(Locale::parse("ja-JP").unwrap()));
+
+        let app = LocaleHostApp::new(Some("de-DE;q=0.2,fr-CA;q=0.9"));
+        assert_eq!(app.resolved_locale(), Some(Locale::parse("fr").unwrap()));
+    }
+
+    #[test]
+    fn app_without_locale_preference_keeps_neutral_behavior() {
+        let app = LocaleHostApp::new(None);
+        assert_eq!(app.resolved_locale(), None);
+        assert_eq!(app.theme(), Theme::default());
     }
 }

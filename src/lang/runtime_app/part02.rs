@@ -1,6 +1,80 @@
 pub use super::*;
 
 impl AmeRuntime {
+    /// Catalog locales this runtime can serve, paired with their exact
+    /// declaration keys. The key is kept because `.ame` translation lookups
+    /// index the catalog map by the original string, not by a parsed tag.
+    pub(crate) fn translation_catalog_keys(&self) -> Vec<(crate::app::Locale, String)> {
+        self.translations
+            .keys()
+            .filter_map(|key| {
+                crate::app::preferred_locales(Some(key))
+                    .into_iter()
+                    .next()
+                    .map(|locale| (locale, key.clone()))
+            })
+            .collect()
+    }
+
+    /// Catalog locales available for host locale negotiation.
+    pub fn catalog_locales(&self) -> Vec<crate::app::Locale> {
+        self.translation_catalog_keys()
+            .into_iter()
+            .map(|(locale, _)| locale)
+            .collect()
+    }
+
+    /// Locale used when no catalog matches the host preference: the declared
+    /// translations fallback, or `en` when the app declares no translations.
+    pub fn locale_default(&self) -> crate::app::Locale {
+        self.translation_fallback_locale
+            .as_deref()
+            .and_then(|tag| crate::app::preferred_locales(Some(tag)).into_iter().next())
+            .unwrap_or_else(|| crate::app::Locale::parse("en").expect("static tag parses"))
+    }
+
+    /// The locale negotiated from `WindowConfig::locale` against declared
+    /// catalogs. `None` when the host declared no preference, so existing apps
+    /// keep their declared locale binding untouched.
+    pub fn resolved_locale(&self) -> Option<crate::app::Locale> {
+        let preference = self.window.locale.as_deref()?;
+        crate::app::negotiate_locale(
+            Some(preference),
+            &self.catalog_locales(),
+            self.locale_default(),
+        )
+    }
+
+    /// Apply the host's locale preference to the declared `translations` binding.
+    ///
+    /// This is the bridge from locale negotiation to the existing `.ame` text
+    /// substitution path: the negotiated catalog key is written into the same
+    /// String binding that `{t.key}` lowering reads. Returns the written key.
+    pub fn apply_host_locale(&mut self) -> Option<String> {
+        let resolved = self.resolved_locale()?;
+        let binding = self.translation_locale_binding.clone()?;
+        let key = self
+            .translation_catalog_keys()
+            .into_iter()
+            .find(|(locale, _)| *locale == resolved)
+            .map(|(_, key)| key)
+            .unwrap_or_else(|| resolved.to_tag());
+        match self.set_binding(&binding, Value::String(key.clone())) {
+            Ok(()) => Some(key),
+            Err(error) => {
+                eprintln!("ame: could not apply host locale preference: {error}");
+                None
+            }
+        }
+    }
+
+    /// Set the host locale preference at runtime and apply it immediately.
+    /// Passing `None` restores the runtime's declared default locale.
+    pub fn set_locale_preference(&mut self, preference: impl Into<String>) -> Option<String> {
+        self.window.locale = Some(preference.into());
+        self.apply_host_locale()
+    }
+
     /// Expand or collapse every row of a foldable `List<Record>` binding that
     /// carries an `expanded` Bool field. Tree-wide expand/collapse without a
     /// bespoke host loop; records missing the field are untouched.
@@ -327,5 +401,84 @@ impl AmeRuntime {
             self.invalidate_view_tree();
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod locale_wiring_tests {
+    use super::*;
+
+    fn locale(tag: &str) -> crate::app::Locale {
+        crate::app::Locale::parse(tag).expect("test tag parses")
+    }
+
+    fn texts(node: &crate::view::ViewNode, output: &mut Vec<String>) {
+        if let crate::view::ViewKind::Text(text) = &node.kind {
+            output.push(text.clone());
+        }
+        for child in &node.children {
+            texts(child, output);
+        }
+    }
+
+    fn rendered(runtime: &AmeRuntime) -> Vec<String> {
+        let tree = runtime.view_tree().expect("view tree lowers");
+        let mut output = Vec::new();
+        texts(&tree.root, &mut output);
+        output
+    }
+
+    fn source(locale_setting: &str) -> String {
+        format!(
+            r#"
+app LocaleWireProbe {{
+  window {{ title: "Locale" size: 480, 320 min_size: 320, 240 {locale_setting} }}
+  bind ui_locale: String = "en";
+  translations(locale: ui_locale, fallback: "en") {{
+    locale "en" {{ greeting: "Hello"; }}
+    locale "ja" {{ greeting: "こんにちは"; }}
+  }}
+  view {{ VStack(spacing: 8) {{ Text("{{t.greeting}}") }} }}
+}}
+"#
+        )
+    }
+
+    #[test]
+    fn host_window_locale_reaches_binding_and_translated_text() {
+        let runtime = crate::lang::compile("locale_wire.ame", &source("locale: \"ja_JP.UTF-8\""))
+            .expect("a declared host locale compiles");
+        assert_eq!(runtime.resolved_locale(), Some(locale("ja")));
+        assert_eq!(
+            runtime.state("ui_locale"),
+            Some(&Value::String("ja".to_owned()))
+        );
+        assert_eq!(rendered(&runtime), ["こんにちは"]);
+    }
+
+    #[test]
+    fn missing_host_locale_leaves_existing_translation_behavior_unchanged() {
+        let runtime = crate::lang::compile("locale_neutral.ame", &source(""))
+            .expect("an app without a locale preference compiles");
+        assert_eq!(runtime.resolved_locale(), None);
+        assert_eq!(
+            runtime.state("ui_locale"),
+            Some(&Value::String("en".to_owned()))
+        );
+        assert_eq!(rendered(&runtime), ["Hello"]);
+    }
+
+    #[test]
+    fn runtime_locale_switch_reresolves_text_through_the_binding() {
+        let mut runtime = crate::lang::compile("locale_switch.ame", &source(""))
+            .expect("app compiles without a preference");
+        assert_eq!(rendered(&runtime), ["Hello"]);
+
+        let key = runtime
+            .set_locale_preference("ja")
+            .expect("host locale applies to the declared binding");
+        assert_eq!(key, "ja");
+        assert_eq!(runtime.resolved_locale(), Some(locale("ja")));
+        assert_eq!(rendered(&runtime), ["こんにちは"]);
     }
 }

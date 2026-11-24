@@ -393,6 +393,11 @@ pub fn emit_rust_app_skeleton(
         .title
         .replace('\\', "\\\\")
         .replace('"', "\\\"");
+    let locale = runtime
+        .window
+        .locale
+        .as_deref()
+        .map(|value| value.replace('\\', "\\\\").replace('"', "\\\""));
     let width = runtime.window.width;
     let height = runtime.window.height;
     let min_width = runtime.window.min_width;
@@ -426,6 +431,11 @@ pub fn emit_rust_app_skeleton(
     main_rs.push_str("            always_on_top: false,\n");
     main_rs.push_str("            default_cursor: None,\n");
     main_rs.push_str("            placement: ame_ui::app::WindowPlacement::Current,\n");
+    if let Some(locale) = &locale {
+        main_rs.push_str(&format!("            locale: Some(\"{locale}\".to_owned()),\n"));
+    } else {
+        main_rs.push_str("            locale: None,\n");
+    }
     main_rs.push_str("        }\n    }\n\n");
     main_rs.push_str("    fn view(&mut self) -> ame_ui::view::View {\n");
     main_rs.push_str("        static_view()\n    }\n}\n\n");

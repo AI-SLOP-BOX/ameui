@@ -1,0 +1,252 @@
+//! Unit tests for the two newly reachable CLI subcommands. Declared from the
+//! `amec` binary crate root, so they exercise the exact parser/decision helpers
+//! that `main` uses without needing a GUI or any fixture files on disk.
+
+use std::path::{Path, PathBuf};
+
+use ame_ui::visual_regression::{Tolerance, compare_snapshots_cpu};
+use serde_json::json;
+
+use crate::{snapshot, visual};
+
+#[test]
+fn visual_parser_accepts_expected_args() {
+    let args = visual::parse_visual_args(
+        [
+            "baseline.png",
+            "actual.png",
+            "--width",
+            "64",
+            "--per-channel",
+            "2",
+            "--max-changed-pixels",
+            "3",
+            "--ignore-alpha",
+            "--case",
+            "hero-banner",
+            "--theme",
+            "dark",
+            "--format",
+            "text",
+            "--output",
+            "report.json",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect(),
+    )
+    .expect("full visual arg set parses");
+    assert_eq!(args.baseline, PathBuf::from("baseline.png"));
+    assert_eq!(args.actual, PathBuf::from("actual.png"));
+    assert_eq!(args.width, Some(64));
+    assert_eq!(args.per_channel, 2);
+    assert_eq!(args.max_changed_pixels, 3);
+    assert!(args.ignore_alpha);
+    assert_eq!(args.case.as_deref(), Some("hero-banner"));
+    assert_eq!(args.theme, "dark");
+    assert_eq!(args.format, "text");
+    assert_eq!(args.output, Some(PathBuf::from("report.json")));
+
+    let minimal = visual::parse_visual_args(
+        ["a.png", "b.png"].into_iter().map(str::to_owned).collect(),
+    )
+    .expect("two paths are enough");
+    assert_eq!(minimal.width, None);
+    assert_eq!(minimal.per_channel, 0);
+    assert!(!minimal.ignore_alpha);
+    assert_eq!(minimal.theme, "default");
+    assert_eq!(minimal.format, "json");
+
+    assert!(
+        visual::parse_visual_args(vec!["only-one.png".to_owned()]).is_err(),
+        "one path is not a valid invocation"
+    );
+    assert!(
+        visual::parse_visual_args(vec!["--bogus".to_owned()]).is_err(),
+        "unknown flags must be rejected"
+    );
+}
+
+#[test]
+fn snapshot_parser_accepts_expected_args() {
+    let args = snapshot::parse_snapshot_args(
+        [
+            "--scene",
+            "scene.json",
+            "--baseline",
+            "baseline.json",
+            "--format",
+            "text",
+            "--output",
+            "perf.json",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect(),
+    )
+    .expect("full snapshot arg set parses");
+    assert_eq!(args.scene, PathBuf::from("scene.json"));
+    assert_eq!(args.baseline, Some(PathBuf::from("baseline.json")));
+    assert_eq!(args.format, "text");
+    assert_eq!(args.output, Some(PathBuf::from("perf.json")));
+
+    let minimal = snapshot::parse_snapshot_args(vec![
+        "--scene".to_owned(),
+        "scene.json".to_owned(),
+    ])
+    .expect("scene alone is enough");
+    assert_eq!(minimal.baseline, None);
+    assert_eq!(minimal.format, "json");
+
+    assert!(
+        snapshot::parse_snapshot_args(Vec::new()).is_err(),
+        "--scene is required"
+    );
+    assert!(
+        snapshot::parse_snapshot_args(vec!["scene.json".to_owned()]).is_err(),
+        "positional scene path is not the documented syntax"
+    );
+}
+
+#[test]
+fn decision_maps_real_comparison_result_to_pass_fail() {
+    // 4x2 RGBA8 buffers: one changed channel at pixel (1,0).
+    let baseline = vec![10_u8; 4 * 4 * 2];
+    let mut actual = baseline.clone();
+    actual[4] = 200; // red of pixel (1,0): delta 190
+
+    let exact = Tolerance::exact();
+    let diff = compare_snapshots_cpu(&baseline, &actual, 4, &exact);
+    assert_eq!(diff.changed_pixels, 1);
+    let verdict = visual::decide(&diff, &exact);
+    assert_eq!(verdict.status, "FAIL");
+    assert!(!verdict.passed);
+    assert!(
+        verdict.reason.contains("changed pixels"),
+        "{}",
+        verdict.reason
+    );
+
+    // Same real pixels, but a caller-chosen 190-unit dead zone absorbs them.
+    let lenient = Tolerance::new(190, 0, false);
+    let quiet = compare_snapshots_cpu(&baseline, &actual, 4, &lenient);
+    let passed = visual::decide(&quiet, &lenient);
+    assert_eq!(passed.status, "PASS");
+    assert!(passed.passed);
+    assert!(passed.reason.contains("within policy"));
+
+    // A genuine size mismatch is never a pass, regardless of the budget.
+    let mismatch = compare_snapshots_cpu(&baseline, &baseline[..16], 4, &Tolerance::new(0, 99, false));
+    assert!(mismatch.size_mismatch);
+    let failed = visual::decide(&mismatch, &Tolerance::new(0, 99, false));
+    assert_eq!(failed.status, "FAIL");
+    assert!(failed.reason.contains("size mismatch"));
+}
+
+#[test]
+fn missing_image_file_is_an_honest_error() {
+    let missing = std::env::temp_dir().join(format!(
+        "amec-visual-missing-{}-{}.png",
+        std::process::id(),
+        "decoder"
+    ));
+    let error = visual::decode_rgba(Path::new(&missing)).expect_err("missing file must not decode");
+    assert!(
+        error.contains(&missing.display().to_string()),
+        "error must name the offending path: {error}"
+    );
+
+    // The whole command must also report the error rather than panicking or
+    // emitting a fabricated PASS/FAIL diff.
+    let error = visual::run(vec![
+        missing.display().to_string(),
+        missing.display().to_string(),
+    ])
+    .expect_err("run must fail for a missing baseline");
+    assert!(error.contains(&missing.display().to_string()));
+}
+
+#[test]
+fn snapshot_inputs_drive_digest_diff_and_perf_verdict() {
+    let scene = json!({
+        "theme": "dark",
+        "width": 1280,
+        "height": 720,
+        "scale": 1.5,
+        "items": [{
+            "id": "title", "kind": "text",
+            "rect": [8.0, 12.0, 200.0, 24.0], "color": 4278190080u64
+        }],
+    });
+    let params = snapshot::scene_from_json(&scene, "scene.json").expect("scene parses");
+    assert_eq!(params.theme, "dark");
+    assert_eq!(params.width, 1280);
+    assert_eq!(params.items.len(), 1);
+    assert_eq!(params.items[0].kind.as_str(), "text");
+
+    let digest = ame_ui::snapshot_policy::capture_digest(&params);
+    let diff = ame_ui::snapshot_policy::diff_report(
+        digest,
+        ame_ui::snapshot_policy::capture_digest(
+            &snapshot::scene_from_json(&scene, "scene.json").expect("equivalent scene parses"),
+        ),
+    );
+    assert!(diff.equal());
+    let verdict = snapshot::decide(Some(&diff), None);
+    assert_eq!(verdict.status, "PASS");
+    assert!(verdict.reason.contains("0 differing bits"));
+
+    let changed = json!({
+        "theme": "light", "width": 1280, "height": 720, "scale": 1.5,
+        "items": [],
+    });
+    let changed_params = snapshot::scene_from_json(&changed, "changed.json").unwrap();
+    let changed_diff = ame_ui::snapshot_policy::diff_report(
+        digest,
+        ame_ui::snapshot_policy::capture_digest(&changed_params),
+    );
+    assert_eq!(
+        snapshot::decide(Some(&changed_diff), None).status,
+        "FAIL"
+    );
+
+    let perf_json = json!({
+        "label": "ci-run",
+        "records": [{
+            "frame_ms": 8.25, "cache_hits": 9, "cache_misses": 1,
+            "frame_budget_ms": 16.67,
+        }],
+    });
+    let perf = snapshot::perf_from_json(&perf_json, "scene.json: perf").expect("perf parses");
+    assert_eq!(perf.frame_count(), 1);
+    assert_eq!(perf.frame_timings(), vec![8.25]);
+    assert!(snapshot::decide(None, Some(&perf)).passed);
+
+    let over_budget = json!({
+        "label": "ci-run",
+        "records": [{
+            "frame_ms": 20.0, "cache_hits": 0, "cache_misses": 1,
+            "frame_budget_ms": 16.67,
+        }],
+    });
+    let slow = snapshot::perf_from_json(&over_budget, "scene.json: perf").unwrap();
+    let failed = snapshot::decide(None, Some(&slow));
+    assert_eq!(failed.status, "FAIL");
+    assert!(failed.reason.contains("frame_ms"), "{}", failed.reason);
+}
+
+#[test]
+fn malformed_scene_and_perf_json_report_errors_without_panicking() {
+    let missing_field = json!({ "theme": "dark", "width": 10 });
+    let error = snapshot::scene_from_json(&missing_field, "bad.json")
+        .expect_err("incomplete scene must be rejected");
+    assert!(error.contains("`height`"));
+    assert!(
+        snapshot::scene_from_json(&json!([1, 2, 3]), "bad.json").is_err(),
+        "non-object scene must be rejected"
+    );
+    let bad_perf = json!({ "records": [{ "frame_ms": 1.0 }] });
+    let error = snapshot::perf_from_json(&bad_perf, "bad.json: perf")
+        .expect_err("incomplete perf record must be rejected");
+    assert!(error.contains("cache_hits"));
+}
