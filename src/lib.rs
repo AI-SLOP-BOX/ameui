@@ -64,7 +64,8 @@ pub mod graph_editor;
 pub mod cap_policy;
 pub mod clipboard;
 // REQ-515 pure crash recovery screen model: actions + diagnostic log + backup
-// restore reference, wired to `backup.rs` via `select_restore_target`.
+// restore reference. `select_restore_target` is currently exercised by this
+// module's own pins; it is not yet called from `backup.rs` / app startup.
 pub mod crash_recovery;
 // REQ-569 pure cross-window Ame-to-Ame drag-and-drop core: typed payload,
 // drag ghost, target switching and one cancel/commit path that restores the
@@ -200,7 +201,8 @@ pub mod host_contract;
 pub mod inspect_hud;
 // REQ-501 state-preserving hot reload: pure keep/reset transfer policy plus an
 // `AmeRuntime::reload_preserving_state` swap API (bindings carry active tabs,
-// scroll offsets and in-progress text across a recompile).
+// scroll offsets and in-progress text across a recompile). The pure policy and
+// the method are pinned here; no host file-watch path calls the method yet.
 pub mod hot_reload;
 pub(crate) mod hover_machine;
 pub mod icons;
