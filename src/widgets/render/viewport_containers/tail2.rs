@@ -1,5 +1,19 @@
 #![allow(clippy::too_many_arguments)]
 
+//! Motion-wrapper paint arms (height reveal, minimize, rolling number, chart
+//! line, progress morph, shimmer, pointer lighting). Reached from
+//! `part02::paint_node_uncached` via `paint_viewport_container` -> tail0 ->
+//! tail -> this tail.
+//!
+//! Headless single-frame caveat: `height_reveal` and `chart_line` are one-shot
+//! clock animations whose epoch starts inside this arm, so on the first frame
+//! their clip rect is still zero and the subtree is invisible. A running host
+//! paints subsequent frames and shows the full effect. `rolling_number` shows
+//! its start value (`0`) on frame one and counts up on later frames.
+//! `pointer_lighting` is pointer-driven: with no pointer it paints the child
+//! but deliberately draws no highlight overlay. None of these are lowering
+//! no-ops; they need a host clock or pointer to show their full effect.
+
 use super::*;
 
 impl WidgetRenderer {

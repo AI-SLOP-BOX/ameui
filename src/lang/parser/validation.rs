@@ -156,6 +156,11 @@ pub(crate) fn validation_children(widget: &Widget) -> Vec<&Widget> {
         | Widget::BackdropBlur { child: body, .. } => vec![body],
         Widget::Positioned { child: body, .. } => vec![body],
         Widget::SplitPane { first, second, .. } => vec![first, second],
+        Widget::ZoomLod {
+            detailed_child,
+            simple_child,
+            ..
+        } => vec![detailed_child, simple_child],
         Widget::Opacity { child, .. }
         | Widget::Cursor { child, .. }
         | Widget::Scale { child, .. }

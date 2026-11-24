@@ -419,6 +419,46 @@ pub(super) fn validate_containers(
                 collection_types,
             )?;
         }
+        Widget::ZoomLod {
+            min_scale,
+            max_scale,
+            detailed_child,
+            simple_child,
+        } => {
+            if !min_scale.is_finite()
+                || !max_scale.is_finite()
+                || *min_scale < 0.0
+                || *min_scale >= *max_scale
+            {
+                return Err(
+                    "ZoomLod bounds must be finite with 0 <= min_scale < max_scale".to_owned()
+                );
+            }
+            validate_widget(
+                detailed_child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+            validate_widget(
+                simple_child,
+                state_types,
+                actions,
+                host_actions,
+                host_action_types,
+                bindings,
+                components,
+                component_stack,
+                records,
+                collection_types,
+            )?;
+        }
         _ => return Ok(false),
     }
     Ok(true)

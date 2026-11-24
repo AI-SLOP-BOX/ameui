@@ -1,0 +1,17 @@
+app ZoomLodDemo {
+  window { title: "Ame — ZoomLod declarative band" size: 640, 360 min_size: 480, 260 }
+  theme dark;
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("ZoomLod from .ame")
+        Caption("Detail branch paints inside the declared scale band.")
+        ZoomLod(min_scale: 0.5, max_scale: 2.0) {
+          detail: Card { Padding(16) { Text("Detailed branch (visible in band)") } }
+          simplified: Card { Padding(16) { Caption("Simplified branch") } }
+        }
+      }
+    }
+  }
+}

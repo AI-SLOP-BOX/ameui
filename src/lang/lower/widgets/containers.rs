@@ -186,6 +186,42 @@ pub(super) fn lower_containers(
         Widget::DockWorkspace(decl) => {
             return dock::lower_dock_workspace(decl, states, components, component_stack);
         }
+        Widget::ZoomLod {
+            min_scale,
+            max_scale,
+            detailed_child,
+            simple_child,
+        } => {
+            // Defence in depth: the parser rejects bad bands, but a hand-built
+            // Widget (component expansion, AOT path) must not bypass it.
+            if !min_scale.is_finite()
+                || !max_scale.is_finite()
+                || *min_scale < 0.0
+                || *min_scale >= *max_scale
+            {
+                return Err(format!(
+                    "ZoomLod bounds must be finite with 0 <= min_scale < max_scale (got {min_scale}, {max_scale})"
+                ));
+            }
+            // Both branches stay mounted: the renderer picks slot 0 (detail) or
+            // slot 1 (simplified) from its current zoom scale via `lod_allows`.
+            View::ZoomLod {
+                min_scale: *min_scale as f32,
+                max_scale: *max_scale as f32,
+                detail: Box::new(lower_widget(
+                    detailed_child,
+                    states,
+                    components,
+                    component_stack,
+                )?),
+                simplified: Box::new(lower_widget(
+                    simple_child,
+                    states,
+                    components,
+                    component_stack,
+                )?),
+            }
+        }
         Widget::MultiSplit {
             axis,
             action,
@@ -225,4 +261,137 @@ pub(super) fn lower_containers(
         _ => return Ok(None),
     };
     Ok(Some(view))
+}
+
+#[cfg(test)]
+mod zoom_lod_dsl_tests {
+    use crate::view::{ViewKind, ViewNode};
+
+    fn app(body: &str) -> String {
+        format!(
+            r#"
+app ZoomLodDsl {{
+  window {{ title: "LOD" size: 640, 480 min_size: 400, 300 }}
+  view {{
+    {body}
+  }}
+}}
+"#
+        )
+    }
+
+    fn find_zoom_lod(node: &ViewNode) -> Option<&ViewNode> {
+        if matches!(node.kind, ViewKind::ZoomLod { .. }) {
+            return Some(node);
+        }
+        node.children.iter().find_map(find_zoom_lod)
+    }
+
+    fn first_text(node: &ViewNode) -> Option<&str> {
+        if let ViewKind::Text(text) = &node.kind {
+            return Some(text);
+        }
+        node.children.iter().find_map(first_text)
+    }
+
+    /// The declared band and both branch subtrees survive parse + validation
+    /// + lowering into the real renderer `ViewKind::ZoomLod`.
+    #[test]
+    fn named_branches_lower_to_zoom_lod_with_two_slots() {
+        let src = app(
+            r#"
+ZoomLod(min_scale: 0.5, max_scale: 2.0) {
+  detail: Card { Text("fine-detail") }
+  simplified: Card { Text("placeholder") }
+}
+"#,
+        );
+        let runtime = crate::lang::compile("zoom_lod_named.ame", &src).expect("compiles");
+        let tree = runtime.view_tree().expect("lowers");
+        let node = find_zoom_lod(&tree.root).expect("ZoomLod node exists");
+        match &node.kind {
+            ViewKind::ZoomLod {
+                min_scale,
+                max_scale,
+            } => {
+                assert!((min_scale - 0.5).abs() < 1e-6);
+                assert!((max_scale - 2.0).abs() < 1e-6);
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(node.children.len(), 2, "detail + simplified slots");
+        assert_eq!(first_text(&node.children[0]), Some("fine-detail"));
+        assert_eq!(first_text(&node.children[1]), Some("placeholder"));
+    }
+
+    /// Positional children work too, and the documented defaults apply when
+    /// no `(...)` clause is present.
+    #[test]
+    fn positional_children_and_default_band_lower() {
+        let src = app(
+            r#"
+ZoomLod {
+  Card { Text("slot-zero") }
+  Card { Text("slot-one") }
+}
+"#,
+        );
+        let runtime = crate::lang::compile("zoom_lod_positional.ame", &src).expect("compiles");
+        let tree = runtime.view_tree().expect("lowers");
+        let node = find_zoom_lod(&tree.root).expect("ZoomLod node exists");
+        match &node.kind {
+            ViewKind::ZoomLod {
+                min_scale,
+                max_scale,
+            } => {
+                assert!((min_scale - 0.5).abs() < 1e-6);
+                assert!((max_scale - 2.0).abs() < 1e-6);
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(node.children.len(), 2);
+        assert_eq!(first_text(&node.children[0]), Some("slot-zero"));
+        assert_eq!(first_text(&node.children[1]), Some("slot-one"));
+    }
+
+    /// Invalid bands are rejected at the DSL boundary before any tree is built.
+    #[test]
+    fn zoom_lod_rejects_invalid_bounds() {
+        for (min, max) in [
+            ("2.0", "0.5"), // min > max
+            ("1.0", "1.0"), // min == max is not a band
+            ("-0.5", "2.0"), // negative floor
+        ] {
+            let src = app(&format!(
+                r#"
+ZoomLod(min_scale: {min}, max_scale: {max}) {{
+  detail: Text("d")
+  simplified: Text("s")
+}}
+"#
+            ));
+            let error = crate::lang::compile("zoom_lod_bad.ame", &src)
+                .expect_err("invalid band must be rejected");
+            assert!(
+                error.message.contains("ZoomLod"),
+                "unexpected diagnostic: {}",
+                error.message
+            );
+        }
+    }
+
+    /// Both branch slots are mandatory; a lone child is a DSL error.
+    #[test]
+    fn zoom_lod_requires_both_branches() {
+        let src = app(
+            r#"
+ZoomLod {
+  detail: Text("only-detail")
+}
+"#,
+        );
+        let error = crate::lang::compile("zoom_lod_one_child.ame", &src)
+            .expect_err("a missing branch must be rejected");
+        assert!(error.message.contains("simplified"), "{}", error.message);
+    }
 }

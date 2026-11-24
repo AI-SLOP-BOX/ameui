@@ -466,3 +466,136 @@ pub(super) fn lower_modifiers(
     };
     Ok(Some(view))
 }
+
+/// Pure lowering-end-to-end checks for the motion modifiers catalogued in
+/// `examples/motion_catalog.ame`. These deliberately assert only the *view*
+/// contract (a real node with the expected `ViewKind` survives lowering);
+/// the pixel contract is exercised by `render_ame` on the demo file.
+#[cfg(test)]
+mod motion_lowering_tests {
+    use crate::view::{ViewKind, ViewNode, ViewTree};
+
+    fn contains(node: &ViewNode, predicate: &dyn Fn(&ViewKind) -> bool) -> bool {
+        predicate(&node.kind) || node.children.iter().any(|child| contains(child, predicate))
+    }
+
+    fn count(tree: &ViewTree, predicate: &dyn Fn(&ViewKind) -> bool) -> usize {
+        fn walk(node: &ViewNode, predicate: &dyn Fn(&ViewKind) -> bool, acc: &mut usize) {
+            if predicate(&node.kind) {
+                *acc += 1;
+            }
+            for child in &node.children {
+                walk(child, predicate, acc);
+            }
+        }
+        let mut total = 0;
+        walk(&tree.root, predicate, &mut total);
+        total
+    }
+
+    fn lower_probe(modifier: &str) -> ViewTree {
+        let source = format!(
+            r#"
+app MotionLowerProbe {{
+  window {{ title: "probe" size: 320, 200 min_size: 200, 160 }}
+  theme dark;
+  view {{
+    Card {{ Text("probe") }}
+    .frame(width: 160, height: 48)
+    {modifier}
+  }}
+}}
+"#
+        );
+        let runtime = crate::lang::compile("motion_probe.ame", &source)
+            .unwrap_or_else(|error| panic!("source compiles: {error}\n{source}"));
+        runtime.view_tree().expect("lowers to a view tree")
+    }
+
+    #[test]
+    fn each_motion_modifier_lowers_to_a_non_empty_view_tree() {
+        let cases: &[(&str, fn(&ViewKind) -> bool)] = &[
+            (".tilt()", |kind| matches!(kind, ViewKind::Tilt { .. })),
+            (".orbit()", |kind| matches!(kind, ViewKind::Orbit { .. })),
+            (".motion_blur()", |kind| {
+                matches!(kind, ViewKind::MotionBlur { .. })
+            }),
+            (".page_curl()", |kind| {
+                matches!(kind, ViewKind::PageCurl { .. })
+            }),
+            (".chain()", |kind| matches!(kind, ViewKind::Chain { .. })),
+            (".collide()", |kind| {
+                matches!(kind, ViewKind::Collision { .. })
+            }),
+            (".flock()", |kind| matches!(kind, ViewKind::Flocking { .. })),
+            (".height_reveal()", |kind| {
+                matches!(kind, ViewKind::HeightReveal { .. })
+            }),
+            (".minimize()", |kind| matches!(kind, ViewKind::Minimize { .. })),
+            // NOTE: the parser currently leaves the closing `)` of
+            // `.rolling_number(value: N)` unconsumed, so only the no-arg form
+            // is expressible from `.ame` today (pinned here, parser is owned
+            // by another agent).
+            (".rolling_number()", |kind| {
+                matches!(kind, ViewKind::RollingNumber { .. })
+            }),
+            (".chart_line()", |kind| {
+                matches!(kind, ViewKind::ChartLine { .. })
+            }),
+            (".progress_morph()", |kind| {
+                matches!(kind, ViewKind::ProgressMorph { .. })
+            }),
+            (".pointer_lighting()", |kind| {
+                matches!(kind, ViewKind::PointerLighting { .. })
+            }),
+        ];
+        assert_eq!(cases.len(), 13, "the catalog declares thirteen modifiers");
+        for (modifier, expected) in cases {
+            let tree = lower_probe(modifier);
+            assert!(!tree.root.children.is_empty(), "{modifier}: empty tree");
+            assert!(
+                contains(&tree.root, &expected),
+                "{modifier}: lowering dropped the expected ViewKind"
+            );
+        }
+    }
+
+    #[test]
+    fn pointer_lighting_enabled_flag_survives_lowering() {
+        let tree = lower_probe(".pointer_lighting(false)");
+        assert!(contains(
+            &tree.root,
+            &|kind: &ViewKind| matches!(kind, ViewKind::PointerLighting { enabled: false })
+        ));
+    }
+
+    #[test]
+    fn motion_catalog_demo_lowers_every_declared_modifier() {
+        let source = include_str!("../../../../examples/motion_catalog.ame");
+        let runtime = crate::lang::compile("motion_catalog.ame", source).expect("demo compiles");
+        let tree = runtime.view_tree().expect("demo lowers");
+        assert!(!tree.root.children.is_empty(), "demo produced an empty tree");
+        let expected: &[fn(&ViewKind) -> bool] = &[
+            |kind| matches!(kind, ViewKind::Tilt { .. }),
+            |kind| matches!(kind, ViewKind::MotionBlur { .. }),
+            |kind| matches!(kind, ViewKind::PageCurl { .. }),
+            |kind| matches!(kind, ViewKind::Chain { .. }),
+            |kind| matches!(kind, ViewKind::Collision { .. }),
+            |kind| matches!(kind, ViewKind::Flocking { .. }),
+            |kind| matches!(kind, ViewKind::HeightReveal { .. }),
+            |kind| matches!(kind, ViewKind::Minimize { .. }),
+            |kind| matches!(kind, ViewKind::RollingNumber { .. }),
+            |kind| matches!(kind, ViewKind::ChartLine { .. }),
+            |kind| matches!(kind, ViewKind::ProgressMorph { .. }),
+            |kind| matches!(kind, ViewKind::PointerLighting { .. }),
+            |kind| matches!(kind, ViewKind::Orbit { .. }),
+        ];
+        for predicate in expected {
+            assert_eq!(
+                count(&tree, &predicate),
+                1,
+                "demo must contain exactly one node per modifier"
+            );
+        }
+    }
+}

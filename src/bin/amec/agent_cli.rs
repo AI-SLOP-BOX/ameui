@@ -134,6 +134,7 @@ const WIDGET_NAMES: &[&str] = &[
     "VirtualList",
     "Wrap",
     "ZStack",
+    "ZoomLod",
     "DockSpace",
     "DockPanel",
 ];
@@ -220,6 +221,7 @@ const WIDGET_SIGNATURES: &[(&str, &[&str], bool)] = &[
     ("ForEach", &["binding", "item", "key"], true),
     ("Image", &["source", "width", "height", "fit"], false),
     ("Svg", &["source", "width", "height", "fit"], false),
+    ("ZoomLod", &["min_scale", "max_scale"], true),
 ];
 
 /// Modifier spellings accepted after a widget (`.name(...)`).
@@ -635,6 +637,26 @@ mod tests {
             json!(["binding", "min", "max", "action", "step", "default", "name"])
         );
         assert_eq!(knob["children"], json!(false));
+    }
+
+    /// The REQ-463 zoom-band gate must be discoverable by declarative apps.
+    #[test]
+    fn schema_publishes_zoom_lod_name_and_signature() {
+        let schema = schema_json();
+        let names = schema["widget_names"]
+            .as_array()
+            .expect("widget names array");
+        assert!(names.iter().any(|name| name == "ZoomLod"));
+        let widgets = schema["widgets"].as_array().expect("widgets array");
+        let zoom_lod = widgets
+            .iter()
+            .find(|entry| entry["name"] == "ZoomLod")
+            .expect("ZoomLod signature");
+        assert_eq!(
+            zoom_lod["argument_order"],
+            json!(["min_scale", "max_scale"])
+        );
+        assert_eq!(zoom_lod["children"], json!(true));
     }
 }
 

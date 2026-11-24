@@ -12,6 +12,12 @@
 
 #![allow(dead_code)] // some Option-bound helpers are only used by tests today
 
+/// DSL default lower bound, shared with the parser so the documented
+/// `ZoomLod(...)` defaults and the renderer predicate cannot drift apart.
+pub(crate) const DEFAULT_MIN_SCALE: f32 = 0.5;
+/// DSL default upper bound, shared with the parser.
+pub(crate) const DEFAULT_MAX_SCALE: f32 = 2.0;
+
 /// Shared inclusive-band test. Both endpoints are inclusive; every non-finite
 /// scale fails closed so an invalid zoom can never reveal detail.
 fn in_band(scale: f32, min_scale: Option<f32>, max_scale: Option<f32>) -> bool {
@@ -100,6 +106,19 @@ mod tests {
             !lod_allows(0.5, 2.0, 2.01),
             "scale > max_scale hides detail"
         );
+    }
+
+    /// PIN (REQ-463): the DSL's default band hides detail below `min_scale`,
+    /// shows it inside the band, and hides it above `max_scale`. This is the
+    /// exact policy a declarative `ZoomLod` node lowers into.
+    #[test]
+    fn lod_allows_dsl_default_band_below_inside_above() {
+        let (min, max) = (DEFAULT_MIN_SCALE, DEFAULT_MAX_SCALE);
+        assert!(!lod_allows(min, max, min - 0.01), "below the band hides detail");
+        assert!(lod_allows(min, max, 1.0), "inside the band shows detail");
+        assert!(lod_allows(min, max, min), "min endpoint is inclusive");
+        assert!(lod_allows(min, max, max), "max endpoint is inclusive");
+        assert!(!lod_allows(min, max, max + 0.01), "above the band hides detail");
     }
 
     /// PIN (REQ-463): invalid zoom scales never reveal detail.

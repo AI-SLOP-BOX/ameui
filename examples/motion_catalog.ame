@@ -1,0 +1,176 @@
+app MotionCatalog {
+  window {
+    title: "Ame UI — Motion Modifier Catalog"
+    size: 980, 660
+    min_size: 720, 520
+  }
+  theme dark;
+
+  // Static-shot caveat (documented in the renderer tail arms):
+  //  - `.tilt` and `.pointer_lighting()` are pointer-driven: with no pointer
+  //    in a headless render they paint their child, but no lean/light overlay.
+  //  - `.height_reveal()` and `.chart_line()` are one-shot clock animations;
+  //    on the very first painted frame their clip is still at zero, so the
+  //    protected content is invisible. The caption above each tile is a
+  //    sibling of the wrapper and stays visible so the PNG pins the gap.
+  //  - `.motion_blur()` has no ghost offset at t=0; it paints three coincident
+  //    child copies (visible, smear-free).
+
+  view {
+    Padding(18) {
+      VStack(spacing: 12) {
+        Title("Motion modifiers — static render catalog")
+        Caption("13 declared modifiers; each tile wraps a framed Card. Captions outside the wrapper stay visible.")
+
+        HStack(spacing: 18) {
+          VStack(spacing: 8) {
+            Caption("01 tilt — pointer lean (identity with no pointer)")
+            Card {
+              HStack(spacing: 10) {
+                Text("tilt")
+                Spacer
+                Text("card leans toward pointer")
+              }
+            }
+            .frame(width: 430, height: 46)
+            .tilt()
+
+            Caption("02 motion_blur — ghost trail (coincident at t=0)")
+            Card {
+              HStack(spacing: 10) {
+                Text("motion_blur")
+                Spacer
+                Text("horizontal smear")
+              }
+            }
+            .frame(width: 430, height: 46)
+            .motion_blur()
+
+            Caption("03 page_curl — corner fold")
+            Card {
+              HStack(spacing: 10) {
+                Text("page_curl")
+                Spacer
+                Text("top-left peel")
+              }
+            }
+            .frame(width: 430, height: 46)
+            .page_curl()
+
+            Caption("04 chain — phase-offset sway")
+            Card {
+              HStack(spacing: 10) {
+                Text("chain")
+                Spacer
+                Text("linked swing")
+              }
+            }
+            .frame(width: 430, height: 46)
+            .chain()
+
+            Caption("05 collide — floor bounce with squash")
+            Card {
+              HStack(spacing: 10) {
+                Text("collide")
+                Spacer
+                Text("impact squash")
+              }
+            }
+            .frame(width: 430, height: 46)
+            .collide()
+
+            Caption("06 flock — wandering particles")
+            Card {
+              HStack(spacing: 10) {
+                Text("flock")
+                Spacer
+                Text("four-dot flock")
+              }
+            }
+            .frame(width: 430, height: 46)
+            .flock()
+
+            Caption("07 height_reveal — clock clip (blank on frame 1)")
+            Card {
+              HStack(spacing: 10) {
+                Text("height_reveal")
+                Spacer
+                Text("top-to-bottom wipe")
+              }
+            }
+            .frame(width: 430, height: 46)
+            .height_reveal()
+          }
+
+          VStack(spacing: 8) {
+            Caption("08 minimize — dock shrink")
+            Card {
+              HStack(spacing: 10) {
+                Text("minimize")
+                Spacer
+                Text("shrinks to bottom center")
+              }
+            }
+            .frame(width: 430, height: 46)
+            .minimize()
+
+            Caption("09 rolling_number — odometer pill (default target 0)")
+            Card {
+              HStack(spacing: 10) {
+                Text("rolling_number")
+                Spacer
+                Text("count-up pill")
+              }
+            }
+            .frame(width: 430, height: 46)
+            .rolling_number()
+
+            Caption("10 chart_line — clock clip (blank on frame 1)")
+            Card {
+              HStack(spacing: 10) {
+                Text("chart_line")
+                Spacer
+                Text("self-drawing polyline")
+              }
+            }
+            .frame(width: 430, height: 46)
+            .chart_line()
+
+            Caption("11 progress_morph — bar to check")
+            Card {
+              HStack(spacing: 10) {
+                Text("progress_morph")
+                Spacer
+                Text("fill then confirm")
+              }
+            }
+            .frame(width: 430, height: 46)
+            .progress_morph()
+
+            Caption("12 pointer_lighting — pointer glow (no overlay headless)")
+            Card {
+              HStack(spacing: 10) {
+                Text("pointer_lighting")
+                Spacer
+                Text("radial highlight")
+              }
+            }
+            .frame(width: 430, height: 46)
+            .pointer_lighting()
+
+            Caption("13 orbit — revolution")
+            Card {
+              HStack(spacing: 10) {
+                Text("orbit")
+                Spacer
+                Text("ferris wheel")
+              }
+            }
+            .frame(width: 430, height: 46)
+            .orbit()
+          }
+        }
+      }
+    }
+  }
+}

@@ -464,6 +464,7 @@ impl Parser {
                     child: Box::new(child),
                 })
             }
+            "ZoomLod" => self.parse_zoom_lod_widget(line, column),
             "Align" => {
                 self.expect_symbol('(')?;
                 let alignment = match self.take_ident("cross-axis alignment")?.as_str() {
@@ -487,5 +488,130 @@ impl Parser {
             _ => return Ok(None),
         };
         Ok(Some(widget?))
+    }
+
+    /// REQ-463: `ZoomLod(min_scale: 0.5, max_scale: 2.0) { detail: ..., simplified: ... }`.
+    ///
+    /// Branch labels may also be spelled `detailed_child:` / `simple_child:`;
+    /// two unlabelled children in the block work too (slot 0 = detailed, slot 1
+    /// = simplified). Bounds default to the shared renderer constants and must
+    /// be finite with `0 <= min_scale < max_scale`.
+    fn parse_zoom_lod_widget(
+        &mut self,
+        line: usize,
+        column: usize,
+    ) -> Result<Widget, Diagnostic> {
+        use crate::widgets::zoom_lod::{DEFAULT_MAX_SCALE, DEFAULT_MIN_SCALE};
+        let mut min_scale = f64::from(DEFAULT_MIN_SCALE);
+        let mut max_scale = f64::from(DEFAULT_MAX_SCALE);
+        let mut seen_min = false;
+        let mut seen_max = false;
+        if self.at_symbol('(') {
+            self.advance();
+            while !self.at_symbol(')') {
+                let key = self.take_ident("ZoomLod option")?;
+                self.expect_symbol(':')?;
+                let value = self.take_f64("ZoomLod scale")?;
+                match key.as_str() {
+                    "min_scale" => {
+                        if seen_min {
+                            return Err(self.error_here("ZoomLod option `min_scale` is repeated"));
+                        }
+                        seen_min = true;
+                        min_scale = value;
+                    }
+                    "max_scale" => {
+                        if seen_max {
+                            return Err(self.error_here("ZoomLod option `max_scale` is repeated"));
+                        }
+                        seen_max = true;
+                        max_scale = value;
+                    }
+                    other => {
+                        return Err(self.error_here(format!(
+                            "unknown ZoomLod option `{other}`; expected `min_scale` or `max_scale`"
+                        )));
+                    }
+                }
+                if self.at_symbol(',') {
+                    self.advance();
+                } else {
+                    break;
+                }
+            }
+            self.expect_symbol(')')?;
+        }
+        if !min_scale.is_finite()
+            || !max_scale.is_finite()
+            || min_scale < 0.0
+            || min_scale >= max_scale
+        {
+            return Err(self.error_at(
+                line,
+                column,
+                format!(
+                    "ZoomLod bounds must be finite with 0 <= min_scale < max_scale (got {min_scale}, {max_scale})"
+                ),
+            ));
+        }
+
+        self.expect_symbol('{')?;
+        let mut detailed: Option<Widget> = None;
+        let mut simple: Option<Widget> = None;
+        while !self.at_symbol('}') {
+            // A labelled branch looks like `detail: <widget>`; detect the
+            // `ident ':'` lookahead before falling back to a positional child.
+            let label = match (&self.current().kind, self.tokens.get(self.cursor + 1)) {
+                (TokenKind::Ident(name), Some(next)) if next.kind == TokenKind::Symbol(':') => {
+                    match name.as_str() {
+                        "detail" | "detailed" | "detailed_child" => Some(0),
+                        "simple" | "simplified" | "simple_child" => Some(1),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            if let Some(slot) = label {
+                self.advance();
+                self.advance();
+                let duplicate = if slot == 0 {
+                    detailed.is_some()
+                } else {
+                    simple.is_some()
+                };
+                if duplicate {
+                    let name = if slot == 0 { "detail" } else { "simplified" };
+                    return Err(self.error_here(format!("duplicate `{name}` branch in ZoomLod")));
+                }
+            }
+            let child = self.parse_widget()?;
+            let slot = match label {
+                Some(slot) => slot,
+                None if detailed.is_none() => 0,
+                None if simple.is_none() => 1,
+                None => {
+                    return Err(self.error_here("ZoomLod accepts exactly two child widgets"));
+                }
+            };
+            if slot == 0 {
+                detailed = Some(child);
+            } else {
+                simple = Some(child);
+            }
+            if self.at_symbol(',') {
+                self.advance();
+            }
+        }
+        self.expect_symbol('}')?;
+        let detailed_child = detailed
+            .ok_or_else(|| self.error_here("ZoomLod requires a detailed child"))?;
+        let simple_child = simple
+            .ok_or_else(|| self.error_here("ZoomLod requires a simplified child"))?;
+        Ok(Widget::ZoomLod {
+            min_scale,
+            max_scale,
+            detailed_child: Box::new(detailed_child),
+            simple_child: Box::new(simple_child),
+        })
     }
 }

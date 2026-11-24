@@ -89,7 +89,22 @@ impl WidgetRenderer {
             | ViewKind::SplitPane { .. }
             | ViewKind::Material { .. }
             | ViewKind::PointerLighting { .. }
-            | ViewKind::BackdropBlur { .. } => {
+            | ViewKind::BackdropBlur { .. }
+            // Motion wrappers have real paint arms in viewport_containers/tail.rs
+            // and tail2.rs. Routing them through `paint_stack_or_flow` would just
+            // paint their children and silently drop the declared effect.
+            | ViewKind::Tilt { .. }
+            | ViewKind::Orbit { .. }
+            | ViewKind::MotionBlur { .. }
+            | ViewKind::PageCurl { .. }
+            | ViewKind::Chain { .. }
+            | ViewKind::Collision { .. }
+            | ViewKind::Flocking { .. }
+            | ViewKind::HeightReveal { .. }
+            | ViewKind::Minimize { .. }
+            | ViewKind::RollingNumber { .. }
+            | ViewKind::ChartLine { .. }
+            | ViewKind::ProgressMorph { .. } => {
                 self.paint_viewport_container(
                     scene,
                     layout,
@@ -139,21 +154,9 @@ impl WidgetRenderer {
             | ViewKind::Liquid { .. }
             | ViewKind::Pendulum { .. }
             | ViewKind::BorderTracer { .. }
-            | ViewKind::MotionBlur { .. }
-            | ViewKind::PageCurl { .. }
-            | ViewKind::Chain { .. }
-            | ViewKind::Collision { .. }
-            | ViewKind::Flocking { .. }
-            | ViewKind::HeightReveal { .. }
-            | ViewKind::Minimize { .. }
-            | ViewKind::RollingNumber { .. }
-            | ViewKind::ChartLine { .. }
-            | ViewKind::ProgressMorph { .. }
             | ViewKind::Haze { .. }
             | ViewKind::Glow { .. }
             | ViewKind::Float { .. }
-            | ViewKind::Tilt { .. }
-            | ViewKind::Orbit { .. }
             | ViewKind::Radiate { .. }
             | ViewKind::Typewriter { .. }
             | ViewKind::Reveal { .. }

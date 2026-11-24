@@ -100,6 +100,14 @@ pub(crate) enum Widget {
         radius: Expr,
         child: Box<Widget>,
     },
+    /// REQ-463: declarative zoom-band LOD container. Slot 0 is the detailed
+    /// branch, slot 1 the cheap simplified placeholder; both stay mounted.
+    ZoomLod {
+        min_scale: f64,
+        max_scale: f64,
+        detailed_child: Box<Widget>,
+        simple_child: Box<Widget>,
+    },
     Grid {
         columns: u32,
         spacing: u32,

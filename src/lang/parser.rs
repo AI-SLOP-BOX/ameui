@@ -116,6 +116,7 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "VirtualList",
     "Wrap",
     "ZStack",
+    "ZoomLod",
     "DockSpace",
     "DockPanel",
 ];
@@ -274,3 +275,14 @@ pub(super) fn parse_with_edition(
 #[cfg(test)]
 #[path = "parser/tests.rs"]
 mod tests;
+
+#[cfg(test)]
+mod zoom_lod_reserved_name_tests {
+    use super::*;
+
+    #[test]
+    fn zoom_lod_is_a_reserved_builtin_name() {
+        assert!(reserved_widget_name("ZoomLod"));
+        assert!(!reserved_widget_name("ZoomLodView"));
+    }
+}

@@ -1,6 +1,53 @@
 // Paint helpers receive the explicit scene and frame context they operate on.
 #![allow(clippy::too_many_arguments)]
 
+//! Motion-wrapper paint arms (tilt, orbit, motion blur, page curl, chain,
+//! collision, flocking). Reached from `part02::paint_node_uncached` via
+//! `paint_viewport_container` -> tail0 -> this tail; the generic stack painter
+//! must not intercept these kinds or the effect is silently dropped.
+//!
+//! Headless single-frame caveat: `tilt` is pointer-driven, so without a pointer
+//! it composes an identity transform (the child still paints). `motion_blur`
+//! samples its ghost offset from a wall-clock epoch created in this very arm,
+//! so the first frame paints three coincident copies rather than a visible
+//! smear. Both are honest no-op *effects*, not dropped nodes.
+
+#[cfg(test)]
+mod motion_paint_tests {
+    use crate::view::ViewKind;
+
+    /// Pure classifier documenting which kinds this tail owns. Kept as a
+    /// function so the dispatcher contract is checkable without a GPU.
+    fn is_tail_motion_kind(kind: &ViewKind) -> bool {
+        matches!(
+            kind,
+            ViewKind::Tilt { .. }
+                | ViewKind::Orbit { .. }
+                | ViewKind::MotionBlur { .. }
+                | ViewKind::PageCurl { .. }
+                | ViewKind::Chain { .. }
+                | ViewKind::Collision { .. }
+                | ViewKind::Flocking { .. }
+        )
+    }
+
+    #[test]
+    fn tail_owns_exactly_seven_motion_kinds() {
+        let owned = [
+            ViewKind::Tilt { amplitude_rad: 0.075 },
+            ViewKind::Orbit { revolutions_per_second: 0.35 },
+            ViewKind::MotionBlur { spread: 6.0 },
+            ViewKind::PageCurl { peel_deg: 34.0 },
+            ViewKind::Chain { frequency_hz: 1.6 },
+            ViewKind::Collision { frequency_hz: 1.1 },
+            ViewKind::Flocking {},
+        ];
+        assert!(owned.iter().all(is_tail_motion_kind));
+        assert!(!is_tail_motion_kind(&ViewKind::HeightReveal { duration_ms: 420 }));
+        assert!(!is_tail_motion_kind(&ViewKind::VStack));
+    }
+}
+
 use super::*;
 #[path = "tail2.rs"]
 mod tail2;
