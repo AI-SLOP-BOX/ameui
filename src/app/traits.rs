@@ -180,6 +180,11 @@ pub trait App {
     /// Called for every supported normalized window or input event.
     fn on_event(&mut self, _event: &AmeEvent) {}
 
+    /// If true, the first editable text field is focused whenever the window
+    /// gains focus, which engages the OS IME for launcher-style surfaces.
+    /// The default is false so pointer-driven apps keep click-to-focus.
+    fn autofocus_first_field(&self) -> bool { false }
+
     /// Called when an OS-level `ame://...` deep link is opened for this app.
     /// Ame parses and validates the URL first, then delivers the same payload
     /// through [`AmeEvent::DeepLink`] via [`App::on_event`] and this callback.

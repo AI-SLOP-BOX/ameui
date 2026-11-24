@@ -490,6 +490,11 @@ impl<A: App> AmeApplication<A> {
                 self.handle_focus_lost();
             }
             AmeEvent::Focused(true) => {
+                // Launcher-style apps (command palette) opt in to focusing the
+                // search field on summon so winit opens the XIM/IME connection.
+                if self.app.autofocus_first_field() {
+                    self.widgets.focus_first_editable_field();
+                }
                 if let Some(window) = self.window.clone() {
                     self.sync_ime_cursor_area(&window);
                     window.request_redraw();

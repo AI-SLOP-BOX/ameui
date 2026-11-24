@@ -204,6 +204,9 @@ impl<A: App> AmeApplication<A> {
             && self.widgets.searchable_select_open();
         let focused = text_focused || canvas_focused || palette_focused || select_focused;
         if self.last_ime_allowed != Some(focused) {
+            if std::env::var_os("AME_DEBUG_KEYS").is_some() {
+                eprintln!("AME_IME_ALLOW: {focused} text={text_focused} canvas={canvas_focused} palette={palette_focused} select={select_focused}");
+            }
             window.set_ime_allowed(focused);
             self.last_ime_allowed = Some(focused);
             // A focus change may invalidate the cursor area; force a re-push.

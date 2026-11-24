@@ -779,6 +779,8 @@ impl App for PaletteApp {
         }
     }
 
+    /// Focus the search field on summon so the OS IME (XIM/ibus) engages.
+    fn autofocus_first_field(&self) -> bool { true }
     fn view(&mut self) -> View {
         let state = self.ctl.get();
         // Raycast/Spotlight style: every summon re-centers the native window,

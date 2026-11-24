@@ -34,6 +34,28 @@ impl WidgetRenderer {
             .collect()
     }
 
+    /// Focus the first editable text field in the current tree, if any.
+    ///
+    /// Launcher-style surfaces (a command palette whose search box is the
+    /// centre of the UI) want the field focused on summon so the OS IME is
+    /// engaged. Pointer-driven apps never call this; they keep the existing
+    /// click-to-focus behaviour. Returns true when a field was focused.
+    pub fn focus_first_editable_field(&mut self) -> bool {
+        let identity = self
+            .text_field_bounds
+            .iter()
+            .find(|field| field.editable)
+            .map(|field| field.identity.clone());
+        match identity {
+            Some(id) => {
+                self.focused_text_field = Some(id);
+                self.invalidate_paint_cache();
+                true
+            }
+            None => false,
+        }
+    }
+
     pub fn set_focus_at(&mut self, x: f64, y: f64) -> bool {
         self.keyboard_drag = None;
         let field_indices: Vec<usize> = if self

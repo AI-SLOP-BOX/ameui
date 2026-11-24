@@ -539,6 +539,9 @@ impl<A: App> ApplicationHandler<RuntimeEvent> for AmeApplication<A> {
 
         match &event {
             WindowEvent::Ime(ime) => {
+                if std::env::var_os("AME_DEBUG_KEYS").is_some() {
+                    eprintln!("AME_IME_EVENT: {ime:?}");
+                }
                 if matches!(ime, winit::event::Ime::Enabled) {
                     self.ime_enabled = true;
                 } else if matches!(ime, winit::event::Ime::Disabled) {
