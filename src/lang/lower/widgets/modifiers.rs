@@ -282,13 +282,17 @@ pub(super) fn lower_modifiers(
                 format!("focus_scope trap={trap}"),
             )
         }
-        // REQ-363: until the flight-layer/rect interpolation path exists, a
-        // shared-element marker lowers transparently to its child so a
-        // `.shared_element("key")` app is buildable/paintable headlessly. The
-        // key is intentionally inert here — matched-element animation is the
-        // remaining work.
-        Widget::SharedElement { child, .. } => {
-            lower_widget(child, states, components, component_stack)?
+        // REQ-363: the stable key now survives into the tree on a reserved
+        // cursor marker (like the other REQ-560 wrappers), so the hero scene
+        // matcher can register the node by id. `hero_transition` consumes the
+        // binding; no dedicated ViewKind/wire change is needed.
+        Widget::SharedElement { key, child } => {
+            let child = lower_widget(child, states, components, component_stack)?;
+            View::accessible(
+                child.cursor(crate::dsl_runtime_parity::SHARED_ELEMENT_MARKER),
+                crate::view::AccessibilityRole::Group,
+                format!("shared_element key={key}"),
+            )
         }
         Widget::PointerLighting { enabled, child } => View::PointerLighting {
             enabled: *enabled,

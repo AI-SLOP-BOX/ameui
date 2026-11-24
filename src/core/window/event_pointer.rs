@@ -768,9 +768,10 @@ impl<A: App> AmeApplication<A> {
                 modifiers,
             } if key == "Named(Tab)" => {
                 self.widgets.release_focused_button();
+                let scopes = self.declared_focus_scopes();
                 if !self.ime_composing
                     && !self.widgets.keyboard_drag_active()
-                    && self.widgets.move_focus(modifiers.shift)
+                    && self.widgets.move_focus_with_scopes(modifiers.shift, &scopes)
                 {
                     self.selecting_text = false;
                     if let Some(window) = self.window.clone() {

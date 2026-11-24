@@ -285,6 +285,7 @@ impl Parser {
         let mut always_on_top = None;
         let mut default_cursor: Option<String> = None;
         let mut locale: Option<String> = None;
+        let mut modified_binding: Option<String> = None;
         while !self.at_symbol('}') {
             let (line, column) = self.location();
             let field = self.take_ident("window setting")?;
@@ -343,8 +344,11 @@ impl Parser {
                     }
                     locale = Some(tag);
                 }
+                "modified" if modified_binding.is_none() => {
+                    modified_binding = Some(self.take_string("modified binding name")?);
+                }
                 "title" | "size" | "min_size" | "titlebar" | "transparent" | "always_on_top"
-                | "cursor" | "locale" => {
+                | "cursor" | "locale" | "modified" => {
                     return Err(self.error_at(
                         line,
                         column,
@@ -397,6 +401,7 @@ impl Parser {
             default_cursor,
             placement: crate::app::WindowPlacement::Current,
             locale,
+            modified_binding,
         })
     }
 

@@ -262,6 +262,22 @@ impl WidgetRenderer {
                         _ => {}
                     }
                 }
+                // REQ-560: a `.transformable(...)` marker now drives real paint:
+                // the declared corner/rotate handles become opaque squares at
+                // the measured bounds. The clamped handle state itself is the
+                // pure `TransformHandle` from `dsl_runtime_parity`; unmarked
+                // trees skip this branch entirely.
+                if let Some((spec, _handle)) = crate::dsl_runtime_parity::transformable_marker(
+                    node,
+                    [x, y, bounds.size.width, bounds.size.height],
+                ) {
+                    crate::widgets::inspector_helpers::transform_handle_paint::paint_transform_handles(
+                        scene,
+                        &spec,
+                        [x, y, bounds.size.width, bounds.size.height],
+                        theme.accent,
+                    );
+                }
                 // REQ-440: set only by a card that declared an explicit radius;
                 // carried past the paint block so children can be pushed/popped
                 // around their paint loops.

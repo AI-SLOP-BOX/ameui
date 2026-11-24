@@ -1,0 +1,23 @@
+app UnsavedChangesDemo {
+  window {
+    title: "Ame — unsaved changes"
+    size: 480, 260
+    min_size: 320, 180
+    modified: "dirty"
+  }
+  theme dark;
+  state dirty: Bool = true;
+  action mark_clean {
+    dirty = false;
+  }
+
+  view {
+    Padding(20) {
+      VStack(spacing: 12) {
+        Title("Unsaved-changes title marker")
+        Caption("The native window title gains '*' while `dirty` is true.")
+        Button("Mark clean", action: mark_clean)
+      }
+    }
+  }
+}

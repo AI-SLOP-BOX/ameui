@@ -1,6 +1,16 @@
 use super::*;
 
 impl<A: App> AmeApplication<A> {
+    /// Declared `.focus_scope` boundaries from the last built tree. Empty for
+    /// trees without the marker, so Tab/arrow navigation keeps its old
+    /// behaviour. Kept here so the Tab handler only needs one call site.
+    pub(crate) fn declared_focus_scopes(&self) -> Vec<crate::view::NodePath> {
+        self.last_view_tree
+            .as_ref()
+            .map(|tree| crate::dsl_runtime_parity::focus_scopes(tree))
+            .unwrap_or_default()
+    }
+
     /// REQ-461: registers a focus-scoped two-stroke sequence. `first` and
     /// `second` use the shared shortcut grammar (e.g. `"Cmd+K"`).
     /// Returns an error for an invalid pattern or a duplicate binding; the
@@ -394,7 +404,8 @@ impl<A: App> AmeApplication<A> {
                         "Named(ArrowDown)" => (0, 1),
                         _ => (0, 0),
                     };
-                    let moved = self.widgets.move_focus_direction(dx, dy);
+                    let scopes = self.declared_focus_scopes();
+                    let moved = self.widgets.move_focus_direction_with_scopes(dx, dy, &scopes);
                     let scrolled = !moved
                         && dy != 0
                         && self.widgets.scroll_focused_virtual_neighbor(

@@ -1,0 +1,376 @@
+//! End-to-end coverage for the `amec` subcommands whose real `run()` paths were
+//! not exercised by the existing CLI tests: `svg`, `fmt`, `visual`, `snapshot`
+//! and `new`.
+//!
+//! Every test invokes the compiled binary through `CARGO_BIN_EXE_amec` (the
+//! same pattern as `tests/codegen_cli.rs`) so argument dispatch in `amec.rs`,
+//! file I/O, PNG decoding and exit codes are all covered — not just the pure
+//! helpers those commands call.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use serde_json::Value;
+
+static TEMP_SEQ: AtomicUsize = AtomicUsize::new(0);
+
+/// Unique, self-cleaning temp directory. PID + in-process sequence keeps
+/// parallel tests from stepping on each other even with a shared TMPDIR.
+struct TempDir {
+    path: PathBuf,
+}
+
+impl TempDir {
+    fn new(label: &str) -> Self {
+        let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "amec_e2e_{}_{}_{}",
+            label,
+            std::process::id(),
+            seq
+        ));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("unique temp directory");
+        Self { path }
+    }
+
+    fn join(&self, name: &str) -> PathBuf {
+        self.path.join(name)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+fn amec(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_amec"))
+        .args(args)
+        .output()
+        .expect("amec binary runs")
+}
+
+fn out_text(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn err_text(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+fn path_str(path: &Path) -> &str {
+    path.to_str().expect("temp paths are UTF-8")
+}
+
+fn assert_ok(output: &Output, context: &str) {
+    assert!(
+        output.status.success(),
+        "{context} failed:\nstdout: {}\nstderr: {}",
+        out_text(output),
+        err_text(output)
+    );
+}
+
+fn json_stdout(output: &Output, context: &str) -> Value {
+    serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|error| panic!("{context}: stdout is not JSON ({error}): {}", out_text(output)))
+}
+
+/// Read the count from `<title>amec svg snapshot (N painted nodes)</title>`.
+fn painted_node_count(svg: &str) -> usize {
+    let after = svg
+        .split_once("amec svg snapshot (")
+        .map(|(_, rest)| rest)
+        .expect("svg has a snapshot title");
+    let digits: String = after.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().expect("numeric painted-node count")
+}
+
+#[test]
+fn amec_svg_writes_svg_markup_with_painted_nodes() {
+    let dir = TempDir::new("svg");
+    let destination = dir.join("snapshot.svg");
+    let output = amec(&[
+        "svg",
+        "examples/badge.ame",
+        "--output",
+        path_str(&destination),
+    ]);
+    assert_ok(&output, "amec svg --output");
+
+    let svg = std::fs::read_to_string(&destination).expect("svg file written");
+    assert!(svg.starts_with("<svg "), "svg root missing: {svg}");
+    assert!(svg.contains("xmlns=\"http://www.w3.org/2000/svg\""));
+    assert!(svg.trim_end().ends_with("</svg>"));
+    let count = painted_node_count(&svg);
+    assert!(count > 0, "expected painted nodes in svg: {svg}");
+    let stdout = out_text(&output);
+    assert!(stdout.contains("svg snapshot written"), "{stdout}");
+    assert!(stdout.contains(&format!("({count} nodes)")), "{stdout}");
+}
+
+#[test]
+fn amec_svg_honors_viewport_flags_on_stdout() {
+    let output = amec(&[
+        "svg",
+        "examples/badge.ame",
+        "--width",
+        "640",
+        "--height",
+        "480",
+    ]);
+    assert_ok(&output, "amec svg stdout");
+    let stdout = out_text(&output);
+    assert!(stdout.contains("<svg "), "{stdout}");
+    assert!(stdout.contains("viewBox=\"0 0 640 480\""), "{stdout}");
+    assert!(painted_node_count(&stdout) > 0, "{stdout}");
+}
+
+const UNFORMATTED_AME: &str = "app FmtE2E {\nwindow { title: \"Fmt\" size: 320, 200 }\nview {\nCard {\nText(\"Hello\")\n}\n}\n}\n";
+
+#[test]
+fn amec_fmt_check_accepts_formatted_and_rejects_unformatted() {
+    let dir = TempDir::new("fmt");
+    let formatted = ame_ui::lang::format_source(UNFORMATTED_AME);
+    assert_ne!(formatted, UNFORMATTED_AME, "fixture must need formatting");
+    assert_eq!(
+        ame_ui::lang::format_source(&formatted),
+        formatted,
+        "canonical form is idempotent"
+    );
+
+    let good = dir.join("formatted.ame");
+    std::fs::write(&good, &formatted).expect("formatted fixture written");
+    let accepted = amec(&["fmt", path_str(&good), "--check"]);
+    assert_ok(&accepted, "amec fmt --check on formatted source");
+    assert!(
+        out_text(&accepted).contains("formatted"),
+        "{}",
+        out_text(&accepted)
+    );
+
+    let bad = dir.join("bad.ame");
+    std::fs::write(&bad, UNFORMATTED_AME).expect("unformatted fixture written");
+    let rejected = amec(&["fmt", path_str(&bad), "--check"]);
+    assert!(
+        !rejected.status.success(),
+        "fmt --check must fail on unformatted source"
+    );
+    assert!(
+        err_text(&rejected).contains("needs formatting"),
+        "{}",
+        err_text(&rejected)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&bad).expect("bad fixture still readable"),
+        UNFORMATTED_AME,
+        "--check must not modify the file"
+    );
+}
+
+#[test]
+fn amec_fmt_rewrites_unformatted_source() {
+    let dir = TempDir::new("fmt_write");
+    let file = dir.join("rewrite.ame");
+    std::fs::write(&file, UNFORMATTED_AME).expect("fixture written");
+    let output = amec(&["fmt", path_str(&file)]);
+    assert_ok(&output, "amec fmt");
+    assert_eq!(
+        std::fs::read_to_string(&file).expect("rewritten file"),
+        ame_ui::lang::format_source(UNFORMATTED_AME)
+    );
+}
+
+/// Save a solid-colour 4x4 PNG; `actual` gets one pixel changed by the caller.
+fn write_png(path: &Path, changed_pixel: Option<(u32, u32)>) {
+    let mut image = image::RgbaImage::from_pixel(4, 4, image::Rgba([10, 20, 30, 255]));
+    if let Some((x, y)) = changed_pixel {
+        image.put_pixel(x, y, image::Rgba([210, 20, 30, 255]));
+    }
+    image.save(path).expect("tiny PNG written");
+}
+
+#[test]
+fn amec_visual_accepts_identical_pngs() {
+    let dir = TempDir::new("visual_same");
+    let baseline = dir.join("baseline.png");
+    let actual = dir.join("actual.png");
+    write_png(&baseline, None);
+    write_png(&actual, None);
+
+    let output = amec(&[
+        "visual",
+        path_str(&baseline),
+        path_str(&actual),
+        "--case",
+        "e2e-identical",
+    ]);
+    assert_ok(&output, "amec visual on identical PNGs");
+    let report = json_stdout(&output, "visual report");
+    assert_eq!(report["status"], "PASS");
+    assert_eq!(report["passed"], true);
+    assert_eq!(report["diff"]["changed_pixels"], 0);
+    assert_eq!(report["case"]["name"], "e2e-identical");
+    assert_eq!(report["case"]["size"], serde_json::json!([4, 4]));
+    let digest = report["case"]["digest"]
+        .as_str()
+        .expect("case digest is a string");
+    assert_eq!(digest.len(), 32, "digest: {digest}");
+}
+
+#[test]
+fn amec_visual_fails_on_one_changed_pixel_and_honors_budget() {
+    let dir = TempDir::new("visual_diff");
+    let baseline = dir.join("baseline.png");
+    let actual = dir.join("actual.png");
+    write_png(&baseline, None);
+    write_png(&actual, Some((2, 1)));
+
+    let output = amec(&["visual", path_str(&baseline), path_str(&actual)]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "changed pixel must fail:\n{}",
+        err_text(&output)
+    );
+    let report = json_stdout(&output, "visual report");
+    assert_eq!(report["status"], "FAIL");
+    assert_eq!(report["passed"], false);
+    assert_eq!(report["diff"]["changed_pixels"], 1);
+    assert_eq!(report["diff"]["bbox"], serde_json::json!([2, 1, 1, 1]));
+    assert!(
+        err_text(&output).contains("visual regression"),
+        "{}",
+        err_text(&output)
+    );
+
+    let tolerated = amec(&[
+        "visual",
+        path_str(&baseline),
+        path_str(&actual),
+        "--max-changed-pixels",
+        "1",
+    ]);
+    assert_ok(&tolerated, "amec visual with a changed-pixel budget");
+    let report = json_stdout(&tolerated, "tolerated visual report");
+    assert_eq!(report["status"], "PASS");
+    assert_eq!(report["diff"]["changed_pixels"], 1);
+}
+
+fn scene(width: u64, label: &str) -> Value {
+    serde_json::json!({
+        "theme": "dark",
+        "width": width,
+        "height": 720,
+        "scale": 1.0,
+        "items": [
+            { "id": label, "kind": "text", "rect": [8, 12, 200, 24], "color": 4278190080u64 }
+        ]
+    })
+}
+
+#[test]
+fn amec_snapshot_emits_digest_from_scene_json() {
+    let dir = TempDir::new("snapshot");
+    let scene_path = dir.join("scene.json");
+    std::fs::write(&scene_path, scene(1280, "title").to_string()).expect("scene written");
+
+    let output = amec(&["snapshot", "--scene", path_str(&scene_path)]);
+    assert_ok(&output, "amec snapshot --scene");
+    let report = json_stdout(&output, "snapshot report");
+    let digest = report["capture_digest"]
+        .as_str()
+        .expect("capture_digest is a string");
+    assert_eq!(digest.len(), 32, "digest: {digest}");
+    assert!(
+        digest.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        "digest must be hex: {digest}"
+    );
+    assert_eq!(report["status"], "PASS");
+    assert_eq!(report["passed"], true);
+    assert_eq!(report["scene_params"]["items"][0]["id"], "title");
+}
+
+#[test]
+fn amec_snapshot_fails_when_baseline_digest_differs() {
+    let dir = TempDir::new("snapshot_diff");
+    let scene_path = dir.join("scene.json");
+    let baseline_path = dir.join("baseline.json");
+    std::fs::write(&scene_path, scene(1280, "title").to_string()).expect("scene written");
+    std::fs::write(&baseline_path, scene(640, "title").to_string()).expect("baseline written");
+
+    let output = amec(&[
+        "snapshot",
+        "--scene",
+        path_str(&scene_path),
+        "--baseline",
+        path_str(&baseline_path),
+    ]);
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "digest change must fail:\n{}",
+        err_text(&output)
+    );
+    let report = json_stdout(&output, "snapshot diff report");
+    assert_eq!(report["status"], "FAIL");
+    assert_eq!(report["passed"], false);
+    assert_eq!(report["snapshots_match"], false);
+    assert_eq!(report["diff"]["equal"], false);
+    assert!(
+        err_text(&output).contains("snapshot check"),
+        "{}",
+        err_text(&output)
+    );
+}
+
+#[test]
+fn amec_new_android_scaffolds_expected_files() {
+    let dir = TempDir::new("new");
+    let project = dir.join("E2EDemo");
+    // `new` takes the project name first; the destination goes in --output.
+    let output = amec(&[
+        "new",
+        "E2EDemo",
+        "--android",
+        "--output",
+        path_str(&project),
+    ]);
+    assert_ok(&output, "amec new --android");
+    assert!(
+        out_text(&output).contains("Created Android project"),
+        "{}",
+        out_text(&output)
+    );
+
+    for relative in [
+        "ame.toml",
+        "README.md",
+        "settings.gradle.kts",
+        "build.gradle.kts",
+        "gradle.properties",
+        "gradle/wrapper/gradle-wrapper.properties",
+        "gradle/wrapper/gradle-wrapper.jar",
+        "gradle/wrapper/gradle-wrapper.jar.sha256",
+        "gradlew",
+        "gradlew.bat",
+        "app/build.gradle.kts",
+        "app/src/main/AndroidManifest.xml",
+        "rust/Cargo.toml",
+        "rust/src/lib.rs",
+        "rust/src/main.ame",
+    ] {
+        let file = project.join(relative);
+        assert!(file.is_file(), "missing generated file: {}", file.display());
+    }
+
+    let manifest =
+        std::fs::read_to_string(project.join("app/src/main/AndroidManifest.xml")).expect("manifest");
+    assert!(manifest.contains("android:value=\"ame_e2edemo\""), "{manifest}");
+    assert!(manifest.contains("android:label=\"E2EDemo\""), "{manifest}");
+    let cargo = std::fs::read_to_string(project.join("rust/Cargo.toml")).expect("rust manifest");
+    assert!(cargo.contains("name = \"ame_e2edemo\""), "{cargo}");
+}

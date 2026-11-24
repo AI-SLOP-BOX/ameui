@@ -22,16 +22,30 @@ impl WidgetRenderer {
 
     /// Focus-order indices visible under `scope`: every target whose identity
     /// starts with the scope's segments. Falls back to the unfiltered ring
-    /// when no modal is open.
+    /// when no modal is open. The prefix test is the pinned pure
+    /// `dsl_runtime_parity::scope_contains` helper, shared with declared
+    /// `.focus_scope` boundaries.
     pub(crate) fn focus_trap_indices(&self, scope: Option<&crate::view::NodePath>) -> Vec<usize> {
-        self.focus_order
+        let paths: Vec<crate::view::NodePath> = self
+            .focus_order
             .iter()
-            .enumerate()
-            .filter(|(_, target)| {
-                scope.is_none_or(|s| target.identity.segments.starts_with(&s.segments))
-            })
-            .map(|(index, _)| index)
-            .collect()
+            .map(|target| target.identity.clone())
+            .collect();
+        crate::dsl_runtime_parity::filter_focus_indices(&paths, scope)
+    }
+
+    /// Effective trap for keyboard navigation. An enclosing declared
+    /// `.focus_scope` wins when focus is already inside it; otherwise the
+    /// modal trap (if any) applies. Empty `scopes` preserves the old behaviour
+    /// exactly for trees without the marker.
+    pub(crate) fn focus_scope_for_navigation(
+        &self,
+        scopes: &[crate::view::NodePath],
+    ) -> Option<crate::view::NodePath> {
+        let declared = self
+            .focused_identity_path()
+            .and_then(|id| crate::dsl_runtime_parity::innermost_scope(id, scopes));
+        declared.cloned().or_else(|| self.focus_trap_scope())
     }
 
     /// Focus the first editable text field in the current tree, if any.
@@ -260,13 +274,25 @@ impl WidgetRenderer {
 
     /// Moves focus through the visible buttons and text fields in tree order.
     pub fn move_focus(&mut self, reverse: bool) -> bool {
+        self.move_focus_with_scopes(reverse, &[])
+    }
+
+    /// Tab navigation with declared `.focus_scope` boundaries. Once focus is
+    /// inside a scope, the cycle wraps inside that scope's descendants only.
+    pub fn move_focus_with_scopes(
+        &mut self,
+        reverse: bool,
+        scopes: &[crate::view::NodePath],
+    ) -> bool {
         // REQ-396: when a modal is open, cycle only within it. A modal with
         // no focusable children keeps focus where it is.
-        let scope = self.focus_trap_scope();
+        let scope = self.focus_scope_for_navigation(scopes);
         let order = self.focus_trap_indices(scope.as_ref());
         if order.is_empty() {
             return scope.is_some();
         }
+        // Keep the original ring lookup set (pagination was intentionally not
+        // part of it) so trees without the marker navigate exactly as before.
         let current = self
             .focused_text_field
             .as_ref()
@@ -280,13 +306,8 @@ impl WidgetRenderer {
                 .iter()
                 .position(|item| &self.focus_order[*item].identity == identity)
         });
-        let next_order_index = match (index, reverse) {
-            (Some(0), true) => order.len() - 1,
-            (Some(index), true) => index - 1,
-            (Some(index), false) => (index + 1) % order.len(),
-            (None, true) => order.len() - 1,
-            (None, false) => 0,
-        };
+        let next_order_index = crate::dsl_runtime_parity::cycle_focus_index(index, order.len(), reverse)
+            .expect("non-empty focus ring");
         let target = self.focus_order[order[next_order_index]].clone();
         self.focused_text_field = target.is_text_field.then(|| target.identity.clone());
         self.focused_button = (!target.is_text_field
@@ -377,6 +398,17 @@ impl WidgetRenderer {
 
     /// Moves focus spatially; virtualized Table cells participate as individual targets.
     pub fn move_focus_direction(&mut self, dx: i32, dy: i32) -> bool {
+        self.move_focus_direction_with_scopes(dx, dy, &[])
+    }
+
+    /// Arrow navigation honouring declared `.focus_scope` boundaries, with the
+    /// same spatial ranking as the unscoped path.
+    pub fn move_focus_direction_with_scopes(
+        &mut self,
+        dx: i32,
+        dy: i32,
+        scopes: &[crate::view::NodePath],
+    ) -> bool {
         let current = self
             .focused_text_field
             .as_ref()
@@ -394,13 +426,13 @@ impl WidgetRenderer {
         };
         let origin = (x + width * 0.5, y + height * 0.5);
         let mut best: Option<(f32, FocusTarget)> = None;
-        let scope = self.focus_trap_scope();
+        let scope = self.focus_scope_for_navigation(scopes);
         for target in &self.focus_order {
             if target.identity == current {
                 continue;
             }
             if let Some(scope) = scope.as_ref()
-                && !target.identity.segments.starts_with(&scope.segments)
+                && !crate::dsl_runtime_parity::scope_contains(&target.identity, scope)
             {
                 continue;
             }
@@ -618,5 +650,71 @@ impl WidgetRenderer {
         self.selection_anchors
             .entry(group.clone())
             .or_insert_with(|| key.clone());
+    }
+}
+
+#[cfg(test)]
+mod focus_scope_tests {
+    use super::*;
+
+    fn path(slots: &[u32]) -> crate::view::NodePath {
+        use crate::view::NodePathSegment;
+        crate::view::NodePath {
+            segments: slots.iter().copied().map(NodePathSegment::Slot).collect(),
+        }
+    }
+
+    fn renderer_with_focus_ring() -> WidgetRenderer {
+        let mut renderer = WidgetRenderer::new();
+        for slots in [&[0][..], &[1, 0][..], &[1, 1][..], &[2][..]] {
+            let identity = path(slots);
+            renderer.focus_order.push(FocusTarget {
+                id: crate::view::ViewId(slots.last().copied().unwrap_or(0) as u64),
+                identity,
+                is_text_field: false,
+                is_slider: false,
+                is_timeline: false,
+                is_split_pane: false,
+                is_drag_source: false,
+                is_pagination: false,
+            });
+        }
+        renderer.focused_button = Some(path(&[1, 0]));
+        renderer
+    }
+
+    #[test]
+    fn declared_scope_wraps_tab_inside_its_descendants() {
+        let mut renderer = renderer_with_focus_ring();
+        let scopes = vec![path(&[1])];
+        assert_eq!(renderer.focus_scope_for_navigation(&scopes), Some(path(&[1])));
+        assert!(renderer.move_focus_with_scopes(false, &scopes));
+        assert_eq!(renderer.focused_button, Some(path(&[1, 1])));
+        assert!(renderer.move_focus_with_scopes(false, &scopes));
+        assert_eq!(renderer.focused_button, Some(path(&[1, 0])));
+        assert!(renderer.move_focus_with_scopes(true, &scopes));
+        assert_eq!(renderer.focused_button, Some(path(&[1, 1])));
+    }
+
+    #[test]
+    fn no_marker_keeps_the_original_global_ring() {
+        let mut renderer = renderer_with_focus_ring();
+        assert_eq!(renderer.focus_scope_for_navigation(&[]), None);
+        assert!(renderer.move_focus_with_scopes(false, &[]));
+        assert_eq!(renderer.focused_button, Some(path(&[1, 1])));
+        assert!(renderer.move_focus_with_scopes(false, &[]));
+        assert_eq!(renderer.focused_button, Some(path(&[2])));
+    }
+
+    #[test]
+    fn scope_resolution_prefers_the_innermost_marker() {
+        let mut renderer = renderer_with_focus_ring();
+        let scopes = vec![path(&[1]), path(&[1, 0])];
+        assert_eq!(
+            renderer.focus_scope_for_navigation(&scopes),
+            Some(path(&[1, 0]))
+        );
+        renderer.focused_button = Some(path(&[3]));
+        assert_eq!(renderer.focus_scope_for_navigation(&scopes), None);
     }
 }

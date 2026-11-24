@@ -169,6 +169,10 @@ pub struct WindowConfig {
     /// `None` (the default) leaves locale negotiation opt-in and changes nothing
     /// for existing apps.
     pub locale: Option<String>,
+    /// Name of a boolean binding whose true value marks the window as having
+    /// unsaved changes. `AmeRuntime::window_modified()` reports it so the native
+    /// title gains a trailing `*`. `None` (default) keeps all apps unchanged.
+    pub modified_binding: Option<String>,
 }
 
 impl WindowConfig {
@@ -180,6 +184,13 @@ impl WindowConfig {
     /// promise that a catalog exists. `WindowConfig::default()` has no locale.
     pub fn locale(mut self, preference: impl Into<String>) -> Self {
         self.locale = Some(preference.into());
+        self
+    }
+
+    /// Declare the boolean binding that marks the window as modified.
+    /// `AmeRuntime::window_modified()` reads it so the native title shows `*`.
+    pub fn modified_binding(mut self, name: impl Into<String>) -> Self {
+        self.modified_binding = Some(name.into());
         self
     }
 }
@@ -395,6 +406,7 @@ impl Default for WindowConfig {
             default_cursor: None,
             placement: WindowPlacement::Current,
             locale: None,
+            modified_binding: None,
         }
     }
 }

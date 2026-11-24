@@ -13,6 +13,13 @@ impl crate::app::App for AmeRuntime {
         Some(self.window.title.clone())
     }
 
+    fn window_modified(&self) -> bool {
+        let Some(name) = self.window.modified_binding.as_deref() else {
+            return false;
+        };
+        matches!(self.state(name), Some(crate::lang::Value::Bool(true)))
+    }
+
     fn asset_store(&self) -> crate::asset::AssetStore {
         self.assets.clone()
     }

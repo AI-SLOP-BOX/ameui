@@ -8,10 +8,12 @@
 //! Scene, input and a11y ownership are folded into one [`HeroOwner`], so there
 //! are never two owners (or zero) once a flight settles.
 //!
-//! `std`-only: no clock, view tree, renderer, DOM or OS access. Hosts feed
-//! measured [`HeroSnapshot`]s in and read [`HeroFrame`]s out. The `.ame`
-//! `shared_element(...)` marker lowers transparently today; wiring the flight
-//! layer to paint / hit-test / a11y is pending.
+//! `std`-only: no clock, renderer, DOM or OS access. Hosts feed measured
+//! [`HeroSnapshot`]s in and read [`HeroFrame`]s out. `.ame`
+//! `shared_element(...)` now lowers to a reserved cursor marker carrying the
+//! stable id; [`hero_scene_from_tree`] registers those markers into this pure
+//! model. The remaining host hook is a draw pass (one line, see
+//! [`paint_flight_frames`]).
 //!
 //! Pins: `progress = 0/1` is exactly source/destination; interior frames are the
 //! smoothstep lerp of rect, radius and colour; while flying the frame is on
@@ -494,6 +496,134 @@ impl HeroFlight {
             self.settle();
         }
         self.frame()
+    }
+}
+
+// ---------------------------------------------------------------------------
+// `.ame` bridge: marker -> pure scene -> matched flights -> paint frames
+// ---------------------------------------------------------------------------
+
+/// Register every `.shared_element("key")` marker of a built tree into a hero
+/// scene. The host supplies measured snapshots (rect/radius/colour/clip/z) via
+/// `measure`; the stable id comes from the marker's accessibility name. A
+/// duplicate key inside one tree displaces the earlier snapshot, which is the
+/// existing conflict rule of [`HeroScene::insert`].
+pub fn hero_scene_from_tree<F>(tree: &crate::view::ViewTree, mut measure: F) -> HeroScene
+where
+    F: FnMut(&crate::view::ViewNode, &str) -> Option<HeroSnapshot>,
+{
+    let mut scene = HeroScene::new();
+    for binding in crate::dsl_runtime_parity::shared_element_bindings(tree) {
+        let Some(node) = tree.node(binding.id) else {
+            continue;
+        };
+        if let Some(snapshot) = measure(node, &binding.key) {
+            scene.insert(HeroId::new(binding.key), snapshot);
+        }
+    }
+    scene
+}
+
+/// Match two built trees by their shared-element ids. `is_destination` lets a
+/// single host measurer tag endpoint ownership without duplicating logic.
+pub fn hero_matches_between_trees<F>(
+    source: &crate::view::ViewTree,
+    destination: &crate::view::ViewTree,
+    mut measure: F,
+) -> HeroMatches
+where
+    F: FnMut(&crate::view::ViewNode, &str, bool) -> Option<HeroSnapshot>,
+{
+    let src = hero_scene_from_tree(source, |node, key| measure(node, key, false));
+    let dst = hero_scene_from_tree(destination, |node, key| measure(node, key, true));
+    match_heroes(&src, &dst)
+}
+
+/// Start one flight per matched pair. Unmatched ids stay in place (they are
+/// still reported in [`HeroMatches`] for hosts that need a one-sided fade).
+pub fn hero_flights(matches: HeroMatches, duration_ms: u64) -> Vec<HeroFlight> {
+    matches
+        .paired
+        .into_iter()
+        .filter_map(|(id, source, destination)| {
+            HeroFlight::begin(id, source, destination, duration_ms).ok()
+        })
+        .collect()
+}
+
+/// Frames for all flights, in matched order. Pure: no clock is consulted.
+pub fn hero_frames(flights: &[HeroFlight]) -> Vec<HeroFrame> {
+    flights.iter().map(HeroFlight::frame).collect()
+}
+
+/// Public one-line bridge for the host's flight-layer draw pass:
+/// `ame_ui::hero_transition::paint_flight_frames(&mut scene, &frames);`
+/// The frames come from [`hero_frames`] after `HeroFlight::update(dt_ms)`.
+pub fn paint_flight_frames(scene: &mut vello::Scene, frames: &[HeroFrame]) {
+    crate::widgets::inspector_helpers::hero_flight::paint_hero_frames(scene, frames);
+}
+
+#[cfg(test)]
+mod bridge_tests {
+    use super::*;
+
+    fn tree_with_shared(key: &str) -> crate::view::ViewTree {
+        let source = format!(
+            r#"
+app HeroBridge {{
+  window {{ title: "hero" size: 400, 300 min_size: 240, 160 }}
+  view {{
+    Card {{ Text("hero") }}.shared_element("{key}")
+  }}
+}}
+"#
+        );
+        let runtime = crate::lang::compile("hero_bridge.ame", &source).expect("compiles");
+        runtime.view_tree().expect("lowers")
+    }
+
+    #[test]
+    fn marker_key_becomes_a_pinnable_hero_match_and_flight() {
+        let source = tree_with_shared("hero_a");
+        let destination = tree_with_shared("hero_a");
+        let matches = hero_matches_between_trees(&source, &destination, |_, key, is_destination| {
+            let rect = HeroRect::new(0.0, 0.0, 50.0, 50.0);
+            let snapshot = if is_destination {
+                HeroSnapshot::destination(
+                    HeroRect::new(100.0, 100.0, 80.0, 80.0),
+                    4.0,
+                    HeroColor::WHITE,
+                    HeroLayer::Scene(2),
+                    1,
+                )
+            } else {
+                HeroSnapshot::source(
+                    rect,
+                    4.0,
+                    HeroColor::WHITE,
+                    HeroLayer::Scene(1),
+                    0,
+                )
+            };
+            assert_eq!(key, "hero_a");
+            Some(snapshot)
+        });
+        assert_eq!(matches.paired.len(), 1);
+        assert!(matches.source_only.is_empty() && matches.destination_only.is_empty());
+        let flights = hero_flights(matches, 100);
+        assert_eq!(flights.len(), 1);
+        let frames = hero_frames(&flights);
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0].clip, HeroLayer::Flight);
+        assert_eq!(frames[0].owner, HeroOwner::Flight);
+        assert_eq!(frames[0].rect, HeroRect::new(0.0, 0.0, 50.0, 50.0));
+    }
+
+    #[test]
+    fn missing_measurements_leave_an_empty_scene() {
+        let tree = tree_with_shared("hero_b");
+        let scene = hero_scene_from_tree(&tree, |_, _| None);
+        assert!(match_heroes(&scene, &HeroScene::new()).paired.is_empty());
     }
 }
 
