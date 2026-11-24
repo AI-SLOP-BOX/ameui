@@ -193,6 +193,7 @@ impl<A: App> AmeApplication<A> {
             ime_composing: false,
             modifiers: KeyModifiers::default(),
             key_sequences: crate::key_sequence::KeySequenceMatcher::default(),
+            shortcut_sequences: crate::shortcut_sequence::SequenceMatcher::new(),
             selecting_text: false,
             text_drag_origin: None,
             block_text_selection: false,

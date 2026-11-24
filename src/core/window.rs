@@ -201,6 +201,7 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) modifiers: KeyModifiers,
     /// REQ-461: per-window state for two-stroke, scope-filtered key sequences.
     pub(crate) key_sequences: crate::key_sequence::KeySequenceMatcher<String>,
+    pub(crate) shortcut_sequences: crate::shortcut_sequence::SequenceMatcher<crate::event::Shortcut, String>, // REQ-461: scope-free sibling fed by the same live key stream
     pub(crate) selecting_text: bool,
     pub(crate) text_drag_origin: Option<(f64, f64)>,
     pub(crate) block_text_selection: bool,

@@ -218,8 +218,11 @@ impl WidgetRenderer {
             let point = bounds.paint_transform.inverse() * vello::kurbo::Point::new(x, 0.0);
             (point.x, point.y)
         };
-        let usable_width = (bounds.width - 16.0).max(1.0);
-        let fraction = ((local_x as f32 - bounds.x - 8.0) / usable_width).clamp(0.0, 1.0);
+        // REQ-435: progress comes from gesture_scrub's 1:1 distance map rather
+        // than a local ad-hoc fraction. `begin_slider_drag` anchored the scrub
+        // at the track's left edge, so this is the pointer's absolute offset.
+        let position = local_x - f64::from(bounds.x) - 8.0;
+        let fraction = self.slider_scrub.update(position, 0.0) as f32;
         let target = bounds.min + (bounds.max - bounds.min) * fraction;
         // REQ-400: Shift scales pointer scrub sensitivity to 0.1x, moving
         // one tenth of the way from the current value toward the target.
@@ -273,8 +276,17 @@ impl WidgetRenderer {
             &identity,
         )?;
         let bounds = self.slider_bounds.get(index)?;
+        // REQ-435: the release policy is shared with gesture_scrub. Sliders use
+        // a 0.0 commit threshold, so every valid drag decides Commit — the same
+        // unconditional commit the slider had before this wiring.
+        let velocity = self.slider_scrub.velocity();
+        let config = self.slider_scrub.config();
+        let outcome = self.slider_scrub.release();
+        let decision = crate::gesture_scrub::decide(outcome.progress, velocity, config);
         // REQ-462: commit all the samples above as a single undo step.
-        if let Some(session) = self.slider_undo.get_mut(&bounds.id.0) {
+        if decision.commits()
+            && let Some(session) = self.slider_undo.get_mut(&bounds.id.0)
+        {
             session.end();
         }
         Some((bounds.id, bounds.value))

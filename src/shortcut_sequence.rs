@@ -20,10 +20,19 @@
 //! rule wins when several could match. The pending state is a single value, not
 //! a set, so there is no hash-order dependence anywhere in the matcher.
 //!
-//! This is the pure matcher slice only. Key-dispatch / `event_dispatch` wiring
-//! and focus-scope gating are pending, so nothing feeds this matcher from real
-//! input yet — only the tests below do.
-#![allow(dead_code)] // key-dispatch wiring pending; tests consume this today
+//! The matcher is fed from the live key path in `core/window/event_keys.rs`:
+//! `AmeApplication::feed_key_sequences` routes every fresh, non-IME key press
+//! to both this matcher and the scope-aware `key_sequence` sibling. A completed
+//! chord is emitted as a reserved-target `ActionInvoked` event, distinguished
+//! by [`SHORTCUT_SEQUENCE_TARGET`]. Bindings are installed with
+//! `AmeApplication::register_shortcut_sequence`.
+#![allow(dead_code)] // some introspection helpers are host-facing API only
+
+/// Reserved `ActionInvoked` target for two-stroke shortcut-sequence actions.
+///
+/// Distinct from `key_sequence::KEY_SEQUENCE_TARGET` so hosts can tell the two
+/// matchers' actions apart while both share the same live key stream.
+pub(crate) const SHORTCUT_SEQUENCE_TARGET: u64 = u64::MAX - 14;
 
 /// One registered two-stroke sequence.
 #[derive(Debug, Clone, PartialEq)]
@@ -74,6 +83,16 @@ impl<S, A> SequenceMatcher<S, A> {
     /// a sequence times out or focus is lost; the matcher itself owns no timer.
     pub(crate) fn reset(&mut self) {
         self.pending = None;
+    }
+
+    /// True when `stroke` is the first half of at least one registered
+    /// sequence. The dispatcher uses this to consume the stroke so it is not
+    /// also handled as a plain single-stroke shortcut.
+    pub(crate) fn begins_sequence(&self, stroke: &S) -> bool
+    where
+        S: PartialEq,
+    {
+        self.rules.iter().any(|r| r.first == *stroke)
     }
 }
 
@@ -237,5 +256,18 @@ mod tests {
         assert_eq!(m.pending(), None);
         assert_eq!(m.feed(cmd_k()), None);
         assert_eq!(m.feed(cmd_s()), Some("save"));
+    }
+
+    /// PIN (REQ-461 / wiring): the dispatcher's `begins_sequence` probe sees
+    /// only registered first strokes, so an unrelated single-stroke chord can
+    /// fall through to the normal shortcut handler.
+    #[test]
+    fn begins_sequence_reflects_registered_first_strokes() {
+        let mut m = SequenceMatcher::new();
+        assert!(!m.begins_sequence(&cmd_k()));
+        assert!(m.register(cmd_k(), cmd_s(), "save"));
+        assert!(m.begins_sequence(&cmd_k()));
+        assert!(!m.begins_sequence(&cmd_s()), "second stroke is not a prefix");
+        assert!(!m.begins_sequence(&sc("Cmd+Q")));
     }
 }

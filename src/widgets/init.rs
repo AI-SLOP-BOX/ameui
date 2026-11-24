@@ -199,6 +199,7 @@ impl Default for WidgetRenderer {
             focused_pagination: None,
             type_ahead: crate::type_ahead::TypeAhead::new(),
             active_slider: None,
+            slider_scrub: crate::gesture_scrub::ScrubState::with_defaults(),
             slider_drag_origin: None,
             slider_undo: HashMap::new(),
             active_color_picker: None,

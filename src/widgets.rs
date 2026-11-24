@@ -575,6 +575,7 @@ pub struct WidgetRenderer {
     /// REQ-526 prefix buffer for type-ahead selection in the focused group.
     type_ahead: crate::type_ahead::TypeAhead,
     active_slider: Option<crate::view::NodePath>,
+    slider_scrub: crate::gesture_scrub::ScrubState, // REQ-435: 1:1 pointer->progress for slider drags
     slider_drag_origin: Option<(crate::view::NodePath, f32)>,
     /// REQ-462: per-control undo sessions; a drag's samples commit one step.
     slider_undo: HashMap<u64, crate::undo_coalesce::DragUndoSession<f32>>,

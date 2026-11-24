@@ -65,6 +65,76 @@ impl<A: App> AmeApplication<A> {
         begins
     }
 
+    /// REQ-461: registers a scope-free two-stroke shortcut sequence. Both
+    /// strokes use the shared shortcut grammar (e.g. `"Ctrl+K"`), and the
+    /// first registration of a `(first, second)` pair owns its action.
+    #[allow(dead_code)] // host registration API; no default binding yet
+    pub(crate) fn register_shortcut_sequence(
+        &mut self,
+        first: &str,
+        second: &str,
+        action_id: &str,
+    ) -> Result<(), String> {
+        let first = crate::event::Shortcut::parse(first)?;
+        let second = crate::event::Shortcut::parse(second)?;
+        let duplicate = format!("duplicate shortcut sequence {first:?} -> {second:?}");
+        if !self
+            .shortcut_sequences
+            .register(first, second, action_id.to_owned())
+        {
+            return Err(duplicate);
+        }
+        Ok(())
+    }
+
+    /// Feeds one fresh, non-IME key press to the scope-free two-stroke matcher.
+    ///
+    /// Mirrors [`Self::feed_key_sequence`] but uses
+    /// [`crate::shortcut_sequence::SequenceMatcher`]. On completion the action
+    /// is delivered as a reserved-target `ActionInvoked` event tagged with
+    /// [`crate::shortcut_sequence::SHORTCUT_SEQUENCE_TARGET`], so hosts can tell
+    /// it apart from a `key_sequence` action. Returns `true` when the stroke was
+    /// consumed (as a first stroke or a completion).
+    pub(crate) fn feed_shortcut_sequence(&mut self, key: &str, modifiers: KeyModifiers) -> bool {
+        let stroke = crate::key_sequence::stroke(key, modifiers);
+        let begins = self.shortcut_sequences.begins_sequence(&stroke);
+        if let Some(action) = self.shortcut_sequences.feed(stroke) {
+            self.app.on_event(&AmeEvent::ActionInvoked {
+                target: crate::view::ViewId(
+                    crate::shortcut_sequence::SHORTCUT_SEQUENCE_TARGET,
+                ),
+                action_id: action,
+                value: None,
+            });
+            return true;
+        }
+        begins
+    }
+
+    /// Single entry point used by the live dispatcher for fresh key presses.
+    ///
+    /// Both two-stroke matchers observe the same stroke stream: they are
+    /// independent, so a chord registered in one never masks the other. A
+    /// `true` result means a matcher consumed the stroke and the dispatcher
+    /// must not also treat it as a single-stroke shortcut.
+    pub(crate) fn feed_key_sequences(&mut self, event: &AmeEvent) -> bool {
+        let AmeEvent::Key {
+            key,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        } = event
+        else {
+            return false;
+        };
+        if self.ime_composing {
+            return false;
+        }
+        let sequence_consumed = self.feed_key_sequence(key, *modifiers);
+        let shortcut_consumed = self.feed_shortcut_sequence(key, *modifiers);
+        sequence_consumed || shortcut_consumed
+    }
+
     pub(crate) fn dispatch_ame_event_keys(
         &mut self,
         _event_loop: &ActiveEventLoop,
@@ -416,6 +486,7 @@ impl<A: App> AmeApplication<A> {
                 // REQ-461: losing window focus invalidates any half-entered
                 // two-stroke sequence, just like a timeout or scope change.
                 self.key_sequences.reset();
+                self.shortcut_sequences.reset();
                 self.handle_focus_lost();
             }
             AmeEvent::Focused(true) => {
@@ -583,3 +654,7 @@ mod tests {
         assert!(app.app.actions.is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "event_keys_shortcut_tests.rs"]
+mod shortcut_tests;

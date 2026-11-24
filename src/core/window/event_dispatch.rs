@@ -76,7 +76,7 @@ impl<A: App> AmeApplication<A> {
             modifiers,
         } = event
             && !self.ime_composing
-            && (self.feed_key_sequence(key, *modifiers)
+            && (self.feed_key_sequences(event)
                 || (!self.widgets.focused_text_editable() && self.app.on_shortcut(key, *modifiers)))
         {
             if key == "Named(Space)" {

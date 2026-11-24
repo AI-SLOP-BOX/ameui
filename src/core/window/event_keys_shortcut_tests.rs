@@ -1,0 +1,180 @@
+//! REQ-461 / wiring tests: real `AmeEvent::Key` values travelling through the
+//! live dispatcher entry point (`AmeApplication::feed_key_sequences`) into the
+//! `shortcut_sequence` two-stroke matcher.
+
+use super::*;
+use crate::key_sequence::{KEY_SEQUENCE_TARGET, SequenceScope};
+
+struct ShortcutSeqApp {
+    actions: Vec<String>,
+    #[allow(dead_code)] // counts events that are not our reserved sequence actions
+    other_events: usize,
+}
+
+impl App for ShortcutSeqApp {
+    fn on_event(&mut self, event: &AmeEvent) {
+        if let AmeEvent::ActionInvoked {
+            target, action_id, ..
+        } = event
+            && target.0 == crate::shortcut_sequence::SHORTCUT_SEQUENCE_TARGET
+        {
+            self.actions.push(action_id.clone());
+        } else {
+            self.other_events += 1;
+        }
+    }
+}
+
+fn shortcut_seq_app() -> AmeApplication<ShortcutSeqApp> {
+    let state_context = StateContext::default();
+    let mut app = AmeApplication::new(
+        ShortcutSeqApp {
+            actions: Vec::new(),
+            other_events: 0,
+        },
+        state_context.clone(),
+        state_context.view_state_store(),
+    );
+    app.register_shortcut_sequence("Ctrl+K", "Ctrl+C", "ame.shortcut.copy")
+        .expect("registration succeeds");
+    app
+}
+
+fn ctrl_modifiers() -> KeyModifiers {
+    KeyModifiers {
+        control: true,
+        ..KeyModifiers::default()
+    }
+}
+
+fn key_press(key: &str, modifiers: KeyModifiers) -> AmeEvent {
+    AmeEvent::Key {
+        key: key.to_owned(),
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
+}
+
+/// PIN (REQ-461 / wiring): real key events for `Ctrl+K`, `Ctrl+C` travel
+/// through the dispatcher's `feed_key_sequences` entry point and emit the
+/// bound action only once both strokes have arrived.
+#[test]
+fn real_key_events_dispatch_shortcut_sequence_action() {
+    let mut app = shortcut_seq_app();
+
+    assert!(
+        app.feed_key_sequences(&key_press("k", ctrl_modifiers())),
+        "first stroke consumed by the matcher"
+    );
+    assert!(app.app.actions.is_empty(), "first stroke alone fires nothing");
+
+    assert!(
+        app.feed_key_sequences(&key_press("c", ctrl_modifiers())),
+        "second stroke consumed"
+    );
+    assert_eq!(app.app.actions, ["ame.shortcut.copy"]);
+
+    assert!(
+        !app.feed_key_sequences(&key_press("c", ctrl_modifiers())),
+        "matcher is idle after firing"
+    );
+    assert_eq!(app.app.actions.len(), 1);
+}
+
+/// PIN (REQ-461 / wiring): a stroke that begins no registered sequence is
+/// not consumed, so the dispatcher can still deliver it as a normal
+/// single-stroke shortcut.
+#[test]
+fn real_key_events_leave_unrelated_single_stroke_unconsumed() {
+    let mut app = shortcut_seq_app();
+    assert!(!app.feed_key_sequences(&key_press("q", ctrl_modifiers())));
+    assert!(app.app.actions.is_empty());
+}
+
+/// PIN (REQ-461 / wiring): both two-stroke matchers see the same live key
+/// stream. Registering the same chord in each dispatches both actions.
+#[test]
+fn both_sequence_matchers_share_the_live_key_stream() {
+    struct BothSeqApp {
+        key_sequence: Vec<String>,
+        shortcut_sequence: Vec<String>,
+    }
+
+    impl App for BothSeqApp {
+        fn on_event(&mut self, event: &AmeEvent) {
+            if let AmeEvent::ActionInvoked {
+                target, action_id, ..
+            } = event
+            {
+                if target.0 == KEY_SEQUENCE_TARGET {
+                    self.key_sequence.push(action_id.clone());
+                } else if target.0 == crate::shortcut_sequence::SHORTCUT_SEQUENCE_TARGET {
+                    self.shortcut_sequence.push(action_id.clone());
+                }
+            }
+        }
+    }
+
+    let state_context = StateContext::default();
+    let mut app = AmeApplication::new(
+        BothSeqApp {
+            key_sequence: Vec::new(),
+            shortcut_sequence: Vec::new(),
+        },
+        state_context.clone(),
+        state_context.view_state_store(),
+    );
+    app.register_key_sequence(
+        "Ctrl+K",
+        "Ctrl+C",
+        SequenceScope::Global,
+        "ame.key.copy",
+    )
+    .expect("key sequence registers");
+    app.register_shortcut_sequence("Ctrl+K", "Ctrl+C", "ame.shortcut.copy")
+        .expect("shortcut sequence registers");
+
+    app.feed_key_sequences(&key_press("k", ctrl_modifiers()));
+    app.feed_key_sequences(&key_press("c", ctrl_modifiers()));
+
+    assert_eq!(app.app.key_sequence, ["ame.key.copy"]);
+    assert_eq!(app.app.shortcut_sequence, ["ame.shortcut.copy"]);
+}
+
+/// PIN (REQ-461 / wiring): releases and auto-repeat presses never reach
+/// either matcher, so a held key cannot fire a chord by itself.
+#[test]
+fn key_release_and_repeat_do_not_reach_matchers() {
+    let mut app = shortcut_seq_app();
+
+    let release = AmeEvent::Key {
+        key: "k".to_owned(),
+        pressed: false,
+        repeat: false,
+        modifiers: ctrl_modifiers(),
+    };
+    let repeat = AmeEvent::Key {
+        key: "k".to_owned(),
+        pressed: true,
+        repeat: true,
+        modifiers: ctrl_modifiers(),
+    };
+    assert!(!app.feed_key_sequences(&release));
+    assert!(!app.feed_key_sequences(&repeat));
+
+    assert!(app.feed_key_sequences(&key_press("k", ctrl_modifiers())));
+    assert!(app.app.actions.is_empty());
+}
+
+/// PIN (REQ-461 / wiring): a wrong second stroke delivered as a real key
+/// event cancels the pending chord before the correct stroke arrives.
+#[test]
+fn real_key_events_wrong_second_stroke_cancels_shortcut_sequence() {
+    let mut app = shortcut_seq_app();
+
+    assert!(app.feed_key_sequences(&key_press("k", ctrl_modifiers())));
+    assert!(!app.feed_key_sequences(&key_press("q", ctrl_modifiers())));
+    assert!(!app.feed_key_sequences(&key_press("c", ctrl_modifiers())));
+    assert!(app.app.actions.is_empty());
+}
