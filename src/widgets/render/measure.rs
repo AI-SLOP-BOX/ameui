@@ -287,6 +287,14 @@ impl WidgetRenderer {
             TextWeight::Semibold => 600.0,
             TextWeight::Bold => 700.0,
         }));
+        // REQ-540: measure with the SAME optical tracking the paint path uses
+        // (text_leaf.rs passes tracking_for_font_size as letter_spacing_milli).
+        // Without this, 13px CJK headlines measured ~0.4px/glyph narrower than
+        // they paint, so they were self-ellipsized ("エフ…") inside an HStack
+        // that actually had room. Parley's LetterSpacing is in px.
+        builder.push_default(parley::style::StyleProperty::LetterSpacing(
+            f32::from(crate::view::tracking_for_font_size(font_size)) / 1000.0,
+        ));
         let mut layout = builder.build(text);
         layout.break_all_lines(None);
         let width = layout.width();
@@ -377,6 +385,11 @@ impl WidgetRenderer {
             TextWeight::Semibold => 600.0,
             TextWeight::Bold => 700.0,
         }));
+        // REQ-540: same optical tracking as the paint path so wrapped lines
+        // reserve the width the glyphs actually occupy.
+        builder.push_default(parley::style::StyleProperty::LetterSpacing(
+            f32::from(crate::view::tracking_for_font_size(font_size)) / 1000.0,
+        ));
         let mut layout = builder.build(text);
         layout.break_all_lines(Some(width));
         let height = (font_size * 1.35).max(layout.height());

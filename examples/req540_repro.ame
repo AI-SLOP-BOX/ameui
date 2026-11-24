@@ -1,0 +1,27 @@
+app Req540Repro {
+  window { title: "REQ-540 CJK tracking repro" size: 480, 200 min_size: 320, 120 }
+  theme dark;
+  action dummy_action;
+
+  view {
+    Padding(12) {
+      VStack(spacing: 10) {
+        HStack(spacing: 8) {
+          Text("エフェクト", size: 13).weight(semibold)
+          Spacer
+          Button("＋ ブラー", action: dummy_action, tone: ghost, size: small)
+        }
+        HStack(spacing: 8) {
+          Text("タイムライン", size: 13).weight(semibold)
+          Spacer
+          Button("＋ 追加", action: dummy_action, tone: ghost, size: small)
+        }
+        HStack(spacing: 8) {
+          Text("プロパティ", size: 13).weight(semibold)
+          Spacer
+          Button("＋ 項目", action: dummy_action, tone: ghost, size: small)
+        }
+      }
+    }
+  }
+}
