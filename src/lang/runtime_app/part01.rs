@@ -415,7 +415,7 @@ impl crate::app::App for AmeRuntime {
                 if self.set_binding(binding, next).is_ok() {
                     self.pending_actions.push(HostAction {
                         name: action_id.clone(),
-                        value: value.clone(),
+                        value: Some(value.clone()),
                         target: identity,
                     });
                 }
