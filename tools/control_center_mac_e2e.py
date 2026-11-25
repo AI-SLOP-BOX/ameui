@@ -322,6 +322,15 @@ def main() -> int:
         return 1
 
     q = shlex.quote
+    # Make the OS-direction assertions idempotent: a previous run may have
+    # left the sink or backlight at 100%, where a Right nudge cannot increase
+    # anything. Seed a mid-range value before launching the app.
+    runner.ok("pactl set-sink-volume @DEFAULT_SINK@ 50% 2>/dev/null || true")
+    reset_output = connected_output(runner)
+    if reset_output:
+        runner.ok(
+            f"xrandr --output {q(reset_output)} --brightness 0.5 2>/dev/null || true"
+        )
     runner.ok(f"rm -f {LOG}")
     _, out, _ = runner.run(
         f"AME_DEBUG_KEYS=1 nohup {q(args.binary)} >{LOG} 2>&1 </dev/null & echo __PID__=$!"
