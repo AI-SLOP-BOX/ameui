@@ -143,6 +143,34 @@ impl<A: App> UiTestHarness<A> {
         Ok(())
     }
 
+    /// Deliver one raw relative-motion sample to a canvas under a locked
+    /// pointer grab, mirroring the native `DeviceEvent::MouseMotion` path.
+    /// Returns whether the host consumed the event.
+    pub fn canvas_pointer_lock_delta(&mut self, canvas_id: &str, dx: f64, dy: f64) -> bool {
+        let event = crate::app::CanvasPointerEvent {
+            phase: crate::app::CanvasPointerPhase::Moved,
+            kind: crate::app::CanvasPointerKind::Mouse,
+            pointer_id: None,
+            x: 0.0,
+            y: 0.0,
+            button: None,
+            modifiers: crate::event::KeyModifiers::default(),
+            pressure: None,
+            tilt: None,
+            coalesced_samples: Vec::new(),
+            click_count: 1,
+            space_pressed: false,
+            delta_x: dx,
+            delta_y: dy,
+            locked: true,
+        };
+        let consumed = self.app.on_canvas_pointer_event(canvas_id, event);
+        if consumed {
+            self.renderer.invalidate_paint_cache();
+        }
+        consumed
+    }
+
     /// Drive a compact `DragValue` scrub box by a relative pixel travel,
     /// mirroring the native pointer-down/move/up sequence. `shift` selects the
     /// declared `fine_step` and `alt` arms the reset-to-default decision.

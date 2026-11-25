@@ -1,0 +1,76 @@
+#![allow(unused_imports)]
+use super::*;
+
+/// A host that consumes canvas pointer events and records raw deltas.
+struct LockCanvasApp {
+    inner: crate::lang::AmeRuntime,
+    deltas: Vec<(f64, f64, bool)>,
+}
+
+impl App for LockCanvasApp {
+    fn view(&mut self) -> View {
+        App::view(&mut self.inner)
+    }
+    fn on_canvas_pointer_event(
+        &mut self,
+        _canvas_id: &str,
+        event: crate::app::CanvasPointerEvent,
+    ) -> bool {
+        self.deltas.push((event.delta_x, event.delta_y, event.locked));
+        true
+    }
+    fn theme(&self) -> crate::theme::Theme {
+        self.inner.theme()
+    }
+    fn asset_store(&self) -> crate::asset::AssetStore {
+        self.inner.asset_store()
+    }
+    fn try_shared_view_tree_arc(
+        &mut self,
+    ) -> Result<Option<std::sync::Arc<crate::view::ViewTree>>, String> {
+        self.inner.try_shared_view_tree_arc()
+    }
+}
+
+fn harness() -> UiTestHarness<LockCanvasApp> {
+    let runtime = crate::lang::compile(
+        "req543.ame",
+        r##"
+app Req543Canvas {
+  window { title: "REQ-543" size: 640, 360 min_size: 420, 240 }
+  view {
+    Grow(1) { Canvas("viewport_3d") }
+  }
+}
+"##,
+    )
+    .expect("REQ-543 repro compiles");
+    UiTestHarness::new(
+        LockCanvasApp { inner: runtime, deltas: Vec::new() },
+        crate::app::Viewport { width: 640, height: 360 },
+    )
+    .expect("harness builds")
+}
+
+#[test]
+fn canvas_pointer_lock_delta_reaches_host_unclamped() {
+    let mut harness = harness();
+    // Values far outside the viewport are the reason locked mode exists.
+    assert!(harness.canvas_pointer_lock_delta("viewport_3d", 4096.0, -8192.0));
+    assert_eq!(
+        harness.app().deltas,
+        vec![(4096.0, -8192.0, true)],
+        "raw device motion must not be clamped or re-centred"
+    );
+}
+
+#[test]
+fn canvas_pointer_lock_delta_preserves_order_and_zero_samples() {
+    let mut harness = harness();
+    assert!(harness.canvas_pointer_lock_delta("viewport_3d", 0.0, 0.0));
+    assert!(harness.canvas_pointer_lock_delta("viewport_3d", -12.5, 7.25));
+    assert_eq!(
+        harness.app().deltas,
+        vec![(0.0, 0.0, true), (-12.5, 7.25, true)]
+    );
+}

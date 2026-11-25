@@ -38,7 +38,7 @@ pub(crate) mod pointer_lock;
 mod traits;
 
 pub use canvas::{CanvasBounds, CanvasContext, CanvasTextVAlign, CanvasTexture};
-pub use canvas_cursor::CanvasCursorSpec;
+pub use canvas_cursor::{CanvasCursorSpec, CursorChoice, choose_cursor};
 pub use canvas_events::{
     CacheMetrics, CanvasAccessibilityItem, CanvasCaret, CanvasGestureEvent, CanvasGestureKind,
     CanvasImeEvent, CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent, CanvasPointerKind,

@@ -36,6 +36,40 @@ impl From<winit::window::CursorIcon> for CanvasCursorSpec {
     }
 }
 
+/// Pure resolution of a pointer position into a cursor request. Keeping this
+/// side-effect-free lets the native window and the headless harness agree on
+/// precedence without a live `winit` event loop or custom-cursor allocation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CursorChoice {
+    /// A standard icon, either from the canvas host or from widget hit-testing.
+    Icon(winit::window::CursorIcon),
+    /// A registered custom cursor name (canvas host wins over widget overlays).
+    Named(String),
+}
+
+/// Resolve the cursor for a point. The canvas host's declaration wins over a
+/// widget-declared custom cursor; an unregistered canvas name falls through to
+/// the widget cursor, and an unregistered widget name falls through to the
+/// widget's icon. `is_registered` is supplied by the caller so this decision
+/// never needs to construct a platform cursor.
+pub fn choose_cursor(
+    canvas: Option<CanvasCursorSpec>,
+    widget_named: Option<&str>,
+    widget_icon: winit::window::CursorIcon,
+    is_registered: impl Fn(&str) -> bool,
+) -> CursorChoice {
+    match canvas {
+        Some(CanvasCursorSpec::Icon(icon)) => CursorChoice::Icon(icon),
+        Some(CanvasCursorSpec::Named(name)) if is_registered(&name) => {
+            CursorChoice::Named(name)
+        }
+        _ => widget_named
+            .filter(|name| is_registered(name))
+            .map(|name| CursorChoice::Named(name.to_owned()))
+            .unwrap_or(CursorChoice::Icon(widget_icon)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -54,6 +88,56 @@ mod tests {
         assert_eq!(
             CanvasCursorSpec::named(String::from("pen_add")),
             CanvasCursorSpec::Named("pen_add".to_owned())
+        );
+    }
+
+    #[test]
+    fn canvas_cursor_wins_over_a_widget_named_cursor() {
+        let registered = |name: &str| name == "orbit" || name == "pencil";
+        assert_eq!(
+            choose_cursor(
+                Some(CanvasCursorSpec::named("orbit")),
+                Some("pencil"),
+                winit::window::CursorIcon::Default,
+                registered,
+            ),
+            CursorChoice::Named("orbit".to_owned())
+        );
+    }
+
+    #[test]
+    fn unregistered_canvas_name_falls_through_to_widget_cursor() {
+        let registered = |name: &str| name == "pencil";
+        assert_eq!(
+            choose_cursor(
+                Some(CanvasCursorSpec::named("unknown")),
+                Some("pencil"),
+                winit::window::CursorIcon::Default,
+                registered,
+            ),
+            CursorChoice::Named("pencil".to_owned())
+        );
+        assert_eq!(
+            choose_cursor(
+                Some(CanvasCursorSpec::named("unknown")),
+                None,
+                winit::window::CursorIcon::Crosshair,
+                registered,
+            ),
+            CursorChoice::Icon(winit::window::CursorIcon::Crosshair)
+        );
+    }
+
+    #[test]
+    fn canvas_icon_beats_every_widget_cursor() {
+        assert_eq!(
+            choose_cursor(
+                Some(CanvasCursorSpec::icon(winit::window::CursorIcon::Grab)),
+                Some("pencil"),
+                winit::window::CursorIcon::Text,
+                |name: &str| name == "pencil",
+            ),
+            CursorChoice::Icon(winit::window::CursorIcon::Grab)
         );
     }
 }

@@ -217,30 +217,31 @@ impl<A: App> AmeApplication<A> {
     /// canvas cursor wins inside a canvas slot, otherwise a named custom
     /// cursor under the pointer, otherwise widget icons and the default apply.
     pub(crate) fn cursor_for_pointer(&mut self, x: f64, y: f64) -> winit::window::Cursor {
-        if let Some(name) =
-            crate::widgets::named_cursor_at(&self.widgets.cursor_bounds, x as f32, y as f32)
-            && let Some(cursor) = self.custom_cursors.get(&name)
-        {
-            return winit::window::Cursor::Custom(cursor.clone());
+        let canvas = self.widgets.canvas_at(x, y).and_then(|(canvas_id, bounds)| {
+            self.app.canvas_cursor_spec(
+                canvas_id,
+                x - f64::from(bounds.x),
+                y - f64::from(bounds.y),
+            )
+        });
+        let widget_named =
+            crate::widgets::named_cursor_at(&self.widgets.cursor_bounds, x as f32, y as f32);
+        let widget_icon = self.widgets.cursor_icon_at(x, y);
+        let choice = crate::app::choose_cursor(
+            canvas,
+            widget_named.as_deref(),
+            widget_icon,
+            |name| self.custom_cursors.contains_key(name),
+        );
+        match choice {
+            crate::app::CursorChoice::Icon(icon) => winit::window::Cursor::Icon(icon),
+            crate::app::CursorChoice::Named(name) => self
+                .custom_cursors
+                .get(&name)
+                .cloned()
+                .map(winit::window::Cursor::Custom)
+                .unwrap_or(winit::window::Cursor::Icon(widget_icon)),
         }
-        if let Some((canvas_id, bounds)) = self.widgets.canvas_at(x, y) {
-            let local_x = x - f64::from(bounds.x);
-            let local_y = y - f64::from(bounds.y);
-            match self.app.canvas_cursor_spec(canvas_id, local_x, local_y) {
-                Some(crate::app::CanvasCursorSpec::Icon(icon)) => {
-                    return winit::window::Cursor::Icon(icon);
-                }
-                Some(crate::app::CanvasCursorSpec::Named(name)) => {
-                    if let Some(cursor) = self.custom_cursors.get(&name) {
-                        return winit::window::Cursor::Custom(cursor.clone());
-                    }
-                }
-                // An unknown/unregistered name falls through to the widget
-                // cursor, matching undeclared `window { cursor }` names.
-                _ => {}
-            }
-        }
-        winit::window::Cursor::Icon(self.widgets.cursor_icon_at(x, y))
     }
 
     /// Delivers wheel input to a timeline under the pointer before scroll

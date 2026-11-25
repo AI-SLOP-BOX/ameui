@@ -132,7 +132,12 @@ focus routing. Those are separate from ordinary Canvas texture embedding.
   returning `true` consumes the key so global shortcuts do not also fire.
 - `App::canvas_cursor` declares the cursor icon shown while the pointer
   hovers a canvas slot (for example `EwResize` over a trim edge); returning
-  `None` keeps the widget-determined cursor.
+  `None` keeps the widget-determined cursor. `App::canvas_cursor_spec` extends
+  this with a named custom cursor registered through `App::custom_cursors`
+  (`CanvasCursorSpec::named("eyedropper")`). The canvas declaration wins over
+  widget-declared named cursors; an unregistered name falls through to the
+  widget cursor. The precedence is decided by the pure `choose_cursor` policy
+  shared by the native window and headless tests.
 - `CanvasContext::theme()` exposes the active `Theme` so host canvases follow
   accent and surface colors instead of hard-coding RGB values.
 - `CanvasContext::draw_text` rasterizes single-line text at the slot's scale
