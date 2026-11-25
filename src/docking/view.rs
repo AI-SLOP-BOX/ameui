@@ -70,8 +70,9 @@ impl DockLayout {
 /// Tab selection and split ratios are wired to ordinary `.ame` bindings via
 /// the standard implicit binding-update action, so clicks and divider drags
 /// work in `UiTestHarness` / `amec measure` without any serialized layout or
-/// native window. Drag-to-edge docking is provided by [`DockLayout::to_action_view`]
-/// once the layout binding holds a serialized document.
+/// native window. Inline tabs are also real drag sources and each tab group
+/// accepts `DockPanel` drops, emitting the same `Drop` payload the serialized
+/// path uses; the host decides whether to persist the resulting topology.
 pub fn dock_binding_action_view(
     layout: &DockLayout,
     mut panels: HashMap<String, DockPanel>,
