@@ -211,6 +211,8 @@ pub(crate) struct AmeApplication<A> {
     pub(crate) suppress_scroll_stop_click: bool,
     pub(crate) native_pointer_confined: bool,
     pub(crate) canvas_pointer_capture: Option<CanvasPointerCapture>,
+    pub(crate) canvas_move_coalescer: crate::app::CanvasMoveCoalescer,
+    pub(crate) canvas_move_window_start: Option<crate::wasm_time::Instant>,
     pub(crate) canvas_pointer_focus: Option<String>,
     pub(crate) last_canvas_click: Option<CanvasClickState>,
     pub(crate) last_focused_text: Option<crate::view::NodePath>,

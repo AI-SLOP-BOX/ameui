@@ -42,7 +42,7 @@ pub use canvas_cursor::{CanvasCursorSpec, CursorChoice, choose_cursor};
 pub use canvas_events::{
     CacheMetrics, CanvasAccessibilityItem, CanvasCaret, CanvasGestureEvent, CanvasGestureKind,
     CanvasImeEvent, CanvasItemRole, CanvasKeyEvent, CanvasPointerEvent, CanvasPointerKind,
-    CanvasPointerPhase, CanvasPointerSample, CanvasScrollEvent, FrameMetrics,
+    CanvasMoveCoalescer, CanvasPointerPhase, CanvasPointerSample, CanvasScrollEvent, FrameMetrics,
 };
 pub use config::{
     NativeMenu, NativeMenuItem, SystemTrayConfig, TrayMenuItem, Viewport, WindowConfig,

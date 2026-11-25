@@ -203,6 +203,8 @@ impl<A: App> AmeApplication<A> {
             suppress_scroll_stop_click: false,
             native_pointer_confined: false,
             canvas_pointer_capture: None,
+            canvas_move_coalescer: crate::app::CanvasMoveCoalescer::default(),
+            canvas_move_window_start: None,
             canvas_pointer_focus: None,
             last_canvas_click: None,
             last_focused_text: None,

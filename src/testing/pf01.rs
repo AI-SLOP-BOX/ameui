@@ -187,6 +187,51 @@ impl<A: App> UiTestHarness<A> {
         Ok(emitted)
     }
 
+    /// Deliver a burst of canvas motion as one frame-coalesced `Moved` event.
+    /// Earlier points travel in `coalesced_samples`; the last one is the
+    /// delivered coordinate, matching the native 8 ms window.
+    pub fn canvas_moved_batch(
+        &mut self,
+        canvas_id: &str,
+        points: &[(f64, f64)],
+    ) -> Result<bool, UiTestError> {
+        if points.is_empty() {
+            return Ok(false);
+        }
+        let samples: Vec<crate::app::CanvasPointerSample> = points[..points.len() - 1]
+            .iter()
+            .map(|(x, y)| crate::app::CanvasPointerSample {
+                x: *x,
+                y: *y,
+                pressure: None,
+                tilt: None,
+            })
+            .collect();
+        let (x, y) = points[points.len() - 1];
+        let event = crate::app::CanvasPointerEvent {
+            phase: crate::app::CanvasPointerPhase::Moved,
+            kind: crate::app::CanvasPointerKind::Mouse,
+            pointer_id: None,
+            x,
+            y,
+            button: None,
+            modifiers: crate::event::KeyModifiers::default(),
+            pressure: None,
+            tilt: None,
+            coalesced_samples: samples,
+            click_count: 1,
+            space_pressed: false,
+            delta_x: 0.0,
+            delta_y: 0.0,
+            locked: false,
+        };
+        let consumed = self.app.on_canvas_pointer_event(canvas_id, event);
+        if consumed {
+            self.renderer.invalidate_paint_cache();
+        }
+        Ok(consumed)
+    }
+
     /// Deliver two primary clicks to a canvas, with platform-independent
     /// `click_count` 1 then 2. Returns whether the host consumed each Down.
     /// The count is explicit rather than inferred from wall-clock timing, so

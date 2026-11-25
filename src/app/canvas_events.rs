@@ -506,3 +506,76 @@ mod stylus_wet_ink_tests {
         assert_eq!(cursor.take_uncommitted(&first).len(), 2);
     }
 }
+
+/// Coalesces high-frequency `Moved` samples into one delivery per frame.
+///
+/// The first sample starts a window; samples inside the window are retained and
+/// the most recent one becomes the delivered coordinate. The returned vector
+/// contains the earlier samples, so hosts never lose intermediate motion.
+#[derive(Debug, Clone, Default)]
+pub struct CanvasMoveCoalescer {
+    pending: Vec<CanvasPointerSample>,
+    latest: Option<CanvasPointerSample>,
+    window_started: bool,
+}
+
+impl CanvasMoveCoalescer {
+    /// Add one sample. Returns the earlier samples when the window is ready to
+    /// be delivered, `None` while the caller should wait for more motion.
+    pub fn push(&mut self, sample: CanvasPointerSample, elapsed_ms: f64) -> Option<Vec<CanvasPointerSample>> {
+        if !self.window_started {
+            self.window_started = true;
+            self.latest = Some(sample);
+            return None;
+        }
+        if elapsed_ms < 8.0 {
+            if let Some(previous) = self.latest.take() {
+                self.pending.push(previous);
+            }
+            self.latest = Some(sample);
+            return None;
+        }
+        let mut samples = std::mem::take(&mut self.pending);
+        if let Some(previous) = self.latest.take() {
+            samples.push(previous);
+        }
+        self.latest = Some(sample);
+        Some(samples)
+    }
+
+    /// Drop any retained motion (pointer release, cancel, or capture loss).
+    pub fn clear(&mut self) {
+        self.pending.clear();
+        self.latest = None;
+        self.window_started = false;
+    }
+}
+
+#[cfg(test)]
+mod coalescer_tests {
+    use super::*;
+
+    fn sample(x: f64) -> CanvasPointerSample {
+        CanvasPointerSample { x, y: 0.0, pressure: None, tilt: None }
+    }
+
+    #[test]
+    fn samples_inside_one_frame_are_merged() {
+        let mut c = CanvasMoveCoalescer::default();
+        assert_eq!(c.push(sample(1.0), 0.0), None);
+        assert_eq!(c.push(sample(2.0), 1.0), None);
+        assert_eq!(c.push(sample(3.0), 2.0), None);
+        let out = c.push(sample(4.0), 9.0).expect("window ready");
+        assert_eq!(out.iter().map(|s| s.x).collect::<Vec<_>>(), vec![1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    fn clear_discards_retained_motion() {
+        let mut c = CanvasMoveCoalescer::default();
+        c.push(sample(1.0), 0.0);
+        c.push(sample(2.0), 1.0);
+        c.clear();
+        assert_eq!(c.push(sample(5.0), 0.0), None);
+        assert_eq!(c.push(sample(6.0), 9.0).map(|v| v.len()), Some(1));
+    }
+}

@@ -6,6 +6,7 @@ struct LockCanvasApp {
     inner: crate::lang::AmeRuntime,
     deltas: Vec<(f64, f64, bool)>,
     clicks: Vec<u32>,
+    moves: Vec<usize>,
 }
 
 impl App for LockCanvasApp {
@@ -20,6 +21,9 @@ impl App for LockCanvasApp {
         self.deltas.push((event.delta_x, event.delta_y, event.locked));
         if event.phase == crate::app::CanvasPointerPhase::Down {
             self.clicks.push(event.click_count);
+        }
+        if event.phase == crate::app::CanvasPointerPhase::Moved {
+            self.moves.push(event.coalesced_samples.len());
         }
         true
     }
@@ -50,7 +54,7 @@ app Req543Canvas {
     )
     .expect("REQ-543 repro compiles");
     UiTestHarness::new(
-        LockCanvasApp { inner: runtime, deltas: Vec::new(), clicks: Vec::new() },
+        LockCanvasApp { inner: runtime, deltas: Vec::new(), clicks: Vec::new(), moves: Vec::new() },
         crate::app::Viewport { width: 640, height: 360 },
     )
     .expect("harness builds")
@@ -87,4 +91,16 @@ fn double_click_canvas_delivers_platform_independent_click_counts() {
         .expect("double click dispatch");
     assert_eq!(consumed, [true, true]);
     assert_eq!(harness.app().clicks, vec![1, 2]);
+}
+
+#[test]
+fn canvas_moved_batches_coalesce_intermediate_points() {
+    let mut harness = harness();
+    assert!(harness
+        .canvas_moved_batch(
+            "viewport_3d",
+            &[(10.0, 10.0), (20.0, 20.0), (30.0, 30.0), (40.0, 40.0)],
+        )
+        .expect("batch dispatch"));
+    assert_eq!(harness.app().moves, vec![3]);
 }

@@ -61,7 +61,7 @@ impl<A: App> AmeApplication<A> {
             ),
             _ => return false,
         };
-        let (kind, pointer_id, pressure, tilt, samples) = match event {
+        let (kind, pointer_id, pressure, tilt, mut samples) = match event {
             AmeEvent::StylusPointer {
                 pointer_id,
                 pressure,
@@ -129,6 +129,37 @@ impl<A: App> AmeApplication<A> {
         } else {
             1
         };
+        // REQ-550: high-frequency mouse motion inside one frame window is
+        // merged into a single delivery. Earlier points travel in
+        // `coalesced_samples`; the latest coordinates are delivered now.
+        if phase == crate::app::CanvasPointerPhase::Moved && capture.is_some() {
+            let now = Instant::now();
+            let elapsed = self
+                .canvas_move_window_start
+                .map_or(0.0, |started| now.saturating_duration_since(started).as_secs_f64() * 1000.0);
+            if self.canvas_move_window_start.is_none() {
+                self.canvas_move_window_start = Some(now);
+            }
+            let earlier = self.canvas_move_coalescer.push(
+                crate::app::CanvasPointerSample {
+                    x: local_x,
+                    y: local_y,
+                    pressure,
+                    tilt,
+                },
+                elapsed,
+            );
+            match earlier {
+                Some(earlier) => {
+                    samples.extend(earlier);
+                    self.canvas_move_window_start = Some(now);
+                }
+                None => return true,
+            }
+        } else {
+            self.canvas_move_coalescer.clear();
+            self.canvas_move_window_start = None;
+        }
         let consumed = self.app.on_canvas_pointer_event(
             &canvas_id,
             crate::app::CanvasPointerEvent {
