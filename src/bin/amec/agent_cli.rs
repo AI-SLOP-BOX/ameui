@@ -137,6 +137,10 @@ const WIDGET_NAMES: &[&str] = &[
     "ZoomLod",
     "DockSpace",
     "DockPanel",
+    "DockWorkspace",
+    "DockSplit",
+    "DockTabs",
+    "DockPane",
 ];
 
 /// Widgets whose positional/named argument order is stable enough to publish.
@@ -614,6 +618,18 @@ pub fn schema_command(rest: &[String]) -> Result<(), String> {
     }
     print_json(&schema_json());
     Ok(())
+}
+
+#[cfg(test)]
+mod dock_keyword_tests {
+    use super::*;
+
+    #[test]
+    fn declarative_dock_keywords_are_published() {
+        for name in ["DockWorkspace", "DockSplit", "DockTabs", "DockPane"] {
+            assert!(WIDGET_NAMES.contains(&name), "{name} must be published to agents");
+        }
+    }
 }
 
 #[cfg(test)]

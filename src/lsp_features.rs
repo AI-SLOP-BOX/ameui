@@ -312,6 +312,10 @@ pub const WIDGETS: &[&str] = &[
     "If",
     "ForEach",
     "VirtualList",
+    "DockWorkspace",
+    "DockSplit",
+    "DockTabs",
+    "DockPane",
 ];
 /// Common member/field names offered after a `.` access.
 pub const MEMBERS: &[&str] = &[

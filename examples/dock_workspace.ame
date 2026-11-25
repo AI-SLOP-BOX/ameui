@@ -1,8 +1,9 @@
-// A dock-style workspace built from the primitives that exist today:
-// `SplitPane` for the resizable divider and `Tabs` for the tabbed panels.
-// A dedicated declarative `DockSpace` DSL is tracked in REQUESTS.md but is
-// not implemented; hosts that need detachable panels use the Rust
-// `docking::DockWorkspaceGroup` API instead.
+// A dock-style workspace built from the primitives: `SplitPane` for the
+// resizable divider and `Tabs` for the tabbed panels.
+// Declarative docking now exists too — see `req545_repro.ame` for the
+// `DockWorkspace / DockSplit / DockTabs / DockPane` DSL with tab drag, edge
+// splits and a serializable layout binding. Hosts that need detached windows
+// still use the Rust `docking::DockWorkspaceGroup` API.
 app DockWorkspaceDemo {
   window { title: "AmeUI Dock Workspace" size: 1280, 800 min_size: 720, 480 }
   bind scene_ratio: Float = 0.72;

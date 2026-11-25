@@ -119,6 +119,10 @@ pub(crate) const RESERVED_WIDGET_NAMES: &[&str] = &[
     "ZoomLod",
     "DockSpace",
     "DockPanel",
+    "DockWorkspace",
+    "DockSplit",
+    "DockTabs",
+    "DockPane",
 ];
 
 pub(crate) fn reserved_widget_name(name: &str) -> bool {
@@ -284,5 +288,18 @@ mod zoom_lod_reserved_name_tests {
     fn zoom_lod_is_a_reserved_builtin_name() {
         assert!(reserved_widget_name("ZoomLod"));
         assert!(!reserved_widget_name("ZoomLodView"));
+    }
+}
+
+#[cfg(test)]
+mod dock_keyword_tests {
+    use super::*;
+
+    #[test]
+    fn declarative_dock_keywords_are_reserved_builtin_names() {
+        for name in ["DockWorkspace", "DockSplit", "DockTabs", "DockPane"] {
+            assert!(reserved_widget_name(name), "{name} must be a reserved widget");
+        }
+        assert!(!reserved_widget_name("DockWorkspaceView"));
     }
 }
