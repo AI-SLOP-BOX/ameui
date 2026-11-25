@@ -630,3 +630,49 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod hdr_overlay_gpu_tests {
+    use super::*;
+
+    #[test]
+    fn direct_hdr_layer_composites_into_an_sdr_target() {
+        use vello::wgpu::*;
+        let mut context = vello::util::RenderContext::new();
+        let Some(device_id) = pollster::block_on(context.device(None)) else {
+            eprintln!("no wgpu adapter; HDR overlay GPU pin skipped");
+            return;
+        };
+        let device = &context.devices[device_id].device;
+        let queue = &context.devices[device_id].queue;
+        let hdr = device.create_texture(&TextureDescriptor {
+            label: Some("hdr overlay test source"),
+            size: Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba16Float,
+            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let target = device.create_texture(&TextureDescriptor {
+            label: Some("hdr overlay test target"),
+            size: Extent3d { width: 64, height: 64, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: TextureDimension::D2,
+            format: TextureFormat::Rgba8Unorm,
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::COPY_SRC | TextureUsages::STORAGE_BINDING,
+            view_formats: &[],
+        });
+        let view = target.create_view(&TextureViewDescriptor::default());
+        let mut engine = Engine::new(device).expect("engine");
+        engine.queue_hdr_layer(crate::core::hdr_overlay::HdrOverlayLayer {
+            texture: hdr,
+            rect: [0.0, 0.0, 64.0, 64.0],
+        });
+        engine
+            .render_to_texture(device, queue, &Scene::new(), &view, 64, 64, vello::peniko::Color::WHITE)
+            .expect("direct HDR composite must not fail");
+    }
+}
