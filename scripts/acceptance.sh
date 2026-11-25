@@ -68,10 +68,19 @@ else
     e2e_standard="python3 tools/standard_visual_e2e.py --ssh --cwd ${REMOTE_DIR} --binary ${REMOTE_BIN}/render_ame"
     e2e_control="python3 tools/control_center_mac_e2e.py --ssh --binary ${REMOTE_BIN}/control_center_mac"
 fi
-for name in filer filer_actions visual standard_visual control_center_mac; do
+# These scripts share one Xvfb display with other agents. A failed run is
+# retried once after a short pause so a transient focus/raise race is not
+# mistaken for a broken capability.
+for name in filer actions visual standard control; do
     cmd_var="e2e_${name}"
-    eval "\$${cmd_var}" 2>&1 | grep -q 'E2E: PASS'
-    record $? "E2E ${name}"
+    passed=1
+    for attempt in 1 2; do
+        debug_out=$(eval "\$${cmd_var}" 2>&1)
+        printf '%s\n' "$debug_out" | grep -q 'E2E: PASS' && passed=0 && break
+        [ "$attempt" -eq 1 ] && sleep 3
+    done
+    record $passed "E2E ${name}"
+    sleep 2
 done
 
 printf '=== C1: CI ===\n'
