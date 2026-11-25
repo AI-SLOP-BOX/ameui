@@ -196,7 +196,6 @@ fn markdown_cache_signature(spans: &[TextSpan]) -> String {
         )
     }
 }
-
 mod state_types;
 pub use state_types::*;
 #[path = "widgets/backdrop_blur.rs"]
@@ -224,11 +223,9 @@ pub(crate) fn named_cursor_at(cursor_bounds: &[CursorBounds], x: f32, y: f32) ->
         })
         .map(|bounds| bounds.name.clone())
 }
-
 pub(crate) use bounds::*;
 #[path = "widgets/accessibility.rs"]
 pub(super) mod accessibility;
-
 #[path = "widgets/hover.rs"]
 pub(crate) mod hover;
 #[path = "widgets/interaction_helpers.rs"]
@@ -314,6 +311,8 @@ pub(crate) mod presence;
 pub(crate) mod quality;
 #[path = "widgets/scroll_progress.rs"]
 pub(crate) mod scroll_progress;
+#[path = "widgets/scroll_sync.rs"]
+pub(crate) mod scroll_sync;
 #[path = "widgets/spring_interrupt.rs"]
 pub(crate) mod spring_interrupt;
 // REQ-429 pure multi-phase appearance / Stagger timeline math; registered here
@@ -369,7 +368,6 @@ pub mod anim_paint;
 pub mod knob_render;
 #[path = "widgets/knob_interaction.rs"]
 pub mod knob_interaction;
-
 /// Filer result-row paint adapter: selection pill, icon tile, text tiers,
 /// category chip and shortcut hint, drawn with Vello.
 #[path = "widgets/render/filer_row.rs"]
@@ -527,6 +525,8 @@ pub struct WidgetRenderer {
     text_field_bounds: Vec<TextFieldBounds>,
     focus_order: Vec<FocusTarget>,
     scroll_bounds: Vec<ScrollBounds>,
+    /// `SyncScroll` groups resolved from the painted tree this frame.
+    sync_groups: Vec<scroll_sync::SyncGroup>,
     pending_virtual_navigation: Option<(i32, KeyModifiers, crate::platform::DesktopPlatform)>,
     active_clips: Vec<ClipBounds>,
     inspector_enabled: bool,

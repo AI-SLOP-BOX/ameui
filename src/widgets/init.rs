@@ -161,6 +161,7 @@ impl Default for WidgetRenderer {
             text_field_bounds: Vec::new(),
             focus_order: Vec::new(),
             scroll_bounds: Vec::new(),
+            sync_groups: Vec::new(),
             pending_virtual_navigation: None,
             active_clips: Vec::new(),
             inspector_enabled: false,

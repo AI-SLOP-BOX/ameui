@@ -120,6 +120,18 @@ pub trait App {
         false
     }
 
+    /// Current declarative zoom scale consulted by `ZoomLod` branches.
+    ///
+    /// Hosts driving an infinite canvas or node graph override this to report
+    /// their live zoom factor (mirroring a Float binding declared through
+    /// `window { zoom: "binding" }`). The native draw path pushes this value
+    /// into the renderer each frame via
+    /// [`crate::widgets::WidgetRenderer::set_host_zoom_scale`]. Defaults to
+    /// `1.0` so every existing app keeps the same LOD behaviour.
+    fn zoom_scale(&self) -> f32 {
+        1.0
+    }
+
     /// Describe native menu-bar groups. Currently installed on macOS and
     /// Windows; Linux requires a GTK-backed host window and is reported as
     /// unsupported by this winit backend.

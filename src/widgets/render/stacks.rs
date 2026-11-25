@@ -23,6 +23,15 @@ impl WidgetRenderer {
         state_context: &StateContext,
         canvas: &mut dyn crate::app::CanvasSlotDispatch,
     ) -> Result<bool, String> {
+        // SyncScroll is a layout/paint pass-through, but its named viewports
+        // must be resolved to structural identities before any scroll event
+        // arrives. Register the group here, alongside the scroll bounds that
+        // are rebuilt in this same frame.
+        if !self.preserve_interaction_metadata
+            && let ViewKind::SyncScroll { views, proportional } = &node.kind
+        {
+            self.register_sync_group(views, *proportional, node);
+        }
         match &node.kind {
             ViewKind::VStack
             | ViewKind::HStack

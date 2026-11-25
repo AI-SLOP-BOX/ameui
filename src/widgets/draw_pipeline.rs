@@ -372,6 +372,7 @@ impl WidgetRenderer {
             self.text_field_bounds.clear();
             self.focus_order.clear();
             self.scroll_bounds.clear();
+            self.sync_groups.clear();
         }
         self.active_clips.clear();
         self.active_scroll_paths.clear();

@@ -20,6 +20,16 @@ impl crate::app::App for AmeRuntime {
         matches!(self.state(name), Some(crate::lang::Value::Bool(true)))
     }
 
+    fn zoom_scale(&self) -> f32 {
+        let Some(name) = self.window.zoom_binding.as_deref() else {
+            return 1.0;
+        };
+        match self.state(name) {
+            Some(crate::lang::Value::Float(value)) if value.is_finite() => *value as f32,
+            _ => 1.0,
+        }
+    }
+
     fn viewport_insets(&self) -> crate::view::EdgeInsets {
         let Some([top, right, bottom, left]) = self.window.safe_area else {
             return crate::view::EdgeInsets::default();
@@ -533,6 +543,10 @@ impl crate::app::App for PreviewApp {
         crate::app::App::window_config(&self.runtime)
     }
 
+    fn zoom_scale(&self) -> f32 {
+        crate::app::App::zoom_scale(&self.runtime)
+    }
+
     fn native_menus(&self) -> Vec<NativeMenu> {
         crate::app::App::native_menus(&self.runtime)
     }
@@ -632,5 +646,64 @@ impl crate::app::App for PreviewApp {
             .cached_view_tree_arc()
             .map(Some)
             .map_err(|error| error.to_string())
+    }
+}
+
+#[cfg(test)]
+mod zoom_scale_tests {
+    use super::*;
+
+    const ZOOM_SOURCE: &str = r#"
+app ZoomScaleProbe {
+  window { title: "Zoom" size: 320, 240 min_size: 280, 200 zoom: "zoom" }
+  bind zoom: Float = 1.0;
+  view { Text("probe") }
+}
+"#;
+
+    fn probe() -> AmeRuntime {
+        crate::lang::compile("zoom_scale_probe.ame", ZOOM_SOURCE).expect("source compiles")
+    }
+
+    /// The host bridge reads the declared Float binding; the native draw path
+    /// pushes this value into the renderer so `lod_allows` can gate detail.
+    #[test]
+    fn zoom_scale_reads_bound_float_binding() {
+        let mut runtime = probe();
+        assert_eq!(crate::app::App::zoom_scale(&runtime), 1.0);
+        runtime
+            .set_binding("zoom", crate::lang::Value::Float(0.25))
+            .unwrap();
+        assert_eq!(crate::app::App::zoom_scale(&runtime), 0.25);
+        runtime
+            .set_binding("zoom", crate::lang::Value::Float(3.5))
+            .unwrap();
+        assert_eq!(crate::app::App::zoom_scale(&runtime), 3.5);
+    }
+
+    /// Non-finite values never reach `lod_allows`: the hook fails closed to
+    /// `1.0`, the same neutral scale an app without a `zoom:` setting sees.
+    #[test]
+    fn zoom_scale_defaults_to_one_for_unset_non_finite_or_wrong_type() {
+        let mut runtime = probe();
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            runtime
+                .states
+                .insert("zoom".to_owned(), crate::lang::Value::Float(bad));
+            assert_eq!(crate::app::App::zoom_scale(&runtime), 1.0);
+        }
+        // A corrupt non-Float value also falls back to the neutral scale.
+        runtime
+            .states
+            .insert("zoom".to_owned(), crate::lang::Value::Bool(true));
+        assert_eq!(crate::app::App::zoom_scale(&runtime), 1.0);
+
+        // No `zoom:` window setting at all -> default scale.
+        let no_zoom = crate::lang::compile(
+            "no_zoom_binding.ame",
+            r#"app NoZoom { window { title: "N" size: 320, 240 min_size: 280, 200 } view { Text("x") } }"#,
+        )
+        .expect("source compiles");
+        assert_eq!(crate::app::App::zoom_scale(&no_zoom), 1.0);
     }
 }

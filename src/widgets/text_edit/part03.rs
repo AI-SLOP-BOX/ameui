@@ -101,6 +101,9 @@ impl WidgetRenderer {
         let mut remaining_x = delta_x;
         let mut remaining_y = delta_y;
         let mut consumed = false;
+        // Every viewport actually moved by this event is remembered so its
+        // SyncScroll peers can follow once the scroll-bounds borrow ends.
+        let mut scrolled_sources: Vec<(crate::view::NodePath, f32, f32)> = Vec::new();
         // Try nested scroll regions from the inside out. When an inner region
         // reaches an edge, pass only the unconsumed delta to its parent.
         let scroll_candidates = self.scroll_hit_index.candidates(
@@ -179,6 +182,14 @@ impl WidgetRenderer {
                 restore_elapsed_ms: 0,
                 ..previous
             });
+            scrolled_sources.push((
+                bounds.identity.clone(),
+                next_offset,
+                bounds.max_offset,
+            ));
+        }
+        for (identity, offset, extent) in scrolled_sources {
+            self.sync_scroll_source(&identity, offset, extent);
         }
         if !consumed {
             return false;
@@ -395,8 +406,10 @@ impl WidgetRenderer {
         }
         let decay = (-elapsed / self.scroll_physics.decay_seconds).exp();
         let mut changed = false;
+        let mut scrolled_sources: Vec<(crate::view::NodePath, f32, f32)> = Vec::new();
         for bounds in &self.scroll_bounds {
             let mut motion = bounds.motion.get();
+            let previous_offset = motion.offset;
             let velocity = if motion.velocity.is_finite() {
                 motion.velocity
             } else {
@@ -458,9 +471,15 @@ impl WidgetRenderer {
                 }
             }
             if motion_changed {
+                if motion.offset != previous_offset {
+                    scrolled_sources.push((bounds.identity.clone(), motion.offset, bounds.max_offset));
+                }
                 bounds.motion.set(motion);
                 changed = true;
             }
+        }
+        for (identity, offset, extent) in scrolled_sources {
+            self.sync_scroll_source(&identity, offset, extent);
         }
         changed
     }

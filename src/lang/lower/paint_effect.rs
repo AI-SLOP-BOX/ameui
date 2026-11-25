@@ -171,6 +171,17 @@ pub(super) fn spec_from_arguments(
         if let Some(center) = argument(arguments, "center").and_then(literal_string) {
             vectors.insert("u_center".to_owned(), number_list(&center, "center")?);
         }
+        // Honest diagnostic: the current raster adapter paints a fixed radial
+        // glow and never executes the declared WGSL source. Accepting it would
+        // silently ignore the shader body, so reject it at build time rather
+        // than pretend it runs. The Rust `View::shader_effect` API still carries
+        // the source for hosts that do real GPU execution (documented residual).
+        return Err(format!(
+            "PaintEffect(kind: shader) is not supported yet: the declared {} WGSL bytes at entrypoint `{}` are not executed by the raster adapter (use Sdf/SdfGlass instead)",
+            wgsl.len(),
+            entrypoint
+        ));
+        #[allow(unreachable_code)]
         let builtins: BTreeMap<String, BuiltinUniform> = BTreeMap::new();
         let spec = PaintEffectSpec::Shader {
             wgsl,
@@ -420,26 +431,18 @@ app AliasProbe {
         assert_eq!(spec.gpu_effect_kind().unwrap().kind_name(), "liquid_glass");
     }
 
-    /// PIN: a WGSL shader declaration lowers through `from_shader_spec`; the
-    /// DSL uniforms drive the same raster inputs the renderer reads.
+    /// PIN: a WGSL shader declaration is REJECTED with an honest diagnostic
+    /// because the current raster adapter never executes the source. Silently
+    /// ignoring the shader body would be a lie; use Sdf/SdfGlass instead.
     #[test]
-    fn ame_shader_declaration_lowers_to_gpu_effect() {
-        let tree = probe(
+    fn ame_shader_declaration_is_rejected_honestly() {
+        let error = probe(
             r##"    Shader(wgsl: "@fragment fn main() -> @location(0) vec4<f32> { return vec4<f32>(1.0); }", entrypoint: "main", amp: 0.9, tint: "#3366ff") { Text("Shader") }"##,
         )
-        .expect("compiles");
-        let ViewKind::PaintEffect { spec } = &tree.root.kind else {
-            panic!("expected PaintEffect kind, got {:?}", tree.root.kind);
-        };
-        let PaintEffectSpec::Shader { floats, vectors, .. } = spec else {
-            panic!("expected Shader spec, got {spec:?}");
-        };
-        assert_eq!(floats.get("u_amp"), Some(&0.9));
-        assert!(vectors.contains_key("u_tint"));
-        assert_eq!(spec.gpu_effect_kind().unwrap().kind_name(), "shader");
-        assert_eq!(
-            declarative_effect_adapters(&tree),
-            vec![EffectAdapter::GpuEffect]
+        .expect_err("shader must be rejected");
+        assert!(
+            error.contains("WGSL bytes") && error.contains("not executed"),
+            "expected honest rejection, got: {error}"
         );
     }
 

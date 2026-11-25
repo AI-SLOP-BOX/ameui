@@ -447,7 +447,12 @@ pub(crate) fn lower_containers_effects(
                     }
                 })
                 .transpose()?;
-            let _ = _compact;
+            if _compact == Some(true) {
+                return Err(
+                    "NavigationItem(compact: true) is not supported: the row layout has no compact variant"
+                        .to_owned(),
+                );
+            }
             let icon = lower_widget(child, states, components, component_stack)?;
             View::navigation_item(label, icon, *width, selected, group, key, action)
         }

@@ -471,9 +471,7 @@ impl<A: App> AmeApplication<A> {
                     if !self.app.accessibility_adaptation().focus_ring {
                         theme.focus_ring = vello::peniko::Color::TRANSPARENT;
                     }
-                    // Host-declared insets plus the OS safe area (iOS notch /
-                    // home indicator), re-evaluated per frame so rotation
-                    // updates land.
+                    // Host insets + OS safe area, re-evaluated per frame.
                     let host_insets = self.app.viewport_insets();
                     let safe = crate::platform::safe_area_insets();
                     let combined_insets = crate::view::EdgeInsets {
@@ -485,6 +483,8 @@ impl<A: App> AmeApplication<A> {
                     let inspect_layout = self.app.show_layout_inspector_overlay();
                     self.widgets.set_layout_inspector_enabled(inspect_layout);
                     self.widgets.set_viewport_insets(combined_insets);
+                    // ZoomLod selects branches by the host/runtime zoom binding.
+                    self.widgets.set_host_zoom_scale(self.app.zoom_scale());
                     let mut logical_scene = vello::Scene::new();
                     let assets = self.app.asset_store();
                     let mut canvas_record_ms = 0.0;

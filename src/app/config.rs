@@ -173,6 +173,10 @@ pub struct WindowConfig {
     /// unsaved changes. `AmeRuntime::window_modified()` reports it so the native
     /// title gains a trailing `*`. `None` (default) keeps all apps unchanged.
     pub modified_binding: Option<String>,
+    /// Name of a Float binding holding the app's current zoom scale.
+    /// `AmeRuntime::zoom_scale()` reports it so `ZoomLod` branches can select
+    /// their visible child. `None` (default) keeps the scale at `1.0`.
+    pub zoom_binding: Option<String>,
     /// Explicit logical-pixel safe-area insets `[top, right, bottom, left]`.
     /// Merged with OS safe-area every frame by the runtime. `None` (default)
     /// leaves existing apps unchanged.
@@ -199,6 +203,14 @@ impl WindowConfig {
     /// `AmeRuntime::window_modified()` reads it so the native title shows `*`.
     pub fn modified_binding(mut self, name: impl Into<String>) -> Self {
         self.modified_binding = Some(name.into());
+        self
+    }
+
+    /// Declare the Float binding that holds the app's current zoom scale.
+    /// `AmeRuntime::zoom_scale()` reads it so `ZoomLod` branches can gate their
+    /// detail child. Non-finite values fall back to `1.0` at read time.
+    pub fn zoom_binding(mut self, name: impl Into<String>) -> Self {
+        self.zoom_binding = Some(name.into());
         self
     }
 
@@ -427,6 +439,7 @@ impl Default for WindowConfig {
             placement: WindowPlacement::Current,
             locale: None,
             modified_binding: None,
+            zoom_binding: None,
             safe_area: None,
             close_action: None,
         }

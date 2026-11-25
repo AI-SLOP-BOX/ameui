@@ -437,11 +437,20 @@ pub(super) fn lower_modifiers(
             WidgetMisc::ManagedOverlay {
                 id,
                 modal,
+                escape_dismiss,
+                focus_return,
                 dismiss_action,
                 base,
                 overlay,
-                ..
             } => {
+                // Honest diagnostic: the runtime always dismisses on Escape and
+                // always returns focus. Reject opt-outs rather than ignore them.
+                if !escape_dismiss || !focus_return {
+                    return Err(
+                        "ManagedOverlay requires escape_dismiss=true and focus_return=true (the runtime always does both)"
+                            .to_owned(),
+                    );
+                }
                 let is_active = match states.get(id) {
                     Some(Value::Bool(b)) => *b,
                     _ => match states.get(&format!("show_{id}")) {

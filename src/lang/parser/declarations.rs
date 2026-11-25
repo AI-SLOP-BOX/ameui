@@ -286,6 +286,7 @@ impl Parser {
         let mut default_cursor: Option<String> = None;
         let mut locale: Option<String> = None;
         let mut modified_binding: Option<String> = None;
+        let mut zoom_binding: Option<String> = None;
         let mut safe_area: Option<[u32; 4]> = None;
         let mut close_action: Option<String> = None;
         while !self.at_symbol('}') {
@@ -349,6 +350,9 @@ impl Parser {
                 "modified" if modified_binding.is_none() => {
                     modified_binding = Some(self.take_string("modified binding name")?);
                 }
+                "zoom" if zoom_binding.is_none() => {
+                    zoom_binding = Some(self.take_string("zoom binding name")?);
+                }
                 "safe_area" if safe_area.is_none() => {
                     let top = self.take_u32("safe-area top")?;
                     let right = self.take_u32_after_comma("safe-area right")?;
@@ -360,7 +364,7 @@ impl Parser {
                     close_action = Some(self.take_string("close-permission binding name")?);
                 }
                 "title" | "size" | "min_size" | "titlebar" | "transparent" | "always_on_top"
-                | "cursor" | "locale" | "modified" | "safe_area" | "close_action" => {
+                | "cursor" | "locale" | "modified" | "zoom" | "safe_area" | "close_action" => {
                     return Err(self.error_at(
                         line,
                         column,
@@ -414,6 +418,7 @@ impl Parser {
             placement: crate::app::WindowPlacement::Current,
             locale,
             modified_binding,
+            zoom_binding,
             safe_area,
             close_action,
         })
@@ -717,5 +722,32 @@ impl Parser {
             modifiers,
             action: action_name.to_string(),
         })
+    }
+}
+
+#[cfg(test)]
+mod window_zoom_binding_tests {
+    /// `window { zoom: "binding" }` stores the Float binding name so the
+    /// runtime's `App::zoom_scale()` hook can read it each frame.
+    #[test]
+    fn window_zoom_binding_parses_into_config() {
+        let source = r#"
+app ZoomParseProbe {
+  window { title: "Z" size: 320, 240 min_size: 280, 200 zoom: "cam_zoom" }
+  bind cam_zoom: Float = 1.0;
+  view { Text("x") }
+}
+"#;
+        let runtime = crate::lang::compile("zoom_parse.ame", source).expect("source compiles");
+        assert_eq!(runtime.window.zoom_binding.as_deref(), Some("cam_zoom"));
+
+        let duplicated = source.replace(
+            "zoom: \"cam_zoom\"",
+            "zoom: \"cam_zoom\" zoom: \"other\"",
+        );
+        assert!(
+            crate::lang::compile("zoom_parse_dup.ame", &duplicated).is_err(),
+            "duplicate `zoom` window setting must be rejected"
+        );
     }
 }
