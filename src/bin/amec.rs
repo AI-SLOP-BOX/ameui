@@ -615,13 +615,13 @@ fn new_project(arguments: Vec<String>) -> Result<(), String> {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let launcher = temp.join("gradlew");
-            let mut permissions = fs::metadata(&launcher)
-                .map_err(|error| format!("{}: {error}", launcher.display()))?
+            let gradlew = temp.join("gradlew");
+            let mut permissions = fs::metadata(&gradlew)
+                .map_err(|error| format!("{}: {error}", gradlew.display()))?
                 .permissions();
             permissions.set_mode(0o755);
-            fs::set_permissions(&launcher, permissions)
-                .map_err(|error| format!("{}: {error}", launcher.display()))?;
+            fs::set_permissions(&gradlew, permissions)
+                .map_err(|error| format!("{}: {error}", gradlew.display()))?;
         }
         fs::rename(&temp, &output).map_err(|error| format!("{}: {error}", output.display()))
     })();

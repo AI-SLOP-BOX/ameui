@@ -157,7 +157,7 @@ pub struct WindowConfig {
     /// Initial native placement applied once, right after the window is sized.
     /// Defaults to [`WindowPlacement::Current`] so existing apps keep whatever
     /// position the window manager chooses. Set [`WindowPlacement::Center`] for
-    /// Spotlight-style launchers that should appear centered on the current monitor.
+    /// Search-style panels that should appear centered on the current monitor.
     pub placement: WindowPlacement,
     /// Host-declared locale preference for this window, e.g. `"ja_JP.UTF-8"`,
     /// `"en-US"` or an `Accept-Language` list (`"fr-CA;q=0.9,en;q=0.8"`).
@@ -233,7 +233,7 @@ pub enum WindowPlacement {
     /// Keep the current native window position.
     Current,
     /// Center the window within the available work area of the monitor it is
-    /// currently on. Ideal for Spotlight-style launchers.
+    /// currently on. Ideal for search-style panels.
     Center,
     /// Move to the bottom-right of the current display, with a small margin.
     BottomRight,

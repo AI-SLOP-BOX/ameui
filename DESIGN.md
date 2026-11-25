@@ -160,80 +160,13 @@ Linear's own redesign principles, which we adopt: fewer blue-tinted neutrals
 (more neutral/timeless), hierarchy through brightness not size, hairline-thin
 borders, a 4-step surface ladder, and contrast as a first-class input.
 
-## Reference: Raycast's interaction design (command-palette basis)
+## Flagship screen reference
 
-The `examples/palette.rs` flagship (Ame Command) follows Raycast's published
-design rules from *"A fresh look and feel"* (raycast.com/blog, 2022-07-19) —
-an external, proven reference, not our own apps:
-
-- **Bigger search bar** — the search field is the centre of the experience;
-  it is visually dominant and set apart from the results below.
-- **Bigger result icons** — leading icons in result rows are enlarged (~40px)
-  so the list can be scanned quickly; outlined glyphs with a **bolder stroke
-  width** and consistent corner radii feel balanced and timeless. (This is why
-  `src/icons.rs` uses a 2.05px stroke on the 24×24 grid, not a hairline.)
-- **Bottom action bar** — `⌘K` reveals contextual actions; the left side shows
-  the active command / toast, the right side shows actions with their keyboard
-  shortcuts, so shortcuts are discoverable.
-- **Compact Mode** — a focused mode that blends away secondary chrome for
-  users who live in the type-and-enter flow.
-
-Raycast's three principles — *fast, simple, delightful* — are the target for
-the palette's interaction and motion, with the shared `#5e6ad2` accent from
-the Linear ladder kept as the only chromatic accent.
-
-### 2026 update — "The New Raycast" (raycast.com/blog, 2026-05-14)
-
-The ground-up 2026 rebuild adds three rules relevant to a daily-usable Ame
-Command:
-
-- **Liquid Glass, used tastefully** — translucency must enhance the *function*
-  of a launcher (depth, focus, hierarchy), never decorate. A blurred panel that
-  merely changes color is not glass; the backdrop must remain perceptible.
-  Ame UI implements this with the production two-pass `View::backdrop_blur`:
-  a capture pass rasterizes the scene behind the panel, a CPU box-blur diffuses
-  only that region, and the paint pass composites it under an 8-digit
-  `#RRGGBBAA` card fill. The native path once blanked all child text because
-  Vello freed its image atlas to 1×1 on a patch-free capture scene while
-  cosmic-text glyphs stayed marked resident; `preserve_image_atlas()` now keeps
-  the atlas alive (pinned by `req_backdrop_native.rs`). This is the difference
-  between "just changing the colour" and glass that actually frosts its
-  backdrop — never degrade to an opaque fill to hide a renderer bug.
-- **Root Search with a real index** — files, folders and contacts appear beside
-  commands in one search field, ranked by a fast index ("the thing you're
-  looking for is usually just one or two letters away"). Our fuzzy `search()`
-  ranks commands + files in one list to match this.
-- **Tags for scale** — hundreds of snippets/commands stay manageable with tags;
-  our `Command.category` sections are the first step toward that.
-- **Recently Used / learning from use** — the more you use a launcher, the
-  faster it should get: a file opened a few times rises to the top on a 1–2
-  letter query. Our `note_use()` bump-and-front index plus the saturating
-  `recent_bonus()` and a top `RECENT` section implement this, with a "Forget"
-  control so the user stays in charge.
-- **Summonable from anywhere** — a launcher is only daily-usable if a global
-  chord brings it up without leaving the current app. Linux uses an X11
-  `XGrabKey` monitor (Ctrl+Space); macOS uses the Option+Space AppKit global
-  monitor. Both dispatch through the same `App::on_global_hotkey` hook.
-
-Ame UI deliberately does not ship system-wide dictation, cloud sync, or AI
-models; those are Raycast platform features, not native-runtime capabilities.
-
-## Two distinct flagship screens — do not conflate them
-
-These are separate apps with separate references and must not be mixed up in
-reports or docs:
-
-- **`examples/palette.rs` (Ame Command)** is a Raycast/Spotlight-style *command
-  palette*: a search field, ranked command/file results, a bottom action bar,
-  global hotkey, and a dry-run/shortcut-driven interaction model. Its external
-  references are Raycast's published design posts.
 - **`examples/control_center_mac.rs`** is a recreation of the **macOS Control
   Center**: white circular icon chips, media tile, connectivity pills, sliders
-  and round toggles. It is NOT Spotlight and NOT a command palette. Its
-  reference is the user's macOS screenshot, measured in real pixels.
-
-The user explicitly corrected a report that called the Control Center work
-"Spotlight reproduction" — keep the two distinct in all future notes.
+  and round toggles. Its reference is the user's macOS screenshot, measured in
+  real pixels. It is not a search palette or a Spotlight reproduction — the
+  user explicitly corrected a report that called it that.
 
 ## What "ultimate" means (the bar we keep raising)
 
@@ -249,18 +182,14 @@ reachability and honesty in a real hand-off:
    does. No blanket "Dry run" on real commands, no fake toggle for a capability
    with no OS API (mark it blocked and say why — P4), no invented text from a
    reference screenshot (a real SSID, a fake song title).
-3. **Real OS coupling where it counts.** A palette's commands, a Control Center's
-   sliders/toggles, and the summon/re-center behaviour must touch the real OS
-   (git, clipboard, winit window position, pactl/xrandr/nmcli) or honestly report
+3. **Real OS coupling where it counts.** A Control Center's
+   sliders/toggles and the summon/re-center behaviour must touch the real OS
+   (winit window position, pactl/xrandr/nmcli) or honestly report
    that the backend is unavailable. The E2E must read the OS back, not a stub.
 4. **Every claim has evidence.** A change ships with a real PNG (cache-busted
    filename — the review pane caches by path), a real key-delivered E2E, and the
    exact command output in the change record. Never say "fixed" from a green
    unit test alone.
-5. **The user's explicit deletions stay deleted.** The old launcher was removed
-   by request; `tests/no_launcher.rs` pins that it never returns. Ame Command
-   (palette) is a separate, requested app.
-
 Residuals that cannot be proven in headless CI (e.g. a live ibus/anthy XIM
 session with a stable DBUS bus) are reported as environment limits, never
 faked and never silently dropped.

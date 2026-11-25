@@ -191,13 +191,11 @@ fragments meant only for `import` (for example `layout.ame`, `motion.ame`,
 - `render_svg.rs`
 - `render_workspace_catalog.rs` — Offscreen previews of the integrated `.ame` screen at desktop sizes.
 
-## Palette & shortcuts
+## Shortcuts
 
 - `ame_row_scope_functions.ame` — RowScopeFunctions
 - `codex_command_center.ame` — Material wrappers were removed because the native renderer did not apply them.
-- `command_scope_palette.ame` — Command palette demo for the scoped prefix filter (`file: open` / `git: commit`).
 - `global_shortcuts.ame` — Global shortcuts: Primary+Z / Primary+Shift+Z trigger the runtime's
-- `palette_shortcut.ame` — PaletteShortcut
 - `shortcut_editor.ame` — ShortcutEditorExample
 - `codex_command_center.rs` — Ame Codex Command Center - Exact OpenAI Codex Desktop Home Interface.
 

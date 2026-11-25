@@ -90,42 +90,19 @@ cargo run
 
 ## Flagship daily-use apps
 
-The two first-class examples are the ones to judge Ame UI by — ordinary
-consumers of the same native runtime, with honest end-to-end tests:
+The first-class example to judge Ame UI by is an ordinary consumer of the same
+native runtime, with honest end-to-end tests:
 
 - **`cargo run --example filer`** — Ame Filer, a real filesystem browser with
   search, sort, selection, breadcrumb navigation, thumbnails/preview, and
   copy/move/rename/delete actions. Its behavior is driven by real key events
   (no injected state) and covered by `tools/filer_e2e.py`,
   `tools/filer_visual_e2e.py` (real pixels), and `tools/filer_actions_e2e.py`.
-- **`cargo run --example palette`** — Ame Command, a Raycast-grade command
-  palette (big search bar, scanned icon chips, bottom action bar, Compact
-  Mode). It follows the external design rules recorded in
-  [DESIGN.md](DESIGN.md) and is covered by `tools/palette_e2e.py`.
 
-Both use the shared Linear-derived dark/light token ladder (single `#5e6ad2`
-accent), optical negative tracking, and the 153-glyph built-in icon set. Run
-them on a desktop to inspect the native interface; on the Linux CI host they
-are verified with `DISPLAY=:99`, `xdotool`, and ImageMagick frame diffs.
-
-Ame Command additionally ranks **real files** beside commands (Root Search),
-**remembers recently used files** so a 1–2 letter query finds them fast, offers
-an **inline calculator/conversion** (`24*7` → 168, `100 usd to jpy`), writes the
-**OS clipboard** on Copy Path, and is summoned from any app with **Ctrl+Space**
-(X11) / Option+Space (macOS). Its E2E (`tools/palette_e2e.py`) proves each of
-those with real key delivery, repaint diffs, and a cross-process clipboard
-readback — never synthetic injection or app-side hooks.
-
-Catalog commands are **not** a dry-run charade: `examples/palette/exec.rs` really
-runs read-only Git (`git status --short`, `git log --oneline`, `git diff --stat`),
-opens folders / reveals files, re-indexes the working tree, switches the shared
-light/dark theme, and toggles playback / Wi-Fi through the OS. The preview shows
-what pressing each command actually does instead of a blanket "Dry run". Commands
-that would be unsafe or irreversible (commit, push, pull, branch, trash, rename,
-lock) are deliberately **not** executed — the UI says "No safe automatic
-execution — open a terminal" — because a launcher must never silently push or
-delete. Every real execution is mirrored under `AME_DEBUG_KEYS` as
-`AME_PALETTE_EXEC: <id> -> <summary>` so the E2E can prove it happened.
+It uses the shared Linear-derived dark/light token ladder (single `#5e6ad2`
+accent), optical negative tracking, and the 153-glyph built-in icon set. Run it
+on a desktop to inspect the native interface; on the Linux CI host it is
+verified with `DISPLAY=:99`, `xdotool`, and ImageMagick frame diffs.
 
 Declarative paint effects are reachable straight from `.ame`:
 `examples/paint_effect.ame` requests liquid-glass refraction and a path morph

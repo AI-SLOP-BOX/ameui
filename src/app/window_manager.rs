@@ -155,7 +155,7 @@ impl WindowManager {
     }
 
     /// Process-wide manager for apps that do not install their own managed
-    /// window group (for example launcher-style `run_with` apps). Queued
+    /// window group (for example modal-style `run_with` apps). Queued
     /// position commands are applied to windows registered with
     /// [`Self::register_native_window`].
     pub fn global() -> &'static Self {

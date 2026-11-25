@@ -1,4 +1,4 @@
-//! OS-global hotkey sink, used to summon a launcher from any application.
+//! OS-global hotkey sink, used to summon a panel from any application.
 //!
 //! * **macOS:** an AppKit *global* event monitor for `KeyDown` events turns a
 //!   matching chord into a [`RuntimeEvent::GlobalHotkey`] delivered through

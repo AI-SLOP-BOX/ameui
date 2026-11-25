@@ -23,7 +23,7 @@ use ame_ui::{
     view::View,
 };
 
-/// Inert unless `AME_DEBUG_KEYS` is present, exactly like the palette example.
+/// Inert unless `AME_DEBUG_KEYS` is present.
 fn debug_enabled() -> bool {
     static ENABLED: OnceLock<bool> = OnceLock::new();
     *ENABLED.get_or_init(|| std::env::var_os("AME_DEBUG_KEYS").is_some())

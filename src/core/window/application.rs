@@ -469,7 +469,7 @@ impl<A: App> AmeApplication<A> {
                 .map_err(|error| format!("failed to create Ame UI window: {error}"))?,
         );
         // Make the primary window reachable by the managed window-command API
-        // so launcher-style apps can recenter it after the user moves it.
+        // so modal-style apps can recenter it after the user moves it.
         crate::app::WindowManager::register_native_window(
             crate::app::window_manager::PRIMARY_WINDOW_KEY,
             Arc::clone(&window),
@@ -525,7 +525,7 @@ impl<A: App> AmeApplication<A> {
         // A freshly mapped winit window is not guaranteed to be the OS key
         // window (notably on macOS). Without this, keyboard events never
         // reach the app until the user clicks, which breaks focus-free
-        // launchers and any app that relies on global keys at startup.
+        // global-hotkey apps and any app that relies on global keys at startup.
         window.focus_window();
         window.set_fullscreen(None);
         window.set_maximized(false);
