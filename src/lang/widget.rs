@@ -676,6 +676,16 @@ pub(crate) enum Widget {
         key: String,
         child: Box<Widget>,
     },
+    /// REQ-543: named custom cursor for the wrapped canvas region.
+    CanvasCursor {
+        name: String,
+        child: Box<Widget>,
+    },
+    /// REQ-543: opt the wrapped canvas into a locked pointer grab while dragging.
+    CanvasPointerLock {
+        enabled: bool,
+        child: Box<Widget>,
+    },
     Material {
         #[allow(dead_code)]
         material: String,

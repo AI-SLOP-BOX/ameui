@@ -1,0 +1,14 @@
+// REQ-543: declarative named canvas cursor and locked-drag opt-in.
+app CanvasModifiersRepro {
+  window { title: "Canvas Modifiers" size: 640, 360 min_size: 420, 240 }
+  theme dark;
+  view {
+    Padding(12) {
+      Grow(1) {
+        Canvas("viewport_3d")
+          .canvas_cursor("orbit")
+          .pointer_lock(true)
+      }
+    }
+  }
+}

@@ -48,6 +48,8 @@ impl Parser {
                 | "secondary"
                 | "semibold"
                 | "shared_element"
+                | "canvas_cursor"
+                | "pointer_lock"
                 | "snap"
                 | "snap_grid"
                 | "toast"

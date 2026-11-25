@@ -216,7 +216,11 @@ impl<A: App> AmeApplication<A> {
             }
         }
         if phase == crate::app::CanvasPointerPhase::Down && consumed {
-            if crate::app::should_lock(self.app.canvas_pointer_lock_requested(&canvas_id), true) {
+            let declared_lock = self.widgets.pointer_lock_marker_at(x, y);
+            if crate::app::should_lock(
+                declared_lock || self.app.canvas_pointer_lock_requested(&canvas_id),
+                true,
+            ) {
                 self.lock_pointer_for_drag(&canvas_id, true);
             }
             self.canvas_pointer_capture = Some(CanvasPointerCapture {
@@ -627,7 +631,8 @@ impl<A: App> AmeApplication<A> {
         let Some(capture) = self.canvas_pointer_capture.clone() else {
             return;
         };
-        if !self.app.canvas_pointer_lock_requested(&capture.canvas_id) {
+        let declared_lock = self.widgets.pointer_lock_marker_at(capture.last_x, capture.last_y);
+        if !declared_lock && !self.app.canvas_pointer_lock_requested(&capture.canvas_id) {
             return;
         }
         // One host-level event per native sample: raw, never clamped and never

@@ -397,6 +397,18 @@ impl WidgetRenderer {
             .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
     }
 
+    /// Whether a declarative `.pointer_lock(true)` marker is under the point.
+    /// Hosts can also opt in through `App::canvas_pointer_lock_requested`.
+    pub fn pointer_lock_marker_at(&self, x: f64, y: f64) -> bool {
+        self.cursor_bounds.iter().any(|bounds| {
+            bounds.name == crate::app::CANVAS_POINTER_LOCK_MARKER
+                && x >= f64::from(bounds.x)
+                && x < f64::from(bounds.x + bounds.width)
+                && y >= f64::from(bounds.y)
+                && y < f64::from(bounds.y + bounds.height)
+        })
+    }
+
     pub fn last_frame_stages(&self) -> FrameStages {
         self.last_frame_stages
     }

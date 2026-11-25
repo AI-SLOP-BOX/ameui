@@ -4,6 +4,10 @@
 //! these functions pin the decision and accumulation logic so headless tests
 //! can verify it without an event loop.
 
+/// Reserved `View::cursor` marker emitted by `.pointer_lock(true)` on a
+/// declarative Canvas. The native window recognises it as a host opt-in.
+pub const CANVAS_POINTER_LOCK_MARKER: &str = "__ame_canvas_pointer_lock";
+
 /// Whether a drag should engage `CursorGrabMode::Locked`.
 ///
 /// Locking only makes sense while the app explicitly opted in for the canvas

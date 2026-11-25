@@ -34,7 +34,7 @@ mod canvas_text_tests;
 mod config;
 pub(crate) mod gpu_ready;
 mod locale;
-pub(crate) mod pointer_lock;
+pub mod pointer_lock;
 mod traits;
 
 pub use canvas::{CanvasBounds, CanvasContext, CanvasTextVAlign, CanvasTexture};
@@ -54,7 +54,8 @@ pub use config::CustomCursorSpec;
 pub use gpu_ready::{GpuReadyNotifier, notify_gpu_ready};
 pub use locale::{LocaleCatalogs, negotiate_locale, preferred_locales};
 pub use pointer_lock::{
-    accumulate_delta, is_finite_delta, should_lock, translate_device_mouse_motion,
+    CANVAS_POINTER_LOCK_MARKER, accumulate_delta, is_finite_delta, should_lock,
+    translate_device_mouse_motion,
 };
 pub use crate::locale_negotiation::{Locale, TranslationCatalog};
 pub use traits::{App, CanvasSlotDispatch, ClosureCanvasDispatch};

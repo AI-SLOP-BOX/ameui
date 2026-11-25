@@ -299,6 +299,16 @@ pub(super) fn lower_modifiers(
                 format!("shared_element key={key}"),
             )
         }
+        Widget::CanvasCursor { name, child } => lower_widget(child, states, components, component_stack)?
+            .cursor(name.clone()),
+        Widget::CanvasPointerLock { enabled, child } => {
+            let child = lower_widget(child, states, components, component_stack)?;
+            if *enabled {
+                child.cursor(crate::app::CANVAS_POINTER_LOCK_MARKER)
+            } else {
+                child
+            }
+        }
         Widget::PointerLighting { enabled, child } => View::PointerLighting {
             enabled: *enabled,
             child: Box::new(lower_widget(child, states, components, component_stack)?),
