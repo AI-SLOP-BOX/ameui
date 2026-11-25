@@ -330,6 +330,17 @@ pub fn apply_selection_binding(
         let Value::Record(fields) = item else {
             return None;
         };
+        // Record fields are a map: prefer conventional key names so a row's
+        // label can never be mistaken for its stable identity.
+        for name in ["id", "key", "uuid"] {
+            if let Some(value) = fields.get(name) {
+                match value {
+                    Value::String(text) => return Some(text.clone()),
+                    Value::Int(id) => return Some(id.to_string()),
+                    _ => {}
+                }
+            }
+        }
         fields.values().find_map(|field| match field {
             Value::String(text) => Some(text.clone()),
             Value::Int(id) => Some(id.to_string()),
@@ -369,6 +380,11 @@ pub fn apply_selection_binding(
             SelectionMode::Extend => {
                 let anchor = anchor_key.as_deref().unwrap_or(key);
                 let all: Vec<String> = rows.iter().filter_map(item_key).collect();
+                let all = if all.is_empty() {
+                    current_items.iter().filter_map(item_key).collect::<Vec<_>>()
+                } else {
+                    all
+                };
                 match (
                     all.iter().position(|item| item == anchor),
                     all.iter().position(|item| item == key),
@@ -416,6 +432,11 @@ pub fn apply_selection_binding(
         SelectionMode::Extend => {
             let anchor = anchor_key.as_deref().unwrap_or(key);
             let all: Vec<String> = rows.iter().filter_map(item_key).collect();
+            let all = if all.is_empty() {
+                current_items.iter().filter_map(item_key).collect::<Vec<_>>()
+            } else {
+                all
+            };
             match (
                 all.iter().position(|item| item == anchor),
                 all.iter().position(|item| item == key),
