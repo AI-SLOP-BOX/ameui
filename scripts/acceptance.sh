@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Acceptance gate for AmeUI (see ACCEPTANCE.md). Every verification entrypoint
+# starts with preflight; this script aggregates the full bar so a hand-off can
+# be checked with one command.
+set -u
+cd "$(dirname "$0")/.."
+
+LINUX_HOST="${AMEUI_LINUX_HOST:-aislopbox@192.168.0.21}"
+REMOTE_DIR="${AMEUI_REMOTE_DIR:-/home/aislopbox/work/ameui}"
+REMOTE_BIN="${REMOTE_DIR}/target/debug/examples"
+LOCAL=0
+[ "$(uname -s)" = "Linux" ] && [ "$(id -un)" = "aislopbox" ] && LOCAL=1
+
+fail=0
+record() {
+    if [ "$1" = "0" ]; then
+        printf 'PASS  %s\n' "$2"
+    else
+        printf 'FAIL  %s\n' "$2"
+        fail=1
+    fi
+}
+
+printf '=== preflight ===\n'
+scripts/preflight.sh || true
+
+if [ "$LOCAL" = "1" ]; then
+    run_cargo() { sh -c "cd '$REMOTE_DIR' && $*"; }
+else
+    run_cargo() {
+        ssh -o BatchMode=yes -o ConnectTimeout=15 "$LINUX_HOST" \
+            "cd '$REMOTE_DIR' && $*" 2>/dev/null
+    }
+fi
+
+printf '=== C2/C3/C5/C6: tests and gates ===\n'
+run_cargo 'cargo test --offline -j 2 --lib -q' >/dev/null 2>&1
+record $? "lib"
+run_cargo 'cargo test --offline -j 2 --test measurement -q' >/dev/null 2>&1
+record $? "measurement"
+run_cargo 'cargo test --offline -j 2 --test codegen_cli -q' >/dev/null 2>&1
+record $? "codegen_cli"
+run_cargo 'cargo test --offline -j 2 --test cli_e2e -q' >/dev/null 2>&1
+record $? "cli_e2e"
+run_cargo 'cargo test --offline -j 2 --test req547_cli -q' >/dev/null 2>&1
+record $? "req547_cli"
+run_cargo 'cargo test --offline -j 2 --test acceptance_dead_capability -q' >/dev/null 2>&1
+record $? "dead capability pin"
+run_cargo 'bash scripts/check_examples.sh' >/dev/null 2>&1
+record $? "examples gate"
+violations=$(find . -name '*.rs' -not -path './.git/*' -not -path './target/*' \
+    -not -path './swift/.build/*' -print0 | xargs -0 wc -l \
+    | awk '$1>800 && $2!="total"' | wc -l)
+[ "$violations" -eq 0 ]
+record $? "800-line budget"
+
+printf '=== C4: flagship real-pixel E2E ===\n'
+if [ "$LOCAL" = "1" ]; then
+    e2e_filer="python3 tools/filer_e2e.py --local --binary ${REMOTE_BIN}/filer"
+    e2e_actions="python3 tools/filer_actions_e2e.py --local --binary ${REMOTE_BIN}/filer"
+    e2e_visual="python3 tools/filer_visual_e2e.py --local --binary ${REMOTE_BIN}/filer"
+    e2e_standard="python3 tools/standard_visual_e2e.py --local --binary ${REMOTE_BIN}/render_ame"
+    e2e_control="python3 tools/control_center_mac_e2e.py --local --binary ${REMOTE_BIN}/control_center_mac"
+else
+    e2e_filer="python3 tools/filer_e2e.py --ssh --binary ${REMOTE_BIN}/filer"
+    e2e_actions="python3 tools/filer_actions_e2e.py --ssh --binary ${REMOTE_BIN}/filer"
+    e2e_visual="python3 tools/filer_visual_e2e.py --binary ${REMOTE_BIN}/filer"
+    e2e_standard="python3 tools/standard_visual_e2e.py --ssh --cwd ${REMOTE_DIR} --binary ${REMOTE_BIN}/render_ame"
+    e2e_control="python3 tools/control_center_mac_e2e.py --ssh --binary ${REMOTE_BIN}/control_center_mac"
+fi
+for name in filer filer_actions visual standard_visual control_center_mac; do
+    cmd_var="e2e_${name}"
+    eval "\$${cmd_var}" 2>&1 | grep -q 'E2E: PASS'
+    record $? "E2E ${name}"
+done
+
+printf '=== C1: CI ===\n'
+if [ "$LOCAL" = "0" ]; then
+    ci_tail=$(ssh -o BatchMode=yes -o ConnectTimeout=15 "$LINUX_HOST" \
+        'tail -n 8 ~/ci-logs/ameui.log' 2>/dev/null)
+else
+    ci_tail=$(tail -n 8 "$HOME/ci-logs/ameui.log" 2>/dev/null)
+fi
+printf '%s\n' "$ci_tail" | grep -q 'UNIT TEST OK'
+record $? "CI UNIT TEST OK"
+
+printf 'ACCEPTANCE: %s\n' "$([ "$fail" -eq 0 ] && echo PASS || echo FAIL)"
+exit "$fail"
