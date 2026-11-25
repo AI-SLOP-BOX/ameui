@@ -1,6 +1,6 @@
 //! REQ-547: parse the headless IME/focus assertion flags for `amec measure`.
 
-use super::measure_helpers::MeasureInteraction;
+use crate::measure::measure_helpers::MeasureInteraction;
 
 /// Returns `Some(interaction)` for a recognised flag, `None` for all others.
 pub(super) fn parse(

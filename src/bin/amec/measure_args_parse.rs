@@ -170,7 +170,7 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
         return Err(usage());
     }
     for [flag, value] in pairs {
-        if let Some(i) = super::measure_ime_flags::parse(flag, value)? { interactions.push(i); continue; }
+        if let Some(i) = crate::measure_ime_flags::parse(flag, value)? { interactions.push(i); continue; }
         match flag.as_str() {
             "--assert-window-title" => expected_window_title = Some(value.clone()),
             "--pinch-zoom" => {
