@@ -2,7 +2,10 @@ use std::{num::NonZeroUsize, sync::Arc};
 
 use vello::{AaConfig, Renderer, RendererOptions, Scene, peniko::Color, util::RenderSurface};
 
-pub use crate::color::{canvas_format_is_supported, canvas_format_needs_tone_map};
+pub use crate::color::{
+    CanvasTexturePlan, ZERO_COPY_UNSUPPORTED_REASON, canvas_format_is_supported,
+    canvas_format_needs_tone_map, canvas_texture_plan,
+};
 use crate::color::canvas_format_needs_tone_map as needs_tone_map;
 
 /// Owns Vello's renderer and a scene that paints the window with Ame's starter color.

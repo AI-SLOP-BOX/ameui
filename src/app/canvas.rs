@@ -345,6 +345,18 @@ impl<'a> CanvasContext<'a> {
             .map(|image| CanvasTexture { image })
     }
 
+    /// Explicit zero-copy registration. This always fails with a reason:
+    /// Vello 0.11's image atlas is `Rgba8Unorm` only and it exposes no
+    /// external-texture reference API, so a silent fallback to a tone-mapped
+    /// copy would be dishonest. Use [`Self::register_texture`] for the
+    /// supported GPU-to-GPU SDR/HDR paths.
+    pub fn register_texture_zero_copy(
+        &mut self,
+        _texture: vello::wgpu::Texture,
+    ) -> Result<CanvasTexture, String> {
+        Err(crate::core::engine::ZERO_COPY_UNSUPPORTED_REASON.to_owned())
+    }
+
     /// Replace a registered image's backing texture and return its prior
     /// texture for reuse. The dimensions and format must stay the same.
     ///

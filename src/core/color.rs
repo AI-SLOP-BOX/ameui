@@ -58,6 +58,49 @@ pub fn canvas_format_needs_tone_map(format: wgpu::TextureFormat) -> bool {
     format == wgpu::TextureFormat::Rgba16Float
 }
 
+/// The honest resolution of a canvas texture registration (REQ-541).
+///
+/// Vello 0.11 copies every image into an `Rgba8Unorm` atlas at frame start and
+/// exposes no external-texture reference API. A host that asks for zero-copy
+/// must be told so instead of silently receiving a tone-mapped copy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CanvasTexturePlan {
+    /// SDR source, registered directly into Vello's atlas (one copy).
+    AtlasDirect,
+    /// HDR source, tone-mapped GPU-to-GPU into an SDR staging texture first.
+    /// No CPU readback, but still an atlas copy.
+    ToneMapToAtlas,
+    /// Requested zero-copy is impossible with the shipped Vello version.
+    Unsupported(&'static str),
+}
+
+/// Zero-copy reason used by the public rejection path and by docs/tests.
+pub const ZERO_COPY_UNSUPPORTED_REASON: &str =
+    "Vello 0.11 has an Rgba8Unorm-only image atlas and no external texture \
+     reference API; HDR canvas textures need a GPU tone-map into SDR staging";
+
+/// Decide how a texture of `format` reaches Vello. `zero_copy` is an explicit
+/// host request; when true this always reports [`CanvasTexturePlan::Unsupported`]
+/// rather than quietly falling back to a copy.
+pub fn canvas_texture_plan(
+    format: wgpu::TextureFormat,
+    zero_copy: bool,
+) -> CanvasTexturePlan {
+    if zero_copy {
+        return CanvasTexturePlan::Unsupported(ZERO_COPY_UNSUPPORTED_REASON);
+    }
+    if !canvas_format_is_supported(format) {
+        return CanvasTexturePlan::Unsupported(
+            "canvas texture format must be Rgba8Unorm (SDR) or Rgba16Float (HDR)",
+        );
+    }
+    if canvas_format_needs_tone_map(format) {
+        CanvasTexturePlan::ToneMapToAtlas
+    } else {
+        CanvasTexturePlan::AtlasDirect
+    }
+}
+
 /// Map one linear-light channel value into the displayable `[0, 1]` range.
 ///
 /// Uses the classic Reinhard curve `v / (1 + v)`: it is monotonic for `v >= 0`,
@@ -161,5 +204,44 @@ mod tests {
             assert!(mapped >= prev, "tone map must be monotonic");
             prev = mapped;
         }
+    }
+}
+
+#[cfg(test)]
+mod canvas_texture_plan_tests {
+    use super::*;
+
+    #[test]
+    fn sdr_and_hdr_choose_their_real_paths() {
+        assert_eq!(
+            canvas_texture_plan(wgpu::TextureFormat::Rgba8Unorm, false),
+            CanvasTexturePlan::AtlasDirect
+        );
+        assert_eq!(
+            canvas_texture_plan(wgpu::TextureFormat::Rgba16Float, false),
+            CanvasTexturePlan::ToneMapToAtlas
+        );
+    }
+
+    #[test]
+    fn zero_copy_is_always_rejected_with_a_reason() {
+        for format in [
+            wgpu::TextureFormat::Rgba8Unorm,
+            wgpu::TextureFormat::Rgba16Float,
+        ] {
+            assert_eq!(
+                canvas_texture_plan(format, true),
+                CanvasTexturePlan::Unsupported(ZERO_COPY_UNSUPPORTED_REASON)
+            );
+        }
+        assert!(ZERO_COPY_UNSUPPORTED_REASON.contains("Vello 0.11"));
+    }
+
+    #[test]
+    fn unsupported_formats_are_rejected_not_silently_accepted() {
+        assert!(matches!(
+            canvas_texture_plan(wgpu::TextureFormat::Rgba8UnormSrgb, false),
+            CanvasTexturePlan::Unsupported(_)
+        ));
     }
 }
