@@ -6,7 +6,7 @@ use ame_ui::lang::Value;
 pub(super) const DEFAULT_FRAME_COUNT: usize = 8;
 pub(super) const DEFAULT_FRAME_FPS: u32 = 30;
 
-pub(super) enum MeasureInteraction {
+pub enum MeasureInteraction {
     Action(String),
     Click(String),
     Type {

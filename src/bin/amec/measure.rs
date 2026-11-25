@@ -1,5 +1,5 @@
 #[path = "measure_helpers.rs"]
-mod measure_helpers;
+pub(super) mod measure_helpers;
 use super::usage;
 #[allow(unused_imports)]
 use ame_ui::app::App;
