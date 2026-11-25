@@ -14,6 +14,7 @@
 
 use std::time::Duration;
 use crate::wasm_time::Instant;
+use super::*;
 
 /// Length of the shared warmup window after a tooltip becomes visible.
 pub(crate) const TOOLTIP_WARMUP: Duration = Duration::from_millis(500);
@@ -105,6 +106,77 @@ pub(crate) fn resolve_tooltip_rect(
     [left, top, left + width, top + height]
 }
 
+/// Paint the shared tooltip bubble for a hovered control.
+///
+/// Both `Button.tooltip` and the real `ViewKind::Tooltip` call this one helper,
+/// so colour, corner radius, text offsets, clamping and viewport placement are
+/// identical. `control` is `[x, y, width, height]` in logical pixels; the
+/// resolved bubble rect is retained on the renderer for headless pins.
+pub(crate) fn paint_tooltip_bubble(
+    renderer: &mut WidgetRenderer,
+    scene: &mut Scene,
+    theme: &Theme,
+    text: &str,
+    control: [f32; 4],
+) {
+    let font_size = theme.caption_font_size;
+    let (text_width, _) = renderer.measure_text(text, font_size);
+    let bubble_width = (text_width + 20.0).clamp(96.0, 320.0);
+    let viewport = renderer.last_painted_viewport.unwrap_or(crate::app::Viewport {
+        width: u32::MAX,
+        height: u32::MAX,
+    });
+    // Wrapping is determined by the clamped bubble width, so measure the
+    // content at that same width before sizing the bubble; the intrinsic
+    // one-line height clips long hints.
+    let (_, wrapped_text_height) = renderer.measure_text_wrapped(
+        text,
+        font_size,
+        (bubble_width - 20.0).max(1.0),
+    );
+    let max_bubble_height = (viewport.height as f32 - 8.0).max(1.0);
+    let bubble_height = (wrapped_text_height + 14.0).min(max_bubble_height);
+    // REQ-446: resolve placement from the control and viewport, flipping
+    // above / shifting inside when the bubble would overflow an edge.
+    let rect = resolve_tooltip_rect(
+        control,
+        bubble_width,
+        bubble_height,
+        viewport.width as f32,
+        viewport.height as f32,
+    );
+    renderer.painted_tooltip_rect_value = Some(rect);
+    let bubble_x = rect[0];
+    let bubble_y = rect[1];
+    let bubble_width = rect[2] - rect[0];
+    let bubble_height = rect[3] - rect[1];
+    let bubble = RoundedRect::new(
+        f64::from(bubble_x),
+        f64::from(bubble_y),
+        f64::from(bubble_x + bubble_width),
+        f64::from(bubble_y + bubble_height),
+        6.0,
+    );
+    scene.fill(
+        Fill::NonZero,
+        Affine::IDENTITY,
+        Color::from_rgba8(30, 32, 36, 248),
+        None,
+        &bubble,
+    );
+    renderer.draw_text(
+        scene,
+        text,
+        bubble_x + 10.0,
+        bubble_y + 7.0,
+        bubble_width - 20.0,
+        bubble_height - 10.0,
+        font_size,
+        theme.text,
+        Wrap::WordOrGlyph,
+    );
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -126,5 +198,39 @@ mod tests {
     fn bubble_is_clamped_when_wider_than_viewport() {
         let rect = resolve_tooltip_rect([20.0, 20.0, 40.0, 20.0], 1000.0, 1000.0, 200.0, 60.0);
         assert_eq!(rect, [4.0, 4.0, 196.0, 56.0]);
+    }
+
+    #[test]
+    fn shared_bubble_painter_records_a_rect_and_emits_ops() {
+        let mut renderer = WidgetRenderer::new();
+        renderer.last_painted_viewport = Some(crate::app::Viewport {
+            width: 480,
+            height: 120,
+        });
+        let theme = Theme::light();
+        let mut short_scene = Scene::new();
+        paint_tooltip_bubble(
+            &mut renderer,
+            &mut short_scene,
+            &theme,
+            "Hi",
+            [100.0, 40.0, 40.0, 20.0],
+        );
+        let short_rect = renderer.painted_tooltip_rect_value.expect("rect recorded");
+        assert!(!short_scene.encoding().draw_tags.is_empty());
+        let mut long_scene = Scene::new();
+        paint_tooltip_bubble(
+            &mut renderer,
+            &mut long_scene,
+            &theme,
+            "A much longer tooltip hint that needs a wider bubble",
+            [100.0, 40.0, 40.0, 20.0],
+        );
+        let long_rect = renderer.painted_tooltip_rect_value.expect("rect recorded");
+        assert!(
+            long_rect[2] - long_rect[0] > short_rect[2] - short_rect[0],
+            "text width feeds the shared bubble sizing"
+        );
+        assert!(!long_scene.encoding().draw_tags.is_empty());
     }
 }

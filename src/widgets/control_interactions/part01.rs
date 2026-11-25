@@ -72,7 +72,16 @@ impl WidgetRenderer {
             .button_bounds
             .iter()
             .find(|bounds| &bounds.identity == target)
-            .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height]);
+            .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])
+            .or_else(|| {
+                self.cursor_bounds.iter().find_map(|bounds| {
+                    bounds
+                        .tooltip
+                        .as_ref()
+                        .filter(|marker| &marker.identity == target)
+                        .map(|_| [bounds.x, bounds.y, bounds.width, bounds.height])
+                })
+            });
         if let Some(rect) = rect {
             self.tooltip_warmup = Some(crate::widgets::tooltip::TooltipWarmup {
                 shown_at: now,
@@ -99,6 +108,15 @@ impl WidgetRenderer {
             .iter()
             .find(|bounds| &bounds.identity == identity)
             .map(|bounds| bounds.id)
+            .or_else(|| {
+                self.cursor_bounds.iter().find_map(|bounds| {
+                    bounds
+                        .tooltip
+                        .as_ref()
+                        .filter(|marker| &marker.identity == identity)
+                        .map(|marker| marker.id)
+                })
+            })
     }
 
     /// Whether a tooltip was shown recently enough to warm adjacent controls.

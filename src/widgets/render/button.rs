@@ -364,71 +364,77 @@ impl WidgetRenderer {
                         )?;
                     }
                 }
-                if tooltip.is_some()
+                // Shared bubble painter: Button and generic `.tooltip()` nodes
+                // must render identically (colour, rounding, placement).
+                if let Some(tooltip_text) = tooltip
                     && self.machines.hover.shown_target() == Some(&node.identity)
-                    && let Some(tooltip_text) = tooltip
                 {
-                    let font_size = theme.caption_font_size;
-                    let (text_width, _) = self.measure_text(tooltip_text, font_size);
-                    let bubble_width = (text_width + 20.0).clamp(96.0, 320.0);
-                    let viewport = self.last_painted_viewport.unwrap_or(crate::app::Viewport {
-                        width: u32::MAX,
-                        height: u32::MAX,
-                    });
-                    // Wrapping is determined by the clamped bubble width, so
-                    // measure the content at that same width before sizing the
-                    // bubble; the intrinsic one-line height clips long hints.
-                    let (_, wrapped_text_height) = self.measure_text_wrapped(
-                        tooltip_text,
-                        font_size,
-                        (bubble_width - 20.0).max(1.0),
-                    );
-                    let max_bubble_height = (viewport.height as f32 - 8.0).max(1.0);
-                    let bubble_height = (wrapped_text_height + 14.0).min(max_bubble_height);
-                    // REQ-446: resolve placement from the control and viewport,
-                    // flipping above / shifting inside when the bubble would
-                    // overflow an edge, and retain the rect for headless pins.
-                    let rect = crate::widgets::tooltip::resolve_tooltip_rect(
-                        [x, y, bounds.size.width, bounds.size.height],
-                        bubble_width,
-                        bubble_height,
-                        viewport.width as f32,
-                        viewport.height as f32,
-                    );
-                    self.painted_tooltip_rect_value = Some(rect);
-                    let bubble_x = rect[0];
-                    let bubble_y = rect[1];
-                    let bubble_width = rect[2] - rect[0];
-                    let bubble_height = rect[3] - rect[1];
-                    let bubble = RoundedRect::new(
-                        f64::from(bubble_x),
-                        f64::from(bubble_y),
-                        f64::from(bubble_x + bubble_width),
-                        f64::from(bubble_y + bubble_height),
-                        6.0,
-                    );
-                    scene.fill(
-                        Fill::NonZero,
-                        Affine::IDENTITY,
-                        Color::from_rgba8(30, 32, 36, 248),
-                        None,
-                        &bubble,
-                    );
-                    self.draw_text(
+                    crate::widgets::tooltip::paint_tooltip_bubble(
+                        self,
                         scene,
+                        theme,
                         tooltip_text,
-                        bubble_x + 10.0,
-                        bubble_y + 7.0,
-                        bubble_width - 20.0,
-                        bubble_height - 10.0,
-                        font_size,
-                        theme.text,
-                        Wrap::WordOrGlyph,
+                        [x, y, bounds.size.width, bounds.size.height],
                     );
                 }
                 Ok(true)
             }
             _ => Ok(false),
         }
+    }
+}
+
+#[cfg(test)]
+mod button_tooltip_tests {
+    use super::*;
+    use crate::view::View;
+
+    #[test]
+    fn button_tooltip_still_paints_after_sharing_the_bubble_helper() {
+        let tree = View::Button(
+            crate::view::ButtonView::new("Target").tooltip("Button hint"),
+        )
+        .build()
+        .expect("button tree builds")
+        .tree;
+        let context = StateContext::default();
+        let mut states = context.view_state_store();
+        let mut renderer = WidgetRenderer::new();
+        let viewport = crate::app::Viewport {
+            width: 480,
+            height: 200,
+        };
+        renderer
+            .draw(
+                &mut Scene::new(),
+                &tree,
+                viewport,
+                &mut states,
+                &Theme::light(),
+                1.0,
+            )
+            .expect("frame draws");
+        let identity = renderer
+            .button_bounds
+            .iter()
+            .find(|bounds| bounds.tooltip.as_deref() == Some("Button hint"))
+            .expect("button tooltip bound")
+            .identity
+            .clone();
+        assert_eq!(renderer.painted_tooltip_rect(), None, "not shown before hover");
+        renderer.machines.hover = crate::hover_machine::HoverMachine::Shown {
+            target: identity,
+        };
+        renderer.invalidate_paint_cache();
+        let mut scene = Scene::new();
+        renderer
+            .draw(&mut scene, &tree, viewport, &mut states, &Theme::light(), 1.0)
+            .expect("hovered frame draws");
+        let rect = renderer.painted_tooltip_rect().expect("bubble rect retained");
+        assert!(rect[0] >= 4.0 && rect[1] >= 4.0 && rect[2] <= 476.0 && rect[3] <= 196.0);
+        assert!(
+            !scene.encoding().draw_tags.is_empty(),
+            "button bubble emitted real paint ops"
+        );
     }
 }

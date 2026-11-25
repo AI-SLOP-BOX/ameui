@@ -269,6 +269,12 @@ impl MaterialSpec {
     /// current renderer. Values may be structurally valid while still being
     /// unsupported; rejecting those values prevents silent visual no-ops.
     pub fn is_render_supported(&self) -> bool {
+        // Honest gate: a declared WGSL shader is validated at parse time but is
+        // NOT compiled/executed by the raster path. Reject it at build time so
+        // the app cannot silently paint a generic effect instead.
+        if self.wgsl.is_some() {
+            return false;
+        }
         self.blur == 0.0
             && self.refraction == 0.0
             && self.grain_density == 0.0

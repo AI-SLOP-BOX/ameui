@@ -169,6 +169,15 @@ pub enum ViewKind {
     Cursor {
         name: String,
     },
+    /// REQ-560/audit: a real tooltip wrapper. Keeps the declared options as
+    /// typed properties; the REQ-560 marker still wraps it for parity queries.
+    Tooltip {
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        shortcut: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delay_ms: Option<u32>,
+    },
     /// Displays exactly one of its children; hidden children stay mounted so the view-state store retains their state (REQ-234). Wire-additive since v76.
     KeepAlive {
         selected: u32,
@@ -783,12 +792,6 @@ pub enum ViewKind {
     },
 }
 
-#[path = "paint_effect.rs"]
-mod paint_effect;
-pub use paint_effect::*;
-#[path = "lottie_view.rs"]
-mod lottie_view;
-pub use lottie_view::*;
-#[path = "level_meter_view.rs"]
-mod level_meter_view;
-pub use level_meter_view::*;
+#[path = "paint_effect.rs"] mod paint_effect; pub use paint_effect::*;
+#[path = "lottie_view.rs"] mod lottie_view; pub use lottie_view::*;
+#[path = "level_meter_view.rs"] mod level_meter_view; pub use level_meter_view::*;

@@ -531,6 +531,10 @@ pub(crate) fn build_node(
                 )?],
             )
         }
+        View::Tooltip { text, shortcut, delay_ms, child } => (
+            ViewKind::Tooltip { text, shortcut, delay_ms },
+            vec![build_node(*child, next_id, actions, &identity.child_slot(0))?],
+        ),
         View::Offset { x, y, child } => (
             ViewKind::Offset { x, y },
             vec![build_node(

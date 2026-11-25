@@ -253,6 +253,14 @@ pub enum View {
         spec: MaterialSpec,
         child: Box<View>,
     },
+    /// A hover tooltip anchored to the wrapped subtree. `shortcut`/`delay_ms`
+    /// are typed properties (the REQ-560 marker keeps its detail string too).
+    Tooltip {
+        text: String,
+        shortcut: Option<String>,
+        delay_ms: Option<u32>,
+        child: Box<View>,
+    },
     /// Highlights the wrapped subtree with a soft radial light that follows
     /// the pointer while it is inside the node's bounds.
     PointerLighting {
@@ -777,18 +785,12 @@ pub use spec::*;
 pub use timeline::*;
 pub use widgets::*;
 
-mod constructors;
-mod controls;
-mod diff;
-mod kind;
-#[path = "view/macros.rs"]
-mod macros;
-#[path = "view/modifiers.rs"]
-mod modifiers;
+mod constructors; mod controls; mod diff; mod kind;
+#[path = "view/macros.rs"] mod macros;
+#[path = "view/modifiers.rs"] mod modifiers;
 mod navigation;
 mod paths;
-#[path = "view/table_column.rs"]
-mod table_column;
+#[path = "view/table_column.rs"] mod table_column;
 pub use table_column::*;
 pub(crate) mod registry;
 mod spec;

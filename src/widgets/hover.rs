@@ -1,6 +1,14 @@
 use super::*;
 use std::time::Duration;
 
+/// One resolved tooltip hover target. Button tooltips and real `.tooltip()`
+/// wrappers both feed the same hover machine with their own identity/rect.
+struct TooltipHover {
+    identity: crate::view::NodePath,
+    rect: [f32; 4],
+    delay: Duration,
+}
+
 impl WidgetRenderer {
     pub fn hover_exit_deadline(&self) -> Option<Instant> {
         self.active_hover_actions
@@ -228,36 +236,63 @@ impl WidgetRenderer {
             self.hovered_rating_values = next_rating_values;
             changed = true;
         }
-        let tooltip_target = hovered_indices.iter().find_map(|index| {
-            self.button_bounds
-                .get(*index)
-                .filter(|bounds| bounds.tooltip.is_some())
-                .map(|bounds| bounds.identity.clone())
-        });
+        // Button tooltips keep priority (no regression for the existing
+        // hover/warmup pins). A `.tooltip()` wrapper is the fallback target:
+        // its marker recorded the real Tooltip node's identity and delay.
+        let tooltip_hover = hovered_indices
+            .iter()
+            .find_map(|index| {
+                self.button_bounds.get(*index).and_then(|bounds| {
+                    bounds.tooltip.as_ref().map(|_| TooltipHover {
+                        identity: bounds.identity.clone(),
+                        rect: [bounds.x, bounds.y, bounds.width, bounds.height],
+                        delay: crate::hover_machine::TOOLTIP_DELAY,
+                    })
+                })
+            })
+            .or_else(|| {
+                self.cursor_bounds.iter().rev().find_map(|bounds| {
+                    let marker = bounds.tooltip.as_ref()?;
+                    if x < f64::from(bounds.x)
+                        || y < f64::from(bounds.y)
+                        || x >= f64::from(bounds.x + bounds.width)
+                        || y >= f64::from(bounds.y + bounds.height)
+                    {
+                        return None;
+                    }
+                    Some(TooltipHover {
+                        identity: marker.identity.clone(),
+                        rect: [bounds.x, bounds.y, bounds.width, bounds.height],
+                        delay: marker.delay_ms.map_or(
+                            crate::hover_machine::TOOLTIP_DELAY,
+                            |ms| Duration::from_millis(u64::from(ms)),
+                        ),
+                    })
+                })
+            });
         // REQ-446: a new hover on an adjacent control inside the shared warmup
         // window is due immediately. Any other hover pays the normal delay and
         // ends the stale warmup so it cannot leak across groups.
-        let warm = tooltip_target.as_ref().and_then(|identity| {
-            let rect = self
-                .button_bounds
-                .iter()
-                .find(|bounds| &bounds.identity == identity)
-                .map(|bounds| [bounds.x, bounds.y, bounds.width, bounds.height])?;
+        let warm = tooltip_hover.as_ref().and_then(|hover| {
             self.tooltip_warmup
                 .as_ref()
-                .filter(|warm| warm.is_active(now) && warm.is_adjacent(identity, rect))
+                .filter(|warm| warm.is_active(now) && warm.is_adjacent(&hover.identity, hover.rect))
                 .map(|_| ())
         });
         let delay = if warm.is_some() {
             Duration::ZERO
         } else {
-            crate::hover_machine::TOOLTIP_DELAY
+            tooltip_hover.as_ref().map_or(
+                crate::hover_machine::TOOLTIP_DELAY,
+                |hover| hover.delay,
+            )
         };
-        changed |= self
-            .machines
-            .hover
-            .step_with_delay(tooltip_target.clone(), now, delay);
-        if tooltip_target.is_some() && warm.is_none() {
+        changed |= self.machines.hover.step_with_delay(
+            tooltip_hover.as_ref().map(|hover| hover.identity.clone()),
+            now,
+            delay,
+        );
+        if tooltip_hover.is_some() && warm.is_none() {
             self.tooltip_warmup = None;
         }
         // A warm hover's deadline is `now`; promote it on this same pointer

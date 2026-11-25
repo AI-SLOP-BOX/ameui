@@ -50,6 +50,7 @@ pub(crate) fn inspector_kind_name(kind: &crate::view::ViewKind) -> &'static str 
         ViewKind::SplitPane { .. } => "SplitPane",
         ViewKind::Opacity { .. } => "Opacity",
         ViewKind::Cursor { .. } => "Cursor",
+        ViewKind::Tooltip { .. } => "Tooltip",
         ViewKind::KeepAlive { .. } => "KeepAlive",
         ViewKind::AnimatedVisibility => "AnimatedVisibility",
         ViewKind::Static => "Static",

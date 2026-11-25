@@ -248,12 +248,11 @@ pub(super) fn lower_modifiers(
                 child: Box::new(lower_widget(child, states, components, component_stack)?),
             }
         }
-        // REQ-560: the three wrapper declarations lower to observable nodes.
-        // A reserved ViewKind::Cursor marker carries the declaration identity
-        // and its accessibility name carries the options, so
-        // `dsl_runtime_parity::query` can recover them from `view_tree()`.
-        // The marker is metadata only — it does not claim focus trapping or
-        // transform handles are implemented by the renderer.
+        // REQ-560/audit: `.tooltip()` now lowers to a real, single-child
+        // `ViewKind::Tooltip` that carries the declared options as typed
+        // properties and paints the shared hover bubble. The reserved cursor
+        // marker is kept *outside* it for `dsl_runtime_parity::query` pins and
+        // to expose the marker identity to the hover machine.
         Widget::Tooltip {
             text,
             shortcut,
@@ -268,8 +267,14 @@ pub(super) fn lower_modifiers(
                     .map(|value| value.to_string())
                     .unwrap_or("-".to_owned())
             );
+            let tooltip = View::Tooltip {
+                text: text.clone(),
+                shortcut: shortcut.clone(),
+                delay_ms: *delay_ms,
+                child: Box::new(child),
+            };
             View::accessible(
-                child.cursor(crate::dsl_runtime_parity::TOOLTIP_MARKER),
+                tooltip.cursor(crate::dsl_runtime_parity::TOOLTIP_MARKER),
                 crate::view::AccessibilityRole::Status,
                 detail,
             )
@@ -580,6 +585,64 @@ app MotionLowerProbe {{
             &tree.root,
             &|kind: &ViewKind| matches!(kind, ViewKind::PointerLighting { enabled: false })
         ));
+    }
+
+    #[test]
+    fn tooltip_lowers_to_a_real_kind_inside_the_parity_marker() {
+        let source = r#"
+app TooltipLowerProbe {
+  window { title: "probe" size: 400, 300 min_size: 240, 160 }
+  view {
+    Text("probe").tooltip("Help text", shortcut: "Ctrl+H", delay: 250)
+  }
+}
+"#;
+        let runtime = crate::lang::compile("tooltip_probe.ame", source)
+            .unwrap_or_else(|error| panic!("source compiles: {error}\n{source}"));
+        let tree = runtime.view_tree().expect("lowers to a view tree");
+
+        // The REQ-560 marker/parity surface is unchanged.
+        let capability = crate::dsl_runtime_parity::query(
+            &tree,
+            crate::dsl_runtime_parity::DeclarationKind::Tooltip,
+        )
+        .expect("tooltip marker survives");
+        assert_eq!(
+            capability.detail,
+            "tooltip text=Help text shortcut=Ctrl+H delay_ms=250"
+        );
+        assert_eq!(
+            capability.role,
+            Some(crate::view::AccessibilityRole::Status)
+        );
+        let marker = tree.node(capability.id).expect("marker node");
+        assert!(matches!(
+            marker.kind,
+            ViewKind::Cursor { ref name } if name == crate::dsl_runtime_parity::TOOLTIP_MARKER
+        ));
+
+        // The audit fix: options live on a real, pinnable wrapper node,
+        // immediately inside the marker, not only in an a11y string.
+        let tooltip = marker.children.first().expect("marker wraps a tooltip");
+        match &tooltip.kind {
+            ViewKind::Tooltip {
+                text,
+                shortcut,
+                delay_ms,
+            } => {
+                assert_eq!(text, "Help text");
+                assert_eq!(shortcut.as_deref(), Some("Ctrl+H"));
+                assert_eq!(*delay_ms, Some(250));
+            }
+            other => panic!("expected ViewKind::Tooltip, got {other:?}"),
+        }
+        assert!(
+            tooltip
+                .children
+                .iter()
+                .any(|child| matches!(&child.kind, ViewKind::Text(value) if value == "probe")),
+            "wrapped child survived lowering"
+        );
     }
 
     #[test]

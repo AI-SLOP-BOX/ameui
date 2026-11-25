@@ -189,6 +189,7 @@ impl WidgetRenderer {
             }
             ViewKind::Opacity { .. }
             | ViewKind::Cursor { .. }
+            | ViewKind::Tooltip { .. }
             | ViewKind::Scale { .. }
             | ViewKind::Magnify { .. }
             | ViewKind::Liquid { .. }

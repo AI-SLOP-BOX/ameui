@@ -134,6 +134,7 @@ fn vertical_flex_grow_weight(node: &ViewNode) -> f32 {
         | ViewKind::LayoutLimits { .. }
         | ViewKind::Opacity { .. }
         | ViewKind::Cursor { .. }
+        | ViewKind::Tooltip { .. }
         | ViewKind::Offset { .. }
         | ViewKind::Material { .. }
         | ViewKind::PointerLighting { .. }

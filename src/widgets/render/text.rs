@@ -110,7 +110,7 @@ impl WidgetRenderer {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn draw_text(
+    pub(crate) fn draw_text(
         &mut self,
         scene: &mut Scene,
         text: &str,

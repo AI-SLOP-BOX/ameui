@@ -156,6 +156,7 @@ impl WidgetRenderer {
             | ViewKind::Padding { .. }
             | ViewKind::Opacity { .. }
             | ViewKind::Cursor { .. }
+            | ViewKind::Tooltip { .. }
             | ViewKind::KeepAlive { .. }
             | ViewKind::AnimatedVisibility
             | ViewKind::Static

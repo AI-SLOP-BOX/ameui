@@ -48,6 +48,15 @@ pub(crate) struct CardBounds {
     pub(crate) clips: Vec<ClipBounds>,
 }
 
+/// Hover target exposed by a `.tooltip()` marker: the identity of its real
+/// `ViewKind::Tooltip` child plus the declared delay (text lives on that node).
+#[derive(Clone)]
+pub(crate) struct TooltipMarker {
+    pub(crate) id: ViewId,
+    pub(crate) identity: crate::view::NodePath,
+    pub(crate) delay_ms: Option<u32>,
+}
+
 /// A subtree whose pointer is inside a named custom cursor region.
 pub(crate) struct CursorBounds {
     pub(crate) name: String,
@@ -55,6 +64,9 @@ pub(crate) struct CursorBounds {
     pub(crate) y: f32,
     pub(crate) width: f32,
     pub(crate) height: f32,
+    /// Present when this cursor node is a REQ-560 tooltip marker; the hover
+    /// machine uses it to time the bubble the wrapped Tooltip node paints.
+    pub(crate) tooltip: Option<TooltipMarker>,
 }
 
 /// A subtree whose pointer enter/exit drives named actions.

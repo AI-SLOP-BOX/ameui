@@ -57,6 +57,7 @@ impl WidgetRenderer {
             | ViewKind::Padding { .. }
             | ViewKind::Opacity { .. }
             | ViewKind::Cursor { .. }
+            | ViewKind::Tooltip { .. }
             | ViewKind::Offset { .. }
             | ViewKind::Scale { .. }
             | ViewKind::Magnify { .. }
@@ -160,12 +161,28 @@ impl WidgetRenderer {
                             });
                         }
                         ViewKind::Cursor { name } => {
+                            // REQ-560 marker: expose the real tooltip child as a
+                            // hover target while keeping the marker's identity,
+                            // a11y detail, and cursor bounds untouched.
+                            let tooltip = node.children.first().and_then(|child| {
+                                match &child.kind {
+                                    ViewKind::Tooltip { delay_ms, .. } => {
+                                        Some(super::TooltipMarker {
+                                            id: child.id,
+                                            identity: child.identity.clone(),
+                                            delay_ms: *delay_ms,
+                                        })
+                                    }
+                                    _ => None,
+                                }
+                            });
                             self.cursor_bounds.push(super::CursorBounds {
                                 name: name.clone(),
                                 x,
                                 y,
                                 width: bounds.size.width,
                                 height: bounds.size.height,
+                                tooltip,
                             });
                         }
                         ViewKind::HoverAction {
@@ -618,6 +635,26 @@ impl WidgetRenderer {
                         self.concentric_parents.pop();
                     }
                 }
+                // REQ-560/audit: a real `.tooltip()` node paints the *same*
+                // bubble as `Button.tooltip`, gated on the hover machine. The
+                // marker registered this node's identity as the hover target.
+                if let ViewKind::Tooltip { text, shortcut, .. } = &node.kind
+                    && self.machines.hover.shown_target() == Some(&node.identity)
+                {
+                    let label = match shortcut.as_deref() {
+                        Some(shortcut) if !shortcut.is_empty() => {
+                            std::borrow::Cow::Owned(format!("{text}  {shortcut}"))
+                        }
+                        _ => std::borrow::Cow::Borrowed(text.as_str()),
+                    };
+                    crate::widgets::tooltip::paint_tooltip_bubble(
+                        self,
+                        scene,
+                        theme,
+                        &label,
+                        [x, y, bounds.size.width, bounds.size.height],
+                    );
+                }
                 if matches!(node.kind, ViewKind::DragSource { .. })
                     && self.focused_drag_source.as_ref() == Some(&node.identity)
                 {
@@ -710,3 +747,7 @@ impl WidgetRenderer {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tooltip_marker_tests.rs"]
+mod tooltip_marker_tests;
