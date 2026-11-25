@@ -231,14 +231,11 @@ pub(super) fn lower_collections(
                     column
                 })
                 .collect::<Vec<_>>();
-            // A declared `selection:` binding is itself a two-way target: when
-            // no explicit `select_action` is given, rows write the selected
-            // keys back into that binding without any host action block.
-            let select_action: Option<String> = select_action.clone().or_else(|| {
-                selection.as_deref().map(|binding| {
-                    format!("{}{}|{}", SELECTION_BINDING_ACTION_PREFIX, binding, collection)
-                })
-            });
+            // A `selection:` binding is two-way: without an explicit action,
+            // rows write selected keys back into it. The source collection is
+            // carried so the runtime can rebuild record-list selections.
+            let select_action = select_action.clone().or_else(|| selection.as_deref()
+                .map(|binding| format!("{}{}|{}", SELECTION_BINDING_ACTION_PREFIX, binding, collection)));
             let selection_ids = if let Some(binding) = &selection {
                 match states.get(binding) {
                     Some(Value::List(ids)) => Some(

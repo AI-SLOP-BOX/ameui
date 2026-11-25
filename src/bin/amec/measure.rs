@@ -388,61 +388,17 @@ pub(super) fn run(
                         }));
                     }
                     MeasureInteraction::AssertImeWithinCanvas(canvas_id) => {
-                        let area = harness.ime_cursor_area().ok_or_else(|| {
-                            "--assert-ime-in-canvas requires a focused editable text field"
-                                .to_owned()
-                        })?;
-                        fn find_canvas(
-                            node: &ame_ui::view::ViewNode,
-                            wanted: &str,
-                        ) -> Option<ame_ui::view::ViewId> {
-                            if let ame_ui::view::ViewKind::Canvas { canvas_id } = &node.kind
-                                && (wanted == "*" || canvas_id == wanted)
-                            {
-                                return Some(node.id);
-                            }
-                            node.children.iter().find_map(|child| find_canvas(child, wanted))
-                        }
-                        let canvas = find_canvas(&harness.tree().root, &canvas_id).ok_or_else(|| {
-                            format!("no canvas `{canvas_id}` found for IME boundary assertion")
-                        })?;
-                        let [cx, cy, cw, ch] = harness
-                            .layout_bounds(canvas)
-                            .ok_or_else(|| "canvas has no measured bounds".to_owned())?;
-                        let canvas_rect = [
-                            f64::from(cx),
-                            f64::from(cy),
-                            f64::from(cw),
-                            f64::from(ch),
-                        ];
-                        let within = harness.ime_cursor_area_within(canvas_rect);
-                        ime_cursor_area_failed |= !within;
-                        ime_cursor_area_assertions.push(serde_json::json!({
-                            "kind": "ime_within_canvas",
-                            "canvas": canvas_id,
-                            "area": area,
-                            "canvas_rect": canvas_rect,
-                            "viewport": [viewport.width, viewport.height],
-                            "passed": within,
-                        }));
+                        let assertion = super::measure_ime_assertions::ime_within_canvas(
+                            &mut harness, &canvas_id, viewport,
+                        )?;
+                        ime_cursor_area_failed |= assertion["passed"] != true;
+                        ime_cursor_area_assertions.push(assertion);
                     }
                     MeasureInteraction::AssertEscapeDelivery => {
-                        let before = harness.app_key_event_count();
-                        harness
-                            .press_key(
-                                "Named(Escape)",
-                                ame_ui::event::KeyModifiers::default(),
-                            )
-                            .map_err(|error| error.to_string())?;
-                        let after = harness.app_key_event_count();
-                        let delivered = after > before;
-                        ime_cursor_area_failed |= !delivered;
-                        ime_cursor_area_assertions.push(serde_json::json!({
-                            "kind": "escape_delivery",
-                            "app_key_events_before": before,
-                            "app_key_events_after": after,
-                            "passed": delivered,
-                        }));
+                        let assertion =
+                            super::measure_ime_assertions::escape_delivery(&mut harness)?;
+                        ime_cursor_area_failed |= assertion["passed"] != true;
+                        ime_cursor_area_assertions.push(assertion);
                     }
                     MeasureInteraction::DropFile(path) => {
                         let Some((x, y)) = pointer_position else {

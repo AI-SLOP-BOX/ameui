@@ -13,6 +13,10 @@ mod build_profile;
 mod bundle;
 #[path = "amec/measure.rs"]
 mod measure;
+#[path = "amec/measure_ime_assertions.rs"]
+mod measure_ime_assertions;
+#[path = "amec/measure_ime_flags.rs"]
+mod measure_ime_flags;
 #[path = "amec/svg.rs"]
 mod svg;
 #[path = "amec/trace.rs"]
