@@ -187,6 +187,46 @@ impl<A: App> UiTestHarness<A> {
         Ok(emitted)
     }
 
+    /// Deliver two primary clicks to a canvas, with platform-independent
+    /// `click_count` 1 then 2. Returns whether the host consumed each Down.
+    /// The count is explicit rather than inferred from wall-clock timing, so
+    /// headless tests never depend on the OS double-click interval.
+    pub fn double_click_canvas(
+        &mut self,
+        canvas_id: &str,
+        x: f64,
+        y: f64,
+        dx: f64,
+        dy: f64,
+    ) -> Result<[bool; 2], UiTestError> {
+        let make = |phase, count| crate::app::CanvasPointerEvent {
+            phase,
+            kind: crate::app::CanvasPointerKind::Mouse,
+            pointer_id: None,
+            x,
+            y,
+            button: Some(crate::event::PointerButton::Primary),
+            modifiers: crate::event::KeyModifiers::default(),
+            pressure: None,
+            tilt: None,
+            coalesced_samples: Vec::new(),
+            click_count: count,
+            space_pressed: false,
+            delta_x: dx,
+            delta_y: dy,
+            locked: false,
+        };
+        use crate::app::CanvasPointerPhase as Phase;
+        let first = self.app.on_canvas_pointer_event(canvas_id, make(Phase::Down, 1));
+        self.app
+            .on_canvas_pointer_event(canvas_id, make(Phase::Up, 1));
+        let second = self.app.on_canvas_pointer_event(canvas_id, make(Phase::Down, 2));
+        self.app
+            .on_canvas_pointer_event(canvas_id, make(Phase::Up, 2));
+        self.renderer.invalidate_paint_cache();
+        Ok([first, second])
+    }
+
     /// How many key events this harness has delivered to `App::on_event`.
     pub fn app_key_event_count(&self) -> u64 {
         self.app_key_event_count

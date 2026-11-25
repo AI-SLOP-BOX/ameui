@@ -5,6 +5,7 @@ use super::*;
 struct LockCanvasApp {
     inner: crate::lang::AmeRuntime,
     deltas: Vec<(f64, f64, bool)>,
+    clicks: Vec<u32>,
 }
 
 impl App for LockCanvasApp {
@@ -17,6 +18,9 @@ impl App for LockCanvasApp {
         event: crate::app::CanvasPointerEvent,
     ) -> bool {
         self.deltas.push((event.delta_x, event.delta_y, event.locked));
+        if event.phase == crate::app::CanvasPointerPhase::Down {
+            self.clicks.push(event.click_count);
+        }
         true
     }
     fn theme(&self) -> crate::theme::Theme {
@@ -46,7 +50,7 @@ app Req543Canvas {
     )
     .expect("REQ-543 repro compiles");
     UiTestHarness::new(
-        LockCanvasApp { inner: runtime, deltas: Vec::new() },
+        LockCanvasApp { inner: runtime, deltas: Vec::new(), clicks: Vec::new() },
         crate::app::Viewport { width: 640, height: 360 },
     )
     .expect("harness builds")
@@ -73,4 +77,14 @@ fn canvas_pointer_lock_delta_preserves_order_and_zero_samples() {
         harness.app().deltas,
         vec![(0.0, 0.0, true), (-12.5, 7.25, true)]
     );
+}
+
+#[test]
+fn double_click_canvas_delivers_platform_independent_click_counts() {
+    let mut harness = harness();
+    let consumed = harness
+        .double_click_canvas("viewport_3d", 120.0, 80.0, 4.0, -4.0)
+        .expect("double click dispatch");
+    assert_eq!(consumed, [true, true]);
+    assert_eq!(harness.app().clicks, vec![1, 2]);
 }

@@ -349,6 +349,61 @@ impl AmeRuntime {
         self.states.get(name)
     }
 
+    /// Public read-back of a declared binding. Hosts can assert that a value
+    /// they pushed with `set_binding` reached the runtime without reaching
+    /// into internal state.
+    pub fn binding(&self, name: &str) -> Option<&Value> {
+        self.states.get(name)
+    }
+
+    /// Replace one keyed record in a list binding without rebuilding the
+    /// whole list on the host side. Returns `Ok(true)` when a row matched.
+    /// The key is the first `String`/`Int` field of each record (normally `id`).
+    pub fn patch_list_item(
+        &mut self,
+        list_name: &str,
+        key_value: &str,
+        record: Value,
+    ) -> Result<bool, String> {
+        let mut items = match self.states.get(list_name) {
+            Some(Value::List(items)) => items.clone(),
+            Some(other) => {
+                return Err(format!(
+                    "binding `{list_name}` is {}, not a list",
+                    other.type_name()
+                ));
+            }
+            None => return Err(format!("binding `{list_name}` does not exist")),
+        };
+        let identity = |item: &Value| -> Option<String> {
+            let Value::Record(fields) = item else {
+                return None;
+            };
+            for name in ["id", "key", "uuid"] {
+                if let Some(value) = fields.get(name) {
+                    match value {
+                        Value::String(text) => return Some(text.clone()),
+                        Value::Int(id) => return Some(id.to_string()),
+                        _ => {}
+                    }
+                }
+            }
+            fields.values().find_map(|value| match value {
+                Value::String(text) => Some(text.clone()),
+                Value::Int(id) => Some(id.to_string()),
+                _ => None,
+            })
+        };
+        let Some(index) = items.iter().position(|item| identity(item).as_deref() == Some(key_value))
+        else {
+            return Ok(false);
+        };
+        items[index] = record;
+        self.set_binding(list_name, Value::List(items))
+            .map_err(|error| error.to_string())?;
+        Ok(true)
+    }
+
     /// Returns the per-binding mutation generation counters. Purely a
     /// diagnostics/monitoring surface; hosts normally never read this.
     pub fn binding_generations(&self) -> &HashMap<String, u64> {
