@@ -191,6 +191,7 @@ fragments meant only for `import` (for example `layout.ame`, `motion.ame`,
 - `render_svg.rs`
 - `render_workspace_catalog.rs` — Offscreen previews of the integrated `.ame` screen at desktop sizes.
 - `headless_frame.rs` — Render a `.ame` screen to PNG through `UiTestHarness::render_frame_png` (composed UI + host canvas, no window).
+- `compact_drag_value.ame` — Slider-less X/Y/Scale scrub boxes on one dense inspector row.
 
 ## Shortcuts
 
