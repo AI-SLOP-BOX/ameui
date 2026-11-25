@@ -417,7 +417,7 @@ pub fn apply_selection_binding(
             Value::String(text.to_owned())
         }
     };
-    let mut keys = current_items;
+    let mut keys = current_items.clone();
     let selected = match mode {
         SelectionMode::Replace => vec![to_key(key)],
         SelectionMode::Clear => Vec::new(),
