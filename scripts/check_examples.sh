@@ -6,6 +6,13 @@
 set -e
 cd "$(dirname "$0")/.."
 
+# REQ-...: environment health is checked and remediated before every example
+# gate, so a full disk or a dead SSH relay is reported (and cleaned) before it
+# can masquerade as a compile failure. Set AMEUI_PREFLIGHT=0 to opt out.
+if [ "${AMEUI_PREFLIGHT:-1}" = "1" ] && [ -x scripts/preflight.sh ]; then
+    scripts/preflight.sh || true
+fi
+
 if [ -n "$AMEC" ]; then
     amec_cmd="$AMEC"
     amec_path="$AMEC"

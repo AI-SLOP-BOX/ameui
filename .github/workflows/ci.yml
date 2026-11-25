@@ -42,6 +42,9 @@ jobs:
         with:
           components: llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
+      - name: Preflight environment
+        run: ./scripts/preflight.sh
+
       - name: Install cargo-llvm-cov
         run: cargo install cargo-llvm-cov --version 0.9.1 --locked
       - name: Collect coverage
@@ -130,6 +133,10 @@ jobs:
             libxcursor-dev \
             libxi-dev \
             libxext-dev
+
+      - name: Preflight environment
+        if: runner.os != 'Windows'
+        run: ./scripts/preflight.sh
 
       - name: Check formatting
         run: cargo fmt --all -- --check
