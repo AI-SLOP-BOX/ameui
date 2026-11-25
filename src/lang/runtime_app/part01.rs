@@ -397,6 +397,30 @@ impl crate::app::App for AmeRuntime {
                 }
                 return;
             }
+            if let Some(payload) = action_id.strip_prefix(SELECTION_BINDING_ACTION_PREFIX) {
+                let Some((binding, source)) = payload.split_once('|') else {
+                    return;
+                };
+                let Some(value @ crate::event::ActionValue::Selection { .. }) = value.as_ref()
+                else {
+                    return;
+                };
+                let Some(next) = crate::selection::apply_selection_binding(
+                    self.state(binding),
+                    self.state(source),
+                    value,
+                ) else {
+                    return;
+                };
+                if self.set_binding(binding, next).is_ok() {
+                    self.pending_actions.push(HostAction {
+                        name: action_id.clone(),
+                        value: value.clone(),
+                        target: identity,
+                    });
+                }
+                return;
+            }
             if let Some(binding) = action_id.strip_prefix(IMPLICIT_BINDING_ACTION_PREFIX) {
                 let expected_type = self.state_types.get(binding).copied();
                 let binding_value = if value.as_ref().is_some_and(|value| {

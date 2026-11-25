@@ -143,10 +143,9 @@ fn table_selection_binding_updates_without_host_code() {
     }
     let row = row_by_key(&harness.tree().root, "b").expect("Emitter row exists");
     let (x, y) = harness.renderer.interactive_center(row).unwrap();
-    let emitted = harness
+    harness
         .click_with_modifiers(x, y, crate::event::KeyModifiers::default())
         .expect("plain click");
-    eprintln!("DEBUG emitted={emitted:?} node={:?} state={:?}", harness.tree().node(row).map(|n| &n.kind), harness.app().state("selected"));
     assert_eq!(selected_keys(&harness), vec!["b".to_owned()]);
 
     harness

@@ -23,6 +23,9 @@ use crate::app::{FrameMetrics, NativeMenu, NativeMenuItem};
 use crate::event::ActionValue;
 
 pub(super) const IMPLICIT_BINDING_ACTION_PREFIX: &str = "__ame_binding_update_";
+/// Selection rows write `<binding>|<source collection>` so the runtime can
+/// rebuild a record-list selection from the original rows (no host code).
+pub(super) const SELECTION_BINDING_ACTION_PREFIX: &str = "__ame_selection_update_";
 /// Implicit accumulator actions a `GestureSurface` emits so `.ame` can
 /// implement canvas-free zoom/pan surfaces by writing gesture deltas into
 /// the declared Float bindings directly (no host code).
