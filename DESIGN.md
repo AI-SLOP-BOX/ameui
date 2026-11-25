@@ -272,3 +272,26 @@ animation request from the host drives it. That is an explicit design choice
 (overrides change paint for an in-flight transition, so applying them by
 default would alter every frame), not a missing capability: the method and its
 pure `override_from_*` helpers are reachable and pinned.
+
+## Honest handling of declared-but-unexecuted features
+
+Repeated "wired but inert" audits found capabilities that were parsed, lowered,
+pinned, and even dispatched, yet had no runtime effect. The rule adopted here:
+a declared feature MUST either produce a real observable effect OR be rejected
+at build time with an honest diagnostic. It must NEVER silently paint a generic
+fallback while implying the declaration was honored.
+
+- Executed for real: the 13 + 10 motion paint adapters (dispatch was fixed),
+  `SyncScroll` (peer offsets now propagate), `ZoomLod` (live zoom binding drives
+  the band), generic `.tooltip()` (real bubble on hover), focus/transform/shared
+  element markers, unsaved-changes/close-veto, viewport insets, IME, GPU ready.
+- Rejected honestly: `PaintEffect(kind: shader)` and `material { wgsl: ... }` —
+  the raster adapter does not execute WGSL, so the DSL rejects them instead of
+  painting a fixed glow and pretending the shader ran. `NavigationItem(compact:
+  true)` and `ManagedOverlay(escape_dismiss|focus_return: false)` likewise fail
+  fast because the runtime does not implement the opt-out.
+- Still opt-in public APIs (host calls them explicitly): `paint_flight_frames`
+  (hero transitions), `draw_with_paint_override` (animation overrides).
+
+A green test that only checks "the node exists" is NOT evidence a feature works;
+the test must observe real pixels, real OS state, or a real runtime value.

@@ -210,6 +210,12 @@ impl WidgetRenderer {
     }
 
     pub fn update_slider_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
+        // A captured transform handle is decided by the stored marker state;
+        // it reports no slider change and must not fall through to scrubbing.
+        if self.active_transform_drag.is_some() {
+            self.update_transform_drag(x, y);
+            return None;
+        }
         // REQ-578: captured knob gestures are decided by the rotary model.
         if crate::widgets::knob_interaction::knob_drag_active() {
             return self.update_knob_drag(x, y);
@@ -308,6 +314,10 @@ impl WidgetRenderer {
     /// the runtime can deliver one release/commit notification per gesture.
     /// Also fires on cancellation paths; the value is the slider's current one.
     pub fn end_slider_drag(&mut self) -> Option<(ViewId, f32)> {
+        if self.active_transform_drag.is_some() {
+            self.end_transform_drag();
+            return None;
+        }
         if crate::widgets::knob_interaction::knob_drag_active() {
             return self.end_knob_drag();
         }
@@ -345,6 +355,10 @@ impl WidgetRenderer {
     }
 
     pub fn cancel_slider_drag(&mut self) -> Option<(ViewId, f32)> {
+        if self.active_transform_drag.is_some() {
+            self.cancel_transform_drag();
+            return None;
+        }
         if crate::widgets::knob_interaction::knob_drag_active() {
             return self.cancel_knob_drag();
         }

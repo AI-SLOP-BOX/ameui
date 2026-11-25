@@ -319,6 +319,11 @@ impl WidgetRenderer {
 
     /// Begins dragging the topmost enabled slider under the pointer.
     pub fn begin_slider_drag(&mut self, x: f64, y: f64) -> Option<(ViewId, f32)> {
+        // A painted transform handle captures the gesture before any slider,
+        // knob, or other drag can claim the same pointer press.
+        if let Some(captured) = self.begin_transform_drag(x, y) {
+            return Some(captured);
+        }
         // REQ-578: a painted rotary knob owns the gesture; generic slider
         // bounds must not scrub it horizontally.
         if let Some(knob) = self.begin_knob_drag(x, y) {

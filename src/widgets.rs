@@ -67,19 +67,9 @@ use crate::{
         TextWeight, ViewId, ViewKind, ViewNode, ViewTree,
     },
 };
-fn finite_scroll_offset(offset: f32, max_offset: f32) -> f32 {
-    if offset.is_finite() { offset.clamp(0.0, max_offset.max(0.0)) } else { 0.0 } }
-fn elastic_overscroll(displacement: f32, viewport_extent: f32) -> f32 {
-    overscroll::rubber_band_offset(
-        displacement,
-        viewport_extent,
-        overscroll::RUBBER_BAND_RESISTANCE,
-    )
-}
-
-fn text_measurement_entry_bytes(key: &(String, u32, u32)) -> usize {
-    key.0.len().saturating_add(std::mem::size_of::<(f32, f32)>())
-}
+fn finite_scroll_offset(offset: f32, max_offset: f32) -> f32 { if offset.is_finite() { offset.clamp(0.0, max_offset.max(0.0)) } else { 0.0 } }
+fn elastic_overscroll(displacement: f32, viewport_extent: f32) -> f32 { overscroll::rubber_band_offset(displacement, viewport_extent, overscroll::RUBBER_BAND_RESISTANCE) }
+fn text_measurement_entry_bytes(key: &(String, u32, u32)) -> usize { key.0.len().saturating_add(std::mem::size_of::<(f32, f32)>()) }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct TextImageKey {
@@ -94,9 +84,7 @@ struct TextImageKey {
     scroll_horizontal: u32,
 }
 
-fn markdown_plain_text(spans: &[TextSpan]) -> String {
-    spans.iter().map(|span| span.text.as_str()).collect()
-}
+fn markdown_plain_text(spans: &[TextSpan]) -> String { spans.iter().map(|span| span.text.as_str()).collect() }
 
 fn script_bucket(script: Script, japanese_context: bool) -> Option<crate::font::FontScript> {
     use crate::font::FontScript;
@@ -277,6 +265,8 @@ pub(crate) mod baseline;
 pub(crate) mod caret_motion;
 #[path = "widgets/eyedropper.rs"]
 pub(crate) mod eyedropper;
+#[path = "widgets/hero_driver.rs"]
+pub(crate) mod hero_driver;
 #[path = "widgets/inspector_helpers.rs"]
 pub(crate) mod inspector_helpers;
 #[path = "widgets/layout_motion.rs"]
@@ -368,6 +358,9 @@ pub mod anim_paint;
 pub mod knob_render;
 #[path = "widgets/knob_interaction.rs"]
 pub mod knob_interaction;
+// Persistent drag state + scene transform for `.transformable(...)` markers.
+#[path = "widgets/transform_drag.rs"]
+pub(crate) mod transform_drag;
 /// Filer result-row paint adapter: selection pill, icon tile, text tiers,
 /// category chip and shortcut hint, drawn with Vello.
 #[path = "widgets/render/filer_row.rs"]
@@ -446,6 +439,10 @@ pub struct WidgetRenderer {
     modal_focus_returns: Vec<(crate::view::NodePath, Option<ModalFocusTarget>)>,
     painted_modal_paths: Vec<crate::view::NodePath>,
     slider_bounds: Vec<SliderBounds>,
+    /// Persistent `.transformable(...)` state, keyed by marker identity.
+    transform_markers: HashMap<crate::view::NodePath, transform_drag::TransformMarkerState>,
+    /// Pointer gesture currently captured by a transform handle (if any).
+    active_transform_drag: Option<transform_drag::TransformDragState>,
     color_picker_bounds: Vec<ColorPickerBounds>,
     accordion_expanded: HashMap<crate::view::NodePath, bool>,
     stepper_bounds: Vec<StepperBounds>,
@@ -546,6 +543,9 @@ pub struct WidgetRenderer {
     inspector_visible_rows: Vec<crate::view::NodePath>,
     active_scroll_paths: Vec<crate::view::NodePath>,
     scale_factor: f32,
+    /// REQ-363: auto-driver state for shared-element hero flights. Diffs the
+    /// marker geometry of consecutive painted frames and advances lifts.
+    hero_driver: hero_driver::HeroDriverState,
     /// REQ-463: current declarative zoom scale consulted by ZoomLOD branches.
     zoom_lod_scale: f32,
     /// ZoomLOD node identities whose detail branch was hidden on the last

@@ -12,8 +12,8 @@
 //! [`HeroSnapshot`]s in and read [`HeroFrame`]s out. `.ame`
 //! `shared_element(...)` now lowers to a reserved cursor marker carrying the
 //! stable id; [`hero_scene_from_tree`] registers those markers into this pure
-//! model. The remaining host hook is a draw pass (one line, see
-//! [`paint_flight_frames`]).
+//! model. The renderer auto-drives the bridge each frame through
+//! [`driver_decides_flights`]; [`paint_flight_frames`] is the final draw pass.
 //!
 //! Pins: `progress = 0/1` is exactly source/destination; interior frames are the
 //! smoothstep lerp of rect, radius and colour; while flying the frame is on
@@ -216,7 +216,7 @@ impl HeroSnapshot {
 /// returns the displaced snapshot so the host can report / resolve it. A valid
 /// matched pair uses the *same* id once in the source scene and once in the
 /// destination scene.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct HeroScene {
     entries: HashMap<HeroId, HeroSnapshot>,
 }
@@ -234,6 +234,31 @@ impl HeroScene {
 
     pub fn get(&self, id: &HeroId) -> Option<&HeroSnapshot> {
         self.entries.get(id)
+    }
+
+    /// Every `(id, snapshot)` pair, for deterministic snapshot diffing.
+    pub fn iter(&self) -> impl Iterator<Item = (&HeroId, &HeroSnapshot)> {
+        self.entries.iter()
+    }
+
+    /// True when no shared element was registered. The auto-driver uses this
+    /// to stay byte-for-byte inert on unmarked trees.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Copy the scene with every snapshot's a11y/input owner overridden. The
+    /// renderer keeps one source-tagged snapshot per frame and retags the next
+    /// frame as destination before matching, so a single measurer serves both
+    /// endpoints.
+    pub fn with_owner(&self, owner: HeroOwner) -> Self {
+        Self {
+            entries: self
+                .entries
+                .iter()
+                .map(|(id, snapshot)| (id.clone(), snapshot.clone().with_owner(owner)))
+                .collect(),
+        }
     }
 }
 
@@ -508,17 +533,46 @@ impl HeroFlight {
 /// `measure`; the stable id comes from the marker's accessibility name. A
 /// duplicate key inside one tree displaces the earlier snapshot, which is the
 /// existing conflict rule of [`HeroScene::insert`].
-pub fn hero_scene_from_tree<F>(tree: &crate::view::ViewTree, mut measure: F) -> HeroScene
+pub fn hero_scene_from_tree<F>(tree: &crate::view::ViewTree, measure: F) -> HeroScene
 where
     F: FnMut(&crate::view::ViewNode, &str) -> Option<HeroSnapshot>,
 {
+    hero_scene_from_node(&tree.root, measure)
+}
+
+/// Same bridge as [`hero_scene_from_tree`] for a subtree root. The renderer's
+/// paint walk owns a `&ViewNode` (not the whole tree), so this is the entry it
+/// uses to publish markers each frame. Duplicate keys displace earlier
+/// snapshots exactly as in the tree-level form.
+pub fn hero_scene_from_node<F>(root: &crate::view::ViewNode, mut measure: F) -> HeroScene
+where
+    F: FnMut(&crate::view::ViewNode, &str) -> Option<HeroSnapshot>,
+{
+    fn markers<'a>(
+        node: &'a crate::view::ViewNode,
+        out: &mut Vec<(&'a crate::view::ViewNode, String)>,
+    ) {
+        if let crate::view::ViewKind::Cursor { name } = &node.kind
+            && name == crate::dsl_runtime_parity::SHARED_ELEMENT_MARKER
+            && let Some(key) = node
+                .accessibility
+                .as_ref()
+                .and_then(|properties| properties.name.as_deref())
+                .and_then(crate::dsl_runtime_parity::parse_shared_element_detail)
+        {
+            out.push((node, key));
+        }
+        for child in &node.children {
+            markers(child, out);
+        }
+    }
+
+    let mut found = Vec::new();
+    markers(root, &mut found);
     let mut scene = HeroScene::new();
-    for binding in crate::dsl_runtime_parity::shared_element_bindings(tree) {
-        let Some(node) = tree.node(binding.id) else {
-            continue;
-        };
-        if let Some(snapshot) = measure(node, &binding.key) {
-            scene.insert(HeroId::new(binding.key), snapshot);
+    for (node, key) in found {
+        if let Some(snapshot) = measure(node, &key) {
+            scene.insert(HeroId::new(key), snapshot);
         }
     }
     scene
@@ -549,6 +603,28 @@ pub fn hero_flights(matches: HeroMatches, duration_ms: u64) -> Vec<HeroFlight> {
             HeroFlight::begin(id, source, destination, duration_ms).ok()
         })
         .collect()
+}
+
+/// Pure decision step for the renderer's per-frame auto-driver.
+///
+/// `previous` is the scene captured on the last painted frame and `next` the
+/// scene captured now; both are built by the same source-tagged measurer. The
+/// previous frame is retagged as the source and the current one as the
+/// destination, then matched by shared id. Every newly matching id yields one
+/// flight; absent markers or an empty side yield none, so an unmarked tree is
+/// a strict no-op. No clock, renderer or tree access happens here — hosts and
+/// pins can call this directly with two plain scenes.
+pub fn driver_decides_flights(
+    previous: &HeroScene,
+    next: &HeroScene,
+    duration_ms: u64,
+) -> Vec<HeroFlight> {
+    if previous.is_empty() || next.is_empty() {
+        return Vec::new();
+    }
+    let source = previous.with_owner(HeroOwner::Source);
+    let destination = next.with_owner(HeroOwner::Destination);
+    hero_flights(match_heroes(&source, &destination), duration_ms)
 }
 
 /// Frames for all flights, in matched order. Pure: no clock is consulted.
@@ -624,6 +700,93 @@ app HeroBridge {{
         let tree = tree_with_shared("hero_b");
         let scene = hero_scene_from_tree(&tree, |_, _| None);
         assert!(match_heroes(&scene, &HeroScene::new()).paired.is_empty());
+    }
+
+    fn source_scene(x: f32) -> HeroScene {
+        let mut scene = HeroScene::new();
+        scene.insert(
+            HeroId::new("pin"),
+            HeroSnapshot::source(
+                HeroRect::new(x, 10.0, 40.0, 30.0),
+                2.0,
+                HeroColor::WHITE,
+                HeroLayer::Scene(1),
+                0,
+            ),
+        );
+        scene
+    }
+
+    fn destination_scene(x: f32) -> HeroScene {
+        let mut scene = HeroScene::new();
+        scene.insert(
+            HeroId::new("pin"),
+            HeroSnapshot::destination(
+                HeroRect::new(x, 20.0, 60.0, 70.0),
+                6.0,
+                HeroColor::WHITE,
+                HeroLayer::Scene(2),
+                1,
+            ),
+        );
+        scene
+    }
+
+    #[test]
+    fn driver_decides_one_flight_for_a_newly_matched_id() {
+        let flights = driver_decides_flights(&source_scene(0.0), &destination_scene(100.0), 120);
+        assert_eq!(flights.len(), 1);
+        assert_eq!(flights[0].id(), &HeroId::new("pin"));
+        let frame = flights[0].frame();
+        assert_eq!(frame.rect, HeroRect::new(0.0, 10.0, 40.0, 30.0));
+        assert_eq!(frame.clip, HeroLayer::Flight);
+        assert_eq!(frame.owner, HeroOwner::Flight);
+    }
+
+    #[test]
+    fn driver_decides_nothing_for_unmarked_or_one_sided_scenes() {
+        let empty = HeroScene::new();
+        assert!(driver_decides_flights(&empty, &empty, 120).is_empty());
+        assert!(driver_decides_flights(&source_scene(0.0), &empty, 120).is_empty());
+        assert!(driver_decides_flights(&empty, &destination_scene(100.0), 120).is_empty());
+        // A key only on one side is a one-sided id, never a flight.
+        let mut other = HeroScene::new();
+        other.insert(
+            HeroId::new("other"),
+            HeroSnapshot::source(
+                HeroRect::new(0.0, 0.0, 1.0, 1.0),
+                0.0,
+                HeroColor::WHITE,
+                HeroLayer::Scene(1),
+                0,
+            ),
+        );
+        assert!(driver_decides_flights(&source_scene(0.0), &other, 120).is_empty());
+    }
+
+    #[test]
+    fn node_bridge_finds_the_same_marker_as_the_tree_bridge() {
+        let tree = tree_with_shared("hero_node");
+        let from_tree = hero_scene_from_tree(&tree, |_, _| {
+            Some(HeroSnapshot::source(
+                HeroRect::new(0.0, 0.0, 5.0, 5.0),
+                0.0,
+                HeroColor::WHITE,
+                HeroLayer::Scene(0),
+                0,
+            ))
+        });
+        let from_node = hero_scene_from_node(&tree.root, |_, _| {
+            Some(HeroSnapshot::source(
+                HeroRect::new(0.0, 0.0, 5.0, 5.0),
+                0.0,
+                HeroColor::WHITE,
+                HeroLayer::Scene(0),
+                0,
+            ))
+        });
+        assert!(!from_node.is_empty());
+        assert_eq!(from_node.get(&HeroId::new("hero_node")).is_some(), from_tree.get(&HeroId::new("hero_node")).is_some());
     }
 }
 

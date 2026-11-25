@@ -266,21 +266,32 @@ impl WidgetRenderer {
                         _ => {}
                     }
                 }
-                // REQ-560: a `.transformable(...)` marker now drives real paint:
-                // the declared corner/rotate handles become opaque squares at
-                // the measured bounds. The clamped handle state itself is the
-                // pure `TransformHandle` from `dsl_runtime_parity`; unmarked
-                // trees skip this branch entirely.
-                if let Some((spec, _handle)) = crate::dsl_runtime_parity::transformable_marker(
+                // A `.transformable(...)` marker paints its declared corners
+                // and persists the clamped state under its identity. A drag
+                // produces a non-identity affine for the wrapped child only;
+                // unmarked trees skip this branch entirely.
+                let mut transformable_affine = None;
+                if let Some((spec, seed)) = crate::dsl_runtime_parity::transformable_marker(
                     node,
                     [x, y, bounds.size.width, bounds.size.height],
                 ) {
+                    let marker_bounds = [x, y, bounds.size.width, bounds.size.height];
+                    let state = self.sync_transform_marker(
+                        node.id,
+                        &node.identity,
+                        spec,
+                        seed,
+                        marker_bounds,
+                    );
                     crate::widgets::inspector_helpers::transform_handle_paint::paint_transform_handles(
                         scene,
-                        &spec,
-                        [x, y, bounds.size.width, bounds.size.height],
+                        &state.spec,
+                        marker_bounds,
                         theme.accent,
                     );
+                    if !state.is_default() {
+                        transformable_affine = Some(state.affine());
+                    }
                 }
                 // REQ-440: set only by a card that declared an explicit radius;
                 // carried past the paint block so children can be pushed/popped
@@ -593,23 +604,19 @@ impl WidgetRenderer {
                     );
                     scene.push_clip_layer(Fill::NonZero, Affine::IDENTITY, &clip_rect);
                     self.active_clips.push(clip);
-                    let result = (|| -> Result<(), String> {
-                        for child in &node.children {
-                            self.paint_node(
-                                scene,
-                                layout,
-                                child,
-                                states,
-                                theme,
-                                assets,
-                                state_context,
-                                x,
-                                y,
-                                canvas,
-                            )?;
-                        }
-                        Ok(())
-                    })();
+                    let result = self.paint_transformable_children(
+                        scene,
+                        transformable_affine,
+                        layout,
+                        node,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    );
                     self.active_clips.pop();
                     scene.pop_layer();
                     if concentric_context.is_some() {
@@ -617,20 +624,19 @@ impl WidgetRenderer {
                     }
                     result?;
                 } else {
-                    for child in &node.children {
-                        self.paint_node(
-                            scene,
-                            layout,
-                            child,
-                            states,
-                            theme,
-                            assets,
-                            state_context,
-                            x,
-                            y,
-                            canvas,
-                        )?;
-                    }
+                    self.paint_transformable_children(
+                        scene,
+                        transformable_affine,
+                        layout,
+                        node,
+                        states,
+                        theme,
+                        assets,
+                        state_context,
+                        x,
+                        y,
+                        canvas,
+                    )?;
                     if concentric_context.is_some() {
                         self.concentric_parents.pop();
                     }

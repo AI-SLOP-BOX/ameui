@@ -2,6 +2,8 @@ use super::*;
 
 #[path = "control_interactions/knob_dispatch.rs"]
 mod knob_dispatch;
+#[path = "control_interactions/transform_dispatch.rs"]
+mod transform_dispatch;
 #[path = "control_interactions/part01.rs"]
 mod part01;
 #[path = "control_interactions/part02.rs"]

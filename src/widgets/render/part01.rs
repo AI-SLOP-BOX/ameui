@@ -22,6 +22,10 @@ impl WidgetRenderer {
             eprintln!("paint_node trace {:?}", node.identity);
         }
         self.paint_depth += 1;
+        // REQ-363: only the outermost real paint drives the hero layer.
+        // Presence ghosts paint with metadata preservation on and must not
+        // publish a scene snapshot or advance a flight.
+        let is_frame_root = self.paint_depth == 1 && !self.preserve_interaction_metadata;
         if self.paint_depth > 128 {
             self.paint_depth -= 1;
             return Err(format!(
@@ -67,6 +71,9 @@ impl WidgetRenderer {
             );
             scene.append(&reentry_scene, Some(Affine::IDENTITY));
             scene.pop_layer();
+            if is_frame_root {
+                self.drive_hero_flights(scene, node, layout, parent_x, parent_y);
+            }
             self.paint_depth -= 1;
             return result;
         }
@@ -104,6 +111,9 @@ impl WidgetRenderer {
                 return Err(error.clone());
             }
             scene.append(&stretched_scene, Some(transform));
+            if is_frame_root {
+                self.drive_hero_flights(scene, node, layout, parent_x, parent_y);
+            }
             self.paint_depth -= 1;
             return result;
         }
@@ -119,6 +129,11 @@ impl WidgetRenderer {
             parent_y,
             canvas,
         );
+        // Draw the flight layer after the widget children, so matches lifted
+        // out of clips/z-orders composite above the normal scene.
+        if is_frame_root {
+            self.drive_hero_flights(scene, node, layout, parent_x, parent_y);
+        }
         self.paint_depth -= 1;
         result
     }
