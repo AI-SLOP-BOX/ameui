@@ -190,6 +190,7 @@ fragments meant only for `import` (for example `layout.ame`, `motion.ame`,
 - `render_photoshop_studio.rs` — Offscreen, non-intrusive preview of the Photoshop-inspired Ame UI.
 - `render_svg.rs`
 - `render_workspace_catalog.rs` — Offscreen previews of the integrated `.ame` screen at desktop sizes.
+- `headless_frame.rs` — Render a `.ame` screen to PNG through `UiTestHarness::render_frame_png` (composed UI + host canvas, no window).
 
 ## Shortcuts
 
