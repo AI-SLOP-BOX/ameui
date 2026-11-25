@@ -306,6 +306,29 @@ fn saved_layout_binding_swap_rebuilds_topology() {
 }
 
 #[test]
+fn inline_dock_tabs_are_draggable_and_groups_accept_dock_drops() {
+    let mut harness = UiTestHarness::new(
+        compile("dock_inline_drag.ame", INLINE).unwrap(),
+        Viewport { width: 720, height: 420 },
+    )
+    .unwrap();
+    let source = find_drag_source(&harness.tree().root, "ame.dock.panel.scene")
+        .expect("inline scene tab is a drag source");
+    let target = find_drop_target(&harness.tree().root, "inline.drop.side")
+        .expect("inline side group accepts dock drops");
+    let [x, y, width, height] = harness.layout_metrics(target).unwrap().bounds;
+    let accepted = harness
+        .drag_and_drop(
+            source,
+            f64::from(x) + 2.0,
+            f64::from(y) + f64::from(height) * 0.5,
+        )
+        .expect("inline dock drag dispatch");
+    assert!(accepted, "inline dock drop must be accepted");
+    let _ = width;
+}
+
+#[test]
 fn saved_layout_cannot_reference_an_undeclared_panel() {
     let source = SAVED.replace("\\\"inspector\\\"", "\\\"missing\\\"");
     let runtime = compile("dock_invalid.ame", &source).unwrap();

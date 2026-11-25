@@ -92,6 +92,13 @@ pub fn dock_binding_action_view(
     )
 }
 
+/// Inline (non-serialized) dock groups emit the same `Drop` payload as the
+/// serialized path. The host applies it; no synthetic layout binding is
+/// invented, so an inline workspace never lies about owning a saved layout.
+fn inline_drop_action_id(group: &str) -> String {
+    format!("ame.dock.inline.drop.{group}")
+}
+
 fn binding_action_id(binding: &str) -> String {
     format!("{}{binding}", crate::lang::IMPLICIT_BINDING_ACTION_PREFIX)
 }
@@ -124,7 +131,12 @@ fn build_binding_node(
                 } else {
                     button.ghost()
                 };
-                tabs.push(View::Button(button));
+                let payload = format!("ame.dock.panel.{panel_id}");
+                tabs.push(View::drag_source(
+                    payload.clone(),
+                    payload,
+                    View::Button(button),
+                ));
             }
             let content = panels
                 .remove(active)
@@ -132,10 +144,12 @@ fn build_binding_node(
                     group: id.clone(),
                     panel: active.clone(),
                 })?;
-            Ok(View::VStack(vec![
-                View::HStack(tabs),
-                content.content,
-            ]))
+            Ok(View::drop_target_with_options(
+                inline_drop_action_id(id),
+                vec![crate::view::DropAccept::DockPanel],
+                crate::view::DropPreview::Dock,
+                View::VStack(vec![View::HStack(tabs), content.content]),
+            ))
         }
         DockNode::Split {
             id,
