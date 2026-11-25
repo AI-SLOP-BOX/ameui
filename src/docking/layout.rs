@@ -16,10 +16,7 @@ use crate::workspace::{
     WorkspaceSnapshot,
 };
 
-use super::{
-    DockLayout, DockNode, DockWorkspace, DockWorkspaceGroup, DockWorkspaceWindow, MAX_SPLIT_RATIO,
-    MIN_SPLIT_RATIO,
-};
+use super::{DockLayout, DockNode, DockWorkspace, DockWorkspaceGroup, DockWorkspaceWindow};
 
 /// Fallback floating-window size in logical pixels when a panel has no resolved
 /// geometry (for example a corrupt layout whose rect is non-finite).
@@ -28,35 +25,11 @@ const DEFAULT_FLOATING_HEIGHT: f32 = 480.0;
 
 /// Splits `rect` by `ratio`, then clamps both halves into `viewport`.
 ///
-/// The ratio is repaired before use so a malformed live layout cannot produce
-/// a zero-sized or out-of-range pane. Clamping both children (rather than only
-/// the root) is what makes the pure model drive a real per-panel decision.
+/// Delegates to the pure `geometry` policy so a headless pin and the live
+/// layout can never drift apart: both repair malformed ratios and clamp both
+/// children through the same `workspace::clamp_rect` rule.
 fn split_rect(rect: Rect, axis: StackAxis, ratio: f32, viewport: Viewport) -> (Rect, Rect) {
-    let ratio = if ratio.is_finite() {
-        ratio.clamp(MIN_SPLIT_RATIO, MAX_SPLIT_RATIO)
-    } else {
-        0.5
-    };
-    let (first, second) = match axis {
-        StackAxis::Horizontal => {
-            let left = rect.width * ratio;
-            (
-                Rect::new(rect.x, rect.y, left, rect.height),
-                Rect::new(rect.x + left, rect.y, rect.width - left, rect.height),
-            )
-        }
-        StackAxis::Vertical => {
-            let top = rect.height * ratio;
-            (
-                Rect::new(rect.x, rect.y, rect.width, top),
-                Rect::new(rect.x, rect.y + top, rect.width, rect.height - top),
-            )
-        }
-    };
-    (
-        workspace::clamp_rect(first, viewport),
-        workspace::clamp_rect(second, viewport),
-    )
+    super::geometry::split_rect_in_viewport(rect, axis, ratio, viewport)
 }
 
 /// Which edge a panel occupies, derived from its split ancestry. Used by hosts
@@ -337,4 +310,34 @@ pub fn first_offscreen_panel(layout: &DockLayout, viewport: Viewport) -> Option<
         .into_iter()
         .find(|(_, rect)| !rect.is_within(viewport))
         .map(|(panel, _)| panel)
+}
+
+#[cfg(test)]
+mod geometry_parity_tests {
+    use super::*;
+    use crate::view::StackAxis as Axis;
+
+    #[test]
+    fn live_split_matches_the_pure_geometry_policy() {
+        let viewport = Viewport { x: 0.0, y: 0.0, width: 720.0, height: 420.0 };
+        let rect = Rect::new(0.0, 0.0, 720.0, 420.0);
+        for axis in [Axis::Horizontal, Axis::Vertical] {
+            for ratio in [0.0, 0.25, 0.5, 0.75, 1.0, f32::NAN, -3.0, 12.0] {
+                assert_eq!(
+                    split_rect(rect, axis, ratio, viewport),
+                    super::super::geometry::split_rect_in_viewport(rect, axis, ratio, viewport),
+                    "live docking geometry drifted from the pure pin for {axis:?} at {ratio}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn offscreen_rects_are_clamped_into_the_viewport() {
+        let viewport = Viewport { x: 0.0, y: 0.0, width: 800.0, height: 600.0 };
+        let outside = Rect::new(-50.0, -20.0, 1000.0, 700.0);
+        let (first, second) = split_rect(outside, Axis::Horizontal, 0.5, viewport);
+        assert!(first.is_within(viewport));
+        assert!(second.is_within(viewport));
+    }
 }

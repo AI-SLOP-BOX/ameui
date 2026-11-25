@@ -243,28 +243,65 @@ fn headless_tab_drag_moves_a_panel_between_dock_groups() {
 
 #[test]
 fn headless_edge_drop_creates_a_real_split_in_serialized_state() {
+    // All four edges, not just Left: each must become the matching split axis
+    // in the serialized layout, with no native window or OS drag involved.
+    let cases = [
+        ("left", 0.01, 0.5, StackAxis::Horizontal),
+        ("right", 0.99, 0.5, StackAxis::Horizontal),
+        ("top", 0.5, 0.01, StackAxis::Vertical),
+        ("bottom", 0.5, 0.99, StackAxis::Vertical),
+    ];
+    for (edge, fx, fy, expected_axis) in cases {
+        let mut harness = UiTestHarness::new(
+            compile("dock_drop.ame", SAVED_SPLIT).unwrap(),
+            Viewport {
+                width: 720,
+                height: 420,
+            },
+        )
+        .unwrap();
+        let source = find_drag_source(&harness.tree().root, "ame.dock.panel.scene")
+            .expect("scene tab is draggable");
+        let target = find_drop_target(&harness.tree().root, "|drop|inspector_tabs")
+            .expect("inspector group is a drop target");
+        let [x, y, width, height] = harness.layout_metrics(target).unwrap().bounds;
+        harness
+            .drag_and_drop(
+                source,
+                f64::from(x) + f64::from(width) * fx,
+                f64::from(y) + f64::from(height) * fy,
+            )
+            .unwrap();
+        let layout = saved_layout(&harness);
+        let root = layout.root();
+        assert!(
+            matches!(root, DockNode::Split { axis, .. } if *axis == expected_axis),
+            "{edge} drop produced {root:?}, expected {expected_axis:?}"
+        );
+        assert!(layout.contains_panel("scene"), "{edge} drop lost the panel");
+        assert!(layout.validate().is_ok(), "{edge} drop produced an invalid layout");
+    }
+}
+
+#[test]
+fn saved_layout_binding_swap_rebuilds_topology() {
     let mut harness = UiTestHarness::new(
-        compile("dock_drop.ame", SAVED_SPLIT).unwrap(),
-        Viewport {
-            width: 720,
-            height: 420,
-        },
+        compile("dock_swap.ame", SAVED).unwrap(),
+        Viewport { width: 720, height: 420 },
     )
     .unwrap();
-    let source = find_drag_source(&harness.tree().root, "ame.dock.panel.scene")
-        .expect("scene tab is draggable");
-    let target = find_drop_target(&harness.tree().root, "|drop|inspector_tabs")
-        .expect("inspector group is a drop target");
-    let bounds = harness.layout_metrics(target).unwrap().bounds;
-    // Left edge of the target becomes a horizontal split with Scene in the
-    // first pane — no native window or OS drag involved.
+    assert!(matches!(saved_layout(&harness).root(), DockNode::Tabs { .. }));
+
+    let split = r#"{"version":1,"root":{"type":"split","id":"root","axis":"horizontal","ratio":0.5,"first":{"type":"tabs","id":"scene_tabs","panels":["scene"],"active":"scene"},"second":{"type":"tabs","id":"inspector_tabs","panels":["inspector"],"active":"inspector"}}}"#;
     harness
-        .drag_and_drop(source, f64::from(bounds[0] + 2.0), f64::from(bounds[1] + bounds[3] * 0.5))
-        .unwrap();
+        .app_mut()
+        .set_binding("layout", Value::String(split.to_owned()))
+        .expect("layout binding accepts a new serialized topology");
+    harness.refresh().unwrap();
     let layout = saved_layout(&harness);
-    let root = layout.root();
-    assert!(matches!(root, DockNode::Split { axis: StackAxis::Horizontal, .. }), "{root:?}");
+    assert!(matches!(layout.root(), DockNode::Split { .. }));
     assert!(layout.contains_panel("scene"));
+    assert!(layout.contains_panel("inspector"));
     assert!(layout.validate().is_ok());
 }
 
