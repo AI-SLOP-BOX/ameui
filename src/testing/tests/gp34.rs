@@ -40,7 +40,7 @@ fn patch_list_item_updates_one_record_without_rebuilding() {
     let after = runtime.binding("layers").cloned().expect("layers binding");
     let Value::List(updated) = after else { panic!("layers is a list") };
     assert_eq!(updated.len(), 3);
-    assert_eq!(updated[1], Value::Record(replacement));
+    assert_eq!(updated[1], Value::Record(replacement.clone()));
     assert_ne!(updated[0], updated[1]);
     assert!(!runtime
         .patch_list_item("layers", "unknown", Value::Record(std::collections::BTreeMap::new()))
