@@ -12,13 +12,16 @@ SSH_TIMEOUT="${AMEUI_SSH_TIMEOUT:-8}"
 warn() { printf 'WARN  %s\n' "$*" >&2; }
 ok()   { printf 'OK    %s\n' "$*"; }
 
-free_gib_macos() {
+free_gib_local() {
     df -k / | awk 'NR==2 {printf "%.0f", $4/1024/1024}'
 }
 
-mac_free=$(free_gib_macos)
+local_label="local machine"
+[ "$(uname -s)" = "Darwin" ] && local_label="Mac"
+
+mac_free=$(free_gib_local)
 if [ "$mac_free" -lt "$MAC_MIN_GIB" ]; then
-    warn "Mac free space ${mac_free}GiB < ${MAC_MIN_GIB}GiB"
+    warn "$local_label free space ${mac_free}GiB < ${MAC_MIN_GIB}GiB"
     for candidate in /tmp/cargo-mac-ephemeral-target "$PWD/target"; do
         if [ -d "$candidate" ]; then
             size=$(du -sh "$candidate" 2>/dev/null | awk '{print $1}')
@@ -26,14 +29,18 @@ if [ "$mac_free" -lt "$MAC_MIN_GIB" ]; then
             rm -rf "$candidate"
         fi
     done
-    mac_free=$(free_gib_macos)
+    mac_free=$(free_gib_local)
     [ "$mac_free" -ge "$MAC_MIN_GIB" ] \
-        && ok "Mac free space recovered to ${mac_free}GiB" \
-        || warn "Mac still low on space: ${mac_free}GiB"
+        && ok "$local_label free space recovered to ${mac_free}GiB" \
+        || warn "$local_label still low on space: ${mac_free}GiB"
 else
-    ok "Mac free space ${mac_free}GiB"
+    ok "$local_label free space ${mac_free}GiB"
 fi
 
+if [ "$(uname -s)" = "Linux" ] && [ "$(id -un)" = "aislopbox" ]; then
+    ok "running on the Linux builder; remote SSH checks skipped"
+    exit 0
+fi
 if ! command -v ssh >/dev/null 2>&1; then
     warn "ssh client unavailable; Linux verification will be skipped"
     exit 0
