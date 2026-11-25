@@ -97,3 +97,59 @@ fn shift_click_carries_the_previous_row_as_anchor() {
         other => panic!("expected anchored Selection payload, got {other:?}"),
     }
 }
+
+/// A `.ame` app whose `selection:` binding is the only selection state.
+fn binding_only_harness() -> UiTestHarness<crate::lang::AmeRuntime> {
+    let runtime = crate::lang::compile_file(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/examples/table_selection_binding.ame"
+    ))
+    .expect("two-way table selection compiles");
+    UiTestHarness::new(
+        runtime,
+        crate::app::Viewport { width: 640, height: 360 },
+    )
+    .expect("harness builds")
+}
+
+fn selected_keys(harness: &UiTestHarness<crate::lang::AmeRuntime>) -> Vec<String> {
+    match harness.app().state("selected") {
+        Some(crate::lang::Value::List(items)) => items
+            .iter()
+            .filter_map(|item| {
+                let crate::lang::Value::Record(fields) = item else { return None };
+                match fields.get("id")? {
+                    crate::lang::Value::String(key) => Some(key.clone()),
+                    crate::lang::Value::Int(id) => Some(id.to_string()),
+                    _ => None,
+                }
+            })
+            .collect(),
+        other => panic!("selected binding must be a List<Record>, got {other:?}"),
+    }
+}
+
+#[test]
+fn table_selection_binding_updates_without_host_code() {
+    let mut harness = binding_only_harness();
+    harness.capture_snapshot().expect("table paints");
+    fn row_by_key(node: &crate::view::ViewNode, key: &str) -> Option<ViewId> {
+        if let crate::view::ViewKind::SelectionItem { key: value, .. } = &node.kind
+            && value == key
+        {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(|child| row_by_key(child, key))
+    }
+    let row = row_by_key(&harness.tree().root, "b").expect("Emitter row exists");
+    let (x, y) = harness.renderer.interactive_center(row).unwrap();
+    harness
+        .click_with_modifiers(x, y, crate::event::KeyModifiers::default())
+        .expect("plain click");
+    assert_eq!(selected_keys(&harness), vec!["b".to_owned()]);
+
+    harness
+        .click_with_modifiers(x, y, primary())
+        .expect("primary click toggles off");
+    assert!(selected_keys(&harness).is_empty());
+}

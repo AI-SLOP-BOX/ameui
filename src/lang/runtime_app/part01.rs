@@ -399,10 +399,27 @@ impl crate::app::App for AmeRuntime {
             }
             if let Some(binding) = action_id.strip_prefix(IMPLICIT_BINDING_ACTION_PREFIX) {
                 let expected_type = self.state_types.get(binding).copied();
-                let Some(binding_value) = value
-                    .as_ref()
-                    .and_then(|value| action_value_to_binding(value, expected_type))
-                else {
+                let binding_value = if value.as_ref().is_some_and(|value| {
+                    matches!(value, crate::event::ActionValue::Selection { .. })
+                }) {
+                    {
+                        let payload = value.as_ref().expect("selection payload");
+                        let source = match payload {
+                            crate::event::ActionValue::Selection { group, .. } => self.state(group),
+                            _ => None,
+                        };
+                        crate::selection::apply_selection_binding(
+                            self.state(binding),
+                            source,
+                            payload,
+                        )
+                    }
+                } else {
+                    value
+                        .as_ref()
+                        .and_then(|value| action_value_to_binding(value, expected_type))
+                };
+                let Some(binding_value) = binding_value else {
                     return;
                 };
                 if self.set_binding(binding, binding_value).is_ok() {

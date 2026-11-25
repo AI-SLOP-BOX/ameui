@@ -1,0 +1,31 @@
+// REQ-544: a Table's `selection:` binding is two-way on its own. Rows write
+// the selected keys back into `selected` with Replace / Toggle / Extend
+// semantics — no host action block or host-side SelectionModel required.
+app TableSelectionBinding {
+  window { title: "Two-way Table selection" size: 640, 360 min_size: 480, 280 }
+  theme dark;
+
+  record Layer {
+    id: String;
+    name: String;
+  }
+
+  bind layers: List<Layer> = [
+    { id: "a", name: "Composition" },
+    { id: "b", name: "Emitter" },
+    { id: "c", name: "Force Field" }
+  ];
+  bind selected: List<Layer> = [];
+
+  view {
+    Padding(16) {
+      VStack(spacing: 10) {
+        Title("Two-way selection")
+        Caption("Clicked rows update the `selected` binding; no host code")
+        Table(layers, key: id, height: 220, row_height: 40, selection: selected) {
+          Column(name, "Name")
+        }
+      }
+    }
+  }
+}

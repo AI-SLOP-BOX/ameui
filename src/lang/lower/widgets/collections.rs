@@ -231,19 +231,29 @@ pub(super) fn lower_collections(
                     column
                 })
                 .collect::<Vec<_>>();
-            let selection_ids = if let Some(binding) = selection {
+            // A declared `selection:` binding is itself a two-way target: when
+            // no explicit `select_action` is given, rows write the selected
+            // keys back into that binding without any host action block.
+            let select_action: Option<String> = select_action.clone().or_else(|| {
+                selection
+                    .as_deref()
+                    .map(|binding| format!("{IMPLICIT_BINDING_ACTION_PREFIX}{binding}"))
+            });
+            let selection_ids = if let Some(binding) = &selection {
                 match states.get(binding) {
                     Some(Value::List(ids)) => Some(
                         ids.iter()
                             .filter_map(|item| match item {
                                 Value::Record(fields) => fields.get(key_field).cloned(),
+                                Value::String(key) => Some(Value::String(key.clone())),
+                                Value::Int(key) => Some(Value::Int(*key)),
                                 _ => None,
                             })
                             .collect::<Vec<_>>(),
                     ),
                     Some(_) => {
                         return Err(format!(
-                            "Table selection binding `{binding}` must be a List<Record>"
+                            "Table selection binding `{binding}` must be a List<Record>, List<String> or List<Int>"
                         ));
                     }
                     None => {
@@ -652,7 +662,7 @@ pub(super) fn lower_collections(
                     animation: None,
                     child: Box::new(cells),
                 };
-                let row = if let Some(action) = select_action {
+                let row = if let Some(action) = &select_action {
                     View::selection_item(row, source_id.clone(), key_text, action.clone(), selected)
                 } else {
                     row

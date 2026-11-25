@@ -305,3 +305,213 @@ mod tests {
         assert_eq!(model.selected().collect::<Vec<_>>(), ["a", "b", "c", "d"]);
     }
 }
+
+/// Update a declarative `selection:` binding directly from a selection payload.
+///
+/// `current` is the binding's value; `source` is the collection the rows came
+/// from (the payload's `group`). Record-list bindings are rebuilt from the
+/// source rows so Toggle/Extend can add rows that were not previously selected,
+/// using the source order as the true row order. Scalar key lists are handled
+/// directly. Hosts that own richer state should use `SelectionModel` instead.
+pub fn apply_selection_binding(
+    current: Option<&crate::lang::Value>,
+    source: Option<&crate::lang::Value>,
+    value: &ActionValue,
+) -> Option<crate::lang::Value> {
+    use crate::lang::Value;
+    let ActionValue::Selection { key, mode, anchor_key, .. } = value else {
+        return None;
+    };
+    let rows: &[Value] = match source {
+        Some(Value::List(items)) => items,
+        _ => &[],
+    };
+    let record_key = |item: &Value| -> Option<String> {
+        let Value::Record(fields) = item else {
+            return None;
+        };
+        fields.values().find_map(|field| match field {
+            Value::String(text) => Some(text.clone()),
+            Value::Int(id) => Some(id.to_string()),
+            _ => None,
+        })
+    };
+    let item_key = |item: &Value| -> Option<String> {
+        match item {
+            Value::Record(_) => record_key(item),
+            Value::String(text) => Some(text.clone()),
+            Value::Int(id) => Some(id.to_string()),
+            _ => None,
+        }
+    };
+    let current_items: Vec<Value> = match current {
+        Some(Value::List(items)) => items.clone(),
+        _ => Vec::new(),
+    };
+    if rows.iter().any(|row| matches!(row, Value::Record(_))) {
+        let selected_keys: Vec<String> = match mode {
+            SelectionMode::Replace | SelectionMode::Clear => {
+                if *mode == SelectionMode::Clear {
+                    Vec::new()
+                } else {
+                    vec![key.clone()]
+                }
+            }
+            SelectionMode::Toggle => {
+                let mut keys: Vec<String> = current_items.iter().filter_map(item_key).collect();
+                if let Some(index) = keys.iter().position(|item| item == key) {
+                    keys.remove(index);
+                } else {
+                    keys.push(key.clone());
+                }
+                keys
+            }
+            SelectionMode::Extend => {
+                let anchor = anchor_key.as_deref().unwrap_or(key);
+                let all: Vec<String> = rows.iter().filter_map(item_key).collect();
+                match (
+                    all.iter().position(|item| item == anchor),
+                    all.iter().position(|item| item == key),
+                ) {
+                    (Some(a), Some(b)) => {
+                        let (start, end) = if a <= b { (a, b) } else { (b, a) };
+                        all[start..=end].to_vec()
+                    }
+                    _ => vec![key.clone()],
+                }
+            }
+        };
+        let selected = rows
+            .iter()
+            .filter(|row| record_key(row).is_some_and(|k| selected_keys.contains(&k)))
+            .cloned()
+            .collect();
+        return Some(Value::List(selected));
+    }
+
+    let ints = current_items
+        .iter()
+        .any(|item| matches!(item, Value::Int(_)));
+    let to_key = |text: &str| -> Value {
+        if ints {
+            text.parse::<i64>()
+                .map(Value::Int)
+                .unwrap_or_else(|_| Value::String(text.to_owned()))
+        } else {
+            Value::String(text.to_owned())
+        }
+    };
+    let mut keys = current_items;
+    let selected = match mode {
+        SelectionMode::Replace => vec![to_key(key)],
+        SelectionMode::Clear => Vec::new(),
+        SelectionMode::Toggle => {
+            if let Some(index) = keys.iter().position(|item| item_key(item).as_deref() == Some(key.as_str())) {
+                keys.remove(index);
+            } else {
+                keys.push(to_key(key));
+            }
+            keys
+        }
+        SelectionMode::Extend => {
+            let anchor = anchor_key.as_deref().unwrap_or(key);
+            let all: Vec<String> = rows.iter().filter_map(item_key).collect();
+            match (
+                all.iter().position(|item| item == anchor),
+                all.iter().position(|item| item == key),
+            ) {
+                (Some(a), Some(b)) => {
+                    let (start, end) = if a <= b { (a, b) } else { (b, a) };
+                    all[start..=end].iter().map(|text| to_key(text)).collect()
+                }
+                _ => vec![to_key(key)],
+            }
+        }
+    };
+    Some(Value::List(selected))
+}
+
+#[cfg(test)]
+mod binding_tests {
+    use super::*;
+    use crate::event::ActionValue;
+
+    fn value(key: &str, mode: SelectionMode, anchor: Option<&str>) -> ActionValue {
+        ActionValue::Selection {
+            group: "table".to_owned(),
+            key: key.to_owned(),
+            mode,
+            anchor_key: anchor.map(str::to_owned),
+        }
+    }
+
+    fn strings(items: &[&str]) -> crate::lang::Value {
+        crate::lang::Value::List(
+            items
+                .iter()
+                .map(|item| crate::lang::Value::String((*item).to_owned()))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn declarative_binding_handles_replace_and_toggle() {
+        assert_eq!(
+            apply_selection_binding(None, None, &value("b", SelectionMode::Replace, None)),
+            Some(strings(&["b"]))
+        );
+        assert_eq!(
+            apply_selection_binding(Some(&strings(&["a", "b"])), None, &value("b", SelectionMode::Toggle, None)),
+            Some(strings(&["a"]))
+        );
+        assert_eq!(
+            apply_selection_binding(Some(&strings(&["a"])), None, &value("a", SelectionMode::Toggle, None)),
+            Some(strings(&[]))
+        );
+    }
+
+    #[test]
+    fn declarative_binding_preserves_integer_key_type() {
+        let current = crate::lang::Value::List(vec![crate::lang::Value::Int(2)]);
+        assert_eq!(
+            apply_selection_binding(Some(&current), None, &value("3", SelectionMode::Replace, None)),
+            Some(crate::lang::Value::List(vec![crate::lang::Value::Int(3)]))
+        );
+    }
+
+    #[test]
+    fn record_list_binding_is_rebuilt_from_source_rows() {
+        use crate::lang::Value;
+        let row = |id: &str| Value::Record(
+            [("id".to_owned(), Value::String(id.to_owned()))]
+                .into_iter()
+                .collect(),
+        );
+        let source = Value::List(vec![row("a"), row("b"), row("c")]);
+        let selected = apply_selection_binding(
+            None,
+            Some(&source),
+            &value("b", SelectionMode::Replace, None),
+        )
+        .expect("record list binding");
+        let Value::List(ref items) = selected else { panic!("expected list") };
+        assert_eq!(items.as_slice(), &[row("b")]);
+
+        let extended = apply_selection_binding(
+            Some(&selected),
+            Some(&source),
+            &value("c", SelectionMode::Extend, Some("a")),
+        )
+        .expect("record list binding");
+        assert_eq!(extended, source);
+    }
+
+    #[test]
+    fn extend_uses_existing_binding_order_as_proxy() {
+        let current = strings(&["a", "b", "c"]);
+        assert_eq!(
+            apply_selection_binding(Some(&current), None, &value("c", SelectionMode::Extend, Some("a"))),
+            Some(strings(&["a", "b", "c"]))
+        );
+    }
+}
