@@ -23,4 +23,15 @@ impl WidgetRenderer {
             .or(self.focused_drag_source.as_ref())
             .or(self.focused_pagination.as_ref())
     }
+
+    /// Node id of a focused compact `DragValue` scrub box, if any. The box is
+    /// lowered to a TextField, so identity alone cannot distinguish it from an
+    /// ordinary field — the scrub spec on the slider hit target does.
+    pub fn focused_compact_drag_value_id(&self) -> Option<crate::view::ViewId> {
+        let path = self.focused_identity_path()?;
+        self.slider_bounds
+            .iter()
+            .find(|bounds| bounds.identity == *path && bounds.scrub.is_some())
+            .map(|bounds| bounds.id)
+    }
 }

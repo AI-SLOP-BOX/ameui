@@ -143,6 +143,56 @@ impl<A: App> UiTestHarness<A> {
         Ok(())
     }
 
+    /// Drive a compact `DragValue` scrub box by a relative pixel travel,
+    /// mirroring the native pointer-down/move/up sequence. `shift` selects the
+    /// declared `fine_step` and `alt` arms the reset-to-default decision.
+    /// Returns the value committed by the gesture, if any.
+    pub fn scrub_drag_value(
+        &mut self,
+        id: ViewId,
+        dx_px: f64,
+        shift: bool,
+        alt: bool,
+    ) -> Result<Option<f32>, UiTestError> {
+        let Some([x, y, width, height]) = self.renderer.slider_paint_bounds(id) else {
+            return Ok(None);
+        };
+        let start_x = f64::from(x) + f64::from(width) * 0.5;
+        let center_y = f64::from(y) + f64::from(height) * 0.5;
+        self.renderer.set_drag_value_modifiers(shift, alt);
+        self.app.on_event(&crate::event::AmeEvent::PointerDown {
+            button: crate::event::PointerButton::Primary,
+            x: start_x,
+            y: center_y,
+        });
+        let engaged = self.renderer.begin_slider_drag(start_x, center_y).is_some();
+        let mut value = None;
+        if engaged {
+            if let Some((target, next)) =
+                self.renderer.update_slider_drag(start_x + dx_px, center_y)
+            {
+                self.notify_slider_change(target, next);
+                value = Some(next);
+            }
+            if let Some((target, committed)) = self.renderer.end_slider_drag() {
+                self.actions.invoke_slider_release(target, committed);
+                value = Some(committed);
+            }
+        }
+        self.renderer.set_drag_value_modifiers(false, false);
+        if value.is_some() {
+            self.rebuild()?;
+        }
+        Ok(value)
+    }
+
+    /// Whether a compact `DragValue` box opened its inline numeric editor.
+    pub fn compact_drag_value_focused(&self, id: ViewId) -> bool {
+        self.renderer
+            .focused_compact_drag_value_id()
+            .is_some_and(|focused| focused == id)
+    }
+
     /// Resize the viewport and change the device pixel ratio in one rebuild,
     /// matching a DPI change or a window resize on the native host.
     pub fn resize_and_scale(
