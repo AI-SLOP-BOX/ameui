@@ -12,13 +12,11 @@ fn runtime() -> crate::lang::AmeRuntime {
 #[test]
 fn binding_getter_reads_back_host_written_values() {
     let mut runtime = runtime();
+    let rows = runtime.binding("layers").cloned().expect("layers binding");
     runtime
-        .set_binding("selected_vertical", crate::lang::Value::Bool(true))
+        .set_binding("selected", rows.clone())
         .expect("binding exists");
-    assert_eq!(
-        runtime.binding("selected_vertical"),
-        Some(&crate::lang::Value::Bool(true))
-    );
+    assert_eq!(runtime.binding("selected"), Some(&rows));
     assert_eq!(runtime.binding("missing"), None);
 }
 
