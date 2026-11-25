@@ -7,8 +7,8 @@
 use ame_ui::{
     theme::Theme,
     view::{
-        ButtonView, Caption, Center, EdgeInsets, HStack, Icon, IconWithColor, Positioned,
-        ScrollView, Spacer, Text, TextFieldView, TextWeight, VStack, View,
+        ButtonView, Caption, Center, CrossAlignment, EdgeInsets, HStack, Icon, IconWithColor,
+        Positioned, ScrollView, Spacer, Text, TextFieldView, TextWeight, VStack, View,
     },
 };
 use vello::peniko::Color;
@@ -95,18 +95,27 @@ fn icon_chip(name: &str, size: u32, theme: &Theme, emphasis: bool) -> View {
     };
     let glyph = IconWithColor(name, size, &tint)
         .or_else(|_| Icon(name, size))
-        .unwrap_or_else(|_| Text("·").font_size(size / 2));
+        .unwrap_or_else(|_| Text("·").font_size(size / 2))
+        // Pin the SVG to its own size so the stack cannot stretch it (which
+        // made the glyph sit low-left inside the chip).
+        .frame(Some(size), Some(size));
     let fill = blend(
         theme.accent,
         theme.surface,
         if emphasis { 0.20 } else { 0.12 },
     );
     let ring = blend(theme.accent, theme.surface, if emphasis { 0.42 } else { 0.26 });
-    // Center the glyph in the chip. Without Center the card's default
-    // cross-axis alignment pins icons to the leading edge, leaving a visible
-    // empty gap on the right (the user flagged the code/download icons).
-    surface(vec![Center(vec![glyph])], Some(fill), Some(ring), 9.0, 0, 0)
-        .frame(Some(size + (size / 5)), Some(size + (size / 5)))
+    // Raycast keeps command icons essentially borderless. Reserve a small
+    // square box for alignment but only paint a chip for the selected row;
+    // unselected icons are bare glyphs, so no oversized enclosure remains.
+    let box_size = size + 6;
+    let inner = Center(vec![glyph]);
+    if emphasis {
+        surface(vec![inner], Some(fill), Some(ring), 6.0, 0, 0)
+    } else {
+        surface(vec![inner], None, None, 0.0, 0, 0)
+    }
+    .frame(Some(box_size), Some(box_size))
 }
 
 fn keycap(key: &str, label: &str, theme: &Theme) -> View {
@@ -156,7 +165,7 @@ fn section_header(label: &str, _theme: &Theme) -> View {
 /// Raycast guidance item 2: 40px leading icon chip, bold centred glyph.
 fn row_view(rank: usize, command: &Command, selected: bool, theme: &Theme) -> View {
     let mut content = vec![
-        icon_chip(command.icon, 40, theme, selected),
+        icon_chip(command.icon, 24, theme, selected),
         VStack(vec![
             Text(command.title).font_size(15).weight(TextWeight::Semibold),
             HStack(vec![
@@ -183,7 +192,7 @@ fn row_view(rank: usize, command: &Command, selected: bool, theme: &Theme) -> Vi
     let button = ButtonView::new(command.title)
         .ghost()
         .action_id(format!("palette.row.{rank}"))
-        .content(HStack(content));
+        .content(HStack(content).align(CrossAlignment::Center));
     surface(
         vec![button.into()],
         if selected {
@@ -215,7 +224,7 @@ fn file_row_view(
         title.push(icon_chip("clock", 14, theme, true));
     }
     let mut content = vec![
-        icon_chip(file.icon, 40, theme, selected),
+        icon_chip(file.icon, 22, theme, selected),
         VStack(vec![
             HStack(title),
             Caption(file.path.to_string_lossy().into_owned()).font_size(11),
