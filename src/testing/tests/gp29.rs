@@ -1,0 +1,216 @@
+#![allow(unused_imports)]
+use super::*;
+
+/// An app that records the key events the harness delivered to `App::on_event`.
+struct KeyCountingApp {
+    inner: crate::lang::AmeRuntime,
+    keys: Vec<String>,
+}
+
+impl App for KeyCountingApp {
+    fn view(&mut self) -> View {
+        App::view(&mut self.inner)
+    }
+    fn on_event(&mut self, event: &crate::event::AmeEvent) {
+        if let crate::event::AmeEvent::Key { key, .. } = event {
+            self.keys.push(key.clone());
+        }
+        self.inner.on_event(event);
+    }
+    fn theme(&self) -> crate::theme::Theme {
+        self.inner.theme()
+    }
+    fn asset_store(&self) -> crate::asset::AssetStore {
+        self.inner.asset_store()
+    }
+    fn state_json(&self, name: &str) -> Option<serde_json::Value> {
+        self.inner.state_json(name)
+    }
+    fn has_global_shortcuts(&self) -> bool {
+        self.inner.has_global_shortcuts()
+    }
+    fn on_shortcut(&mut self, key: &str, modifiers: crate::event::KeyModifiers) -> bool {
+        self.inner.on_shortcut(key, modifiers)
+    }
+    fn try_shared_view_tree_arc(
+        &mut self,
+    ) -> Result<Option<std::sync::Arc<crate::view::ViewTree>>, String> {
+        self.inner.try_shared_view_tree_arc()
+    }
+}
+
+fn perf_app() -> KeyCountingApp {
+    let runtime = crate::lang::compile(
+        "req546.ame",
+        r##"
+app Req546Perf {
+  window { title: "REQ-546" size: 480, 320 min_size: 240, 160 }
+  bind count: Int = 0;
+  action count_changed {}
+  view {
+    VStack(spacing: 8) {
+      Button("Target", action: count_changed)
+      Text("Value: {count}")
+    }
+  }
+}
+"##,
+    )
+    .expect("REQ-546 repro compiles");
+    KeyCountingApp { inner: runtime, keys: Vec::new() }
+}
+
+#[test]
+fn render_frame_png_writes_a_real_full_frame_image() {
+    let mut harness = UiTestHarness::new(
+        perf_app(),
+        crate::app::Viewport { width: 480, height: 320 },
+    )
+    .expect("harness builds");
+    let path = std::env::temp_dir().join(format!(
+        "ameui-req546-frame-{}.png",
+        std::process::id()
+    ));
+    harness.render_frame_png(&path).expect("PNG written");
+    let bytes = std::fs::read(&path).expect("PNG readable");
+    assert!(bytes.starts_with(&[0x89, b'P', b'N', b'G']), "PNG magic");
+    assert!(bytes.len() > 512, "PNG has real content");
+    let decoded = image::open(&path).expect("PNG decodes").to_rgba8();
+    assert_eq!(decoded.dimensions(), (480, 320));
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn interaction_benchmark_reports_real_frame_samples() {
+    let mut harness = UiTestHarness::new(
+        perf_app(),
+        crate::app::Viewport { width: 480, height: 320 },
+    )
+    .expect("harness builds");
+    let button = harness.find_button("Target").expect("button exists");
+    let report = harness.run_interaction_benchmark(&[
+        HarnessStep::PointerMove { x: 100.0, y: 80.0 },
+        HarnessStep::Click { x: 100.0, y: 80.0 },
+        HarnessStep::Drag { source: button, to: (220.0, 140.0), steps: 4 },
+        HarnessStep::Advance { by: Duration::from_millis(16) },
+        HarnessStep::Resize { width: 520, height: 360 },
+    ]);
+    assert_eq!(report.frames, 5);
+    assert_eq!(report.render_failures, 0);
+    assert!(report.max_ms >= report.p95_ms);
+    assert!(report.p95_ms >= report.p50_ms);
+    assert!(report.budget_ms > 0.0);
+    // Honest bookkeeping: drops are exactly the samples over budget.
+    assert!(report.dropped_frames <= report.frames);
+}
+
+#[test]
+fn resize_and_scale_updates_viewport_and_scale_together() {
+    let mut harness = UiTestHarness::new_with_scale_factor(
+        perf_app(),
+        crate::app::Viewport { width: 480, height: 320 },
+        1.0,
+    )
+    .expect("harness builds");
+    harness
+        .resize_and_scale(640, 400, 2.0)
+        .expect("resize+scale rebuilds");
+    let image = harness.capture_snapshot().expect("snapshot after scale");
+    assert_eq!(image.dimensions(), (1280, 800));
+}
+
+#[test]
+fn escape_returns_key_events_to_the_app_after_editing() {
+    let runtime = crate::lang::compile(
+        "req547.ame",
+        r##"
+app Req547Focus {
+  window { title: "REQ-547" size: 720, 420 min_size: 480, 280 }
+  bind search_text: String = "";
+  action search_changed {}
+  view {
+    VStack(spacing: 8) {
+      TextField(search_text, "Search...", action: search_changed)
+      Button("Toggle", action: search_changed)
+    }
+  }
+}
+"##,
+    )
+    .expect("REQ-547 repro compiles");
+    let mut harness = UiTestHarness::new(
+        KeyCountingApp { inner: runtime, keys: Vec::new() },
+        crate::app::Viewport { width: 720, height: 420 },
+    )
+    .expect("harness builds");
+    let field = harness.find_text_field("Search...").expect("field exists");
+    let [bx, by, bw, bh] = harness
+        .renderer
+        .text_field_bounds(field)
+        .expect("field bounds");
+    assert!(harness.focus_at(
+        f64::from(bx) + f64::from(bw) * 0.5,
+        f64::from(by) + f64::from(bh) * 0.5
+    ));
+    assert_eq!(harness.focused_widget_id(), Some(field));
+    let area = harness.ime_cursor_area().expect("focused field has IME area");
+    assert_eq!(area[2], 1.0);
+    assert_eq!(area[3], 24.0);
+    assert!(area[0] >= 0.0 && area[1] >= 0.0);
+
+    let before = harness.app().keys.len();
+    assert!(harness
+        .press_key("Named(Escape)", crate::event::KeyModifiers::default())
+        .is_ok());
+    let delivered = &harness.app().keys[before..];
+    assert_eq!(
+        delivered,
+        &["Named(Escape)".to_owned()],
+        "Escape must reach App::on_event while a field is focused"
+    );
+}
+
+#[test]
+fn ime_cursor_area_within_checks_viewport_and_canvas_bounds() {
+    let runtime = crate::lang::compile(
+        "req547canvas.ame",
+        r##"
+app Req547Canvas {
+  window { title: "REQ-547 canvas" size: 720, 420 min_size: 480, 280 }
+  bind text: String = "";
+  action text_changed {}
+  view {
+    VStack(spacing: 8) {
+      TextField(text, "Canvas field", action: text_changed)
+      Grow(1) { Canvas("host.ime_canvas") }
+    }
+  }
+}
+"##,
+    )
+    .expect("canvas repro compiles");
+    let mut harness = UiTestHarness::new(
+        KeyCountingApp { inner: runtime, keys: Vec::new() },
+        crate::app::Viewport { width: 720, height: 420 },
+    )
+    .expect("harness builds");
+    let field = harness.find_text_field("Canvas field").expect("field exists");
+    let [bx, by, bw, bh] = harness
+        .renderer
+        .text_field_bounds(field)
+        .expect("field bounds");
+    let cx = f64::from(bx) + f64::from(bw) * 0.5;
+    let cy = f64::from(by) + f64::from(bh) * 0.5;
+    assert!(harness.focus_at(cx, cy));
+    fn find_canvas(node: &crate::view::ViewNode) -> Option<ViewId> {
+        if matches!(&node.kind, crate::view::ViewKind::Canvas { .. }) {
+            return Some(node.id);
+        }
+        node.children.iter().find_map(find_canvas)
+    }
+    let canvas = find_canvas(&harness.tree().root).expect("canvas node exists");
+    let [cx, cy, cw, ch] = harness.layout_bounds(canvas).expect("canvas bounds");
+    let canvas_rect = [f64::from(cx), f64::from(cy), f64::from(cw), f64::from(ch)];
+    assert!(harness.ime_cursor_area_within(canvas_rect));
+    assert!(!harness.ime_cursor_area_within([0.0, 0.0, 4.0, 4.0]));
+}

@@ -81,6 +81,51 @@ mod part01;
 mod part02;
 mod part03;
 mod part04;
+mod pf01;
+
+/// One synthetic interaction in [`UiTestHarness::run_interaction_benchmark`].
+/// Coordinates and durations are logical, matching the rest of the harness.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum HarnessStep {
+    /// Hover motion to a point, including app delivery and repaint.
+    PointerMove { x: f64, y: f64 },
+    /// A full primary click at a point.
+    Click { x: f64, y: f64 },
+    /// A press, `steps` interpolated moves, and a drop on a draggable source.
+    Drag {
+        source: ViewId,
+        to: (f64, f64),
+        steps: u32,
+    },
+    /// Advance the animation/timer clock (playback and timer-driven updates).
+    Advance { by: Duration },
+    /// Change the logical viewport (resize path, relayout, repaint).
+    Resize { width: u32, height: u32 },
+}
+
+/// Frame-time summary from [`UiTestHarness::run_interaction_benchmark`].
+///
+/// Timings include the interaction dispatch and a real offscreen repaint plus
+/// readback for every step. `render_failures` is counted separately so a
+/// renderer error can never masquerade as a fast frame.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct InteractionPerfReport {
+    pub frames: u32,
+    pub p50_ms: f64,
+    pub p95_ms: f64,
+    pub max_ms: f64,
+    pub dropped_frames: u32,
+    pub render_failures: u32,
+    /// Frame budget used to classify drops (60 fps by default).
+    pub budget_ms: f64,
+}
+
+impl InteractionPerfReport {
+    /// Whether the measured run stayed within the 60 fps budget.
+    pub fn meets_budget(&self) -> bool {
+        self.render_failures == 0 && self.dropped_frames == 0 && self.p95_ms <= self.budget_ms
+    }
+}
 
 /// Failures encountered while building or laying out a headless test view.
 #[derive(Debug)]

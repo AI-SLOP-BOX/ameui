@@ -1,0 +1,210 @@
+//! REQ-546 / REQ-547: headless full-frame PNG output, interaction frame-time
+//! benchmarks, and focus/IME geometry assertions that do not need a window.
+
+use super::*;
+use std::path::Path;
+
+/// Percentile of a sorted sample slice using nearest-rank selection.
+fn percentile(sorted: &[f64], fraction: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    let rank = (fraction * sorted.len() as f64).ceil().max(1.0) as usize;
+    sorted[rank.min(sorted.len()) - 1]
+}
+
+impl<A: App> UiTestHarness<A> {
+    /// Render the composed UI + `App::draw_canvas` frame and save it as PNG.
+    ///
+    /// This is the headless counterpart of a real screenshot: the same
+    /// offscreen path as `capture_snapshot`, with the resulting image written
+    /// to `path` through the shared PNG helper so visual-regression tooling
+    /// can compare it byte-for-byte.
+    pub fn render_frame_png(&mut self, path: &Path) -> Result<(), UiTestError> {
+        let image = self.capture_snapshot()?;
+        snapshot::save_snapshot_png(&image, path).map_err(UiTestError::Render)
+    }
+
+    /// Run synthetic interactions back-to-back and report real frame times.
+    ///
+    /// Every step dispatches the same app/renderer events the native runtime
+    /// would deliver, then forces a fresh full-frame offscreen render and
+    /// readback. No caching is allowed to hide a repaint: the benchmark is
+    /// meant to answer "does dragging stay within the 60 fps budget?" without
+    /// asking a human to watch a window.
+    pub fn run_interaction_benchmark(
+        &mut self,
+        steps: &[HarnessStep],
+    ) -> InteractionPerfReport {
+        let budget_ms = 1000.0 / 60.0;
+        let mut samples = Vec::with_capacity(steps.len());
+        let mut render_failures = 0u32;
+        for step in steps {
+            let started = Instant::now();
+            let dispatch = match *step {
+                HarnessStep::PointerMove { x, y } => self.move_pointer(x, y).map(|_| ()),
+                HarnessStep::Click { x, y } => self.click_at(x, y).map(|_| ()),
+                HarnessStep::Drag {
+                    source,
+                    to,
+                    steps: count,
+                } => self.benchmark_drag(source, to, count),
+                HarnessStep::Advance { by } => self.advance_time_by(by).map(|_| ()),
+                HarnessStep::Resize { width, height } => self.resize(crate::app::Viewport {
+                    width,
+                    height,
+                }),
+            };
+            // A failed dispatch must be recorded, not silently treated as a
+            // zero-cost frame.
+            if dispatch.is_err() {
+                render_failures = render_failures.saturating_add(1);
+            }
+            self.renderer.invalidate_paint_cache();
+            self.snapshot_cache = None;
+            if self.capture_snapshot().is_err() {
+                render_failures = render_failures.saturating_add(1);
+            }
+            samples.push(started.elapsed().as_secs_f64() * 1000.0);
+        }
+        samples.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let dropped_frames = samples
+            .iter()
+            .filter(|ms| **ms > budget_ms)
+            .count() as u32;
+        let max_ms = samples.last().copied().unwrap_or(0.0);
+        InteractionPerfReport {
+            frames: samples.len() as u32,
+            p50_ms: percentile(&samples, 0.50),
+            p95_ms: percentile(&samples, 0.95),
+            max_ms,
+            dropped_frames,
+            render_failures,
+            budget_ms,
+        }
+    }
+
+    /// A press, interpolated pointer/drop updates, and a release on one source.
+    fn benchmark_drag(
+        &mut self,
+        source: ViewId,
+        to: (f64, f64),
+        count: u32,
+    ) -> Result<(), UiTestError> {
+        let bounds = self
+            .layout_metrics(source)
+            .map(|metrics| metrics.bounds)
+            .ok_or_else(|| UiTestError::Layout("benchmark drag source has no bounds".into()))?;
+        let from = (
+            f64::from(bounds[0] + bounds[2] * 0.5),
+            f64::from(bounds[1] + bounds[3] * 0.5),
+        );
+        self.app.on_event(&crate::event::AmeEvent::PointerDown {
+            button: crate::event::PointerButton::Primary,
+            x: from.0,
+            y: from.1,
+        });
+        if !self.renderer.begin_pointer_drag(from.0, from.1) {
+            self.app.on_event(&crate::event::AmeEvent::PointerUp {
+                button: crate::event::PointerButton::Primary,
+                x: from.0,
+                y: from.1,
+            });
+            return Ok(());
+        }
+        let count = count.max(1);
+        for index in 1..=count {
+            let t = index as f64 / count as f64;
+            let x = from.0 + (to.0 - from.0) * t;
+            let y = from.1 + (to.1 - from.1) * t;
+            self.app
+                .on_event(&crate::event::AmeEvent::PointerMoved { x, y });
+            if let Some((target, action_id, payload)) = self.renderer.update_pointer_drag(x, y) {
+                self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                    target,
+                    action_id,
+                    value: Some(crate::event::ActionValue::Text(payload)),
+                });
+            }
+        }
+        let (_was_drag, drop, _payload) = self.renderer.end_pointer_drag(to.0, to.1);
+        if let Some((target, action_id, payload, position)) = drop {
+            self.app.on_event(&crate::event::AmeEvent::ActionInvoked {
+                target,
+                action_id,
+                value: Some(crate::event::ActionValue::Drop { payload, position }),
+            });
+        }
+        self.app.on_event(&crate::event::AmeEvent::PointerUp {
+            button: crate::event::PointerButton::Primary,
+            x: to.0,
+            y: to.1,
+        });
+        Ok(())
+    }
+
+    /// Resize the viewport and change the device pixel ratio in one rebuild,
+    /// matching a DPI change or a window resize on the native host.
+    pub fn resize_and_scale(
+        &mut self,
+        width: u32,
+        height: u32,
+        scale_factor: f32,
+    ) -> Result<(), UiTestError> {
+        self.scale_factor = scale_factor.max(0.1);
+        self.snapshot_cache = None;
+        self.renderer.invalidate_paint_cache();
+        self.resize(crate::app::Viewport { width, height })
+    }
+
+    /// The node id owning the current unified focus, if any.
+    pub fn focused_widget_id(&self) -> Option<ViewId> {
+        let path = self.renderer.focused_identity_path()?;
+        fn find(node: &crate::view::ViewNode, path: &crate::view::NodePath) -> Option<ViewId> {
+            (&node.identity == path)
+                .then_some(node.id)
+                .or_else(|| node.children.iter().find_map(|child| find(child, path)))
+        }
+        find(&self.tree.root, path)
+    }
+
+    /// Logical-pixel IME caret area for the focused field, matching the
+    /// `canvas_ime_cursor_area` contract (no clip translation, one-pixel
+    /// caret, 24 px line height). `ime_cursor_area_physical` is the scaled
+    /// counterpart used by `set_ime_cursor_area`.
+    pub fn ime_cursor_area(&mut self) -> Option<[f64; 4]> {
+        let (x, y) = self.renderer.ime_cursor_location()?;
+        Some([x, y, 1.0, 24.0])
+    }
+
+    /// Whether the current logical IME caret area lies inside both the
+    /// viewport and the given logical rectangle (typically a `Canvas` bounds).
+    pub fn ime_cursor_area_within(&mut self, rect: [f64; 4]) -> bool {
+        let Some([x, y, width, height]) = self.ime_cursor_area() else {
+            return false;
+        };
+        let viewport_ok = x >= 0.0
+            && y >= 0.0
+            && x + width <= f64::from(self.viewport.width)
+            && y + height <= f64::from(self.viewport.height);
+        let rect_ok = x >= rect[0]
+            && y >= rect[1]
+            && x + width <= rect[0] + rect[2]
+            && y + height <= rect[1] + rect[3];
+        viewport_ok && rect_ok
+    }
+}
+
+#[cfg(test)]
+mod benchmark_tests {
+    use super::*;
+
+    #[test]
+    fn percentile_nearest_rank_handles_empty_and_single_samples() {
+        assert_eq!(percentile(&[], 0.5), 0.0);
+        assert_eq!(percentile(&[7.0], 0.95), 7.0);
+        let samples = [1.0, 2.0, 3.0, 4.0];
+        assert_eq!(percentile(&samples, 0.5), 2.0);
+        assert_eq!(percentile(&samples, 0.95), 4.0);
+    }
+}
