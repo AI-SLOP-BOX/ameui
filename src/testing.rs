@@ -61,6 +61,9 @@ pub struct UiTestHarness<A: App> {
     /// Headless window-focus latch for measuring focus-loss behavior;
     /// the native runtime owns the real latch.
     window_focused: bool,
+    /// Number of key events the harness delivered to `App::on_event`; lets
+    /// headless CLI assertions prove focus returned to the app after Escape.
+    app_key_event_count: u64,
     /// Latest pending debounced text change per node id: (expiry, value).
     text_change_debounces: std::collections::HashMap<ViewId, (Instant, String)>,
     /// GPU-rendered snapshot reused by `capture_snapshot_with_assets` when no

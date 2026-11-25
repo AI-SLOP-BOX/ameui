@@ -259,6 +259,20 @@ pub(super) fn parse_arguments(arguments: Vec<String>) -> Result<ParsedArgs, Stri
                 }
                 interactions.push(MeasureInteraction::AssertImeCursorArea(expected));
             }
+            "--assert-ime-in-canvas" => {
+                if value.is_empty() {
+                    return Err("--assert-ime-in-canvas requires a canvas id or `*`".into());
+                }
+                interactions.push(MeasureInteraction::AssertImeWithinCanvas(value.clone()));
+            }
+            "--assert-escape-delivery" => {
+                if value != "true" && value != "false" {
+                    return Err("--assert-escape-delivery must be `true` or `false`".into());
+                }
+                if value == "true" {
+                    interactions.push(MeasureInteraction::AssertEscapeDelivery);
+                }
+            }
             "--drop-file" => {
                 if value.is_empty() {
                     return Err("--drop-file path cannot be empty".into());

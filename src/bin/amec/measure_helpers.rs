@@ -36,6 +36,10 @@ pub(super) enum MeasureInteraction {
     },
     AssertCursor(String),
     AssertImeCursorArea([f64; 4]),
+    /// REQ-547: the focused caret must stay inside the viewport and a canvas.
+    AssertImeWithinCanvas(String),
+    /// REQ-547: Escape must reach `App::on_event` while editing.
+    AssertEscapeDelivery,
     DropFile(String),
     AssertImeAllowed(bool),
     AssertImePurpose(String),

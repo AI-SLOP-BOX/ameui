@@ -234,10 +234,12 @@ impl<A: App> UiTestHarness<A> {
             && self.app.has_global_shortcuts()
             && self.app.on_shortcut(key, modifiers)
         {
+            self.app_key_event_count = self.app_key_event_count.saturating_add(1);
             self.app.on_event(&event);
             self.rebuild()?;
             return Ok(true);
         }
+        self.app_key_event_count = self.app_key_event_count.saturating_add(1);
         self.app.on_event(&event);
         if !has_text_target {
             return Ok(false);

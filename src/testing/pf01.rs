@@ -187,6 +187,11 @@ impl<A: App> UiTestHarness<A> {
         Ok(emitted)
     }
 
+    /// How many key events this harness has delivered to `App::on_event`.
+    pub fn app_key_event_count(&self) -> u64 {
+        self.app_key_event_count
+    }
+
     /// Deliver one raw relative-motion sample to a canvas under a locked
     /// pointer grab, mirroring the native `DeviceEvent::MouseMotion` path.
     /// Returns whether the host consumed the event.
