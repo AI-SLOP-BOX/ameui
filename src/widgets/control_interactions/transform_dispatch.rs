@@ -11,7 +11,7 @@ use super::*;
 use crate::{
     dsl_runtime_parity::TransformHandleKind,
     widgets::{
-        inspector_helpers::transform_handle_paint::hit_transform_handle,
+        inspector_helpers::transform_handle_paint::hit_transform_handle_with_transform,
         transform_drag::TransformDragState,
     },
 };
@@ -24,8 +24,13 @@ impl WidgetRenderer {
         self.active_transform_drag = None;
         let mut found: Option<(crate::view::NodePath, TransformHandleKind)> = None;
         for (identity, state) in &self.transform_markers {
-            let Some(kind) = hit_transform_handle(&state.spec, state.bounds, x as f32, y as f32)
-            else {
+            let Some(kind) = hit_transform_handle_with_transform(
+                &state.spec,
+                state.bounds,
+                x as f32,
+                y as f32,
+                Some(state.affine()),
+            ) else {
                 continue;
             };
             let innermost = found.as_ref().is_none_or(|(best, _)| {

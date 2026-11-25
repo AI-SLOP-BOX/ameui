@@ -5,7 +5,7 @@
 
 use vello::{
     Scene,
-    kurbo::{Affine, Rect},
+    kurbo::{Affine, Point, Rect},
     peniko::{Color, Fill},
 };
 
@@ -18,6 +18,7 @@ pub const HANDLE_SIZE: f32 = 8.0;
 pub const HANDLE_HIT_PADDING: f32 = 4.0;
 
 /// Pure geometry of one handle: a centred square at the kind's anchor point.
+#[cfg(test)]
 pub fn handle_rect(kind: TransformHandleKind, bounds: [f32; 4]) -> [f32; 4] {
     let [x, y, width, height] = bounds;
     let (cx, cy) = kind.anchor(x, y, width, height);
@@ -25,35 +26,70 @@ pub fn handle_rect(kind: TransformHandleKind, bounds: [f32; 4]) -> [f32; 4] {
     [cx - half, cy - half, HANDLE_SIZE, HANDLE_SIZE]
 }
 
-/// Which declared handle owns a pointer sample, if any. The hit square is the
-/// painted square grown by `HANDLE_HIT_PADDING`; later declarations win so a
-/// rotate handle painted over a corner keeps its own gesture.
-pub fn hit_transform_handle(
+/// Geometry of a handle after the marker's stored transform is applied.
+/// Only the anchor follows the affine — the affordance square itself keeps its
+/// constant 8 px size so a scaled-up node does not grow oversized handles.
+pub fn transformed_handle_rect(
+    kind: TransformHandleKind,
+    bounds: [f32; 4],
+    transform: Option<Affine>,
+) -> [f32; 4] {
+    let [x, y, width, height] = bounds;
+    let (cx, cy) = kind.anchor(x, y, width, height);
+    let (cx, cy) = match transform {
+        Some(affine) => {
+            let point = affine * Point::new(f64::from(cx), f64::from(cy));
+            (point.x as f32, point.y as f32)
+        }
+        None => (cx, cy),
+    };
+    let half = HANDLE_SIZE * 0.5;
+    [cx - half, cy - half, HANDLE_SIZE, HANDLE_SIZE]
+}
+
+/// Which declared handle owns a pointer sample, if any, in the transformed
+/// scene. The hit square is the painted square grown by `HANDLE_HIT_PADDING`;
+/// later declarations win so a rotate handle painted over a corner keeps its
+/// own gesture.
+pub fn hit_transform_handle_with_transform(
     spec: &TransformSpec,
     bounds: [f32; 4],
     x: f32,
     y: f32,
+    transform: Option<Affine>,
 ) -> Option<TransformHandleKind> {
     spec.handles.iter().rev().find_map(|kind| {
-        let [hx, hy, width, height] = handle_rect(*kind, bounds);
+        let [hx, hy, width, height] = transformed_handle_rect(*kind, bounds, transform);
         let pad = HANDLE_HIT_PADDING;
         (x >= hx - pad && x < hx + width + pad && y >= hy - pad && y < hy + height + pad)
             .then_some(*kind)
     })
 }
 
+/// Untransformed convenience wrapper, used by callers that have no live drag.
+#[cfg(test)]
+pub fn hit_transform_handle(
+    spec: &TransformSpec,
+    bounds: [f32; 4],
+    x: f32,
+    y: f32,
+) -> Option<TransformHandleKind> {
+    hit_transform_handle_with_transform(spec, bounds, x, y, None)
+}
+
 /// Paint the declared handles on `scene`. Called by the renderer only for a
 /// `ViewKind::Cursor` carrying `TRANSFORMABLE_MARKER`, so unmarked trees paint
 /// exactly as before. Fills are opaque: these are affordances, not a
 /// simulation of a transformed child subtree.
-pub fn paint_transform_handles(
+pub fn paint_transform_handles_with_transform(
     scene: &mut Scene,
     spec: &TransformSpec,
     bounds: [f32; 4],
     color: Color,
+    transform: Option<Affine>,
 ) {
     for kind in &spec.handles {
-        let [x, y, width, height] = handle_rect(*kind, bounds);
+        let [x, y, width, height] = transformed_handle_rect(*kind, bounds, transform);
         let rect = Rect::new(
             f64::from(x),
             f64::from(y),
@@ -62,6 +98,17 @@ pub fn paint_transform_handles(
         );
         scene.fill(Fill::NonZero, Affine::IDENTITY, color, None, &rect);
     }
+}
+
+/// Untransformed convenience wrapper, used by callers that have no live drag.
+#[cfg(test)]
+pub fn paint_transform_handles(
+    scene: &mut Scene,
+    spec: &TransformSpec,
+    bounds: [f32; 4],
+    color: Color,
+) {
+    paint_transform_handles_with_transform(scene, spec, bounds, color, None);
 }
 
 #[cfg(test)]
@@ -112,6 +159,32 @@ mod tests {
         assert_eq!(hit_transform_handle(&spec, bounds, 60.0, 45.0), None);
         let empty = TransformSpec { handles: Vec::new(), ..spec };
         assert_eq!(hit_transform_handle(&empty, bounds, 10.0, 20.0), None);
+    }
+
+    #[test]
+    fn transformed_handles_follow_the_affine_without_growing() {
+        let bounds = [10.0, 20.0, 100.0, 50.0];
+        let moved = transformed_handle_rect(
+            TransformHandleKind::NorthWest,
+            bounds,
+            Some(Affine::translate((20.0, -10.0))),
+        );
+        assert_eq!(moved, [26.0, 6.0, HANDLE_SIZE, HANDLE_SIZE]);
+
+        let spec = TransformSpec {
+            handles: vec![TransformHandleKind::SouthEast],
+            preserve_aspect: false,
+            snap_grid: None,
+        };
+        let affine = Some(Affine::translate((50.0, 0.0)));
+        assert_eq!(
+            hit_transform_handle_with_transform(&spec, bounds, 160.0, 70.0, affine),
+            Some(TransformHandleKind::SouthEast)
+        );
+        assert_eq!(
+            hit_transform_handle_with_transform(&spec, bounds, 110.0, 70.0, affine),
+            None
+        );
     }
 
     #[test]

@@ -283,11 +283,12 @@ impl WidgetRenderer {
                         seed,
                         marker_bounds,
                     );
-                    crate::widgets::inspector_helpers::transform_handle_paint::paint_transform_handles(
+                    crate::widgets::inspector_helpers::transform_handle_paint::paint_transform_handles_with_transform(
                         scene,
                         &state.spec,
                         marker_bounds,
                         theme.accent,
+                        Some(state.affine()),
                     );
                     if !state.is_default() {
                         transformable_affine = Some(state.affine());
