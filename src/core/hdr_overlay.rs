@@ -1,0 +1,222 @@
+//! Direct HDR overlay pass (REQ-541).
+//!
+//! Vello 0.11's image atlas is `Rgba8Unorm` only, so an `Rgba16Float` canvas
+//! cannot be sampled zero-copy through a Vello `Scene`. This pass composites
+//! registered wide-range textures straight into the frame's wgpu target with
+//! a GPU tone map and alpha blend — no atlas copy and no CPU readback.
+
+use vello::wgpu::*;
+
+/// The WGSL is pinned with `naga` in this module so a typo fails tests even on
+/// hosts without a GPU adapter.
+pub(super) const HDR_OVERLAY_WGSL: &str = r#"
+@group(0) @binding(0) var hdr_sampler: sampler;
+@group(0) @binding(1) var hdr_texture: texture_2d<f32>;
+
+struct VertexOut {
+    @builtin(position) position: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_main(@builtin(vertex_index) index: u32) -> VertexOut {
+    var corners = array<vec2<f32>, 3>(
+        vec2<f32>(-1.0, -1.0),
+        vec2<f32>(3.0, -1.0),
+        vec2<f32>(-1.0, 3.0),
+    );
+    let p = corners[index];
+    var out: VertexOut;
+    out.position = vec4<f32>(p, 0.0, 1.0);
+    out.uv = vec2<f32>((p.x + 1.0) * 0.5, 1.0 - (p.y + 1.0) * 0.5);
+    return out;
+}
+
+fn reinhard(value: f32) -> f32 {
+    if (value <= 0.0) { return 0.0; }
+    return value / (1.0 + value);
+}
+
+fn linear_to_srgb(value: f32) -> f32 {
+    if (value <= 0.0031308) { return value * 12.92; }
+    return 1.055 * pow(value, 1.0 / 2.4) - 0.055;
+}
+
+@fragment
+fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
+    let hdr = textureSample(hdr_texture, hdr_sampler, in.uv);
+    let alpha = clamp(hdr.a, 0.0, 1.0);
+    let r = linear_to_srgb(reinhard(hdr.r));
+    let g = linear_to_srgb(reinhard(hdr.g));
+    let b = linear_to_srgb(reinhard(hdr.b));
+    return vec4<f32>(r * alpha, g * alpha, b * alpha, alpha);
+}
+"#;
+
+/// One wide-range texture and its physical-pixel destination rectangle.
+#[derive(Debug, Clone)]
+pub struct HdrOverlayLayer {
+    pub texture: Texture,
+    /// `[x, y, width, height]` in physical pixels of the render target.
+    pub rect: [f32; 4],
+}
+
+/// Pure geometry check used before a layer reaches the GPU.
+pub fn layer_rect_is_valid(rect: [f32; 4]) -> bool {
+    rect.iter().all(|value| value.is_finite())
+        && rect[2] > 0.0
+        && rect[3] > 0.0
+}
+
+/// Lazily created pipeline for direct HDR-to-target compositing.
+pub struct HdrOverlay {
+    pipeline: RenderPipeline,
+    sampler: Sampler,
+    bind_layout: BindGroupLayout,
+}
+
+impl HdrOverlay {
+    pub fn new(device: &Device) -> Self {
+        let shader = device.create_shader_module(ShaderModuleDescriptor {
+            label: Some("ame hdr overlay shader"),
+            source: ShaderSource::Wgsl(std::borrow::Cow::Borrowed(HDR_OVERLAY_WGSL)),
+        });
+        let bind_layout = device.create_bind_group_layout(&BindGroupLayoutDescriptor {
+            label: Some("ame hdr overlay bindings"),
+            entries: &[
+                BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: ShaderStages::FRAGMENT,
+                    ty: BindingType::Sampler(SamplerBindingType::Filtering),
+                    count: None,
+                },
+                BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: ShaderStages::FRAGMENT,
+                    ty: BindingType::Texture {
+                        sample_type: TextureSampleType::Float { filterable: true },
+                        view_dimension: TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+            ],
+        });
+        let layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
+            label: Some("ame hdr overlay layout"),
+            bind_group_layouts: &[Some(&bind_layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&RenderPipelineDescriptor {
+            label: Some("ame hdr overlay pipeline"),
+            layout: Some(&layout),
+            vertex: VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: MultisampleState::default(),
+            fragment: Some(FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),
+                compilation_options: Default::default(),
+                targets: &[Some(ColorTargetState {
+                    format: TextureFormat::Rgba8Unorm,
+                    blend: Some(BlendState::ALPHA_BLENDING),
+                    write_mask: ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let sampler = device.create_sampler(&SamplerDescriptor {
+            label: Some("ame hdr overlay sampler"),
+            address_mode_u: AddressMode::ClampToEdge,
+            address_mode_v: AddressMode::ClampToEdge,
+            address_mode_w: AddressMode::ClampToEdge,
+            mag_filter: FilterMode::Linear,
+            min_filter: FilterMode::Linear,
+            mipmap_filter: MipmapFilterMode::Linear,
+            ..Default::default()
+        });
+        Self { pipeline, sampler, bind_layout }
+    }
+
+    /// Composite all queued layers onto `target` in submission order.
+    pub fn composite(&self, device: &Device, queue: &Queue, target: &TextureView, layers: &[HdrOverlayLayer]) {
+        if layers.is_empty() {
+            return;
+        }
+        let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor {
+            label: Some("ame hdr overlay composite"),
+        });
+        {
+            let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
+                label: Some("ame hdr overlay pass"),
+                color_attachments: &[Some(RenderPassColorAttachment {
+                    view: target,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: Operations {
+                        load: LoadOp::Load,
+                        store: StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(&self.pipeline);
+            for layer in layers {
+                if !layer_rect_is_valid(layer.rect) {
+                    continue;
+                }
+                let view = layer.texture.create_view(&TextureViewDescriptor::default());
+                let bind = device.create_bind_group(&BindGroupDescriptor {
+                    label: Some("ame hdr overlay layer"),
+                    layout: &self.bind_layout,
+                    entries: &[
+                        BindGroupEntry { binding: 0, resource: BindingResource::Sampler(&self.sampler) },
+                        BindGroupEntry { binding: 1, resource: BindingResource::TextureView(&view) },
+                    ],
+                });
+                pass.set_bind_group(0, &bind, &[]);
+                pass.set_viewport(layer.rect[0], layer.rect[1], layer.rect[2], layer.rect[3], 0.0, 1.0);
+                pass.draw(0..3, 0..1);
+            }
+        }
+        queue.submit(Some(encoder.finish()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hdr_overlay_wgsl_parses_with_naga() {
+        match naga::front::wgsl::parse_str(HDR_OVERLAY_WGSL) {
+            Ok(module) => {
+                let stages: Vec<_> = module.entry_points.iter()
+                    .map(|entry| (entry.name.as_str(), entry.stage))
+                    .collect();
+                assert!(stages.iter().any(|(name, stage)| *name == "vs_main"
+                    && *stage == naga::ShaderStage::Vertex));
+                assert!(stages.iter().any(|(name, stage)| *name == "fs_main"
+                    && *stage == naga::ShaderStage::Fragment));
+            }
+            Err(error) => panic!("HDR overlay WGSL must parse:\n{}", error.emit_to_string(HDR_OVERLAY_WGSL)),
+        }
+    }
+
+    #[test]
+    fn overlay_rect_rejects_degenerate_and_nonfinite_boxes() {
+        assert!(layer_rect_is_valid([0.0, 0.0, 64.0, 64.0]));
+        assert!(!layer_rect_is_valid([0.0, 0.0, 0.0, 64.0]));
+        assert!(!layer_rect_is_valid([f32::NAN, 0.0, 64.0, 64.0]));
+    }
+}

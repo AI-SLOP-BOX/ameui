@@ -70,6 +70,9 @@ pub enum CanvasTexturePlan {
     /// HDR source, tone-mapped GPU-to-GPU into an SDR staging texture first.
     /// No CPU readback, but still an atlas copy.
     ToneMapToAtlas,
+    /// Wide-range source composited straight onto the frame target by the
+    /// direct wgpu overlay pass — no Vello atlas copy, no CPU readback.
+    DirectHdrOverlay,
     /// Requested zero-copy is impossible with the shipped Vello version.
     Unsupported(&'static str),
 }
@@ -78,6 +81,20 @@ pub enum CanvasTexturePlan {
 pub const ZERO_COPY_UNSUPPORTED_REASON: &str =
     "Vello 0.11 has an Rgba8Unorm-only image atlas and no external texture \
      reference API; HDR canvas textures need a GPU tone-map into SDR staging";
+
+/// Decide how a texture reaches the frame when the host opts into the direct
+/// HDR overlay path. An `Rgba16Float` source is then composited by wgpu
+/// straight onto the target; atlas zero-copy stays separately rejected.
+pub fn canvas_texture_plan_with_direct(
+    format: wgpu::TextureFormat,
+    direct_hdr: bool,
+) -> CanvasTexturePlan {
+    if direct_hdr && canvas_format_needs_tone_map(format) {
+        CanvasTexturePlan::DirectHdrOverlay
+    } else {
+        canvas_texture_plan(format, false)
+    }
+}
 
 /// Decide how a texture of `format` reaches Vello. `zero_copy` is an explicit
 /// host request; when true this always reports [`CanvasTexturePlan::Unsupported`]
@@ -243,5 +260,26 @@ mod canvas_texture_plan_tests {
             canvas_texture_plan(wgpu::TextureFormat::Rgba8UnormSrgb, false),
             CanvasTexturePlan::Unsupported(_)
         ));
+    }
+}
+
+#[cfg(test)]
+mod direct_plan_tests {
+    use super::*;
+
+    #[test]
+    fn direct_hdr_plan_is_reported_for_wide_range_only() {
+        assert_eq!(
+            canvas_texture_plan_with_direct(wgpu::TextureFormat::Rgba16Float, true),
+            CanvasTexturePlan::DirectHdrOverlay
+        );
+        assert_eq!(
+            canvas_texture_plan_with_direct(wgpu::TextureFormat::Rgba8Unorm, true),
+            CanvasTexturePlan::AtlasDirect
+        );
+        assert_eq!(
+            canvas_texture_plan_with_direct(wgpu::TextureFormat::Rgba16Float, false),
+            CanvasTexturePlan::ToneMapToAtlas
+        );
     }
 }

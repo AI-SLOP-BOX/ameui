@@ -4,7 +4,7 @@ use vello::{AaConfig, Renderer, RendererOptions, Scene, peniko::Color, util::Ren
 
 pub use crate::color::{
     CanvasTexturePlan, ZERO_COPY_UNSUPPORTED_REASON, canvas_format_is_supported,
-    canvas_format_needs_tone_map, canvas_texture_plan,
+    canvas_format_needs_tone_map, canvas_texture_plan, canvas_texture_plan_with_direct,
 };
 use crate::color::canvas_format_needs_tone_map as needs_tone_map;
 
@@ -17,6 +17,8 @@ pub struct Engine {
     /// Bound by `CanvasContext`, which is always constructed with a queue.
     queue: Option<Arc<vello::wgpu::Queue>>,
     hdr_tone_map: Option<HdrToneMap>,
+    pending_hdr_layers: Vec<crate::core::hdr_overlay::HdrOverlayLayer>,
+    hdr_overlay: Option<crate::core::hdr_overlay::HdrOverlay>,
 }
 
 impl Engine {
@@ -36,6 +38,8 @@ impl Engine {
             device: device.clone(),
             queue: None,
             hdr_tone_map: None,
+            pending_hdr_layers: Vec::new(),
+            hdr_overlay: None,
         })
     }
 
@@ -138,7 +142,21 @@ impl Engine {
                 antialiasing_method: AaConfig::Area,
             },
         )?;
+        let layers = std::mem::take(&mut self.pending_hdr_layers);
+        if !layers.is_empty() {
+            let overlay = self
+                .hdr_overlay
+                .get_or_insert_with(|| crate::core::hdr_overlay::HdrOverlay::new(device));
+            overlay.composite(device, queue, target, &layers);
+        }
         Ok(())
+    }
+
+    /// Queue a wide-range texture for direct compositing into the next frame.
+    /// Unlike `register_texture`, this never touches Vello's `Rgba8Unorm`
+    /// atlas: a GPU pass tone-maps it straight onto the render target.
+    pub fn queue_hdr_layer(&mut self, layer: crate::core::hdr_overlay::HdrOverlayLayer) {
+        self.pending_hdr_layers.push(layer);
     }
 
     /// Registers a host-rendered texture as a Vello image resource.

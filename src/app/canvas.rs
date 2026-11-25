@@ -345,6 +345,28 @@ impl<'a> CanvasContext<'a> {
             .map(|image| CanvasTexture { image })
     }
 
+    /// Composite a wide-range (`Rgba16Float`) texture directly into this
+    /// frame, bypassing Vello's SDR image atlas entirely. `rect` is in
+    /// physical pixels of the render target. The source keeps its own
+    /// texture allocation; only one GPU tone-map/blit pass runs, and there is
+    /// no CPU readback or staging copy.
+    pub fn composite_hdr_texture(
+        &mut self,
+        texture: &vello::wgpu::Texture,
+        rect: [f32; 4],
+    ) -> Result<(), String> {
+        crate::core::engine::validate_canvas_texture(texture, None)?;
+        if !crate::core::hdr_overlay::layer_rect_is_valid(rect) {
+            return Err("HDR overlay rect must be finite with positive size".to_owned());
+        }
+        self.engine
+            .queue_hdr_layer(crate::core::hdr_overlay::HdrOverlayLayer {
+                texture: texture.clone(),
+                rect,
+            });
+        Ok(())
+    }
+
     /// Explicit zero-copy registration. This always fails with a reason:
     /// Vello 0.11's image atlas is `Rgba8Unorm` only and it exposes no
     /// external-texture reference API, so a silent fallback to a tone-mapped
