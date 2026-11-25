@@ -482,6 +482,14 @@ pub trait App {
         false
     }
 
+    /// Window for coalescing canvas `Moved` events, in milliseconds. `None`
+    /// disables coalescing (every motion sample is delivered immediately).
+    /// The default 8 ms is one frame at 120 Hz and keeps 1000 Hz pointers from
+    /// forcing a repaint per sample.
+    fn canvas_move_coalescing_ms(&self) -> Option<f64> {
+        Some(8.0)
+    }
+
     /// Declares a canvas slot's content for screen readers: one entry per
     /// meaningful element (clip, note, marker) with canvas-local logical
     /// bounds. Items become read-only labeled regions in the accessibility
@@ -654,5 +662,33 @@ mod tests {
         );
         assert!(app.canvas_pointer_lock_requested("viewport"));
         assert!(!app.canvas_pointer_lock_requested("other"));
+    }
+}
+
+#[cfg(test)]
+mod coalescing_option_tests {
+    use super::*;
+
+    struct NoCoalesceApp;
+    impl App for NoCoalesceApp {
+        fn view(&mut self) -> View {
+            View::Text("no coalescing".to_owned())
+        }
+        fn canvas_move_coalescing_ms(&self) -> Option<f64> {
+            None
+        }
+    }
+
+    #[test]
+    fn canvas_move_coalescing_is_configurable() {
+        assert_eq!(PreviewAppStub.canvas_move_coalescing_ms(), Some(8.0));
+        assert_eq!(NoCoalesceApp.canvas_move_coalescing_ms(), None);
+    }
+
+    struct PreviewAppStub;
+    impl App for PreviewAppStub {
+        fn view(&mut self) -> View {
+            View::Text("stub".to_owned())
+        }
     }
 }

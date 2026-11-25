@@ -132,7 +132,12 @@ impl<A: App> AmeApplication<A> {
         // REQ-550: high-frequency mouse motion inside one frame window is
         // merged into a single delivery. Earlier points travel in
         // `coalesced_samples`; the latest coordinates are delivered now.
-        if phase == crate::app::CanvasPointerPhase::Moved && capture.is_some() {
+        let coalescing = self.app.canvas_move_coalescing_ms();
+        if phase == crate::app::CanvasPointerPhase::Moved
+            && capture.is_some()
+            && coalescing.is_some()
+        {
+            let budget = coalescing.expect("checked above");
             let now = Instant::now();
             let elapsed = self
                 .canvas_move_window_start
@@ -148,6 +153,7 @@ impl<A: App> AmeApplication<A> {
                     tilt,
                 },
                 elapsed,
+                budget,
             );
             match earlier {
                 Some(earlier) => {

@@ -522,13 +522,18 @@ pub struct CanvasMoveCoalescer {
 impl CanvasMoveCoalescer {
     /// Add one sample. Returns the earlier samples when the window is ready to
     /// be delivered, `None` while the caller should wait for more motion.
-    pub fn push(&mut self, sample: CanvasPointerSample, elapsed_ms: f64) -> Option<Vec<CanvasPointerSample>> {
+    pub fn push(
+        &mut self,
+        sample: CanvasPointerSample,
+        elapsed_ms: f64,
+        budget_ms: f64,
+    ) -> Option<Vec<CanvasPointerSample>> {
         if !self.window_started {
             self.window_started = true;
             self.latest = Some(sample);
             return None;
         }
-        if elapsed_ms < 8.0 {
+        if elapsed_ms < budget_ms.max(0.0) {
             if let Some(previous) = self.latest.take() {
                 self.pending.push(previous);
             }
@@ -562,20 +567,20 @@ mod coalescer_tests {
     #[test]
     fn samples_inside_one_frame_are_merged() {
         let mut c = CanvasMoveCoalescer::default();
-        assert_eq!(c.push(sample(1.0), 0.0), None);
-        assert_eq!(c.push(sample(2.0), 1.0), None);
-        assert_eq!(c.push(sample(3.0), 2.0), None);
-        let out = c.push(sample(4.0), 9.0).expect("window ready");
+        assert_eq!(c.push(sample(1.0), 0.0, 8.0), None);
+        assert_eq!(c.push(sample(2.0), 1.0, 8.0), None);
+        assert_eq!(c.push(sample(3.0), 2.0, 8.0), None);
+        let out = c.push(sample(4.0), 9.0, 8.0).expect("window ready");
         assert_eq!(out.iter().map(|s| s.x).collect::<Vec<_>>(), vec![1.0, 2.0, 3.0]);
     }
 
     #[test]
     fn clear_discards_retained_motion() {
         let mut c = CanvasMoveCoalescer::default();
-        c.push(sample(1.0), 0.0);
-        c.push(sample(2.0), 1.0);
+        c.push(sample(1.0), 0.0, 8.0);
+        c.push(sample(2.0), 1.0, 8.0);
         c.clear();
-        assert_eq!(c.push(sample(5.0), 0.0), None);
-        assert_eq!(c.push(sample(6.0), 9.0).map(|v| v.len()), Some(1));
+        assert_eq!(c.push(sample(5.0), 0.0, 8.0), None);
+        assert_eq!(c.push(sample(6.0), 9.0, 8.0).map(|v| v.len()), Some(1));
     }
 }
