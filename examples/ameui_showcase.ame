@@ -1,0 +1,67 @@
+// Daily-use AmeUI showcase: compact inspector scrubs, two-way table selection,
+// single shared #5e6ad2 accent, dark Linear token ladder.
+app AmeuiShowcase {
+  window { title: "AmeUI — Daily Use" size: 1280, 800 min_size: 900, 600 }
+  theme dark;
+
+  record Layer {
+    id: String;
+    name: String;
+    kind: String;
+  }
+
+  bind pos_x: Float = 960.0;
+  bind pos_y: Float = 540.0;
+  bind zoom: Float = 100.0;
+  bind layers: List<Layer> = [
+    { id: "a", name: "Composition", kind: "Scene" },
+    { id: "b", name: "Emitter", kind: "Particles" },
+    { id: "c", name: "Force Field", kind: "Physics" },
+    { id: "d", name: "Camera", kind: "Device" }
+  ];
+  bind selected: List<Layer> = [
+    { id: "b", name: "Emitter", kind: "Particles" }
+  ];
+  action pos_x_changed;
+  action pos_y_changed;
+  action zoom_changed;
+
+  view {
+    Padding(24) {
+      VStack(spacing: 12) {
+        HStack(spacing: 12) {
+          Title("AmeUI")
+          Caption("Everyday tools — compact, keyboard-first, real OS coupling")
+        }
+        Card {
+          Padding(16) {
+            VStack(spacing: 12) {
+              HStack(spacing: 10) {
+                Caption("Transform")
+                DragValue(pos_x, min: -10000.0, max: 10000.0, action: pos_x_changed, compact: true, step: 1.0, fine_step: 0.1, default: 0.0, precision: 1)
+                DragValue(pos_y, min: -10000.0, max: 10000.0, action: pos_y_changed, compact: true, step: 1.0, fine_step: 0.1, default: 0.0, precision: 1)
+                DragValue(zoom, min: 1.0, max: 400.0, action: zoom_changed, compact: true, step: 1.0, fine_step: 0.1, default: 100.0, precision: 1, unit: "%")
+              }
+              Caption("Drag horizontally · Shift for fine · Alt-click to reset")
+            }
+          }
+        }
+        Card {
+          Padding(16) {
+            VStack(spacing: 10) {
+              Caption("Layers — click to select, Shift for range")
+              Table(layers, key: id, height: 200, row_height: 34, selection: selected) {
+                Column(name, "Name")
+                Column(kind, "Kind")
+              }
+            }
+          }
+        }
+        HStack(spacing: 10) {
+          Button("Apply", action: pos_x_changed, tone: primary)
+          Button("Cancel", action: pos_y_changed, tone: ghost)
+        }
+      }
+    }
+  }
+}
