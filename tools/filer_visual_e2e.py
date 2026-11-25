@@ -373,8 +373,22 @@ def capture(args):
     if not runner.ok(f"test -x {shlex.quote(args.binary)}"):
         raise RuntimeError(f"binary missing: {args.binary}")
     runner.ok(f"rm -f {LOG}")
+    # A fixed fixture makes the pixel budget reproducible. Without it the
+    # binary opens the host's home directory, whose item count changes over
+    # time and moves the "non-panel" ratio across the calibrated floor.
+    fixture = "/tmp/filer_visual_fixture"
+    setup = (
+        f"rm -rf {fixture} && mkdir -p {fixture} && "
+        + " && ".join(f"touch {fixture}/{name}" for name in (
+            "alpha.txt", "beta.txt", "gamma.txt", "delta.txt", "epsilon.txt",
+            "zeta.txt", "eta.txt", "theta.txt", "iota.txt", "kappa.txt",
+        ))
+    )
+    if not runner.ok(setup):
+        raise RuntimeError("could not create the deterministic visual fixture")
     _, out, err = runner.run(
-        f"nohup {shlex.quote(args.binary)} >{LOG} 2>&1 </dev/null & echo __PID__=$!")
+        f"AME_FILER_START_DIR={fixture} nohup {shlex.quote(args.binary)} "
+        f">{LOG} 2>&1 </dev/null & echo __PID__=$!")
     mt = re.search(r"__PID__=(\d+)", out)
     if not mt:
         raise RuntimeError(f"no pid (out={out!r} err={err!r})")
