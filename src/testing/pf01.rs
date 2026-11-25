@@ -143,6 +143,50 @@ impl<A: App> UiTestHarness<A> {
         Ok(())
     }
 
+    /// Click a selection row with explicit modifiers, returning the emitted
+    /// `ActionValue::Selection`. This is the headless counterpart of the
+    /// native Shift/Cmd range/toggle dispatch, so multi-select can be pinned
+    /// without an OS pointer or a real window.
+    pub fn click_with_modifiers(
+        &mut self,
+        x: f64,
+        y: f64,
+        modifiers: crate::event::KeyModifiers,
+    ) -> Result<Option<(ViewId, crate::event::ActionValue)>, UiTestError> {
+        let button = crate::event::PointerButton::Primary;
+        self.app
+            .on_event(&crate::event::AmeEvent::PointerDown { button, x, y });
+        let emitted = self.renderer.selection_action_at(
+            x,
+            y,
+            modifiers,
+            crate::platform::DesktopPlatform::current(),
+        );
+        if let Some((target, value)) = emitted.clone() {
+            let action_id = self.tree.node(target).and_then(|node| match &node.kind {
+                crate::view::ViewKind::Button {
+                    action_id: Some(id),
+                    ..
+                }
+                | crate::view::ViewKind::SelectionItem { action_id: id, .. } => Some(id.clone()),
+                _ => None,
+            });
+            if let Some(action_id) = action_id {
+                self.app
+                    .on_event(&crate::event::AmeEvent::ActionInvoked {
+                        target,
+                        action_id,
+                        value: Some(value),
+                    });
+            }
+            self.renderer.invalidate_paint_cache();
+            self.rebuild()?;
+        }
+        self.app
+            .on_event(&crate::event::AmeEvent::PointerUp { button, x, y });
+        Ok(emitted)
+    }
+
     /// Deliver one raw relative-motion sample to a canvas under a locked
     /// pointer grab, mirroring the native `DeviceEvent::MouseMotion` path.
     /// Returns whether the host consumed the event.

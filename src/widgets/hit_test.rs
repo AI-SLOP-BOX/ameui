@@ -251,13 +251,8 @@ pub(super) fn drop_position_from_y(top: f32, height: f32, y: f64) -> crate::even
         return crate::event::DropPosition::Inside;
     }
     let fraction = ((y - f64::from(top)) / height).clamp(0.0, 1.0);
-    if fraction < 0.25 {
-        crate::event::DropPosition::Before
-    } else if fraction > 0.75 {
-        crate::event::DropPosition::After
-    } else {
-        crate::event::DropPosition::Inside
-    }
+    crate::selection::insertion_for_drop(crate::selection::DropTargetZones::default(), fraction)
+        .drop_position()
 }
 
 pub(super) fn drop_position(bounds: &DropTargetBounds, y: f64) -> crate::event::DropPosition {
@@ -367,4 +362,36 @@ pub(super) fn contains_gesture_surface(bounds: &GestureSurfaceBounds, x: f64, y:
         && rect_x < f64::from(bounds.x + bounds.width)
         && rect_y < f64::from(bounds.y + bounds.height)
         && bounds.clips.iter().all(|clip| contains_clip(clip, x, y))
+}
+
+#[cfg(test)]
+mod reorder_drop_position_tests {
+    use super::*;
+    use crate::event::DropPosition;
+
+    #[test]
+    fn row_drop_zones_match_the_pure_insertion_policy() {
+        for (fraction, expected) in [
+            (0.0, DropPosition::Before),
+            (0.25, DropPosition::Before),
+            (0.5, DropPosition::Inside),
+            (0.75, DropPosition::After),
+            (1.0, DropPosition::After),
+        ] {
+            assert_eq!(
+                drop_position_from_y(100.0, 40.0, 100.0 + 40.0 * fraction),
+                expected,
+                "fraction {fraction} drifted from the shared insertion policy"
+            );
+        }
+    }
+
+    #[test]
+    fn degenerate_row_height_is_inside_not_a_panic() {
+        assert_eq!(drop_position_from_y(0.0, 0.0, 10.0), DropPosition::Inside);
+        assert_eq!(
+            drop_position_from_y(0.0, f32::NAN, 10.0),
+            DropPosition::Inside
+        );
+    }
 }
