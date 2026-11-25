@@ -64,12 +64,25 @@ pub(super) fn lower_dynamic(
             }
         }
         Widget::Responsive {
-            breakpoint: _,
-            narrow: _,
+            breakpoint,
+            narrow,
             wide,
         } => {
-            // For initial tree lowering without dynamic window width, lower wide branch default
-            lower_widget(wide, states, components, component_stack)?
+            // Keep BOTH branches in the built tree: the renderer picks by
+            // measured width using `breakpoint`. Previously only `wide` was
+            // lowered, so responsive layouts never responded to narrow widths.
+            View::Responsive {
+                breakpoint: *breakpoint,
+                regular_breakpoint: None,
+                compact: Some(Box::new(lower_widget(
+                    narrow,
+                    states,
+                    components,
+                    component_stack,
+                )?)),
+                regular: None,
+                wide: Box::new(lower_widget(wide, states, components, component_stack)?),
+            }
         }
         Widget::ComponentCall {
             name,

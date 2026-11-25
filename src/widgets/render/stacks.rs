@@ -51,28 +51,6 @@ impl WidgetRenderer {
             | ViewKind::Offset { .. }
             | ViewKind::Scale { .. }
             | ViewKind::Magnify { .. }
-            | ViewKind::Shimmer { .. }
-            | ViewKind::Liquid { .. }
-            | ViewKind::Pendulum { .. }
-            | ViewKind::BorderTracer { .. }
-            | ViewKind::MotionBlur { .. }
-            | ViewKind::PageCurl { .. }
-            | ViewKind::Chain { .. }
-            | ViewKind::Collision { .. }
-            | ViewKind::Flocking { .. }
-            | ViewKind::HeightReveal { .. }
-            | ViewKind::Minimize { .. }
-            | ViewKind::RollingNumber { .. }
-            | ViewKind::ChartLine { .. }
-            | ViewKind::ProgressMorph { .. }
-            | ViewKind::Haze { .. }
-            | ViewKind::Glow { .. }
-            | ViewKind::Float { .. }
-            | ViewKind::Tilt { .. }
-            | ViewKind::Orbit { .. }
-            | ViewKind::Radiate { .. }
-            | ViewKind::Typewriter { .. }
-            | ViewKind::Reveal { .. }
             | ViewKind::HoverAction { .. }
             | ViewKind::SyncScroll { .. }
             | ViewKind::AdaptiveGrid { .. }

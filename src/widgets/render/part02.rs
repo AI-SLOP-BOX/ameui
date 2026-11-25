@@ -104,7 +104,20 @@ impl WidgetRenderer {
             | ViewKind::Minimize { .. }
             | ViewKind::RollingNumber { .. }
             | ViewKind::ChartLine { .. }
-            | ViewKind::ProgressMorph { .. } => {
+            | ViewKind::ProgressMorph { .. }
+            // Audit found these ten motion wrappers also have real paint arms
+            // in viewport_containers/tail0.rs, tail.rs and tail2.rs, but were
+            // still routed to paint_stack_or_flow => only children painted.
+            | ViewKind::Shimmer { .. }
+            | ViewKind::Liquid { .. }
+            | ViewKind::Pendulum { .. }
+            | ViewKind::BorderTracer { .. }
+            | ViewKind::Reveal { .. }
+            | ViewKind::Haze { .. }
+            | ViewKind::Glow { .. }
+            | ViewKind::Float { .. }
+            | ViewKind::Radiate { .. }
+            | ViewKind::Typewriter { .. } => {
                 self.paint_viewport_container(
                     scene,
                     layout,
@@ -150,16 +163,6 @@ impl WidgetRenderer {
             | ViewKind::Scale { .. }
             | ViewKind::Magnify { .. }
             | ViewKind::ZoomLod { .. }
-            | ViewKind::Shimmer { .. }
-            | ViewKind::Liquid { .. }
-            | ViewKind::Pendulum { .. }
-            | ViewKind::BorderTracer { .. }
-            | ViewKind::Haze { .. }
-            | ViewKind::Glow { .. }
-            | ViewKind::Float { .. }
-            | ViewKind::Radiate { .. }
-            | ViewKind::Typewriter { .. }
-            | ViewKind::Reveal { .. }
             | ViewKind::HoverAction { .. }
             | ViewKind::SyncScroll { .. }
             | ViewKind::AdaptiveGrid { .. }

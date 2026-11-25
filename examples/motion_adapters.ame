@@ -1,0 +1,50 @@
+app MotionAdaptersDemo {
+  window { title: "AmeUI — formerly-dead motion paint adapters" size: 900, 620 min_size: 640, 420 }
+  theme dark;
+
+  view {
+    Padding(18) {
+      VStack(spacing: 10) {
+        Title("10 paint adapters now reachable")
+        Caption("Shimmer, Liquid, Pendulum, BorderTracer, Reveal, Haze, Glow, Float, Radiate, Typewriter.")
+
+        HStack(spacing: 14) {
+          VStack(spacing: 8) {
+            Caption("shimmer")
+            Card { HStack(spacing: 8) { Text("shimmer sweep") Spacer } }
+              .shimmer()
+            Caption("liquid")
+            Card { HStack(spacing: 8) { Text("liquid ripple") Spacer } }
+              .liquid()
+            Caption("pendulum")
+            Card { HStack(spacing: 8) { Text("pendulum swing") Spacer } }
+              .pendulum()
+            Caption("border_tracer")
+            Card { HStack(spacing: 8) { Text("border trace") Spacer } }
+              .border_tracer()
+            Caption("reveal")
+            Card { HStack(spacing: 8) { Text("reveal wipe") Spacer } }
+              .reveal()
+          }
+          VStack(spacing: 8) {
+            Caption("haze")
+            Card { HStack(spacing: 8) { Text("haze blur") Spacer } }
+              .haze()
+            Caption("glow")
+            Card { HStack(spacing: 8) { Text("glow") Spacer } }
+              .glow()
+            Caption("float")
+            Card { HStack(spacing: 8) { Text("float") Spacer } }
+              .float()
+            Caption("radiate")
+            Card { HStack(spacing: 8) { Text("radiate") Spacer } }
+              .radiate()
+            Caption("typewriter")
+            Card { HStack(spacing: 8) { Text("typewriter") Spacer } }
+              .typewriter()
+          }
+        }
+      }
+    }
+  }
+}
