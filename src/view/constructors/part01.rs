@@ -321,6 +321,75 @@ impl View {
         Self::gesture_surface(Some(zoom.into()), None, None, child)
     }
 
+    /// Mount a unified frosted-glass surface: a real backdrop capture/blur,
+    /// the theme-resolved translucent fill, a specular border and a top
+    /// highlight. `FrostedSpec` was previously pure-only; this mounts it on
+    /// the same primitives the renderer already knows how to draw.
+    pub fn frosted(spec: crate::frosted_panel::FrostedSpec, theme: crate::frosted_panel::FrostedTheme, child: View) -> Self {
+        use crate::frosted_panel::FrostedTheme;
+        use crate::view::{InnerShadowSpec, ShadowEffects, SoftShadowSpec};
+        let resolved = spec.resolve(theme);
+        let css = |c: crate::frosted_panel::Rgba| -> String {
+            let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+            format!("#{:02x}{:02x}{:02x}{:02x}", byte(c.r), byte(c.g), byte(c.b), byte(c.a))
+        };
+        let has_border = resolved.border.width > 0.0;
+        let mut children = Vec::new();
+        if resolved.highlight.strength > 0.0 {
+            let highlight = crate::frosted_panel::Rgba::new(
+                resolved.highlight.color.r,
+                resolved.highlight.color.g,
+                resolved.highlight.color.b,
+                resolved.highlight.strength * 0.22,
+            );
+            children.push(
+                View::CardStyled {
+                    children: Vec::new(),
+                    padding: Some(0),
+                    spacing: Some(0),
+                    hover_color: None,
+                    hover_border_color: None,
+                    hover_duration_ms: None,
+                    hover_easing: None,
+                    hover_elevation: None,
+                    hover_strength: None,
+                    hover_scale: None,
+                    background_color: Some(css(highlight)),
+                    border_color: None,
+                    radius: Some(0.0),
+                    border: Some(false),
+                    corner_smoothing: None,
+                    shadows: None,
+                }
+                .frame(None, Some(1))
+                .offset(0, 1),
+            );
+        }
+        children.push(child);
+        let shell = View::CardStyled {
+            children,
+            padding: Some(0),
+            spacing: Some(0),
+            hover_color: None,
+            hover_border_color: None,
+            hover_duration_ms: None,
+            hover_easing: None,
+            hover_elevation: Some(0.0),
+            hover_strength: Some(0.0),
+            hover_scale: None,
+            background_color: Some(css(resolved.fill)),
+            border_color: has_border.then(|| css(resolved.border.color)),
+            radius: Some(resolved.radius),
+            border: Some(has_border),
+            corner_smoothing: None,
+            shadows: (theme != FrostedTheme::HighContrast).then(|| ShadowEffects {
+                inner: Some(InnerShadowSpec::new("#ffffff1f", 8.0, [0.0, -2.0])),
+                soft: Some(SoftShadowSpec::new([0.0, 14.0], 24.0, 96, 54.0, 48)),
+            }),
+        };
+        View::backdrop_blur((resolved.blur.round() as u32).clamp(1, 128), shell)
+    }
+
     /// Frosted panel marker: the renderer blurs the scene painted behind
     /// this panel (radius in logical pixels at 1x, `1..=128`) and paints
     /// the blurred content clipped to this subtree's bounds before children.
@@ -382,5 +451,38 @@ impl View {
             selected,
             child: Box::new(child.into()),
         }
+    }
+}
+
+#[cfg(test)]
+mod frosted_mount_tests {
+    use super::*;
+    use crate::frosted_panel::{FrostedSpec, FrostedTheme};
+
+    #[test]
+    fn frosted_spec_mounts_a_real_blur_shell() {
+        let view = View::frosted(
+            FrostedSpec::new(36.0, 0.58, 28.0, 1.0, 0.55),
+            FrostedTheme::Dark,
+            View::Card(Vec::new()),
+        );
+        let View::BackdropBlur { radius, child } = view else {
+            panic!("frosted surface must mount a backdrop blur");
+        };
+        assert_eq!(radius, 36);
+        let View::CardStyled {
+            background_color,
+            border,
+            radius: card_radius,
+            shadows,
+            ..
+        } = *child
+        else {
+            panic!("frosted shell must be a styled card");
+        };
+        assert!(background_color.is_some());
+        assert_eq!(border, Some(true));
+        assert_eq!(card_radius, Some(28.0));
+        assert!(shadows.is_some());
     }
 }

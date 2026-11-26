@@ -4,9 +4,9 @@
 //! The offscreen pixel pins include this file directly, so nothing here may
 //! read a clock, the filesystem, or a live `App`.
 
+use ame_ui::frosted_panel::{FrostedSpec, FrostedTheme};
 use ame_ui::view::{
-    ButtonView, Center, Caption, CrossAlignment, InnerShadowSpec, ShadowEffects, SoftShadowSpec,
-    Spacer, StackAxis, Text, TextWeight, View,
+    ButtonView, Center, Caption, CrossAlignment, Spacer, StackAxis, Text, TextWeight, View,
 };
 
 use super::theme::{
@@ -735,34 +735,14 @@ pub fn view(state: &CcState) -> View {
     // parent. A CardStyled parent applies REQ-440 concentric child radii
     // (parent radius minus padding), which would flatten every nested 56px
     // white chip into a square. A ZStack keeps each surface's own radius.
-    // A flat translucent fill with a blur still reads as "picture under
-    // plastic". Two shadow layers, an inner top highlight and a 1px bezel
-    // give the glass an actual thickness (REQ-364 / 2026-05-14 reference).
-    let panel_background = View::CardStyled {
-        children: vec![
-            surface(vec![], Some("#ffffff14"), None, 2.0, 0, 0)
-                .frame(Some(PANEL_W - 2), Some(1))
-                .offset(0, 1),
-        ],
-        padding: Some(0),
-        spacing: Some(0),
-        hover_color: None,
-        hover_border_color: None,
-        hover_duration_ms: None,
-        hover_easing: None,
-        hover_elevation: Some(0.0),
-        hover_strength: Some(0.0),
-        hover_scale: None,
-        background_color: Some(PANEL_GLASS.to_owned()),
-        border_color: Some(PANEL_LINE.to_owned()),
-        radius: Some(28.0),
-        border: Some(true),
-        corner_smoothing: None,
-        shadows: Some(ShadowEffects {
-            inner: Some(InnerShadowSpec::new("#ffffff24", 9.0, [0.0, -2.0])),
-            soft: Some(SoftShadowSpec::new([0.0, 14.0], 24.0, 96, 54.0, 48)),
-        }),
-    }
+    // One declared FrostedSpec drives blur + fill + border + specular edge
+    // + two-layer shadow. Previously each contribution was hand-composed and
+    // the spec itself had no mounted render path.
+    let panel_background = View::frosted(
+        FrostedSpec::new(36.0, 0.58, 28.0, 1.0, 0.55),
+        FrostedTheme::Dark,
+        View::Card(Vec::new()),
+    )
     .frame(Some(PANEL_W), Some(PANEL_H));
     // Reference chip centres are [83,235,387] but the raw layout produced
     // [72,224,376] — a uniform 11px shift. PANEL_Y is that measured offset;

@@ -48,6 +48,7 @@ fn every_declared_capability_has_a_live_caller() {
             "double_click_canvas",
             "canvas_moved_batch",
             "composite_hdr_texture",
+            "frosted",
             "choose_cursor",
             "patch_list_item",
             "apply_selection_binding",
