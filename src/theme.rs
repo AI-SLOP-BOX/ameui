@@ -114,8 +114,8 @@ impl Theme {
     /// Linear's inverse tokens: a near-white canvas with surfaces one step
     /// down in brightness, light hairlines, and the **same** lavender-blue
     /// accent as [`Theme::dark`] (Linear keeps one brand hue across modes).
-    /// Typography and padding are intentionally unchanged from the previous
-    /// light palette — only colour and radii are re-tokenized.
+    /// Typography is the same shared ladder as the dark preset: colour, radii
+    /// and padding may change with mode, but the type rhythm must not.
     pub const fn light() -> Self {
         Self {
             density: UiDensity::Standard,
@@ -125,10 +125,9 @@ impl Theme {
             panel_padding_y: crate::design_defaults::LIGHT_PADDING.1,
             control_radius: 6.0,
             input_radius: 6.0,
-            // Existing typography: deliberately untouched.
-            body_font_size: 16.0,
-            title_font_size: 28.0,
-            caption_font_size: 13.0,
+            body_font_size: crate::design_defaults::BODY_FONT_SIZE,
+            title_font_size: crate::design_defaults::TITLE_FONT_SIZE,
+            caption_font_size: crate::design_defaults::CAPTION_FONT_SIZE,
             // Linear inverse tokens: near-white canvas, faintly tinted surfaces.
             background: Color::from_rgb8(255, 255, 255), // #ffffff inverse-canvas
             surface: Color::from_rgb8(245, 246, 246),    // #f5f6f6 inverse-surface-1
@@ -174,9 +173,9 @@ impl Theme {
             panel_padding_y: crate::design_defaults::DARK_PADDING.1,
             control_radius: 6.0,
             input_radius: 6.0,
-            body_font_size: 13.0,
-            title_font_size: 20.0,
-            caption_font_size: 11.0,
+            body_font_size: crate::design_defaults::BODY_FONT_SIZE,
+            title_font_size: crate::design_defaults::TITLE_FONT_SIZE,
+            caption_font_size: crate::design_defaults::CAPTION_FONT_SIZE,
             // Linear token ladder: tinted near-black neutrals, never #000.
             background: Color::from_rgb8(8, 9, 10),       // #08090a Canvas/Void
             surface: Color::from_rgb8(15, 16, 17),       // #0f1011 Carbon / Surface 1

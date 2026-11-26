@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn constrained_row_reflows_text_height_and_reuses_the_correct_measurement() {
-    let text = "界".repeat(67);
+    let text = "界".repeat(150);
     let tree = View::HStack(vec![
         View::Text(text),
         View::Button(crate::view::ButtonView::new("Open settings")),
@@ -551,8 +551,8 @@ fn text_area_preserves_line_breaks_and_moves_within_logical_lines() {
 
 #[test]
 fn text_area_home_end_follow_wrapped_visual_rows_and_document_modifiers() {
-    let text = "界".repeat(40);
-    let cursor = 45;
+    let text = format!("header\n{}", "界".repeat(80));
+    let cursor = 20;
     let (mut renderer, _) = focused_area(&text, cursor, cursor);
 
     assert_eq!(

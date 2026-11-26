@@ -30,7 +30,7 @@ fn cross_alignment_positions_a_control_at_the_parent_edge() {
 
 #[test]
 fn constrained_row_reflows_text_height_and_reuses_the_correct_measurement() {
-    let text = "界".repeat(67);
+    let text = "界".repeat(150);
     let tree = View::HStack(vec![
         View::Text(text),
         View::Button(crate::view::ButtonView::new("Open settings")),

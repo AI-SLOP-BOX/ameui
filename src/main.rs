@@ -56,24 +56,17 @@ struct TodoApp {
     next_id: State<u64>,
     filter: State<TodoFilter>,
     search: State<String>,
-    undo_history: State<UndoHistory>,
+    undo_history: State<TodoHistory>,
     editing_id: State<Option<u64>>,
     window_width: u32,
     window_height: u32,
     writer: SaveWriter,
 }
 
-#[derive(Clone, Default, PartialEq, Eq)]
-struct UndoEntry {
-    todos: Vec<Todo>,
-    label: String,
-}
-
-#[derive(Clone, Default, PartialEq, Eq)]
-struct UndoHistory {
-    undo: Vec<UndoEntry>,
-    redo: Vec<Vec<Todo>>,
-}
+/// Use the framework's budgeted, transactional history instead of a local
+/// reimplementation. `State<T>` stays the reactive handle; the history value
+/// is a plain `T` clone inside it.
+type TodoHistory = ame_ui::undo::UndoHistory<Vec<Todo>>;
 
 #[derive(Default)]
 struct PendingSave {
@@ -272,10 +265,9 @@ impl App for TodoApp {
         let undo_label_text = self
             .undo_history
             .get()
-            .undo
-            .last()
-            .map(|entry| entry.label.clone());
-        let can_redo = !self.undo_history.get().redo.is_empty();
+            .undo_label()
+            .map(str::to_owned);
+        let can_redo = self.undo_history.get().redo_len() > 0;
         let editing_id = self.editing_id.get();
         let editing_for_rows = self.editing_id.clone();
         let todos_for_clear = self.todos.clone();
@@ -386,9 +378,9 @@ impl App for TodoApp {
                                         Caption(undo_label_text.clone().unwrap_or_default())
                                         Button("元に戻す").secondary().small().on_press(move |_| {
                                             let mut history = undo_snapshot.get();
-                                            if let Some(previous) = history.undo.pop() {
-                                                history.redo.push(todos_for_undo.get());
-                                                todos_for_undo.set(previous.todos);
+                                            if history.undo().is_some() {
+                                                let restored = history.current().clone();
+                                                todos_for_undo.set(restored);
                                                 undo_snapshot.set(history);
                                                 writer_for_undo.save(todos_for_undo.get());
                                             }
@@ -398,9 +390,9 @@ impl App for TodoApp {
                                 If(can_redo) {
                                     Button("やり直す").secondary().small().on_press(move |_| {
                                         let mut history = redo_snapshot.get();
-                                        if let Some(next) = history.redo.pop() {
-                                            history.undo.push(UndoEntry { todos: todos_for_redo.get(), label: "やり直し".to_owned() });
-                                            todos_for_redo.set(next);
+                                        if history.redo().is_some() {
+                                            let restored = history.current().clone();
+                                            todos_for_redo.set(restored);
                                             redo_snapshot.set(history);
                                             writer_for_redo.save(todos_for_redo.get());
                                         }
@@ -524,20 +516,13 @@ struct AddTodoContext<'a> {
     next_id: &'a State<u64>,
     filter: &'a State<TodoFilter>,
     search: &'a State<String>,
-    undo_history: &'a State<UndoHistory>,
+    undo_history: &'a State<TodoHistory>,
     writer: &'a SaveHandle,
 }
 
-fn record_undo(history: &State<UndoHistory>, todos: Vec<Todo>, label: &str) {
+fn record_undo(history: &State<TodoHistory>, todos: Vec<Todo>, label: &str) {
     history.update(|history| {
-        history.undo.push(UndoEntry {
-            todos,
-            label: label.to_owned(),
-        });
-        if history.undo.len() > 100 {
-            history.undo.remove(0);
-        }
-        history.redo.clear();
+        history.record(label, todos);
     });
 }
 
@@ -590,7 +575,7 @@ fn main() -> Result<(), winit::error::EventLoopError> {
             next_id: context.state(next_id),
             filter: context.state(TodoFilter::All),
             search: context.state(String::new()),
-            undo_history: context.state(UndoHistory::default()),
+            undo_history: context.state(TodoHistory::new(Vec::new(), 100)),
             editing_id: context.state(None),
             window_width: 1080,
             window_height: 900,

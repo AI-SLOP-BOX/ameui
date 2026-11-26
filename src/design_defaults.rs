@@ -14,6 +14,14 @@ pub const LIGHT_PADDING: (f64, f64) = (BASE_SPACING * 6.0, BASE_SPACING * 4.5);
 /// Dark-theme panel padding: 5 and 4 base units (20px / 16px).
 pub const DARK_PADDING: (f64, f64) = (BASE_SPACING * 5.0, BASE_SPACING * 4.0);
 
+/// Shared type ladder: the aesthetic half of the Linear token set that was
+/// previously left as "existing typography: deliberately untouched".
+pub const BODY_FONT_SIZE: f32 = 14.0;
+pub const TITLE_FONT_SIZE: f32 = 22.0;
+pub const CAPTION_FONT_SIZE: f32 = 12.0;
+/// Line height as a multiple of the body size (14 * 1.45 ≈ 20px).
+pub const LINE_HEIGHT_RATIO: f32 = 1.45;
+
 /// Hairline border alpha: 28% — visible on dark glass, quiet on light.
 pub const BORDER_ALPHA: f64 = 0.28;
 
@@ -41,6 +49,14 @@ mod tests {
     fn nested_radius_never_equals_parent_and_never_goes_negative() {
         assert_eq!(nested_radius(28.0, 12.0), 16.0);
         assert_eq!(nested_radius(8.0, 40.0), 0.0);
+    }
+
+    #[test]
+    fn typography_ladder_is_shared_and_balanced() {
+        assert_eq!((BODY_FONT_SIZE, TITLE_FONT_SIZE, CAPTION_FONT_SIZE), (14.0, 22.0, 12.0));
+        assert!(TITLE_FONT_SIZE > BODY_FONT_SIZE && BODY_FONT_SIZE > CAPTION_FONT_SIZE);
+        assert!((1.3..=1.6).contains(&LINE_HEIGHT_RATIO));
+        assert!((BODY_FONT_SIZE * LINE_HEIGHT_RATIO - 20.0).abs() < 1.0);
     }
 
     #[test]
