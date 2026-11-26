@@ -38,8 +38,11 @@ app AmeuiShowcase {
             VStack(spacing: 12) {
               HStack(spacing: 10) {
                 Caption("Transform")
+                Caption("X")
                 DragValue(pos_x, min: -10000.0, max: 10000.0, action: pos_x_changed, compact: true, step: 1.0, fine_step: 0.1, default: 0.0, precision: 1)
+                Caption("Y")
                 DragValue(pos_y, min: -10000.0, max: 10000.0, action: pos_y_changed, compact: true, step: 1.0, fine_step: 0.1, default: 0.0, precision: 1)
+                Caption("S")
                 DragValue(zoom, min: 1.0, max: 400.0, action: zoom_changed, compact: true, step: 1.0, fine_step: 0.1, default: 100.0, precision: 1, unit: "%")
               }
               Caption("Drag horizontally · Shift for fine · Alt-click to reset")
