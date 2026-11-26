@@ -14,7 +14,7 @@ struct MaskParams {
     fade: f32,
     edges: u32,
 };
-@group(0) @binding(0) var mask_params: uniform<MaskParams>;
+@group(0) @binding(0) var<uniform> mask_params: MaskParams;
 @group(0) @binding(1) var source_sampler: sampler;
 @group(0) @binding(2) var source_texture: texture_2d<f32>;
 
@@ -165,7 +165,7 @@ impl AlphaMaskGpu {
                 mask.width.to_le_bytes(),
                 mask.height.to_le_bytes(),
                 mask.fade.to_le_bytes(),
-                mask.edges.to_le_bytes(),
+                u32::from(mask.edges).to_le_bytes(),
             ]
             .concat(),
         );

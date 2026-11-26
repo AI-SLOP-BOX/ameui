@@ -254,7 +254,7 @@ app OffsetDemo {
 fn frosted_modifier_lowers_to_a_mounted_blur_shell() {
     let source = r##"
 app FrostedDsl {
-  window { title: "Frosted" size: 320, 240 }
+  window { title: "Frosted" size: 320, 240 min_size: 240, 180 }
   theme dark;
   view {
     Card { Text("Glass") }
