@@ -18,6 +18,7 @@ mod ui;
 use std::sync::OnceLock;
 
 use ame_ui::{
+    SystemTrayConfig, TrayMenuItem,
     app::{App, State, StateContext, WindowConfig, WindowPlacement, run_with},
     event::AmeEvent,
     view::View,
@@ -126,6 +127,9 @@ fn os_effect(control: Cc, state: &ui::CcState) -> Option<(String, Result<(), Str
 
 pub struct ControlCenterMacApp {
     ctl: State<ui::CcState>,
+    /// OS-shell mode: anchored panel, tray icon, always-on-top.
+    shell: bool,
+    quit_requested: bool,
 }
 
 impl ControlCenterMacApp {
@@ -235,7 +239,11 @@ fn create_app(context: &StateContext) -> ControlCenterMacApp {
     // Unit builds stay deterministic: no OS tool is consulted.
     #[cfg(test)]
     let state = ui::CcState::new();
-    ControlCenterMacApp { ctl: context.state(state) }
+    let shell = std::env::var_os("AMEUI_CC_SHELL").is_some();
+    if shell {
+        eprintln!("AME_CC_SHELL: enabled");
+    }
+    ControlCenterMacApp { ctl: context.state(state), shell, quit_requested: false }
 }
 
 impl App for ControlCenterMacApp {
@@ -251,7 +259,8 @@ impl App for ControlCenterMacApp {
             csd_corner_radius: 18.0,
             csd_shadow: true,
             transparent: true,
-            placement: WindowPlacement::Center,
+            placement: if self.shell { shell_placement() } else { WindowPlacement::Center },
+            always_on_top: self.shell,
             ..WindowConfig::default()
         }
     }
@@ -283,9 +292,65 @@ impl App for ControlCenterMacApp {
         debug_state(&self.ctl.get());
     }
 
+    fn system_tray(&self) -> Option<SystemTrayConfig> {
+        if !self.shell {
+            return None;
+        }
+        // Shared accent #5e6ad2, never orange: a 20x20 rounded swatch.
+        let mut rgba = Vec::with_capacity(20 * 20 * 4);
+        for y in 0..20 {
+            for x in 0..20 {
+                let dx = x as i32 - 10;
+                let dy = y as i32 - 10;
+                let inside = dx * dx + dy * dy <= 8 * 8;
+                rgba.extend_from_slice(if inside {
+                    &[94, 106, 210, 255]
+                } else {
+                    &[0, 0, 0, 0]
+                });
+            }
+        }
+        Some(SystemTrayConfig::new(
+            "AmeUI Control Center",
+            rgba,
+            20,
+            20,
+            vec![TrayMenuItem::new("open", "Open Control Center"), TrayMenuItem::new("quit", "Quit")],
+        ))
+    }
+
+    fn close_to_tray(&self) -> bool {
+        self.shell
+    }
+
+    fn on_tray_icon_activated(&mut self) {
+        if self.shell {
+            eprintln!("AME_CC_SHELL: tray activated");
+        }
+    }
+
+    fn on_tray_menu_action(&mut self, id: &str) {
+        if id == "quit" {
+            self.quit_requested = true;
+        }
+    }
+
+    fn exit_requested(&self) -> bool {
+        self.quit_requested
+    }
+
     fn view(&mut self) -> View {
         ui::view(&self.ctl.get())
     }
+}
+
+/// Pure placement policy for OS-shell mode: top-right of the current monitor.
+fn shell_placement() -> WindowPlacement {
+    let x = std::env::var("AMEUI_CC_SHELL_X").ok()
+        .and_then(|v| v.parse::<i32>().ok()).unwrap_or(772);
+    let y = std::env::var("AMEUI_CC_SHELL_Y").ok()
+        .and_then(|v| v.parse::<i32>().ok()).unwrap_or(8);
+    WindowPlacement::AtPhysical { x, y }
 }
 
 fn main() -> Result<(), winit::error::EventLoopError> {
@@ -352,5 +417,19 @@ mod tests {
             "real two-pass frosted glass missing"
         );
         assert!(json.contains("#2F6EED"), "blue chip pigment missing");
+    }
+}
+
+#[cfg(test)]
+mod shell_tests {
+    use super::*;
+
+    #[test]
+    fn shell_placement_is_top_right_not_centered() {
+        // With no env override the panel anchors near the right edge of the
+        // 1400px reference desktop instead of floating in the middle.
+        std::env::remove_var("AMEUI_CC_SHELL_X");
+        std::env::remove_var("AMEUI_CC_SHELL_Y");
+        assert_eq!(shell_placement(), WindowPlacement::AtPhysical { x: 772, y: 8 });
     }
 }
