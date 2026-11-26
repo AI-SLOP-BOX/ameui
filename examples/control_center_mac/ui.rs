@@ -741,7 +741,7 @@ pub fn view(state: &CcState) -> View {
     let panel_background = View::frosted(
         FrostedSpec::new(36.0, 0.58, 28.0, 1.0, 0.55),
         FrostedTheme::Dark,
-        View::Card(Vec::new()),
+        View::Spacer,
     )
     .frame(Some(PANEL_W), Some(PANEL_H));
     // Reference chip centres are [83,235,387] but the raw layout produced
