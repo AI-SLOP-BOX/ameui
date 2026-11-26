@@ -211,6 +211,8 @@ pub fn retarget(
 /// One animated scalar slot for a single event kind.
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct EventSlot {
+    /// Which shared level owns this slot.
+    event: EventKind,
     /// Value at the start of the current transition (continuity anchor).
     from: f32,
     /// Destination value; encodes the distinguishable state (e.g. 1 = hovered).
@@ -219,6 +221,56 @@ struct EventSlot {
     start_ms: u64,
     /// Whether a tween is currently running.
     active: bool,
+}
+
+/// Three shared motion levels. A click must feel immediate, hover/focus must
+/// feel responsive without twitchiness, and selection/panel movement may take
+/// longer with a spring so it settles organically instead of mechanically.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MotionTokens {
+    /// Press feedback: 70ms, ease-out.
+    pub fast: TransitionSpec,
+    /// Hover / focus feedback: 140ms, ease-out.
+    pub normal: TransitionSpec,
+    /// Selection / panel movement: 240ms, critically damped spring.
+    pub smooth: crate::motion::spring::Spring,
+}
+
+impl MotionTokens {
+    /// Shared preset used by every AmeUI surface.
+    pub fn shared() -> Self {
+        Self {
+            fast: TransitionSpec::new(70, Ease::Out),
+            normal: TransitionSpec::new(140, Ease::Out),
+            smooth: crate::motion::spring::Spring::critically_damped(std::time::Duration::from_millis(240)),
+        }
+    }
+
+    /// Legacy single-spec conversion: all three levels use `spec`.
+    pub fn from_spec(spec: TransitionSpec) -> Self {
+        Self {
+            fast: spec,
+            normal: spec,
+            smooth: crate::motion::spring::Spring::critically_damped(std::time::Duration::from_millis(spec.duration_ms().max(1))),
+        }
+    }
+
+    /// The level that owns `event`.
+    pub const fn level_for(&self, event: EventKind) -> MotionLevel {
+        match event {
+            EventKind::Press => MotionLevel::Fast,
+            EventKind::Hover | EventKind::Focus => MotionLevel::Normal,
+            EventKind::Select => MotionLevel::Smooth,
+        }
+    }
+}
+
+/// Which shared token an event reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MotionLevel {
+    Fast,
+    Normal,
+    Smooth,
 }
 
 /// The unified motion owner: one timing config, one policy, all event kinds.
@@ -230,8 +282,10 @@ struct EventSlot {
 /// interruption never jumps in position.
 #[derive(Debug, Clone)]
 pub struct UnifiedMotion {
-    /// The one timing config applied to every event kind.
+    /// Legacy single spec (kept for hosts that still call `set_spec`).
     pub spec: TransitionSpec,
+    /// Per-event shared timing levels.
+    pub tokens: MotionTokens,
     policy: MotionPolicy,
     slots: [Option<EventSlot>; 4],
 }
@@ -241,9 +295,26 @@ impl UnifiedMotion {
     pub fn new(spec: TransitionSpec, policy: MotionPolicy) -> Self {
         Self {
             spec,
+            tokens: MotionTokens::from_spec(spec),
             policy,
             slots: [None, None, None, None],
         }
+    }
+
+    /// Build with the three shared levels (70 / 140 / 240 ms).
+    pub fn shared(policy: MotionPolicy) -> Self {
+        let tokens = MotionTokens::shared();
+        Self {
+            spec: tokens.fast,
+            tokens,
+            policy,
+            slots: [None, None, None, None],
+        }
+    }
+
+    /// Replace all three levels at once.
+    pub fn set_tokens(&mut self, tokens: MotionTokens) {
+        self.tokens = tokens;
     }
 
     /// Current motion policy.
@@ -264,6 +335,7 @@ impl UnifiedMotion {
     /// this one spec, so the change applies uniformly to all of them.
     pub fn set_spec(&mut self, spec: TransitionSpec) {
         self.spec = spec;
+        self.tokens = MotionTokens::from_spec(spec);
     }
 
     /// Samples the value of `event` at `now_ms` given its new `target`.
@@ -289,6 +361,7 @@ impl UnifiedMotion {
         };
         if needs_new {
             self.slots[idx] = Some(EventSlot {
+                event,
                 from: current,
                 target,
                 start_ms: now_ms,
@@ -305,10 +378,23 @@ impl UnifiedMotion {
         self.sample_slot(self.slots[idx].expect("slot just ensured"), now_ms)
     }
 
-    /// Eased value of a slot at `now_ms`, using the single shared spec.
+    /// Eased value of a slot at `now_ms`, using its shared level.
     fn sample_slot(&self, slot: EventSlot, now_ms: u64) -> f32 {
         let local = now_ms.saturating_sub(slot.start_ms);
-        let progress = self.spec.sample_ms(local);
+        let progress = match self.tokens.level_for(slot.event) {
+            MotionLevel::Fast => self.tokens.fast.sample_ms(local),
+            MotionLevel::Normal => self.tokens.normal.sample_ms(local),
+            MotionLevel::Smooth => self
+                .tokens
+                .smooth
+                .advance(
+                    crate::motion::spring::SpringState::new(0.0, 0.0),
+                    1.0,
+                    std::time::Duration::from_millis(local),
+                )
+                .position
+                .clamp(0.0, 1.0),
+        };
         slot.from + (slot.target - slot.from) * progress
     }
 
@@ -537,5 +623,42 @@ mod tests {
             MotionPolicy::Reduced.resolve(&TransitionSpec::new(100, Ease::In), 10),
             1.0
         );
+    }
+}
+
+#[cfg(test)]
+mod motion_token_tests {
+    use super::*;
+
+    #[test]
+    fn shared_tokens_define_three_distinct_levels() {
+        let tokens = MotionTokens::shared();
+        assert_eq!(tokens.fast.duration_ms(), 70);
+        assert_eq!(tokens.fast.ease(), Ease::Out);
+        assert_eq!(tokens.normal.duration_ms(), 140);
+        assert_eq!(tokens.normal.ease(), Ease::Out);
+        assert!(tokens.smooth.stiffness > 0.0 && tokens.smooth.damping > 0.0);
+        assert_eq!(tokens.level_for(EventKind::Press), MotionLevel::Fast);
+        assert_eq!(tokens.level_for(EventKind::Hover), MotionLevel::Normal);
+        assert_eq!(tokens.level_for(EventKind::Focus), MotionLevel::Normal);
+        assert_eq!(tokens.level_for(EventKind::Select), MotionLevel::Smooth);
+    }
+
+    #[test]
+    fn press_settles_before_hover_and_select_settles_last() {
+        let mut motion = UnifiedMotion::shared(MotionPolicy::Full);
+        // First observation seeds each slot, then a target change starts a tween.
+        let _ = motion.value(EventKind::Press, 0.0, 0);
+        let _ = motion.value(EventKind::Hover, 0.0, 0);
+        let _ = motion.value(EventKind::Select, 0.0, 0);
+        let _ = motion.value(EventKind::Press, 1.0, 10);
+        let _ = motion.value(EventKind::Hover, 1.0, 10);
+        let _ = motion.value(EventKind::Select, 1.0, 10);
+        let press = motion.value(EventKind::Press, 1.0, 90);
+        let hover = motion.value(EventKind::Hover, 1.0, 90);
+        let select = motion.value(EventKind::Select, 1.0, 90);
+        assert!(press > hover, "press must be faster: {press} vs {hover}");
+        assert!(hover > select, "select spring must be slower: {hover} vs {select}");
+        assert!((press - 1.0).abs() < 1e-6, "press must land by 70ms");
     }
 }
