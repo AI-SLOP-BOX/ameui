@@ -232,8 +232,11 @@ pub struct MotionTokens {
     pub fast: TransitionSpec,
     /// Hover / focus feedback: 140ms, ease-out.
     pub normal: TransitionSpec,
-    /// Selection / panel movement: 240ms, critically damped spring.
-    pub smooth: crate::motion::spring::Spring,
+    /// Selection / panel movement: 240ms easing fallback.
+    pub smooth: TransitionSpec,
+    /// Spring used for the smooth level by the shared preset. `None` keeps
+    /// legacy `UnifiedMotion::new(spec, ..)` behaviour: one spec for all events.
+    pub spring: Option<crate::motion::spring::Spring>,
 }
 
 impl MotionTokens {
@@ -242,7 +245,10 @@ impl MotionTokens {
         Self {
             fast: TransitionSpec::new(70, Ease::Out),
             normal: TransitionSpec::new(140, Ease::Out),
-            smooth: crate::motion::spring::Spring::critically_damped(std::time::Duration::from_millis(240)),
+            smooth: TransitionSpec::new(240, Ease::Out),
+            spring: Some(crate::motion::spring::Spring::critically_damped(
+                std::time::Duration::from_millis(240),
+            )),
         }
     }
 
@@ -251,7 +257,8 @@ impl MotionTokens {
         Self {
             fast: spec,
             normal: spec,
-            smooth: crate::motion::spring::Spring::critically_damped(std::time::Duration::from_millis(spec.duration_ms().max(1))),
+            smooth: spec,
+            spring: None,
         }
     }
 
@@ -384,16 +391,17 @@ impl UnifiedMotion {
         let progress = match self.tokens.level_for(slot.event) {
             MotionLevel::Fast => self.tokens.fast.sample_ms(local),
             MotionLevel::Normal => self.tokens.normal.sample_ms(local),
-            MotionLevel::Smooth => self
-                .tokens
-                .smooth
-                .advance(
-                    crate::motion::spring::SpringState::new(0.0, 0.0),
-                    1.0,
-                    std::time::Duration::from_millis(local),
-                )
-                .position
-                .clamp(0.0, 1.0),
+            MotionLevel::Smooth => match self.tokens.spring {
+                Some(spring) => spring
+                    .advance(
+                        crate::motion::spring::SpringState::new(0.0, 0.0),
+                        1.0,
+                        std::time::Duration::from_millis(local),
+                    )
+                    .position
+                    .clamp(0.0, 1.0),
+                None => self.tokens.smooth.sample_ms(local),
+            },
         };
         slot.from + (slot.target - slot.from) * progress
     }
@@ -637,7 +645,9 @@ mod motion_token_tests {
         assert_eq!(tokens.fast.ease(), Ease::Out);
         assert_eq!(tokens.normal.duration_ms(), 140);
         assert_eq!(tokens.normal.ease(), Ease::Out);
-        assert!(tokens.smooth.stiffness > 0.0 && tokens.smooth.damping > 0.0);
+        assert_eq!(tokens.smooth.duration_ms(), 240);
+        let spring = tokens.spring.expect("shared preset uses a spring");
+        assert!(spring.stiffness > 0.0 && spring.damping > 0.0);
         assert_eq!(tokens.level_for(EventKind::Press), MotionLevel::Fast);
         assert_eq!(tokens.level_for(EventKind::Hover), MotionLevel::Normal);
         assert_eq!(tokens.level_for(EventKind::Focus), MotionLevel::Normal);
